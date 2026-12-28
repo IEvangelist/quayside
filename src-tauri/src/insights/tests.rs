@@ -284,6 +284,44 @@ fn fixable_vulnerabilities_need_the_scanned_image_to_still_be_here() {
     assert_eq!(run(EngineKind::Podman, &idle, &g)[0].severity, Severity::Info);
 }
 
+// ───────────── Image updates ─────────────
+
+fn update(reference: &str, id: &str) -> crate::insights::UpdateFacts {
+    crate::insights::UpdateFacts { reference: reference.into(), image_id: id.into(), published: Some("2026-12-20T08:15:00Z".into()), ..Default::default() }
+}
+
+#[test]
+fn updates_are_one_note_and_a_warning_for_each_that_fixes_criticals_or_drops_a_signature() {
+    let o = Observed {
+        images: Some(vec![image("sha256:1111111111111111", Some("postgres"), Some("17"), GB), image("sha256:2222222222222222", Some("redis"), Some("8"), GB)]),
+        ..Default::default()
+    };
+    let mut fixes = update("postgres:17", "sha256:1111111111111111");
+    fixes.fixes_critical = Some(2);
+    fixes.new_critical = Some(1);
+    let mut unsigned = update("redis:8", "sha256:2222222222222222");
+    (unsigned.signed, unsigned.current_signed) = (Some(false), Some(true));
+    let gone = update("nginx:1.29", "sha256:3333333333333333");
+    let found = run(EngineKind::Docker, &o, &Gathered { updates: vec![fixes, unsigned, gone], ..Default::default() });
+    assert_eq!(kinds(&found), [InsightKind::UpdateFixesCritical, InsightKind::UnsignedUpdate, InsightKind::ImageUpdates]);
+    assert_eq!(found[0].title, "Updating postgres:17 fixes 2 critical vulnerabilities");
+    assert!(found[0].detail.ends_with("and brings 1 new critical one."), "{}", found[0].detail);
+    assert_eq!(found[1].action, Some(Action::Open { href: "/images/redis%3A8?tab=updates".into(), label: "Review Update".into() }));
+    let note = &found[2];
+    assert_eq!((note.severity, note.title.as_str()), (Severity::Info, "2 image updates are available"));
+    assert_eq!(note.evidence, ["postgres:17: published 2026-12-20", "redis:8: published 2026-12-20"], "an image no longer here isn't mentioned");
+    assert_eq!(note.action, Some(Action::Open { href: "/images?show=updates".into(), label: "View Updates".into() }));
+
+    let one = run(EngineKind::Docker, &o, &Gathered { updates: vec![update("postgres:17", "sha256:1111111111111111")], ..Default::default() });
+    assert_eq!(kinds(&one), [InsightKind::ImageUpdates]);
+    assert_eq!(one[0].title, "An update is available for postgres:17");
+    let unknown = Observed::default();
+    assert!(
+        run(EngineKind::Docker, &unknown, &Gathered { updates: vec![update("postgres:17", "sha256:1111111111111111")], ..Default::default() }).is_empty(),
+        "without the image list there's no telling"
+    );
+}
+
 // ───────────── Apps ─────────────
 
 fn finding(severity: &str, title: &str) -> crate::insights::ObservedFinding {

@@ -35,6 +35,9 @@ pub enum Tool {
     K3d,
     /// Helm, for installing, upgrading and rolling back charts (`kube::helm`).
     Helm,
+    /// Sigstore's cosign, for checking image signatures. Not part of the Docker bundle: it has a
+    /// folder of its own and is fetched on its own (`download_cosign`).
+    Cosign,
 }
 
 impl Tool {
@@ -48,6 +51,7 @@ impl Tool {
             Tool::Buildx => "Docker Buildx",
             Tool::K3d => "k3d",
             Tool::Helm => "Helm",
+            Tool::Cosign => "cosign",
         }
     }
 
@@ -59,6 +63,7 @@ impl Tool {
             Tool::Buildx => "docker-buildx",
             Tool::K3d => "k3d",
             Tool::Helm => "helm",
+            Tool::Cosign => "cosign",
         })
     }
 }
@@ -85,12 +90,13 @@ const COMPOSE_VERSION: &str = "5.8.1";
 const BUILDX_VERSION: &str = "0.39.1";
 pub const K3D_VERSION: &str = "5.9.0";
 pub const HELM_VERSION: &str = "4.3.3";
+pub const COSIGN_VERSION: &str = "3.1.7";
 
 /// `os` and `arch` are `std::env::consts::OS` and `ARCH`. Docker's static archives publish no
 /// checksums, so theirs were taken from the downloads when they were pinned; Compose's come from
 /// its `checksums.txt`, and Buildx's from its `checksums.txt` (Linux) or the downloads. k3d's come
-/// from its release's `checksums.txt`, and Helm's from the `.sha256sum` beside each archive on
-/// get.helm.sh.
+/// from its release's `checksums.txt`, Helm's from the `.sha256sum` beside each archive on
+/// get.helm.sh, and cosign's from its release's `cosign_checksums.txt`.
 pub fn pinned(tool: Tool, os: &str, arch: &str) -> Option<Pinned> {
     let arm = match arch {
         "x86_64" => false,
@@ -205,6 +211,28 @@ pub fn pinned(tool: Tool, os: &str, arch: &str) -> Option<Pinned> {
                 packaging: Packaging::Raw,
             }
         }
+        (Tool::Cosign, "windows" | "linux" | "macos") => {
+            let (platform, ext) = match os {
+                "windows" => ("windows", ".exe"),
+                "linux" => ("linux", ""),
+                _ => ("darwin", ""),
+            };
+            // cosign publishes no Windows on Arm build; Windows runs the x64 one under emulation.
+            let arch = if arm && os != "windows" { "arm64" } else { "amd64" };
+            let sha256 = match (os, arch) {
+                ("windows", _) => "be12bfd0f59136ea1c044edbca976a15b448a931239c58e020edc90dd6721695",
+                ("linux", "amd64") => "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe",
+                ("linux", _) => "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977",
+                (_, "amd64") => "95e7b4de8ede9874d7e3550e80ba792341490fa6ad33b8dd704dec9fa86943b6",
+                _ => "b631fe3891235e5359c0564b789b958862b36cb16ef476954caac7e57c150522",
+            };
+            Pinned {
+                version: COSIGN_VERSION,
+                url: format!("https://github.com/sigstore/cosign/releases/download/v{COSIGN_VERSION}/cosign-{platform}-{arch}{ext}"),
+                sha256,
+                packaging: Packaging::Raw,
+            }
+        }
         _ => return None,
     };
     Some(pin)
@@ -247,7 +275,38 @@ fn path_of(data_dir: &Path, tool: Tool) -> PathBuf {
     match tool {
         Tool::Cli | Tool::K3d | Tool::Helm => bin_dir(data_dir).join(tool.file()),
         Tool::Compose | Tool::Buildx => plugins_dir(data_dir).join(tool.file()),
+        Tool::Cosign => cosign_dir(data_dir).join(tool.file()),
     }
+}
+
+/// cosign's folder in Quayside's tools folder: its executable, and the Sigstore trust root it
+/// keeps (`TUF_ROOT`), so it writes nothing in your home folder.
+pub fn cosign_dir(data_dir: &Path) -> PathBuf {
+    tools_dir(data_dir).join("cosign")
+}
+
+/// Quayside's own copy of cosign, when it has fetched one.
+pub fn cosign_installed(data_dir: &Path) -> Option<PathBuf> {
+    Some(path_of(data_dir, Tool::Cosign)).filter(|p| p.is_file())
+}
+
+/// The cosign release Quayside fetches for this computer, if there's one.
+pub fn cosign_pinned() -> Option<&'static str> {
+    this_pc(Tool::Cosign).map(|p| p.version)
+}
+
+/// Fetches the pinned cosign into its folder, checked against its SHA-256.
+pub async fn download_cosign(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    download_tools(data_dir, &[Tool::Cosign], token, log).await
+}
+
+/// Removes Quayside's copy of cosign and its trust root.
+pub fn remove_cosign(data_dir: &Path) -> EngineResult<()> {
+    let dir = cosign_dir(data_dir);
+    if dir.exists() {
+        fs::remove_dir_all(dir)?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -806,5 +865,24 @@ mod tests {
         assert_eq!(with_moved_plugin_dir(Some(json!({"cliPluginsExtraDirs": ["/other"]})), "/old/cli-plugins", "/new/cli-plugins"), None, "plugins never linked stay unlinked");
         assert_eq!(with_moved_path_entry(r"C:\bin;C:\old\docker", r"C:\old\docker", r"D:\new\docker", ';').unwrap(), r"C:\bin;D:\new\docker");
         assert_eq!(with_moved_path_entry(r"C:\bin", r"C:\old\docker", r"D:\new\docker", ';'), None);
+    }
+
+    #[test]
+    fn cosign_is_pinned_for_every_platform_with_its_published_checksums() {
+        let mut seen = std::collections::BTreeSet::new();
+        for os in ["windows", "linux", "macos"] {
+            for arch in ["x86_64", "aarch64"] {
+                let pin = pinned(Tool::Cosign, os, arch).unwrap_or_else(|| panic!("cosign {os} {arch}"));
+                assert!(pin.url.starts_with("https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-"), "{}", pin.url);
+                assert_eq!(pin.packaging, Packaging::Raw);
+                seen.insert(pin.sha256);
+            }
+        }
+        assert_eq!(seen.len(), 5, "five builds: Windows on Arm runs the x64 one");
+        assert_eq!(pinned(Tool::Cosign, "windows", "aarch64").unwrap().url, pinned(Tool::Cosign, "windows", "x86_64").unwrap().url);
+        assert!(pinned(Tool::Cosign, "macos", "aarch64").unwrap().url.ends_with("cosign-darwin-arm64"));
+        assert!(!Tool::ALL.contains(&Tool::Cosign), "cosign isn't part of the Docker bundle");
+        let data = Path::new("data");
+        assert_eq!(path_of(data, Tool::Cosign), tools_dir(data).join("cosign").join(exe_name("cosign")));
     }
 }

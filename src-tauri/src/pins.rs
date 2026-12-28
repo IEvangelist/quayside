@@ -4,9 +4,13 @@
 //!
 //! The user pins repositories from the Images page. Quayside also pins the images it runs itself
 //! (`APP_PINS`); the user can unpin those too, which is remembered as a release.
+//!
+//! An update holds the image it replaced by ID for a week (`hold`), so Roll Back can return to it:
+//! that image has usually lost its tag, and cleanups would otherwise take it first. Unpinning it
+//! ends the hold early.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
@@ -34,6 +38,9 @@ pub struct Store {
     /// Repositories from `APP_PINS` the user unpinned.
     #[serde(default)]
     pub released: BTreeSet<String>,
+    /// Images an update replaced, by ID (`sha256:` and 64 hex digits), kept for roll back.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub held: BTreeMap<String, Hold>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +48,67 @@ pub struct Store {
 pub enum PinOwner {
     User,
     App,
+    /// The version an update replaced, kept so the update can be rolled back.
+    Rollback,
+}
+
+/// Why an image is held by ID, and until when.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hold {
+    /// The reference the image had before the update replaced it, like `postgres:17`.
+    pub reference: String,
+    /// When the hold ends, in milliseconds since 1970.
+    pub until_ms: u64,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
+}
+
+/// An image ID as holds key it: `sha256:` and 64 lowercase hex digits. Podman lists IDs without
+/// the prefix. `None` for anything else, short IDs included, so a hold always names one image.
+pub fn full_id(id: &str) -> Option<String> {
+    let hex = id.trim().trim_start_matches("sha256:").to_ascii_lowercase();
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("sha256:{hex}"))
+}
+
+/// The holds still in effect at `now_ms`.
+fn live(store: &Store, now_ms: u64) -> BTreeMap<String, Hold> {
+    store.held.iter().filter(|(_, h)| h.until_ms > now_ms).map(|(id, h)| (id.clone(), h.clone())).collect()
+}
+
+/// Every hold in effect, by image ID.
+pub fn holds() -> BTreeMap<String, Hold> {
+    live(&store(), now_ms())
+}
+
+/// The hold on an image, if it's still in effect.
+pub fn held(id: &str) -> Option<Hold> {
+    let id = full_id(id)?;
+    holds().remove(&id)
+}
+
+/// Keeps an image until `until_ms` so an update can be rolled back to it.
+pub fn hold(id: &str, reference: &str, until_ms: u64) -> EngineResult<()> {
+    let id = full_id(id).ok_or_else(|| EngineError::InvalidInput(format!("“{}” isn't an image ID Quayside can keep.", id.trim())))?;
+    let _guard = WRITE.lock_safe();
+    let mut store = store();
+    store.held = live(&store, now_ms());
+    store.held.insert(id, Hold { reference: reference.to_string(), until_ms });
+    save(store)
+}
+
+/// Ends a hold, if there is one.
+pub fn release(id: &str) -> EngineResult<()> {
+    let Some(id) = full_id(id) else { return Ok(()) };
+    let _guard = WRITE.lock_safe();
+    let mut store = store();
+    if store.held.remove(&id).is_none() {
+        return Ok(());
+    }
+    store.held = live(&store, now_ms());
+    save(store)
 }
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -147,6 +215,9 @@ pub fn refusal(reference: &str, owner: PinOwner) -> String {
     match owner {
         PinOwner::App => format!("Quayside uses {repository}, so it's pinned. Unpin it on the Images page to remove it."),
         PinOwner::User => format!("{repository} is pinned. Unpin it on the Images page to remove it."),
+        PinOwner::Rollback => {
+            format!("Quayside is keeping this image so the update to {repository} can be rolled back. Unpin it on the Images page to remove it.")
+        }
     }
 }
 
@@ -154,6 +225,10 @@ pub fn refusal(reference: &str, owner: PinOwner) -> String {
 static WRITE: Mutex<()> = Mutex::new(());
 
 fn change(reference: &str, pinned: bool) -> EngineResult<()> {
+    // Unpinning a held image by its ID ends the hold; nothing else pins by ID.
+    if !pinned && let Some(id) = full_id(reference).filter(|id| held(id).is_some()) {
+        return release(&id);
+    }
     let repository = repository_arg(reference)?;
     let _guard = WRITE.lock_safe();
     let mut store = store();
@@ -226,5 +301,29 @@ mod tests {
         assert!(store.released.contains("mcr.microsoft.com/dotnet/aspire-dashboard"));
         assert_eq!(owner_in(&store, "mcr.microsoft.com/dotnet/aspire-dashboard"), None);
         assert_eq!(owner_in(&store, "redis"), Some(PinOwner::User));
+        assert!(store.held.is_empty(), "files from before holds have none");
+    }
+
+    #[test]
+    fn holds_keep_an_image_by_its_full_id_until_they_end() {
+        let id = format!("sha256:{}", "ab".repeat(32));
+        assert_eq!(full_id(&"AB".repeat(32)).as_deref(), Some(id.as_str()), "Podman's bare, any case");
+        for not_one in ["sha256:abcd", "abcd1234abcd", "", "sha256:", &format!("sha256:{}", "z".repeat(64))] {
+            assert_eq!(full_id(not_one), None, "{not_one}");
+        }
+        let store: Store = crate::persist::fixtures::load("v0.12.0/pins.json");
+        let hold = &store.held[&id];
+        assert_eq!((hold.reference.as_str(), hold.until_ms), ("postgres:17-alpine", 1_798_300_800_000));
+        assert_eq!(live(&store, hold.until_ms - 1).len(), 2, "both holds run until their end");
+        assert_eq!(live(&store, hold.until_ms).keys().collect::<Vec<_>>(), [&format!("sha256:{}", "cd".repeat(32))], "an ended hold is gone");
+        assert_eq!(store.pinned.iter().collect::<Vec<_>>(), ["redis"], "pins sit beside holds");
+    }
+
+    #[test]
+    fn a_held_image_refuses_removal_by_naming_the_update() {
+        assert_eq!(
+            refusal("postgres:17-alpine", PinOwner::Rollback),
+            "Quayside is keeping this image so the update to postgres can be rolled back. Unpin it on the Images page to remove it."
+        );
     }
 }

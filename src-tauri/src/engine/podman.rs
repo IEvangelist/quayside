@@ -242,6 +242,7 @@ pub fn images(out: &str) -> Vec<Image> {
                 created_at: unix_or_text_time(&r, "Created", "CreatedAt"),
                 containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
                 pin: None,
+                held: None,
             })
         })
         .collect()

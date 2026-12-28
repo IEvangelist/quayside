@@ -692,7 +692,13 @@ pub(crate) async fn export_image(backend: &Backend, image: &str, tar: &Path, tok
 }
 
 /// Runs one scanner on `input` and reads its findings.
-async fn run_scanner(scanner: &Scanner, input: ScanInput<'_>, work: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<Vec<Vulnerability>> {
+pub(crate) async fn run_scanner(
+    scanner: &Scanner,
+    input: ScanInput<'_>,
+    work: &Path,
+    token: &CancellationToken,
+    log: &mut (dyn FnMut(String) + Send),
+) -> EngineResult<Vec<Vulnerability>> {
     log(format!("Scanning with {}…", scanner.kind.name()));
     let out = work.join(format!("{}.json", scanner.kind.exe()));
     // With a data folder chosen, Trivy's vulnerability database lives there too.

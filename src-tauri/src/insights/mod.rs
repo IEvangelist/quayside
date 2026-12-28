@@ -76,6 +76,12 @@ pub enum InsightKind {
     PullNetwork,
     /// A log alert rule fired (`logalerts`, behind the `log-alerts` flag).
     LogAlert,
+    /// Newer images are published for tags here.
+    ImageUpdates,
+    /// An update fixes critical vulnerabilities the image here has.
+    UpdateFixesCritical,
+    /// The image here is signed and its update isn't.
+    UnsignedUpdate,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,6 +346,8 @@ pub struct Gathered {
     pub network: NetworkFacts,
     /// Alert rules that fired in the last hour.
     pub log_alerts: Vec<crate::logalerts::Firing>,
+    /// Updates the last check found, with what previews and signature checks learned about them.
+    pub updates: Vec<UpdateFacts>,
 }
 
 /// A pull that failed, from Pull, an app's pull or Run.
@@ -359,6 +367,40 @@ pub struct NetworkFacts {
     pub certificates: usize,
     /// The engine's row in Settings > Network, when it was read lately.
     pub engine: Option<crate::engine::proxy::engines::EngineNetwork>,
+}
+
+/// An update a check found, from `image-updates.json`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UpdateFacts {
+    pub reference: String,
+    pub image_id: String,
+    pub published: Option<String>,
+    pub fixes_critical: Option<u32>,
+    pub new_critical: Option<u32>,
+    pub signed: Option<bool>,
+    pub current_signed: Option<bool>,
+}
+
+/// The updates the engine's last check found, with what Quayside learned about each since.
+fn updates(data_dir: &Path, engine: EngineKind) -> Vec<UpdateFacts> {
+    let store = crate::layers::updates::read(data_dir);
+    let Some(checks) = store.checks.get(&crate::layers::updates::engine_key(engine)) else { return Vec::new() };
+    checks
+        .iter()
+        .filter(|c| c.status == crate::layers::updates::Status::UpdateAvailable)
+        .map(|c| {
+            let facts = c.latest.as_ref().and_then(|l| store.facts.get(l)).filter(|f| Some(&f.current) == c.current.as_ref());
+            UpdateFacts {
+                reference: c.reference.clone(),
+                image_id: c.image_id.clone(),
+                published: c.published.clone(),
+                fixes_critical: facts.and_then(|f| f.fixes_critical),
+                new_critical: facts.and_then(|f| f.new_critical),
+                signed: facts.and_then(|f| f.signed),
+                current_signed: facts.and_then(|f| f.current_signed),
+            }
+        })
+        .collect()
 }
 
 /// How full an engine's data disk is.
@@ -733,6 +775,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
         pulls,
         network,
         log_alerts: crate::logalerts::recent(engine, now),
+        updates: updates(data_dir, engine),
     };
     detect::detect(engine, observed, &gathered, now)
 }

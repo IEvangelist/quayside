@@ -643,6 +643,13 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             Some(ns) => verb("Measuring", "Measured", &format!("CPU and memory of pods in {ns}")),
             None => verb("Measuring", "Measured", "CPU and memory of the cluster's nodes and pods"),
         },
+        "check_image_updates" => match args.get("images").and_then(Value::as_array).map(Vec::len) {
+            Some(1) => verb("Checking", "Checked", &format!("{} for an update", args["images"][0].as_str().unwrap_or("the image"))),
+            Some(n) if n > 1 => verb("Checking", "Checked", &format!("{n} images for updates")),
+            _ => verb("Checking", "Checked", "images for updates"),
+        },
+        "get_image_update" => verb("Reading", "Read", &format!("what updating {image} changes")),
+        "update_image" => verb("Updating", "Updated", &image),
         other => pair(format!("Running {other}"), format!("Ran {other}")),
     }
 }
@@ -930,6 +937,8 @@ mod tests {
         assert_eq!(describe("propose_container_files", &json!({ "folder": "C:\\src\\shop\\" })).1, "Drafted container files for shop");
         assert_eq!(describe("create_network", &json!({ "name": "payments" })).0, "Creating the network payments");
         assert_eq!(describe("helm_rollback", &json!({ "release": "redis", "namespace": "shop", "revision": 2 })).1, "Rolled back redis to revision 2");
+        assert_eq!(describe("check_image_updates", &json!({ "images": ["postgres:17"] })).1, "Checked postgres:17 for an update");
+        assert_eq!(describe("update_image", &json!({ "image": "postgres:17" })).0, "Updating postgres:17");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

@@ -161,11 +161,11 @@ fn missing_referrers_apis_are_recognized() {
 
 // ───────────── Against a registry on this computer ─────────────
 
-type Route = (u16, Vec<(&'static str, String)>, Vec<u8>);
+pub(crate) type Route = (u16, Vec<(&'static str, String)>, Vec<u8>);
 
 /// A registry that answers fixed routes (`"GET /v2/…"`, `"HEAD /v2/…"`) over plain HTTP, as
 /// registries on this computer do.
-async fn serve(routes: HashMap<String, Route>) -> String {
+pub(crate) async fn serve(routes: HashMap<String, Route>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -201,7 +201,7 @@ async fn serve(routes: HashMap<String, Route>) -> String {
     address.to_string()
 }
 
-fn document(bytes: &[u8], media_type: &str, digest: &str) -> Route {
+pub(crate) fn document(bytes: &[u8], media_type: &str, digest: &str) -> Route {
     (200, vec![("content-type", media_type.to_string()), ("docker-content-digest", digest.to_string())], bytes.to_vec())
 }
 

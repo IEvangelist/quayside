@@ -301,6 +301,7 @@ mod tests {
             created_at: None,
             containers: None,
             pin: None,
+            held: None,
         };
         let container = |name: &str, image: &str, state: ContainerState| Container {
             id: format!("{name}-id"),

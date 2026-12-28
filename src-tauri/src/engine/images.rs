@@ -150,6 +150,25 @@ impl Backend {
         args.push(reference);
         Ok(parse_history(&self.run(args, QUERY_TIMEOUT).await?))
     }
+
+    /// `inspect` of several images in one call per 40, which every engine accepts: the details of
+    /// each, as a list. Fails as a whole when any of them is gone.
+    pub async fn inspect_images(&self, ids: &[String]) -> EngineResult<Vec<Value>> {
+        let mut found = Vec::new();
+        for chunk in ids.chunks(40) {
+            let mut args = if super::docker_style(self.kind) { strings(&["inspect", "--type", "image"]) } else { strings(&["image", "inspect"]) };
+            for id in chunk {
+                args.push(operand(id, "image")?);
+            }
+            let out = self.run(args, QUERY_TIMEOUT).await?;
+            match serde_json::from_str::<Value>(out.trim()) {
+                Ok(Value::Array(items)) => found.extend(items),
+                Ok(other) => found.push(other),
+                Err(e) => return Err(EngineError::Command { message: "The engine returned unreadable image details.".into(), detail: Some(e.to_string()) }),
+            }
+        }
+        Ok(found)
+    }
 }
 
 #[cfg(test)]

@@ -183,6 +183,9 @@ pub struct Image {
     /// Who pinned its repository, so Quayside won't delete it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pin: Option<crate::pins::PinOwner>,
+    /// The update it's kept for, while Quayside holds it so the update can be rolled back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<crate::pins::Hold>,
 }
 
 #[derive(Serialize, Clone, Debug)]

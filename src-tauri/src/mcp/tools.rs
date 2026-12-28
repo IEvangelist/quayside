@@ -395,6 +395,26 @@ pub const SPECS: &[Spec] = &[
         "Scans an image for known vulnerabilities with Trivy or Grype (installed in Quayside's Security page) and saves the report. Asks the user first.",
         true,
     ),
+    Spec {
+        name: "check_image_updates",
+        title: "Check for Image Updates",
+        description: "Checks the active engine's tagged images, or those given, for a newer image under the same tag, asking registries without pulling: up to date, an update (digest and publish date), or why it couldn't be checked.",
+        effect: Effect::Read,
+        open_world: true,
+    },
+    Spec {
+        name: "get_image_update",
+        title: "Get Image Update",
+        description: "What updating one image changes, read from its registry without pulling: size, layers, settings, packages, vulnerabilities fixed and new, the containers it recreates, and who signed it.",
+        effect: Effect::Read,
+        open_world: true,
+    },
+    changer(
+        "update_image",
+        "Update Image",
+        "Pulls the newer image a tag points at and recreates the containers using it (recreate false only pulls). The previous image is kept 7 days so the user can roll back. Asks the user first.",
+        true,
+    ),
     reader("get_events", "Get Recent Events", "What happened on the active engine lately, oldest first: containers that started, died, were killed for memory or changed health, and images, volumes and networks that were added or removed."),
     reader("get_timeline", "Get Timeline", "What changed on an app or container, and who did it, newest first."),
     reader(
@@ -575,7 +595,7 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "images",
-        summary: "list, layers, efficiency, readiness, registry, packages, compare, pull, remove and scan images",
+        summary: "list, layers, efficiency, readiness, registry, packages, compare, updates, pull, remove and scan images",
         tools: &[
             "list_images",
             "get_image_history",
@@ -584,6 +604,9 @@ pub const TOOLSETS: &[Toolset] = &[
             "get_registry_manifest",
             "get_image_packages",
             "compare_images",
+            "check_image_updates",
+            "get_image_update",
+            "update_image",
             "pull_image",
             "remove_image",
             "list_scan_reports",
@@ -770,6 +793,7 @@ fn schema(name: &str) -> Value {
     let path = || json!({ "type": "string", "description": "As list_app_files shows it." });
     let build = || json!({ "type": "string", "description": "An id from list_builds." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
+    let tagged_image = || json!({ "type": "string", "description": "A tagged image, such as postgres:17." });
     match name {
         "get_events" => object(
             json!({
@@ -1049,6 +1073,17 @@ fn schema(name: &str) -> Value {
             &[],
         ),
         "restore_save_point" => object(json!({ "save_point": { "type": "string", "description": "An id or group from list_save_points." } }), &["save_point"]),
+        "check_image_updates" => object(
+            json!({
+                "images": { "type": "array", "items": { "type": "string" }, "maxItems": 200, "description": "Only these tags, such as postgres:17. Default: all." },
+                "force": { "type": "boolean", "description": "Ask registries again, ignoring the last 6 hours' answers." }
+            }),
+            &[],
+        ),
+        "get_image_update" => object(json!({ "image": tagged_image() }), &["image"]),
+        "update_image" => {
+            object(json!({ "image": tagged_image(), "recreate": { "type": "boolean", "description": "Recreate its containers. Default true." } }), &["image"])
+        }
         _ => object(json!({}), &[]),
     }
 }
@@ -1532,6 +1567,23 @@ struct ImageArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct UpdatesArgs {
+    #[serde(default)]
+    images: Option<Vec<String>>,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateArgs {
+    image: String,
+    #[serde(default)]
+    recreate: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PackagesArgs {
     image: String,
     #[serde(rename = "type")]
@@ -1754,6 +1806,9 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "run_network_trace" => boxed(move || async move { network_trace(ctx, spec, parse(args)?, consent).await }),
         "run_network_doctor" => boxed(move || async move { network_doctor(ctx, spec, parse(args)?, consent).await }),
         "scan_image" => boxed(move || async move { scan_image(ctx, spec, parse(args)?, consent).await }),
+        "check_image_updates" => boxed(move || async move { check_image_updates(ctx, parse(args)?).await.map(render) }),
+        "get_image_update" => boxed(move || async move { get_image_update(ctx, parse(args)?).await.map(render) }),
+        "update_image" => boxed(move || async move { update_image(ctx, spec, parse(args)?, consent).await }),
         "get_events" => boxed(move || async move { recent_events(ctx, parse(args)?).map(render) }),
         "get_timeline" => boxed(move || async move { timeline(ctx, parse(args)?).await.map(render) }),
         "query_logs" => boxed(move || async move { query_logs(ctx, parse(args)?).await.map(render) }),
@@ -3058,6 +3113,120 @@ async fn scan_image(ctx: &Ctx, spec: &Spec, a: ScanArgs, consent: &mut Option<Co
     Ok(render(value))
 }
 
+// ───────────── Image updates ─────────────
+
+/// A tag on the active engine, as the update tools take it: `name` means `name:latest`.
+fn tag_reference(value: &str) -> Result<String, Stop> {
+    let v = image_reference(value).map_err(Stop::Invalid)?;
+    if v.contains('@') {
+        return Err(Stop::Invalid(format!("{v} names a digest. Give the image's tag, such as postgres:17.")));
+    }
+    let slash = v.rfind('/').map_or(0, |i| i + 1);
+    Ok(if v[slash..].contains(':') { v } else { format!("{v}:latest") })
+}
+
+async fn check_image_updates(ctx: &Ctx, a: UpdatesArgs) -> Result<Value, Stop> {
+    use crate::layers::updates::{CheckEvent, Status};
+    let backend = ctx.host.backend()?;
+    let refs = a.images.map(|list| list.iter().map(|r| tag_reference(r)).collect::<Result<Vec<_>, _>>()).transpose()?;
+    if refs.as_ref().is_some_and(|r| r.len() > 200) {
+        return Err(Stop::Invalid("Give at most 200 images.".into()));
+    }
+    let mut checks = Vec::new();
+    let summary = crate::layers::updates::check(&backend, &ctx.host.data_dir(), refs.as_deref(), a.force, &CancellationToken::new(), |event| {
+        if let CheckEvent::Checked { checks: more, .. } = event {
+            checks.extend(more);
+        }
+    })
+    .await?;
+    // Updates and problems first: they're what an agent acts on.
+    checks.sort_by_key(|c| match c.status {
+        Status::UpdateAvailable => 0,
+        Status::NeedsSignIn | Status::NotFound | Status::Error => 1,
+        Status::UpToDate => 2,
+        Status::Local => 3,
+    });
+    let images: Vec<Value> = checks
+        .into_iter()
+        .map(|c| json!({ "image": c.reference, "status": c.status, "current": c.current, "latest": c.latest, "published": c.published, "reason": c.message }))
+        .collect();
+    Ok(json!({ "engine": backend.kind, "summary": summary, "images": capped(images, MAX_ITEMS) }))
+}
+
+async fn get_image_update(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
+    let reference = tag_reference(&a.image)?;
+    let backend = ctx.host.backend()?;
+    let data_dir = ctx.host.data_dir();
+    let token = CancellationToken::new();
+    let mut update = crate::layers::updates::preview::preview(&backend, &data_dir, &reference, None, &token, |_| {}).await?;
+    let (latest, current) = (update.latest.digest.clone(), update.current.digest.clone());
+    let trust = match crate::layers::updates::trust::recalled(&latest) {
+        Some(report) => Some(report),
+        None => crate::layers::updates::trust::check(&data_dir, &update.reference, &latest, Some(&current), &token).await.ok(),
+    };
+    update.config.truncate(60);
+    if let Some(p) = update.packages.as_mut() {
+        p.changes.truncate(60);
+    }
+    Ok(json!({ "update": update, "trust": trust }))
+}
+
+async fn update_image(ctx: &Ctx, spec: &Spec, a: UpdateArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    use crate::layers::updates::{Status, apply::UpdateEvent, runs, target};
+    let reference = tag_reference(&a.image)?;
+    let tag = target(&reference).ok_or_else(|| Stop::Invalid(format!("{reference} isn't an image tag Quayside can update.")))?;
+    let recreate = a.recreate.unwrap_or(true);
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let data_dir = ctx.host.data_dir();
+    // The agent may write the name in full (docker.io/library/…); results are kept as the engine lists it.
+    let found =
+        |data_dir: &Path| crate::layers::updates::updates(data_dir, engine).checks.into_iter().find(|c| target(&c.reference).is_some_and(|t| t.key == tag.key));
+    let mut check = found(&data_dir).filter(|c| c.status == Status::UpdateAvailable);
+    if check.is_none() {
+        crate::layers::updates::check(&backend, &data_dir, Some(std::slice::from_ref(&reference)), true, &CancellationToken::new(), |_| {}).await?;
+        check = found(&data_dir);
+    }
+    let check = check.ok_or_else(|| Stop::Invalid(format!("{reference} isn't on {on}. list_images shows its images.")))?;
+    let reference = check.reference.clone();
+    let latest = match (check.status, check.latest.clone()) {
+        (Status::UpdateAvailable, Some(latest)) => latest,
+        (Status::UpToDate, _) => return Ok(format!("{reference} is already up to date on {on}.")),
+        _ => return Err(Stop::Invalid(check.message.unwrap_or_else(|| format!("Quayside couldn't check {reference} for updates.")))),
+    };
+    let short: String = latest.trim_start_matches("sha256:").chars().take(12).collect();
+    let users: Vec<String> = backend.containers().await?.into_iter().filter(|c| runs(&c.image, &tag, &check.image_id)).map(|c| c.name).collect();
+    let published = check.published.as_deref().map(|p| format!(", published {}", p.get(..10).unwrap_or(p))).unwrap_or_default();
+    let recreates = if recreate && !users.is_empty() { format!(", then recreates {}", users.join(", ")) } else { String::new() };
+    let detail = format!(
+        "Pulls the image {reference} points at now ({short}{published}) from {} to {on}, moves {reference} to it{recreates}. The image it replaces is kept for 7 days, so you can roll back on the Images page.",
+        check.registry
+    );
+    ask(ctx, spec, engine, format!("Update {reference}?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "pull", format!("Update {reference}"), format!("Updated {reference}"))?;
+    let result = {
+        let (host, id) = (job.host.clone(), job.id.clone());
+        let mut log = job.logger();
+        let mut emit = |event: UpdateEvent| match event {
+            UpdateEvent::Pull { progress } => host.job(JobEvent::Progress { job_id: id.clone(), progress }),
+            UpdateEvent::Line { text } => log(text),
+        };
+        crate::layers::updates::apply::update(&backend, &data_dir, &reference, Some(&latest), recreate, &job.token, &mut emit).await
+    };
+    job.finish(&result);
+    let outcome = result?;
+    let mut text = format!("Updated {reference} on {on} to {short}.");
+    if !outcome.recreated.is_empty() {
+        text.push_str(&format!(" Recreated {}.", outcome.recreated.join(", ")));
+    }
+    for f in &outcome.failed {
+        text.push_str(&format!(" Couldn't recreate {}: {}", f.name, f.message));
+    }
+    text.push_str(" The previous image is kept for 7 days; the user can roll back on the Images page.");
+    Ok(text)
+}
+
 /// A diff as plain text: `+ added`, `- removed`, `  kept`, `…` for lines left out.
 fn diff_text(diff: &[crate::ai::fix::DiffLine]) -> String {
     use crate::ai::fix::DiffKind;
@@ -3714,6 +3883,9 @@ async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let found = find_image(&backend, &requested).await?;
     let reference = tagged(&found);
+    if let Some(hold) = &found.held {
+        return Err(Stop::Invalid(format!("{} Leave it in place.", crate::pins::refusal(&hold.reference, crate::pins::PinOwner::Rollback))));
+    }
     if let (Some(owner), Some(repository)) = (found.pin, &found.repository) {
         return Err(Stop::Invalid(format!("{} Leave it in place.", crate::pins::refusal(repository, owner))));
     }
@@ -4650,11 +4822,16 @@ mod tests {
             "compare_images",
             "check_dockerfile",
             "get_image_readiness",
+            "check_image_updates",
+            "get_image_update",
         ] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
-        for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {
+        for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image", "update_image"] {
             assert_eq!(effect(change), Some(Effect::Change), "{change} asks first");
+        }
+        for update in ["check_image_updates", "get_image_update", "update_image"] {
+            assert!(!CORE_TOOLS.contains(&update) && toolset("images").unwrap().tools.contains(&update), "{update} is in the images toolset");
         }
         let names: std::collections::HashSet<&str> = SPECS.iter().map(|s| s.name).collect();
         assert_eq!(names.len(), SPECS.len(), "names are unique");
@@ -4819,6 +4996,15 @@ mod tests {
         assert_eq!(size_text(Some(3 << 30)), "3.0 GB");
         assert_eq!(size_text(Some(250 << 20)), "250 MB");
         assert_eq!(size_text(None), "an unknown size");
+    }
+
+    #[test]
+    fn update_tools_take_a_tag_and_name_its_default() {
+        assert_eq!(tag_reference("postgres").ok().as_deref(), Some("postgres:latest"));
+        assert_eq!(tag_reference("localhost:5000/team/app").ok().as_deref(), Some("localhost:5000/team/app:latest"), "a registry's port isn't a tag");
+        assert_eq!(tag_reference("ghcr.io/acme/api:2").ok().as_deref(), Some("ghcr.io/acme/api:2"));
+        assert!(matches!(tag_reference(&format!("alpine@sha256:{}", "a".repeat(64))), Err(Stop::Invalid(m)) if m.contains("names a digest")));
+        assert!(tag_reference("--all").is_err());
     }
 
     #[test]

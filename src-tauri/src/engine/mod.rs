@@ -451,6 +451,27 @@ fn unpinned_unused(images: &[Image], containers: &[Container]) -> (Vec<String>, 
     (removable, kept)
 }
 
+/// Images with no tag at all (every row of the ID untagged), split into the IDs a prune may remove
+/// and how many are held for roll back.
+fn untagged_unheld(images: &[Image]) -> (Vec<String>, usize) {
+    let mut ids: Vec<&str> = images.iter().map(|i| i.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let (mut removable, mut kept) = (Vec::new(), 0);
+    for id in ids {
+        let rows: Vec<&Image> = images.iter().filter(|i| i.id == id).collect();
+        if rows.iter().any(|i| i.tag.is_some()) {
+            continue;
+        }
+        if rows.iter().any(|i| i.held.is_some()) {
+            kept += 1;
+        } else {
+            removable.push(id.to_string());
+        }
+    }
+    (removable, kept)
+}
+
 /// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
 /// probe, and file browsing emits archive events; refreshing on those re-lists everything every
 /// few seconds for nothing.
@@ -552,8 +573,10 @@ impl Backend {
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
         let out = self.run(self.args_list(ObjectType::Image), QUERY_TIMEOUT).await?;
         let mut images = if docker_style(self.kind) { wslc::images(&out) } else { podman::images(&out) };
+        let holds = crate::pins::holds();
         for image in &mut images {
-            image.pin = image.repository.as_deref().and_then(crate::pins::owner);
+            image.held = crate::pins::full_id(&image.id).and_then(|id| holds.get(&id).cloned());
+            image.pin = image.repository.as_deref().and_then(crate::pins::owner).or(image.held.as_ref().map(|_| crate::pins::PinOwner::Rollback));
         }
         Ok(images)
     }
@@ -653,6 +676,9 @@ impl Backend {
         }
         let images = self.images().await?;
         match images.iter().find(|i| i.pin.is_some() && i.id.trim_start_matches("sha256:").starts_with(bare)) {
+            Some(Image { held: Some(hold), pin: Some(crate::pins::PinOwner::Rollback), .. }) => {
+                Err(EngineError::InvalidInput(crate::pins::refusal(&hold.reference, crate::pins::PinOwner::Rollback)))
+            }
             Some(Image { repository: Some(repository), pin: Some(owner), .. }) => Err(EngineError::InvalidInput(crate::pins::refusal(repository, *owner))),
             _ => Ok(()),
         }
@@ -1014,6 +1040,16 @@ impl Backend {
                 return self.prune_unpinned_images(&images).await;
             }
         }
+        if target == PruneTarget::DanglingImages && !crate::pins::holds().is_empty() {
+            let images = self.images().await?;
+            if images.iter().any(|i| i.held.is_some()) {
+                let (removed, kept) = self.prune_untagged_keeping_held(&images).await;
+                return Ok(format!(
+                    "Removed {removed} untagged image{}. Kept {kept} that Quayside holds so an update can be rolled back.",
+                    if removed == 1 { "" } else { "s" }
+                ));
+            }
+        }
         let args = match target {
             PruneTarget::Containers => strings(&["container", "prune", "--force"]),
             PruneTarget::DanglingImages => strings(&["image", "prune", "--force"]),
@@ -1037,7 +1073,11 @@ impl Backend {
     /// `image prune --all`, keeping pinned images: the engine can't be told to skip them, so this
     /// removes untagged images, then each unused image no pin covers, one at a time.
     async fn prune_unpinned_images(&self, images: &[Image]) -> EngineResult<String> {
-        self.run(strings(&["image", "prune", "--force"]), ACTION_TIMEOUT).await?;
+        if images.iter().any(|i| i.held.is_some()) {
+            self.prune_untagged_keeping_held(images).await;
+        } else {
+            self.run(strings(&["image", "prune", "--force"]), ACTION_TIMEOUT).await?;
+        }
         let containers = self.containers().await?;
         let (removable, kept) = unpinned_unused(images, &containers);
         let mut removed = 0;
@@ -1056,6 +1096,20 @@ impl Backend {
             summary.push_str(&format!(" Couldn't remove {}", failed.join("; ")));
         }
         Ok(summary)
+    }
+
+    /// `image prune` (untagged images) one image at a time, keeping those an update holds for roll
+    /// back, which the engine's own prune would delete. One a container uses is refused by the
+    /// engine and stays. Returns how many went and how many were kept.
+    async fn prune_untagged_keeping_held(&self, images: &[Image]) -> (usize, usize) {
+        let (removable, kept) = untagged_unheld(images);
+        let mut removed = 0;
+        for id in removable {
+            if self.run(vec!["rmi".into(), id], ACTION_TIMEOUT).await.is_ok() {
+                removed += 1;
+            }
+        }
+        (removed, kept)
     }
 
     pub fn args_logs(&self, id: &str, tail: u32) -> EngineResult<Vec<String>> {
@@ -1212,6 +1266,7 @@ mod tests {
             created_at: None,
             containers: None,
             pin,
+            held: None,
         };
         let images = [
             image("sha256:aaaaaaaaaaaa", "mcr.microsoft.com/dotnet/aspire-dashboard", "9.5", Some(PinOwner::App)),
@@ -1241,6 +1296,29 @@ mod tests {
         let (removable, kept) = unpinned_unused(&images, &containers);
         assert_eq!(removable, ["shop-api:1.2", "shop-api:dev"]);
         assert_eq!(kept, ["mcr.microsoft.com/dotnet/aspire-dashboard:9.5", "dashboard-copy:1", "postgres:17"]);
+    }
+
+    #[test]
+    fn cleaning_up_untagged_images_keeps_the_versions_held_for_roll_back() {
+        use crate::pins::{Hold, PinOwner};
+        let image = |id: &str, repo: Option<&str>, tag: Option<&str>, held: bool| Image {
+            id: id.into(),
+            repository: repo.map(Into::into),
+            tag: tag.map(Into::into),
+            size_bytes: None,
+            created_at: None,
+            containers: None,
+            pin: held.then_some(PinOwner::Rollback),
+            held: held.then(|| Hold { reference: "postgres:17".into(), until_ms: 1 }),
+        };
+        let images = [
+            image("sha256:aaaa", None, None, true),
+            image("sha256:bbbb", Some("postgres"), None, false),
+            image("sha256:cccc", Some("postgres"), Some("17"), false),
+            image("sha256:dddd", Some("nginx"), None, false),
+            image("sha256:dddd", Some("nginx"), Some("1.29"), false),
+        ];
+        assert_eq!(untagged_unheld(&images), (vec!["sha256:bbbb".to_string()], 1), "a tag on any row of an ID keeps it");
     }
 
     #[tokio::test]

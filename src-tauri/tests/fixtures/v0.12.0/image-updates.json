@@ -1,0 +1,90 @@
+{
+  "remote": {
+    "docker.io/library/postgres:17-alpine": {
+      "checkedMs": 1798200000000,
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "mediaType": "application/vnd.oci.image.index.v1+json",
+      "manifests": [
+        "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      ],
+      "published": "2026-12-20T08:15:00.000000Z",
+      "problem": null
+    },
+    "ghcr.io/acme/private-api:2": {
+      "checkedMs": 1798200000000,
+      "digest": null,
+      "mediaType": null,
+      "published": null,
+      "problem": {
+        "status": "needsSignIn",
+        "message": "ghcr.io wants a sign-in to read acme/private-api. Sign in under Settings > Registries."
+      }
+    }
+  },
+  "local": {
+    "docker": {
+      "sha256:3333333333333333333333333333333333333333333333333333333333333333": {
+        "digests": [
+          "postgres@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+        ],
+        "platform": "linux/amd64",
+        "created": "2026-11-02T10:00:00Z"
+      }
+    }
+  },
+  "checks": {
+    "docker": [
+      {
+        "reference": "ghcr.io/acme/private-api:2",
+        "imageId": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "status": "needsSignIn",
+        "current": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "latest": null,
+        "published": null,
+        "message": "ghcr.io wants a sign-in to read acme/private-api. Sign in under Settings > Registries.",
+        "registry": "ghcr.io",
+        "checkedMs": 1798200000000
+      },
+      {
+        "reference": "postgres:17-alpine",
+        "imageId": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "status": "updateAvailable",
+        "current": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "latest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "published": "2026-12-20T08:15:00.000000Z",
+        "message": null,
+        "registry": "docker.io",
+        "checkedMs": 1798200000000
+      }
+    ]
+  },
+  "checkedMs": {
+    "docker": 1798200000000
+  },
+  "facts": {
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111": {
+      "current": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "fixesCritical": 2,
+      "newCritical": 0,
+      "signed": false,
+      "currentSigned": true,
+      "atMs": 1798200100000
+    }
+  },
+  "applied": [
+    {
+      "engine": "docker",
+      "reference": "redis:8-alpine",
+      "previousId": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "previousDigest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "containers": [
+        "shop-cache-1"
+      ],
+      "atMs": 1798100000000,
+      "untilMs": 1798704800000,
+      "rolledBackMs": null
+    }
+  ]
+}

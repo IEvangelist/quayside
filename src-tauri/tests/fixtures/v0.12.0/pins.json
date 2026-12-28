@@ -1,0 +1,16 @@
+{
+  "pinned": [
+    "redis"
+  ],
+  "released": [],
+  "held": {
+    "sha256:abababababababababababababababababababababababababababababababab": {
+      "reference": "postgres:17-alpine",
+      "untilMs": 1798300800000
+    },
+    "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd": {
+      "reference": "nginx:1.29-alpine",
+      "untilMs": 1798905600000
+    }
+  }
+}

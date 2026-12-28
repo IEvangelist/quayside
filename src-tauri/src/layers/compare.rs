@@ -306,20 +306,21 @@ fn layer_ref(image: &Image, index: usize) -> LayerRef {
     }
 }
 
-/// Lines the two chains up by their longest run of shared layers in order; between two shared
-/// layers, the ones each image has there pair up as changed, and the rest are added or removed.
-pub fn diff_layers(a: &Image, b: &Image) -> LayerDiff {
-    let (n, m) = (a.chain.len(), b.chain.len());
+/// Lines two chains of layer IDs up by their longest run of shared layers in order: each item is a
+/// position in either chain or both. Both positions with the same ID is a shared layer; both with
+/// different IDs is a layer that changed between two shared ones; one alone was added or removed.
+pub fn align(a: &[String], b: &[String]) -> Vec<(Option<usize>, Option<usize>)> {
+    let (n, m) = (a.len(), b.len());
     let mut lcs = vec![0u32; (n + 1) * (m + 1)];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            lcs[i * (m + 1) + j] = if a.chain[i] == b.chain[j] { lcs[(i + 1) * (m + 1) + j + 1] + 1 } else { lcs[(i + 1) * (m + 1) + j].max(lcs[i * (m + 1) + j + 1]) };
+            lcs[i * (m + 1) + j] = if a[i] == b[j] { lcs[(i + 1) * (m + 1) + j + 1] + 1 } else { lcs[(i + 1) * (m + 1) + j].max(lcs[i * (m + 1) + j + 1]) };
         }
     }
     let mut matches = Vec::new();
     let (mut i, mut j) = (0, 0);
     while i < n && j < m {
-        if a.chain[i] == b.chain[j] {
+        if a[i] == b[j] {
             matches.push((i, j));
             i += 1;
             j += 1;
@@ -331,39 +332,52 @@ pub fn diff_layers(a: &Image, b: &Image) -> LayerDiff {
     }
     matches.push((n, m));
 
-    let mut pairs = Vec::new();
-    let mut totals = LayerTotals::default();
+    let mut aligned = Vec::with_capacity(n.max(m));
     let (mut i, mut j) = (0, 0);
     for (mi, mj) in matches {
         let (gap_a, gap_b) = (mi - i, mj - j);
         for k in 0..gap_a.max(gap_b) {
-            let left = (k < gap_a).then(|| layer_ref(a, i + k));
-            let right = (k < gap_b).then(|| layer_ref(b, j + k));
-            let status = match (&left, &right) {
-                (Some(_), Some(_)) => {
-                    totals.changed += 1;
-                    LayerStatus::Changed
-                }
-                (Some(_), None) => {
-                    totals.removed += 1;
-                    LayerStatus::Removed
-                }
-                _ => {
-                    totals.added += 1;
-                    LayerStatus::Added
-                }
-            };
-            totals.only_bytes[0] += left.as_ref().map_or(0, |l| l.size);
-            totals.only_bytes[1] += right.as_ref().map_or(0, |r| r.size);
-            pairs.push(LayerPair { status, a: left, b: right });
+            aligned.push(((k < gap_a).then_some(i + k), (k < gap_b).then_some(j + k)));
         }
         if mi < n {
-            let (left, right) = (layer_ref(a, mi), layer_ref(b, mj));
-            totals.shared += 1;
-            totals.shared_bytes += left.size;
-            pairs.push(LayerPair { status: LayerStatus::Shared, a: Some(left), b: Some(right) });
+            aligned.push((Some(mi), Some(mj)));
         }
         (i, j) = (mi + 1, mj + 1);
+    }
+    aligned
+}
+
+/// Lines the two chains up by their longest run of shared layers in order; between two shared
+/// layers, the ones each image has there pair up as changed, and the rest are added or removed.
+pub fn diff_layers(a: &Image, b: &Image) -> LayerDiff {
+    let mut pairs = Vec::new();
+    let mut totals = LayerTotals::default();
+    for (x, y) in align(a.chain, b.chain) {
+        let left = x.map(|i| layer_ref(a, i));
+        let right = y.map(|j| layer_ref(b, j));
+        let status = match (x, y) {
+            (Some(i), Some(j)) if a.chain[i] == b.chain[j] => {
+                totals.shared += 1;
+                totals.shared_bytes += left.as_ref().map_or(0, |l| l.size);
+                pairs.push(LayerPair { status: LayerStatus::Shared, a: left, b: right });
+                continue;
+            }
+            (Some(_), Some(_)) => {
+                totals.changed += 1;
+                LayerStatus::Changed
+            }
+            (Some(_), None) => {
+                totals.removed += 1;
+                LayerStatus::Removed
+            }
+            _ => {
+                totals.added += 1;
+                LayerStatus::Added
+            }
+        };
+        totals.only_bytes[0] += left.as_ref().map_or(0, |l| l.size);
+        totals.only_bytes[1] += right.as_ref().map_or(0, |r| r.size);
+        pairs.push(LayerPair { status, a: left, b: right });
     }
     LayerDiff { pairs, totals }
 }

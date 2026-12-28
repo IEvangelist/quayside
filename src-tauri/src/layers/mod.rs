@@ -16,6 +16,7 @@ pub(crate) mod index;
 pub mod oci;
 pub(crate) mod remote;
 mod tree;
+pub mod updates;
 
 use std::{
     collections::HashSet,

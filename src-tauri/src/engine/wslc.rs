@@ -99,6 +99,7 @@ pub fn images(out: &str) -> Vec<Image> {
                 created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
                 containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
                 pin: None,
+                held: None,
             })
         })
         .collect()

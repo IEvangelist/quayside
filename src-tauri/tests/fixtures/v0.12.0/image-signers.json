@@ -1,0 +1,13 @@
+{
+  "ghcr.io/acme/api": {
+    "kind": "keyless",
+    "identity": "https://github.com/acme/api/.github/workflows/release.yml@refs/heads/main",
+    "issuer": "https://token.actions.githubusercontent.com"
+  },
+  "registry.example.com/team/db": {
+    "kind": "key",
+    "key": "https://keys.example.com/team/db.pub",
+    "skipLog": false,
+    "signatures": null
+  }
+}

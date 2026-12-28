@@ -827,6 +827,73 @@ fn vulnerabilities(o: &Observed, g: &Gathered, now: u64, out: &mut Vec<Insight>)
     }
 }
 
+// ───────────── Image updates ─────────────
+
+/// Updates the last check found for images still here: one note listing them, and a warning for
+/// each that fixes critical vulnerabilities or drops the signature the image here has.
+fn updates(o: &Observed, g: &Gathered, out: &mut Vec<Insight>) {
+    let Some(images) = &o.images else { return };
+    let here: Vec<&super::UpdateFacts> = g.updates.iter().filter(|u| images.iter().any(|i| same_id(&i.id, &u.image_id))).collect();
+    let review = |reference: &str| open(format!("/images/{}?tab=updates", encode(reference)), "Review Update");
+    let subject = |reference: &str| Subject { kind: SubjectKind::Image, id: reference.to_string(), name: reference.to_string() };
+    for u in &here {
+        if let Some(fixed) = u.fixes_critical.filter(|n| *n > 0) {
+            let added = u.new_critical.unwrap_or(0);
+            let mut i = insight(
+                InsightKind::UpdateFixesCritical,
+                &u.reference,
+                Severity::Warning,
+                subject(&u.reference),
+                format!("Updating {} fixes {}", u.reference, plural(fixed as usize, "critical vulnerability", "critical vulnerabilities")),
+                format!(
+                    "The image its tag points at now fixes {} the image here has{}.",
+                    plural(fixed as usize, "critical vulnerability", "critical vulnerabilities"),
+                    if added > 0 { format!(", and brings {}", plural(added as usize, "new critical one", "new critical ones")) } else { String::new() }
+                ),
+                "Review the update on the image's Updates tab, then update it and recreate its containers.",
+            );
+            i.evidence.push(format!("Critical vulnerabilities fixed: {fixed}"));
+            i.evidence.push(format!("New critical vulnerabilities: {added}"));
+            i.action = review(&u.reference);
+            out.push(i);
+        }
+        if u.signed == Some(false) && u.current_signed == Some(true) {
+            let mut i = insight(
+                InsightKind::UnsignedUpdate,
+                &u.reference,
+                Severity::Warning,
+                subject(&u.reference),
+                format!("The update to {} isn't signed", u.reference),
+                format!("The image here carries a signature, and the one {}'s tag points at now carries none.", u.reference),
+                "Check who publishes the image before updating: the signature may follow shortly, or someone else may have pushed the tag.",
+            );
+            i.evidence.push("Image here: signed".into());
+            i.evidence.push("Update: no signature".into());
+            i.action = review(&u.reference);
+            out.push(i);
+        }
+    }
+    if here.is_empty() {
+        return;
+    }
+    let refs: Vec<&str> = here.iter().map(|u| u.reference.as_str()).collect();
+    let mut i = insight(
+        InsightKind::ImageUpdates,
+        "",
+        Severity::Info,
+        Subject { kind: SubjectKind::Engine, id: String::new(), name: "Images".into() },
+        if here.len() == 1 { format!("An update is available for {}", refs[0]) } else { format!("{} image updates are available", here.len()) },
+        format!("Newer images are published for {}.", names(&refs, 4)),
+        "Review each update on its image's Updates tab: what changes, who signed it, and the containers it recreates.",
+    );
+    i.evidence.extend(here.iter().map(|u| match &u.published {
+        Some(p) => format!("{}: published {}", u.reference, p.get(..10).unwrap_or(p)),
+        None => u.reference.clone(),
+    }));
+    i.action = if here.len() == 1 { review(refs[0]) } else { open("/images?show=updates".into(), "View Updates") };
+    out.push(i);
+}
+
 // ───────────── Apps: checks and network findings ─────────────
 
 fn app_checks(o: &Observed, out: &mut Vec<Insight>) {
@@ -1107,7 +1174,7 @@ fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 22] = [
+const ORDER: [InsightKind; 25] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
@@ -1124,11 +1191,14 @@ const ORDER: [InsightKind; 22] = [
     InsightKind::AppChecks,
     InsightKind::PortConflict,
     InsightKind::FixableVulnerabilities,
+    InsightKind::UpdateFixesCritical,
+    InsightKind::UnsignedUpdate,
     InsightKind::BuildCache,
     InsightKind::DanglingImages,
     InsightKind::UnusedImages,
     InsightKind::UnusedVolumes,
     InsightKind::StoppedContainers,
+    InsightKind::ImageUpdates,
     InsightKind::UnpinnedImage,
 ];
 
@@ -1145,6 +1215,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     kubernetes(o, &mut out);
     port_conflicts(o, &mut out);
     vulnerabilities(o, g, now, &mut out);
+    updates(o, g, &mut out);
     reclaimable(engine, o, &mut out);
     unpinned(o, &mut out);
     let rank = |k: InsightKind| ORDER.iter().position(|x| *x == k).unwrap_or(ORDER.len());

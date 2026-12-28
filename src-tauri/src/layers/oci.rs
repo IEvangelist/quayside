@@ -293,12 +293,12 @@ fn remember_tag(key: String, digest: &str) {
     tags.insert(key, (Instant::now(), digest.to_string()));
 }
 
-fn digest_header(response: &reqwest::Response) -> Option<String> {
+pub(super) fn digest_header(response: &reqwest::Response) -> Option<String> {
     let value = response.headers().get("docker-content-digest")?.to_str().ok()?.trim().to_string();
     digest_hex(&value).is_ok().then_some(value)
 }
 
-fn content_type(response: &reqwest::Response) -> Option<String> {
+pub(super) fn content_type(response: &reqwest::Response) -> Option<String> {
     let value = response.headers().get(header::CONTENT_TYPE)?.to_str().ok()?;
     Some(value.split(';').next().unwrap_or_default().trim().to_string()).filter(|v| !v.is_empty())
 }
@@ -855,4 +855,4 @@ pub async fn summary(input: &str, platform: Option<&str>) -> EngineResult<Value>
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

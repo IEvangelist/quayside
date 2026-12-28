@@ -1,0 +1,1 @@
+[{"critical":{"identity":{"docker-reference":"ghcr.io/sigstore/cosign/cosign:v3.1.7"},"image":{"docker-manifest-digest":"sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{"GIT_HASH":"b885999ed48e497e2d8992e9bb89a3b69eedf687","GIT_VERSION":"v3.1.7"}}]

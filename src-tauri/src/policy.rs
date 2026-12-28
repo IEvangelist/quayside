@@ -82,6 +82,7 @@ pub const SETTINGS: &[&str] = &[
     "scanWith",
     "updateMode",
     "updateChannel",
+    "imageUpdateChecks",
 ];
 
 /// The AI providers a policy can allow, by the names `ai.json` uses.

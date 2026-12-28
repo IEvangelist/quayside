@@ -271,9 +271,9 @@ struct Parsed {
 }
 
 /// One DER element: its tag, its contents, what follows it, and the whole element.
-type Element<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
+pub(crate) type Element<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
 
-fn tlv(data: &[u8]) -> Option<Element<'_>> {
+pub(crate) fn tlv(data: &[u8]) -> Option<Element<'_>> {
     let tag = *data.first()?;
     let first = *data.get(1)?;
     let (len, header) = if first < 0x80 {
@@ -358,7 +358,7 @@ fn text(tag: u8, value: &[u8]) -> String {
 }
 
 /// UTCTime (`YYMMDDHHMMSSZ`) or GeneralizedTime (`YYYYMMDDHHMMSS[.fff]Z`), as milliseconds since 1970.
-fn time(tag: u8, value: &[u8]) -> Option<i64> {
+pub(crate) fn time(tag: u8, value: &[u8]) -> Option<i64> {
     let s = std::str::from_utf8(value).ok()?;
     let s = s.strip_suffix('Z')?;
     let (year, rest) = match tag {

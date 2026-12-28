@@ -387,6 +387,17 @@ fn parse_cyclonedx(doc: &serde_json::Value) -> Parsed {
 /// Packages from an SBOM a registry holds for an image: SPDX or CycloneDX JSON, on its own or as
 /// an in-toto statement's predicate (BuildKit's and cosign's attestations).
 pub fn parse_document(bytes: &[u8]) -> EngineResult<Parsed> {
+    let doc = document_of(bytes)?;
+    if doc.get("spdxVersion").is_some() {
+        Ok(parse_spdx(&doc))
+    } else {
+        Ok(parse_cyclonedx(&doc))
+    }
+}
+
+/// The SPDX or CycloneDX document in an SBOM a registry holds, unwrapped from its DSSE envelope
+/// and in-toto statement when it has them, as scanners read it.
+pub fn document_of(bytes: &[u8]) -> EngineResult<serde_json::Value> {
     let unreadable = |detail: String| EngineError::Command { message: "The image's SBOM couldn't be read.".into(), detail: Some(detail) };
     let mut doc: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| unreadable(e.to_string()))?;
     // A DSSE envelope wraps the statement in base64.
@@ -397,10 +408,8 @@ pub fn parse_document(bytes: &[u8]) -> EngineResult<Parsed> {
     if let Some(predicate) = doc.get("predicate").filter(|_| doc.get("predicateType").is_some()) {
         doc = predicate.clone();
     }
-    if doc.get("spdxVersion").is_some() {
-        Ok(parse_spdx(&doc))
-    } else if doc.get("bomFormat").and_then(serde_json::Value::as_str) == Some("CycloneDX") {
-        Ok(parse_cyclonedx(&doc))
+    if doc.get("spdxVersion").is_some() || doc.get("bomFormat").and_then(serde_json::Value::as_str) == Some("CycloneDX") {
+        Ok(doc)
     } else {
         Err(unreadable("It's neither SPDX nor CycloneDX JSON.".into()))
     }
