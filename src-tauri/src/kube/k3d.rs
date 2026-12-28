@@ -460,11 +460,15 @@ async fn config_path(runner: &Runner, file: &ConfigFile) -> EngineResult<String>
 
 // ───────────── Making, starting and stopping ─────────────
 
-/// Makes the volumes the nodes keep their data in, labeled as Quayside's.
+/// Makes the volumes the nodes keep their data in, labeled as Quayside's. Upgrades and resets keep
+/// them, so ones that exist are fine: Docker hands back the volume, but Podman refuses.
 async fn make_volumes(backend: &Backend, spec: &Spec) -> EngineResult<()> {
     for name in spec.volume_names() {
         let label = format!("dev.quayside.cluster={}", spec.name);
-        backend.run(strings(&["volume", "create", "--label", &label, &name]), ACTION_TIMEOUT).await?;
+        let out = cli::capture(&backend.exe, &backend.argv(strings(&["volume", "create", "--label", &label, &name])), ACTION_TIMEOUT).await?;
+        if !out.success && !format!("{}{}", out.stderr, out.stdout).to_lowercase().contains("already exists") {
+            return Err(cli::command_error(&out.stderr, &out.stdout));
+        }
     }
     Ok(())
 }
