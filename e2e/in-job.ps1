@@ -1,8 +1,8 @@
 # Runs a command in a Windows job object, then ends everything still in the job: what the command
 # left running when it exited, or all of it at the deadline. Every process the command starts joins
 # the job, including ones whose parent has exited, which a kill by process tree can't reach. A GitHub
-# runner can't finish a step while any process holds the step's output, so one such process kept
-# smoke steps running 45 minutes past their 10-minute timeout.
+# runner can't finish a step while any process holds the step's output, so without it one stray
+# process can keep a smoke step running past its timeout.
 # Usage: ./e2e/in-job.ps1 -Minutes 9 -- node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe
 # The -- keeps PowerShell from reading the command's own flags as this script's.
 param(
