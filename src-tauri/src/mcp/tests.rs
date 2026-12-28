@@ -688,7 +688,8 @@ async fn load_toolset_lists_a_group_and_says_the_list_changed() {
     assert!(!failed || !text.contains("no tool named"), "a known tool runs whether it's listed or not: {text}");
 
     let _ = client.get_prompt(rmcp::model::GetPromptRequestParams::new("free_space")).await;
-    for set in super::tools::TOOLSETS.iter().map(|t| t.name).filter(|name| *name != "images") {
+    // Every toolset with something to offer now: a Labs feature's waits until it's on.
+    for set in super::tools::TOOLSETS.iter().filter(|t| t.name != "images" && t.tools.iter().any(|tool| super::tools::open(tool))).map(|t| t.name) {
         assert!(!call_any(&client, "load_toolset", json!({ "toolsets": [set] })).await.0);
     }
     let listed = names(client.list_all_tools().await.unwrap());
