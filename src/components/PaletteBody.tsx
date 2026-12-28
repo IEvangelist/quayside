@@ -102,6 +102,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "containerize", label: "Containerize a Folder…", icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
+      ...(active ? [{ id: "create-network", label: "Create a Network…", icon: Network, run: () => navigate("/networks?create=1") }] : []),
       ...(active ? [{ id: "check-port", label: "Check a Port…", icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },

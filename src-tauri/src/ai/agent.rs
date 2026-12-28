@@ -585,6 +585,10 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let (from, to) = (arg("from").unwrap_or_else(|| "a container".into()), arg("to").unwrap_or_else(|| "its target".into()));
             pair(format!("Tracing a request from {from} to {to}"), format!("Ran a trace from {from} to {to}"))
         }
+        "create_network" => {
+            let network = arg("name").unwrap_or_else(|| "a network".into());
+            verb("Creating", "Created", &format!("the network {network}"))
+        }
         "scan_image" => verb("Scanning", "Scanned", &image),
         other => pair(format!("Running {other}"), format!("Ran {other}")),
     }
@@ -866,6 +870,7 @@ mod tests {
         assert_eq!(describe("list_endpoints", &json!({ "port": 5432 })).1, "Checked port 5432");
         assert_eq!(describe("launch_template", &json!({ "template": "postgres", "name": "orders-db" })).1, "Launched orders-db");
         assert_eq!(describe("propose_container_files", &json!({ "folder": "C:\\src\\shop\\" })).1, "Drafted container files for shop");
+        assert_eq!(describe("create_network", &json!({ "name": "payments" })).0, "Creating the network payments");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

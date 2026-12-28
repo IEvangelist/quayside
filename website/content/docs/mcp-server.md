@@ -52,7 +52,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
-| `network` | Networks, ports, network findings, request traces, the proxy and registry mirrors |
+| `network` | Networks and creating them, ports, network findings, request traces, the proxy and registry mirrors |
 | `system` | Volumes, container stats, GPUs, running and removing containers, and commands in containers |
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
@@ -152,6 +152,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names), can't use the host's network, and gives the container every GPU only when asked (`gpus: "all"`) and the engine can | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
+| `create_network`, which makes bridge networks only. Given `free` as the subnet, it picks one no network or route here uses, VPNs included; a subnet the agent picks that a route or VPN covers is named in the request, and one another network uses is refused | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents)) | |
 

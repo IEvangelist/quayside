@@ -290,7 +290,6 @@ export const api = {
   },
   remove: (engine: EngineKind, object: ObjectType, id: string, force = false) => call<void>("object_remove", { engine, object, id, force }),
   createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
-  createNetwork: (engine: EngineKind, name: string, internal: boolean) => call<string>("network_create", { engine, name, internal }),
   prune: (engine: EngineKind, target: PruneTarget) => call<string>("prune", { engine, target }),
   /** Pins or unpins the repository `reference` names, on every engine. */
   pinImage: (reference: string, pinned: boolean) => call<void>(pinned ? "image_pin" : "image_unpin", { reference }),

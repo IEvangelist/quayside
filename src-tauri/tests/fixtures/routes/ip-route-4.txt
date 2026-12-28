@@ -1,0 +1,25 @@
+default via 192.168.1.1 dev wlp2s0 proto dhcp src 192.168.1.20 metric 600 
+10.8.0.0/24 dev wg0 proto kernel scope link src 10.8.0.2 
+10.20.0.0/16 dev wg0 scope link 
+10.30.0.0/16 proto static metric 100 
+	nexthop via 10.8.0.1 dev wg0 weight 1 
+	nexthop via 10.8.0.3 dev wg0 weight 1 
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown 
+172.18.0.0/16 dev br-5e1f2a3b4c5d proto kernel scope link src 172.18.0.1 
+192.168.1.0/24 dev wlp2s0 proto kernel scope link src 192.168.1.20 metric 600 
+default dev wg0 table 51820 scope link 
+100.64.0.0/10 dev tailscale0 table 52 
+100.100.100.100 dev tailscale0 table 52 
+throw 127.0.0.0/8 table 52 
+throw 192.168.1.0/24 table 52 
+local 10.8.0.2 dev wg0 table local proto kernel scope host src 10.8.0.2 
+broadcast 10.8.0.255 dev wg0 table local proto kernel scope link src 10.8.0.2 
+local 127.0.0.0/8 dev lo table local proto kernel scope host src 127.0.0.1 
+local 127.0.0.1 dev lo table local proto kernel scope host src 127.0.0.1 
+broadcast 127.255.255.255 dev lo table local proto kernel scope link src 127.0.0.1 
+local 172.17.0.1 dev docker0 table local proto kernel scope host src 172.17.0.1 
+broadcast 172.17.255.255 dev docker0 table local proto kernel scope link src 172.17.0.1 linkdown 
+local 172.18.0.1 dev br-5e1f2a3b4c5d table local proto kernel scope host src 172.18.0.1 
+broadcast 172.18.255.255 dev br-5e1f2a3b4c5d table local proto kernel scope link src 172.18.0.1 
+local 192.168.1.20 dev wlp2s0 table local proto kernel scope host src 192.168.1.20 
+broadcast 192.168.1.255 dev wlp2s0 table local proto kernel scope link src 192.168.1.20 

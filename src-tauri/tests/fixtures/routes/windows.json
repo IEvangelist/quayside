@@ -1,0 +1,43 @@
+{
+  "interfaces": [
+    { "index": 1, "alias": "Loopback Pseudo-Interface 1", "description": "Software Loopback Interface 1", "ifType": 24 },
+    { "index": 9, "alias": "Bluetooth Network Connection", "description": "Bluetooth Device (Personal Area Network)", "ifType": 6 },
+    { "index": 12, "alias": "Wi-Fi", "description": "Intel(R) Wi-Fi 6E AX211 160MHz", "ifType": 71 },
+    { "index": 18, "alias": "Teredo Tunneling Pseudo-Interface", "description": "Teredo Tunneling Pseudo-Interface", "ifType": 131 },
+    { "index": 21, "alias": "Ethernet 3", "description": "PANGP Virtual Ethernet Adapter Secure", "ifType": 6 },
+    { "index": 29, "alias": "vEthernet (Default Switch)", "description": "Hyper-V Virtual Ethernet Adapter", "ifType": 6 },
+    { "index": 33, "alias": "vEthernet (WSL (Hyper-V firewall))", "description": "Hyper-V Virtual Ethernet Adapter #2", "ifType": 6 },
+    { "index": 41, "alias": "Tailscale", "description": "Tailscale Tunnel", "ifType": 53 }
+  ],
+  "routes": [
+    { "prefix": "0.0.0.0/0", "nextHop": "192.168.1.1", "interface": 12 },
+    { "prefix": "10.0.0.0/8", "nextHop": "0.0.0.0", "interface": 21 },
+    { "prefix": "10.200.4.17/32", "nextHop": "0.0.0.0", "interface": 21 },
+    { "prefix": "100.64.0.0/10", "nextHop": "0.0.0.0", "interface": 41 },
+    { "prefix": "100.100.100.100/32", "nextHop": "0.0.0.0", "interface": 41 },
+    { "prefix": "127.0.0.0/8", "nextHop": "0.0.0.0", "interface": 1 },
+    { "prefix": "127.0.0.1/32", "nextHop": "0.0.0.0", "interface": 1 },
+    { "prefix": "127.255.255.255/32", "nextHop": "0.0.0.0", "interface": 1 },
+    { "prefix": "172.19.0.0/20", "nextHop": "0.0.0.0", "interface": 33 },
+    { "prefix": "172.19.0.1/32", "nextHop": "0.0.0.0", "interface": 33 },
+    { "prefix": "172.19.15.255/32", "nextHop": "0.0.0.0", "interface": 33 },
+    { "prefix": "172.21.32.0/20", "nextHop": "0.0.0.0", "interface": 29 },
+    { "prefix": "172.21.32.1/32", "nextHop": "0.0.0.0", "interface": 29 },
+    { "prefix": "172.21.47.255/32", "nextHop": "0.0.0.0", "interface": 29 },
+    { "prefix": "192.168.1.0/24", "nextHop": "0.0.0.0", "interface": 12 },
+    { "prefix": "192.168.1.46/32", "nextHop": "0.0.0.0", "interface": 12 },
+    { "prefix": "192.168.1.255/32", "nextHop": "0.0.0.0", "interface": 12 },
+    { "prefix": "224.0.0.0/4", "nextHop": "0.0.0.0", "interface": 1 },
+    { "prefix": "224.0.0.0/4", "nextHop": "0.0.0.0", "interface": 12 },
+    { "prefix": "255.255.255.255/32", "nextHop": "0.0.0.0", "interface": 12 },
+    { "prefix": "::/0", "nextHop": "fe80::1a2b:3cff:fe4d:5e6f", "interface": 12 },
+    { "prefix": "::1/128", "nextHop": "::", "interface": 1 },
+    { "prefix": "2001::/32", "nextHop": "::", "interface": 18 },
+    { "prefix": "fd7a:115c:a1e0::/48", "nextHop": "::", "interface": 41 },
+    { "prefix": "fe80::/64", "nextHop": "::", "interface": 12 },
+    { "prefix": "fe80::/64", "nextHop": "::", "interface": 33 },
+    { "prefix": "fe80::/64", "nextHop": "::", "interface": 29 },
+    { "prefix": "ff00::/8", "nextHop": "::", "interface": 1 },
+    { "prefix": "ff00::/8", "nextHop": "::", "interface": 12 }
+  ]
+}

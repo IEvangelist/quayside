@@ -1,0 +1,43 @@
+[
+  {
+    "id": "network-create",
+    "alt": "Create a Network on WSL Containers, with the name payments and Bridge as the driver. Macvlan, IPvlan and Overlay are off, because WSL Containers makes bridge networks only. Suggest a Free Subnet filled in 172.22.0.0/24 and says nothing here uses it: it checked 3 networks and 5 routes, including GlobalProtect's. In use here is open: a strip of 172.16.0.0/12 marks the bridge and shop networks, the WSL route, GlobalProtect's 172.24.0.0/13 and the new network, and a table lists each subnet with what uses it.",
+    "route": "?scenario=w1-network-options-vpn#/networks?create=1",
+    "steps": [
+      { "wait": 600 },
+      { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "payments" } },
+      { "click": { "role": "button", "name": "Suggest a Free Subnet" } },
+      { "click": { "role": "button", "name": "In use here" } },
+      { "wait": 400 }
+    ],
+    "height": 1040,
+    "settle": 700
+  },
+  {
+    "id": "network-create-checks",
+    "alt": "Create a Network with the subnet 172.25.0.0/24 and the gateway 172.26.0.1. Under the subnet, a warning: it overlaps 172.24.0.0/13, a route through GlobalProtect, so containers on this network can't reach addresses in it. Under the gateway, an error: the gateway has to be inside 172.25.0.0/24, with a button to use 172.25.0.1.",
+    "route": "?scenario=w1-network-options-vpn#/networks?create=1",
+    "steps": [
+      { "wait": 600 },
+      { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "payments" } },
+      { "fill": { "role": "textbox", "name": "Subnet", "exact": true, "value": "172.25.0.0/24" } },
+      { "fill": { "role": "textbox", "name": "Gateway", "exact": true, "value": "172.26.0.1" } },
+      { "wait": 300 }
+    ],
+    "settle": 700
+  },
+  {
+    "id": "network-create-macvlan",
+    "alt": "Create a Network on Linux with Docker Engine, with Macvlan as the driver and wlp2s0 as the parent interface. A warning under it: wlp2s0 is Wi-Fi, access points drop traffic from MAC addresses that didn't connect to them, and macvlan gives each container its own, while IPvlan containers share wlp2s0's and work over Wi-Fi. Use IPvlan follows. Use wlp2s0's Network filled in the subnet 192.168.1.0/24, the gateway 192.168.1.1 and the IP range 192.168.1.224/27, with a reminder to pick a range the router doesn't hand out.",
+    "route": "?os=linux#/networks?create=1",
+    "steps": [
+      { "wait": 600 },
+      { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "lan" } },
+      { "click": { "role": "radio", "name": "Macvlan" } },
+      { "click": { "role": "button", "name": "Use wlp2s0's Network" } },
+      { "wait": 300 }
+    ],
+    "height": 1100,
+    "settle": 700
+  }
+]

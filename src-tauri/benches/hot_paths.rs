@@ -276,5 +276,31 @@ fn containerize(c: &mut Criterion) {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize);
+/// 2,000 subnets in use, as networks and routes scatter them over the private ranges: /24s and /16s
+/// through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order.
+fn used_subnets() -> Vec<(u32, u8)> {
+    let mut rng = Lcg(11);
+    let v4 = |a: u32, b: u32, c: u32| (a << 24) | (b << 16) | (c << 8);
+    let mut used: Vec<(u32, u8)> = (0..1_990)
+        .map(|_| match rng.next(3) {
+            0 => (v4(172, 16 + rng.next(16) as u32, rng.next(256) as u32), 24),
+            1 => (v4(192, 168, rng.next(256) as u32), 24),
+            _ => (v4(172, 16 + rng.next(16) as u32, 0), 16),
+        })
+        .collect();
+    used.extend([(v4(10, 0, 0), 8), (v4(100, 64, 0), 10), (v4(172, 24, 0), 13), (v4(192, 168, 1), 24), (v4(10, 8, 0), 24)]);
+    used.extend([(v4(172, 19, 0), 20), (v4(172, 29, 48), 20), (v4(192, 168, 65), 24), (v4(192, 168, 64), 24), (v4(169, 254, 0), 16)]);
+    used
+}
+
+fn subnets(c: &mut Criterion) {
+    let used = used_subnets();
+    assert!(bench::free_subnet(&used).is_some());
+    let mut group = c.benchmark_group("subnets");
+    group.sample_size(50).throughput(Throughput::Elements(used.len() as u64));
+    group.bench_function("suggest_among_2000_used", |b| b.iter(|| bench::free_subnet(black_box(&used))));
+    group.finish();
+}
+
+criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize, subnets);
 criterion_main!(benches);

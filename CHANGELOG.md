@@ -92,8 +92,17 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - With AI turned on, **Refine with AI** changes the drafts where the project needs something they can't know, such as a health endpoint the app already serves, says why for each change, and shows what Quayside's checks find with the changes made.
 - Agents get the same drafts from the MCP server's new `craft` toolset. `propose_container_files` drafts without writing anything, and `write_container_files` writes after you've seen each file and allowed it; **Undo Change** puts back what was there.
 
+### Creating networks
+
+- **Create Network** asks for more than a name: the driver, the subnet, gateway and IP range, IPv6 and its subnet, DNS servers on Podman, Internal only, Attachable and labels. Each field is checked as you type, with a button that fixes what it can, and a driver or option the engine can't do is unavailable with the reason. See [Creating a network](https://ievangelist.github.io/quayside/docs/networks#creating-a-network).
+- **Suggest a Free Subnet** picks the first `/24` that no network on the engine and no route on your computer uses, VPN routes included, and says what it checked. A subnet that overlaps a VPN route gets a warning naming the VPN, because containers on it can't reach anything behind the VPN. **In use here** shows what the dialog checked, on a strip of the private range and in a table.
+- On Linux, Docker Engine and Podman running as root make macvlan and IPvlan networks, which put containers on your own network. The parent interface comes filled in, and one button fills in the subnet, gateway and an IP range from that interface's network. Macvlan on Wi-Fi points you to IPvlan, because access points drop traffic from MAC addresses that didn't connect to them.
+- Docker Engine in a Swarm makes overlay networks, and **Attachable** lets containers started outside a Swarm service join them.
+- Agents can create a bridge network through the MCP server's new `create_network` tool, on a free subnet if they ask for one. Quayside asks you first.
+
 ### Fixes
 
+- Docker API clients that create a network with an IPv4 and an IPv6 subnet on Apple's containers get both. Only the first was used, and a gateway or IP range Apple doesn't take was dropped without a word; the reply now warns about it.
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
 - Typing quickly in a list's filter, on Containers, Images, Volumes, Networks or any other list, no longer drops letters. The filter is still kept in the page's address, so Back and links bring it back.
 - The Containers list's CPU and Memory columns update with each reading, and a container's insight mark appears as soon as the insight is found. Both used to keep what they showed when the page opened, often no readings at all.

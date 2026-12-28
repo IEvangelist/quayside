@@ -825,7 +825,6 @@ export const handlers: Record<string, Handler> = {
     return null;
   },
   volume_create: (a) => a.name,
-  network_create: (a) => hex(`net:${a.name}`),
   prune: (a) => (a.target === "buildCache" ? "Total reclaimed space: 1.131GB" : "Total reclaimed space: 0B"),
   image_tag: noop,
   image_history: (a) => {

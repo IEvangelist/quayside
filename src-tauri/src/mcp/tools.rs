@@ -372,6 +372,12 @@ pub const SPECS: &[Spec] = &[
         false,
     ),
     changer(
+        "create_network",
+        "Create Network",
+        "Creates a bridge network on the active engine. Give subnet \"free\" for one no other network or route here uses, VPNs included. Asks the user first.",
+        false,
+    ),
+    changer(
         "scan_image",
         "Scan Image",
         "Scans an image for known vulnerabilities with Trivy or Grype (installed in Quayside's Security page) and saves the report. Asks the user first.",
@@ -516,8 +522,8 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "network",
-        summary: "networks, ports, network findings, request traces, the proxy and mirrors",
-        tools: &["list_networks", "list_endpoints", "get_network_findings", "run_network_trace", "get_proxy_status"],
+        summary: "networks and creating them, ports, network findings, request traces, the proxy and mirrors",
+        tools: &["list_networks", "create_network", "list_endpoints", "get_network_findings", "run_network_trace", "get_proxy_status"],
     },
     Toolset {
         name: "system",
@@ -709,6 +715,17 @@ fn schema(name: &str) -> Value {
             }
             object(properties, &["folder"])
         }
+        "create_network" => object(
+            json!({
+                "name": { "type": "string" },
+                "subnet": { "type": "string", "description": "IPv4, like 172.22.0.0/24, or \"free\". Default: the engine picks." },
+                "gateway": { "type": "string" },
+                "internal": { "type": "boolean", "description": "No way out to the internet or this computer." },
+                "ipv6": { "type": "boolean" },
+                "labels": { "type": "object", "maxProperties": 64, "additionalProperties": { "type": "string" } }
+            }),
+            &["name"],
+        ),
         "exec_in_sandbox" => object(
             json!({
                 "sandbox": sandbox(),
@@ -1525,6 +1542,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "exec_in_container" => Box::pin(exec_in_container(ctx, spec, parse(args)?, consent)).await,
         "run_container" => Box::pin(run_container(ctx, spec, parse(args)?, consent)).await,
         "open_app" => Box::pin(open_app(ctx, spec, parse(args)?, consent)).await,
+        "create_network" => Box::pin(create_network(ctx, spec, parse(args)?, consent)).await,
         "list_sandboxes" => {
             parse::<NoArgs>(args)?;
             sandbox::list(ctx).await.map(render)
@@ -3782,6 +3800,114 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct NetworkArgs {
+    name: String,
+    subnet: Option<String>,
+    gateway: Option<String>,
+    #[serde(default)]
+    internal: bool,
+    #[serde(default)]
+    ipv6: bool,
+    #[serde(default)]
+    labels: std::collections::BTreeMap<String, String>,
+}
+
+/// What create_network will create, checked as the dialog's Create checks it, and how the prompt
+/// says it. `free` is the subnet Suggest a Free Subnet picked when the agent asked for one; `used`
+/// is what's in use here, which a subnet the agent chose is checked against as the dialog checks it.
+fn network_plan(
+    a: NetworkArgs,
+    kind: EngineKind,
+    free: Option<&crate::subnets::Suggestion>,
+    used: &[crate::subnets::Used],
+) -> Result<(crate::engine::networks::NetworkSpec, String), Stop> {
+    use crate::{
+        engine::{EnvVar, networks},
+        subnets::Source,
+    };
+    if a.labels.values().any(|v| v.chars().any(spoofs)) {
+        return Err(Stop::Invalid("Label values can't hold characters that hide or reorder text.".into()));
+    }
+    let subnet = match (free, a.subnet.as_deref().map(str::trim)) {
+        (Some(s), _) => Some(s.subnet.clone()),
+        (None, Some(text)) if !text.is_empty() => Some(text.to_string()),
+        _ => None,
+    };
+    let spec = networks::NetworkSpec {
+        name: a.name,
+        subnet,
+        gateway: a.gateway,
+        internal: a.internal,
+        ipv6: a.ipv6,
+        labels: a.labels.into_iter().map(|(key, value)| EnvVar { key, value }).collect(),
+        ..Default::default()
+    };
+    let checked = networks::check(&spec, kind)?;
+    let on = kind.display_name();
+    let mut lines = vec![format!("Creates a bridge network named {} on {on}.", checked.name)];
+    lines.push(match (checked.subnet, free) {
+        (Some(s), Some(f)) => {
+            let vpns = if f.vpns.is_empty() { String::new() } else { format!(", {} included", f.vpns.join(" and ")) };
+            format!("Subnet: {s}, which no network or route here uses (it checked {} networks and {} routes{vpns}).", f.networks, f.routes)
+        }
+        (Some(s), None) => format!("Subnet: {s}"),
+        (None, _) => format!("Subnet: {on} picks one."),
+    });
+    if let (Some(s), None) = (checked.subnet, free) {
+        let hits: Vec<&crate::subnets::Used> = used.iter().filter(|u| u.block.overlaps(s)).collect();
+        if let Some(n) = hits.iter().find(|u| u.source == Source::Network) {
+            return Err(Stop::Invalid(format!("{} already uses {}. Choose another subnet, or pass \"free\" for one nothing here uses.", n.name, n.prefix)));
+        }
+        if let Some(r) = hits.first() {
+            let through = match r.vpn.as_deref() {
+                Some("VPN") => format!("a VPN ({})", r.name),
+                Some(vpn) => vpn.to_string(),
+                None => r.name.clone(),
+            };
+            lines.push(format!("Warning: it overlaps {}, a route through {through}. Containers on this network can't reach addresses in it.", r.prefix));
+        }
+    }
+    if let Some(g) = checked.gateway {
+        lines.push(format!("Gateway: {g}"));
+    }
+    if checked.ipv6 {
+        lines.push(format!("IPv6: on, with {}", checked.ipv6_subnet.map_or_else(|| format!("a subnet {on} picks"), |s| s.to_string())));
+    }
+    if checked.internal {
+        lines.push("Internal: containers on it can't reach the internet or this computer.".into());
+    }
+    if !checked.labels.is_empty() {
+        lines.push(format!("Labels: {}", checked.labels.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ")));
+    }
+    Ok((spec, lines.join("\n")))
+}
+
+async fn create_network(ctx: &Ctx, spec: &Spec, a: NetworkArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let engine = backend.kind;
+    let fresh = Duration::from_secs(60);
+    let (free, space) = match a.subnet.as_deref().map(str::trim) {
+        Some(s) if s.eq_ignore_ascii_case("free") => {
+            (Some(crate::subnets::suggest_for(&backend, crate::subnets::cidr::Family::Ipv4, None, fresh).await?), None)
+        }
+        Some(s) if !s.is_empty() => (None, Some(crate::subnets::space(&backend, fresh).await.0)),
+        _ => (None, None),
+    };
+    let used = space.as_ref().map_or(&[][..], |s| &s.used[..]);
+    let (network, detail) = network_plan(a, engine, free.as_ref(), used)?;
+    ask(ctx, spec, engine, format!("Create the network {}?", network.name), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Create network {}", network.name), format!("Created network {}", network.name))?;
+    let result = backend.create_network_with(&network).await;
+    job.finish(&result);
+    let id = result?;
+    crate::subnets::forget();
+    let subnet = network.subnet.as_deref().map(|s| format!(" on {s}")).unwrap_or_default();
+    Ok(format!("Created the network {} ({}){subnet} on {}.", network.name, id.chars().take(12).collect::<String>(), engine.display_name()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OpenAppArgs {
     path: String,
 }
@@ -4212,6 +4338,69 @@ mod run_tests {
         assert!(command_args(&args(&["sh", "\u{1b}[2J"]), "command").is_err());
         assert!(command_args(&args(&["sh", "x\u{200b}"]), "command").is_err());
         assert!(command_args(&vec!["a".to_string(); MAX_ARGS + 1], "command").is_err());
+    }
+
+    #[test]
+    fn network_plans_name_the_free_subnet_and_refuse_what_the_engine_cant_do_before_asking() {
+        use crate::subnets::{Source, Used, cidr};
+        let args = |v: Value| serde_json::from_value::<NetworkArgs>(v).unwrap();
+        let free = crate::subnets::Suggestion {
+            subnet: "172.22.0.0/24".into(),
+            family: cidr::Family::Ipv4,
+            gateway: Some("172.22.0.1".into()),
+            networks: 3,
+            routes: 5,
+            vpns: vec!["GlobalProtect".into()],
+            ms: 0.1,
+            fresh: false,
+        };
+        let (spec, detail) = network_plan(
+            args(json!({ "name": "payments", "subnet": "free", "internal": true, "labels": { "team": "pay" } })),
+            EngineKind::Wslc,
+            Some(&free),
+            &[],
+        )
+        .unwrap_or_else(|_| panic!("a valid plan"));
+        assert_eq!(spec.subnet.as_deref(), Some("172.22.0.0/24"));
+        assert_eq!(
+            detail,
+            "Creates a bridge network named payments on WSL Containers.\nSubnet: 172.22.0.0/24, which no network or route here uses (it checked 3 networks and 5 routes, GlobalProtect included).\nInternal: containers on it can't reach the internet or this computer.\nLabels: team=pay"
+        );
+        let (_, plain) = network_plan(args(json!({ "name": "plain" })), EngineKind::Docker, None, &[]).unwrap_or_else(|_| panic!("a valid plan"));
+        assert_eq!(plain, "Creates a bridge network named plain on Docker Engine.\nSubnet: Docker Engine picks one.");
+
+        // A subnet the agent chose is checked against what's here, as the dialog checks it.
+        let used = |prefix: &str, source, name: &str, vpn: Option<&str>| Used {
+            prefix: prefix.into(),
+            family: cidr::Family::Ipv4,
+            source,
+            name: name.into(),
+            gateway: None,
+            vpn: vpn.map(Into::into),
+            block: cidr::parse(prefix).unwrap(),
+        };
+        let here = [used("172.21.0.0/16", Source::Network, "shop_backend", None), used("172.24.0.0/13", Source::Route, "Ethernet 3", Some("GlobalProtect"))];
+        let (_, beside) = network_plan(args(json!({ "name": "vpn-side", "subnet": "172.25.0.0/24" })), EngineKind::Docker, None, &here)
+            .unwrap_or_else(|_| panic!("a warning, not a refusal"));
+        assert!(
+            beside.ends_with("\nWarning: it overlaps 172.24.0.0/13, a route through GlobalProtect. Containers on this network can't reach addresses in it."),
+            "{beside}"
+        );
+        let Err(Stop::Invalid(taken)) = network_plan(args(json!({ "name": "clash", "subnet": "172.21.4.0/24" })), EngineKind::Docker, None, &here) else {
+            panic!("a subnet another network uses was taken")
+        };
+        assert_eq!(taken, "shop_backend already uses 172.21.0.0/16. Choose another subnet, or pass \"free\" for one nothing here uses.");
+
+        // WSL Containers takes one subnet, so IPv6 beside an IPv4 subnet is refused before anyone is asked.
+        let Err(Stop::Engine(EngineError::Unsupported(reason))) =
+            network_plan(args(json!({ "name": "dual", "subnet": "10.5.0.0/24", "ipv6": true })), EngineKind::Wslc, None, &[])
+        else {
+            panic!("WSL Containers took two subnets")
+        };
+        assert!(reason.starts_with("WSL Containers takes one subnet"), "{reason}");
+        assert!(network_plan(args(json!({ "name": "x", "subnet": "10.5.0.9/24" })), EngineKind::Docker, None, &[]).is_err());
+        assert!(network_plan(args(json!({ "name": "x", "labels": { "team": "a\u{202e}b" } })), EngineKind::Docker, None, &[]).is_err());
+        assert!(serde_json::from_value::<NetworkArgs>(json!({ "name": "x", "driver": "macvlan" })).is_err(), "agents make bridge networks only");
     }
 
     #[test]

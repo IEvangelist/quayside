@@ -370,7 +370,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't pause. Stop the container instead.".into() },
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
-    vec![
+    let mut capabilities = vec![
         Capability { feature: "containers.pause", support: pause },
         Capability { feature: "images.history", support: images::history_support(kind) },
         Capability { feature: "containers.update", support: update_support(kind) },
@@ -380,7 +380,9 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "builds.cache", support: builders::cache_support(kind) },
         Capability { feature: "containers.debug.toolbox", support: debug::toolbox_support(kind) },
         Capability { feature: "containers.debug.copy", support: debug::copy_support(kind) },
-    ]
+    ];
+    capabilities.extend(networks::create_support(kind));
+    capabilities
 }
 
 /// Whether restart policies can change on a live container. Elsewhere Quayside recreates it.
@@ -937,14 +939,10 @@ impl Backend {
         Ok(self.run(vec!["volume".into(), "create".into(), name], ACTION_TIMEOUT).await?.trim().to_string())
     }
 
+    /// A bridge network with nothing but a name and, optionally, no way out
+    /// (`networks::NetworkSpec` has the rest).
     pub async fn create_network(&self, name: &str, internal: bool) -> EngineResult<String> {
-        let name = operand(name, "network name")?;
-        let mut args = strings(&["network", "create"]);
-        if internal {
-            args.push("--internal".into());
-        }
-        args.push(name);
-        Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
+        self.create_network_with(&networks::NetworkSpec { name: name.into(), internal, ..Default::default() }).await
     }
 
     pub async fn prune(&self, target: PruneTarget) -> EngineResult<String> {

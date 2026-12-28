@@ -1,0 +1,11 @@
+::1 dev lo proto kernel metric 256 pref medium
+fdaa:bbcc:ddee::/64 dev wlp2s0 proto ra metric 600 pref medium
+fe80::/64 dev wlp2s0 proto kernel metric 1024 pref medium
+fe80::/64 dev wg0 proto kernel metric 256 pref medium
+default via fe80::1 dev wlp2s0 proto ra metric 600 pref medium
+fd7a:115c:a1e0::/48 dev tailscale0 table 52 metric 1024 pref medium
+local ::1 dev lo table local proto kernel metric 0 pref medium
+local fdaa:bbcc:ddee::2a dev wlp2s0 table local proto kernel metric 0 pref medium
+local fe80::4e2a:9bff:fe11:2233 dev wlp2s0 table local proto kernel metric 0 pref medium
+multicast ff00::/8 dev wlp2s0 table local proto kernel metric 256 pref medium
+multicast ff00::/8 dev tailscale0 table local proto kernel metric 256 pref medium

@@ -1,6 +1,6 @@
-import { Check, Copy, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
+import { Copy, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
+import { Button as AriaButton, Cell, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
@@ -16,10 +16,11 @@ import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelec
 import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContainers, useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { useContainers, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { NetworkCreateDialog } from "../components/NetworkCreateDialog";
 
 const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "select", label: "Select", className: "col-select", fixed: true },
@@ -335,13 +336,8 @@ export function NetworksPage() {
   const { confirm } = useUi();
   const { notify } = useActivity();
   const remove = useRemove("network");
-  const create = useCreateNetwork();
   const prune = usePrune("networks");
   const list = useListState<"name" | "driver" | "id" | "created">({ sort: "name" });
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [internal, setInternal] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
   const all = data ?? [];
   const custom = all.filter((n) => !n.builtin).length;
 
@@ -355,12 +351,7 @@ export function NetworksPage() {
     [all, list.query, list.sort],
   );
 
-  const openCreate = () => {
-    setName("");
-    setInternal(false);
-    setNameError(null);
-    setCreating(true);
-  };
+  const openCreate = () => setParams((p) => (p.set("create", "1"), p), { replace: true });
 
   const layout = useColumnLayout("networks", NETWORK_COLUMNS, visible);
   const columns = layout.columns;
@@ -545,50 +536,7 @@ export function NetworksPage() {
 
       <TraceDialog isOpen={params.has("trace")} onClose={() => setParams((p) => (p.delete("trace"), p), { replace: true })} />
 
-      <FormDialog
-        isOpen={creating}
-        onOpenChange={setCreating}
-        title="Create a Network"
-        submitLabel="Create Network"
-        isPending={create.isPending}
-        onSubmit={async () => {
-          const problem = validateName(name, "network");
-          setNameError(problem);
-          if (problem) return false;
-          try {
-            await create.mutateAsync({ name: name.trim(), internal });
-            return true;
-          } catch {
-            return false;
-          }
-        }}
-      >
-        <NameField
-          noun="network"
-          value={name}
-          onChange={(v) => {
-            setName(v);
-            if (nameError) setNameError(null);
-          }}
-          error={nameError}
-          description="A bridge network. Containers on it can reach each other by name."
-        />
-        <Checkbox className="checkbox" isSelected={internal} onChange={setInternal}>
-          {({ isSelected }) => (
-            <>
-              <span className="checkbox-box" aria-hidden="true">
-                {isSelected && <Check size={12} strokeWidth={3} />}
-              </span>
-              <span>
-                Internal only
-                <span className="field-description" style={{ display: "block" }}>
-                  Containers on this network can't reach the internet or your PC.
-                </span>
-              </span>
-            </>
-          )}
-        </Checkbox>
-      </FormDialog>
+      <NetworkCreateDialog isOpen={params.has("create")} onClose={() => setParams((p) => (p.delete("create"), p), { replace: true })} />
     </div>
   );
 }

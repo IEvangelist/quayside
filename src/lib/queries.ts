@@ -313,14 +313,6 @@ export function useCreateVolume() {
   });
 }
 
-export function useCreateNetwork() {
-  return useEngineMutation((engine, v: { name: string; internal: boolean }) => api.createNetwork(engine, v.name, v.internal), {
-    invalidate: ["networks"],
-    failure: (v) => `Couldn't create network ${v.name}`,
-    success: (v) => `Created network ${v.name}`,
-  });
-}
-
 const pruneLabels: Record<PruneTarget, { done: string; failed: string; keys: string[] }> = {
   containers: { done: "Removed stopped containers", failed: "Couldn't remove stopped containers", keys: ["containers"] },
   danglingImages: { done: "Removed dangling images", failed: "Couldn't remove dangling images", keys: ["images"] },

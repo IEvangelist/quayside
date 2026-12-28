@@ -18479,3 +18479,249 @@ tr[data-expanded] .compat-chevron {
 .tpl-remove p {
   margin: 0;
 }
+
+/* Create a Network (src/components/NetworkCreateDialog.tsx): fields checked as you type, Suggest a
+   Free Subnet beside the subnet, and what's in use folded under the addresses. */
+.netc-form .run-section > .field,
+.netc-block,
+.netc-inuse {
+  width: 100%;
+}
+
+.netc-block {
+  display: grid;
+  gap: var(--s1);
+}
+
+.netc-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.netc-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.netc-issue,
+.netc-found,
+.netc-why {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  margin: 0;
+}
+
+.netc-issue svg,
+.netc-found svg,
+.netc-why svg {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.netc-issue[data-tone="warning"] svg {
+  color: var(--warn);
+}
+
+.netc-issue[data-tone="note"] svg,
+.netc-why svg {
+  color: var(--ink-3);
+}
+
+.netc-found {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.netc-found svg {
+  color: var(--ok);
+}
+
+.netc-fix {
+  justify-self: start;
+}
+
+.netc-whys {
+  display: grid;
+  gap: var(--s1);
+}
+
+.netc-why {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.netc-check-about {
+  display: block;
+}
+
+.netc-inuse,
+.netc-inuse-panel {
+  display: grid;
+  gap: var(--s2);
+}
+
+.netc-reading,
+.netc-read {
+  margin: 0;
+}
+
+.netc-read {
+  font-size: var(--text-xs);
+}
+
+.netc-disclosure {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 1.5rem;
+  padding: 0 var(--s1) 0 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.netc-disclosure[data-hovered] {
+  color: var(--ink);
+}
+
+.netc-disclosure[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+.netc-chevron {
+  flex: none;
+  transition: transform var(--dur-1);
+}
+
+.netc-disclosure[aria-expanded="true"] .netc-chevron {
+  transform: rotate(90deg);
+}
+
+.netc-strip {
+  display: grid;
+  gap: var(--s2);
+}
+
+.netc-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.netc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+}
+
+.netc-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.netc-key::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r0);
+  background: var(--surface-2);
+}
+
+.netc-cells {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: var(--s0);
+}
+
+.netc-cell {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  height: 2.25rem;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r0);
+  background: var(--surface-2);
+}
+
+.netc-cell-label {
+  padding-bottom: var(--s0);
+  color: var(--ink-2);
+  font-size: var(--text-3xs);
+}
+
+.netc-cell[data-state="network"],
+.netc-key[data-state="network"]::before {
+  border-color: var(--ink-3);
+  background: color-mix(in oklab, var(--ink-3) 35%, var(--surface-2));
+}
+
+.netc-cell[data-state="network"] .netc-cell-label {
+  color: var(--ink);
+}
+
+.netc-cell[data-state="route"],
+.netc-key[data-state="route"]::before {
+  background: repeating-linear-gradient(135deg, var(--line-strong) 0 var(--hairline), var(--surface-2) var(--hairline) var(--s1));
+}
+
+.netc-cell[data-state="vpn"],
+.netc-key[data-state="vpn"]::before {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.netc-cell[data-yours],
+.netc-key[data-yours]::before {
+  outline: var(--stroke) solid var(--accent);
+  outline-offset: var(--hairline);
+}
+
+.netc-used .tag {
+  margin-inline-start: var(--s2);
+}
+
+@media (forced-colors: active) {
+  .netc-cell[data-state="network"],
+  .netc-key[data-state="network"]::before {
+    background: CanvasText;
+  }
+
+  .netc-cell[data-state="network"] .netc-cell-label {
+    color: Canvas;
+  }
+
+  .netc-cell[data-state="vpn"],
+  .netc-key[data-state="vpn"]::before {
+    border-style: dashed;
+  }
+
+  .netc-cell[data-yours],
+  .netc-key[data-yours]::before {
+    outline-color: Highlight;
+  }
+}
+
+/* Fields and boxes an engine can't use: dashed, like an unavailable debug-shell way. */
+.netc-form .input:disabled {
+  border-style: dashed;
+  background: var(--surface-1);
+  color: var(--ink-3);
+}
+
+.netc-form .checkbox[data-disabled] .checkbox-box {
+  border-style: dashed;
+}

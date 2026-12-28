@@ -296,11 +296,6 @@ pub async fn volume_create(state: State<'_, AppState>, engine: EngineKind, name:
 }
 
 #[crate::telemetry::command]
-pub async fn network_create(state: State<'_, AppState>, engine: EngineKind, name: String, internal: bool) -> EngineResult<String> {
-    state.backend_for(engine)?.create_network(&name, internal).await
-}
-
-#[crate::telemetry::command]
 pub async fn prune(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<String> {
     let result = state.backend_for(engine)?.prune(target).await;
     let target = format!("{target:?}");

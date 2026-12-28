@@ -1031,8 +1031,21 @@ async fn create_network(cli: &dyn Cli, req: Request<Incoming>) -> Reply {
     for (key, value) in body.get("Labels").and_then(Value::as_object).into_iter().flatten() {
         args.extend(["--label".into(), format!("{key}={}", value.as_str().unwrap_or_default())]);
     }
-    if let Some(subnet) = body.pointer("/IPAM/Config/0/Subnet").and_then(Value::as_str).filter(|s| !s.is_empty() && !s.starts_with('-')) {
-        args.extend([if subnet.contains(':') { "--subnet-v6" } else { "--subnet" }.into(), subnet.into()]);
+    let mut ignored = Vec::new();
+    for config in body.pointer("/IPAM/Config").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(subnet) = config.get("Subnet").and_then(Value::as_str).filter(|s| !s.is_empty() && !s.starts_with('-')) {
+            args.extend([if subnet.contains(':') { "--subnet-v6" } else { "--subnet" }.into(), subnet.into()]);
+        }
+        for (key, what) in [("Gateway", "gateway"), ("IPRange", "IP range")] {
+            if config.get(key).and_then(Value::as_str).is_some_and(|v| !v.is_empty()) && !ignored.contains(&what) {
+                ignored.push(what);
+            }
+        }
+    }
+    if !ignored.is_empty() {
+        let (given, verb) = if ignored.len() == 1 { ("the one given", "was") } else { ("the ones given", "were") };
+        let note = format!("Apple containers choose a network's {} themselves, so {given} {verb} ignored.", ignored.join(" and "));
+        warning = if warning.is_empty() { note } else { format!("{warning} {note}") };
     }
     args.push(name.into());
     cli.run(args).await.map_err(cli_error)?;

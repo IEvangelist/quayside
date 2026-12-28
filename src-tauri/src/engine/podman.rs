@@ -50,8 +50,9 @@ pub const ROOTLESS_LIMITS: &str = if NATIVE {
 };
 
 /// What this machine can't do, read from `podman info --format json`: limits need the memory and
-/// cpu cgroup controllers (a rootless WSL machine has none), and changing a restart policy in
-/// place needs Podman 5.1 on the machine.
+/// cpu cgroup controllers (a rootless WSL machine has none), changing a restart policy in place
+/// needs Podman 5.1 on the machine, and on Linux, rootless Podman can't give macvlan and ipvlan
+/// networks a host interface.
 pub fn notes(info: &str) -> Vec<Capability> {
     let value: Value = serde_json::from_str(info.trim()).unwrap_or_default();
     let mut notes = Vec::new();
@@ -68,6 +69,11 @@ pub fn notes(info: &str) -> Vec<Capability> {
             feature: "containers.update",
             support: Support::Unsupported { reason: format!("Podman {server} can't change a restart policy in place, so Quayside recreates the container. Podman {UPDATE_RESTART_SINCE} and later can.") },
         });
+    }
+    if NATIVE && value.pointer("/host/security/rootless").and_then(Value::as_bool) == Some(true) {
+        for feature in [super::networks::MACVLAN, super::networks::IPVLAN] {
+            notes.push(Capability { feature, support: Support::Unsupported { reason: super::networks::PODMAN_ROOTLESS_LAN.into() } });
+        }
     }
     notes
 }
@@ -328,8 +334,13 @@ mod tests {
     #[test]
     fn machine_notes_come_from_podman_info() {
         let rootless = notes(r#"{"host":{"cgroupControllers":[],"security":{"rootless":true}},"version":{"Version":"5.8.11"}}"#);
-        assert_eq!(rootless.iter().map(|n| n.feature).collect::<Vec<_>>(), ["containers.limits"]);
+        // On Linux, rootless Podman can't put containers on the LAN either; elsewhere no engine in a
+        // VM can, so there's nothing more to note.
+        let lan: &[&str] = if NATIVE { &["networks.create.macvlan", "networks.create.ipvlan"] } else { &[] };
+        assert_eq!(rootless.iter().map(|n| n.feature).collect::<Vec<_>>(), [&["containers.limits"][..], lan].concat());
         assert!(notes(r#"{"host":{"cgroupControllers":["cpuset","cpu","io","memory","pids"]},"version":{"Version":"5.1.0"}}"#).is_empty());
+        let rootful = notes(r#"{"host":{"cgroupControllers":["cpu","memory"],"security":{"rootless":false}},"version":{"Version":"5.6.2"}}"#);
+        assert!(rootful.is_empty(), "{rootful:?}");
         let old = notes(r#"{"host":{"cgroupControllers":["cpu","memory"]},"version":{"Version":"5.0.3"}}"#);
         assert_eq!(old.iter().map(|n| n.feature).collect::<Vec<_>>(), ["containers.update"]);
         assert!(notes("not json").is_empty(), "unknown means no claim");

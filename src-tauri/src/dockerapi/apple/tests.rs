@@ -482,6 +482,24 @@ async fn networks_show_apples_default_as_bridge_and_keep_it() {
 }
 
 #[tokio::test]
+async fn networks_get_every_subnet_asked_for_and_say_what_apple_ignores() {
+    let cli = Arc::new(Fake::default());
+    let t = target(cli.clone());
+    let ipam = json!({"Config": [
+        {"Subnet": "10.42.0.0/24", "Gateway": "10.42.0.1", "IPRange": "10.42.0.128/25"},
+        {"Subnet": "fd3c:9a1e:7f04::/64", "Gateway": "fd3c:9a1e:7f04::1"},
+    ]});
+    let (status, _, body) = send(&t, Method::POST, "/v1.44/networks/create", Some(json!({"Name": "dual", "EnableIPv6": true, "IPAM": ipam}))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json_of(&body)["Warning"], "Apple containers choose a network's gateway and IP range themselves, so the ones given were ignored.");
+    let words: Vec<String> = ["network", "create", "--subnet", "10.42.0.0/24", "--subnet-v6", "fd3c:9a1e:7f04::/64", "dual"].map(String::from).into();
+    assert_eq!(cli.called(&["network", "create"]), [words]);
+
+    let (_, _, body) = send(&t, Method::POST, "/v1.44/networks/create", Some(json!({"Name": "plain", "IPAM": {"Config": [{"Subnet": "10.43.0.0/24"}]}}))).await;
+    assert_eq!(json_of(&body)["Warning"], "");
+}
+
+#[tokio::test]
 async fn volume_prunes_keep_named_volumes_unless_all_are_asked_for() {
     let cli = Arc::new(Fake::default());
     let t = target(cli.clone());

@@ -249,6 +249,18 @@ The [Ports](../website/content/docs/ports.md) page builds its list from the cont
 | Windows' reserved ranges | Read at most every 5 minutes | `netsh` for IPv4, IPv6 and the dynamic range side by side, each stopped after 5 s |
 | Startup JavaScript | 900 KB, as for every page | 853 KB, about 1 KB more than without the page (its route, sidebar item and palette commands; `scripts/check-bundle.mjs`). The page (22 KB) and its module (6 KB) load when the page first opens |
 
+## Creating a network
+
+[Create a Network](../website/content/docs/networks.md#creating-a-network) reads what's in use once, when the dialog opens, so **Suggest a Free Subnet** answers from memory. Nothing polls while the dialog is open.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Reading what's in use | Once as the dialog opens, kept 5 s; Suggest reuses a read up to 60 s old | Two engine calls (`network ls`, then `network inspect` on every network at once; Podman's `network ls` alone has the subnets) beside one route table read: 852 ms on WSL Containers 3.1.0 and 1,088 ms on Docker Desktop 29.10.2 (`subnets::live`, on the test PC) |
+| This computer's routes | One read, no process started on Windows | `GetIpForwardTable2` and `GetIfTable2`: 52 routes in 3.4 to 5.1 ms (`routes::tests::this_computer_has_routes`, run alone). `ip route` for IPv4 and IPv6 side by side on Linux, `netstat -rn` on macOS, each stopped after 5 s |
+| Suggest a Free Subnet | Under a millisecond once the dialog has read what's in use | 0.010 to 0.024 ms on WSL Containers and Docker Desktop (`subnets::live`), and 85.7 µs among 2,000 subnets in use (`subnets/suggest_among_2000_used` below). The search skips past each run of used blocks instead of trying every `/24`, and a unit test holds the median under 5 ms in a debug build |
+| Creating | One engine call | `network create` with the options as arguments; the next read starts fresh, so the new network counts as used |
+| Startup JavaScript | 900 KB, as for every page | 854 KB, 262 bytes under main's (`scripts/check-bundle.mjs`): the dialog, its checks and the subnet math load with the Networks page, whose chunk grows from 14 KB to 41 KB |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
@@ -259,3 +271,4 @@ The [Ports](../website/content/docs/ports.md) page builds its list from the cont
 | `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 6.29 to 8.56 ms | 11.6 MB/s |
 | `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |
 | `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 1.49 to 2.01 ms | 269,000 lines/s |
+| `subnets/suggest_among_2000_used` | Suggest a Free Subnet's search for a free `/24` in Quayside's pools, past 2,000 subnets in use: `/24`s and `/16`s through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order | 85.7 µs |  | 23.3 million subnets/s |

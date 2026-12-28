@@ -55,6 +55,12 @@ On Windows, an engine can refuse a port with an error such as `bind: An attempt 
 
 *No reply* on the [Ports](/docs/ports) page means the engine accepted the connection but nothing in the container listens on that port. Check that the program in the container listens on the port you published, and on `0.0.0.0` rather than `127.0.0.1`: a server that listens only on the container's own loopback address can't be reached from outside the container. [Tracing a request](/docs/networks#tracing-a-request) to the container from another one shows which ports it listens on, and on which addresses.
 
+## Containers can't reach addresses behind a VPN
+
+A network whose subnet overlaps a route on your computer takes those addresses for itself: containers on it send traffic for them to each other, not to the VPN or the network the route leads to. Networks the engine picks on its own often land in `172.16.0.0/12`, which corporate VPNs use too. Create the network again on a free subnet: **Suggest a Free Subnet** in [Create a Network](/docs/networks#picking-a-subnet) picks one no network or route here uses, VPN routes included. For a Compose app, set the subnet of its network in the compose file. A VPN you connect after creating the network can take the same addresses, so open the dialog again to see what's in use now.
+
+"Another network already uses addresses in …" means the engine refused a subnet another of its networks has, which `docker` says as "Pool overlaps with other one on this address space". Pick another subnet, or let Suggest find one.
+
 ## A page shows "This view hit a problem"
 
 One page crashed while drawing, and the sidebar, title bar, status bar and other pages keep working. **Reload View** tries the page again, as does moving to another page and back. **Copy Details** copies the Quayside version, the page and the error for a bug report.

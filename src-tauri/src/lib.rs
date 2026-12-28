@@ -48,6 +48,7 @@ mod sandbox;
 mod state;
 mod storage;
 mod streams;
+mod subnets;
 mod telemetry;
 mod templates;
 mod terminal;
@@ -266,7 +267,7 @@ pub fn run() {
             commands::container_run,
             commands::object_remove,
             commands::volume_create,
-            commands::network_create,
+            subnets::network_create,
             commands::prune,
             commands::image_pull,
             commands::logs_follow,
@@ -431,6 +432,8 @@ pub fn run() {
             commands::network_members,
             commands::network_connect,
             commands::network_disconnect,
+            subnets::network_space,
+            subnets::network_suggest_subnet,
             netdiag::netdiag_overview,
             netdiag::netdiag_trace,
             endpoints::endpoints_list,
