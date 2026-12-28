@@ -172,6 +172,9 @@ pub struct Report {
     pub socket: Option<String>,
     /// What the host name resolves to in `~/.ssh/config`, for port links.
     pub host_name: Option<String>,
+    /// A command that fixes a step's warning, by the step's id, for the verdict to offer.
+    #[serde(skip)]
+    pub snippets: Vec<(&'static str, String)>,
 }
 
 const STEPS: [(&str, &str); 6] = [
@@ -187,9 +190,29 @@ impl Report {
     pub fn new(target: String, kind: RemoteKind) -> Self {
         let steps = STEPS
             .iter()
-            .map(|(id, title)| Step { id, title, status: StepStatus::Pending, summary: String::new(), explanation: None, evidence: Vec::new(), elapsed_ms: None })
+            .map(|(id, title)| Step {
+                id,
+                title,
+                status: StepStatus::Pending,
+                summary: String::new(),
+                explanation: None,
+                evidence: Vec::new(),
+                elapsed_ms: None,
+            })
             .collect();
-        Report { target, kind, started_ms: crate::engine::build::now_ms(), steps, verdict: None, host_key: None, version: None, latency_ms: None, socket: None, host_name: None }
+        Report {
+            target,
+            kind,
+            started_ms: crate::engine::build::now_ms(),
+            steps,
+            verdict: None,
+            host_key: None,
+            version: None,
+            latency_ms: None,
+            socket: None,
+            host_name: None,
+            snippets: Vec::new(),
+        }
     }
 
     fn step(&mut self, id: &str) -> &mut Step {
@@ -207,19 +230,31 @@ impl Report {
         if self.verdict.is_some() {
             return;
         }
-        let warned: Vec<&Step> = self.steps.iter().filter(|s| s.status == StepStatus::Warn).collect();
         let version = self.version.clone().unwrap_or_default();
         let away = self.latency_ms.map(|ms| format!(", {ms} ms away")).unwrap_or_default();
-        self.verdict = Some(if let Some(first) = warned.first() {
-            Verdict {
-                status: StepStatus::Warn,
-                summary: format!("{} {version} on {host} works{away}. {}", kind.display_name(), first.summary),
-                fix: first.explanation.clone(),
+        let warned = self.steps.iter().find(|s| s.status == StepStatus::Warn);
+        self.verdict = Some(match warned {
+            Some(first) => {
+                // A slow round trip is already in "N ms away"; say what it means instead.
+                let why = match first.id {
+                    "latency" if self.latency_ms.is_some() => "Lists refresh more slowly at that distance.".to_string(),
+                    _ => first.summary.trim_end_matches('.').to_string() + ".",
+                };
+                Verdict {
+                    status: StepStatus::Warn,
+                    summary: format!("{} {version} on {host} works{away}. {why}", kind.display_name()),
+                    fix: first.explanation.clone(),
+                    snippet: self.snippets.iter().find(|(id, _)| *id == first.id).map(|(_, s)| s.clone()),
+                    next: Some(NextStep::Add),
+                }
+            }
+            None => Verdict {
+                status: StepStatus::Pass,
+                summary: format!("{} {version} on {host} is ready{away}.", kind.display_name()),
+                fix: None,
                 snippet: None,
                 next: Some(NextStep::Add),
-            }
-        } else {
-            Verdict { status: StepStatus::Pass, summary: format!("{} {version} on {host} is ready{away}.", kind.display_name()), fix: None, snippet: None, next: Some(NextStep::Add) }
+            },
         });
     }
 }
@@ -297,10 +332,16 @@ fn fail(step: &mut Step, started: Instant, failure: &Failure, host: &str, key: O
 }
 
 fn cancelled() -> Verdict {
-    Verdict { status: StepStatus::Skipped, summary: "Cancelled.".into(), fix: None, snippet: None, next: None }
+    Verdict { status: StepStatus::Skipped, summary: "The test was stopped.".into(), fix: None, snippet: None, next: None }
 }
 
-async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, report: &mut Report, send: &mut (dyn FnMut(&Report) + Send)) -> Result<(), Verdict> {
+async fn steps(
+    checked: &Checked,
+    data_dir: &Path,
+    cancel: &CancellationToken,
+    report: &mut Report,
+    send: &mut (dyn FnMut(&Report) + Send),
+) -> Result<(), Verdict> {
     let host = checked.name.as_str();
     let kind = checked.kind;
     let program = kind.program();
@@ -356,7 +397,9 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
         }
         Identity::Agent => match ssh::agent(&client).await {
             Agent::Ready { keys } => summary.push_str(&format!(", the agent holds {keys} {}", if keys == 1 { "key" } else { "keys" })),
-            Agent::Empty => warning = Some(("The SSH agent holds no keys.".into(), "Add one with ssh-add, or choose a key file.".into(), Some("ssh-add".into()))),
+            Agent::Empty => {
+                warning = Some(("The SSH agent holds no keys.".into(), "Add one with ssh-add, or choose a key file.".into(), Some("ssh-add".into())))
+            }
             Agent::Disabled => {
                 warning = Some((
                     "Windows' OpenSSH Authentication Agent service is disabled.".into(),
@@ -371,7 +414,13 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
                     Some(ssh::START_AGENT.into()),
                 ))
             }
-            Agent::Stopped => warning = Some(("No SSH agent is running.".into(), "Keys without a passphrase still work. Start an agent and add your key with ssh-add to use one with a passphrase.".into(), None)),
+            Agent::Stopped => {
+                warning = Some((
+                    "No SSH agent is running.".into(),
+                    "Keys without a passphrase still work. Start an agent and add your key with ssh-add to use one with a passphrase.".into(),
+                    None,
+                ))
+            }
             Agent::Unknown => {}
         },
     }
@@ -381,10 +430,11 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
     match &warning {
         Some((message, fix, snippet)) => {
             step.status = StepStatus::Warn;
-            step.summary = format!("{version}. {message}");
+            step.summary = message.clone();
             step.explanation = Some(fix.clone());
             if let Some(snippet) = snippet {
                 step.evidence.push(Evidence { command: snippet.clone(), output: String::new() });
+                report.snippets.push(("client", snippet.clone()));
             }
         }
         None => {
@@ -412,13 +462,12 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
         Err(failure) => return Err(fail(report.step("connect"), started, &failure, host, key.as_deref())),
         Ok(Probe::New(lines)) => {
             let offered = lines.iter().find_map(|l| ssh::known_hosts_key(l));
+            let file = ssh::host_key_file(offered.as_ref().map(|k| k.key_type.as_str()).unwrap_or_default());
             let step = report.step("connect");
             step.status = StepStatus::Fail;
             step.elapsed_ms = ms(started);
             step.summary = format!("{host} offered a host key nothing on this computer trusts yet.");
-            step.explanation = Some(format!(
-                "Compare the fingerprint with {host}'s own (on {host}, run: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Trust it only if they match."
-            ));
+            step.explanation = Some(format!("Compare the fingerprint with {host}'s own (on {host}, run: ssh-keygen -lf {file}). Trust it only if they match."));
             step.evidence = vec![Evidence { command: shown(&target, &["true"]), output: lines.join("\n") }];
             let fingerprint = offered.as_ref().map(|k| format!("{} {}", k.key_type, k.fingerprint)).unwrap_or_default();
             report.host_key = offered.map(|key| Offered { key, host: target.label() });
@@ -439,7 +488,11 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
     };
     let out = signed_in.map_err(|e| fail(report.step("connect"), started, &Failure::Other(e.to_string()), host, key.as_deref()))?;
     if !out.success {
-        let failure = ssh::explain(&out.stderr).unwrap_or_else(|| Failure::Other(crate::engine::cli::meaningful_lines(&out.stderr).last().map(|l| l.to_string()).unwrap_or_else(|| "ssh stopped without saying why.".into())));
+        let failure = ssh::explain(&out.stderr).unwrap_or_else(|| {
+            Failure::Other(
+                crate::engine::cli::meaningful_lines(&out.stderr).last().map(|l| l.to_string()).unwrap_or_else(|| "ssh stopped without saying why.".into()),
+            )
+        });
         let verdict = fail(report.step("connect"), started, &failure, host, key.as_deref());
         report.step("connect").evidence = vec![Evidence { command: shown(&target, &["true"]), output: tail(&out.stderr) }];
         return Err(verdict);
@@ -542,16 +595,26 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
         Err(e) if kind == RemoteKind::Podman => {
             step.status = StepStatus::Warn;
             step.summary = "Podman's API socket isn't on, so Docker clients can't reach this engine through Quayside.".into();
-            let rootless = checked.user.as_deref() != Some("root");
-            let command = if rootless { "systemctl --user enable --now podman.socket" } else { "sudo systemctl enable --now podman.socket" };
-            step.explanation = Some(format!("Quayside's own calls still work. To turn the socket on, run this on {host}: {command}"));
+            let command = match checked.user.as_deref() {
+                Some("root") => "systemctl enable --now podman.socket",
+                _ => "systemctl --user enable --now podman.socket",
+            };
+            step.explanation = Some(format!("Quayside's own calls still work. To turn the socket on, run this on {host}:"));
             step.evidence[0].output = e;
+            step.evidence.push(Evidence { command: command.into(), output: String::new() });
+            report.snippets.push(("api", command.into()));
         }
         Err(e) => {
             step.status = StepStatus::Fail;
             step.summary = format!("docker system dial-stdio didn't reach the daemon: {e}");
             step.evidence[0].output = e.clone();
-            return Err(Verdict { status: StepStatus::Fail, summary: step.summary.clone(), fix: Some("Check that dockerd is running on the host: sudo systemctl status docker".into()), snippet: None, next: None });
+            return Err(Verdict {
+                status: StepStatus::Fail,
+                summary: step.summary.clone(),
+                fix: Some("Check that dockerd is running on the host: sudo systemctl status docker".into()),
+                snippet: None,
+                next: None,
+            });
         }
     }
     send(report);
@@ -576,7 +639,7 @@ async fn steps(checked: &Checked, data_dir: &Path, cancel: &CancellationToken, r
             let step = report.step("latency");
             if median >= heartbeat::SLOW_MS {
                 step.status = StepStatus::Warn;
-                step.summary = format!("{median} ms (median of 5), so lists refresh more slowly");
+                step.summary = format!("{median} ms (median of 5), so lists refresh more slowly.");
                 step.explanation = Some("Each refresh makes a few round trips. A host closer to you, or a faster link, shortens them.".into());
             } else {
                 step.status = StepStatus::Pass;
@@ -606,7 +669,10 @@ pub fn read_version(kind: RemoteKind, stdout: &str, stderr: &str, user: Option<&
     match kind {
         RemoteKind::Docker => match docker::version_state(stdout, stderr) {
             Some(EngineState::Ready { version }) => Ok(version),
-            Some(EngineState::Outdated { version, minimum }) => Err((format!("Docker Engine {version} is older than {minimum}, the oldest Quayside supports."), Some("Update Docker Engine on the host.".into()))),
+            Some(EngineState::Outdated { version, minimum }) => Err((
+                format!("Docker Engine {version} is older than {minimum}, the oldest Quayside supports."),
+                Some("Update Docker Engine on the host.".into()),
+            )),
             Some(EngineState::Unreachable { reason, .. }) if reason.to_lowercase().contains("permission denied") => Err((
                 "The docker CLI there can't open the daemon's socket.".into(),
                 Some(format!("Let the user you connect as use Docker: on the host, run {}, then sign in again.", socket_fix(user))),
@@ -616,11 +682,21 @@ pub fn read_version(kind: RemoteKind, stdout: &str, stderr: &str, user: Option<&
         },
         RemoteKind::Podman => {
             let value: Option<Value> = stdout.lines().find_map(|l| serde_json::from_str(l.trim()).ok()).or_else(|| serde_json::from_str(stdout.trim()).ok());
-            let version = value.as_ref().and_then(|v| v.pointer("/Client/Version").or_else(|| v.pointer("/Version"))).and_then(Value::as_str).and_then(parse_version);
+            let version =
+                value.as_ref().and_then(|v| v.pointer("/Client/Version").or_else(|| v.pointer("/Version"))).and_then(Value::as_str).and_then(parse_version);
             match version {
                 Some(v) if version_at_least(&v, podman::MINIMUM_VERSION) => Ok(v),
-                Some(v) => Err((format!("Podman {v} is older than {}, the oldest Quayside supports.", podman::MINIMUM_VERSION), Some("Update Podman on the host.".into()))),
-                None => Err((crate::engine::cli::meaningful_lines(stderr).first().map(|l| l.to_string()).unwrap_or_else(|| "podman version didn't print its version.".into()), None)),
+                Some(v) => Err((
+                    format!("Podman {v} is older than {}, the oldest Quayside supports.", podman::MINIMUM_VERSION),
+                    Some("Update Podman on the host.".into()),
+                )),
+                None => Err((
+                    crate::engine::cli::meaningful_lines(stderr)
+                        .first()
+                        .map(|l| l.to_string())
+                        .unwrap_or_else(|| "podman version didn't print its version.".into()),
+                    None,
+                )),
             }
         }
     }

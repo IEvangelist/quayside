@@ -362,7 +362,10 @@ mod tests {
     fn fake_daemon() -> (PathBuf, Vec<String>) {
         if cfg!(windows) {
             let script = r#"$i=[Console]::OpenStandardInput();$o=[Console]::OpenStandardOutput();$r=New-Object IO.StreamReader($i);while(($l=$r.ReadLine()) -ne $null){if($l -eq ''){$b=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 2`r`nApi-Version: 1.47`r`n`r`nOK");$o.Write($b,0,$b.Length);$o.Flush()}}"#;
-            (PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"), vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()])
+            (
+                PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+                vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()],
+            )
         } else {
             let script = r#"while IFS= read -r l; do l=$(printf '%s' "$l" | tr -d '\r'); if [ -z "$l" ]; then printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nApi-Version: 1.47\r\n\r\nOK'; fi; done"#;
             (PathBuf::from("sh"), vec!["-c".into(), script.into()])

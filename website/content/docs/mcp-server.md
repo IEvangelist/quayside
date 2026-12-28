@@ -59,6 +59,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
 | `timeline` | `get_timeline`: what changed on an app or a container and who did it, newest first, while the [change timeline](/docs/app-details#timeline) is on in [Labs](/docs/labs) |
+| `remote` | The [remote engines](/docs/engines#remote-engines) you added, with each one's state and round trip, and a connection test of one. Adding, trusting a host key, switching and removing stay with you |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -72,7 +73,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 
 | Tool | What it returns |
 |---|---|
-| `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active, with the [Labs](/docs/labs) features that are on |
+| `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active, with the [Labs](/docs/labs) features that are on. When the active engine is a [remote engine](/docs/engines#remote-engines), its name and host |
 | `get_insights` | What Quayside's own checks noticed, most serious first, the same list as Insights on the AI page: restart loops, crashes, out-of-memory kills, failing health checks, fixable vulnerabilities, port conflicts, space to reclaim and more, each with its evidence and a recommendation. Memory and CPU insights need the stats Quayside samples while its window shows |
 | `list_containers` | Containers with their state, health, image, ports and Compose app |
 | `list_images`, `list_volumes`, `list_networks` | Images with tags, sizes and usage; volumes; networks |
@@ -98,6 +99,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values, build argument values and secret-looking label values stay hidden. Reads the images' layers the first time |
 | `get_events` | What happened on the engine in the last hour: containers that started, died, were killed for memory or changed health, and images, volumes and networks that came or went |
 | `list_templates` | The [template](/docs/templates) catalog, with any that can't launch on this engine and why, and what's been launched from it with its ports and connection strings. Passwords stay masked |
+| `list_remote_engines`, `test_remote_engine` | The [remote engines](/docs/engines#remote-engines) you added, with each one's host, state and round trip, and which is in use. The test signs in over SSH and runs the same six steps as **Test Connection**, with the fix for the first that fails. A host key nobody has trusted yet stops it: only you trust one, in Quayside |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes

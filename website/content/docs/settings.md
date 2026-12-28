@@ -114,6 +114,12 @@ See [Updates](/docs/updates).
 
 Each engine is a row with its lamp, version and next action, such as **Use Docker Engine** to switch to it or **Start** to get it running. The engine you're on says **In use**. Quayside opens with the engine you last used, and asks you if that one isn't ready. Each row shows the installed version with **Install** or **Update** when there's a newer release, and a running engine has **Reset** (see [Reset an engine](/docs/engines#reset-an-engine)). **GPUs** lists this computer's GPUs and what each engine can give containers, with **Check GPU** (see [GPUs](/docs/gpus)). **Move…** brings apps, containers, volumes and images from one engine to another, and **Open Storage** shows where each engine keeps its data, with a way to move it. See [Engines](/docs/engines).
 
+## Remote engines
+
+**Remote engines** lists Docker Engine and Podman on other computers that you added, each with its host, its state and the terminal command that reaches it, such as `docker --context quayside-build-box ps`. **Add Remote Engine…** adds one, **Edit…** changes one and tests it again, **Use** switches to it, and **Remove** forgets it along with the context Quayside made for your terminal. The engine in use can't be changed or removed: switch to another one first. The section also shows the SSH client Quayside found. See [Remote engines](/docs/engines#remote-engines).
+
+::shot settings-remote-engines | Remote engines in Settings: build-box and gpu-lab, each with its terminal command and its buttons
+
 ## Engine resources
 
 Once an engine is in use, this section sets what it may use. Changes apply when the engine restarts: **Save and Restart** applies them now, and **Save** waits.

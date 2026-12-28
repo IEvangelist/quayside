@@ -1,6 +1,7 @@
 import { RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
+import { AddRemoteButton, WelcomeRemotes } from "../components/RemoteEngines";
 import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
 import { enginesElsewhere, useEngine } from "../lib/engine";
@@ -94,8 +95,10 @@ export function WelcomePage() {
             ))}
         </div>
 
+        {phase === "ready" && <WelcomeRemotes />}
+
         {phase === "ready" && (
-          <div>
+          <div className="welcome-actions">
             <Button
               variant="quiet"
               icon={RefreshCw}
@@ -111,6 +114,7 @@ export function WelcomePage() {
             >
               Check Again
             </Button>
+            <AddRemoteButton size="md" />
           </div>
         )}
       </div>

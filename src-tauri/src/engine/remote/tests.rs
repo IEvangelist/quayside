@@ -67,13 +67,23 @@ fn a_backend_knows_where_its_engine_runs() {
 #[test]
 fn commands_over_ssh_are_quoted_and_get_a_terminal_when_interactive() {
     let prefix: Vec<String> = ["-o", "BatchMode=yes", "-T", "--", "dev@build-box", "podman"].iter().map(|s| s.to_string()).collect();
-    let podman = Backend { kind: EngineKind::Podman, exe: PathBuf::from(if cfg!(windows) { r"C:\Windows\System32\OpenSSH\ssh.exe" } else { "/usr/bin/ssh" }), prefix: prefix.clone() };
+    let podman = Backend {
+        kind: EngineKind::Podman,
+        exe: PathBuf::from(if cfg!(windows) { r"C:\Windows\System32\OpenSSH\ssh.exe" } else { "/usr/bin/ssh" }),
+        prefix: prefix.clone(),
+    };
     assert!(over_ssh(&podman));
     assert_eq!(
         podman.argv(crate::engine::strings(&["ps", "--all", "--format", "json"])),
         ["-o", "BatchMode=yes", "-T", "--", "dev@build-box", "podman", "ps", "--all", "--format", "json"]
     );
-    let env = podman.args_run(&RunSpec { image: "redis:8".into(), env: vec![crate::engine::EnvVar { key: "MODE".into(), value: "a b; rm -rf /".into() }], ..Default::default() }).unwrap();
+    let env = podman
+        .args_run(&RunSpec {
+            image: "redis:8".into(),
+            env: vec![crate::engine::EnvVar { key: "MODE".into(), value: "a b; rm -rf /".into() }],
+            ..Default::default()
+        })
+        .unwrap();
     let argv = podman.argv(env);
     assert!(argv.contains(&"'MODE=a b; rm -rf /'".to_string()), "{argv:?}");
     let shell = podman.argv(crate::engine::strings(&["exec", "-it", "web", "sh", "-c", "exec bash || exec sh"]));
@@ -104,7 +114,11 @@ fn remote_bind_mounts_are_named_volumes_or_folders_on_the_host() {
     let prefix = vec!["--host".to_string(), "npipe:////./pipe/quayside-remote-5e5e5e5e".to_string()];
     place(&prefix, RemoteRef { id: "5e5e5e5e".into(), name: "edge".into(), host: "edge.lan".into() });
     let docker = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix };
-    let spec = |source: &str| RunSpec { image: "nginx".into(), volumes: vec![VolumeSpec { source: source.into(), target: "/data".into(), read_only: false }], ..Default::default() };
+    let spec = |source: &str| RunSpec {
+        image: "nginx".into(),
+        volumes: vec![VolumeSpec { source: source.into(), target: "/data".into(), read_only: false }],
+        ..Default::default()
+    };
     assert!(docker.args_run(&spec("/srv/www")).unwrap().contains(&"/srv/www:/data".to_string()));
     assert!(docker.args_run(&spec(r"C:\site")).is_err());
     unplace("5e5e5e5e");
@@ -117,7 +131,9 @@ fn compose_bind_mounts_from_this_computer_are_refused_on_a_remote_engine() {
     let project = parse("services:\n  web:\n    image: nginx\n    volumes:\n      - ./site:/usr/share/nginx/html\n");
     let refused = check_project_mounts(&build_box(), &project);
     assert!(matches!(&refused, Err(EngineError::Unsupported(m)) if m.starts_with("web mounts") && m.contains("build-box can't reach")), "{refused:?}");
-    let host_paths = parse("services:\n  agent:\n    image: alpine\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - data:/data\nvolumes:\n  data: {}\n");
+    let host_paths = parse(
+        "services:\n  agent:\n    image: alpine\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - data:/data\nvolumes:\n  data: {}\n",
+    );
     assert!(check_project_mounts(&build_box(), &host_paths).is_ok(), "a path on the host and a named volume");
 }
 
@@ -142,7 +158,14 @@ fn remote_engines_say_what_they_cant_do_from_here() {
     }
     let docker = notes_for(RemoteKind::Docker);
     assert!(!docker.iter().any(|c| c.feature == "builds.context"), "Docker builds go through this computer's CLI");
-    let info = crate::engine::Detection { kind: EngineKind::Podman, exe: None, prefix: Vec::new(), state: crate::engine::model::EngineState::Ready { version: "5.4.2".into() }, notes }.info();
+    let info = crate::engine::Detection {
+        kind: EngineKind::Podman,
+        exe: None,
+        prefix: Vec::new(),
+        state: crate::engine::model::EngineState::Ready { version: "5.4.2".into() },
+        notes,
+    }
+    .info();
     assert!(info.capabilities.iter().any(|c| c.feature == "containers.pause"), "the engine's own capabilities stay");
 }
 

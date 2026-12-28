@@ -1,4 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useQueryClient } from "@tanstack/react-query";
 import { EngineGlyph } from "./art";
 import { updateStep, useEngineUpdateNotices, useEngineVersions, versionsOf } from "./EngineUpdates";
 import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
@@ -7,8 +8,10 @@ import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "r
 import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { enginesElsewhere, useEngine } from "../lib/engine";
+import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
+import { AddRemoteButton, RemoteChip, RemoteEngineCards } from "./RemoteEngines";
 import { elsewhereLamp, engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
@@ -209,19 +212,22 @@ export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; ton
 }
 
 export function EngineSwitcher() {
-  const { engines, active, activeInfo, connected, refresh } = useEngine();
+  const { engines, active, activeInfo, connected, refresh, remote, remotes } = useEngine();
   const { notify } = useActivity();
+  const client = useQueryClient();
   useEngineUpdateNotices(engines);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);
+  const name = activeInfo?.displayName ?? "No engine";
+  const where = remote ? `, ${activeInfo?.kind === "podman" ? "Podman" : "Docker Engine"} on ${remote.host}` : "";
 
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
       <AriaButton
         className="engine-plate"
-        data-label={`${activeInfo?.displayName ?? "No engine"} · ${lamp.label}`}
-        aria-label={`Engine ${activeInfo?.displayName ?? "None selected"} (${lamp.label}). Change engine`}
+        data-label={`${name}${remote ? " (remote)" : ""} · ${lamp.label}`}
+        aria-label={`Engine ${activeInfo?.displayName ?? "None selected"}${where} (${lamp.label}). Change engine`}
       >
         {activeInfo ? (
           <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={18} />
@@ -232,7 +238,10 @@ export function EngineSwitcher() {
         )}
         <span className="engine-plate-text">
           <span className="engine-plate-label">Engine</span>{" "}
-          <span className="engine-plate-name truncate">{activeInfo?.displayName ?? "None selected"}</span>
+          <span className="engine-plate-name">
+            <span className="truncate">{activeInfo?.displayName ?? "None selected"}</span>
+            {remote && <RemoteChip />}
+          </span>
         </span>
         <ChevronDown size={14} className="subtle" aria-hidden="true" />
       </AriaButton>
@@ -243,7 +252,7 @@ export function EngineSwitcher() {
           </Heading>
           <ul className="engine-cards-list">
             {engines.map((info) => (
-              <EngineCard key={info.kind} info={info} isCurrent={active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
+              <EngineCard key={info.kind} info={info} isCurrent={!remote && active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
             ))}
             {enginesElsewhere(engines).map((e) => (
               <li key={e.kind} className="engine-card2" data-elsewhere="" aria-disabled="true">
@@ -258,26 +267,30 @@ export function EngineSwitcher() {
               </li>
             ))}
           </ul>
+          <RemoteEngineCards onDone={() => setOpen(false)} />
           <div className="engine-list-foot">
             <span className="subtle">Each engine keeps its own containers and images.</span>
-            <Button
-              size="sm"
-              variant="quiet"
-              icon={RefreshCw}
-              isPending={checking}
-              onPress={async () => {
-                setChecking(true);
-                try {
-                  await refresh();
-                } catch (e) {
-                  notify({ tone: "danger", title: "Couldn't check the engines", description: (e as EngineErrorPayload).message }, "failure");
-                } finally {
-                  setChecking(false);
-                }
-              }}
-            >
-              Check Again
-            </Button>
+            <span className="engine-list-foot-actions">
+              <AddRemoteButton onPress={() => setOpen(false)} />
+              <Button
+                size="sm"
+                variant="quiet"
+                icon={RefreshCw}
+                isPending={checking}
+                onPress={async () => {
+                  setChecking(true);
+                  try {
+                    await Promise.all([refresh(), remotes.length ? remoteApi.check(true).then((o) => client.setQueryData(REMOTE_KEY, o)) : null]);
+                  } catch (e) {
+                    notify({ tone: "danger", title: "Couldn't check the engines", description: (e as EngineErrorPayload).message }, "failure");
+                  } finally {
+                    setChecking(false);
+                  }
+                }}
+              >
+                Check Again
+              </Button>
+            </span>
           </div>
         </Dialog>
       </Popover>

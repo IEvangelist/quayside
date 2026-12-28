@@ -28,7 +28,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Kubernetes on every OS](specs/w2-kube-everywhere.md) |  | Planned |
 | Depth | [A doctor for proxies, VPNs, DNS and certificates](specs/w2-network-doctor.md) |  | Done |
 | Depth | [WSL disk and memory](specs/w2-wsl-doctor.md) |  | Planned |
-| Depth | [Remote engines over SSH](specs/w2-remote-engines.md) |  | Planned |
+| Depth | [Remote engines over SSH](specs/w2-remote-engines.md) |  | Done |
 | Depth | [Pods, Kubernetes YAML, Quadlet and secrets for Podman](specs/w2-podman-extras.md) |  | Planned |
 | Depth | [Rest idle engines](specs/w2-resource-saver.md) | `resource-saver` | Planned |
 | Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Done |

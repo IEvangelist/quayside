@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Ban, Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
 import type { Container, EngineState, PortBinding } from "../lib/api";
 import { shortId } from "../lib/format";
+import { portHost, portsAreRemote } from "../lib/remoteEngines";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "idle";
 
@@ -95,14 +96,16 @@ export function IdCode({ id, length = 12 }: { id: string; length?: number }) {
   );
 }
 
-function hostFor(p: PortBinding): string {
+function hostFor(p: PortBinding): string | null {
+  if (portsAreRemote()) return portHost(p.hostIp);
   if (!p.hostIp || p.hostIp === "0.0.0.0" || p.hostIp === "::" || p.hostIp === "127.0.0.1") return "localhost";
   return p.hostIp.includes(":") ? `[${p.hostIp}]` : p.hostIp;
 }
 
 /** The browser URL for a published TCP port, or null when the port can't be opened in a browser. */
 export function portUrl(p: PortBinding): string | null {
-  return p.hostPort != null && p.protocol === "tcp" ? `http://${hostFor(p)}:${p.hostPort}` : null;
+  const host = hostFor(p);
+  return host && p.hostPort != null && p.protocol === "tcp" ? `http://${host}:${p.hostPort}` : null;
 }
 
 export function openPort(url: string) {
@@ -132,8 +135,9 @@ export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]
         const host = `${hostFor(p)}:${p.hostPort}`;
         const target = `${p.containerPort}/${p.protocol}`;
         if (!url || !running) {
+          const elsewhere = portsAreRemote() && !hostFor(p);
           return (
-            <span key={key} className="port" title={`Host port ${p.hostPort} → container port ${target}`}>
+            <span key={key} className="port" title={elsewhere ? `Published on the remote host's loopback (${p.hostIp}), so only that computer reaches port ${p.hostPort}` : `Host port ${p.hostPort} → container port ${target}`}>
               {`${p.hostPort}:${p.containerPort}${p.protocol === "tcp" ? "" : `/${p.protocol}`}`}
             </span>
           );

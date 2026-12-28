@@ -43,12 +43,12 @@ pub fn host(raw: &str) -> EngineResult<String> {
         let (address, zone) = bare.split_once('%').unwrap_or((bare, ""));
         let zone_ok = zone.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
         if address.parse::<std::net::Ipv6Addr>().is_err() || !zone_ok {
-            return Err(invalid(format!("“{host}” isn't an IPv6 address.")));
+            return Err(invalid(format!("\"{host}\" isn't an IPv6 address.")));
         }
         return Ok(bare.to_string());
     }
     if !bare.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
-        return Err(invalid(format!("“{host}” isn't a host name. Use letters, digits, -, _ and dots, or an address.")));
+        return Err(invalid(format!("\"{host}\" isn't a host name. Use letters, digits, -, _ and dots, or an address.")));
     }
     Ok(bare.to_string())
 }
@@ -74,7 +74,7 @@ pub fn port(raw: Option<u32>) -> EngineResult<Option<u16>> {
 pub fn remote_path(raw: &str) -> EngineResult<String> {
     let path = raw.trim();
     if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c.is_whitespace()) || path.len() > 512 {
-        return Err(invalid(format!("“{path}” isn't an absolute path on the host.")));
+        return Err(invalid(format!("\"{path}\" isn't an absolute path on the host.")));
     }
     Ok(path.to_string())
 }
@@ -126,7 +126,7 @@ pub fn parse(raw: &str) -> EngineResult<Typed> {
         (rest, None)
     };
     let port = match port_part.filter(|p| !p.is_empty()) {
-        Some(p) => Some(p.parse::<u32>().map_err(|_| invalid(format!("“{p}” isn't a port.")))?),
+        Some(p) => Some(p.parse::<u32>().map_err(|_| invalid(format!("\"{p}\" isn't a port.")))?),
         None => None,
     };
     Ok(Typed { user: self::user(user_part)?, host: host(host_part)?, port: self::port(port)? })

@@ -265,11 +265,7 @@ pub fn over_ssh(backend: &Backend) -> bool {
 pub fn ssh_argv(prefix: &[String], args: Vec<String>) -> Vec<String> {
     let interactive = matches!(args.first().map(String::as_str), Some("exec" | "run"))
         && args.iter().skip(1).take_while(|a| a.starts_with('-')).any(|a| matches!(a.as_str(), "-it" | "-ti" | "-t" | "--tty"));
-    prefix
-        .iter()
-        .map(|p| if interactive && p == "-T" { "-tt".to_string() } else { p.clone() })
-        .chain(args.iter().map(|a| uri::quote(a)))
-        .collect()
+    prefix.iter().map(|p| if interactive && p == "-T" { "-tt".to_string() } else { p.clone() }).chain(args.iter().map(|a| uri::quote(a))).collect()
 }
 
 /// What a remote engine can't do because it isn't on this computer. These override the engine's
@@ -299,7 +295,10 @@ pub fn route_for(backend: &Backend) -> Option<EngineResult<crate::dockerapi::ups
     let place = backend.remote()?;
     Some(match forward::running(&place.id) {
         Some(endpoint) => Ok(crate::dockerapi::upstream::Route::Socket(endpoint.address.clone())),
-        None => Err(EngineError::Unsupported(format!("Quayside's endpoint for {} isn't running, so Docker clients can't reach it. Choose it again in Quayside.", place.name))),
+        None => Err(EngineError::Unsupported(format!(
+            "Quayside's endpoint for {} isn't running, so Docker clients can't reach it. Choose it again in Quayside.",
+            place.name
+        ))),
     })
 }
 
@@ -315,7 +314,8 @@ pub fn refusal(backend: &Backend, feature: &str) -> Option<EngineError> {
 
 /// Paths on this computer can't reach an engine whose commands run on its host.
 pub fn local_files_refusal(backend: &Backend) -> EngineError {
-    refusal(backend, "files.local").unwrap_or_else(|| EngineError::Unsupported("This engine runs on another computer, so files on this one don't reach it.".into()))
+    refusal(backend, "files.local")
+        .unwrap_or_else(|| EngineError::Unsupported("This engine runs on another computer, so files on this one don't reach it.".into()))
 }
 
 /// A volume's source on a remote engine: a named volume, or an absolute path on the host. A path
@@ -326,7 +326,7 @@ pub fn mount_source(remote: &RemoteRef, source: String) -> EngineResult<String> 
         return Ok(source);
     }
     Err(EngineError::InvalidInput(format!(
-        "“{source}” is a folder on this computer, which {} can't reach. Use a named volume, or a folder on {} like /srv/app.",
+        "\"{source}\" is a folder on this computer, which {} can't reach. Use a named volume, or a folder on {} like /srv/app.",
         remote.name, remote.host
     )))
 }

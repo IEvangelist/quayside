@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Cpu, HardDrive, MemoryStick, RotateCw, Timer, TriangleExclamationPoint, Undo2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Label, Slider, SliderOutput, SliderThumb, SliderTrack, Switch } from "react-aria-components";
-import { api, type EngineKind, type EngineResources, type ResourceField, type ResourceValues } from "../lib/api";
+import { api, supportOf, type EngineKind, type EngineResources, type ResourceField, type ResourceValues } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { pluralize } from "../lib/format";
@@ -115,7 +115,9 @@ export function useRestartEngine() {
  */
 export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKind; engineName: string }) {
   const { notify } = useActivity();
-  const { restarting } = useEngine();
+  const { restarting, activeInfo } = useEngine();
+  // An engine on another computer restarts there, not from here.
+  const canRestart = supportOf(activeInfo, "engine.restart")?.support !== "unsupported";
   const restartEngine = useRestartEngine();
   const resources = useQuery({ queryKey: ["engine", "resources", engine], queryFn: () => api.engineResources(engine) });
   const [draft, setDraft] = useState<ResourceValues | null>(null);
@@ -168,12 +170,14 @@ export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKin
     return (
       <div className="resources">
         <p className="resources-reason">{data.reason}</p>
-        <div className="resources-actions">
-          <span className="toolbar-spacer" />
-          <Button icon={RotateCw} isPending={busy === "restart"} onPress={() => void restart(data, false)}>
-            Restart Engine
-          </Button>
-        </div>
+        {canRestart && (
+          <div className="resources-actions">
+            <span className="toolbar-spacer" />
+            <Button icon={RotateCw} isPending={busy === "restart"} onPress={() => void restart(data, false)}>
+              Restart Engine
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

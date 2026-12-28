@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn reads_a_remote_engine_choice() {
-        let s: Settings = crate::persist::fixtures::load("v0.12.0/settings.json");
+        let s: Settings = crate::persist::fixtures::load("v0.12.0/settings-remote.json");
         assert_eq!(s.engine, Some(Docker));
         assert_eq!(s.remote.as_deref(), Some("3f9a0c1e"));
     }

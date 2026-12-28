@@ -1,0 +1,289 @@
+import { Channel } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Circle, CircleX, LoaderCircle, TriangleExclamationPoint } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
+import type { LampSpec } from "../components/status";
+import { call, type ActiveEngine, type EngineInfo } from "./api";
+import { bindListener } from "./listen";
+
+/**
+ * Remote engines: Docker Engine or Podman on another computer, reached over SSH
+ * (`src-tauri/src/engine/remote`, docs/specs/w2-remote-engines.md).
+ */
+
+export type RemoteKind = "docker" | "podman";
+
+/** How ssh signs in: the agent (and ~/.ssh/config), or one key file. */
+export type Identity = { kind: "agent" } | { kind: "key"; path: string };
+
+/** A remote engine where the rest of the app meets it: on the active engine. */
+export interface RemoteRef {
+  id: string;
+  name: string;
+  /** The host as a browser reaches it, for port links. */
+  host: string;
+}
+
+export type Reach = "measuring" | "near" | "slow" | "lost";
+
+/** The latest round trip to a remote engine's host, pushed as `remote://latency`. */
+export interface Latency {
+  id: string;
+  ms: number | null;
+  reach: Reach;
+  atMs: number;
+  reason: string | null;
+}
+
+export interface RemoteEngine {
+  id: string;
+  name: string;
+  kind: RemoteKind;
+  host: string;
+  user: string | null;
+  port: number | null;
+  identity: Identity;
+  socket: string | null;
+  /** The Docker context or Podman connection Quayside made for your terminal. */
+  terminal: string | null;
+  addedMs: number;
+}
+
+export interface RemoteView extends RemoteEngine {
+  /** `dev@build-box:2222`. */
+  label: string;
+  info: EngineInfo;
+  latency: Latency | null;
+  checkedMs: number | null;
+}
+
+export interface RemoteOverview {
+  engines: RemoteView[];
+  active: string | null;
+  ssh: { path: string | null; version: string | null };
+  /** The docker CLI Quayside drives remote Docker engines with; null when this computer has none. */
+  dockerCli: string | null;
+}
+
+export interface SshHost {
+  alias: string;
+  hostName: string | null;
+  user: string | null;
+  port: number | null;
+  identityFile: string | null;
+  proxyJump: string | null;
+}
+
+export interface HostKey {
+  keyType: string;
+  fingerprint: string;
+}
+
+export interface KeyFile {
+  path: string;
+  key: HostKey | null;
+  comment: string | null;
+  encrypted: boolean;
+  problem: string | null;
+}
+
+export type StepStatus = "pending" | "running" | "pass" | "warn" | "fail" | "skipped";
+
+export interface RemoteStep {
+  id: "client" | "connect" | "engine" | "version" | "api" | "latency";
+  title: string;
+  status: StepStatus;
+  summary: string;
+  explanation: string | null;
+  evidence: { command: string; output: string }[];
+  elapsedMs: number | null;
+}
+
+export interface RemoteVerdict {
+  status: StepStatus;
+  summary: string;
+  fix: string | null;
+  snippet: string | null;
+  /** What the verdict's button does: trust the offered host key, or add the engine. */
+  next: "trust" | "add" | null;
+}
+
+export interface RemoteReport {
+  target: string;
+  kind: RemoteKind;
+  startedMs: number;
+  steps: RemoteStep[];
+  verdict: RemoteVerdict | null;
+  hostKey: (HostKey & { host: string }) | null;
+  version: string | null;
+  latencyMs: number | null;
+  socket: string | null;
+  hostName: string | null;
+}
+
+/** What Add Remote Engine sends, before the backend checks it. */
+export interface Draft {
+  name: string;
+  kind: RemoteKind;
+  host: string;
+  user: string | null;
+  port: number | null;
+  identity: Identity;
+}
+
+export const remoteApi = {
+  overview: () => call<RemoteOverview>("remote_engines"),
+  check: (force: boolean) => call<RemoteOverview>("remote_engines_check", { force }),
+  hosts: () => call<SshHost[]>("remote_ssh_hosts"),
+  keys: (path?: string) => call<KeyFile[]>("remote_ssh_keys", { path: path ?? null }),
+  test: (draft: Draft, jobId: string, onReport: (report: RemoteReport) => void) => {
+    const channel = new Channel<RemoteReport>();
+    channel.onmessage = onReport;
+    return call<RemoteReport>("remote_engine_test", { draft, jobId, onReport: channel });
+  },
+  trust: (draft: Draft, fingerprint: string) => call<HostKey>("remote_engine_trust", { draft, fingerprint }),
+  add: (draft: Draft, options: { id?: string | null; socket?: string | null; useNow: boolean }) =>
+    call<RemoteOverview>("remote_engine_add", { draft, id: options.id ?? null, socket: options.socket ?? null, useNow: options.useNow }),
+  remove: (id: string) => call<RemoteOverview>("remote_engine_remove", { id }),
+  select: (id: string) => call<ActiveEngine>("remote_engine_select", { id }),
+};
+
+export const REMOTE_KEY = ["remote-engines"];
+export const LATENCY_EVENT = "remote://latency";
+
+function withLatency(overview: RemoteOverview, latency: Latency): RemoteOverview {
+  return { ...overview, engines: overview.engines.map((e) => (e.id === latency.id ? { ...e, latency } : e)) };
+}
+
+/** Each remote engine goes by its own name, rather than its kind's, wherever an engine's name shows. */
+function named(overview: RemoteOverview): RemoteOverview {
+  return { ...overview, engines: overview.engines.map((e) => ({ ...e, info: { ...e.info, displayName: e.name } })) };
+}
+
+/** The remote engines as last read; `useRemoteEngines` keeps it current. */
+export function useRemoteOverview() {
+  return useQuery({ queryKey: REMOTE_KEY, queryFn: remoteApi.overview, staleTime: Infinity, refetchOnWindowFocus: false, select: named });
+}
+
+/**
+ * The remote engines and which one is in use. Read when something shows them and after a switch;
+ * readings of the engine in use arrive as events, so nothing polls.
+ */
+export function useRemoteEngines() {
+  const client = useQueryClient();
+  useEffect(() => {
+    const refresh = () => void client.invalidateQueries({ queryKey: REMOTE_KEY });
+    const unlisten = [
+      bindListener(listen("engine://active", refresh), "engine://active"),
+      bindListener(
+        listen<Latency>(LATENCY_EVENT, ({ payload }) => client.setQueryData<RemoteOverview>(REMOTE_KEY, (o) => (o ? withLatency(o, payload) : o))),
+        LATENCY_EVENT,
+      ),
+    ];
+    return () => unlisten.forEach((u) => u());
+  }, [client]);
+  return useRemoteOverview();
+}
+
+/** The round trip as a lamp: shape and words, per the Lamp Rule. */
+export function latencyLamp(latency: Latency | null | undefined): LampSpec {
+  if (!latency || latency.reach === "measuring" || latency.ms == null) {
+    if (latency?.reach === "lost") return { tone: "danger", label: "No answer", icon: CircleX };
+    return { tone: "idle", label: "Measuring", icon: LoaderCircle, spin: true };
+  }
+  switch (latency.reach) {
+    case "near":
+      return { tone: "ok", label: `${latency.ms} ms`, icon: Circle, filled: true };
+    case "slow":
+      return { tone: "warn", label: `Slow, ${latency.ms} ms`, icon: TriangleExclamationPoint };
+    default:
+      return { tone: "danger", label: "No answer", icon: CircleX };
+  }
+}
+
+/** What a latency reading says in a sentence, for tooltips and screen readers. */
+export function latencySentence(name: string, latency: Latency | null | undefined): string {
+  if (!latency || latency.reach === "measuring") return `Measuring the round trip to ${name}.`;
+  if (latency.reach === "lost") return `${name} didn't answer the last check.${latency.reason ? ` ${latency.reason}` : ""}`;
+  const slow = latency.reach === "slow" ? " Lists refresh more slowly at that distance." : "";
+  return `A round trip to ${name} takes ${latency.ms} ms.${slow}`;
+}
+
+/** The line under a remote engine's name: where it is, then its version or why it isn't ready. */
+export function remoteSentence(view: RemoteView): string {
+  const s = view.info.state;
+  const kind = view.kind === "docker" ? "Docker Engine" : "Podman";
+  if (s.kind === "ready") return `${view.label} · ${kind}${s.version ? ` ${s.version}` : ""}`;
+  if (s.kind === "unreachable" && view.checkedMs == null) return `${view.label} · ${kind}`;
+  if (s.kind === "unreachable") return `${view.label} · ${s.reason}`;
+  return `${view.label} · ${kind}`;
+}
+
+// ───────────── Port links ─────────────
+
+let portHostValue: string | null = null;
+
+/** Called when the engine in use changes: port links go to its host while it's on another computer. */
+export function setPortHost(host: string | null) {
+  portHostValue = host;
+}
+
+/** The host a published port is reached at from this computer: the remote engine's host, else localhost. */
+export function enginePortHost(): string {
+  if (!portHostValue) return "localhost";
+  return portHostValue.includes(":") ? `[${portHostValue}]` : portHostValue;
+}
+
+/** Whether port links point at another computer now. */
+export function portsAreRemote(): boolean {
+  return portHostValue != null;
+}
+
+/**
+ * The host a port published on `hostIp` is reached at from this computer: localhost for this
+ * computer's engines, the remote engine's host for one elsewhere, or null for a port bound to that
+ * host's loopback, which only it reaches.
+ */
+export function portHost(hostIp: string | null): string | null {
+  const ip = (hostIp ?? "").trim().replace(/^\[|\]$/g, "");
+  const any = !ip || ip === "0.0.0.0" || ip === "::" || ip === "*";
+  if (portHostValue) {
+    if (/^127\./.test(ip) || ip === "::1") return null;
+    if (any) return enginePortHost();
+  } else if (any || ip === "127.0.0.1") {
+    return "localhost";
+  }
+  return ip.includes(":") ? `[${ip}]` : ip;
+}
+
+// ───────────── The Add Remote Engine dialog ─────────────
+
+export interface DialogState {
+  open: boolean;
+  /** The engine being changed, or null for a new one. */
+  edit: RemoteView | null;
+}
+
+let dialog: DialogState = { open: false, edit: null };
+const dialogListeners = new Set<() => void>();
+const emitDialog = () => dialogListeners.forEach((l) => l());
+
+/** Opens Add Remote Engine from anywhere: the switcher, Settings, the Welcome page or the palette. */
+export function openAddRemote(edit: RemoteView | null = null) {
+  dialog = { open: true, edit };
+  emitDialog();
+}
+
+export function closeAddRemote() {
+  dialog = { ...dialog, open: false };
+  emitDialog();
+}
+
+export function useAddRemoteDialog(): DialogState {
+  return useSyncExternalStore(
+    (l) => (dialogListeners.add(l), () => void dialogListeners.delete(l)),
+    () => dialog,
+    () => dialog,
+  );
+}

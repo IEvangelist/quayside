@@ -8,6 +8,7 @@ import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
 import { ContainerOpsHost } from "./components/ContainerOps";
 import { AssistHost } from "./components/ai/Assist";
+import { RemoteEngineDialogHost } from "./components/RemoteEngines";
 import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
 import { EngineSwitcher } from "./components/EngineSwitcher";
 import { canGoBack, TitleBar } from "./components/TitleBar";
@@ -326,7 +327,7 @@ function ConnectionBanner() {
 
   // A WSL session in the wrong state comes back after a restart.
   const stuck = disconnectCode === "sessionStuck";
-  const others = engines.some((e) => e.kind !== active?.kind && e.state.kind === "ready");
+  const others = engines.some((e) => (!!active?.remote || e.kind !== active?.kind) && e.state.kind === "ready");
   return (
     <div className="connection-bar" data-tone="warn" role="status">
       <Unplug className="connection-bar-icon" size={16} aria-hidden="true" />
@@ -353,9 +354,11 @@ function ConnectionBanner() {
         >
           Try Again
         </Button>
-        <Button size="sm" variant={stuck ? "primary" : "default"} icon={RotateCw} onPress={() => void restartEngine()}>
-          Restart Engine
-        </Button>
+        {!active?.remote && (
+          <Button size="sm" variant={stuck ? "primary" : "default"} icon={RotateCw} onPress={() => void restartEngine()}>
+            Restart Engine
+          </Button>
+        )}
         {others && (
           <Button size="sm" variant="default" onPress={() => navigate("/settings?section=engines")}>
             Choose Another Engine
@@ -494,12 +497,13 @@ export function App() {
       <div className="window">
         <TitleBar />
         <div className="window-body">
-          {phase === "ready" && active ? <Workspace key={active.kind} /> : phase === "loading" ? null : <WelcomePage />}
+          {phase === "ready" && active ? <Workspace key={`${active.kind}:${active.remote?.id ?? ""}`} /> : phase === "loading" ? null : <WelcomePage />}
           <Splash />
         </div>
       </div>
       <CommandPalette />
       <AssistHost />
+      <RemoteEngineDialogHost />
       <Toasts />
       <McpConfirm />
     </RouterProvider>

@@ -58,6 +58,7 @@ const MAX_BUILDS: u32 = 50;
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod craft;
+mod remote;
 mod sandbox;
 mod savepoints;
 mod templates;
@@ -473,6 +474,18 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Destroy,
         open_world: false,
     },
+    reader(
+        "list_remote_engines",
+        "List Remote Engines",
+        "Engines on other computers the user added, reached over SSH: host, state, round trip and which is in use.",
+    ),
+    Spec {
+        name: "test_remote_engine",
+        title: "Test Remote Engine",
+        description: "Tests one over SSH, step by step, with a fix for the first failure.",
+        effect: Effect::Read,
+        open_world: true,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -574,6 +587,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
     Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
+    Toolset { name: "remote", summary: "engines on other computers", tools: &["list_remote_engines", "test_remote_engine"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -754,6 +768,7 @@ fn schema(name: &str) -> Value {
             }),
             &["template"],
         ),
+        "test_remote_engine" => object(json!({ "engine": { "type": "string", "description": "A name from list_remote_engines." } }), &["engine"]),
         "propose_container_files" | "write_container_files" => {
             let mut properties = json!({ "folder": { "type": "string" }, "base": { "type": "string" }, "port": { "type": "integer" } });
             if name == "write_container_files" {
@@ -1669,6 +1684,11 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "list_save_points" => savepoints::list(ctx, parse(args)?).await.map(render),
         "take_save_point" => Box::pin(savepoints::take(ctx, spec, parse(args)?, consent)).await,
         "restore_save_point" => Box::pin(savepoints::restore(ctx, spec, parse(args)?, consent)).await,
+        "list_remote_engines" => {
+            parse::<NoArgs>(args)?;
+            remote::list(ctx).await.map(render)
+        }
+        "test_remote_engine" => remote::test(ctx, parse(args)?).await.map(render),
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -1698,7 +1718,9 @@ async fn list_endpoints(ctx: &Ctx, a: EndpointArgs) -> Result<Value, Stop> {
 
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
-    Ok(json!({ "active": ctx.host.active(), "engines": engines, "labs": crate::features::enabled_ids() }))
+    // A remote engine in use shares its kind with this computer's; say which one it is.
+    let remote = ctx.host.backend().ok().and_then(|b| b.remote()).map(|r| json!({ "name": r.name, "host": r.host }));
+    Ok(json!({ "active": ctx.host.active(), "remote": remote, "engines": engines, "labs": crate::features::enabled_ids() }))
 }
 
 /// This computer's GPUs, what the active engine can give containers, and the containers that have them.

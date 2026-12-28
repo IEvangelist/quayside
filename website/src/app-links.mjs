@@ -18,6 +18,7 @@ export const APP_LINKS = {
   "Settings > Engines > GPUs": "/settings?section=engines",
   "Settings > Engine resources": "/settings?section=resources",
   "Settings > Engines > Move…": "/move",
+  "Settings > Remote engines": "/settings?section=remote-engines",
   "Settings > Docker API": "/settings?section=docker-api",
   "Settings > Docker API > Get the docker CLI": "/settings?section=docker-api",
   "Settings > Command line": "/settings?section=command-line",

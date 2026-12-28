@@ -1,0 +1,210 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, CircleDashed, LoaderCircle, Plus } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Button as AriaButton } from "react-aria-components";
+import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import {
+  closeAddRemote,
+  latencyLamp,
+  latencySentence,
+  openAddRemote,
+  REMOTE_KEY,
+  remoteApi,
+  remoteSentence,
+  useAddRemoteDialog,
+  type Latency,
+  type RemoteView,
+} from "../lib/remoteEngines";
+import { EngineGlyph } from "./art";
+import { engineLamp, Lamp, type LampSpec } from "./status";
+import { Button } from "./ui";
+
+const AddRemoteEngineDialog = lazy(() => import("./AddRemoteEngine"));
+
+/** The REMOTE stencil chip, painted on whatever stands for an engine on another computer. */
+export function RemoteChip() {
+  return <span className="labs-chip stencil remote-chip">Remote</span>;
+}
+
+/** The round trip to a remote engine's host as a lamp, with the full sentence on hover. */
+export function LatencyLamp({ name, latency, size = 10 }: { name: string; latency: Latency | null | undefined; size?: number }) {
+  return (
+    <span className="remote-latency" title={latencySentence(name, latency)}>
+      <Lamp spec={latencyLamp(latency)} size={size} />
+    </span>
+  );
+}
+
+/** The status bar's REMOTE chip: where the engine in use is, and how far away. */
+export function RemoteStatus() {
+  const { remote, remotes } = useEngine();
+  if (!remote) return null;
+  const view = remotes.find((r) => r.id === remote.id);
+  return (
+    <span className="statusbar-item remote-status" title={latencySentence(remote.name, view?.latency)}>
+      <RemoteChip />
+      <span className="truncate mono">{view?.label ?? remote.host}</span>
+      <Lamp spec={latencyLamp(view?.latency)} size={12} />
+    </span>
+  );
+}
+
+/** A remote engine's lamp: its state once read, or "Not checked" before then. */
+export function remoteStateLamp(view: RemoteView, isCurrent: boolean, connected: boolean): LampSpec {
+  if (view.checkedMs == null && !isCurrent && view.info.state.kind !== "ready") return { tone: "idle", label: "Not checked", icon: CircleDashed };
+  return engineLamp(view.info.state, isCurrent ? connected : true);
+}
+
+/** Mounts Add Remote Engine once, for the switcher, Settings, the Welcome page and the palette. */
+export function RemoteEngineDialogHost() {
+  const { open, edit } = useAddRemoteDialog();
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <AddRemoteEngineDialog edit={edit} onClose={closeAddRemote} />
+    </Suspense>
+  );
+}
+
+/** Reads each remote engine's state when something shows them, at most once a minute per engine. */
+export function useRemoteCheck(enabled: boolean) {
+  const client = useQueryClient();
+  const [checking, setChecking] = useState(enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    remoteApi
+      .check(false)
+      .then((overview) => live && client.setQueryData(REMOTE_KEY, overview))
+      .catch(() => undefined)
+      .finally(() => live && setChecking(false));
+    return () => {
+      live = false;
+    };
+  }, [client, enabled]);
+  return checking;
+}
+
+/** Switches to a remote engine, saying why when it doesn't answer. */
+export function useUseRemote(onDone?: () => void) {
+  const { selectRemote } = useEngine();
+  const { notify } = useActivity();
+  const [pending, setPending] = useState<string | null>(null);
+  const use = async (view: RemoteView) => {
+    if (pending) return;
+    setPending(view.id);
+    try {
+      await selectRemote(view.id);
+      onDone?.();
+    } catch (e) {
+      const error = e as { message: string; detail?: string | null };
+      notify({ tone: "danger", title: `Couldn't switch to ${view.name}`, description: error.detail ?? error.message }, "failure");
+    } finally {
+      setPending(null);
+    }
+  };
+  return { pending, use };
+}
+
+/** One remote engine in the switcher: the whole card is its next step, like a local engine's. */
+function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: RemoteView; isCurrent: boolean; connected: boolean; pending: boolean; onUse: () => void }) {
+  const lamp = remoteStateLamp(view, isCurrent, connected);
+  const ready = view.info.state.kind === "ready";
+  const sentence = remoteSentence(view);
+  const body = (
+    <>
+      <EngineGlyph kind={view.kind} size={40} />
+      <span className="engine-card2-text">
+        <span className="engine-card2-name remote-card-name">
+          <span className="truncate">{view.name}</span>
+          <RemoteChip />
+        </span>
+        <span className="engine-card2-state">
+          {isCurrent ? <LatencyLamp name={view.name} latency={view.latency} /> : <Lamp spec={lamp} size={10} />}
+        </span>
+        <span className="engine-card2-detail mono" title={sentence}>
+          {sentence}
+        </span>
+      </span>
+    </>
+  );
+  if (isCurrent) {
+    return (
+      <li className="engine-card2" data-current="" data-ready="" data-remote={view.id}>
+        {body}
+        <span className="engine-card2-action engine-card2-inuse">
+          <Check size={14} aria-hidden="true" /> In use
+        </span>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <AriaButton className="engine-card2" data-ready={ready || undefined} data-remote={view.id} isPending={pending} onPress={onUse}>
+        {body}
+        <span className="engine-card2-action btn btn-sm" data-primary={ready || undefined}>
+          {pending ? <LoaderCircle size={14} className="pull-spinner" aria-hidden="true" /> : null}
+          Use
+        </span>
+      </AriaButton>
+    </li>
+  );
+}
+
+/** The switcher's remote engines, under the local ones, read when the list opens. */
+export function RemoteEngineCards({ onDone }: { onDone: () => void }) {
+  const { remotes, remote, connected } = useEngine();
+  const { pending, use } = useUseRemote(onDone);
+  useRemoteCheck(remotes.length > 0);
+  if (!remotes.length) return null;
+  return (
+    <>
+      <h3 className="engine-list-title remote-list-title" id="remote-engines-title">
+        Remote engines
+      </h3>
+      <ul className="engine-cards-list" aria-labelledby="remote-engines-title">
+        {remotes.map((view) => (
+          <RemoteCard key={view.id} view={view} isCurrent={remote?.id === view.id} connected={connected} pending={pending === view.id} onUse={() => void use(view)} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The Add Remote Engine button, for the switcher's foot, Settings and the Welcome page. */
+export function AddRemoteButton({ onPress, variant = "quiet", size = "sm" }: { onPress?: () => void; variant?: "quiet" | "default"; size?: "sm" | "md" }) {
+  return (
+    <Button
+      size={size}
+      variant={variant}
+      icon={Plus}
+      onPress={() => {
+        onPress?.();
+        openAddRemote();
+      }}
+    >
+      Add Remote Engine…
+    </Button>
+  );
+}
+
+/** The Welcome page's remote engines: with no engine here, one on another computer still works. */
+export function WelcomeRemotes() {
+  const { remotes } = useEngine();
+  const { pending, use } = useUseRemote();
+  const checking = useRemoteCheck(remotes.length > 0);
+  if (!remotes.length) return null;
+  return (
+    <section className="welcome-remotes" aria-labelledby="welcome-remotes-title">
+      <h2 id="welcome-remotes-title" className="welcome-remotes-title">
+        Remote engines
+      </h2>
+      <ul className="engine-cards-list" aria-busy={checking || undefined}>
+        {remotes.map((view) => (
+          <RemoteCard key={view.id} view={view} isCurrent={false} connected pending={pending === view.id} onUse={() => void use(view)} />
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "remote-engine-add",
+    "alt": "Add a Remote Engine with Docker Engine chosen and build-box picked from the SSH config, which goes to build-box.lan as dev with ~/.ssh/id_ed25519, signing in with the SSH agent. The connection test passed: Docker Engine 27.3.1 on build-box is ready, 2 ms away. Its six steps read: the SSH client with the agent holding 1 key, signed in as dev with publickey, /usr/bin/docker, Docker Engine 27.3.1, the API answering in 41 ms through docker system dial-stdio, and a 2 ms round trip. Cancel, Test Again, Add and Add and Use close the dialog.",
+    "route": "#/containers",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 300 },
+      { "click": { "role": "button", "name": "Add Remote Engine…" } },
+      { "wait": 700 },
+      { "fill": { "role": "combobox", "name": "Host", "value": "build-box" } },
+      { "press": "Tab" },
+      { "click": { "role": "button", "name": "Test Connection" } },
+      { "wait": 2200 },
+      { "click": { "selector": ".remote-test-title" } }
+    ],
+    "height": 1320,
+    "settle": 600
+  },
+  {
+    "id": "remote-engine-host-key",
+    "alt": "The connection test stopped at SSH connects, because staging offered a host key nothing on this computer trusts yet. The ED25519 key's SHA-256 fingerprint is split into blocks of eight to compare with the host's own, beside the command that shows it on the host, ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub, with a copy button. Quayside records the key in its own known_hosts file, and Trust and Test Again is the one way on.",
+    "route": "#/containers",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 300 },
+      { "click": { "role": "button", "name": "Add Remote Engine…" } },
+      { "wait": 700 },
+      { "fill": { "role": "combobox", "name": "Host", "value": "staging" } },
+      { "press": "Tab" },
+      { "click": { "role": "button", "name": "Test Connection" } },
+      { "wait": 1200 },
+      { "click": { "selector": ".remote-test-title" } }
+    ],
+    "height": 1320,
+    "settle": 600
+  },
+  {
+    "id": "engine-switcher-remote",
+    "alt": "The engine switcher open with build-box, a remote engine, in use: the sidebar's plate reads build-box with a REMOTE chip, and so does its card under Remote engines, with dev@build-box · Docker Engine 27.3.1 and a 2 ms round trip. gpu-lab, Podman 5.4.1 on ops@gpu-lab:2222, is ready to use, as are WSL Containers and Docker Engine on this PC. The status bar shows build-box 27.3.1 Ready, then REMOTE dev@build-box and 2 ms, and published ports link to build-box.lan.",
+    "route": "?scenario=w2-remote-engines-added#/containers",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^build-box/" } },
+      { "wait": 1400 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 900 }
+    ],
+    "settle": 600
+  },
+  {
+    "id": "settings-remote-engines",
+    "alt": "Settings > Remote engines: Check Now and Add Remote Engine… beside a sentence on engines on other computers, the SSH client OpenSSH_for_Windows_9.5p2 with a Found lamp, then build-box, Docker Engine 27.3.1 on dev@build-box, and gpu-lab, Podman 5.4.1 on ops@gpu-lab:2222, each with a Ready lamp, the terminal command that reaches it, such as docker --context quayside-build-box ps, and Remove, Edit… and Use buttons.",
+    "route": "?scenario=w2-remote-engines-added#/settings?section=remote-engines",
+    "height": 900,
+    "settle": 900
+  }
+]

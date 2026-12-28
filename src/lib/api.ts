@@ -40,6 +40,8 @@ export type Blocker =
 export interface ActiveEngine {
   kind: EngineKind;
   generation: number;
+  /** The remote engine in use, when the engine runs on another computer (src/lib/remoteEngines.ts). */
+  remote?: { id: string; name: string; host: string };
 }
 
 export type ContainerState = "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead" | "unknown";

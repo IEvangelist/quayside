@@ -202,8 +202,19 @@ export function RunDialog({
     return holder ? `${programName(holder)} is listening on port ${host}, so the container may not start.` : null;
   };
   const envProblem = (row: EnvRow) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.key.trim()) ? null : "Use letters, numbers and _, not starting with a number.");
+  const mountsSupport = supportOf(activeInfo, "mounts.local");
+  // An engine on another computer mounts named volumes and folders on its own host, never this PC's.
+  const mountsElsewhere = mountsSupport?.support === "unsupported" ? mountsSupport.reason : null;
   const mountProblem = (row: VolumeRow) =>
-    !row.source.trim() ? "Choose a volume or a folder on this PC." : !row.target.trim().startsWith("/") ? "Use an absolute path inside the container, like /data." : null;
+    !row.source.trim()
+      ? mountsElsewhere
+        ? "Choose a volume, or a folder on the engine's host."
+        : "Choose a volume or a folder on this PC."
+      : mountsElsewhere && !row.source.trim().startsWith("/") && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(row.source.trim())
+        ? mountsElsewhere
+        : !row.target.trim().startsWith("/")
+          ? "Use an absolute path inside the container, like /data."
+          : null;
 
   const cpuValue = cpus.trim() === "" ? null : Number(cpus);
   const memoryValue = memory.trim() === "" ? null : Number(memory);
@@ -413,7 +424,7 @@ export function RunDialog({
 
             <fieldset className="run-section">
               <legend className="field-label">Volumes</legend>
-              <Text className="field-description">Mount a named volume, or a folder like {FOLDER_EXAMPLE}.</Text>
+              <Text className="field-description">{mountsElsewhere ?? `Mount a named volume, or a folder like ${FOLDER_EXAMPLE}.`}</Text>
               <datalist id={volumeListId}>
                 {(volumes.data ?? []).map((v) => (
                   <option key={v.name} value={v.name} />

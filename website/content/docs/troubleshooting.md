@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a port Windows reserved, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a port Windows reserved, a remote engine that won't connect, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
 share: Get Quayside and your engine talking again
 ---
 
@@ -162,6 +162,26 @@ If Quayside quits while a Copy In shell is open, `/.quayside-debug` stays in the
 ### Testcontainers in a distro can't reach its containers
 
 WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 distro on WSL's default NAT networking can't reach, so Testcontainers in the distro times out waiting for Ryuk or for your container's port. Turn on mirrored networking: add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`. Docker Desktop publishes ports inside WSL's VM, where every distro reaches them.
+
+## A remote engine won't connect
+
+**Test Connection** in Add Remote Engine, or in **Edit…** on the engine in **Settings** > **Remote engines**, names the step that fails. [Remote engines](/docs/engines#remote-engines) describes each step.
+
+| The test says | Do this |
+|---|---|
+| _host_ offered a host key nothing on this computer trusts yet | Compare the fingerprint it shows with the host's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host), then press **Trust and Test Again** |
+| _host_'s host key isn't the one this computer trusts for it | If the host was reinstalled, remove its old key from the `known_hosts` file ssh names, then test again. If it wasn't, don't connect |
+| _host_ didn't accept the key | Put your public key in `~/.ssh/authorized_keys` on the host, for the user you connect as, or add your key to the agent with `ssh-add` |
+| The key needs its passphrase, and Quayside never asks for one | Run `ssh-add` with the key, which asks for the passphrase once, then sign in with **SSH agent** |
+| ssh won't use the key because other accounts can read it | On Windows, the test shows an `icacls` command that gives only your account access. On macOS and Linux, run `chmod 600` on the key |
+| Windows' OpenSSH Authentication Agent service is disabled | An administrator can start it with the command the test shows. A key without a passphrase works without it, under **Key file** |
+| There's no `docker` command on _host_, at least not on the `PATH` SSH sessions get | Install the engine there. SSH runs commands without your login profile, so a `docker` your profile adds to `PATH` isn't found: link it into `/usr/local/bin` |
+| The docker CLI there can't open the daemon's socket | Add the user you connect as to the `docker` group (`sudo usermod -aG docker dev`), then test again |
+| _host_ won't open more sessions on one connection | Raise `MaxSessions` in the host's `/etc/ssh/sshd_config` |
+| Podman's API socket isn't on | Quayside's own calls work without it. For Docker clients too, run `systemctl --user enable --now podman.socket` on the host |
+| _host_ didn't answer within 10 seconds | Check that the host is on, that you're on its network or VPN, and that a firewall lets SSH through |
+
+While a remote engine is in use, a connection that drops shows as **Can't reach** with ssh's reason, like any engine, and Quayside keeps trying. **Restart Engine** isn't offered: restart it on the host.
 
 ## Docker Hub limits pulls
 

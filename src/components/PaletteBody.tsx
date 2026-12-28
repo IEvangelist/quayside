@@ -2,7 +2,7 @@ import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -12,6 +12,7 @@ import { api, type AppModel, type Container, type EngineErrorPayload, type Watch
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { openAddRemote } from "../lib/remoteEngines";
 import { featureCommands, featuresApi, FEATURES_KEY, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
@@ -51,7 +52,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const { openPull, setActivityOpen, toggleSidebar, openSignIn, openBuild } = useUi();
   const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
-  const { engines, active, activeInfo, select } = useEngine();
+  const { engines, active, activeInfo, select, remotes, selectRemote } = useEngine();
   const { update, managed } = usePreferences();
   const themeLocked = "theme" in managed.locked;
   const features = useFeatures().data;
@@ -124,13 +125,26 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines
-        .filter((e) => e.kind !== active?.kind && e.state.kind === "ready")
+        .filter((e) => (!!active?.remote || e.kind !== active?.kind) && e.state.kind === "ready")
         .map((e) => ({
           id: `engine-${e.kind}`,
           label: `Switch to ${e.displayName}`,
           icon: Monitor,
           run: () => void select(e.kind).catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
         })),
+      ...remotes
+        .filter((r) => r.id !== active?.remote?.id)
+        .map((r) => ({
+          id: `remote-${r.id}`,
+          label: `Switch to ${r.name}`,
+          icon: Server,
+          hint: r.label,
+          run: () =>
+            void selectRemote(r.id).catch((err: { message: string; detail?: string | null }) =>
+              notify({ tone: "danger", title: `Couldn't switch to ${r.name}`, description: err.detail ?? err.message }, "failure"),
+            ),
+        })),
+      { id: "remote-add", label: "Add a Remote Engine…", icon: Server, run: () => openAddRemote() },
       ...(themeLocked
         ? []
         : [
@@ -218,7 +232,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

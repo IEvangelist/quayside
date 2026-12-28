@@ -44,7 +44,8 @@ pub fn add_docker_context(config: &Path, name: &str, url: &str, engine: &str) ->
     {
         return Ok(false);
     }
-    crate::persist::write_json(&path, &meta(name, url, engine)).map_err(|e| format!("Quayside couldn't write the Docker context in {}: {e}", config.display()))?;
+    crate::persist::write_json(&path, &meta(name, url, engine))
+        .map_err(|e| format!("Quayside couldn't write the Docker context in {}: {e}", config.display()))?;
     Ok(true)
 }
 
@@ -129,7 +130,8 @@ mod tests {
 
         // Someone's own context by the same name stays theirs.
         let theirs = crate::dockerapi::context_meta_path(&config, "quayside-gpu");
-        crate::persist::write_json(&theirs, &json!({ "Name": "quayside-gpu", "Metadata": {}, "Endpoints": { "docker": { "Host": "tcp://gpu:2376" } } })).unwrap();
+        crate::persist::write_json(&theirs, &json!({ "Name": "quayside-gpu", "Metadata": {}, "Endpoints": { "docker": { "Host": "tcp://gpu:2376" } } }))
+            .unwrap();
         assert_eq!(add_docker_context(&config, "quayside-gpu", "ssh://gpu", "gpu"), Ok(false));
         remove_docker_context(&config, "quayside-gpu").unwrap();
         assert!(theirs.exists(), "not Quayside's to remove");

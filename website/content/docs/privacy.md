@@ -28,6 +28,8 @@ The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, 
 
 [Save points and backups](/docs/volumes#save-points) are listed in `savepoints.json` in the data folder: each save point's volume, size and why it was taken, where each backup went, the schedules, and an id for each backup passphrase you kept. The passphrases themselves go to the credential store. A backup's manifest and a registry backup's annotations hold the volume's name, labels and sizes, never a passphrase.
 
+[Remote engines](/docs/engines#remote-engines) you add are listed in `remote-engines.json` in the data folder: each one's name, host, user and port, and the path of the key file when you chose one, never the key itself. Host keys you trust go to Quayside's own `known_hosts` file in the data folder's `remote` folder. For your terminal, Quayside writes a Docker context or a Podman connection for each engine where Docker and Podman keep theirs, and removes it with the engine.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
@@ -52,12 +54,13 @@ Quayside connects to these services only to do something you turned on or asked 
 | Kubernetes (`dl.k8s.io`) | Downloading `kubectl` for [Kubernetes apps](/docs/kubernetes) | Standard HTTPS requests |
 | The AI provider you choose | Asking the assistant something, once you've turned [AI](/docs/ai) on | Your question and the details of what's on screen. With **Preview requests before sending** on, you see each request first |
 | Microsoft or Apple speech recognition | [Dictating](/docs/ai#dictation) a question with **Windows Speech** or **macOS Speech** | The audio of what you say. The **On-Device Model** keeps audio on your PC |
+| The hosts of [remote engines](/docs/engines#remote-engines) you add | Testing one, opening the engine switcher or **Settings** > **Remote engines**, which read each one's state at most once a minute, and while one is in use | SSH connections, signed in with your agent or the key file you chose. The engine's commands, API calls and their output go over them, and so do the files you build from, upload or copy into its containers |
 
 ::diagram privacy-services | Each service Quayside contacts, when, and what it gets
 
 Each of these services handles requests under its own privacy policy. A local model keeps AI requests on your PC.
 
-Every connection in the table goes through the proxy your network settings choose. The connection test in **Settings** > **Network**, and its check for HTTPS inspection, contact Docker Hub's registry, GitHub Container Registry and the update feed, which are already in the table. When your system's proxy settings detect a proxy automatically, finding it asks your network for a setup script, as your browser does.
+Every connection in the table goes through the proxy your network settings choose, except SSH to remote engines, which goes where `ssh` and your SSH config send it. The connection test in **Settings** > **Network**, and its check for HTTPS inspection, contact Docker Hub's registry, GitHub Container Registry and the update feed, which are already in the table. When your system's proxy settings detect a proxy automatically, finding it asks your network for a setup script, as your browser does.
 
 Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.
 
