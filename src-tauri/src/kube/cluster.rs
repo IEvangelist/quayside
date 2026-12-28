@@ -1247,7 +1247,7 @@ impl<'a> Steps<'a> {
 
 // ───────────── Setting up, with a plan ─────────────
 
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupRequest {
     pub kind: ClusterKind,

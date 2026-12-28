@@ -62,6 +62,19 @@ Settings > Kubernetes shows the cluster's k3s release and where upstream support
 
 Opening the version picker in **Set Up…** asks `update.k3s.io` whether k3s has releases newer than Quayside's table, and says so under the picker. Nothing else checks. Running a newer one takes a newer Quayside.
 
+### From a terminal
+
+[`quayside cluster`](/docs/command-line) does what Settings does with the cluster, from a terminal:
+
+```sh
+quayside cluster                                  # where it runs, its state, k3s version and context
+quayside cluster setup --agents 1 --ports 8080:80 # says what it makes, asks, then sets it up
+quayside cluster upgrade                          # moves it to the newest k3s it can
+quayside cluster load web:dev                     # copies an image you built into its nodes
+```
+
+`setup` takes `--in containers` or `--in wsl`, `--version` (a whole release, or `1.36` for that version's newest), `--no-metrics` and `--no-context`. `setup`, `upgrade`, `reset` and `remove` say what happens and ask first, unless given `--yes`, and each shows in Activity as it runs. `quayside cluster versions` lists the k3s releases with where upstream support for each stands, without Quayside running.
+
 ### Other local clusters
 
 kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine. kind, k3d and minikube's Docker driver need privileged containers, which WSL Containers can't run, so use Quayside's cluster in its WSL distro there. On Linux, Quayside's Kubernetes tests pass on kind, with Docker Engine or rootless Podman, and on minikube's Docker driver.

@@ -747,3 +747,187 @@ fn a_round_trip_takes_milliseconds() {
     // Connecting, the request and the answer; the median holds even when every test runs at once.
     assert!(median < Duration::from_millis(25), "median round trip {median:?}");
 }
+
+/// Quayside's cluster in containers on Docker Engine, running, as `cluster.status` reports it.
+fn running_cluster() -> Value {
+    json!({
+        "support": "available", "state": "running", "kind": "k3d", "engine": "docker",
+        "runtimes": [{ "kind": "wsl", "engine": null, "support": "available" }, { "kind": "k3d", "engine": "docker", "support": "available" }],
+        "version": "v1.36.8+k3s1", "versionStatus": "supported", "upgrades": ["v1.37.4+k3s1"],
+        "metrics": true, "agents": 1, "ports": [{ "host": 8080, "cluster": 80 }], "port": 6550,
+        "context": "quayside", "inKubeconfig": true, "addContext": true, "error": null,
+    })
+}
+
+fn no_cluster() -> Value {
+    json!({
+        "support": "available", "state": "notInstalled", "kind": null, "engine": null,
+        "runtimes": [{ "kind": "k3d", "engine": "docker", "support": "available" }],
+        "version": "v1.37.4+k3s1", "versionStatus": "supported", "upgrades": [], "metrics": false, "agents": 0, "ports": [], "port": 6443,
+        "inKubeconfig": false, "addContext": true,
+    })
+}
+
+/// A stand-in for the app's side of `quayside cluster`, with the cluster in state `before`.
+fn cluster_app(tag: &str, before: Value) -> Fake {
+    Fake::start(tag, move |method, params, notes| match method {
+        "cluster.status" => Ok(before.clone()),
+        "cluster.plan" => Ok(json!({
+            "request": { "kind": "k3d", "version": "v1.36.8+k3s1", "metrics": params["metrics"], "addContext": true, "location": null, "agents": params["agents"], "ports": params["ports"] },
+            "engine": "docker",
+            "lines": [
+                "Downloads k3d 5.9.0 into Quayside's tools folder, checked against a pinned checksum.",
+                "Publishes the API server on 127.0.0.1:6550 and 127.0.0.1:8080 to port 80, reachable from this computer only.",
+            ],
+            "problems": [],
+        })),
+        "cluster.setup" | "cluster.upgrade" => {
+            notes.send(json!({ "line": "Create 1 server and 1 agent on k3s v1.36.8+k3s1…" }));
+            notes.send(json!({ "line": "  1 server and 1 agent on Docker Engine, API server on 127.0.0.1:6550 (41.0 s)" }));
+            Ok(running_cluster())
+        }
+        "cluster.start" | "cluster.reset" => {
+            notes.send(json!({ "line": "Starting cluster 'quayside'" }));
+            Ok(running_cluster())
+        }
+        "cluster.load" => Ok(json!({ "image": params["image"], "loaded": true })),
+        "cluster.stop" => Ok(json!({ "state": "stopped" })),
+        "cluster.remove" => Ok(json!({ "state": "notInstalled" })),
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    })
+}
+
+#[test]
+fn cluster_status_says_where_it_runs_and_how_kubectl_reaches_it() {
+    let app = cluster_app("cluster-status", running_cluster());
+    let (code, out, _) = run(&app, "cluster", "");
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "Quayside's cluster is running, in containers on Docker Engine.\n\
+         k3s v1.36.8+k3s1, supported upstream. v1.37.4+k3s1 is out: quayside cluster upgrade\n\
+         1 server and 1 agent · API server on 127.0.0.1:6550 · kubectl context quayside · metrics-server on\n\
+         LoadBalancer ports: 127.0.0.1:8080 -> 80\n"
+    );
+    let (code, out, _) = run(&app, "cluster status --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["kind"], "k3d");
+}
+
+#[test]
+fn a_cluster_that_isnt_set_up_says_how_and_nothing_else_runs() {
+    let app = cluster_app("cluster-none", no_cluster());
+    let (code, out, _) = run(&app, "cluster", "");
+    assert_eq!((code, out.as_str()), (0, "Quayside's cluster isn't set up. It can run in containers on Docker Engine: quayside cluster setup\n"));
+    for line in ["cluster start", "cluster stop", "cluster upgrade -y", "cluster reset -y", "cluster remove -y", "cluster load web:dev"] {
+        let (code, _, err) = run(&app, line, "");
+        assert_eq!(code, 5, "{line}");
+        assert_eq!(err, "Error: Quayside's cluster isn't set up.\nSet it up with quayside cluster setup.\n", "{line}");
+    }
+    assert!(app.methods().iter().all(|m| m == "cluster.status"), "nothing ran: {:?}", app.methods());
+    let reason = "Apple's containers can't run the privileged containers k3s needs. Choose Docker Engine or Podman to run Quayside's cluster.";
+    let apple = cluster_app(
+        "cluster-apple",
+        json!({ "support": "unsupported", "reason": reason, "state": "notInstalled", "runtimes": [{ "kind": "k3d", "engine": "apple", "support": "unsupported", "reason": reason }] }),
+    );
+    let (code, out, _) = run(&apple, "cluster", "");
+    assert_eq!((code, out), (6, format!("Quayside's cluster can't run here. {reason}\n")));
+}
+
+#[test]
+fn cluster_setup_says_what_it_makes_asks_and_shows_each_step() {
+    let app = cluster_app("cluster-setup", no_cluster());
+    let (code, _, err) = run(&app, "cluster setup --agents 1 --ports 8080:80", "n\n");
+    assert_eq!(code, 7, "{err}");
+    assert!(err.starts_with("Setting up Quayside's cluster in containers on Docker Engine, on k3s v1.36.8+k3s1:\n  Downloads k3d 5.9.0"), "{err}");
+    assert!(err.ends_with("Set it up? [y/N] Error: Nothing was set up.\n"), "{err}");
+    let asked = json!({ "kind": null, "version": null, "agents": 1, "ports": [{ "host": 8080, "cluster": 80 }], "location": null, "metrics": true, "addContext": null });
+    assert_eq!(app.params("cluster.plan"), asked, "what it leaves out, Quayside fills in as Settings does");
+    assert_eq!(app.methods(), ["cluster.plan"], "nothing is made until yes");
+    let (code, out, err) = run(&app, "cluster setup --agents 1 --ports 8080:80", "y\n");
+    assert_eq!(code, 0, "{err}");
+    assert!(err.ends_with("Set it up? [y/N] Create 1 server and 1 agent on k3s v1.36.8+k3s1…\n  1 server and 1 agent on Docker Engine, API server on 127.0.0.1:6550 (41.0 s)\n"), "{err}");
+    assert_eq!(
+        out,
+        "Quayside's cluster is running in containers on Docker Engine, with its API server on https://127.0.0.1:6550.\n\
+         kubectl reaches it as the quayside context: kubectl --context quayside get nodes\n"
+    );
+    assert_eq!(app.params("cluster.setup")["ports"], json!([{ "host": 8080, "cluster": 80 }]), "it makes what the plan showed");
+}
+
+#[test]
+fn cluster_setup_options_are_checked_before_quayside_is_asked() {
+    let away = nobody("cluster-options");
+    for (line, says) in [
+        ("cluster setup --in vm", "--in is one of containers or wsl, not vm."),
+        ("cluster setup --agents 3", "--agents takes a whole number from 0 to 2."),
+        ("cluster setup --ports 8080", "--ports takes pairs of ports, like 8080:80,8443:443, not 8080."),
+        ("cluster setup --in wsl --agents 1", "A cluster in a WSL distro has one node and no load balancer"),
+        ("cluster setup --in containers --location D:\\k3s", "--location is for a cluster in a WSL distro."),
+        ("cluster setup --version 1.2", "Quayside's cluster can't run k3s 1.2."),
+    ] {
+        let (code, _, err) = run(&away, line, "");
+        assert_eq!(code, 2, "{line}: {err}");
+        assert!(err.contains(says), "{line}: {err}");
+    }
+    assert!(away.methods().is_empty());
+}
+
+#[test]
+fn cluster_upgrade_goes_to_the_newest_and_refuses_one_it_cant() {
+    let app = cluster_app("cluster-upgrade", running_cluster());
+    let (code, _, err) = run(&app, "cluster upgrade v1.36.8+k3s1 -y", "");
+    assert_eq!((code, err.as_str()), (2, "Error: Quayside's cluster can't move from k3s v1.36.8+k3s1 to v1.36.8+k3s1.\nIt can move to v1.37.4+k3s1.\n"));
+    let (code, out, err) = run(&app, "cluster upgrade", "y\n");
+    assert_eq!(code, 0, "{err}");
+    assert!(err.starts_with("Upgrading Quayside's cluster from k3s v1.36.8+k3s1 to v1.37.4+k3s1. Quayside makes its containers again"), "{err}");
+    assert!(err.contains("Upgrade to v1.37.4+k3s1? [y/N] "), "{err}");
+    assert_eq!(out, "Quayside's cluster runs k3s v1.37.4+k3s1.\n");
+    assert_eq!(app.params("cluster.upgrade"), json!({ "version": "v1.37.4+k3s1" }));
+}
+
+#[test]
+fn cluster_reset_and_remove_ask_first_and_a_script_needs_yes() {
+    let app = cluster_app("cluster-reset", running_cluster());
+    let (code, _, err) = run(&app, "cluster remove", "");
+    assert_eq!(code, 2);
+    assert!(err.starts_with("Quayside deletes the cluster's containers on Docker Engine and their volumes"), "{err}");
+    assert!(err.ends_with("There's no terminal to answer a question in. Add --yes to go ahead without one.\n"), "{err}");
+    let (code, _, err) = run(&app, "cluster reset --everything", "n\n");
+    assert_eq!(code, 7);
+    assert!(err.contains("It then makes the cluster again on k3s v1.36.8+k3s1, empty, with metrics-server.\n"), "{err}");
+    assert!(err.ends_with("Delete everything in Quayside's cluster? [y/N] Error: Nothing was reset.\n"), "{err}");
+    assert!(app.methods().iter().all(|m| m == "cluster.status"), "nothing ran: {:?}", app.methods());
+    let (code, out, err) = run(&app, "cluster reset", "y\n");
+    assert_eq!((code, out.as_str()), (0, "Reset Quayside's cluster. It's running.\n"));
+    assert!(err.ends_with("Reset the cluster's system? [y/N] Starting cluster 'quayside'\n"), "{err}");
+    assert_eq!(app.params("cluster.reset"), json!({ "level": "system" }));
+    let (code, out, _) = run(&app, "cluster remove --yes --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["state"], "notInstalled");
+}
+
+#[test]
+fn cluster_start_stop_and_load_pass_what_happens_on() {
+    let mut stopped = running_cluster();
+    stopped["state"] = json!("stopped");
+    let app = cluster_app("cluster-start", stopped);
+    let (code, out, err) = run(&app, "cluster start", "");
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "Quayside's cluster is running, in containers on Docker Engine.\n", "Starting cluster 'quayside'\n"));
+    let (code, out, _) = run(&app, "cluster load web:dev", "");
+    assert_eq!((code, out.as_str()), (0, "web:dev is in Quayside's cluster. A pod runs it with imagePullPolicy: IfNotPresent or Never.\n"));
+    assert_eq!(app.params("cluster.load"), json!({ "image": "web:dev" }));
+    let (code, out, _) = run(&app, "cluster stop", "");
+    assert_eq!((code, out.as_str()), (0, "Stopped Quayside's cluster. Its workloads and data stay, and quayside cluster start starts it again.\n"));
+}
+
+#[test]
+fn cluster_versions_need_no_quayside() {
+    let away = nobody("cluster-versions");
+    let (code, out, _) = run(&away, "cluster versions", "");
+    assert_eq!(code, 0);
+    assert!(out.starts_with("VERSION") && out.contains(&format!("{} (default)", crate::kube::versions::default_version())), "{out}");
+    let (_, out, _) = run(&away, "cluster versions --json", "");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap().as_array().unwrap().len(), crate::kube::versions::RELEASES.len());
+    assert!(away.methods().is_empty());
+}

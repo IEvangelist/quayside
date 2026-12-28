@@ -310,6 +310,7 @@ A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of 
 | Upgrading from k3s 1.36.8 to 1.37.4, keeping the data | None | 31 to 47 s over three runs; 50 s on rootless Podman |
 | A Helm preview's diff | Off the window's thread | Rendered manifests are compared in the backend (`kube::helm::diff_manifests` in `spawn_blocking`); the dialog draws an object's lines only once it's open, the first three to start with |
 | Version check | Only when the version picker opens | One request to `update.k3s.io`, kept an hour |
+| Startup JavaScript | 900 KB | 861 KB, under a kilobyte more than without it: the setup dialog, the Helm views and the metrics columns load with the pages that use them |
 
 ## Polling, page by page
 

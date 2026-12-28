@@ -178,6 +178,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - **Run metrics-server** gives the cluster browser's nodes and pods CPU and Memory columns, each with a line of its recent readings, and a Kubernetes app's workloads show their CPU and memory too. Quayside reads them every 15 seconds, and only while they're on screen.
 - Helm releases open to their history, values and manifest. **Upgrade…** checks your values against the chart's schema as you type and shows what changes, object by object, from a dry run on the cluster before anything happens. **Roll Back…** shows its diff the same way, **Uninstall…** asks first, and **Install Chart…** searches Artifact Hub and adds the chart's repository when Helm doesn't have it. Quayside gets a pinned Helm for you when you don't have one.
 - Agents can list Helm releases, read a release's history and the cluster's CPU and memory through the MCP server's new `kubernetes` toolset. Upgrading and rolling back a release show you the diff and ask every time.
+- `quayside cluster` does the same from a terminal: `setup`, `start`, `stop`, `upgrade`, `reset`, `remove` and `load <image>`, each with `--json`, and `versions` lists the k3s releases without Quayside running. Setting up, upgrading, resetting and removing say what happens and ask first, unless given `--yes`.
 
 ### Fixes
 
