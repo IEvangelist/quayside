@@ -192,7 +192,7 @@ describe("Network Doctor", () => {
     ]);
     // Each hop's steps sit under its own heading, and a hop's station jumps to them.
     for (const heading of ["A new container", "Where WSL Containers runs", "This PC", "The proxy", "registry-1.docker.io"]) {
-      expect(screen.getByRole("heading", { name: new RegExp(heading.replace(".", "\\.")) })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: (name) => name.includes(heading) })).toBeTruthy();
     }
     await user.click(within(path).getByRole("button", { name: /Where WSL Containers runs/ }));
     expect(document.activeElement?.textContent).toContain("Where WSL Containers runs");
