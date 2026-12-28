@@ -142,6 +142,9 @@ impl Ecosystem {
             Self::Node
         } else if names.iter().any(|n| Self::Python.manifest(n)) {
             Self::Python
+        } else if ext(".cs") {
+            // A C# file that runs on its own, without a project file.
+            Self::Dotnet
         } else {
             return None;
         })

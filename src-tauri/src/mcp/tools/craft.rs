@@ -49,12 +49,12 @@ fn folder(raw: &str) -> Result<std::path::PathBuf, Stop> {
 }
 
 fn draft(dir: &Path, base: Option<String>, port: Option<u16>) -> Result<Proposal, Stop> {
-    let proposal = scaffold::propose(dir, &Choices { base, port })?;
+    let proposal = scaffold::propose(dir, &Choices { base, port, project: None })?;
     if proposal.report.is_none() {
         let below: Vec<String> = proposal.subprojects.iter().map(|s| format!("{} ({})", s.folder, s.stack.label())).collect();
         return Err(Stop::Invalid(if below.is_empty() {
             format!(
-                "Quayside found no project it knows in {}: no package.json, requirements.txt, pyproject.toml, go.mod, .csproj, pom.xml, build.gradle, Cargo.toml, composer.json or Gemfile.",
+                "Quayside found no project it knows in {}: no package.json, requirements.txt, pyproject.toml, go.mod, .csproj, a file-based C# app, pom.xml, build.gradle, Cargo.toml, composer.json or Gemfile.",
                 dir.display()
             )
         } else {

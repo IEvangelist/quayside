@@ -3,6 +3,7 @@
 // folder picker answers C:\src\catalog, an Express app, unless a scenario says otherwise.
 
 const CATALOG = "C:\\src\\catalog";
+const SHOP = "C:\\src\\shop";
 const page = (folder = CATALOG, more = "") => `#/builds/containerize?path=${encodeURIComponent(folder)}${more}`;
 const at = (scenario, route = page()) => `?scenario=w1-containerize-${scenario}${route}`;
 const refine = { click: { role: "button", name: "Refine with AI" } };
@@ -14,6 +15,7 @@ export const a11y = [
   { id: "containerize-compose", route: page(), steps: [{ click: { role: "tab", name: /compose\.yaml/ } }, { wait: 300 }] },
   { id: "containerize-existing", route: at("existing"), steps: [{ click: { role: "tab", name: /compose\.yaml/ } }, { click: { role: "radio", name: "Changes" } }, { wait: 300 }] },
   { id: "containerize-monorepo", route: at("monorepo", page("C:\\src\\platform")) },
+  { id: "containerize-solution", route: at("solution", page(SHOP)) },
   { id: "containerize-unknown", route: at("unknown", page("C:\\src\\notes")) },
   { id: "containerize-error", route: at("error") },
   { id: "containerize-refine", route: page(), steps: [{ wait: 600 }, refine, { wait: 3200 }], probe: ".assist" },
@@ -172,6 +174,31 @@ export const flows = [
       { waitFor: { css: ".fact", text: /Go 1\.24\s*from go\.mod/ } },
       { expect: { role: "radio", name: /^Distroless/, state: "checked" } },
       { expect: { css: ".df-code", text: "FROM gcr.io/distroless/static-debian12:nonroot" } },
+    ],
+  },
+  {
+    id: "containerize-solution",
+    title: "A .NET solution with several apps offers them under App, and choosing one drafts its files",
+    route: page(SHOP),
+    scenario: "w1-containerize-solution",
+    steps: [
+      { waitFor: { role: "heading", name: /Your choices/ } },
+      { expect: { css: ".fact", text: "ASP.NET Core on .NET" } },
+      { expect: { css: ".cz-evidence-item", text: "lists 5 projects" } },
+      { expect: { role: "radio", name: /^Shop\.Api/, state: "checked" } },
+      { expect: { role: "radio", name: /^Shop\.Worker/, state: "unchecked" } },
+      { expect: { css: ".df-code", text: "COPY src/Shop.Domain/Shop.Domain.csproj src/Shop.Domain/" } },
+      { click: { css: ".cz-choices > .cz-bases:first-child .cz-base:nth-child(2)" } },
+      { expectIpc: { cmd: "craft_containerize_propose", args: { folder: SHOP, choices: { project: "src/Shop.Worker/Shop.Worker.csproj" } } } },
+      { expectUrl: /project=src%2FShop\.Worker%2FShop\.Worker\.csproj/ },
+      { waitFor: { css: ".df-code", text: 'ENTRYPOINT ["dotnet", "Shop.Worker.dll"]' } },
+      { expect: { role: "radio", name: /^Shop\.Worker/, state: "checked" } },
+      { expect: { css: "#cz-choices-title + .cz-step-result", text: "Shop.Worker · Debian" } },
+      { expect: { css: ".fact", text: "None found; set one below if the app serves one" } },
+      { shot: "solution" },
+      { click: { css: ".cz-choices > .cz-bases:first-child .cz-base:nth-child(1)" } },
+      { expectUrl: /^(?!.*project=)/ },
+      { waitFor: { css: ".df-code", text: 'ENTRYPOINT ["dotnet", "Shop.Api.dll"]' } },
     ],
   },
   {

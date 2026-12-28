@@ -26,7 +26,7 @@ pub fn dockerfile_findings(source: &str) -> usize {
 /// Reads a project folder as Containerize a Folder does, and returns the stack it found.
 pub fn containerize_detect(folder: &std::path::Path) -> Option<&'static str> {
     let tree = scaffold::walk::walk(folder);
-    scaffold::detect::detect(folder, &tree).map(|p| p.stack.label())
+    scaffold::detect::detect(folder, &tree, None).map(|p| p.stack.label())
 }
 
 /// Suggest a Free Subnet's search, as it runs once the create dialog has read what's in use: the

@@ -1,7 +1,8 @@
 /**
  * Containerize a Folder's drafts for the demo (demo/fixtures/features/w1-containerize.ts): what
  * Quayside's generator drafts for samples/containerize/express (as catalog) and
- * samples/containerize/go (as api), with the folder written as {{FOLDER}} and its name as {{NAME}},
+ * samples/containerize/go (as api) and samples/containerize/dotnet-solution (as shop, with its
+ * API and its worker chosen), with the folder written as {{FOLDER}} and its name as {{NAME}},
  * so the page, its flows and the docs' screenshots show its real output.
  */
 import type { Proposal, ProposedFile, Refinement } from "../../src/lib/containerize";
@@ -24,6 +25,7 @@ export const CATALOG: Proposal = {
       { file: "bin/www", says: "listens on port 3000" },
     ],
     notes: [],
+    apps: [],
   },
   subprojects: [],
   bases: [
@@ -31,6 +33,7 @@ export const CATALOG: Proposal = {
     { id: "alpine", label: "Alpine", image: "node:26-alpine", detail: "Smaller, with musl libc; native modules built for glibc won't load." },
   ],
   base: "slim",
+  project: null,
   port: 3000,
   service: "web",
   files: [
@@ -312,6 +315,7 @@ export const API: Proposal = {
     port: { value: "8080", from: "cmd/inventory/main.go" },
     evidence: [{ file: "go.mod", says: "module example.com/inventory" }, { file: "go.mod", says: "needs Go 1.24" }, { file: "cmd/inventory/main.go", says: "listens on port 8080" }],
     notes: [],
+    apps: [],
   },
   subprojects: [],
   bases: [
@@ -324,6 +328,7 @@ export const API: Proposal = {
     { id: "alpine", label: "Alpine", image: "alpine:3.25", detail: "A small image with a shell, for docker exec and a health check." },
   ],
   base: "distroless",
+  project: null,
   port: 8080,
   service: "web",
   files: [
@@ -413,4 +418,528 @@ export const API: Proposal = {
   scanned: 38,
   truncated: false,
   tookMs: 2,
+};
+
+/** shop, a .NET solution, with Shop.Api chosen (the default) and with Shop.Worker chosen. */
+export const SHOP: Proposal = {
+  "folder": "{{FOLDER}}",
+  "name": "{{NAME}}",
+  "report": {
+    "stack": "dotnet",
+    "label": ".NET",
+    "framework": "ASP.NET Core",
+    "version": {
+      "value": "10.0",
+      "from": "src/Shop.Api/Shop.Api.csproj"
+    },
+    "tool": {
+      "value": "dotnet",
+      "from": "src/Shop.Api/Shop.Api.csproj"
+    },
+    "entry": {
+      "value": "dotnet Shop.Api.dll",
+      "from": "src/Shop.Api/Shop.Api.csproj"
+    },
+    "port": {
+      "value": "8080",
+      "from": null
+    },
+    "evidence": [
+      {
+        "file": "src/Shop.Api/Shop.Api.csproj",
+        "says": "uses Microsoft.NET.Sdk.Web"
+      },
+      {
+        "file": "src/Shop.Api/Shop.Api.csproj",
+        "says": "targets net10.0"
+      },
+      {
+        "file": "Shop.slnx",
+        "says": "lists 5 projects"
+      },
+      {
+        "file": "src/Shop.Api/Shop.Api.csproj",
+        "says": "is one of 2 apps; Quayside picked it because it serves web requests"
+      }
+    ],
+    "notes": [],
+    "apps": [
+      {
+        "path": "src/Shop.Api/Shop.Api.csproj",
+        "detail": "ASP.NET Core project"
+      },
+      {
+        "path": "src/Shop.Worker/Shop.Worker.csproj",
+        "detail": "Worker project"
+      }
+    ]
+  },
+  "subprojects": [],
+  "bases": [
+    {
+      "id": "debian",
+      "label": "Debian",
+      "image": "mcr.microsoft.com/dotnet/aspnet:10.0",
+      "detail": "Microsoft's default runtime image."
+    },
+    {
+      "id": "alpine",
+      "label": "Alpine",
+      "image": "mcr.microsoft.com/dotnet/aspnet:10.0-alpine",
+      "detail": "Smaller, with musl libc."
+    },
+    {
+      "id": "chiseled",
+      "label": "Chiseled",
+      "image": "mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled",
+      "detail": "Ubuntu with only what .NET needs: no shell or package manager."
+    }
+  ],
+  "base": "debian",
+  "project": "src/Shop.Api/Shop.Api.csproj",
+  "port": 8080,
+  "service": "web",
+  "files": [
+    {
+      "name": "Dockerfile",
+      "path": "{{FOLDER}}\\Dockerfile",
+      "text": "# Quayside wrote this Dockerfile for an ASP.NET Core app on .NET 10.0. Change anything you like.\n\n# Restore NuGet packages first, so they're only fetched again when a project file changes.\nFROM mcr.microsoft.com/dotnet/sdk:10.0 AS build\nWORKDIR /src\nCOPY Directory.Build.props ./\nCOPY src/Shop.Api/Shop.Api.csproj src/Shop.Api/\nCOPY src/Shop.Core/Shop.Core.csproj src/Shop.Core/\nCOPY src/Shop.Domain/Shop.Domain.csproj src/Shop.Domain/\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet restore src/Shop.Api/Shop.Api.csproj\nCOPY . .\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet publish src/Shop.Api/Shop.Api.csproj --configuration Release --no-restore --output /app\n\nFROM mcr.microsoft.com/dotnet/aspnet:10.0\nWORKDIR /app\nCOPY --from=build /app ./\nUSER $APP_UID\nEXPOSE 8080\nENTRYPOINT [\"dotnet\", \"Shop.Api.dll\"]\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    },
+    {
+      "name": ".dockerignore",
+      "path": "{{FOLDER}}\\.dockerignore",
+      "text": "# Quayside wrote this for a .NET app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/bin\n**/obj\n**/*.user\nTestResults\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    },
+    {
+      "name": "compose.yaml",
+      "path": "{{FOLDER}}\\compose.yaml",
+      "text": "# Quayside wrote this for a .NET app. Run it on Quayside's Apps page, or with docker compose up --watch.\nservices:\n  web:\n    build: .\n    ports:\n      - \"8080:8080\"\n    env_file:\n      - path: .env\n        required: false\n    develop:\n      watch:\n        - action: rebuild\n          path: .\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    }
+  ],
+  "review": {
+    "findings": [
+      {
+        "id": "base-not-pinned:4",
+        "rule": "base-not-pinned",
+        "category": "security",
+        "severity": "note",
+        "line": 4,
+        "endLine": 4,
+        "title": "mcr.microsoft.com/dotnet/sdk:10.0 can change under the same tag",
+        "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+        "fix": "Pin the digest after the tag when you need repeatable builds.",
+        "snippet": "FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:<digest>",
+        "dockerCheck": null,
+        "fixable": false
+      },
+      {
+        "id": "base-not-pinned:16",
+        "rule": "base-not-pinned",
+        "category": "security",
+        "severity": "note",
+        "line": 16,
+        "endLine": 16,
+        "title": "mcr.microsoft.com/dotnet/aspnet:10.0 can change under the same tag",
+        "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+        "fix": "Pin the digest after the tag when you need repeatable builds.",
+        "snippet": "FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:<digest>",
+        "dockerCheck": null,
+        "fixable": false
+      }
+    ],
+    "instructions": [
+      {
+        "keyword": "FROM",
+        "line": 4,
+        "endLine": 4,
+        "stage": 0
+      },
+      {
+        "keyword": "WORKDIR",
+        "line": 5,
+        "endLine": 5,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 6,
+        "endLine": 6,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 7,
+        "endLine": 7,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 8,
+        "endLine": 8,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 9,
+        "endLine": 9,
+        "stage": 0
+      },
+      {
+        "keyword": "RUN",
+        "line": 10,
+        "endLine": 11,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 12,
+        "endLine": 12,
+        "stage": 0
+      },
+      {
+        "keyword": "RUN",
+        "line": 13,
+        "endLine": 14,
+        "stage": 0
+      },
+      {
+        "keyword": "FROM",
+        "line": 16,
+        "endLine": 16,
+        "stage": 1
+      },
+      {
+        "keyword": "WORKDIR",
+        "line": 17,
+        "endLine": 17,
+        "stage": 1
+      },
+      {
+        "keyword": "COPY",
+        "line": 18,
+        "endLine": 18,
+        "stage": 1
+      },
+      {
+        "keyword": "USER",
+        "line": 19,
+        "endLine": 19,
+        "stage": 1
+      },
+      {
+        "keyword": "EXPOSE",
+        "line": 20,
+        "endLine": 20,
+        "stage": 1
+      },
+      {
+        "keyword": "ENTRYPOINT",
+        "line": 21,
+        "endLine": 21,
+        "stage": 1
+      }
+    ],
+    "stages": [
+      {
+        "index": 0,
+        "name": "build",
+        "base": "mcr.microsoft.com/dotnet/sdk:10.0",
+        "line": 4,
+        "fromStage": null,
+        "copiesFrom": [],
+        "image": "mcr.microsoft.com/dotnet/sdk:10.0",
+        "isFinal": false
+      },
+      {
+        "index": 1,
+        "name": null,
+        "base": "mcr.microsoft.com/dotnet/aspnet:10.0",
+        "line": 16,
+        "fromStage": null,
+        "copiesFrom": [
+          0
+        ],
+        "image": "mcr.microsoft.com/dotnet/aspnet:10.0",
+        "isFinal": true
+      }
+    ]
+  },
+  "watch": [
+    {
+      "action": "rebuild",
+      "path": ".",
+      "target": null,
+      "ignore": [],
+      "why": ".NET code is compiled into the image, so any change to it rebuilds the image."
+    }
+  ],
+  "scanned": 23,
+  "truncated": false,
+  "tookMs": 2
+};
+
+export const SHOP_WORKER: Proposal = {
+  "folder": "{{FOLDER}}",
+  "name": "{{NAME}}",
+  "report": {
+    "stack": "dotnet",
+    "label": ".NET",
+    "framework": "Worker",
+    "version": {
+      "value": "10.0",
+      "from": "src/Shop.Worker/Shop.Worker.csproj"
+    },
+    "tool": {
+      "value": "dotnet",
+      "from": "src/Shop.Worker/Shop.Worker.csproj"
+    },
+    "entry": {
+      "value": "dotnet Shop.Worker.dll",
+      "from": "src/Shop.Worker/Shop.Worker.csproj"
+    },
+    "port": null,
+    "evidence": [
+      {
+        "file": "src/Shop.Worker/Shop.Worker.csproj",
+        "says": "uses Microsoft.NET.Sdk.Worker"
+      },
+      {
+        "file": "src/Shop.Worker/Shop.Worker.csproj",
+        "says": "targets net10.0"
+      },
+      {
+        "file": "Shop.slnx",
+        "says": "lists 5 projects"
+      },
+      {
+        "file": "src/Shop.Worker/Shop.Worker.csproj",
+        "says": "is the one you chose of 2 apps"
+      }
+    ],
+    "notes": [],
+    "apps": [
+      {
+        "path": "src/Shop.Api/Shop.Api.csproj",
+        "detail": "ASP.NET Core project"
+      },
+      {
+        "path": "src/Shop.Worker/Shop.Worker.csproj",
+        "detail": "Worker project"
+      }
+    ]
+  },
+  "subprojects": [],
+  "bases": [
+    {
+      "id": "debian",
+      "label": "Debian",
+      "image": "mcr.microsoft.com/dotnet/runtime:10.0",
+      "detail": "Microsoft's default runtime image."
+    },
+    {
+      "id": "alpine",
+      "label": "Alpine",
+      "image": "mcr.microsoft.com/dotnet/runtime:10.0-alpine",
+      "detail": "Smaller, with musl libc."
+    },
+    {
+      "id": "chiseled",
+      "label": "Chiseled",
+      "image": "mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled",
+      "detail": "Ubuntu with only what .NET needs: no shell or package manager."
+    }
+  ],
+  "base": "debian",
+  "project": "src/Shop.Worker/Shop.Worker.csproj",
+  "port": null,
+  "service": "app",
+  "files": [
+    {
+      "name": "Dockerfile",
+      "path": "{{FOLDER}}\\Dockerfile",
+      "text": "# Quayside wrote this Dockerfile for a Worker app on .NET 10.0. Change anything you like.\n\n# Restore NuGet packages first, so they're only fetched again when a project file changes.\nFROM mcr.microsoft.com/dotnet/sdk:10.0 AS build\nWORKDIR /src\nCOPY Directory.Build.props ./\nCOPY src/Shop.Worker/Shop.Worker.csproj src/Shop.Worker/\nCOPY src/Shop.Core/Shop.Core.csproj src/Shop.Core/\nCOPY src/Shop.Domain/Shop.Domain.csproj src/Shop.Domain/\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet restore src/Shop.Worker/Shop.Worker.csproj\nCOPY . .\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet publish src/Shop.Worker/Shop.Worker.csproj --configuration Release --no-restore --output /app\n\nFROM mcr.microsoft.com/dotnet/runtime:10.0\nWORKDIR /app\nCOPY --from=build /app ./\nUSER $APP_UID\nENTRYPOINT [\"dotnet\", \"Shop.Worker.dll\"]\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    },
+    {
+      "name": ".dockerignore",
+      "path": "{{FOLDER}}\\.dockerignore",
+      "text": "# Quayside wrote this for a .NET app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/bin\n**/obj\n**/*.user\nTestResults\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    },
+    {
+      "name": "compose.yaml",
+      "path": "{{FOLDER}}\\compose.yaml",
+      "text": "# Quayside wrote this for a .NET app. Run it on Quayside's Apps page, or with docker compose up --watch.\nservices:\n  app:\n    build: .\n    env_file:\n      - path: .env\n        required: false\n    develop:\n      watch:\n        - action: rebuild\n          path: .\n",
+      "state": "new",
+      "current": null,
+      "diff": []
+    }
+  ],
+  "review": {
+    "findings": [
+      {
+        "id": "base-not-pinned:4",
+        "rule": "base-not-pinned",
+        "category": "security",
+        "severity": "note",
+        "line": 4,
+        "endLine": 4,
+        "title": "mcr.microsoft.com/dotnet/sdk:10.0 can change under the same tag",
+        "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+        "fix": "Pin the digest after the tag when you need repeatable builds.",
+        "snippet": "FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:<digest>",
+        "dockerCheck": null,
+        "fixable": false
+      },
+      {
+        "id": "base-not-pinned:16",
+        "rule": "base-not-pinned",
+        "category": "security",
+        "severity": "note",
+        "line": 16,
+        "endLine": 16,
+        "title": "mcr.microsoft.com/dotnet/runtime:10.0 can change under the same tag",
+        "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+        "fix": "Pin the digest after the tag when you need repeatable builds.",
+        "snippet": "FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:<digest>",
+        "dockerCheck": null,
+        "fixable": false
+      }
+    ],
+    "instructions": [
+      {
+        "keyword": "FROM",
+        "line": 4,
+        "endLine": 4,
+        "stage": 0
+      },
+      {
+        "keyword": "WORKDIR",
+        "line": 5,
+        "endLine": 5,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 6,
+        "endLine": 6,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 7,
+        "endLine": 7,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 8,
+        "endLine": 8,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 9,
+        "endLine": 9,
+        "stage": 0
+      },
+      {
+        "keyword": "RUN",
+        "line": 10,
+        "endLine": 11,
+        "stage": 0
+      },
+      {
+        "keyword": "COPY",
+        "line": 12,
+        "endLine": 12,
+        "stage": 0
+      },
+      {
+        "keyword": "RUN",
+        "line": 13,
+        "endLine": 14,
+        "stage": 0
+      },
+      {
+        "keyword": "FROM",
+        "line": 16,
+        "endLine": 16,
+        "stage": 1
+      },
+      {
+        "keyword": "WORKDIR",
+        "line": 17,
+        "endLine": 17,
+        "stage": 1
+      },
+      {
+        "keyword": "COPY",
+        "line": 18,
+        "endLine": 18,
+        "stage": 1
+      },
+      {
+        "keyword": "USER",
+        "line": 19,
+        "endLine": 19,
+        "stage": 1
+      },
+      {
+        "keyword": "ENTRYPOINT",
+        "line": 20,
+        "endLine": 20,
+        "stage": 1
+      }
+    ],
+    "stages": [
+      {
+        "index": 0,
+        "name": "build",
+        "base": "mcr.microsoft.com/dotnet/sdk:10.0",
+        "line": 4,
+        "fromStage": null,
+        "copiesFrom": [],
+        "image": "mcr.microsoft.com/dotnet/sdk:10.0",
+        "isFinal": false
+      },
+      {
+        "index": 1,
+        "name": null,
+        "base": "mcr.microsoft.com/dotnet/runtime:10.0",
+        "line": 16,
+        "fromStage": null,
+        "copiesFrom": [
+          0
+        ],
+        "image": "mcr.microsoft.com/dotnet/runtime:10.0",
+        "isFinal": true
+      }
+    ]
+  },
+  "watch": [
+    {
+      "action": "rebuild",
+      "path": ".",
+      "target": null,
+      "ignore": [],
+      "why": ".NET code is compiled into the image, so any change to it rebuilds the image."
+    }
+  ],
+  "scanned": 23,
+  "truncated": false,
+  "tookMs": 2
 };

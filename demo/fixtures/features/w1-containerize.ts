@@ -7,13 +7,14 @@
 import type { AssistInput } from "../../../src/lib/ai";
 import type { EngineErrorPayload } from "../../../src/lib/api";
 import type { Choices, Proposal, ProposedFile, Refinement, WriteFile, Written } from "../../../src/lib/containerize";
-import { API, CATALOG, REFINE_ANSWER, REFINE_PROSE, REFINED, REFINED_OVER_YOURS, YOUR_COMPOSE, YOUR_COMPOSE_CHANGE } from "../containerize-drafts";
+import { API, CATALOG, SHOP, SHOP_WORKER, REFINE_ANSWER, REFINE_PROSE, REFINED, REFINED_OVER_YOURS, YOUR_COMPOSE, YOUR_COMPOSE_CHANGE } from "../containerize-drafts";
 import type { Handler } from "../plumbing";
 import { scenario } from "../world";
 
 export const scenarios = {
   "w1-containerize-existing": "catalog already has a compose.yaml of its own, so the draft shows how it would change it.",
   "w1-containerize-monorepo": "The folder picker answers C:\\src\\platform, which holds api (Go) and catalog (Node.js) in subfolders.",
+  "w1-containerize-solution": "The folder picker answers C:\\src\\shop, a .NET solution with an API and a worker to choose from.",
   "w1-containerize-unknown": "The folder picker answers C:\\src\\notes, which holds no project Quayside knows.",
   "w1-containerize-error": "Reading or writing the folder fails: the drive it's on went away.",
 };
@@ -22,10 +23,11 @@ const is = (name: string) => scenario === `w1-containerize-${name}`;
 const CATALOG_DIR = "C:\\src\\catalog";
 const PLATFORM_DIR = "C:\\src\\platform";
 const NOTES_DIR = "C:\\src\\notes";
+const SHOP_DIR = "C:\\src\\shop";
 
 /** The folder picker, by its title in src/lib/containerize.ts. */
 export const dialogs = {
-  "Choose a project folder to containerize": () => (is("monorepo") ? PLATFORM_DIR : is("unknown") ? NOTES_DIR : CATALOG_DIR),
+  "Choose a project folder to containerize": () => (is("monorepo") ? PLATFORM_DIR : is("unknown") ? NOTES_DIR : is("solution") ? SHOP_DIR : CATALOG_DIR),
 };
 
 function fail(message: string, code: EngineErrorPayload["code"] = "io"): never {
@@ -82,13 +84,23 @@ function inFolder(f: ProposedFile, alpine: boolean, port: number): ProposedFile 
   };
 }
 
-const NO_PROJECT: Omit<Proposal, "folder" | "name"> = { report: null, subprojects: [], bases: [], base: null, port: null, service: null, files: [], review: null, watch: [], scanned: 0, truncated: false, tookMs: 1 };
+const NO_PROJECT: Omit<Proposal, "folder" | "name"> = { report: null, subprojects: [], bases: [], base: null, project: null, port: null, service: null, files: [], review: null, watch: [], scanned: 0, truncated: false, tookMs: 1 };
 
 function propose(folder: string, choices: Choices | null): Proposal {
   if (is("error")) fail(`Quayside couldn't read ${folder}: the device is not ready.`);
   const dir = trimmed(folder);
   if (dir === PLATFORM_DIR) return { ...NO_PROJECT, folder: dir, name: nameOf(dir), subprojects: [{ folder: "api", stack: "go" }, { folder: "catalog", stack: "node" }], scanned: 96, tookMs: 2 };
   if (dir === NOTES_DIR) return { ...NO_PROJECT, folder: dir, name: nameOf(dir), scanned: 3 };
+  if (/[\\/]shop$/i.test(dir)) {
+    const project = choices?.project ?? null;
+    if (project && !SHOP.report!.apps.some((a) => a.path === project)) fail(`${project} isn't one of the apps Quayside found.`, "invalidInput");
+    const shop = placed(project === SHOP_WORKER.project ? SHOP_WORKER : SHOP, dir);
+    const base = choices?.base ?? "debian";
+    const tag = ({ debian: "", alpine: "-alpine", chiseled: "-noble-chiseled" } as Record<string, string>)[base];
+    if (tag === undefined) fail(".NET images can start from Debian, Alpine or Chiseled.", "invalidInput");
+    const swapped = mapText({ files: shop.files, review: shop.review }, (t) => t.replace(/(mcr\.microsoft\.com\/dotnet\/(?:aspnet|runtime):10\.0)(?![-\w])/g, `$1${tag}`));
+    return { ...shop, base, files: swapped.files.map((f) => inFolder(f, false, shop.port ?? 0)), review: swapped.review };
+  }
   if (/[\\/]api$/i.test(dir)) {
     const go = placed(API, dir);
     const base = choices?.base ?? "distroless";

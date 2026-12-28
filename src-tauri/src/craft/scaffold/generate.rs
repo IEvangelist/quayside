@@ -523,13 +523,25 @@ fn go(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
 fn dotnet(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
     let App::Dotnet(app) = &p.app else { return };
     let v = &p.version.value;
-    df.line("# Restore NuGet packages first, so they're only fetched again when a project file changes.");
-    df.line(format!("FROM mcr.microsoft.com/dotnet/sdk:{v} AS build"));
+    // Only the .NET 10 SDK and later build a C# file on its own; such files publish with native AOT
+    // by default, which the SDK image can't do, so they publish for the runtime image instead.
+    let (sdk, aot) = if app.file_based {
+        let major: u32 = v.split('.').next().and_then(|m| m.parse().ok()).unwrap_or(0);
+        (if major < 10 { "10.0" } else { v.as_str() }, " -p:PublishAot=false")
+    } else {
+        (v.as_str(), "")
+    };
+    if app.file_based {
+        df.line("# Restore NuGet packages first, so they're only fetched again when the app's file or its build settings change.");
+    } else {
+        df.line("# Restore NuGet packages first, so they're only fetched again when a project file changes.");
+    }
+    df.line(format!("FROM mcr.microsoft.com/dotnet/sdk:{sdk} AS build"));
     df.line("WORKDIR /src");
     copy_files(df, &app.restore_inputs);
-    df.run(&["/root/.nuget/packages"], &[format!("dotnet restore {}", app.project)]);
+    df.run(&["/root/.nuget/packages"], &[format!("dotnet restore {}{aot}", app.project)]);
     df.line("COPY . .");
-    df.run(&["/root/.nuget/packages"], &[format!("dotnet publish {} --configuration Release --no-restore --output /app", app.project)]);
+    df.run(&["/root/.nuget/packages"], &[format!("dotnet publish {} --configuration Release --no-restore --output /app{aot}", app.project)]);
     df.blank();
     df.line(format!("FROM {}", base.image));
     df.line("WORKDIR /app");

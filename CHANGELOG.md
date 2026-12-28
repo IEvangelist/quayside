@@ -10,6 +10,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The verdict names the hop where the way out breaks and offers fixes: trust the authority a company network signs HTTPS with, apply the proxy to the engine or pass it to new containers, move a network off a VPN's route with Suggest a Free Subnet, or copy the setting for DNS servers or a smaller MTU. Fixes list what will change before anything does, and nothing asks for administrator rights.
 - Trace a Request has a **Through the Host** mode that runs Network Doctor from the container you're on. **Run Network Doctor** also appears on pulls that fail on the network, on Explore's errors and on failed traces to hosts outside your containers, with the host filled in.
 - Agents can run it through the MCP server's new `run_network_doctor` tool, in the `network` toolset, and Ask turns to it when a container or a pull can't reach a host on the internet.
+### .NET file-based apps and solutions in Containerize a Folder
+
+Containerize a Folder finds more kinds of .NET app ([#99](https://github.com/IEvangelist/quayside/issues/99)).
+
+- A C# file that runs on its own, the kind `dotnet run app.cs` starts, is an app without a project file. Its Dockerfile publishes it for the .NET runtime image, since native AOT, which these files use by default, doesn't build on the SDK image.
+- A `.sln` or `.slnx` decides which projects count. When it holds more than one app, such as an API and a worker, **App** lets you choose which one to containerize. Libraries, test projects and projects the solution doesn't list aren't offered.
+- The Dockerfile restores every project the app references, including the ones those projects reference, so a restore no longer fails on a project it didn't copy.
 
 ### A Flatpak for Linux
 

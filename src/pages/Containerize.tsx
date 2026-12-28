@@ -47,6 +47,7 @@ import {
   joinNames,
   STATE_WORDS,
   writePlan,
+  type Choices as ChoiceSet,
   type Proposal,
   type ProposedFile,
   type Refinement,
@@ -62,9 +63,12 @@ import { setWatching } from "../lib/watching";
 const AssistPanel = lazy(() => import("../components/ai/AssistPanel").then((m) => ({ default: m.AssistPanel })));
 
 const STACK_HINTS =
-  "package.json, requirements.txt or pyproject.toml, go.mod, a .csproj, pom.xml or build.gradle, Cargo.toml, composer.json, or a Gemfile";
+  "package.json, requirements.txt or pyproject.toml, go.mod, a .csproj or a file-based C# app, pom.xml or build.gradle, Cargo.toml, composer.json, or a Gemfile";
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/** A file's name without its extension: Shop.Api for src/Shop.Api/Shop.Api.csproj. */
+const fileStem = (path: string) => folderName(path).replace(/\.[^.]+$/, "");
 
 /** A subfolder's full path, written the way the folder's own path is. */
 function subfolder(folder: string, relative: string) {
@@ -126,16 +130,17 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
   const base = params.get("base");
   const portParam = params.get("port");
   const port = portParam && /^\d+$/.test(portParam) ? Number(portParam) : null;
+  const project = params.get("project");
   const { notify } = useActivity();
   const proposal = useQuery({
-    queryKey: ["containerize", folder, base, port],
-    queryFn: () => containerizeApi.propose(folder, { base, port }),
+    queryKey: ["containerize", folder, base, port, project],
+    queryFn: () => containerizeApi.propose(folder, { base, port, project }),
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const choose = (next: { base?: string | null; port?: number | null }) =>
+  const choose = (next: ChoiceSet) =>
     setParams(
       (p) => {
         for (const [key, value] of Object.entries(next)) {
@@ -308,7 +313,7 @@ function Step({ id, state, title, result, actions, children }: { id: string; sta
   );
 }
 
-function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating: boolean; onChoose: (next: { base?: string | null; port?: number | null }) => void }) {
+function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating: boolean; onChoose: (next: ChoiceSet) => void }) {
   const engine = useActiveKind();
   const aiOn = useAiOn();
   const navigate = useNavigate();
@@ -386,6 +391,7 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
   const canUndo = !refinedNames.some((n) => mine?.written?.includes(n));
   const stackLine = report.framework ? `${report.label} · ${report.framework}` : report.label;
   const baseLabel = proposal.bases.find((b) => b.id === proposal.base)?.label ?? proposal.base ?? "";
+  const appLabel = proposal.project ? `${fileStem(proposal.project)} · ` : "";
   const filesLamp: LampSpec | null = counts
     ? counts.problems + counts.warnings === 0
       ? { tone: "ok", label: "No problems or warnings", icon: CircleCheck }
@@ -402,7 +408,7 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
         <Found proposal={proposal} />
       </Step>
 
-      <Step id="cz-choices" state="done" title="Your choices" result={<span className="subtle">{proposal.port ? `${baseLabel} · port ${proposal.port}` : baseLabel}</span>}>
+      <Step id="cz-choices" state="done" title="Your choices" result={<span className="subtle">{appLabel}{proposal.port ? `${baseLabel} · port ${proposal.port}` : baseLabel}</span>}>
         <Choices proposal={proposal} onChoose={onChoose} />
       </Step>
 
@@ -587,7 +593,8 @@ function Found({ proposal }: { proposal: Proposal }) {
   );
 }
 
-function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: { base?: string | null; port?: number | null }) => void }) {
+function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: ChoiceSet) => void }) {
+  const apps = proposal.report?.apps ?? [];
   const detected = proposal.report?.port ? Number(proposal.report.port.value) : null;
   const [portText, setPortText] = useState(proposal.port ? String(proposal.port) : "");
   const [shown, setShown] = useState(proposal.port);
@@ -603,6 +610,25 @@ function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: 
   };
   return (
     <div className="cz-choices">
+      {apps.length > 1 && (
+        <RadioGroup className="cz-bases cz-apps" value={proposal.project ?? undefined} onChange={(path) => onChoose({ project: path === apps[0]?.path ? null : path })}>
+          <Label className="field-label">App</Label>
+          <div className="cz-base-list">
+            {apps.map((a) => (
+              <Radio key={a.path} value={a.path} className="cz-base">
+                <span className="cz-base-mark" aria-hidden="true" />
+                <span className="cz-base-body">
+                  <span className="cz-base-name">{fileStem(a.path)}</span>
+                  <span className="cz-base-image mono" translate="no">
+                    {a.path}
+                  </span>
+                  <span className="cz-base-detail">{a.detail}</span>
+                </span>
+              </Radio>
+            ))}
+          </div>
+        </RadioGroup>
+      )}
       <RadioGroup className="cz-bases" value={proposal.base ?? undefined} onChange={(id) => onChoose({ base: id === proposal.bases[0]?.id ? null : id })}>
         <Label className="field-label">Base image</Label>
         <div className="cz-base-list">

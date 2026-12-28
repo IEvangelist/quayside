@@ -138,10 +138,12 @@ pub struct GoApp {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DotnetApp {
-    /// The project file, relative to the folder.
+    /// The project file, or the C# file of a file-based app, relative to the folder.
     pub project: String,
     pub assembly: String,
     pub web: bool,
+    /// Whether `project` is a C# file that runs on its own (`dotnet run app.cs`), without a project file.
+    pub file_based: bool,
     /// Project files and build settings to copy before restoring, relative to the folder.
     pub restore_inputs: Vec<String>,
 }
@@ -219,11 +221,22 @@ pub struct Project {
     pub port: Option<Fact>,
     pub evidence: Vec<Evidence>,
     pub notes: Vec<String>,
+    /// The apps in the folder to choose from, when there's more than one; `app` is the chosen one.
+    pub apps: Vec<AppOption>,
+}
+
+/// One app Quayside could containerize, among several in the folder.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppOption {
+    /// Its project file or C# file, relative to the folder, `/`-separated.
+    pub path: String,
+    pub detail: String,
 }
 
 impl Project {
     fn new(stack: Stack, app: App, version: Fact, tool: Fact) -> Self {
-        Self { stack, framework: None, app, version, tool, entry: None, port: None, evidence: Vec::new(), notes: Vec::new() }
+        Self { stack, framework: None, app, version, tool, entry: None, port: None, evidence: Vec::new(), notes: Vec::new(), apps: Vec::new() }
     }
 
     fn says(&mut self, file: &str, says: impl Into<String>) {
@@ -462,7 +475,7 @@ fn manifest_stack(names: &[&str], python: PythonSign) -> Option<Stack> {
 }
 
 /// Folders below this one that are projects of their own, at most two levels down.
-pub fn subprojects(tree: &Tree) -> Vec<Subproject> {
+pub fn subprojects(root: &Path, tree: &Tree) -> Vec<Subproject> {
     let mut by_folder: Vec<(String, Vec<&str>)> = Vec::new();
     for f in &tree.files {
         let Some((folder, name)) = f.rsplit_once('/') else { continue };
@@ -478,7 +491,9 @@ pub fn subprojects(tree: &Tree) -> Vec<Subproject> {
         .into_iter()
         .filter_map(|(folder, names)| {
             let python = if names.contains(&"pyproject.toml") { PythonSign::Manifest } else { PythonSign::None };
-            manifest_stack(&names, python).map(|stack| Subproject { folder, stack })
+            manifest_stack(&names, python)
+                .or_else(|| (!file_apps(root, &folder, &names).is_empty()).then_some(Stack::Dotnet))
+                .map(|stack| Subproject { folder, stack })
         })
         .collect();
     // A project inside another one (web/client next to web) is part of it.
@@ -488,8 +503,9 @@ pub fn subprojects(tree: &Tree) -> Vec<Subproject> {
     out
 }
 
-/// Detects the project in `root`, from its manifests and the walk.
-pub fn detect(root: &Path, tree: &Tree) -> Option<Project> {
+/// Detects the project in `root`, from its manifests and the walk. `choice` picks one app when the
+/// folder holds several (a project file or a C# file from `Project::apps`).
+pub fn detect(root: &Path, tree: &Tree, choice: Option<&str>) -> Option<Project> {
     let top: Vec<&str> = tree.top_files().collect();
     let pyproject = top.contains(&"pyproject.toml") && read(root, "pyproject.toml").is_some_and(|t| t.contains("[project]") || t.contains("[tool.poetry"));
     let py_sign = if pyproject {
@@ -499,12 +515,12 @@ pub fn detect(root: &Path, tree: &Tree) -> Option<Project> {
     } else {
         PythonSign::None
     };
-    let stack = manifest_stack(&top, py_sign)?;
+    let stack = manifest_stack(&top, py_sign).or_else(|| (!file_apps(root, "", &top).is_empty()).then_some(Stack::Dotnet))?;
     let mut project = match stack {
         Stack::Node => node(root, tree)?,
         Stack::Python => python(root, tree)?,
         Stack::Go => go(root, tree)?,
-        Stack::Dotnet => dotnet(root, tree)?,
+        Stack::Dotnet => dotnet(root, tree, choice)?,
         Stack::Java => java(root, tree)?,
         Stack::Rust => rust(root)?,
         Stack::Php => php(root, tree)?,
@@ -1049,10 +1065,137 @@ fn go(root: &Path, tree: &Tree) -> Option<Project> {
 
 // ───────────── .NET ─────────────
 
-fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
-    let projects: Vec<&str> =
-        tree.files.iter().map(String::as_str).filter(|f| [".csproj", ".fsproj", ".vbproj"].iter().any(|e| f.to_ascii_lowercase().ends_with(e))).collect();
-    let read_project = |f: &str| read(root, f).unwrap_or_default();
+const PROJECT_FILES: [&str; 3] = [".csproj", ".fsproj", ".vbproj"];
+
+fn is_project_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    PROJECT_FILES.iter().any(|e| lower.ends_with(e))
+}
+
+static MAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bstatic\s+(?:async\s+)?(?:void|int|Task|Task\s*<\s*int\s*>)\s+Main\s*\(").expect("main pattern"));
+
+/// Whether a C# file runs as an app on its own: it has `#:` directives or a `#!` line, a `Main`
+/// method, or starts with a statement rather than a declaration (top-level statements).
+fn runs_on_its_own(text: &str) -> bool {
+    if text.starts_with("#!") || text.lines().any(|l| l.starts_with("#:")) || MAIN.is_match(text) {
+        return true;
+    }
+    let mut in_comment = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if in_comment {
+            in_comment = !t.contains("*/");
+            continue;
+        }
+        if t.starts_with("/*") {
+            in_comment = !t.contains("*/");
+            continue;
+        }
+        let using_directive = t.starts_with("global using ") || (t.starts_with("using ") && !t.starts_with("using var ") && !t.contains('('));
+        if t.is_empty() || t.starts_with("//") || t.starts_with('#') || using_directive {
+            continue;
+        }
+        let first = t.split(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("");
+        let declaration = t.starts_with('[')
+            || matches!(
+                first,
+                "namespace"
+                    | "class"
+                    | "record"
+                    | "struct"
+                    | "interface"
+                    | "enum"
+                    | "delegate"
+                    | "public"
+                    | "internal"
+                    | "private"
+                    | "protected"
+                    | "static"
+                    | "sealed"
+                    | "abstract"
+                    | "partial"
+                    | "file"
+                    | "readonly"
+                    | "unsafe"
+                    | "extern"
+            );
+        return !declaration;
+    }
+    false
+}
+
+/// The C# files in one folder that run as apps on their own, with their text. A C# file in a folder
+/// with a project file belongs to that project.
+fn file_apps(root: &Path, folder: &str, names: &[&str]) -> Vec<(String, String)> {
+    if names.iter().any(|n| is_project_file(n)) {
+        return Vec::new();
+    }
+    names
+        .iter()
+        .filter(|n| n.to_ascii_lowercase().ends_with(".cs"))
+        .take(50)
+        .filter_map(|n| {
+            let path = if folder.is_empty() { n.to_string() } else { format!("{folder}/{n}") };
+            let text = read(root, &path)?;
+            runs_on_its_own(&text).then_some((path, text))
+        })
+        .collect()
+}
+
+/// The values of a file-based app's `#:<kind> <value>` directives, such as `#:sdk` or `#:project`.
+fn directives<'a>(text: &'a str, kind: &str) -> Vec<&'a str> {
+    let prefix = format!("#:{kind} ");
+    text.lines().filter_map(|l| l.strip_prefix(prefix.as_str())).map(str::trim).collect()
+}
+
+/// A property a file-based app sets with `#:property Name=Value`.
+fn directive_property(text: &str, name: &str) -> Option<String> {
+    directives(text, "property").into_iter().find_map(|v| {
+        let (key, value) = v.split_once(['=', ' '])?;
+        key.trim().eq_ignore_ascii_case(name).then(|| value.trim().to_string())
+    })
+}
+
+/// The project files a solution lists, `/`-separated: the `Project(...) = "Name", "path", ...`
+/// lines of a `.sln`, or the `<Project Path="..." />` elements of a `.slnx`.
+fn solution_projects(text: &str) -> Vec<String> {
+    static SLN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?m)^\s*Project\("[^"]*"\)\s*=\s*"[^"]*"\s*,\s*"([^"]+)""#).expect("sln pattern"));
+    static SLNX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<Project\s[^>]*?Path\s*=\s*"([^"]+)""#).expect("slnx pattern"));
+    SLN.captures_iter(text)
+        .chain(SLNX.captures_iter(text))
+        .map(|c| c[1].replace('\\', "/"))
+        .filter(|p| is_project_file(p))
+        .filter_map(|p| normalize(&p))
+        .collect()
+}
+
+/// A project's `<ProjectReference Include="..." />` paths, `/`-separated.
+fn project_references(text: &str) -> Vec<String> {
+    static REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<ProjectReference\s+Include\s*=\s*"([^"]+)""#).expect("reference pattern"));
+    REFERENCE.captures_iter(text).map(|c| c[1].replace('\\', "/")).collect()
+}
+
+/// What one of several apps is, as the choice shows it.
+fn app_detail(text: &str, file_based: bool) -> String {
+    let kind = if file_based {
+        match directives(text, "sdk").first().map(|s| s.split('@').next().unwrap_or(s).trim()) {
+            Some(sdk) if sdk.eq_ignore_ascii_case("Microsoft.NET.Sdk.Web") => "ASP.NET Core app in one C# file",
+            Some(sdk) if sdk.eq_ignore_ascii_case("Microsoft.NET.Sdk.Worker") => "Worker in one C# file",
+            _ => "Program in one C# file",
+        }
+    } else if text.contains("Microsoft.NET.Sdk.Web") {
+        "ASP.NET Core project"
+    } else if text.contains("Microsoft.NET.Sdk.Worker") {
+        "Worker project"
+    } else {
+        "Console project"
+    };
+    kind.to_string()
+}
+
+fn dotnet(root: &Path, tree: &Tree, choice: Option<&str>) -> Option<Project> {
+    let projects: Vec<(&str, String)> =
+        tree.files.iter().map(String::as_str).filter(|f| is_project_file(f)).map(|f| (f, read(root, f).unwrap_or_default())).collect();
     let is_host = |t: &str| t.contains("Aspire.AppHost.Sdk") || t.contains("<IsAspireHost>true</IsAspireHost>");
     let runnable = |t: &str| {
         !is_host(t)
@@ -1060,18 +1203,65 @@ fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
             && !t.contains("Microsoft.NET.Test.Sdk")
             && (t.contains("Microsoft.NET.Sdk.Web") || t.contains("Microsoft.NET.Sdk.Worker") || t.contains("<OutputType>Exe</OutputType>"))
     };
-    let mut chosen: Option<&str> = projects.iter().copied().find(|f| !f.contains('/') && runnable(&read_project(f)));
-    if chosen.is_none() {
-        chosen = projects.iter().copied().find(|f| read_project(f).contains("Microsoft.NET.Sdk.Web") && runnable(&read_project(f)));
-    }
-    if chosen.is_none() {
-        chosen = projects.iter().copied().find(|f| runnable(&read_project(f)));
-    }
-    let host = projects.iter().copied().find(|f| is_host(&read_project(f)));
-    let file = chosen?;
-    let text = read_project(file);
-    let web = text.contains("Microsoft.NET.Sdk.Web");
-    let frameworks = xml_tag(&text, "TargetFramework").or_else(|| xml_tag(&text, "TargetFrameworks")).unwrap_or_default();
+    let top: Vec<&str> = tree.top_files().collect();
+
+    // A solution at the top lists the projects that make up the app; others in the folder (samples,
+    // tools) aren't part of it. Its list only counts when the walk reached what it lists.
+    let solutions: Vec<(&str, Vec<String>)> = top
+        .iter()
+        .copied()
+        .filter(|f| {
+            let lower = f.to_ascii_lowercase();
+            lower.ends_with(".sln") || lower.ends_with(".slnx")
+        })
+        .map(|f| (f, solution_projects(&read(root, f).unwrap_or_default())))
+        .collect();
+    let members: Vec<&String> = solutions.iter().flat_map(|(_, m)| m).collect();
+    let membership = projects.iter().any(|(f, _)| members.iter().any(|m| m.eq_ignore_ascii_case(f)));
+    let listed = |f: &str| !membership || members.iter().any(|m| m.eq_ignore_ascii_case(f));
+
+    // The apps to choose from: a project at the top, then ones that serve web requests, then the rest.
+    let mut runs: Vec<(&str, &str, bool)> = projects.iter().filter(|(f, t)| listed(f) && runnable(t)).map(|(f, t)| (*f, t.as_str(), false)).collect();
+    runs.sort_by_key(|(f, t, _)| {
+        if !f.contains('/') {
+            0
+        } else if t.contains("Microsoft.NET.Sdk.Web") {
+            1
+        } else {
+            2
+        }
+    });
+    let singles = file_apps(root, "", &top);
+    let sdk_of = |t: &str| directives(t, "sdk").first().map(|s| s.split('@').next().unwrap_or(s).trim().to_string()).unwrap_or_default();
+    let mut file_runs: Vec<(&str, &str, bool)> =
+        singles.iter().filter(|(_, t)| !sdk_of(t).starts_with("Aspire.AppHost.Sdk")).map(|(f, t)| (f.as_str(), t.as_str(), true)).collect();
+    file_runs.sort_by_key(|(_, t, _)| !sdk_of(t).eq_ignore_ascii_case("Microsoft.NET.Sdk.Web"));
+    // A folder whose own manifest is a project or solution leads with its projects; one with only
+    // C# files at the top leads with those.
+    let mut apps = if top.iter().any(|f| is_project_file(f)) || !solutions.is_empty() {
+        runs.into_iter().chain(file_runs).collect::<Vec<_>>()
+    } else {
+        file_runs.into_iter().chain(runs).collect()
+    };
+    apps.truncate(24);
+    let host = projects
+        .iter()
+        .find(|(_, t)| is_host(t))
+        .map(|(f, _)| f.to_string())
+        .or_else(|| singles.iter().find(|(_, t)| sdk_of(t).starts_with("Aspire.AppHost.Sdk")).map(|(f, _)| f.clone()));
+    let picked = choice.and_then(|c| apps.iter().position(|(f, ..)| *f == c));
+    let (file, text, file_based) = *apps.get(picked.unwrap_or(0))?;
+
+    let stem = file.rsplit('/').next().unwrap_or(file);
+    let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem);
+    let sdk = if file_based { sdk_of(text) } else { String::new() };
+    let (web, worker) = if file_based {
+        (sdk.eq_ignore_ascii_case("Microsoft.NET.Sdk.Web"), sdk.eq_ignore_ascii_case("Microsoft.NET.Sdk.Worker"))
+    } else {
+        (text.contains("Microsoft.NET.Sdk.Web"), text.contains("Sdk.Worker"))
+    };
+    let property = |name: &str| if file_based { directive_property(text, name) } else { xml_tag(text, name) };
+    let frameworks = property("TargetFramework").or_else(|| property("TargetFrameworks")).unwrap_or_default();
     let version = frameworks
         .split(';')
         .filter_map(|tf| tf.trim().strip_prefix("net").and_then(numbers))
@@ -1079,9 +1269,8 @@ fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
         .max()
         .map(|(major, minor, _)| fact(format!("{major}.{minor}"), Some(file)))
         .unwrap_or_else(|| fact("10.0", None));
-    let stem = file.rsplit('/').next().unwrap_or(file);
-    let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem);
-    let assembly = xml_tag(&text, "AssemblyName").unwrap_or_else(|| stem.to_string());
+    let assembly = property("AssemblyName").unwrap_or_else(|| stem.to_string());
+
     let mut restore_inputs: Vec<String> = Vec::new();
     for extra in ["global.json", "nuget.config", "NuGet.config", "NuGet.Config", "Directory.Build.props", "Directory.Packages.props", "Directory.Build.targets"]
     {
@@ -1089,31 +1278,57 @@ fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
             restore_inputs.push(extra.to_string());
         }
     }
-    let referenced: Vec<String> = Regex::new(r#"<ProjectReference\s+Include="([^"]+)""#)
-        .ok()
-        .map(|re| re.captures_iter(&text).map(|c| c[1].replace('\\', "/")).collect())
-        .unwrap_or_default();
     restore_inputs.push(file.to_string());
-    let dir = file.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
-    for r in referenced {
-        let joined = normalize(&if dir.is_empty() { r.clone() } else { format!("{dir}/{r}") });
-        if let Some(joined) = joined.filter(|p| projects.contains(&p.as_str())) {
-            restore_inputs.push(joined);
+    // Every project the app references, and the ones those reference, so restoring finds them all.
+    let resolve = |from: &str, reference: &str| -> Option<String> {
+        let dir = from.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+        let joined = normalize(&if dir.is_empty() { reference.to_string() } else { format!("{dir}/{reference}") })?;
+        projects
+            .iter()
+            .map(|(f, _)| *f)
+            .find(|f| f.eq_ignore_ascii_case(&joined) || f.rsplit_once('/').is_some_and(|(d, _)| d.eq_ignore_ascii_case(&joined)))
+            .map(str::to_string)
+    };
+    let first: Vec<String> =
+        if file_based { directives(text, "project").iter().map(|r| r.trim_matches('"').replace('\\', "/")).collect() } else { project_references(text) };
+    let mut referenced: Vec<String> = Vec::new();
+    for found in first.iter().filter_map(|r| resolve(file, r)) {
+        if !referenced.contains(&found) {
+            referenced.push(found);
         }
     }
-    restore_inputs.dedup();
+    let mut at = 0;
+    while at < referenced.len() {
+        let from = referenced[at].clone();
+        let text = projects.iter().find(|(f, _)| *f == from).map(|(_, t)| t.as_str()).unwrap_or_default();
+        for r in project_references(text) {
+            if let Some(found) = resolve(&from, &r).filter(|f| !referenced.contains(f) && f != file) {
+                referenced.push(found);
+            }
+        }
+        at += 1;
+    }
+    for r in referenced {
+        if !restore_inputs.contains(&r) {
+            restore_inputs.push(r);
+        }
+    }
+
     let mut project = Project::new(
         Stack::Dotnet,
-        App::Dotnet(DotnetApp { project: file.to_string(), assembly: assembly.clone(), web, restore_inputs }),
+        App::Dotnet(DotnetApp { project: file.to_string(), assembly: assembly.clone(), web, file_based, restore_inputs }),
         version,
         fact("dotnet", Some(file)),
     );
     project.framework = Some(if web { "ASP.NET Core" } else { "Worker" });
+    if file_based {
+        project.says(file, "runs on its own, without a project file");
+    }
     project.says(
         file,
         if web {
             "uses Microsoft.NET.Sdk.Web".to_string()
-        } else if text.contains("Sdk.Worker") {
+        } else if worker {
             "uses Microsoft.NET.Sdk.Worker".to_string()
         } else {
             "builds a program".to_string()
@@ -1121,6 +1336,11 @@ fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
     );
     if project.version.from.is_some() {
         project.says(file, format!("targets {}", frameworks.split(';').next().unwrap_or("")));
+    }
+    for (solution, listed) in &solutions {
+        if membership && !listed.is_empty() {
+            project.says(solution, format!("lists {} project{}", listed.len(), if listed.len() == 1 { "" } else { "s" }));
+        }
     }
     if exists(root, "global.json") {
         project.says("global.json", "pins the SDK");
@@ -1132,9 +1352,17 @@ fn dotnet(root: &Path, tree: &Tree) -> Option<Project> {
     if let Some(h) = host {
         project.notes.push(format!("{h} is an Aspire AppHost. To run the whole app, publish it from Deploy; this image holds {stem} alone."));
     }
-    if projects.len() > 1 {
-        project
-            .says(file, format!("is one of {} projects; Quayside picked it because it {}", projects.len(), if web { "serves web requests" } else { "runs" }));
+    if file_based && directive_property(text, "PublishAot").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+        project.notes.push(format!("{file} turns on native AOT. The image runs it on the .NET runtime instead; change the Dockerfile to publish it natively."));
+    }
+    if apps.len() > 1 {
+        let why = if picked.is_some() {
+            format!("is the one you chose of {} apps", apps.len())
+        } else {
+            format!("is one of {} apps; Quayside picked it because it {}", apps.len(), if web { "serves web requests" } else { "runs" })
+        };
+        project.says(file, why);
+        project.apps = apps.iter().map(|(f, t, single)| AppOption { path: f.to_string(), detail: app_detail(t, *single) }).collect();
     }
     Some(project)
 }
@@ -1468,6 +1696,27 @@ mod tests {
         assert_eq!(toml_keys(toml_section(text, "tool.poetry.dependencies").unwrap()), ["python", "flask"]);
         assert!(toml_section(text, "missing").is_none());
         assert_eq!(py_name("Django_REST.framework>=3"), "django-rest-framework");
+    }
+
+    #[test]
+    fn csharp_files_that_run_on_their_own() {
+        assert!(runs_on_its_own("#!/usr/bin/env dotnet\nnamespace X;\n"));
+        assert!(runs_on_its_own("#:package Humanizer@2.14.1\n"));
+        assert!(runs_on_its_own("/* a\n   b */\nusing static System.Math;\nusing var http = new HttpClient();\n"));
+        assert!(runs_on_its_own("namespace Tools;\n\nclass Program\n{\n    static async Task<int> Main(string[] args) => 0;\n}\n"));
+        assert!(!runs_on_its_own("using System;\n\n[assembly: CLSCompliant(true)]\n"));
+        assert!(!runs_on_its_own("// Only a comment\nglobal using System.Linq;\n"));
+        assert!(!runs_on_its_own("public sealed record Order(int Id);\n"));
+        assert_eq!(directive_property("#:property TargetFramework=net11.0\n#:property PublishAot false\n", "PublishAot").as_deref(), Some("false"));
+        assert_eq!(directive_property("#:property TargetFramework=net11.0\n", "targetframework").as_deref(), Some("net11.0"));
+    }
+
+    #[test]
+    fn projects_a_solution_lists() {
+        let sln = "Microsoft Visual Studio Solution File, Format Version 12.00\nProject(\"{2150E333-8FDC-42A3-9474-1A3956D46DE8}\") = \"src\", \"src\", \"{1}\"\nEndProject\nProject(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"Api\", \"src\\Api\\Api.csproj\", \"{2}\"\nEndProject\nProject(\"{F2A71F9B-5D33-465A-A702-920D77279786}\") = \"Jobs\", \"src\\Jobs\\..\\Jobs\\Jobs.fsproj\", \"{3}\"\nEndProject\n";
+        assert_eq!(solution_projects(sln), ["src/Api/Api.csproj", "src/Jobs/Jobs.fsproj"]);
+        let slnx = "<Solution>\n  <Project Type=\"Classic C#\" Path=\"Api/Api.csproj\" />\n  <Folder Name=\"/docs/\" />\n</Solution>\n";
+        assert_eq!(solution_projects(slnx), ["Api/Api.csproj"]);
     }
 
     #[test]

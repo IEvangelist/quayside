@@ -17521,6 +17521,11 @@ tr[data-expanded] .compat-chevron {
   min-width: 0;
 }
 
+/* The app to containerize takes a row of its own above the base and port. */
+.cz-apps {
+  grid-column: 1 / -1;
+}
+
 .cz-base-list,
 .cz-sub-list,
 .cz-watch-list {

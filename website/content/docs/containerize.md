@@ -17,13 +17,13 @@ Open it with **Containerize a Folder…** on the [Builds](/docs/builds) page, in
 | Node.js | `package.json` and its lockfile (npm, pnpm, Yarn or Bun); Express, NestJS, Fastify, Koa, Hono, Next.js, Vite and Create React App | Production dependencies in their own stage, or a build stage and only what the app needs to run. A Vite or Create React App front end is built, then served by unprivileged nginx on port 8080 |
 | Python | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock` or `poetry.lock`; FastAPI, Django and Flask | A virtual environment built in its own stage with pip, uv or Poetry, copied into a slim image. FastAPI runs under Uvicorn, and Django and Flask under Gunicorn when it's in your dependencies (the page says when it isn't) |
 | Go | `go.mod` and the `main` package it finds, like `cmd/api` | A static binary on distroless, or on Alpine when you want a shell |
-| .NET | A `.csproj`; ASP.NET Core or a worker | `dotnet publish` on the SDK, run on the ASP.NET or .NET runtime image as its app user |
+| .NET | A `.csproj`, a `.sln` or `.slnx` and the projects it lists, or a C# file that runs on its own (`dotnet run app.cs`); ASP.NET Core or a worker | `dotnet publish` on the SDK, with every project the app references restored first (a single C# file publishes without native AOT), run on the ASP.NET or .NET runtime image as its app user |
 | Java | `pom.xml`, `build.gradle` or `build.gradle.kts`; Spring Boot | The jar built with Maven or Gradle, run on a JRE |
 | Rust | `Cargo.toml` and `Cargo.lock` | A release build, run on Debian slim or distroless |
 | PHP | `composer.json`; Laravel | Composer's install in its own stage, served by Apache as `www-data` on port 8080 |
 | Ruby | `Gemfile` and `Gemfile.lock`; Rails | Gems installed in their own stage, with assets precompiled for Rails |
 
-Quayside reads the folder at most four levels deep and up to 20,000 entries, follows its `.gitignore` and `.dockerignore`, and never opens folders like `node_modules`, `.git`, `target` or `.venv`. A folder that holds several projects, such as an `api` and a `web` folder side by side, lists them, and each one gets its own files.
+Quayside reads the folder at most four levels deep and up to 20,000 entries, follows its `.gitignore` and `.dockerignore`, and never opens folders like `node_modules`, `.git`, `target` or `.venv`. A folder that holds several projects, such as an `api` and a `web` folder side by side, lists them, and each one gets its own files. A .NET solution with several apps in it, such as an API and a worker, lets you choose which one under **App**; libraries and test projects aren't offered.
 
 ## The steps
 
@@ -37,7 +37,7 @@ Each fact Quayside found sits in a tile with where it came from: the stack and f
 
 ### Your choices
 
-**Base image** sets what the final stage starts from, with what each choice means: Debian slim or Alpine for Node.js and Python, distroless or Alpine for Go, slim or distroless for Rust. **Port** starts at the one the app listens on; change it if Quayside found none or found the wrong one, and a button with the detected port, like **Use 3000**, puts it back. The files are drafted again as you choose.
+**App** appears when the folder holds more than one .NET app, with each one's project file or C# file. **Base image** sets what the final stage starts from, with what each choice means: Debian slim or Alpine for Node.js and Python, distroless or Alpine for Go, slim or distroless for Rust. **Port** starts at the one the app listens on; change it if Quayside found none or found the wrong one, and a button with the detected port, like **Use 3000**, puts it back. The files are drafted again as you choose.
 
 ### The files
 

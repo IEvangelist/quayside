@@ -33,6 +33,14 @@ export interface Report {
   port: Fact | null;
   evidence: Evidence[];
   notes: string[];
+  /** The apps in the folder to choose from, when there's more than one. */
+  apps: AppOption[];
+}
+
+/** One of several apps in a folder: its project file or C# file, and what it is. */
+export interface AppOption {
+  path: string;
+  detail: string;
 }
 
 /** A base the final image can start from. */
@@ -73,6 +81,8 @@ export interface Proposal {
   subprojects: { folder: string; stack: Stack }[];
   bases: Base[];
   base: string | null;
+  /** The app the files are for, by its path, when the folder holds several. */
+  project: string | null;
   port: number | null;
   service: string | null;
   files: ProposedFile[];
@@ -87,6 +97,7 @@ export interface Proposal {
 export interface Choices {
   base?: string | null;
   port?: number | null;
+  project?: string | null;
 }
 
 /** A file to write, with the fingerprint of the one the user saw (null when there wasn't one). */

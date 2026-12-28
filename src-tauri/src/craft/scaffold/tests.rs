@@ -35,7 +35,7 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 /// Each sample, its stack and framework.
-const SAMPLES: [(&str, Stack, Option<&str>); 17] = [
+const SAMPLES: [(&str, Stack, Option<&str>); 19] = [
     ("node", Stack::Node, None),
     ("express", Stack::Node, Some("Express")),
     ("nest", Stack::Node, Some("NestJS")),
@@ -48,6 +48,8 @@ const SAMPLES: [(&str, Stack, Option<&str>); 17] = [
     ("go", Stack::Go, None),
     ("aspnet", Stack::Dotnet, Some("ASP.NET Core")),
     ("worker", Stack::Dotnet, Some("Worker")),
+    ("dotnet-file", Stack::Dotnet, Some("ASP.NET Core")),
+    ("dotnet-solution", Stack::Dotnet, Some("ASP.NET Core")),
     ("spring-maven", Stack::Java, Some("Spring Boot")),
     ("spring-gradle", Stack::Java, Some("Spring Boot")),
     ("rust", Stack::Rust, Some("axum")),
@@ -128,7 +130,7 @@ fn every_draft_passes_the_dockerfile_checks_on_every_base() {
     for (name, ..) in SAMPLES {
         let first = propose_sample(name, &Choices::default());
         for base in &first.bases {
-            let p = propose_sample(name, &Choices { base: Some(base.id.into()), port: None });
+            let p = propose_sample(name, &Choices { base: Some(base.id.into()), ..Choices::default() });
             let review = p.review.as_ref().unwrap();
             // Pinning a digest needs the registry, so a version tag stays a note.
             let left: Vec<String> = review
@@ -163,14 +165,14 @@ fn every_compose_draft_reads_back_with_its_port_and_watch_rules() {
 
 #[test]
 fn choices_change_the_base_and_the_port() {
-    let p = propose_sample("fastapi", &Choices { base: Some("alpine".into()), port: Some(9000) });
+    let p = propose_sample("fastapi", &Choices { base: Some("alpine".into()), port: Some(9000), project: None });
     let dockerfile = &p.files[0].text;
     assert!(dockerfile.contains("FROM python:3.12-alpine AS build") && dockerfile.contains("EXPOSE 9000"), "{dockerfile}");
     assert!(dockerfile.contains("\"--port\", \"9000\"") && dockerfile.contains("('127.0.0.1', 9000)"), "{dockerfile}");
     assert!(p.files[2].text.contains("\"9000:9000\""));
-    let refused = propose(&samples().join("fastapi"), &Choices { base: Some("scratch".into()), port: None }).unwrap_err();
+    let refused = propose(&samples().join("fastapi"), &Choices { base: Some("scratch".into()), ..Choices::default() }).unwrap_err();
     assert!(refused.to_string().contains("Debian slim or Alpine"), "{refused}");
-    assert!(propose(&samples().join("fastapi"), &Choices { base: None, port: Some(0) }).is_err());
+    assert!(propose(&samples().join("fastapi"), &Choices { port: Some(0), ..Choices::default() }).is_err());
 }
 
 #[test]
@@ -186,6 +188,93 @@ fn a_folder_without_a_project_names_the_ones_below_it() {
     assert!(propose(Path::new("relative/folder"), &Choices::default()).is_err());
     assert!(propose(&root.join("missing"), &Choices::default()).is_err());
     let _ = fs::remove_dir_all(&root);
+}
+
+/// A C# file that runs on its own is an app without a project file. It publishes for the runtime
+/// image rather than with native AOT, which file-based apps default to and the SDK image can't build.
+#[test]
+fn a_csharp_file_that_runs_on_its_own_is_an_app() {
+    let p = propose_sample("dotnet-file", &Choices::default());
+    let report = p.report.as_ref().unwrap();
+    assert_eq!(report.entry.as_ref().unwrap().value, "dotnet api.dll");
+    assert_eq!((report.version.value.as_str(), report.version.from.as_deref()), ("10.0", None));
+    assert!(report.evidence.iter().any(|e| e.file == "api.cs" && e.says == "runs on its own, without a project file"), "{:?}", report.evidence);
+    assert!(report.apps.is_empty() && p.project.is_none());
+    let dockerfile = &p.files[0].text;
+    for line in
+        ["FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build", "COPY api.cs ./", "dotnet restore api.cs -p:PublishAot=false", "--output /app -p:PublishAot=false"]
+    {
+        assert!(dockerfile.contains(line), "{line}:\n{dockerfile}");
+    }
+
+    // Top-level statements count without directives; a file of declarations doesn't, and a C# file
+    // next to a project file belongs to the project.
+    let root = temp("csharp-files");
+    fs::write(root.join("hello.cs"), "// Says hello.\nusing System.Text;\n\nConsole.WriteLine(new StringBuilder(\"hi\"));\n").unwrap();
+    fs::write(root.join("Helper.cs"), "namespace Tools;\n\npublic static class Helper { }\n").unwrap();
+    fs::write(
+        root.join("apphost.cs"),
+        "#:sdk Aspire.AppHost.Sdk@13.0.0\n\nvar builder = DistributedApplication.CreateBuilder(args);\nbuilder.Build().Run();\n",
+    )
+    .unwrap();
+    let p = propose(&root, &Choices::default()).unwrap();
+    let report = p.report.unwrap();
+    assert_eq!((report.framework, report.entry.unwrap().value.as_str()), (Some("Worker"), "dotnet hello.dll"));
+    assert!(report.apps.is_empty(), "{:?}", report.apps);
+    assert!(report.notes.iter().any(|n| n.starts_with("apphost.cs is an Aspire AppHost")), "{:?}", report.notes);
+    fs::write(root.join("hello.cs"), "namespace Tools;\n\nclass Hello { }\n").unwrap();
+    fs::remove_file(root.join("apphost.cs")).unwrap();
+    assert!(propose(&root, &Choices::default()).unwrap().report.is_none());
+    fs::write(root.join("Tools.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />").unwrap();
+    fs::write(root.join("hello.cs"), "#!/usr/bin/env dotnet\nConsole.WriteLine(1);\n").unwrap();
+    assert!(propose(&root, &Choices::default()).unwrap().report.is_none(), "a library's files aren't apps");
+    let _ = fs::remove_dir_all(&root);
+
+    // A folder of projects names one that is a single C# file.
+    let root = temp("csharp-monorepo");
+    copy_tree(&samples().join("node"), &root.join("web"));
+    copy_tree(&samples().join("dotnet-file"), &root.join("tools"));
+    let found: Vec<(String, Stack)> = propose(&root, &Choices::default()).unwrap().subprojects.into_iter().map(|s| (s.folder, s.stack)).collect();
+    assert_eq!(found, [("tools".to_string(), Stack::Dotnet), ("web".to_string(), Stack::Node)]);
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A solution lists its apps to choose from, leaving out libraries, tests and projects it doesn't
+/// list. The chosen app restores with every project it references, directly or not.
+#[test]
+fn a_solution_offers_its_apps_and_restores_what_each_references() {
+    let p = propose_sample("dotnet-solution", &Choices::default());
+    let report = p.report.as_ref().unwrap();
+    let apps: Vec<(&str, &str)> = report.apps.iter().map(|a| (a.path.as_str(), a.detail.as_str())).collect();
+    assert_eq!(apps, [("src/Shop.Api/Shop.Api.csproj", "ASP.NET Core project"), ("src/Shop.Worker/Shop.Worker.csproj", "Worker project")]);
+    assert_eq!(p.project.as_deref(), Some("src/Shop.Api/Shop.Api.csproj"));
+    assert!(report.evidence.iter().any(|e| e.file == "Shop.slnx" && e.says == "lists 5 projects"), "{:?}", report.evidence);
+    let dockerfile = &p.files[0].text;
+    for line in [
+        "COPY Directory.Build.props ./",
+        "COPY src/Shop.Api/Shop.Api.csproj src/Shop.Api/",
+        "COPY src/Shop.Core/Shop.Core.csproj src/Shop.Core/",
+        "COPY src/Shop.Domain/Shop.Domain.csproj src/Shop.Domain/",
+        "dotnet restore src/Shop.Api/Shop.Api.csproj\n",
+    ] {
+        assert!(dockerfile.contains(line), "{line}:\n{dockerfile}");
+    }
+    assert!(!dockerfile.contains("Shop.Worker.csproj") && !dockerfile.contains("PublishAot"), "{dockerfile}");
+
+    let worker = propose_sample("dotnet-solution", &Choices { project: Some("src/Shop.Worker/Shop.Worker.csproj".into()), ..Choices::default() });
+    let report = worker.report.as_ref().unwrap();
+    assert_eq!((report.framework, report.port.as_ref(), worker.port), (Some("Worker"), None, None));
+    assert_eq!(report.entry.as_ref().unwrap().value, "dotnet Shop.Worker.dll");
+    assert!(report.evidence.iter().any(|e| e.says == "is the one you chose of 2 apps"), "{:?}", report.evidence);
+    assert_eq!(worker.project.as_deref(), Some("src/Shop.Worker/Shop.Worker.csproj"));
+    assert!(worker.files[0].text.contains("COPY src/Shop.Domain/Shop.Domain.csproj src/Shop.Domain/"), "{}", worker.files[0].text);
+
+    for wrong in ["tools/Seed/Seed.csproj", "src/Shop.Core/Shop.Core.csproj", "../escape.csproj"] {
+        let refused = propose(&samples().join("dotnet-solution"), &Choices { project: Some(wrong.into()), ..Choices::default() }).unwrap_err();
+        assert!(refused.to_string().contains("isn't one of the apps Quayside found"), "{refused}");
+    }
+    let single = propose(&samples().join("aspnet"), &Choices { project: Some("Shop.Api.csproj".into()), ..Choices::default() }).unwrap_err();
+    assert!(single.to_string().contains("isn't an app Quayside found"), "{single}");
 }
 
 #[test]
@@ -331,7 +420,7 @@ fn detection_reads_a_10000_file_repository_within_its_budget() {
     for _ in 0..3 {
         let started = Instant::now();
         let tree = walk::walk(&root);
-        let project = detect::detect(&root, &tree);
+        let project = detect::detect(&root, &tree, None);
         best = best.min(started.elapsed());
         assert_eq!(project.map(|p| p.framework), Some(Some("NestJS")));
     }

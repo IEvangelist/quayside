@@ -26,7 +26,7 @@ use crate::{
     },
     watch::propose::{self as watch, ProposedRule},
 };
-use detect::{Evidence, Fact, Stack, Subproject};
+use detect::{AppOption, Evidence, Fact, Stack, Subproject};
 use generate::Base;
 
 /// The most text Quayside writes into one file.
@@ -41,6 +41,8 @@ pub struct Choices {
     /// A base's id from the proposal's `bases`; the first one when it isn't set.
     pub base: Option<String>,
     pub port: Option<u16>,
+    /// The app to containerize, by its path from the report's `apps`, when the folder holds several.
+    pub project: Option<String>,
 }
 
 /// What Quayside found in the folder, as the detection report shows it.
@@ -56,6 +58,8 @@ pub struct Report {
     pub port: Option<Fact>,
     pub evidence: Vec<Evidence>,
     pub notes: Vec<String>,
+    /// The apps in the folder to choose from, when there's more than one.
+    pub apps: Vec<AppOption>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +110,8 @@ pub struct Proposal {
     pub bases: Vec<Base>,
     /// The base used, by id.
     pub base: Option<String>,
+    /// The app the files are for, by its path, when the folder holds several.
+    pub project: Option<String>,
     pub port: Option<u16>,
     pub service: Option<String>,
     pub files: Vec<ProposedFile>,
@@ -227,7 +233,7 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
     let folder = checked_folder(folder)?;
     let started = Instant::now();
     let tree = walk::walk(&folder);
-    let project = detect::detect(&folder, &tree);
+    let project = detect::detect(&folder, &tree, choices.project.as_deref());
     let took_ms = started.elapsed().as_millis() as u64;
     let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.to_string_lossy().into_owned());
     let mut proposal = Proposal {
@@ -237,6 +243,7 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
         subprojects: Vec::new(),
         bases: Vec::new(),
         base: None,
+        project: None,
         port: None,
         service: None,
         files: Vec::new(),
@@ -247,9 +254,18 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
         took_ms,
     };
     let Some(project) = project else {
-        proposal.subprojects = detect::subprojects(&tree);
+        proposal.subprojects = detect::subprojects(&folder, &tree);
         return Ok(proposal);
     };
+    if let Some(want) = &choices.project
+        && !project.apps.iter().any(|a| &a.path == want)
+    {
+        return Err(EngineError::InvalidInput(if project.apps.is_empty() {
+            format!("{want} isn't an app Quayside found in this folder.")
+        } else {
+            format!("{want} isn't one of the apps Quayside found. Choose {}.", project.apps.iter().map(|a| a.path.as_str()).collect::<Vec<_>>().join(", "))
+        }));
+    }
     let bases = generate::bases(&project);
     let base = match &choices.base {
         Some(id) => bases.iter().find(|b| b.id == id).ok_or_else(|| {
@@ -298,9 +314,14 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
         port: project.port.clone(),
         evidence: project.evidence.clone(),
         notes: project.notes.clone(),
+        apps: project.apps.clone(),
     });
     proposal.bases = bases;
     proposal.base = Some(base.id.to_string());
+    proposal.project = match &project.app {
+        detect::App::Dotnet(app) if !project.apps.is_empty() => Some(app.project.clone()),
+        _ => None,
+    };
     proposal.port = port;
     proposal.service = Some(service.to_string());
     proposal.review = Some(review);

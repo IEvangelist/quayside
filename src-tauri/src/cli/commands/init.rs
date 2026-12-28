@@ -43,7 +43,7 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
             Failure::usage(format!("{shown} isn't a port. Give one from 1 to 65535."))
         })?),
     };
-    let choices = Choices { base: parsed.value("base").map(str::to_string), port };
+    let choices = Choices { base: parsed.value("base").map(str::to_string), port, project: None };
     let proposal = scaffold::propose(&folder, &choices)?;
     if proposal.report.is_none() {
         return Err(no_project(&proposal));
@@ -117,7 +117,7 @@ fn folder(path: &str) -> Result<PathBuf, Failure> {
 fn no_project(p: &Proposal) -> Failure {
     match p.subprojects.first() {
         None => Failure::not_found(format!("Quayside found no project it knows in {}.", p.folder)).with_hint(
-            "It looks for package.json, requirements.txt, pyproject.toml, go.mod, a .csproj, pom.xml, build.gradle, Cargo.toml, composer.json or a Gemfile.",
+            "It looks for package.json, requirements.txt, pyproject.toml, go.mod, a .csproj or a file-based C# app, pom.xml, build.gradle, Cargo.toml, composer.json or a Gemfile.",
         ),
         Some(first) => {
             let below: Vec<String> = p.subprojects.iter().map(|s| format!("{} ({})", s.folder, s.stack.label())).collect();
