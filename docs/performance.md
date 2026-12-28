@@ -494,7 +494,7 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | A devcontainer.json | 1 MB | A larger file isn't read, and its page says why |
 | Rebuild's steps and output | Batches every 100 ms | The CLI's JSON log is read as it comes and sent in 100 ms batches; a line is cut at 2,000 characters, and the page keeps the last 400 |
 | Rebuild of `samples/devcontainers/hello` | None | Docker Desktop 29.10.2: built in 71.6 s, rebuilt in 103.2 s. WSL Containers 3.1.0 through Quayside's Docker API, with other builds running: 297.1 s and 316.5 s (`devcontainers::live`, with `npx` starting the CLI each time) |
-| Startup JavaScript | 900 KB | 882 KB, 515 bytes more than main's 881 KB (`scripts/check-bundle.mjs`): the page's route. The page (26 KB) and the parts it shares with the Apps list and Settings (12 KB) load when first needed |
+| Startup JavaScript | 900 KB | 882 KB, 528 bytes more than main's (`scripts/check-bundle.mjs`): the page's route. The page (26 KB) and the parts it shares with the Apps list and Settings (12 KB) load when first needed |
 
 ## Benches
 

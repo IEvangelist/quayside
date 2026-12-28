@@ -635,8 +635,10 @@ function Overview({ dev }: { dev: DevContainerApp }) {
 
 function DevLogs({ dev, services }: { dev: DevContainerApp; services: AppContainer[] }) {
   const sources = useMemo(() => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.containerName ?? s.name, state: s.state, color: i % 8 }] : [])), [services]);
+  // By its name rather than its container's, which every rebuild changes.
+  const saved = useMemo(() => ({ kind: "app" as const, name: dev.name }), [dev.name]);
   if (sources.length === 0) return <EmptyState title="Nothing to show yet">Rebuild it, or open it in VS Code, and its container's output streams here.</EmptyState>;
-  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText="Waiting for output…" />;
+  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText="Waiting for output…" saved={saved} />;
 }
 
 function ConfigFile({ dev }: { dev: DevContainerApp }) {

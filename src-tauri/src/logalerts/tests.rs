@@ -42,6 +42,7 @@ fn container(id: &str, name: &str, app: Option<&str>, service: Option<&str>, sta
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     }
 }
 
