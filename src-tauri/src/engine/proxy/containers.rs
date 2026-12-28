@@ -319,6 +319,9 @@ static REACH: Mutex<Option<Endpoints>> = Mutex::new(None);
 /// Whether folders on this computer reach the engine's containers. They don't for a Docker
 /// context on another computer (`ssh://`, or `tcp://` to an address that isn't this one).
 pub fn folders_reach(backend: &Backend) -> bool {
+    if backend.remote().is_some() {
+        return false;
+    }
     if backend.kind != EngineKind::Docker || backend.in_wsl() {
         return true;
     }

@@ -468,6 +468,10 @@ pub async fn recreate(backend: &Backend, project: &Project, services: &[String],
 }
 
 async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<String>> {
+    // Refused before anything runs, so the change timeline has nothing to record.
+    if let Some(place) = backend.remote() {
+        crate::engine::remote::check_project_mounts(&place, project)?;
+    }
     let run = crate::timeline::Converging::start(backend.kind, project, only);
     let mut report = crate::timeline::Report::default();
     let result = Box::pin(converge_into(backend, project, only, force_build, token, log, &run, &mut report)).await;

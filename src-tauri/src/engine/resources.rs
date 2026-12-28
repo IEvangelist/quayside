@@ -265,6 +265,9 @@ impl Backend {
             location: None,
             api_endpoint: None,
         };
+        if let Some(place) = self.remote() {
+            return Ok(EngineResources { reason: Some(format!("{} gets its CPU and memory from {}, so they're set there.", place.name, place.host)), ..base });
+        }
         match self.kind {
             EngineKind::Wslc => {
                 let path = wslc_settings_path();
@@ -322,6 +325,9 @@ impl Backend {
         }
         if values.idle_seconds == Some(0) {
             return Err(EngineError::InvalidInput("The idle timeout must be at least 1 second.".into()));
+        }
+        if let Some(refused) = super::remote::refusal(self, "engine.resources") {
+            return Err(refused);
         }
         match self.kind {
             EngineKind::Wslc => {
@@ -382,6 +388,9 @@ impl Backend {
     }
 
     async fn stop_and_start(&self) -> EngineResult<()> {
+        if let Some(refused) = super::remote::refusal(self, "engine.restart") {
+            return Err(refused);
+        }
         match self.kind {
             EngineKind::Wslc => self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await.map(drop),
             EngineKind::Podman if super::podman::NATIVE => Err(EngineError::Unsupported("Podman runs containers itself here, without a service or machine to restart.".into())),

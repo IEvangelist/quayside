@@ -84,6 +84,7 @@ fn shut_down(app: &AppHandle) {
         ai.force_stop();
     }
     dockerapi::shut_down(app);
+    engine::remote::commands::shut_down();
     kube::cluster::shut_down();
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
@@ -215,6 +216,7 @@ pub fn run() {
             engine::remember_renames(&data);
             engine::docker::set_state_dir(data.clone());
             engine::apple::set_data_dir(data.clone());
+            engine::remote::init(&data);
             places::init(data.clone(), app.path().app_cache_dir()?);
             engine::compose::init_profiles(&data);
             // So Compose finds the passwords of stacks launched from Templates in the credential store.
@@ -250,6 +252,15 @@ pub fn run() {
             commands::engine_prepare,
             commands::engines_versions,
             commands::engine_install,
+            engine::remote::commands::remote_engines,
+            engine::remote::commands::remote_engines_check,
+            engine::remote::commands::remote_ssh_hosts,
+            engine::remote::commands::remote_ssh_keys,
+            engine::remote::commands::remote_engine_test,
+            engine::remote::commands::remote_engine_trust,
+            engine::remote::commands::remote_engine_add,
+            engine::remote::commands::remote_engine_remove,
+            engine::remote::commands::remote_engine_select,
             migrate::move_plan,
             migrate::move_run,
             storage::storage_overview,

@@ -361,6 +361,10 @@ impl Backend {
     }
 
     pub async fn data_location(&self) -> DataLocation {
+        if let Some(place) = self.remote() {
+            let reason = super::remote::refusal(self, "engine.data").map(|e| e.to_string()).unwrap_or_else(|| format!("{} keeps its data on {}.", place.name, place.host));
+            return DataLocation { detail: format!("On {}", place.host), path: None, size_bytes: None, support: Support::Unsupported { reason }, custom: false };
+        }
         if let Support::Unsupported { reason } = location_support(self.kind, &self.prefix) {
             return DataLocation { detail: "Kept by its host".into(), path: None, size_bytes: None, support: Support::Unsupported { reason }, custom: false };
         }
