@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{appmodel::Role, engine::compose::Project};
 
-pub use names::label;
+pub use names::{and, label};
 
 /// What the window, the command line or an agent chose for one conversion.
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]

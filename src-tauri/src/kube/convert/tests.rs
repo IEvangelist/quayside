@@ -540,13 +540,7 @@ fn demo_data() -> serde_json::Value {
         (c, choices)
     };
     let mut variants = Vec::new();
-    for (context, picks) in [
-        (Some("quayside"), vec![]),
-        (Some("quayside"), vec![("ports", "load-balancer")]),
-        (Some("kind-quayside"), vec![]),
-        (Some("prod-admin"), vec![]),
-        (None, vec![]),
-    ] {
+    for (context, picks) in [(Some("quayside"), vec![]), (Some("quayside"), vec![("ports", "load-balancer")]), (Some("kind-quayside"), vec![])] {
         let (c, choices) = variant(context, &picks);
         variants.push(serde_json::json!({ "context": context, "picks": choices.picks, "conversion": c }));
     }

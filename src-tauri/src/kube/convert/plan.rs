@@ -101,11 +101,6 @@ fn plans() -> std::sync::MutexGuard<'static, Vec<Stored>> {
     PLANS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A deployable plan's summary, when its id is current.
-pub fn stored(id: &str) -> Option<Plan> {
-    plans().iter().find(|s| s.plan.id == id && s.made.elapsed() < PLAN_TTL).map(|s| s.plan.clone())
-}
-
 /// Every object as one multi-document manifest, in apply order.
 pub fn manifest(c: &Conversion) -> String {
     c.objects.iter().map(|o| oneyaml::to_string(&o.value).unwrap_or_default()).collect::<Vec<_>>().join("---\n")

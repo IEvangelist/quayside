@@ -61,6 +61,7 @@ const MAX_BUILDS: u32 = 50;
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod bake;
+mod convert;
 mod craft;
 mod devcontainers;
 mod energy;
@@ -606,6 +607,18 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Destroy,
         open_world: true,
     },
+    reader(
+        "convert_to_kubernetes",
+        "Convert to Kubernetes",
+        "An app's compose file as Kubernetes objects, and what changes meaning on the way (start order, bind mounts, builds, ports, volumes…): each item with a lamp, why, and options to pick in choices by id.",
+    ),
+    Spec {
+        name: "deploy_to_kubernetes",
+        title: "Deploy to Kubernetes",
+        description: "Deploys an app to a Kubernetes context as convert_to_kubernetes converts it. Shows the user what a server-side dry run says changes, object by object, and asks first, every time.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -724,6 +737,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "saver", summary: "rest the idle engine to free memory", tools: &["get_resource_saver", "rest_engine"] },
     Toolset { name: "energy", summary: "power engines and containers use, estimated", tools: &["get_energy"] },
     Toolset { name: "devcontainers", summary: "dev containers: list, rebuild", tools: &["list_dev_containers", "rebuild_dev_container"] },
+    Toolset { name: "convert", summary: "an app's compose file as Kubernetes manifests, what changes, and deploying them", tools: &["convert_to_kubernetes", "deploy_to_kubernetes"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -954,6 +968,19 @@ fn schema(name: &str) -> Value {
             json!({ "release": { "type": "string" }, "namespace": { "type": "string" }, "revision": { "type": "integer", "minimum": 1 } }),
             &["release", "namespace", "revision"],
         ),
+        "convert_to_kubernetes" | "deploy_to_kubernetes" => {
+            let mut properties = json!({
+                "app": { "type": "string", "description": "As list_apps shows it." },
+                "context": { "type": "string", "description": "A kubectl context, or quayside for Quayside's own cluster." },
+                "namespace": { "type": "string", "description": "Default: the app's name." },
+                "choices": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Item id to option id." },
+                "registry": { "type": "string", "description": "For builds: push, like ghcr.io/you." }
+            });
+            if name == "convert_to_kubernetes" {
+                properties["yaml"] = json!({ "type": "boolean", "description": "Each object's YAML too." });
+            }
+            object(properties, if name == "deploy_to_kubernetes" { &["app", "context"] } else { &["app"] })
+        }
         "exec_in_sandbox" => object(
             json!({
                 "sandbox": sandbox(),
@@ -2015,6 +2042,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         }),
         "list_dev_containers" => boxed(move || async move { devcontainers::list(ctx, parse(args)?).await.map(render) }),
         "rebuild_dev_container" => boxed(move || async move { devcontainers::rebuild(ctx, spec, parse(args)?, consent).await }),
+        "convert_to_kubernetes" | "deploy_to_kubernetes" => convert::call(ctx, spec, name, args, consent),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -5000,6 +5028,7 @@ mod tests {
                 "helm_upgrade",
                 "helm_rollback",
                 "rebuild_dev_container",
+                "deploy_to_kubernetes",
             ],
             "deleting, overwriting and scaling always ask"
         );
