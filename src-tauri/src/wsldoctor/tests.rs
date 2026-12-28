@@ -97,22 +97,24 @@ fn saving_writes_the_temporary_copy_it_was_given_and_refuses_a_file_that_changed
     let path = dir.join(".wslconfig");
     std::fs::write(&path, fixture("commented.wslconfig")).unwrap();
     let change = wslconfig::Change { memory_bytes: Some(12 * GIB), reclaim: Some(wslconfig::ReclaimChoice::Gradual) };
-    let preview = wslconfig::preview(&path, &change).unwrap();
+    // On a PC with 64 GB, so the 12 GB asked for fits whatever runs the test.
+    let host = Some(64 * GIB);
+    let preview = wslconfig::preview_on(&path, &change, host).unwrap();
     assert!(!preview.creates && !preview.unchanged);
     assert!(preview.diff.iter().any(|l| l.text == "autoMemoryReclaim=gradual"));
     // Someone edits the file between the preview and the save.
     std::fs::write(&path, fixture("commented.wslconfig") + "# edited\n").unwrap();
-    let refused = wslconfig::save(&path, &change, &preview.fingerprint).unwrap_err();
+    let refused = wslconfig::save_on(&path, &change, &preview.fingerprint, host).unwrap_err();
     assert!(refused.to_string().contains("changed since Quayside read it"), "{refused}");
     std::fs::write(&path, fixture("commented.wslconfig")).unwrap();
-    let view = wslconfig::save(&path, &change, &preview.fingerprint).unwrap();
+    let view = wslconfig::save_on(&path, &change, &preview.fingerprint, host).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), fixture("commented.after.wslconfig"));
     assert_eq!((view.memory_bytes, view.reclaim, view.reclaim_set, view.sparse_vhd), (Some(12 * GIB), wslconfig::Reclaim::Gradual, true, Some(true)));
     // A missing file is made, with only what was asked.
     let fresh = dir.join("new.wslconfig");
-    let p = wslconfig::preview(&fresh, &change).unwrap();
+    let p = wslconfig::preview_on(&fresh, &change, host).unwrap();
     assert!(p.creates);
-    wslconfig::save(&fresh, &change, &p.fingerprint).unwrap();
+    wslconfig::save_on(&fresh, &change, &p.fingerprint, host).unwrap();
     assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "[wsl2]\nmemory=12GB\n\n[experimental]\nautoMemoryReclaim=gradual\n");
     let _ = std::fs::remove_dir_all(&dir);
 }

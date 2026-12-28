@@ -349,8 +349,8 @@ pub fn view(path: &Path) -> View {
     v
 }
 
-fn checked(change: &Change) -> EngineResult<()> {
-    if let Some(problem) = change.memory_bytes.and_then(|b| check_memory(b, crate::engine::resources::host_memory())) {
+fn checked(change: &Change, host: Option<u64>) -> EngineResult<()> {
+    if let Some(problem) = change.memory_bytes.and_then(|b| check_memory(b, host)) {
         return Err(EngineError::InvalidInput(problem));
     }
     Ok(())
@@ -358,7 +358,12 @@ fn checked(change: &Change) -> EngineResult<()> {
 
 /// What a change would do to the file, without writing it.
 pub fn preview(path: &Path, change: &Change) -> EngineResult<Preview> {
-    checked(change)?;
+    preview_on(path, change, crate::engine::resources::host_memory())
+}
+
+/// `preview` on a PC with `host` bytes of memory, which a memory limit can't be more than.
+pub fn preview_on(path: &Path, change: &Change, host: Option<u64>) -> EngineResult<Preview> {
+    checked(change, host)?;
     let stored = read(path)?;
     let before = stored.as_ref().map(|s| s.text.clone()).unwrap_or_default();
     let after = apply(&before, change);
@@ -373,7 +378,12 @@ pub fn preview(path: &Path, change: &Change) -> EngineResult<Preview> {
 
 /// Writes a change, as `preview` showed it. Refuses when the file changed since the preview.
 pub fn save(path: &Path, change: &Change, fingerprint: &str) -> EngineResult<View> {
-    checked(change)?;
+    save_on(path, change, fingerprint, crate::engine::resources::host_memory())
+}
+
+/// `save` on a PC with `host` bytes of memory.
+pub fn save_on(path: &Path, change: &Change, fingerprint: &str, host: Option<u64>) -> EngineResult<View> {
+    checked(change, host)?;
     let stored = read(path)?;
     let before = stored.as_ref().map(|s| s.text.clone()).unwrap_or_default();
     if crate::ai::fix::fingerprint(&before) != fingerprint {
