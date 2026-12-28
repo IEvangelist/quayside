@@ -1,6 +1,7 @@
 import { Ban } from "lucide-react";
-import { Link } from "react-aria-components";
+import { useNavigate } from "react-router";
 import { Lamp } from "../../components/status";
+import { Button } from "../../components/ui";
 import { useWslConfigRows } from "../../components/WslConfig";
 import { onWindows } from "../../lib/wsldoctor";
 import type { SettingRow, SettingsSection } from "../types";
@@ -14,6 +15,7 @@ const KEYWORDS = "wsl memory wslconfig .wslconfig vmmem vmmemwsl ram limit recla
 /** `.wslconfig`'s memory settings (docs/specs/w2-wsl-doctor.md). What WSL holds now is on Storage. */
 export function useSection(): SettingsSection {
   const { rows, message, pending } = useWslConfigRows();
+  const navigate = useNavigate();
   if (!onWindows) {
     return {
       id,
@@ -27,9 +29,9 @@ export function useSection(): SettingsSection {
     hint: "Storage shows the memory each WSL VM holds and the distros running in it, and Reclaim Now gives its cache back.",
     keywords: KEYWORDS,
     render: () => (
-      <Link className="link" href="/storage?wsl=memory">
+      <Button size="sm" onPress={() => navigate("/storage?wsl=memory")}>
         Open Storage
-      </Link>
+      </Button>
     ),
   };
   if (pending || message) {

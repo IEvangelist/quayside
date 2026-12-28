@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
@@ -258,6 +258,12 @@ describe("Storage > WSL memory", () => {
   }, 30_000);
 });
 
+/** Where the router is, for a test to read after a click. */
+function At() {
+  const at = useLocation();
+  return <output data-testid="at">{at.pathname + at.search}</output>;
+}
+
 describe("Settings > WSL memory", () => {
   it("has .wslconfig's memory rows, and links to what WSL holds now", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -265,6 +271,7 @@ describe("Settings > WSL memory", () => {
       <PreferencesProvider>
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={["/settings?section=wsl-memory"]}>
+            <At />
             <ActivityProvider>
               <EngineProvider onDisconnect={() => {}}>
                 <UpdatesProvider>
@@ -287,7 +294,8 @@ describe("Settings > WSL memory", () => {
     expect(section.getByRole("radiogroup", { name: "Up to" })).toBeTruthy();
     expect(section.getByRole("switch", { name: "Give memory back to Windows" })).toHaveProperty("checked", true);
     expect(section.getByRole("radiogroup", { name: "How WSL gives memory back" })).toBeTruthy();
-    expect(section.getByRole("link", { name: "Open Storage" }).getAttribute("href")).toContain("/storage?wsl=memory");
+    await userEvent.setup({ delay: null }).click(section.getByRole("button", { name: "Open Storage" }));
+    await waitFor(() => expect(screen.getByTestId("at").textContent).toBe("/storage?wsl=memory"));
   }, 30_000);
 });
 
