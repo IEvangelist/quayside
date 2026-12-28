@@ -151,6 +151,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - Docker Engine reuses one SSH connection for its API calls, events and Docker API clients, and a list refresh doesn't sign in again. Each engine also gets a Docker context or Podman connection named after it, for your terminal.
 - On Windows, a stopped or disabled OpenSSH Authentication Agent service is named in the test, with the command an administrator can run to start it.
 - Agents can list remote engines and test one through the MCP server's new `remote` toolset.
+- `quayside status` names a remote engine in use, and `quayside engines` lists it on a row of its own, with its host.
 
 ### Fixes
 

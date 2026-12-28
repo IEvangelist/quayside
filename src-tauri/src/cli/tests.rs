@@ -212,6 +212,25 @@ fn status_reads_the_running_app() {
 }
 
 #[test]
+fn engines_give_a_remote_engine_in_use_its_own_row() {
+    let app = Fake::start("engines-remote", |method, _, _| match method {
+        "engines.list" => Ok(json!([
+            { "id": "docker", "kind": "docker", "displayName": "Docker Engine", "state": { "kind": "ready", "version": "28.5.1" }, "active": false },
+            { "id": "docker", "kind": "docker", "displayName": "build-box", "state": { "kind": "ready", "version": "27.3.1" }, "active": true,
+              "remote": { "name": "build-box", "host": "build-box.lan", "label": "dev@build-box" } },
+        ])),
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    });
+    let (code, out, err) = run(&app, "engines", "");
+    assert_eq!(code, 0, "{err}");
+    let here = out.lines().find(|l| l.contains("Docker Engine")).unwrap();
+    assert!(!here.contains("In use"), "this computer's Docker Engine isn't the one in use:\n{out}");
+    let remote = out.lines().find(|l| l.contains("build-box")).unwrap();
+    assert!(remote.contains("27.3.1") && remote.contains("In use, on dev@build-box"), "{out}");
+    assert!(!err.contains("isn't using an engine"), "{err}");
+}
+
+#[test]
 fn a_running_app_without_an_engine_exits_4() {
     let app = Fake::start("status-no-engine", |_, _, _| Ok(json!({ "running": true, "version": "9.9.9", "engine": null, "mcp": {}, "dockerApi": {} })));
     let (code, out, _) = run(&app, "status", "");

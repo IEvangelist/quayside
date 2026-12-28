@@ -85,6 +85,11 @@ fn status(req: Request) -> BoxFuture<Result<Value, Failure>> {
             None => not_ready,
             Some(active) => {
                 let mut engine = json!({ "kind": names::engine_id(active.kind), "name": active.kind.display_name() });
+                // Docker Engine or Podman on another computer goes by the name it was given.
+                if let Some(remote) = &active.remote {
+                    engine["name"] = json!(remote.name);
+                    engine["remote"] = json!({ "name": remote.name, "host": remote.host });
+                }
                 let backend = req.state().backend_for(active.kind)?;
                 match tokio::time::timeout(ENGINE_WAIT, backend.containers()).await {
                     Ok(Ok(list)) => {

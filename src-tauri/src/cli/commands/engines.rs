@@ -1,5 +1,5 @@
 //! `quayside engines`: the engines on this computer, each with its state and version, and which
-//! one Quayside uses.
+//! one Quayside uses, with a row of its own when that one is on another computer.
 
 use serde_json::{Value, json};
 
@@ -48,7 +48,10 @@ fn row(engine: &Value) -> Vec<Cell> {
     let (tone, word) = lamp(&engine["state"]);
     let state = &engine["state"];
     let note = if engine["active"] == Value::Bool(true) {
-        "In use".to_string()
+        match engine["remote"]["label"].as_str() {
+            Some(label) => format!("In use, on {label}"),
+            None => "In use".to_string(),
+        }
     } else {
         match state["kind"].as_str() {
             Some("ready") => String::new(),
@@ -76,16 +79,29 @@ fn list(req: Request) -> BoxFuture<Result<Value, Failure>> {
         } else {
             crate::commands::engines_detect(req.state(), Caller::current()).await?
         };
-        let active = req.state().active().map(|a| a.kind);
-        let list: Vec<Value> = engines
+        let active = req.state().active();
+        // Docker Engine or Podman on another computer isn't this computer's engine of the same kind:
+        // it gets a row of its own, after them.
+        let here = active.as_ref().filter(|a| a.remote.is_none()).map(|a| a.kind);
+        let mut list: Vec<Value> = engines
             .iter()
             .map(|e| {
                 let mut value = serde_json::to_value(e).unwrap_or_default();
                 value["id"] = json!(names::engine_id(e.kind));
-                value["active"] = json!(active == Some(e.kind));
+                value["active"] = json!(here == Some(e.kind));
                 value
             })
             .collect();
+        if let Some(remote) = active.and_then(|a| a.remote)
+            && let Some(view) = crate::engine::remote::commands::views(Some(&remote.id)).into_iter().find(|v| v.engine.id == remote.id)
+        {
+            let mut value = serde_json::to_value(&view.info).unwrap_or_default();
+            value["id"] = json!(names::engine_id(view.info.kind));
+            value["displayName"] = json!(view.engine.name);
+            value["active"] = json!(true);
+            value["remote"] = json!({ "name": view.engine.name, "host": view.engine.host, "label": view.label });
+            list.push(value);
+        }
         Ok(Value::Array(list))
     })
 }
