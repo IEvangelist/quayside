@@ -121,6 +121,7 @@ export const mirrorsTopic: EngineTopic<EngineMirrors> = {
   reads: "Quayside's mirrors",
   empty: "No engine is installed here yet. Once one is, its mirrors show here.",
   reloadLabel: (row) => (row.engine === "podman" ? "Restart Podman's Service" : "Reload Docker Engine"),
+  checkLabel: (name) => `Check ${name}'s mirrors again`,
 };
 
 /** The list. Read when Settings shows it, and again when a policy read again changes it; nothing polls. */

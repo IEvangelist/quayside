@@ -257,6 +257,8 @@ describe("Settings > Registries: mirrors in engines", () => {
       return row;
     });
     const engines = await renderEngines(() => row);
+    // Network settings' Engines list has its own Check Again button for the same engine.
+    expect(await within(engines).findByRole("button", { name: "Check Docker Engine in Ubuntu-24.04's mirrors again" })).toBeTruthy();
     await userEvent.setup({ delay: null }).click(await within(engines).findByRole("button", { name: "Reload Docker Engine" }));
     await waitFor(() => expect(apply).toHaveBeenCalledWith({ engine: "docker", restart: true }));
     expect(screen.queryByRole("alertdialog")).toBeNull();

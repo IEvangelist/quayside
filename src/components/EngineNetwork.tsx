@@ -266,7 +266,7 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
             {topic.reloadLabel(row)}
           </Button>
         )}
-        <IconButton label={`Check ${name} again`} icon={RefreshCw} isDisabled={checking || restarting} onPress={() => void check()} />
+        <IconButton label={topic.checkLabel(name)} icon={RefreshCw} isDisabled={checking || restarting} onPress={() => void check()} />
       </span>
       {row && action === "apply" && <EngineApplyDialog row={row} topic={topic} isOpen={applying} onOpenChange={setApplying} />}
       {row && row.restart && (

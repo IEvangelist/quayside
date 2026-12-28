@@ -64,6 +64,8 @@ export interface EngineTopic<R extends ApplyRow = ApplyRow> {
   empty: string;
   /** The row's button when the engine has to read the settings again, without stopping anything. */
   reloadLabel(row: R): string;
+  /** The name of a row's Check Again button, which has only an icon: "Check Docker Engine again". */
+  checkLabel(name: string): string;
 }
 
 export interface ContainerVariable {
@@ -113,6 +115,7 @@ export const proxyTopic: EngineTopic<EngineNetwork> = {
   reads: "Quayside's proxy and certificates",
   empty: "No engine is installed here yet. Once one is, its proxy and certificates show here.",
   reloadLabel: (row) => `Restart ${shortName(row)}`,
+  checkLabel: (name) => `Check ${name} again`,
 };
 
 /** One engine's row. Read when Settings shows it, kept a minute by the backend; nothing polls. */
