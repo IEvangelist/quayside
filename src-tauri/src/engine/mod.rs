@@ -1377,6 +1377,7 @@ mod tests {
                 compose_dir: Some(dir.into()),
                 compose_file: Some(file.into()),
                 networks: Vec::new(),
+                devcontainer: None,
             };
             local_compose_paths(&mut c);
             (c.compose_file, c.compose_dir)
