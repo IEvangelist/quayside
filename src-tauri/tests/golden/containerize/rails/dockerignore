@@ -1,0 +1,19 @@
+# Quayside wrote this for a Ruby app. What's listed here stays out of the image's build.
+.git
+.env*
+!.env.example
+**/.DS_Store
+.vs
+.vscode
+.idea
+Dockerfile*
+.dockerignore
+compose*.y*ml
+docker-compose*.y*ml
+*.log
+vendor/bundle
+log/*
+tmp/*
+storage/*
+public/assets
+**/node_modules

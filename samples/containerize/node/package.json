@@ -1,0 +1,13 @@
+{
+  "name": "quayside-sample-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small Node.js server that Quayside's live tests containerize, build and run.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

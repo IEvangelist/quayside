@@ -97,7 +97,7 @@ impl Ecosystem {
         match self {
             Self::Node => matches!(lower.as_str(), "package.json" | "package-lock.json" | "npm-shrinkwrap.json" | "yarn.lock" | "pnpm-lock.yaml" | "bun.lockb" | "bun.lock"),
             Self::Python => {
-                (lower.starts_with("requirements") && lower.ends_with(".txt"))
+                Self::requirements(&lower)
                     || matches!(lower.as_str(), "pyproject.toml" | "poetry.lock" | "pipfile" | "pipfile.lock" | "uv.lock" | "setup.py" | "setup.cfg")
             }
             Self::Ruby => matches!(lower.as_str(), "gemfile" | "gemfile.lock"),
@@ -112,15 +112,19 @@ impl Ecosystem {
         }
     }
 
-    /// The manifest that says a folder is this ecosystem's.
+    /// A pip requirements file: requirements.txt, requirements-dev.txt and the like.
+    fn requirements(name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        lower.starts_with("requirements") && lower.ends_with(".txt")
+    }
+
+    /// The manifest that says a folder is this ecosystem's. A Ruby, PHP, Python or compiled app
+    /// often has a package.json for its front end, so Node.js comes after them; a pyproject.toml
+    /// alone may only configure tools, so it counts last.
     fn detect(names: &[String]) -> Option<Self> {
         let has = |n: &str| names.iter().any(|x| x.eq_ignore_ascii_case(n));
         let ext = |e: &str| names.iter().any(|x| x.to_ascii_lowercase().ends_with(e));
-        Some(if has("package.json") {
-            Self::Node
-        } else if has("pyproject.toml") || has("Pipfile") || names.iter().any(|n| Self::Python.manifest(n)) {
-            Self::Python
-        } else if has("Gemfile") {
+        Some(if has("Gemfile") {
             Self::Ruby
         } else if has("composer.json") {
             Self::Php
@@ -132,6 +136,12 @@ impl Ecosystem {
             Self::Dotnet
         } else if has("pom.xml") || has("build.gradle") || has("build.gradle.kts") {
             Self::Java
+        } else if has("Pipfile") || has("uv.lock") || has("poetry.lock") || names.iter().any(|n| Self::requirements(n)) {
+            Self::Python
+        } else if has("package.json") {
+            Self::Node
+        } else if names.iter().any(|n| Self::Python.manifest(n)) {
+            Self::Python
         } else {
             return None;
         })
@@ -142,6 +152,12 @@ impl Ecosystem {
 const STATIC_FOLDERS: [&str; 13] = ["public", "static", "assets", "templates", "views", "wwwroot", "www", "html", "css", "styles", "img", "images", "media"];
 /// Folders of installed packages, build output or caches: never synced.
 const GENERATED_FOLDERS: [&str; 15] = ["node_modules", ".venv", "venv", "__pycache__", "dist", "build", "out", "bin", "obj", "target", "coverage", ".next", ".nuxt", "vendor", ".pytest_cache"];
+
+/// Whether a folder at the context's root is generated. `bin` is build output for compiled code,
+/// but where Node.js, Ruby, Python and PHP apps keep scripts they run (`bin/www`, `bin/rails`).
+fn generated(name: &str, ecosystem: Option<Ecosystem>) -> bool {
+    GENERATED_FOLDERS.contains(&name) && !(name == "bin" && ecosystem.is_some_and(Ecosystem::interpreted))
+}
 
 /// What a Dockerfile's final stage copies from the build context, and where to.
 #[derive(Debug, Default, PartialEq)]
@@ -258,6 +274,29 @@ fn rules_for(project: &Project, service: &Service) -> Vec<ProposedRule> {
     let dir = Path::new(&project.dir);
     let context = PathBuf::from(&build.context);
     let dockerignore = std::fs::read_to_string(context.join(".dockerignore")).map(|t| Patterns::parse(&t)).unwrap_or_default();
+    let dockerfile = match &build.dockerfile {
+        Some(f) if Path::new(f).is_absolute() => PathBuf::from(f),
+        Some(f) => context.join(f),
+        None => ["Dockerfile", "Containerfile", "dockerfile"].iter().map(|n| context.join(n)).find(|p| p.is_file()).unwrap_or_else(|| context.join("Dockerfile")),
+    };
+    let text = std::fs::read_to_string(&dockerfile).ok();
+    rules_with(dir, &context, &dockerignore, &dockerfile, text.as_deref())
+}
+
+/// The rules for a service built from `context` with a Dockerfile and `.dockerignore` that may not
+/// be written yet, as Containerize a Folder previews them. `dockerfile` is the Dockerfile's name in
+/// the context; the compose file sits in `compose_dir`.
+pub fn rules_for_draft(compose_dir: &Path, context: &Path, dockerfile: &str, dockerfile_text: &str, dockerignore_text: &str) -> Vec<ProposedRule> {
+    rules_with(compose_dir, context, &Patterns::parse(dockerignore_text), &context.join(dockerfile), Some(dockerfile_text))
+}
+
+/// The `develop:` block for rules, each line starting at `indent` and nested by `step`.
+pub fn develop_block(rules: &[ProposedRule], indent: &str, step: &str) -> Vec<String> {
+    snippet(rules, indent, step)
+}
+
+fn rules_with(dir: &Path, context: &Path, dockerignore: &Patterns, dockerfile: &Path, dockerfile_text: Option<&str>) -> Vec<ProposedRule> {
+    let context = context.to_path_buf();
     let mut entries: Vec<(String, bool)> = std::fs::read_dir(&context)
         .map(|rd| rd.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_type().is_ok_and(|t| t.is_dir()))).collect())
         .unwrap_or_default();
@@ -266,18 +305,13 @@ fn rules_for(project: &Project, service: &Service) -> Vec<ProposedRule> {
     let names: Vec<String> = entries.iter().map(|(n, _)| n.clone()).collect();
     let ecosystem = Ecosystem::detect(&names);
 
-    let dockerfile = match &build.dockerfile {
-        Some(f) if Path::new(f).is_absolute() => PathBuf::from(f),
-        Some(f) => context.join(f),
-        None => ["Dockerfile", "Containerfile", "dockerfile"].iter().map(|n| context.join(n)).find(|p| p.is_file()).unwrap_or_else(|| context.join("Dockerfile")),
-    };
     let dockerfile_name = dockerfile.strip_prefix(&context).ok().map(|p| p.to_string_lossy().replace('\\', "/"));
-    let layout = std::fs::read_to_string(&dockerfile).map(|t| layout(&t)).unwrap_or_default();
+    let layout = dockerfile_text.map(layout).unwrap_or_default();
     let (whole, destinations) = destinations(&layout, &context);
 
     let rebuild = |path: &Path, why: String| ProposedRule { action: WatchAction::Rebuild, path: written(dir, path), target: None, ignore: Vec::new(), why };
     let rebuild_all = |why: String| {
-        let ignore = entries.iter().filter(|(n, d)| *d && GENERATED_FOLDERS.contains(&n.as_str())).map(|(n, _)| format!("{n}/")).collect();
+        let ignore = entries.iter().filter(|(n, d)| *d && generated(n, ecosystem)).map(|(n, _)| format!("{n}/")).collect();
         vec![ProposedRule { ignore, ..rebuild(&context, why) }]
     };
 
@@ -298,7 +332,7 @@ fn rules_for(project: &Project, service: &Service) -> Vec<ProposedRule> {
     }
     // A Dockerfile the build context leaves out (it often does) can't trigger anything.
     if let Some(name) = dockerfile_name.as_ref().filter(|n| !dockerignore.excludes(n)) {
-        rules.push(rebuild(&dockerfile, format!("{name} defines the image, so a change rebuilds it.")));
+        rules.push(rebuild(dockerfile, format!("{name} defines the image, so a change rebuilds it.")));
     }
     let restart_note = " Use sync instead if the app reloads changes by itself (nodemon, --reload and the like).";
     let interpreted = ecosystem.is_some_and(Ecosystem::interpreted);
@@ -306,7 +340,7 @@ fn rules_for(project: &Project, service: &Service) -> Vec<ProposedRule> {
     if let Some(dest) = whole {
         let mut ignore: Vec<String> = manifests.iter().map(|m| m.to_string()).collect();
         ignore.extend(dockerfile_name.clone());
-        ignore.extend(entries.iter().filter(|(n, d)| *d && GENERATED_FOLDERS.contains(&n.as_str())).map(|(n, _)| format!("{n}/")));
+        ignore.extend(entries.iter().filter(|(n, d)| *d && generated(n, ecosystem)).map(|(n, _)| format!("{n}/")));
         let folder = context.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into());
         rules.push(ProposedRule {
             action: if interpreted { WatchAction::SyncRestart } else { WatchAction::Sync },
@@ -325,7 +359,7 @@ fn rules_for(project: &Project, service: &Service) -> Vec<ProposedRule> {
     for (name, is_dir) in &entries {
         let Some(target) = destinations.get(name) else { continue };
         let is_manifest = ecosystem.is_some_and(|e| e.manifest(name));
-        if is_manifest || Some(name) == dockerfile_name.as_ref() || GENERATED_FOLDERS.contains(&name.as_str()) {
+        if is_manifest || Some(name) == dockerfile_name.as_ref() || generated(name, ecosystem) {
             continue;
         }
         let static_files = if *is_dir { STATIC_FOLDERS.contains(&name.to_ascii_lowercase().as_str()) } else { !is_code(name) };
@@ -636,5 +670,21 @@ mod tests {
         assert_eq!(scalar("yes"), "\"yes\"");
         assert_eq!(scalar("C:\\src"), "C:\\src");
         assert_eq!(scalar("a: b"), "\"a: b\"");
+    }
+
+    #[test]
+    fn a_bin_folder_is_code_for_interpreted_apps_and_output_for_compiled_ones() {
+        let root = temp("bin");
+        write(&root.join("package.json"), "{}");
+        write(&root.join("bin/www"), "#!/usr/bin/env node\n");
+        write(&root.join("node_modules/x/index.js"), "");
+        let node = rules_for_draft(&root, &root, "Dockerfile", "FROM node:24-slim\nWORKDIR /app\nCOPY . .\nCMD [\"node\", \"bin/www\"]\n", "Dockerfile\n");
+        let sync = node.iter().find(|r| r.action == WatchAction::SyncRestart).unwrap();
+        assert_eq!(sync.ignore, ["package.json", "Dockerfile", "node_modules/"], "bin/www syncs like any script");
+        std::fs::remove_file(root.join("package.json")).unwrap();
+        write(&root.join("go.mod"), "module x\n");
+        let go = rules_for_draft(&root, &root, "Dockerfile", "FROM golang:1.24\nCOPY . .\n", "");
+        assert_eq!(go[0].ignore, ["bin/", "node_modules/"], "Go puts its binaries there");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

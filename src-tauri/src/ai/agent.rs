@@ -476,6 +476,14 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "exec_in_container" => pair(format!("Starting a command in {container}"), format!("Ran a command in {container}")),
         "run_container" => pair(format!("Starting a container from {image}"), format!("Started a container from {image}")),
         "open_app" => pair("Opening an app".into(), "Opened an app".into()),
+        "propose_container_files" | "write_container_files" => {
+            let folder = arg("folder").map(|f| f.rsplit(['\\', '/']).find(|p| !p.is_empty()).unwrap_or(&f).to_string()).unwrap_or_else(|| "the folder".into());
+            if name == "propose_container_files" {
+                pair(format!("Reading {folder} to containerize it"), format!("Drafted container files for {folder}"))
+            } else {
+                pair(format!("Writing container files in {folder}"), format!("Wrote container files in {folder}"))
+            }
+        }
         "list_sandboxes" => verb("Listing", "Listed", "sandboxes"),
         "get_sandbox" | "start_sandbox" | "stop_sandbox" | "exec_in_sandbox" => {
             let sandbox = arg("sandbox").unwrap_or_else(|| "the sandbox".into());
@@ -751,6 +759,7 @@ mod tests {
             engine: EngineKind::Wslc,
             expires_ms: u64::MAX,
             diff: None,
+            files: Vec::new(),
         };
         let (_, answer) = runner.host.ask(1, prompt);
         assert_eq!(answer.await.ok(), Some(Decision::Deny), "a read that would ask is told no at once");
@@ -855,6 +864,7 @@ mod tests {
         assert_eq!(describe("list_app_files", &json!({ "build": "b-1" })).1, "Listed the build's files");
         assert_eq!(describe("list_endpoints", &json!({ "port": 5432 })).1, "Checked port 5432");
         assert_eq!(describe("launch_template", &json!({ "template": "postgres", "name": "orders-db" })).1, "Launched orders-db");
+        assert_eq!(describe("propose_container_files", &json!({ "folder": "C:\\src\\shop\\" })).1, "Drafted container files for shop");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

@@ -1,7 +1,8 @@
 //! Benches for the hot paths that run on a user's data: reading log lines, parsing a Compose file,
-//! indexing an image layer and checking a Dockerfile. Inputs are generated, so every run measures
-//! the same work. `cargo bench --manifest-path src-tauri/Cargo.toml` runs them; docs/performance.md
-//! holds the baselines, and CI's perf job compares each change with main.
+//! indexing an image layer, checking a Dockerfile and reading a project folder to containerize it.
+//! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
+//! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
+//! compares each change with main.
 
 use std::{collections::HashMap, fmt::Write as _, hint::black_box, path::Path, time::Duration};
 
@@ -234,5 +235,46 @@ fn dockerfiles(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, compose_files, layers, dockerfiles);
+/// A Node.js project of 10,000 files: 6,000 installed packages and 500 build outputs that
+/// `.gitignore` leaves out, 3,000 sources in nested folders and 500 docs.
+fn project_folder(root: &Path) {
+    let _ = std::fs::remove_dir_all(root);
+    let file = |path: std::path::PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().expect("a parent folder")).expect("a folder for the file");
+        std::fs::write(path, text).expect("a project file");
+    };
+    file(root.join("package.json"), r#"{"name":"shop","scripts":{"build":"tsc","start":"node dist/index.js"},"dependencies":{"express":"^4.21.2"}}"#);
+    file(root.join("package-lock.json"), r#"{"lockfileVersion":3}"#);
+    file(root.join(".gitignore"), "node_modules/\ndist/\n");
+    file(root.join("src/index.ts"), "app.listen(process.env.PORT || 3000);\n");
+    for pkg in 0..300 {
+        for f in 0..20 {
+            file(root.join(format!("node_modules/pkg{pkg}/lib/f{f}.js")), "module.exports = 1;\n");
+        }
+    }
+    for area in 0..20 {
+        for module in 0..10 {
+            for f in 0..15 {
+                file(root.join(format!("src/area{area}/module{module}/deep/f{f}.ts")), "export const x = 1;\n");
+            }
+        }
+    }
+    for f in 0..500 {
+        file(root.join(format!("docs/page{}/p{f}.md", f % 25)), "# Page\n");
+        file(root.join(format!("dist/chunk{}/c{f}.js", f % 10)), "export {};\n");
+    }
+}
+
+fn containerize(c: &mut Criterion) {
+    let root = std::env::temp_dir().join(format!("quayside-bench-containerize-{}", std::process::id()));
+    project_folder(&root);
+    assert_eq!(bench::containerize_detect(&root), Some("Node.js"));
+    let mut group = c.benchmark_group("containerize");
+    group.sample_size(20).measurement_time(Duration::from_secs(10)).throughput(Throughput::Elements(10_000));
+    group.bench_function("detect_10k_file_project", |b| b.iter(|| bench::containerize_detect(black_box(&root))));
+    group.finish();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize);
 criterion_main!(benches);

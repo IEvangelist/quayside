@@ -1,0 +1,13 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state"
+    ],
+    "content-hash": "0",
+    "packages": [
+        {
+            "name": "laravel/framework",
+            "version": "v11.31.0"
+        }
+    ],
+    "packages-dev": []
+}

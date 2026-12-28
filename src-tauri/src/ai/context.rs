@@ -33,6 +33,8 @@ pub enum AssistKind {
     Space,
     /// Why a container is slow or uses too much.
     Performance,
+    /// Improve Containerize a Folder's drafts before they're written.
+    Containerize,
 }
 
 impl AssistKind {
@@ -46,6 +48,7 @@ impl AssistKind {
             AssistKind::Harden => "Harden This App",
             AssistKind::Space => "Free Up Space",
             AssistKind::Performance => "Why Is It Slow?",
+            AssistKind::Containerize => "Refine with AI",
         }
     }
 }
@@ -240,6 +243,10 @@ pub enum AssistInput {
     /// Quayside reads the container's limits, a stats sample and its recent logs itself.
     #[serde(rename_all = "camelCase")]
     Performance { engine: EngineKind, id: String },
+    /// Containerize a Folder's drafts, which aren't written yet. Quayside reads the folder again
+    /// itself for what it found there.
+    #[serde(rename_all = "camelCase")]
+    Containerize { engine: EngineKind, folder: String, files: Vec<crate::craft::scaffold::refine::DraftFile> },
 }
 
 /// Where a question was asked: the page, and the object on it when there is one.
@@ -277,7 +284,8 @@ impl AssistInput {
             | AssistInput::Dockerfile { engine, .. }
             | AssistInput::Harden { engine, .. }
             | AssistInput::Space { engine }
-            | AssistInput::Performance { engine, .. } => *engine,
+            | AssistInput::Performance { engine, .. }
+            | AssistInput::Containerize { engine, .. } => *engine,
         }
     }
 }
@@ -386,6 +394,14 @@ a restart loop, too many processes, or a slow dependency (look at that container
 Then recommend specific changes with values. For a service in an app, make them in its compose file with edit_app_file (deploy.resources.limits, or mem_limit and cpus) and offer restart_service or apply_app_changes; otherwise give the exact command. \
 After a change, measure again and compare.";
 
+const CONTAINERIZE: &str = "Quayside drafted a Dockerfile, .dockerignore and compose.yaml for the project below; none of them is written yet. \
+Improve them where the facts show the draft misses something: a build step, start command or port the project uses, system packages its dependencies need at run time, environment it needs, a health endpoint it already serves, or files the image should leave out. \
+Don't guess what's in files the facts don't show. Keep what's already right, keep the non-root user and the separate build stage, and don't move a base image to another major version. \
+Because the files aren't written yet, no tool can change them, and there's nothing to offer: give each change as an edit block after a line naming its file, in exactly this form:\n\n\
+File: Dockerfile\n<<<<<<< FIND\n(lines copied exactly from that file)\n=======\n(the lines that replace them)\n>>>>>>> REPLACE\n\n\
+FIND must match the draft exactly and be just long enough to be unique. Say why in one sentence before each block. Quayside shows the user each file's diff and checks the result, and nothing is written until they choose to. \
+If the drafts are right as they are, say so in one sentence and give no blocks.";
+
 /// What an agent outside Quayside (VS Code, the Copilot CLI, Claude) reads with an MCP prompt, in
 /// place of `COMMON`: the same rules, written for a chat that isn't Quayside's own panel.
 pub const AGENT_COMMON: &str = "Quayside, the desktop app that runs this PC's Linux containers (WSL Containers, Docker Engine or Podman), gathered the facts below. They're where you start. \
@@ -417,6 +433,7 @@ fn specific(kind: AssistKind) -> &'static str {
         AssistKind::Harden => HARDEN,
         AssistKind::Space => SPACE,
         AssistKind::Performance => PERFORMANCE,
+        AssistKind::Containerize => CONTAINERIZE,
     }
 }
 
@@ -1071,6 +1088,39 @@ pub fn dockerfile(engine: EngineKind, f: &DockerfileFacts) -> Built {
     d.finish(AssistKind::Dockerfile)
 }
 
+/// What Containerize a Folder found in a project and the files it drafted, for Refine with AI.
+#[derive(Debug, Clone, Default)]
+pub struct ContainerizeFacts {
+    pub folder: String,
+    /// One line each: "Stack: Node.js", "Runtime version: 26 (from package.json)".
+    pub found: Vec<String>,
+    /// One line per file: "package.json: lists express".
+    pub evidence: Vec<String>,
+    pub notes: Vec<String>,
+    /// Quayside's checks of the drafted Dockerfile: "runs-as-root on line 12 (warning): The image runs as root".
+    pub findings: Vec<String>,
+    pub drafts: Vec<crate::craft::scaffold::refine::DraftFile>,
+}
+
+pub fn containerize(engine: EngineKind, f: &ContainerizeFacts) -> Built {
+    let mut d = Doc::default();
+    d.heading("A project folder Quayside is containerizing, and the files it drafted for it.");
+    engine_line(&mut d, engine);
+    d.fact("Folder", &f.folder);
+    d.block("What Quayside found", &f.found, 20, "text");
+    d.block("Evidence", &f.evidence, 40, "text");
+    d.block("Quayside's notes", &f.notes, 10, "text");
+    if f.findings.is_empty() {
+        d.heading("Quayside's Dockerfile checks find nothing in the drafted Dockerfile.");
+    } else {
+        d.block("Quayside's Dockerfile checks of the draft", &f.findings, 40, "text");
+    }
+    for draft in &f.drafts {
+        file_block(&mut d, &format!("\nThe drafted {}", draft.name), &draft.text, draft.name.contains("compose"));
+    }
+    d.finish(AssistKind::Containerize)
+}
+
 pub fn harden(engine: EngineKind, model: &crate::appmodel::AppModel, file_name: &str, compose: &str, findings: &[crate::netdiag::findings::Finding], app_notes: &[Note]) -> Built {
     let mut d = Doc::default();
     d.heading("A Compose app to make sturdier.");
@@ -1505,6 +1555,29 @@ mod tests {
         assert!(perf.contains("get_container_stats") && perf.contains("limits") && perf.contains("measure again"));
         let names = [AssistKind::Dockerfile, AssistKind::Harden, AssistKind::Space, AssistKind::Performance].map(AssistKind::name);
         assert_eq!(names, ["Optimize Dockerfile", "Harden This App", "Free Up Space", "Why Is It Slow?"]);
+    }
+
+    #[test]
+    fn refining_a_draft_sends_what_was_found_and_asks_for_blocks_by_file() {
+        let input = serde_json::from_value::<AssistInput>(serde_json::json!({
+            "assist": "containerize",
+            "engine": "docker",
+            "folder": "C:\\src\\shop",
+            "files": [{ "name": "Dockerfile", "text": "FROM node:26-slim\nENV API_TOKEN=tok_abcdefghijklmnopqrstuvwxyz0123\n" }]
+        }))
+        .unwrap();
+        let AssistInput::Containerize { folder, files, .. } = input else { panic!("a containerize assist") };
+        let found = vec!["Stack: Node.js".into()];
+        let facts = ContainerizeFacts { folder, found, evidence: vec!["package.json: lists express".into()], drafts: files, ..Default::default() };
+        let b = containerize(EngineKind::Docker, &facts);
+        assert_eq!(b.kind.name(), "Refine with AI");
+        let expected =
+            ["Folder: C:\\src\\shop", "Stack: Node.js", "package.json: lists express", "find nothing in the drafted Dockerfile", "The drafted Dockerfile:"];
+        for expected in expected {
+            assert!(b.prompt.contains(expected), "{expected} in:\n{}", b.prompt);
+        }
+        assert!(!b.prompt.contains("tok_abcdefghijklmnopqrstuvwxyz0123") && b.redactions > 0, "secrets in a draft are hidden too");
+        assert!(b.system.contains("File: Dockerfile\n<<<<<<< FIND") && b.system.contains("nothing to offer"));
     }
 
     #[test]

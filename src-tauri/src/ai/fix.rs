@@ -77,6 +77,28 @@ pub fn split_answer(answer: &str) -> (String, Vec<Edit>) {
     (kept.join("\n").trim().to_string(), edits)
 }
 
+static FILE_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:\*\*)?File:(?:\*\*)?\s*`?([^`*]+?)`?(?:\*\*)?\s*$").unwrap());
+
+/// `split_answer` for edits to several files: a `File: <name>` line before blocks names the file
+/// they change, up to the next such line. A block before any names no file.
+pub fn split_answer_files(answer: &str) -> (String, Vec<(Option<String>, Edit)>) {
+    let mut current: Option<String> = None;
+    let mut owners: Vec<Option<String>> = Vec::new();
+    let mut kept: Vec<&str> = Vec::new();
+    for line in answer.lines() {
+        if let Some(c) = FILE_LINE.captures(line) {
+            current = Some(c[1].trim().to_string());
+            continue;
+        }
+        if is_start(line) {
+            owners.push(current.clone());
+        }
+        kept.push(line);
+    }
+    let (prose, edits) = split_answer(&kept.join("\n"));
+    (prose, owners.into_iter().zip(edits).collect())
+}
+
 /// Lines from the first to the last that aren't blank.
 fn trim_blank_edges(text: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();

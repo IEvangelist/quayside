@@ -1,0 +1,11 @@
+# Quayside wrote this for a .NET app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  app:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: .

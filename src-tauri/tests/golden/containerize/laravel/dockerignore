@@ -1,0 +1,17 @@
+# Quayside wrote this for a PHP app. What's listed here stays out of the image's build.
+.git
+.env*
+!.env.example
+**/.DS_Store
+.vs
+.vscode
+.idea
+Dockerfile*
+.dockerignore
+compose*.y*ml
+docker-compose*.y*ml
+*.log
+vendor
+**/node_modules
+storage/logs/*
+bootstrap/cache/*.php

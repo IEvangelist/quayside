@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+const http = require("node:http");
+const app = require("../app");
+
+const port = process.env.PORT || "3000";
+app.set("port", port);
+http.createServer(app).listen(port);

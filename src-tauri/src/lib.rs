@@ -410,6 +410,8 @@ pub fn run() {
             craft::craft_dockerfile_fix_apply,
             craft::craft_base_advice,
             craft::craft_image_readiness,
+            craft::scaffold::craft_containerize_propose,
+            craft::scaffold::craft_containerize_write,
             commands::build_delete,
             commands::builds_clear,
             commands::image_tag,

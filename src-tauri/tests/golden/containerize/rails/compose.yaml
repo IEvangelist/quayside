@@ -1,0 +1,22 @@
+# Quayside wrote this for a Ruby app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: ./Gemfile
+        - action: rebuild
+          path: ./Gemfile.lock
+        - action: sync+restart
+          path: .
+          target: /rails
+          ignore:
+            - Gemfile
+            - Gemfile.lock
+            - Dockerfile

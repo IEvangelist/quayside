@@ -1,0 +1,22 @@
+# Quayside wrote this for a Python app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  web:
+    build: .
+    ports:
+      - "5000:5000"
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock
+        - action: sync+restart
+          path: .
+          target: /app
+          ignore:
+            - pyproject.toml
+            - uv.lock
+            - Dockerfile

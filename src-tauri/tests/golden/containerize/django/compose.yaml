@@ -1,0 +1,19 @@
+# Quayside wrote this for a Python app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: ./requirements.txt
+        - action: sync+restart
+          path: .
+          target: /app
+          ignore:
+            - requirements.txt
+            - Dockerfile

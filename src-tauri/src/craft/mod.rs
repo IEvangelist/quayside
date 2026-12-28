@@ -1,13 +1,14 @@
 //! Image craft: checks and fixes for Dockerfiles (`dockerfile`, `context`, `rules`), base image
-//! advice (`bases`) and publish readiness for built images (`readiness`). The Builds page's
-//! Dockerfile workbench and the Readiness tab on image detail use these commands; agents use the
-//! same checks through the MCP server.
+//! advice (`bases`), publish readiness for built images (`readiness`) and Containerize a Folder
+//! (`scaffold`). The Builds page's Dockerfile workbench, the Readiness tab on image detail and the
+//! Containerize page use these commands; agents use the same checks through the MCP server.
 
 pub mod bases;
 pub mod context;
 pub mod dockerfile;
 pub mod readiness;
 pub mod rules;
+pub mod scaffold;
 
 use std::{
     path::{Path, PathBuf},

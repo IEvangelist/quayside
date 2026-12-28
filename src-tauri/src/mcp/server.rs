@@ -31,7 +31,7 @@ use crate::{
 };
 
 const INSTRUCTIONS: &str = "Quayside manages Linux containers on the engine the user chose in Quayside: WSL Containers, Docker Engine or Podman. \
-Every tool works on that active engine; get_engines says which it is. You start with the core tools; load_toolset adds the rest by group (apps, images, builds, network, system, sandbox). get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
+Every tool works on that active engine; get_engines says which it is. You start with the core tools; load_toolset adds the rest by group (apps, images, builds, network, system, sandbox, craft). get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
 Tools that change something wait until the user allows them in Quayside's own window; if they decline, or don't answer within 2 minutes, \
 the tool says so and nothing happens, so don't retry on your own. Environment values and other secrets are masked in results.";
 

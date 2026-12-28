@@ -1,0 +1,13 @@
+# Quayside wrote this for a .NET app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: .

@@ -132,7 +132,7 @@ pub(super) fn no_runtime(dir: &Path) -> bool {
 }
 
 async fn prepare(ai: &Ai, built: Built, fix: Option<FixSource>) -> Prepared {
-    Prepared { id: "t".into(), engine: EngineKind::Wslc, plan: ai.plan().unwrap(), built, fix }
+    Prepared { id: "t".into(), engine: EngineKind::Wslc, plan: ai.plan().unwrap(), built, fix, refine: None }
 }
 
 /// The app for these tests: no engine at all, so tools that need one say so.
@@ -377,7 +377,7 @@ async fn an_openai_v1_endpoint_gets_the_key_and_reports_usage_per_answer() {
     let settings = AiSettings { provider: ProviderKind::OpenAi, endpoint: base.replace("/v1", "/openai/v1"), endpoint_model: "mock-model".into(), ..AiSettings::default() };
     let plan = provider::plan(&settings, Some("sk-test-key".into()), None).unwrap();
     let built = context::failure(EngineKind::Wslc, &JobFacts { kind: "task".into(), title: "Up shop".into(), error: "boom".into(), ..Default::default() }, None);
-    let prepared = Prepared { id: "t".into(), engine: EngineKind::Wslc, plan, built, fix: None };
+    let prepared = Prepared { id: "t".into(), engine: EngineKind::Wslc, plan, built, fix: None, refine: None };
     let runner = agent::Runner::new(Arc::new(NoEngine));
     let (emit, _) = collect();
     let (session, text) = run_assist(&ai, &prepared, &runner, &CancellationToken::new(), &emit).await.unwrap();

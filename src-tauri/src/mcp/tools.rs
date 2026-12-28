@@ -57,6 +57,7 @@ const MAX_BUILDS: u32 = 50;
 /// The end of a build's log that get_build includes.
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
+mod craft;
 mod sandbox;
 mod templates;
 
@@ -211,23 +212,23 @@ pub const SPECS: &[Spec] = &[
     reader(
         "list_builds",
         "List Builds",
-        "Recent image builds Quayside ran on the active engine, newest first: tags, folder, status and time, with the error and failed step for failures.",
+        "Builds Quayside ran on the active engine, newest first: tags, folder, status and time, with the error and failed step for failures.",
     ),
     reader("get_build", "Get Build", "One build from Quayside's history: its settings, each step with its last output lines, the error and the end of its log. list_builds gives the id."),
     reader(
         "list_app_files",
         "List App Files",
-        "The files read_app_file can read and edit_app_file can change: an app's compose files, Dockerfiles, .dockerignore and .env files, in the app's folder and its build folders. Give app, or build (an id from list_builds) for a build's Dockerfile and the files at the top of its folder.",
+        "The files read_app_file reads and edit_app_file changes: an app's compose files, Dockerfiles, .dockerignore and .env files, in its folder and build folders. Give app, or build (from list_builds) for a build's Dockerfile and the files beside it.",
     ),
     reader(
         "read_app_file",
         "Read App File",
-        "Reads one file that list_app_files names, for an app or a build, as text. Every .env value, compose environment value and anything that looks secret is hidden as [redacted].",
+        "Reads a file list_app_files names, for an app or a build. .env values, compose environment values and anything that looks secret show as [redacted].",
     ),
     reader(
         "get_disk_usage",
         "Get Disk Usage",
-        "Disk use on the active engine by images, containers, volumes and build cache, with what can be reclaimed; the largest images with the containers made from each; stopped containers; every volume with the containers that mount it; and BuildKit builders (docker buildx ls).",
+        "Disk use on the active engine by images, containers, volumes and build cache, and what can be reclaimed: the largest images and their containers, stopped containers, each volume and what mounts it, and BuildKit builders (docker buildx ls).",
     ),
     reader(
         "get_image_history",
@@ -237,12 +238,12 @@ pub const SPECS: &[Spec] = &[
     reader(
         "image_efficiency",
         "Get Image Efficiency",
-        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted later), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files for .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, slow for a large image.",
+        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them, the largest files, folders and layers, and suggestions naming the files and the step that added them. Reads the image's layers the first time, slow for a large image.",
     ),
     reader(
         "check_dockerfile",
         "Check Dockerfile",
-        "Quayside's own checks of an app's or a build's Dockerfile (root user, shell-form CMD, secrets in ENV, cache order, leftover caches, .dockerignore...): each finding's lines, why and fix. Path as list_app_files shows it.",
+        "Quayside's own checks of an app's or a build's Dockerfile and .dockerignore: each finding's lines, why and fix. Path as list_app_files shows it.",
     ),
     reader(
         "get_image_readiness",
@@ -318,7 +319,7 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "edit_app_file",
         title: "Edit App File",
-        description: "Changes an app's or a build's compose file, Dockerfile or .dockerignore by replacing exact text, like a find and replace. Each find must match the file, as read_app_file shows it, exactly once; a [redacted] in it matches the hidden value, which is kept. To create a .dockerignore where list_app_files shows none, give its path and one edit with an empty find. .env files can't be edited. Shows the user the diff and asks first.",
+        description: "Changes an app's or a build's compose file, Dockerfile or .dockerignore by replacing exact text. Each find must match the file, as read_app_file shows it, exactly once; a [redacted] in it matches the hidden value, which is kept. To create a .dockerignore where list_app_files shows none, give its path and one edit with an empty find. Shows the user the diff and asks first.",
         effect: Effect::Destroy,
         open_world: false,
     },
@@ -430,6 +431,17 @@ pub const SPECS: &[Spec] = &[
         "Launches a template on the active engine with free ports on 127.0.0.1 and passwords Quayside keeps. Asks the user first.",
         true,
     ),
+    reader(
+        "propose_container_files",
+        "Propose Container Files",
+        "Drafts a Dockerfile, .dockerignore and compose.yaml for a project folder, with what Quayside found there and its checks. Writes nothing.",
+    ),
+    changer(
+        "write_container_files",
+        "Write Container Files",
+        "Writes that draft into the folder, replacing files only with overwrite. Shows each diff and asks first.",
+        false,
+    ),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -517,6 +529,7 @@ pub const TOOLSETS: &[Toolset] = &[
         tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"],
     },
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
+    Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -650,8 +663,8 @@ fn schema(name: &str) -> Value {
     let sandbox = || json!({ "type": "string", "description": "A sandbox's name or id, as list_sandboxes shows." });
     let app = || json!({ "type": "string", "description": APP });
     let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, or a Kubernetes workload's name, as get_app shows it." });
-    let path = || json!({ "type": "string", "description": "The file's path as list_app_files shows it, relative to the app's or build's folder." });
-    let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
+    let path = || json!({ "type": "string", "description": "As list_app_files shows it." });
+    let build = || json!({ "type": "string", "description": "An id from list_builds." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     match name {
         "get_events" => object(
@@ -688,6 +701,13 @@ fn schema(name: &str) -> Value {
             }),
             &["template"],
         ),
+        "propose_container_files" | "write_container_files" => {
+            let mut properties = json!({ "folder": { "type": "string" }, "base": { "type": "string" }, "port": { "type": "integer" } });
+            if name == "write_container_files" {
+                properties["overwrite"] = json!({ "type": "boolean" });
+            }
+            object(properties, &["folder"])
+        }
         "exec_in_sandbox" => object(
             json!({
                 "sandbox": sandbox(),
@@ -1512,6 +1532,11 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             templates::list(ctx).await.map(render)
         }
         "launch_template" => Box::pin(templates::launch_template(ctx, spec, parse(args)?, consent)).await,
+        "propose_container_files" => {
+            let a = parse(args)?;
+            tokio::task::spawn_blocking(move || craft::propose(a)).await.map_err(|e| Stop::Invalid(e.to_string()))?
+        }
+        "write_container_files" => Box::pin(craft::write(ctx, spec, parse(args)?, consent)).await,
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -2237,6 +2262,22 @@ async fn ask_with(
     diff: Option<Vec<crate::ai::fix::DiffLine>>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
+    ask_files(ctx, spec, engine, scope, title, detail, diff, Vec::new(), consent).await
+}
+
+/// `ask_with`, showing every file a change writes, each as its own diff.
+#[allow(clippy::too_many_arguments)]
+async fn ask_files(
+    ctx: &Ctx,
+    spec: &Spec,
+    engine: EngineKind,
+    scope: &str,
+    title: String,
+    detail: String,
+    diff: Option<Vec<crate::ai::fix::DiffLine>>,
+    files: Vec<confirm::PromptFile>,
+    consent: &mut Option<Consent>,
+) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
     // Read only wins over anything allowed earlier in the session.
     match policy::decide(ctx.host.policy(scope), spec.effect) {
@@ -2262,11 +2303,29 @@ async fn ask_with(
         return Ok(());
     }
     // Nothing the agent named may reorder or hide text in what the user reads.
-    let diff = diff.map(|lines| lines.into_iter().map(|mut l| {
-        l.text = visible(&l.text);
-        l
-    }).collect());
-    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title: visible(&title), detail: visible(&detail), destructive, engine, expires_ms: 0, diff };
+    let shown = |lines: Vec<crate::ai::fix::DiffLine>| -> Vec<crate::ai::fix::DiffLine> {
+        lines
+            .into_iter()
+            .map(|mut l| {
+                l.text = visible(&l.text);
+                l
+            })
+            .collect()
+    };
+    let diff = diff.map(shown);
+    let files = files.into_iter().map(|f| confirm::PromptFile { path: visible(&f.path), created: f.created, diff: shown(f.diff) }).collect();
+    let prompt = Prompt {
+        id: 0,
+        client: ctx.client.clone(),
+        tool: spec.name.into(),
+        title: visible(&title),
+        detail: visible(&detail),
+        destructive,
+        engine,
+        expires_ms: 0,
+        diff,
+        files,
+    };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;

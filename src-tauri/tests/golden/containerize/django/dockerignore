@@ -1,0 +1,23 @@
+# Quayside wrote this for a Python app. What's listed here stays out of the image's build.
+.git
+.env*
+!.env.example
+**/.DS_Store
+.vs
+.vscode
+.idea
+Dockerfile*
+.dockerignore
+compose*.y*ml
+docker-compose*.y*ml
+*.log
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.egg-info
+dist
+build

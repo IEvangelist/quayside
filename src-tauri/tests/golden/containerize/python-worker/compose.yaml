@@ -1,0 +1,20 @@
+# Quayside wrote this for a Python app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  app:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: ./poetry.lock
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: sync+restart
+          path: .
+          target: /app
+          ignore:
+            - poetry.lock
+            - pyproject.toml
+            - Dockerfile

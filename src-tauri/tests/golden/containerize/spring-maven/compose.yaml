@@ -1,0 +1,13 @@
+# Quayside wrote this for a Java app. Run it on Quayside's Apps page, or with docker compose up --watch.
+services:
+  web:
+    build: .
+    ports:
+      - "8081:8081"
+    env_file:
+      - path: .env
+        required: false
+    develop:
+      watch:
+        - action: rebuild
+          path: .

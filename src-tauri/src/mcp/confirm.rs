@@ -48,6 +48,18 @@ pub struct Prompt {
     /// For a file edit, the change exactly as it will be written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<Vec<crate::ai::fix::DiffLine>>,
+    /// For a change that writes several files, each one as it will be written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PromptFile>,
+}
+
+/// One file a prompt's change writes: where, whether it's new, and the diff.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptFile {
+    pub path: String,
+    pub created: bool,
+    pub diff: Vec<crate::ai::fix::DiffLine>,
 }
 
 /// The answer that applies: "Allow for this session" on a destructive action allows it once.
@@ -181,6 +193,7 @@ mod tests {
             engine: EngineKind::Wslc,
             expires_ms: 0,
             diff: None,
+            files: Vec::new(),
         }
     }
 

@@ -1,7 +1,8 @@
 //! What a Dockerfile's build context holds that matters to its checks: the `.dockerignore`
 //! patterns, and folders that usually shouldn't be sent to the engine (`node_modules`, `.git`,
-//! build output, virtual environments, local `.env` files). The walk is shallow and capped, reads
-//! no file contents besides `.dockerignore`, and doesn't follow links.
+//! build output, virtual environments, local `.env` files). A `bin` folder only counts beside a
+//! .NET project, since Node.js and Rails apps keep their scripts in one. The walk is shallow and
+//! capped, reads no file contents besides `.dockerignore`, and doesn't follow links.
 
 use std::{
     fs,
@@ -215,6 +216,8 @@ pub fn gather(context: &Path, dockerfile: &Path) -> ContextFacts {
     }
     let ignore = facts.ignore.clone().unwrap_or_default();
     let mut seen = 0usize;
+    // `bin` is .NET's build output, but where Node.js and Rails apps keep their start scripts.
+    let mut dotnet = false;
     let mut stack: Vec<(PathBuf, String, usize)> = vec![(context.to_path_buf(), String::new(), 0)];
     while let Some((dir, rel, depth)) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else { continue };
@@ -224,7 +227,7 @@ pub fn gather(context: &Path, dockerfile: &Path) -> ContextFacts {
             seen += 1;
             if seen > MAX_ENTRIES {
                 facts.truncated = true;
-                return facts;
+                return keep_bin_for_dotnet(facts, dotnet);
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
@@ -232,6 +235,8 @@ pub fn gather(context: &Path, dockerfile: &Path) -> ContextFacts {
             if kind.is_symlink() {
                 continue;
             }
+            let lower = name.to_ascii_lowercase();
+            dotnet |= name == "obj" || [".csproj", ".fsproj", ".vbproj"].iter().any(|e| lower.ends_with(e));
             if let Some((label, why)) = notable(&name)
                 && (kind.is_dir() || label == ".env")
             {
@@ -244,6 +249,14 @@ pub fn gather(context: &Path, dockerfile: &Path) -> ContextFacts {
         }
     }
     facts.found.sort_by(|a, b| a.path.cmp(&b.path));
+    keep_bin_for_dotnet(facts, dotnet)
+}
+
+/// Drops `bin` folders from what's notable unless the context holds a .NET project.
+fn keep_bin_for_dotnet(mut facts: ContextFacts, dotnet: bool) -> ContextFacts {
+    if !dotnet {
+        facts.found.retain(|f| f.name != "bin");
+    }
     facts
 }
 
@@ -307,6 +320,19 @@ mod tests {
         let facts = gather(&dir, &dir.join("app.Dockerfile"));
         assert!(facts.ignore_file.unwrap().ends_with("app.Dockerfile.dockerignore"));
         assert!(facts.found[0].ignored);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bin_only_counts_beside_a_dotnet_project() {
+        let dir = temp("bin");
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::write(dir.join("bin/www"), "#!/usr/bin/env node").unwrap();
+        fs::write(dir.join("package.json"), "{}").unwrap();
+        assert!(gather(&dir, &dir.join("Dockerfile")).found.is_empty(), "a Node.js app's bin holds its start script");
+        fs::write(dir.join("Shop.csproj"), "<Project />").unwrap();
+        let names: Vec<&str> = gather(&dir, &dir.join("Dockerfile")).found.iter().map(|f| f.name).collect();
+        assert_eq!(names, ["bin"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

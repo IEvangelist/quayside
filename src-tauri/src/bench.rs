@@ -4,7 +4,7 @@
 
 use std::io;
 
-use crate::craft::{context::ContextFacts, dockerfile, rules};
+use crate::craft::{context::ContextFacts, dockerfile, rules, scaffold};
 use crate::layers::index::{self, Compression};
 
 /// Indexes one layer blob, a plain tar or a gzipped one, the way reading an image's layers does,
@@ -19,6 +19,12 @@ pub fn index_layer(blob: &[u8], gzip: bool) -> io::Result<usize> {
 /// context with nothing notable in it, and returns how many findings there are.
 pub fn dockerfile_findings(source: &str) -> usize {
     rules::check(&dockerfile::parse(source), &ContextFacts::default()).len()
+}
+
+/// Reads a project folder as Containerize a Folder does, and returns the stack it found.
+pub fn containerize_detect(folder: &std::path::Path) -> Option<&'static str> {
+    let tree = scaffold::walk::walk(folder);
+    scaffold::detect::detect(folder, &tree).map(|p| p.stack.label())
 }
 
 #[cfg(test)]

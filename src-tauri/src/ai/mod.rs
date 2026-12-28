@@ -74,6 +74,7 @@ struct Prepared {
     plan: Plan,
     built: Built,
     fix: Option<FixSource>,
+    refine: Option<RefineSource>,
 }
 
 #[derive(Clone)]
@@ -81,6 +82,13 @@ struct FixSource {
     file: PathBuf,
     source: String,
     finding: String,
+}
+
+/// Containerize a Folder's drafts that Refine with AI changes, never on disk.
+#[derive(Clone)]
+struct RefineSource {
+    folder: PathBuf,
+    drafts: Vec<crate::craft::scaffold::refine::DraftFile>,
 }
 
 /// An assist session kept open so the user can ask follow-ups in the same panel.
@@ -92,6 +100,7 @@ struct Conversation {
     session: Arc<Session>,
     runner: Arc<agent::Runner>,
     fix: Option<FixSource>,
+    refine: Option<RefineSource>,
 }
 
 struct Inner {
@@ -670,6 +679,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
     }
     let engine = input.engine();
     let mut fix_source = None;
+    let mut refine_source = None;
     let built = match &input {
         AssistInput::Failure { job, .. } => context::failure(engine, job, failed_command(job).as_ref()),
         AssistInput::LogEntry { entry, .. } => context::log_entry(engine, entry),
@@ -710,6 +720,14 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
         AssistInput::Harden { name, .. } => harden_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
         AssistInput::Space { .. } => space_built(engine, &state.backend_for(engine)?).await?,
         AssistInput::Performance { id, .. } => performance_built(engine, &state.backend_for(engine)?, &state.data_dir(), id).await?,
+        AssistInput::Containerize { folder, files, .. } => {
+            crate::craft::scaffold::refine::checked(files)?;
+            let (folder, drafts) = (PathBuf::from(folder), files.clone());
+            let (at, kept) = (folder.clone(), drafts.clone());
+            let facts = tokio::task::spawn_blocking(move || containerize_facts(&at, kept)).await.map_err(|e| EngineError::Io(e.to_string()))??;
+            refine_source = Some(RefineSource { folder, drafts });
+            context::containerize(engine, &facts)
+        }
     };
     let id = format!("{:016x}", rand_id());
     let preview = Preview {
@@ -724,7 +742,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
         confirm: ai.settings().preview,
     };
     let mut prepared = ai.0.prepared.lock_safe();
-    prepared.push_back(Prepared { id, engine, plan, built, fix: fix_source });
+    prepared.push_back(Prepared { id, engine, plan, built, fix: fix_source, refine: refine_source });
     while prepared.len() > KEEP_PREPARED {
         prepared.pop_front();
     }
@@ -732,6 +750,35 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
 }
 
 // ───────────── Facts for assists, shared with the MCP server's prompts ─────────────
+
+/// What Containerize a Folder finds in `folder` now, and Quayside's checks of the drafted Dockerfile.
+fn containerize_facts(folder: &Path, drafts: Vec<crate::craft::scaffold::refine::DraftFile>) -> EngineResult<context::ContainerizeFacts> {
+    use crate::craft::scaffold::{self, detect::Fact, refine};
+    let proposal = scaffold::propose(folder, &scaffold::Choices::default())?;
+    let report = proposal.report.ok_or_else(|| EngineError::InvalidInput("Quayside no longer finds a project in that folder.".into()))?;
+    let fact = |label: &str, f: &Fact| {
+        let from = f.from.as_deref().map(|s| format!(" (from {s})")).unwrap_or_else(|| " (Quayside's default)".into());
+        format!("{label}: {}{from}", f.value)
+    };
+    let mut found = vec![format!("Stack: {}", report.label)];
+    found.extend(report.framework.map(|f| format!("Framework: {f}")));
+    found.push(fact("Runtime version", &report.version));
+    found.push(fact("Installs with", &report.tool));
+    found.extend(report.entry.as_ref().map(|e| fact("Runs", e)));
+    found.extend(report.port.as_ref().map(|p| fact("Port", p)));
+    let findings = refine::check_draft(folder, &drafts)
+        .iter()
+        .map(|f| format!("{} on line {} ({}): {}", f.rule, f.line, format!("{:?}", f.severity).to_ascii_lowercase(), f.title))
+        .collect();
+    Ok(context::ContainerizeFacts {
+        folder: folder.to_string_lossy().into_owned(),
+        found,
+        evidence: report.evidence.iter().map(|e| format!("{}: {}", e.file, e.says)).collect(),
+        notes: report.notes,
+        findings,
+        drafts,
+    })
+}
 
 /// Why a container needs a look: its health check failing, or anything else (an exit, a restart loop).
 pub(crate) fn trouble_of(c: &context::ContainerFacts) -> ContainerTrouble {
@@ -1102,6 +1149,8 @@ pub struct AssistAnswer {
     /// The answer as Markdown; for Fix with AI, without any edit blocks.
     text: String,
     fix: Option<FixProposal>,
+    /// For Refine with AI, the drafts with the answer's edit blocks made on them.
+    refine: Option<crate::craft::scaffold::refine::Refinement>,
     /// The conversation to send follow-ups to, while it stays open.
     conversation: Option<String>,
     /// Tool calls this turn.
@@ -1146,15 +1195,28 @@ fn record_turn(plan: &Plan, kind: AssistKind, background: bool, sent: usize, hid
 }
 
 /// The answer, with Fix with AI's edit blocks (if the model wrote any instead of using its tools)
-/// turned into a diff to apply.
-async fn finish_answer(state: &AppState, engine: crate::engine::model::EngineKind, fix_source: Option<&FixSource>, text: String) -> (String, Option<FixProposal>) {
-    let Some(source) = fix_source else { return (text, None) };
+/// turned into a diff to apply, or Refine with AI's made on the drafts.
+async fn finish_answer(
+    state: &AppState,
+    engine: crate::engine::model::EngineKind,
+    fix_source: Option<&FixSource>,
+    refine_source: Option<&RefineSource>,
+    text: String,
+) -> (String, Option<FixProposal>, Option<crate::craft::scaffold::refine::Refinement>) {
+    if let Some(source) = refine_source {
+        let (folder, drafts, answer) = (source.folder.clone(), source.drafts.clone(), text.clone());
+        return match tokio::task::spawn_blocking(move || crate::craft::scaffold::refine::refine(&folder, &drafts, &answer)).await {
+            Ok((prose, refinement)) => (prose, None, refinement),
+            Err(_) => (text, None, None),
+        };
+    }
+    let Some(source) = fix_source else { return (text, None, None) };
     let (prose, edits) = fix::split_answer(&text);
     if edits.is_empty() {
-        return (prose, None);
+        return (prose, None, None);
     }
     let proposal = propose_fix(state, engine, source, &edits).await;
-    (prose, Some(proposal))
+    (prose, Some(proposal), None)
 }
 
 /// Sends a prepared request as the first turn of a conversation and streams the answer, with the
@@ -1204,12 +1266,12 @@ pub async fn ai_assist_run(
     let sent = prepared.built.system.len() + prepared.built.prompt.len();
     let (steps, hidden, used) = (runner.steps(), runner.hidden(), runner.usage());
     record_turn(&prepared.plan, prepared.built.kind, background, sent, prepared.built.redactions + hidden, &runner, started, &result);
-    let (engine, fix_source) = (prepared.engine, prepared.fix.clone());
+    let (engine, fix_source, refine_source) = (prepared.engine, prepared.fix.clone(), prepared.refine.clone());
     let conversation = match session {
         Some(session) if !background && opens_conversation(&result) => {
             let id = format!("{:016x}", rand_id());
-            let Prepared { plan, built, fix, .. } = prepared;
-            ai.keep(Conversation { id: id.clone(), engine, kind: built.kind, plan, session, runner, fix }).await;
+            let Prepared { plan, built, fix, refine, .. } = prepared;
+            ai.keep(Conversation { id: id.clone(), engine, kind: built.kind, plan, session, runner, fix, refine }).await;
             Some(id)
         }
         Some(session) => {
@@ -1219,8 +1281,8 @@ pub async fn ai_assist_run(
         None => None,
     };
     let text = result?;
-    let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, conversation, steps, hidden, usage: used })
+    let (text, fix, refine) = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
+    Ok(AssistAnswer { text, fix, refine, conversation, steps, hidden, usage: used })
 }
 
 /// Only an answer opens a conversation. A stopped or failed first turn ends its session: the panel
@@ -1281,11 +1343,10 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
         return Err(EngineError::InvalidInput("Type a question first.".into()));
     }
     let question: String = question.chars().take(MAX_QUESTION).collect();
-    let (session, runner, plan, kind, engine, fix_source) = {
+    let (session, runner, plan, kind, engine, fix_source, refine_source) = {
         let list = ai.0.conversations.lock().await;
         let c = list.iter().find(|c| c.id == conversation).ok_or_else(|| EngineError::InvalidInput("This conversation has ended. Ask again to start a new one.".into()))?;
-        let fix_source = c.fix.clone();
-        (c.session.clone(), c.runner.clone(), c.plan.clone(), c.kind, c.engine, fix_source)
+        (c.session.clone(), c.runner.clone(), c.plan.clone(), c.kind, c.engine, c.fix.clone(), c.refine.clone())
     };
     let plan = switch_model(&ai, &conversation, &session, plan).await;
     let asked = redact::redact(&question);
@@ -1303,8 +1364,8 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
     let (steps, hidden, used) = (runner.steps(), runner.hidden() + asked.count, runner.usage());
     record_turn(&plan, kind, false, asked.text.len(), hidden, &runner, started, &result);
     let text = result?;
-    let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden, usage: used })
+    let (text, fix, refine) = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
+    Ok(AssistAnswer { text, fix, refine, conversation: Some(conversation), steps, hidden, usage: used })
 }
 
 /// A Copilot conversation follows the model chosen since it started (in Ask Quayside's model

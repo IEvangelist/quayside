@@ -199,7 +199,7 @@ async fn play(ai: &Ai, s: &Scenario) -> EngineResult<Run> {
             None => (json!({ "note": "Nothing more to read here." }).to_string(), true),
         }
     });
-    let prepared = Prepared { id: s.name.into(), engine: EngineKind::Docker, plan: ai.plan()?, built: s.built.clone(), fix: None };
+    let prepared = Prepared { id: s.name.into(), engine: EngineKind::Docker, plan: ai.plan()?, built: s.built.clone(), fix: None, refine: None };
     let runner = agent::Runner::scripted(Arc::new(NoEngine), script);
     let (session, text) = run_assist(ai, &prepared, &runner, &CancellationToken::new(), &(Arc::new(|_| {}) as agent::Emit)).await?;
     let _ = session.disconnect().await;

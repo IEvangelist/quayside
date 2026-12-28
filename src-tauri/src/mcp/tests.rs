@@ -423,6 +423,57 @@ async fn agents_can_undo_their_file_edits_after_asking() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn agents_draft_container_files_and_write_them_after_the_user_sees_each_diff() {
+    let dir = std::env::temp_dir().join(format!("quayside-mcp-craft-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/containerize/node");
+    std::fs::create_dir_all(dir.join("public")).unwrap();
+    for file in ["package.json", "package-lock.json", "server.js", "public/index.html"] {
+        std::fs::copy(sample.join(file), dir.join(file)).unwrap();
+    }
+    let host = host(Some(missing_engine()));
+    let (client, stop) = connect(host.clone(), "craft").await;
+    assert!(!call(&client, "load_toolset", json!({ "toolsets": ["craft"] })).await.0);
+    let folder = dir.to_string_lossy().to_string();
+
+    let (failed, text) = call(&client, "propose_container_files", json!({ "folder": folder })).await;
+    assert!(!failed && text.contains("\"stack\":\"node\"") && text.contains("FROM node:26-slim"), "{text}");
+    assert!(!dir.join("Dockerfile").exists(), "proposing writes nothing");
+    let (failed, text) = call(&client, "propose_container_files", json!({ "folder": "relative/shop" })).await;
+    assert!(failed && text.contains("full path"), "{text}");
+
+    let (failed, text) = call(&client, "write_container_files", json!({ "folder": folder })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    assert!(!dir.join("Dockerfile").exists(), "declined: nothing written");
+    {
+        let prompts = host.prompts.lock_safe();
+        let asked = prompts.last().unwrap();
+        assert_eq!(asked.files.iter().map(|f| f.created).collect::<Vec<_>>(), [true, true, true]);
+        assert!(!asked.destructive, "creating files can be allowed for the session");
+    }
+
+    *host.answer.lock_safe() = Decision::Allow;
+    let (failed, text) = call(&client, "write_container_files", json!({ "folder": folder })).await;
+    assert!(!failed && text.contains("Wrote Dockerfile, .dockerignore, compose.yaml"), "{text}");
+    assert!(dir.join("compose.yaml").is_file());
+
+    // A file the user changed stays unless the agent asks to replace it, and replacing always asks.
+    std::fs::write(dir.join("Dockerfile"), "FROM node:20\nCMD node server.js\n").unwrap();
+    let (failed, text) = call(&client, "write_container_files", json!({ "folder": folder })).await;
+    assert!(!failed && text.contains("which differs from the draft. Nothing was written"), "{text}");
+    let (failed, text) = call(&client, "write_container_files", json!({ "folder": folder, "overwrite": true })).await;
+    assert!(!failed, "{text}");
+    {
+        let prompts = host.prompts.lock_safe();
+        let asked = prompts.last().unwrap();
+        assert!(asked.destructive && asked.files.len() == 1 && !asked.files[0].created, "{asked:?}");
+    }
+    assert!(std::fs::read_to_string(dir.join("Dockerfile")).unwrap().contains("FROM node:26-slim AS deps"));
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_saved_policy_answers_for_the_user_except_on_deletes() {
     let host = host(Some(Backend { kind: EngineKind::Docker, ..missing_engine() }));
     let (client, stop) = connect(host.clone(), "policy").await;
