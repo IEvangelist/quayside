@@ -209,11 +209,17 @@ Quayside knows whose signature to expect for Chainguard's images, Kubernetes' (`
 
 The pull shows its progress in [Activity](/docs/activity), where you can cancel it, and a notification says which containers were recreated and until when the previous image is kept. A container that couldn't be recreated is named with the reason.
 
+Before a container that mounts a named volume is replaced, Quayside stops it and takes a [save point](/docs/volumes#save-points) of the volume, so the copy holds data at rest. Compose containers get theirs from Apply Changes the same way. The save points follow the limits in [Settings > Save points and volume backups](/docs/settings#save-points-and-volume-backups), and a notification names them with **Restore…**.
+
 With the [change timeline](/docs/app-details#timeline) on, the Timeline tab of each recreated container records the move with the old and new image IDs, credited to you or to the agent that asked. A container recreated on its own reads *Updated to the latest postgres:17-alpine*, and one in a Compose app shows under that app's Apply Changes entry.
 
 ### Roll back
 
+::shot image-roll-back | Rolling back postgres:17-alpine, with the offer to put back the data in shop_pgdata from the save point the update took
+
 For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced). The change timeline records the way back too, as *Rolled back to the previous postgres:17-alpine*.
+
+When the update took save points, the question offers **Put back the data in** the volumes **from before the update**. A newer version may have changed its data in a way the previous one can't read, such as a database's files. Once the containers run the previous image, Quayside stops them, keeps a save point of what the volumes hold now, puts back the copies from before the update and starts them again. Whatever the containers wrote since the update is in that new save point.
 
 ::engines Image updates
 

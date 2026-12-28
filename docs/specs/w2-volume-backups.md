@@ -23,4 +23,4 @@ Why: Docker charges for scheduled and cloud backups.
 - Move doesn't take one. It keeps the source until the target answers, and a move between engines leaves the source in place and skips volumes the target already has, so a save point would only double the disk Move uses.
 - AI fixes to a compose file don't touch data until they're applied, and Apply Changes takes the save point then. An agent's `apply_app_changes` and `rebuild_service` take one under the agent's name.
 - Watch rebuilds and Remove don't take one: Watch rebuilds on every save, and Remove is how you free the room.
-- Image updates: `w1-image-updates-trust` has the seam (`save_point` in its `apply.rs`); whichever of the two lands second calls `savepoints::before` there.
+- Image updates (`w1-image-updates-trust`) run in `savepoints::guarding` and call `before_recreate` before replacing each container, as Apply Changes does. `savepoints::guarded` tells the update which group it took, and Roll Back restores that group when asked.

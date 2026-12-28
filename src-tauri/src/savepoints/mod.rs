@@ -195,6 +195,12 @@ where
     }
 }
 
+/// Inside [`guarding`], the group its save points join and what it has taken so far, so an image
+/// update can tell Roll Back which save points hold the data from before it.
+pub fn guarded() -> Option<(String, Taken)> {
+    GUARD.try_with(|g| (g.group.clone(), g.taken.lock_safe().clone())).ok()
+}
+
 /// Takes automatic save points of `volumes` before `trigger` changes them, within the limits in
 /// Settings. It never fails the action that called it: what it couldn't take comes back (and is
 /// announced) as skipped, with the reason. Inside [`guarding`] the save points join its group.

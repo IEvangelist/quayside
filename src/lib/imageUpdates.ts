@@ -13,6 +13,7 @@ import { call, type EngineErrorPayload, type EngineKind, type PackageChange, typ
 import { formatDateTime, formatRelative, pluralize } from "./format";
 import { useActiveKind } from "./engine";
 import { publishedText, readUpdates, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
+import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
 
 // ───────────── What the backend sends ─────────────
@@ -168,7 +169,10 @@ export interface UpdateOutcome {
   keptUntilMs: number | null;
   recreated: string[];
   failed: { name: string; message: string }[];
+  /** The save points taken of the containers' volumes before they were replaced. */
   savePoint: string | null;
+  /** The volumes a roll back put back as they were before the update. */
+  restored: string[];
 }
 
 // ───────────── Commands ─────────────
@@ -194,10 +198,10 @@ export const imageUpdatesApi = {
     channel.onmessage = (e) => (e.kind === "pull" ? onProgress(e.progress) : onOutput(e.text));
     return call<UpdateOutcome>("image_update", { engine, reference, digest, recreate, jobId, onEvent: channel });
   },
-  rollback: (engine: EngineKind, reference: string, jobId: string, onProgress: (p: PullProgress) => void, onOutput: (line: string) => void) => {
+  rollback: (engine: EngineKind, reference: string, restore: boolean, jobId: string, onProgress: (p: PullProgress) => void, onOutput: (line: string) => void) => {
     const channel = new Channel<UpdateEvent>();
     channel.onmessage = (e) => (e.kind === "pull" ? onProgress(e.progress) : onOutput(e.text));
-    return call<UpdateOutcome>("image_rollback", { engine, reference, jobId, onEvent: channel });
+    return call<UpdateOutcome>("image_rollback", { engine, reference, restore, jobId, onEvent: channel });
   },
   cosign: () => call<CosignStatus>("cosign_status"),
   installCosign: (jobId: string, onOutput: (line: string) => void) => {
@@ -508,7 +512,13 @@ export function outcomeToast(o: UpdateOutcome, rolledBack: boolean): ToastConten
   }
   const recreated = o.recreated.length ? `Recreated ${nameList(o.recreated)}. ` : "";
   const kept = !rolledBack && o.keptUntilMs ? `The previous image is kept until ${formatDateTime(o.keptUntilMs / 1000)} in case you roll back.` : "";
-  return { tone: "ok", title: `${rolledBack ? "Rolled back" : "Updated"} ${o.reference}`, description: `${recreated}${kept}`.trim() || undefined, action: { label: "View", href } };
+  const restored = o.restored.length ? `${nameList(o.restored)} ${o.restored.length === 1 ? "has" : "have"} the data from before the update again.` : "";
+  return {
+    tone: "ok",
+    title: `${rolledBack ? "Rolled back" : "Updated"} ${o.reference}`,
+    description: `${recreated}${kept}${restored}`.trim() || undefined,
+    action: { label: "View", href },
+  };
 }
 
 const updateTitle = (reference: string) => `Update ${reference}`;
@@ -530,9 +540,12 @@ export function useUpdateActions() {
 
   const update = async (reference: string, digest: string | null, recreate: boolean, containers: string[]) => {
     if (recreate && containers.length) {
+      // Read only when asking, so the pages that offer updates don't read it for nothing.
+      const settings = await queryClient.fetchQuery({ queryKey: ["savepoint-settings"], queryFn: savePoints.settings, staleTime: 60_000 }).catch(() => null);
+      const saves = settings?.automatic !== false ? " Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too." : "";
       const ok = await confirm({
         title: `Update ${reference} and recreate ${pluralize(containers.length, "container")}?`,
-        body: `Quayside pulls the new image, then replaces ${nameList(containers)} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.`,
+        body: `Quayside pulls the new image, then replaces ${nameList(containers)} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost.${saves} The previous image is kept for 7 days so you can roll back.`,
         confirmLabel: "Update and Recreate",
         tone: "primary",
       });
@@ -540,19 +553,20 @@ export function useUpdateActions() {
     }
     const outcome = await transferTask(engine, updateTitle(reference), (jobId, onProgress, onOutput) => imageUpdatesApi.update(engine, reference, digest, recreate, jobId, onProgress, onOutput), (o) => outcomeToast(o, false));
     refresh();
+    if (outcome?.savePoint) void queryClient.invalidateQueries({ queryKey: [engine, "savepoints"] });
     return outcome;
   };
 
-  const rollBack = async (applied: AppliedUpdate) => {
-    const ok = await confirm({
-      title: `Roll back ${applied.reference}?`,
-      body: `Quayside tags the previous image as ${applied.reference} again${applied.containers.length ? ` and recreates ${nameList(applied.containers)} on it` : ""}. The newer image stays until you remove it.`,
-      confirmLabel: "Roll Back",
-      tone: "primary",
-    });
-    if (!ok) return null;
-    const outcome = await transferTask(engine, rollBackTitle(applied.reference), (jobId, onProgress, onOutput) => imageUpdatesApi.rollback(engine, applied.reference, jobId, onProgress, onOutput), (o) => outcomeToast(o, true));
+  /** Rolls back once Roll Back's dialog has asked; `restore` puts the data back from the update's save points too. */
+  const rollBack = async (applied: AppliedUpdate, restore: boolean) => {
+    const outcome = await transferTask(
+      engine,
+      rollBackTitle(applied.reference),
+      (jobId, onProgress, onOutput) => imageUpdatesApi.rollback(engine, applied.reference, restore, jobId, onProgress, onOutput),
+      (o) => outcomeToast(o, true),
+    );
     refresh();
+    if (restore) void queryClient.invalidateQueries({ queryKey: [engine, "savepoints"] });
     return outcome;
   };
 

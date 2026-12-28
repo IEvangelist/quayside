@@ -127,7 +127,7 @@ describe("Updates tab", () => {
     answer("image_updates", () => cached([postgresUpdate]));
     const preview = answer("image_update_preview", original.image_update_preview);
     const verify = answer("image_verify", original.image_verify);
-    const update = answer("image_update", (args) => ({ reference: args.reference, digest: LATEST, imageId: postgres.id, previousId: postgres.id, keptUntilMs: Date.now() + 7 * 86_400_000, recreated: ["shop-db-1"], failed: [], savePoint: null }));
+    const update = answer("image_update", (args) => ({ reference: args.reference, digest: LATEST, imageId: postgres.id, previousId: postgres.id, keptUntilMs: Date.now() + 7 * 86_400_000, recreated: ["shop-db-1"], failed: [], savePoint: null, restored: [] }));
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
@@ -148,7 +148,7 @@ describe("Updates tab", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", digest: LATEST, recreate: true })));
   }, 30_000);
 
-  it("rolls back an update while the previous image is kept", async () => {
+  it("rolls back an update while the previous image is kept, and puts the data back when asked", async () => {
     const applied: AppliedUpdate = {
       engine: "wslc",
       reference: "postgres:17-alpine",
@@ -160,20 +160,40 @@ describe("Updates tab", () => {
       atMs: Date.now() - 3_600_000,
       untilMs: Date.now() + 6 * 86_400_000,
       rolledBackMs: null,
+      saved: { group: "g194f1c0e8a00ab12", volumes: ["shop_pgdata"] },
     };
     answer("image_updates", () => cached([{ ...postgresUpdate, status: "upToDate", current: LATEST, latest: LATEST }], [applied]));
     answer("image_verify", original.image_verify);
-    const rollback = answer("image_rollback", (args) => ({ reference: args.reference, digest: applied.previousDigest, imageId: applied.previousId, previousId: applied.id, keptUntilMs: null, recreated: ["shop-db-1"], failed: [], savePoint: null }));
+    const rollback = answer("image_rollback", (args) => ({
+      reference: args.reference,
+      digest: applied.previousDigest,
+      imageId: applied.previousId,
+      previousId: applied.id,
+      keptUntilMs: null,
+      recreated: ["shop-db-1"],
+      failed: [],
+      savePoint: null,
+      restored: args.restore ? ["shop_pgdata"] : [],
+    }));
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
     await screen.findByText("Updated 1 hour ago", undefined, MOUNTED);
     expect(screen.getByText("Same image")).toBeTruthy();
+    expect(screen.getByText(/The save point of shop_pgdata taken before the update can put the data back too\./)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Roll Back" }));
-    const dialog = await screen.findByRole("alertdialog");
+    let dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(/recreates shop-db-1 on it/)).toBeTruthy();
+    const data = within(dialog).getByRole("checkbox", { name: /Put back the data in shop_pgdata from before the update/ });
+    expect((data as HTMLInputElement).checked).toBe(false);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(rollback).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Roll Back" }));
+    dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("checkbox", { name: /Put back the data/ }));
     await user.click(within(dialog).getByRole("button", { name: "Roll Back" }));
-    await waitFor(() => expect(rollback).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine" })));
+    await waitFor(() => expect(rollback).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", restore: true })));
   }, 30_000);
 
   it("checks the signature again against a signer you name", async () => {

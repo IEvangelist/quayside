@@ -24,5 +24,18 @@
     "alt": "Settings open on Images: Check for image updates set to Off, with Daily and Weekly beside it, Last check saying it ran 2 hours ago and 3 tags can be updated, with Check Images, and Signature checks using Quayside's own copy of cosign 3.1.7 with Remove.",
     "route": "?scenario=w1-image-updates-trust#/settings?section=images",
     "settle": 900
+  },
+  {
+    "id": "image-roll-back",
+    "alt": "Roll back postgres:17-alpine? Quayside tags the previous image as postgres:17-alpine again and recreates shop-db-1 on it, and the newer image stays until you remove it. Below, ticked, Put back the data in shop_pgdata from before the update, from the save point taken 1 hour ago; what's there now is replaced, and Quayside keeps a save point of it first. Cancel and Roll Back close the question.",
+    "route": "?scenario=w1-image-updates-trust-updated#/images/postgres%3A17-alpine?tab=updates",
+    "steps": [
+      { "waitFor": ".upd" },
+      { "click": { "role": "button", "name": "Roll Back" } },
+      { "waitFor": ".upd-rollback" },
+      { "click": { "text": "Put back the data in shop_pgdata from before the update" } },
+      { "wait": 300 }
+    ],
+    "settle": 600
   }
 ]

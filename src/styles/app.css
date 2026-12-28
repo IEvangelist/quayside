@@ -22082,3 +22082,27 @@ tr[data-expanded] .compat-chevron {
 .upd-cosign-line {
   overflow-wrap: anywhere;
 }
+
+/* Roll Back's question, and its offer to put the data back. */
+.upd-rollback {
+  display: grid;
+  gap: var(--s3);
+}
+
+.upd-rollback p {
+  margin: 0;
+}
+
+.upd-tick .checkbox-box {
+  margin-top: var(--s0);
+}
+
+.upd-tick-text {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.upd-tick-text .subtle {
+  font-size: var(--text-sm);
+}

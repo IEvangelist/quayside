@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bug,
   BugOff,
+  Check,
   CircleArrowUp,
   CloudDownload,
   FileCog,
@@ -16,8 +17,8 @@ import {
   TriangleExclamationPoint,
   Undo2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { FieldError, Input, Label, Link, Text, TextField } from "react-aria-components";
+import { useEffect, useMemo, useState } from "react";
+import { Checkbox, Dialog, FieldError, Heading, Input, Label, Link, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import type { Container, Image } from "../lib/api";
 import { compareHref } from "../lib/compare";
 import { useActiveKind } from "../lib/engine";
@@ -26,6 +27,7 @@ import {
   checkFor,
   digestGroups,
   imageUpdatesApi,
+  nameList,
   publishedText,
   seconds,
   sizeDelta,
@@ -38,6 +40,7 @@ import {
   useUpdateActions,
   useUpdateCheck,
   useUpdatePreview,
+  type AppliedUpdate,
   type Expected,
   type SeverityCounts,
   type TrustReport,
@@ -465,6 +468,77 @@ export function TrustPanel({ reference, repository, digest, current, title }: { 
   );
 }
 
+// ───────────── Rolling back ─────────────
+
+/** Roll Back's question. When the update took save points, it offers to put the data back too. */
+function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpdate | null; onClose: () => void; onRollBack: (applied: AppliedUpdate, restore: boolean) => void }) {
+  const [restore, setRestore] = useState(false);
+  // What it asks about stays while the dialog closes.
+  const [shown, setShown] = useState(applied);
+  useEffect(() => {
+    if (applied) {
+      setShown(applied);
+      setRestore(false);
+    }
+  }, [applied]);
+  const a = applied ?? shown;
+  const [now] = useState(() => Date.now());
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={applied !== null} onOpenChange={(o) => !o && onClose()} isDismissable>
+      <Modal className="modal">
+        <Dialog className="dialog" role="alertdialog">
+          {({ close }) =>
+            a && (
+              <>
+                <Heading slot="title" className="dialog-title">
+                  {`Roll back ${a.reference}?`}
+                </Heading>
+                <div className="dialog-body upd-rollback">
+                  <p>
+                    {`Quayside tags the previous image as ${a.reference} again${a.containers.length ? ` and recreates ${nameList(a.containers)} on it` : ""}. The newer image stays until you remove it.`}
+                  </p>
+                  {a.saved && (
+                    <Checkbox className="checkbox upd-tick" isSelected={restore} onChange={setRestore}>
+                      {({ isSelected }) => (
+                        <>
+                          <span className="checkbox-box" aria-hidden="true">
+                            {isSelected && <Check size={12} strokeWidth={3} />}
+                          </span>
+                          <span className="upd-tick-text">
+                            <span>{`Put back the data in ${nameList(a.saved!.volumes)} from before the update`}</span>
+                            <span className="subtle">
+                              {`From the save point taken ${formatRelative(a.atMs / 1000, now)}. What's there now is replaced, and Quayside keeps a save point of it first.`}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </Checkbox>
+                  )}
+                </div>
+                <div className="dialog-actions">
+                  <Button autoFocus onPress={close}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={RotateCcw}
+                    onPress={() => {
+                      onRollBack(a, restore && !!a.saved);
+                      close();
+                    }}
+                  >
+                    Roll Back
+                  </Button>
+                </div>
+              </>
+            )
+          }
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
 // ───────────── The tab ─────────────
 
 /** The Updates tab: whether a newer image is published under this tag, what it changes, who signed it, and taking it or rolling it back. */
@@ -477,6 +551,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
   const available = check?.status === "updateAvailable" && !!check.latest;
   const preview = useUpdatePreview(reference, available ? check!.latest : null);
   const actions = useUpdateActions();
+  const [rollingBack, setRollingBack] = useState<AppliedUpdate | null>(null);
   const checkingThis = !!progress && (progress.refs === null || progress.refs.includes(reference));
   const [now] = useState(() => Date.now());
   const repository = image.repository ?? reference.replace(/:[^:/]+$/, "");
@@ -492,18 +567,19 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
 
   if (updates.isPending) return <SkeletonRows rows={4} label="Loading update checks" />;
 
+  const rollBackDialog = <RollBackDialog applied={rollingBack} onClose={() => setRollingBack(null)} onRollBack={(a, restore) => void actions.rollBack(a, restore)} />;
   const rollBackBanner = undoable && (
     <Banner
       tone="info"
       icon={Undo2}
       title={`Updated ${formatRelative(undoable.atMs / 1000, now)}`}
       actions={
-        <Button size="sm" icon={RotateCcw} isPending={actions.pending === reference} onPress={() => void actions.rollBack(undoable)}>
+        <Button size="sm" icon={RotateCcw} isPending={actions.pending === reference} onPress={() => setRollingBack(undoable)}>
           Roll Back
         </Button>
       }
     >
-      {`The previous image is kept until ${formatDateTime(undoable.untilMs / 1000)}, so you can go back to it${undoable.containers.length ? ` and recreate ${undoable.containers.join(", ")} on it` : ""}.`}
+      {`The previous image is kept until ${formatDateTime(undoable.untilMs / 1000)}, so you can go back to it${undoable.containers.length ? ` and recreate ${undoable.containers.join(", ")} on it` : ""}.${undoable.saved ? ` The save point of ${nameList(undoable.saved.volumes)} taken before the update can put the data back too.` : ""}`}
     </Banner>
   );
 
@@ -511,6 +587,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
     return (
       <div className="summary upd">
         {rollBackBanner}
+        {rollBackDialog}
         <EmptyState
           title={checkingThis ? "Checking for an update…" : "Not checked yet"}
           actions={
@@ -558,6 +635,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
         </div>
       </div>
       {rollBackBanner}
+      {rollBackDialog}
       {check.status === "local" && (
         <p className="eff-note muted">{check.message ?? "This image was built or loaded on this computer, so there's no registry copy to compare it with."}</p>
       )}

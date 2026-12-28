@@ -203,6 +203,18 @@ pub struct Applied {
     pub until_ms: u64,
     #[serde(default)]
     pub rolled_back_ms: Option<u64>,
+    /// The save points it took of its containers' volumes before replacing them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<Saved>,
+}
+
+/// Save points an update took together, so Roll Back can put the data back as it was before.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Saved {
+    /// What a restore names them by (`savepoints::Target::Group`).
+    pub group: String,
+    pub volumes: Vec<String>,
 }
 
 /// `image-updates.json`.

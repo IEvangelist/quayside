@@ -7,6 +7,11 @@
 //! pulls the previous digest again if a cleanup outside Quayside removed it. With the change
 //! timeline on, each container recreated alone records its move from one image to the other, by
 //! whoever asked; Apply Changes records the Compose containers it recreates.
+//!
+//! Before a container that mounts a named volume is replaced, it's stopped and its volumes get a
+//! save point (`savepoints::guarding`, `before_recreate`), so its data rests while it's copied, as
+//! Apply Changes does. Roll Back can put those save points back once the containers run the
+//! previous image again.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,7 +25,7 @@ use tauri::{State, ipc::Channel};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    Applied, Check, HOLD_MS, Status, Target, change, current_digests, engine_key, find_listed, id_key, local_of, now_ms, read, read_tag, runs, target,
+    Applied, Check, HOLD_MS, Saved, Status, Target, change, current_digests, engine_key, find_listed, id_key, local_of, now_ms, read, read_tag, runs, target,
 };
 use crate::{
     engine::{
@@ -29,6 +34,7 @@ use crate::{
         model::{Container, ContainerState, EngineKind, PullProgress},
         parse::apply_pull_line,
     },
+    savepoints::Taken,
     state::AppState,
     streams::{Signal, stream_lines},
 };
@@ -62,8 +68,10 @@ pub struct Outcome {
     pub kept_until_ms: Option<u64>,
     pub recreated: Vec<String>,
     pub failed: Vec<NotRecreated>,
-    /// The save point taken of the containers' volumes first, when there was one.
+    /// The save points taken of the containers' volumes before they were replaced, when there were any.
     pub save_point: Option<String>,
+    /// The volumes a roll back put back as they were before the update.
+    pub restored: Vec<String>,
 }
 
 type Emit<'a> = &'a mut (dyn FnMut(UpdateEvent) + Send);
@@ -80,13 +88,6 @@ pub(super) fn pinned_name(reference: &str, digest: &str) -> String {
         None => reference,
     };
     format!("{name}@{digest}")
-}
-
-/// The save point taken of the volumes these containers mount before they're recreated, so the
-/// data can go back with the image. Volume backups (docs/specs/w2-volume-backups.md) take it here;
-/// until they ship there's nothing to take and the update says so.
-async fn save_point(_backend: &Backend, _containers: &[Container], _token: &CancellationToken) -> EngineResult<Option<String>> {
-    Ok(None)
 }
 
 /// Pulls with per-layer progress, as the Pull dialog does.
@@ -149,14 +150,16 @@ fn builtin_network(name: &str) -> bool {
 
 /// Recreates one container that isn't part of a Compose app from `name`, the tag it was on, with
 /// the settings it was created with. The image's own defaults come from the new image; anything the
-/// container set itself stays. If the new one won't start, the old one is put back.
-async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, name: &str) -> EngineResult<()> {
+/// container set itself stays. If the new one won't start, the old one is put back. Inside an
+/// update, the named volumes it mounts get a save point first, with it stopped.
+async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, name: &str, token: &CancellationToken) -> EngineResult<Taken> {
     let inspect = backend.inspect(ObjectType::Container, &container.id).await?;
     let image = backend.inspect(ObjectType::Image, from_id).await.unwrap_or(Value::Null);
     let spec = crate::migrate::spec_from_inspect(&inspect, &image);
     let previous = crate::engine::RunSpec { image: from_id.to_string(), ..spec.clone() };
     let next = crate::engine::RunSpec { image: name.to_string(), ..spec.clone() };
     let start = container.state == ContainerState::Running;
+    let saved = crate::savepoints::before_recreate(backend, Some(&inspect), &container.id, token).await;
     backend.recreate_container(&container.id, &next, &previous, start, |_| {}).await?;
     let main = spec.network.as_deref();
     let extra: Vec<String> = inspect["NetworkSettings"]["Networks"]
@@ -166,7 +169,7 @@ async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, n
     for network in extra {
         backend.network_connect(&network, &container.name, None).await?;
     }
-    Ok(())
+    Ok(saved)
 }
 
 /// What recreating the containers on an image did.
@@ -255,13 +258,17 @@ async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, na
             continue;
         }
         say(emit, format!("{}: recreating", c.name));
-        // The engine's reports of the old container going and the new one starting are this update's.
+        // The engine's reports of the old container stopping and going, and the new one starting,
+        // are this update's, including the stop before its save point.
         let acting =
             crate::timeline::acting(backend.kind, crate::timeline::Target::container(&c.id, Some(&c.name)), crate::timeline::Expect::Recreate, actor.clone());
-        let result = recreate_one(backend, c, from_id, name).await;
+        let result = recreate_one(backend, c, from_id, name, token).await;
         drop(acting);
         match result {
-            Ok(()) => {
+            Ok(saved) => {
+                for line in saved.lines() {
+                    say(emit, format!("{}: {line}", c.name));
+                }
                 done.push(c.name.clone());
                 recreated_alone.push(c.clone());
             }
@@ -272,8 +279,23 @@ async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, na
 }
 
 /// Updates the engine's `reference` to `digest` (or the digest its tag points at now), keeping the
-/// image it replaces for a week, and recreates the containers on it when `recreate` is set.
+/// image it replaces for a week, and recreates the containers on it when `recreate` is set. Each
+/// one that mounts a named volume gets a save point of it first (crate::savepoints).
 pub async fn update(
+    backend: &Backend,
+    data_dir: &Path,
+    reference: &str,
+    digest: Option<&str>,
+    recreate_containers: bool,
+    token: &CancellationToken,
+    emit: Emit<'_>,
+) -> EngineResult<Outcome> {
+    let trigger = crate::savepoints::Trigger::ImageUpdate { image: reference.to_string() };
+    let work = update_guarded(backend, data_dir, reference, digest, recreate_containers, token, emit);
+    crate::savepoints::guarding(backend.kind, trigger, work).await
+}
+
+async fn update_guarded(
     backend: &Backend,
     data_dir: &Path,
     reference: &str,
@@ -309,7 +331,6 @@ pub async fn update(
     }
     let containers = users(backend, &tag, &previous_id).await?;
 
-    let save_point = if recreate_containers && !containers.is_empty() { save_point(backend, &containers, token).await? } else { None };
     let source = pinned_name(&name, &digest);
     say(&mut emit, format!("Pulling {source}"));
     Box::pin(pull(backend, &source, token, &mut emit)).await?;
@@ -330,6 +351,10 @@ pub async fn update(
     } else {
         (Vec::new(), Vec::new())
     };
+    // What this update's save points hold, for its outcome and for Roll Back.
+    let taken = crate::savepoints::guarded().filter(|(_, t)| !t.taken.is_empty());
+    let save_point = taken.as_ref().and_then(|(_, t)| t.summary());
+    let saved = taken.map(|(group, t)| Saved { group, volumes: t.taken.iter().map(|p| p.volume.clone()).collect::<BTreeSet<_>>().into_iter().collect() });
 
     let engine = backend.kind;
     let at = now_ms();
@@ -346,6 +371,7 @@ pub async fn update(
                 at_ms: at,
                 until_ms: until,
                 rolled_back_ms: None,
+                saved: saved.clone(),
             });
         }
         set_check(
@@ -358,12 +384,13 @@ pub async fn update(
             &tag.image.registry,
         );
     });
-    Ok(Outcome { reference: reference.to_string(), digest, image_id: new_id, previous_id, kept_until_ms, recreated, failed, save_point })
+    Ok(Outcome { reference: reference.to_string(), digest, image_id: new_id, previous_id, kept_until_ms, recreated, failed, save_point, restored: Vec::new() })
 }
 
 /// Puts `reference` back on the image its newest update replaced, and recreates the containers
-/// on the update.
-pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, token: &CancellationToken, emit: Emit<'_>) -> EngineResult<Outcome> {
+/// on the update. With `restore`, the save points the update took then put their volumes back as
+/// they were before it, keeping a save point of what's there now.
+pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, restore: bool, token: &CancellationToken, emit: Emit<'_>) -> EngineResult<Outcome> {
     let mut emit = emit;
     let tag = target(reference).ok_or_else(|| EngineError::InvalidInput(format!("“{reference}” isn't an image tag Quayside can roll back.")))?;
     let on = backend.kind.display_name();
@@ -373,6 +400,11 @@ pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, toke
         ))
     })?;
     let reference = applied.reference.as_str();
+    let saved = match (&applied.saved, restore) {
+        (None, true) => return Err(EngineError::InvalidInput(format!("The update of {reference} took no save point, so there's no data to put back."))),
+        (saved, true) => saved.clone(),
+        (_, false) => None,
+    };
     let name = engine_name(backend, &tag, reference);
     let mut previous_id = applied.previous_id.clone();
     if backend.inspect(ObjectType::Image, &previous_id).await.is_err() {
@@ -410,6 +442,24 @@ pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, toke
             &tag.image.registry,
         );
     });
+    // The containers run the previous image now, so the data they wrote before the update can go
+    // back under them: the restore stops them, replaces it, and starts them again.
+    let mut restored = Vec::new();
+    if let Some(saved) = saved {
+        say(&mut emit, format!("Putting back {} as it was before the update", saved.volumes.join(", ")));
+        let group = crate::savepoints::Target::Group { group: saved.group.clone() };
+        let mut progress = |line: String| say(&mut emit, line);
+        match crate::savepoints::restore(backend, &crate::savepoints::data_dir(), &group, true, token, &mut progress).await {
+            Ok(done) => restored = done.volumes,
+            Err(EngineError::Cancelled) => return Err(EngineError::Cancelled),
+            Err(e) => {
+                return Err(EngineError::Command {
+                    message: format!("Rolled back {reference}, but Quayside couldn't put back the data from before the update: {e}"),
+                    detail: None,
+                });
+            }
+        }
+    }
     Ok(Outcome {
         reference: reference.to_string(),
         digest: applied.previous_digest.unwrap_or_default(),
@@ -419,6 +469,7 @@ pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, toke
         recreated,
         failed,
         save_point: None,
+        restored,
     })
 }
 
@@ -471,12 +522,13 @@ pub async fn image_update(
     result
 }
 
-/// Rolls an update back as a cancellable job.
+/// Rolls an update back as a cancellable job, and puts the data back too when `restore` is set.
 #[crate::telemetry::command]
 pub async fn image_rollback(
     state: State<'_, AppState>,
     engine: EngineKind,
     reference: String,
+    restore: Option<bool>,
     job_id: String,
     on_event: Channel<UpdateEvent>,
 ) -> EngineResult<Outcome> {
@@ -486,7 +538,7 @@ pub async fn image_rollback(
         let _ = on_event.send(event);
     };
     let (data_dir, you) = (state.data_dir(), crate::timeline::Scope::new(crate::timeline::Actor::You));
-    let work = crate::timeline::by(you, roll_back(&backend, &data_dir, &reference, &token, &mut emit));
+    let work = crate::timeline::by(you, roll_back(&backend, &data_dir, &reference, restore.unwrap_or(false), &token, &mut emit));
     let result = crate::telemetry::work("image.rollback", &reference, work).await;
     state.finish_job(&job_id);
     crate::telemetry::outcome("image.rolled_back", format_args!("Roll back {reference}"), &[("image.reference", reference.clone())], &result);

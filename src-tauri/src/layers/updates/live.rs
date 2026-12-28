@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Status, apply, check, find_listed, preview, target, updates};
 use crate::{
-    engine::{Backend, ObjectType, RunSpec},
+    engine::{Backend, ObjectType, RunSpec, VolumeSpec},
     live::{on_every_engine, run, temp_dir},
 };
 
@@ -18,6 +18,8 @@ use crate::{
 const OLDER: &str = "docker.io/library/alpine:3.17.2";
 const STALE: &str = "docker.io/library/alpine:3.17.3";
 const NAME: &str = "quayside-live-updates";
+/// The container's data, which an update takes a save point of before replacing it.
+const VOLUME: &str = "quayside-live-updates-data";
 
 /// 100 alpine tags published on Docker Hub, oldest first, skipping `OLDER` and `STALE`.
 const HUNDRED: &str = "3.10.0 3.10.1 3.10.2 3.10.3 3.10.4 3.10.5 3.10.6 3.10.7 3.10.8 3.10.9 \
@@ -37,6 +39,14 @@ async fn release(b: &Backend) -> String {
     run(b, &["exec", NAME, "cat", "/etc/alpine-release"]).await.trim().to_string()
 }
 
+async fn marker(b: &Backend) -> String {
+    run(b, &["exec", NAME, "cat", "/data/marker"]).await.trim().to_string()
+}
+
+async fn write_marker(b: &Backend, text: &str) {
+    run(b, &["exec", NAME, "sh", "-c", &format!("echo {text} > /data/marker")]).await;
+}
+
 /// `reference` as the engine lists it, which is how the window names it.
 async fn listed(b: &Backend, reference: &str) -> String {
     let found = find_listed(b.images().await.unwrap(), &target(reference).unwrap());
@@ -46,6 +56,19 @@ async fn listed(b: &Backend, reference: &str) -> String {
 async fn tidy(b: &Backend) {
     let _ = b.remove(ObjectType::Container, NAME, true).await;
     let _ = b.untag(STALE).await;
+    if let Ok(view) = crate::savepoints::list(b, &crate::savepoints::data_dir(), Some(VOLUME)).await {
+        for point in view.save_points {
+            let _ = b.remove(ObjectType::Volume, &point.id, true).await;
+        }
+    }
+    let _ = b.remove(ObjectType::Volume, VOLUME, true).await;
+}
+
+/// Runs a preview, an update or a roll back as the window's commands do: on one of the runtime's
+/// workers, as you. The test's own frames aren't under it, so it gets the stack the app gives it.
+async fn as_the_app<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
+    let you = crate::timeline::Scope::new(crate::timeline::Actor::You);
+    tokio::spawn(crate::timeline::by(you, work)).await.unwrap()
 }
 
 on_every_engine!(live_update_and_roll_back, live_hundred_tags_within_the_budget);
@@ -54,8 +77,12 @@ async fn live_update_and_roll_back(b: Backend) {
     tidy(&b).await;
     run(&b, &["pull", OLDER]).await;
     run(&b, &["tag", OLDER, STALE]).await;
-    b.run_container(&RunSpec { name: Some(NAME.into()), image: STALE.into(), command: Some("sleep 3600".into()), ..Default::default() }).await.unwrap();
+    b.create_volume(VOLUME).await.unwrap();
+    let data_mount = VolumeSpec { source: VOLUME.into(), target: "/data".into(), read_only: false };
+    let spec = RunSpec { name: Some(NAME.into()), image: STALE.into(), command: Some("sleep 3600".into()), volumes: vec![data_mount], ..Default::default() };
+    b.run_container(&spec).await.unwrap();
     assert_eq!(release(&b).await, "3.17.2");
+    write_marker(&b, "before").await;
     let stale = listed(&b, STALE).await;
 
     let data = temp_dir("updates");
@@ -73,36 +100,61 @@ async fn live_update_and_roll_back(b: Backend) {
     let missing = cli("docker.io/library/alpine:0.0.0-quayside").await.unwrap_err();
     assert_eq!(missing.exit_code(), crate::cli::exit::NOT_FOUND, "{missing:?}");
 
-    let previewed = Box::pin(preview::preview(&b, &data, STALE, found.latest.as_deref(), &token, |_| {})).await.unwrap();
+    let (b2, data2, token2, latest) = (b.clone(), data.clone(), token.clone(), found.latest.clone());
+    let previewed = as_the_app(async move { preview::preview(&b2, &data2, STALE, latest.as_deref(), &token2, |_| {}).await }).await.unwrap();
     assert_eq!(previewed.containers.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), [NAME]);
     assert!(previewed.layers.changed + previewed.layers.added >= 1, "{:?}", previewed.layers);
     assert!(previewed.layers.download_bytes > 1_000_000, "{:?}", previewed.layers);
     assert!(previewed.latest.created.is_some() && previewed.latest.digest == *found.latest.as_ref().unwrap());
 
     let started = Instant::now();
-    let mut lines = Vec::new();
-    let outcome = Box::pin(apply::update(&b, &data, STALE, found.latest.as_deref(), true, &token, &mut |e| {
-        if let apply::UpdateEvent::Line { text } = e {
-            lines.push(text);
-        }
-    }))
-    .await
-    .unwrap();
+    let (b2, data2, token2, latest) = (b.clone(), data.clone(), token.clone(), found.latest.clone());
+    let (outcome, lines) = as_the_app(async move {
+        let mut lines = Vec::new();
+        let outcome = apply::update(&b2, &data2, STALE, latest.as_deref(), true, &token2, &mut |e| {
+            if let apply::UpdateEvent::Line { text } = e {
+                lines.push(text);
+            }
+        })
+        .await;
+        (outcome, lines)
+    })
+    .await;
+    let outcome = outcome.unwrap();
     eprintln!("updated in {:?}: {lines:#?}", started.elapsed());
     assert_eq!(outcome.reference, stale, "kept under the name the engine lists");
     assert_eq!(outcome.recreated, [NAME], "{lines:?}");
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert_eq!(release(&b).await, "3.17.3", "the container runs the update");
     assert!(crate::pins::held(&outcome.previous_id).is_some(), "the replaced image is kept for a roll back");
+    let saved = updates(&data, b.kind).undoable.first().and_then(|a| a.saved.clone());
+    assert_eq!(saved.map(|s| s.volumes), Some(vec![VOLUME.to_string()]), "a save point of its volume came first: {lines:?}");
+    assert!(outcome.save_point.as_deref().is_some_and(|s| s.contains(VOLUME)), "{:?}", outcome.save_point);
+    assert_eq!(marker(&b).await, "before", "the data stays with the container");
+    write_marker(&b, "after").await;
     let after = check(&b, &data, Some(&[STALE.to_string()]), true, &token, |_| {}).await.unwrap();
     assert_eq!((after.checked, after.available), (1, 0), "up to date once updated");
     let shown = cli(&stale).await.unwrap();
     assert_eq!(shown["images"][0]["status"], "upToDate", "{shown}");
     assert!(shown["images"][0]["rollBackUntil"].is_string(), "the update can be rolled back: {shown}");
 
-    let back = Box::pin(apply::roll_back(&b, &data, STALE, &token, &mut |_| {})).await.unwrap();
+    let (b2, data2, token2) = (b.clone(), data.clone(), token.clone());
+    let (back, lines) = as_the_app(async move {
+        let mut lines = Vec::new();
+        let back = apply::roll_back(&b2, &data2, STALE, true, &token2, &mut |e| {
+            if let apply::UpdateEvent::Line { text } = e {
+                lines.push(text);
+            }
+        })
+        .await;
+        (back, lines)
+    })
+    .await;
+    let back = back.unwrap();
     assert_eq!(back.recreated, [NAME]);
+    assert_eq!(back.restored, [VOLUME], "{lines:?}");
     assert_eq!(release(&b).await, "3.17.2", "the container runs the previous image again");
+    assert_eq!(marker(&b).await, "before", "and the data from before the update");
     assert!(crate::pins::held(&outcome.previous_id).is_none(), "rolling back ends the hold");
     let rolled = updates(&data, b.kind).checks.into_iter().find(|c| c.reference == stale).unwrap();
     assert_eq!(rolled.status, Status::UpdateAvailable);

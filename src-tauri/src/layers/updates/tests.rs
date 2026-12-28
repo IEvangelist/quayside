@@ -228,6 +228,7 @@ fn answers_stand_for_six_hours_and_old_ones_are_forgotten() {
         at_ms: 1,
         until_ms,
         rolled_back_ms: None,
+        saved: None,
     };
     store.applied = vec![applied(now - 1), applied(now + 1)];
     store.tidy(now);
@@ -250,6 +251,10 @@ fn the_shipped_updates_file_still_reads() {
     assert_eq!((facts.fixes_critical, facts.signed, facts.current_signed), (Some(2), Some(false), Some(true)));
     assert_eq!(store.remote["docker.io/library/postgres:17-alpine"].manifests.len(), 1);
     assert_eq!(store.applied[0].containers, ["shop-cache-1"]);
+    assert_eq!(
+        store.applied[0].saved.as_ref().map(|s| (s.group.as_str(), s.volumes.as_slice())),
+        Some(("g194f1c0e8a00ab12", &["shop_cache-data".to_string()][..]))
+    );
     assert_eq!(store.checked_ms["docker"], 1_798_200_000_000);
 }
 

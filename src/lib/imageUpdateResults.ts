@@ -35,6 +35,8 @@ export interface AppliedUpdate {
   atMs: number;
   untilMs: number;
   rolledBackMs: number | null;
+  /** The save points it took of its containers' volumes, which Roll Back can put back. */
+  saved?: { group: string; volumes: string[] };
 }
 
 export interface ImageUpdates {

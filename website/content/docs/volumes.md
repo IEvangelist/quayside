@@ -95,7 +95,7 @@ The save point button on an [app's page](/docs/app-details) copies every named v
 Quayside takes a save point on its own before something recreates a container that uses a volume:
 
 - An app's **Apply Changes**, when it recreates a service with a volume.
-- An image update that recreates the containers using it.
+- An image update that recreates the containers using it. **Roll Back** on the image's [Updates tab](/docs/image-details#roll-back) can put these back for you.
 - An agent's `apply_app_changes` or `rebuild_service` through the [MCP server](/docs/mcp-server).
 
 A notification says so, with **Restore…** to go straight back. When it skips a volume, it says why: the volume holds more than the limit, or the copy would leave too little room on the disk.

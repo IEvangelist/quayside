@@ -3220,6 +3220,9 @@ async fn update_image(ctx: &Ctx, spec: &Spec, a: UpdateArgs, consent: &mut Optio
     for f in &outcome.failed {
         text.push_str(&format!(" Couldn't recreate {}: {}", f.name, f.message));
     }
+    if let Some(saved) = &outcome.save_point {
+        text.push_str(&format!(" {saved}"));
+    }
     text.push_str(" The previous image is kept for 7 days; the user can roll back on the Images page.");
     Ok(text)
 }

@@ -84,7 +84,13 @@
       ],
       "atMs": 1798100000000,
       "untilMs": 1798704800000,
-      "rolledBackMs": null
+      "rolledBackMs": null,
+      "saved": {
+        "group": "g194f1c0e8a00ab12",
+        "volumes": [
+          "shop_cache-data"
+        ]
+      }
     }
   ]
 }

@@ -382,10 +382,27 @@ function keepPrevious(image: BuiltImage, untilMs: number): Image {
   return previous;
 }
 
+/** The volumes the demo's containers mount, which an update takes save points of first. */
+const MOUNTS: Record<string, string[]> = { "shop-db-1": ["shop_pgdata"] };
+const savePointOf = (volume: string, atMs: number) => `quayside-sp-${volume}-${new Date(atMs).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}`;
+
 function record(image: BuiltImage, containers: string[], atMs: number): AppliedUpdate {
   const untilMs = atMs + 7 * DAY * 1000;
   const previous = keepPrevious(image, untilMs);
-  const entry: AppliedUpdate = { engine: "wslc", reference: image.reference!, previousId: previous.id, previousDigest: imageDigest(image), id: image.id, digest: latestOf(image), containers, atMs, untilMs, rolledBackMs: null };
+  const volumes = containers.flatMap((c) => MOUNTS[c] ?? []);
+  const entry: AppliedUpdate = {
+    engine: "wslc",
+    reference: image.reference!,
+    previousId: previous.id,
+    previousDigest: imageDigest(image),
+    id: image.id,
+    digest: latestOf(image),
+    containers,
+    atMs,
+    untilMs,
+    rolledBackMs: null,
+    ...(volumes.length ? { saved: { group: `g${atMs.toString(16)}`, volumes } } : {}),
+  };
   applied.push(entry);
   return entry;
 }
@@ -402,15 +419,19 @@ function update(args: Record<string, unknown>) {
   const story = STORIES[reference];
   const containers = args.recreate ? (story?.containers ?? []) : [];
   const digest = latestOf(image);
+  const now = Date.now();
+  const saves = containers.flatMap((name) => (MOUNTS[name] ?? []).map((volume) => ({ name, volume })));
   const lines = [
     `Pulling ${image.def.repository}@${digest.slice(0, 19)}…`,
     `Tagged it as ${reference}`,
-    `Keeping the previous image until ${new Date(Date.now() + 7 * DAY * 1000).toLocaleDateString()} so you can roll back`,
+    `Keeping the previous image until ${new Date(now + 7 * DAY * 1000).toLocaleDateString()} so you can roll back`,
+    ...saves.map((s) => `${s.name}: save point of ${s.volume} taken: ${savePointOf(s.volume, now)}`),
     ...containers.map((name) => `Recreated ${name}`),
   ];
   return pullThen(args, lines, [2_310_118, 31_204_660, 6_802_004, story?.layers.download ? Math.max(1, story.layers.download - 40_316_782) : 1_000_000], () => {
-    const entry = record(image, containers, Date.now());
-    return { reference, digest, imageId: image.id, previousId: entry.previousId, keptUntilMs: entry.untilMs, recreated: containers, failed: [], savePoint: null };
+    const entry = record(image, containers, now);
+    const savePoint = saves.length === 1 ? `Save point of ${saves[0].volume} taken (${savePointOf(saves[0].volume, now)}).` : saves.length ? `Save points taken of ${saves.map((s) => s.volume).join(", ")}.` : null;
+    return { reference, digest, imageId: image.id, previousId: entry.previousId, keptUntilMs: entry.untilMs, recreated: containers, failed: [], savePoint, restored: [] };
   });
 }
 
@@ -418,13 +439,19 @@ function rollBack(args: Record<string, unknown>) {
   const reference = String(args.reference);
   const entry = [...applied].reverse().find((a) => a.reference === reference && a.rolledBackMs === null);
   if (!entry) return Promise.reject({ code: "invalidInput", message: `There's no update of ${reference} to roll back.`, detail: null });
+  if (args.restore && !entry.saved) return Promise.reject({ code: "invalidInput", message: `The update of ${reference} took no save point, so there's no data to put back.`, detail: null });
+  const restored = args.restore && entry.saved ? entry.saved.volumes : [];
   const at = held(reference);
-  const lines = [at >= 0 ? `Tagging the previous image as ${reference} again` : `Pulling the previous image of ${reference}…`, ...entry.containers.map((name) => `Recreated ${name}`)];
+  const lines = [
+    at >= 0 ? `Tagging the previous image as ${reference} again` : `Pulling the previous image of ${reference}…`,
+    ...entry.containers.map((name) => `Recreated ${name}`),
+    ...(restored.length ? [`Putting back ${restored.join(", ")} as it was before the update`, ...restored.map((v) => `Restoring ${v} from ${savePointOf(v, entry.atMs)}`)] : []),
+  ];
   return pullThen(args, lines, at >= 0 ? [] : [12_400_000], () => {
     entry.rolledBackMs = Date.now();
     const kept = held(reference);
     if (kept >= 0) extraImages.splice(kept, 1);
-    return { reference, digest: entry.previousDigest ?? entry.digest, imageId: entry.previousId, previousId: entry.id, keptUntilMs: null, recreated: entry.containers, failed: [], savePoint: null };
+    return { reference, digest: entry.previousDigest ?? entry.digest, imageId: entry.previousId, previousId: entry.id, keptUntilMs: null, recreated: entry.containers, failed: [], savePoint: null, restored };
   });
 }
 

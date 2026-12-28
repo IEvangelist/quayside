@@ -370,6 +370,7 @@ mod tests {
             at_ms: 0,
             until_ms: 1_798_416_000_000,
             rolled_back_ms: None,
+            saved: None,
         };
         let value = item(&check, &running, Some(&applied));
         assert_eq!(value["containers"], json!(["shop-db-1"]), "however the container names the tag");
