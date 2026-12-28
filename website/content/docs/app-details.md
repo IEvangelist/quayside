@@ -52,7 +52,7 @@ Entries are grouped by day, newest first, each with its time, a lamp, a title, w
 
 A crash, a kill, an unhealthy health check or a failed action names the last change anyone made in the two hours before it, such as "2 min after recreated worker · You". Select it to go to that change.
 
-**All**, **Changes** and **Problems** narrow the list, and **Filter** finds entries by title, service, who did it, file or image. A line marks each stretch when recording was off. **Show Older** reads 200 more entries.
+**All**, **Changes** and **Problems** narrow the list, and **Filter** finds entries by title, service, who did it, file or image. A line marks each stretch when recording was off. **Show Older** reads 200 more entries. In a terminal, `quayside timeline shop` prints the same list, newest first (see [Command line](/docs/command-line)).
 
 ### Entry details
 

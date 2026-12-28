@@ -55,6 +55,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - A crash or an unhealthy check names the last change anyone made before it, such as "2 min after recreated worker · You", and a container that keeps crashing folds into one row.
 - **Logs Around This** opens a container's logs from a minute before an entry to a minute after it. With AI on, **Diagnose From Here** asks the assistant about that moment, and **Diagnose** reads the recent timeline too.
 - Agents can read a timeline with `get_timeline`, in the new `timeline` toolset, while the change timeline is on.
+- `quayside timeline <app|container>` prints the same timeline in a terminal, newest first, or as JSON with `--json`.
 - Each app and container keeps up to 5 MB, for 30 days, in Quayside's data folder, and compose diffs mask environment values. Turning the change timeline off stops recording and offers to delete what it kept.
 
 ### Debug shells

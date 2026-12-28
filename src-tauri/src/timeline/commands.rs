@@ -92,6 +92,11 @@ fn joined<T>(result: Result<EngineResult<T>, tokio::task::JoinError>) -> EngineR
 /// to it since Quayside last read it is recorded first, so the page includes it.
 #[crate::telemetry::command]
 pub async fn timeline_list(engine: EngineKind, subject: Subject, before: Option<i64>, limit: Option<u32>, file: Option<String>) -> EngineResult<TimelinePage> {
+    list(engine, subject, before, limit, file).await
+}
+
+/// What `timeline_list` reads, for `quayside timeline` too.
+pub async fn list(engine: EngineKind, subject: Subject, before: Option<i64>, limit: Option<u32>, file: Option<String>) -> EngineResult<TimelinePage> {
     refuse_off()?;
     let subject = checked(subject)?;
     let root = root()?;

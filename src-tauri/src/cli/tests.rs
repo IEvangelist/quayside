@@ -274,6 +274,38 @@ fn logs_stream_in_order_with_stderr_on_stderr() {
 }
 
 #[test]
+fn timeline_lists_changes_newest_first_and_says_how_to_turn_it_on() {
+    let app = Fake::start("timeline", |_, params, _| {
+        if params["name"] == "off" {
+            return Err(Failure::new("featureOff", "Change timeline is off. The user can turn it on in Quayside under Settings > Labs.")
+                .with_hint("Run quayside features on change-timeline to turn it on."));
+        }
+        let now = 1_800_000_000_000_i64;
+        Ok(json!({
+            "engine": "docker", "app": "shop", "more": true, "now": now,
+            "entries": [
+                { "at": now - 4 * 60_000, "kind": "apply", "by": { "kind": "agent", "name": "Claude Code" }, "title": "Applied changes to shop" },
+                { "at": now - 3 * 3_600_000, "kind": "die", "by": { "kind": "engine" }, "title": "web stopped with exit code 137", "outcome": "failed" },
+            ],
+        }))
+    });
+    let (code, out, _) = run(&app, "timeline shop -n 2", "");
+    assert_eq!(code, 0);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 3, "{out}");
+    assert!(lines[0].starts_with("WHEN") && lines[0].contains("WHAT") && lines[0].ends_with("BY"), "{out}");
+    assert!(lines[1].starts_with("4 min ago") && lines[1].contains("Applied changes to shop") && lines[1].ends_with("Claude Code"), "{out}");
+    assert!(lines[2].starts_with("3 h ago") && lines[2].contains("web stopped with exit code 137") && lines[2].ends_with("the engine"), "{out}");
+    assert_eq!(app.params("timeline.list"), json!({ "name": "shop", "app": false, "limit": 2 }));
+    let (_, out, _) = run(&app, "timeline shop --json", "");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((answer["app"].as_str(), answer["entries"].as_array().map(Vec::len)), (Some("shop"), Some(2)));
+    let (code, _, err) = run(&app, "timeline off", "");
+    assert_eq!(code, 6, "a Labs feature that's off: {err}");
+    assert!(err.contains("Run quayside features on change-timeline"), "{err}");
+}
+
+#[test]
 fn ports_list_what_answers_and_check_one_port() {
     let app = Fake::start("ports", |_, params, _| {
         Ok(match params["port"].as_u64() {
