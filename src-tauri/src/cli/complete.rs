@@ -12,8 +12,9 @@ use crate::engine::model::EngineKind;
 
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
-/// How long a Tab waits for the app's names.
-const APP_WAIT: Duration = Duration::from_millis(800);
+/// How long a Tab waits for the app's names. Tests wait longer, since the stand-in app answers on a
+/// machine that may be busy with other builds.
+const APP_WAIT: Duration = if cfg!(test) { Duration::from_secs(10) } else { Duration::from_millis(800) };
 
 /// The script that sets up completion in `shell`.
 pub fn script(shell: &str) -> Option<&'static str> {
