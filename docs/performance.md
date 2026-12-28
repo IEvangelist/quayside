@@ -224,7 +224,7 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 | Reading 1,000 entries | Under 50 ms | 1.54 ms (1.50 to 1.58 ms), from the `timeline/read_1000_entries` bench, and 984 µs on CI's Linux runner. The Timeline tab reads 200 at a time |
 | A file | 5 MB and 30 days | Compacted to 4 MB, oldest entries first, when an append takes it past 5 MB; entries past 30 days go when Quayside starts and once a day |
 | Idle engine calls | Unchanged | None more on any page: the polling budget test counts an app's and a container's Timeline tab, and `timeline_list` reads only Quayside's files |
-| Startup JavaScript | 900 KB | 853 KB, unchanged: the tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
+| Startup JavaScript | 900 KB | 861 KB, half a kilobyte more than without the timeline (its tab in the two pages, its Labs card and palette wiring). The tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
 
 ## Polling, page by page
 
