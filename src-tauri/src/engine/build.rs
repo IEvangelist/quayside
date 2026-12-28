@@ -31,6 +31,40 @@ pub struct BuildSpec {
     /// The platform to build for, like `linux/arm64`; the engine's own when empty.
     #[serde(default)]
     pub platform: Option<String>,
+    /// The BuildKit builder to build with (`--builder`); the one `docker buildx` uses when empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builder: Option<String>,
+    /// Where to read cached steps from before building.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cache_from: Vec<CacheOption>,
+    /// Where to save the build's cache afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_to: Option<CacheOption>,
+}
+
+/// Where a build cache lives.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CacheKind {
+    /// A folder on this PC.
+    Local,
+    /// An image reference in a registry.
+    Registry,
+    /// Inside the image the build makes, for later builds to read through its reference.
+    Inline,
+}
+
+/// A build cache to read from or save to.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheOption {
+    pub kind: CacheKind,
+    /// The folder for a local cache, the image reference for a registry one; empty for inline.
+    #[serde(default)]
+    pub location: String,
+    /// For a cache Quayside saves: every stage's steps (`mode=max`), not only the final image's.
+    #[serde(default)]
+    pub all_stages: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -62,6 +96,56 @@ pub fn platforms_support(kind: EngineKind) -> Support {
     }
 }
 
+/// Whether builds on this engine can read or save a cache of this kind.
+pub fn cache_kind_support(kind: EngineKind, cache: CacheKind) -> Support {
+    match (kind, cache) {
+        (EngineKind::Docker, _) | (EngineKind::Podman, CacheKind::Registry) => Support::Available,
+        (EngineKind::Podman, CacheKind::Local) => Support::Unsupported { reason: "Podman keeps a build cache in a registry repository, not in a folder.".into() },
+        (EngineKind::Podman, CacheKind::Inline) => {
+            Support::Unsupported { reason: "Podman can't write a cache into the image; it pushes cached steps to a registry repository instead.".into() }
+        }
+        (EngineKind::Wslc, _) => Support::Unsupported { reason: "WSL Containers' build has no cache options. Use Docker Engine to read or save a build cache.".into() },
+        (EngineKind::Apple, _) => Support::Unsupported { reason: "Apple's builder takes no cache options from Quayside yet.".into() },
+    }
+}
+
+/// An image reference for a registry cache: no spaces, and nothing BuildKit's comma-separated
+/// options would split.
+fn cache_reference(reference: &str) -> EngineResult<String> {
+    let r = operand(reference, "cache reference")?;
+    if r.len() > 255 || !r.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | ':' | '@')) {
+        return Err(EngineError::InvalidInput(format!("“{r}” isn't an image reference. Use the form registry.example.com/team/app-cache:latest.")));
+    }
+    Ok(r)
+}
+
+/// Buildah takes a repository for its cache and tags each cached step in it itself.
+fn podman_cache_repository(reference: &str) -> EngineResult<String> {
+    let r = cache_reference(reference)?;
+    let last = r.rsplit('/').next().unwrap_or(&r);
+    if r.contains('@') || (r.contains('/') && last.contains(':')) {
+        return Err(EngineError::InvalidInput("Podman takes a repository without a tag, such as quay.io/you/app-cache.".into()));
+    }
+    Ok(r)
+}
+
+/// A folder for a local cache: absolute, without the commas and quotes that would split
+/// BuildKit's options. Reading needs a folder a cache was saved to; saving needs somewhere to put it.
+fn cache_folder(location: &str, saving: bool) -> EngineResult<String> {
+    let folder = operand(location, "cache folder")?;
+    let path = std::path::Path::new(&folder);
+    if !path.is_absolute() || folder.contains([',', '"']) {
+        return Err(EngineError::InvalidInput("Choose a cache folder by its full path, without commas or quotes.".into()));
+    }
+    if !saving && !path.is_dir() {
+        return Err(EngineError::InvalidInput(format!("There's no cache in {folder} yet. Save one there first, or choose another folder.")));
+    }
+    if saving && !path.is_dir() && !path.parent().is_some_and(std::path::Path::is_dir) {
+        return Err(EngineError::InvalidInput(format!("Quayside can't make {folder}: the folder it goes in doesn't exist.")));
+    }
+    Ok(folder)
+}
+
 /// `linux/arm64` or `linux/arm/v7`: lowercase letters, digits and underscores in two or three parts.
 fn valid_platform(platform: &str) -> bool {
     let parts: Vec<&str> = platform.split('/').collect();
@@ -75,6 +159,8 @@ pub enum StepStatus {
     Done,
     Cached,
     Failed,
+    /// Stopped before it finished: the build was cancelled, or Bake stopped it when another target failed.
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -127,7 +213,7 @@ pub struct BuildProgress {
 const STEP_OUTPUT_LINES: usize = 6;
 
 /// `process "/bin/sh -c make" did not complete successfully: exit code: 2` → a sentence.
-fn plain_failure(message: &str) -> String {
+pub(crate) fn plain_failure(message: &str) -> String {
     let message = message.trim_start_matches("failed to solve:").trim();
     if let Some(rest) = message.split("process \"").nth(1) && let Some((command, tail)) = rest.split_once("\" did not complete successfully") {
         let command = command.trim_start_matches("/bin/sh -c ").trim().replace("\\\"", "\"");
@@ -141,7 +227,7 @@ fn plain_failure(message: &str) -> String {
 }
 
 /// `[2/3] RUN echo`, `[base 2/3] RUN echo` or `2/3: RUN echo` → (stage, 2, 3, "RUN echo").
-fn step_header(s: &str) -> Option<(Option<String>, u32, u32, String)> {
+pub(crate) fn step_header(s: &str) -> Option<(Option<String>, u32, u32, String)> {
     let s = s.trim_start();
     let (counter, rest) = if let Some(r) = s.strip_prefix('[') { r.split_once(']')? } else { s.split_once(':')? };
     let counter = counter.trim();
@@ -166,12 +252,18 @@ impl BuildProgress {
         self.steps.iter_mut().rev().find(|s| s.status == StepStatus::Running)
     }
 
-    fn start(&mut self, stage: Option<String>, index: u32, total: u32, instruction: String) {
-        if !self.stages.contains(&stage) {
-            self.stages.push(stage.clone());
-        }
+    pub(crate) fn start(&mut self, stage: Option<String>, index: u32, total: u32, instruction: String) {
         for step in self.steps.iter_mut().filter(|s| s.status == StepStatus::Running && (s.stage != stage || s.index != index)) {
             step.settle(StepStatus::Done);
+        }
+        self.begin(stage, index, total, instruction);
+    }
+
+    /// Starts a step, or names it again, leaving other running steps alone: in BuildKit's plain
+    /// output every step reports its own end, and stages run side by side.
+    pub(crate) fn begin(&mut self, stage: Option<String>, index: u32, total: u32, instruction: String) {
+        if !self.stages.contains(&stage) {
+            self.stages.push(stage.clone());
         }
         match self.steps.iter_mut().find(|s| s.stage == stage && s.index == index) {
             Some(step) => {
@@ -194,10 +286,53 @@ impl BuildProgress {
         self.steps.sort_by_key(|s| (stages.iter().position(|x| *x == s.stage), s.index));
     }
 
-    fn set(&mut self, stage: &Option<String>, index: u32, status: StepStatus) {
+    pub(crate) fn set(&mut self, stage: &Option<String>, index: u32, status: StepStatus) {
         if let Some(step) = self.steps.iter_mut().find(|s| s.stage == *stage && s.index == index) {
             step.settle(status);
         }
+    }
+
+    /// Adds a line of output to one step, for output that says which step it belongs to.
+    pub(crate) fn step_output(&mut self, stage: &Option<String>, index: u32, text: &str) {
+        let text = text.trim_end();
+        if text.is_empty() {
+            return;
+        }
+        if let Some(step) = self.steps.iter_mut().find(|s| s.stage == *stage && s.index == index) {
+            step.output.push(text.to_string());
+            let excess = step.output.len().saturating_sub(STEP_OUTPUT_LINES);
+            step.output.drain(..excess);
+        }
+    }
+
+    /// One step failed; the build's error is the first failure's.
+    pub(crate) fn fail_step(&mut self, stage: &Option<String>, index: u32, message: &str) {
+        self.set(stage, index, StepStatus::Failed);
+        if self.error.is_none() {
+            self.error = Some(plain_failure(message.trim()));
+        }
+    }
+
+    /// The build failed. A step that failed already is the one at fault, so the steps still
+    /// running stopped with it; otherwise they're what failed.
+    pub(crate) fn fail_build(&mut self, message: &str) {
+        let blamed = self.steps.iter().any(|s| s.status == StepStatus::Failed);
+        self.finish_running(if blamed { StepStatus::Cancelled } else { StepStatus::Failed });
+        if self.error.is_none() {
+            self.error = Some(plain_failure(message.trim()));
+        }
+    }
+
+    /// The build is saving its result: every running step is done.
+    pub(crate) fn start_exporting(&mut self) {
+        self.finish_running(StepStatus::Done);
+        self.exporting = true;
+    }
+
+    /// The build stopped before it finished: steps still running never will.
+    pub(crate) fn cancel_running(&mut self) {
+        self.finish_running(StepStatus::Cancelled);
+        self.exporting = false;
     }
 
     fn output(&mut self, text: &str) {
@@ -218,7 +353,7 @@ impl BuildProgress {
         }
     }
 
-    fn fail(&mut self, message: &str) {
+    pub(crate) fn fail(&mut self, message: &str) {
         self.finish_running(StepStatus::Failed);
         if self.error.is_none() {
             self.error = Some(plain_failure(message.trim()));
@@ -250,6 +385,10 @@ impl BuildProgress {
                 }
                 if body == "CACHED" {
                     self.finish_running(StepStatus::Cached);
+                    return true;
+                }
+                if body == "CANCELED" {
+                    self.finish_running(StepStatus::Cancelled);
                     return true;
                 }
                 if body.starts_with("DONE") {
@@ -332,10 +471,50 @@ impl Backend {
         self.engine_path(operand(path, "folder")?)
     }
 
+    /// `--cache-from` or `--cache-to` with its value, for this engine.
+    fn cache_args(&self, option: &CacheOption, saving: bool) -> EngineResult<[String; 2]> {
+        if let Support::Unsupported { reason } = cache_kind_support(self.kind, option.kind) {
+            return Err(EngineError::Unsupported(reason));
+        }
+        let flag = if saving { "--cache-to" } else { "--cache-from" };
+        let mode = if saving && option.all_stages { ",mode=max" } else { "" };
+        let value = match option.kind {
+            CacheKind::Inline if !saving => {
+                return Err(EngineError::InvalidInput("An inline cache is read from the image that holds it. Add that image's reference as a registry cache instead.".into()));
+            }
+            CacheKind::Inline => "type=inline".to_string(),
+            // Buildah's cache flags take the repository itself.
+            CacheKind::Registry if self.kind == EngineKind::Podman => podman_cache_repository(&option.location)?,
+            CacheKind::Registry => format!("type=registry,ref={}{mode}", cache_reference(&option.location)?),
+            CacheKind::Local => {
+                let folder = self.engine_path(cache_folder(&option.location, saving)?)?;
+                if saving { format!("type=local,dest={folder}{mode}") } else { format!("type=local,src={folder}") }
+            }
+        };
+        Ok([flag.to_string(), value])
+    }
+
+    /// The build's arguments. A build on a chosen builder loads its image into the engine, which
+    /// only the `docker` driver does by itself.
     pub fn args_build(&self, spec: &BuildSpec) -> EngineResult<Vec<String>> {
+        let chosen = spec.builder.as_deref().is_some_and(|b| !b.trim().is_empty());
+        self.args_build_loading(spec, chosen)
+    }
+
+    /// The build's arguments, with `--load` when `load` is set.
+    pub fn args_build_loading(&self, spec: &BuildSpec, load: bool) -> EngineResult<Vec<String>> {
         let mut args: Vec<String> = vec!["build".into()];
         if self.kind != EngineKind::Podman {
             args.extend(["--progress".into(), "plain".into()]);
+        }
+        if let Some(builder) = spec.builder.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+            if let Support::Unsupported { reason } = super::builders::manage_support(self.kind) {
+                return Err(EngineError::Unsupported(reason));
+            }
+            args.extend(["--builder".into(), super::builders::checked_name(builder)?]);
+        }
+        if load && self.kind == EngineKind::Docker {
+            args.push("--load".into());
         }
         if let Some(file) = spec.dockerfile.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
             args.extend(["--file".into(), self.context_path(file)?]);
@@ -391,6 +570,12 @@ impl Backend {
                 return Err(EngineError::InvalidInput(format!("“{platform}” isn't a platform. Use the form linux/arm64.")));
             }
             args.extend(["--platform".into(), platform.to_string()]);
+        }
+        for from in &spec.cache_from {
+            args.extend(self.cache_args(from, false)?);
+        }
+        if let Some(to) = &spec.cache_to {
+            args.extend(self.cache_args(to, true)?);
         }
         args.push(self.context_path(&spec.context)?);
         Ok(self.argv(args))
@@ -529,5 +714,85 @@ mod tests {
         #[cfg(windows)]
         assert!(wslc.args_build(&secret("token", &file.display().to_string())).unwrap().iter().any(|a| a.starts_with("id=token,type=file,src=C:")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn value_of<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
+        args.windows(2).filter(|w| w[0] == flag).map(|w| w[1].as_str()).collect()
+    }
+
+    #[test]
+    fn a_chosen_builder_loads_its_image() {
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
+        let spec = BuildSpec { context: "app".into(), builder: Some("multiarch".into()), ..Default::default() };
+        let args = docker.args_build(&spec).unwrap();
+        assert_eq!(value_of(&args, "--builder"), ["multiarch"]);
+        assert!(args.contains(&"--load".to_string()), "a docker-container builder keeps its result otherwise: {args:?}");
+        let plain = docker.args_build(&BuildSpec { context: "app".into(), ..Default::default() }).unwrap();
+        assert!(!plain.iter().any(|a| a == "--load" || a == "--builder"), "{plain:?}");
+        assert!(docker.args_build_loading(&BuildSpec { context: "app".into(), ..Default::default() }, true).unwrap().contains(&"--load".to_string()));
+        assert!(docker.args_build(&BuildSpec { context: "app".into(), builder: Some("--rm".into()), ..Default::default() }).is_err());
+        assert!(docker.args_build(&BuildSpec { context: "app".into(), builder: Some("bad name".into()), ..Default::default() }).is_err());
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman.exe".into(), prefix: Vec::new() };
+        assert!(matches!(podman.args_build(&spec), Err(EngineError::Unsupported(r)) if r.contains("Buildah")));
+        assert!(!podman.args_build_loading(&BuildSpec { context: "app".into(), ..Default::default() }, true).unwrap().contains(&"--load".to_string()));
+    }
+
+    #[test]
+    fn cache_options_follow_each_engine() {
+        let dir = std::env::temp_dir().join(format!("quayside-build-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.display().to_string();
+        let cache = |kind, location: &str, all_stages| CacheOption { kind, location: location.into(), all_stages };
+        let spec = |from: Vec<CacheOption>, to: Option<CacheOption>| BuildSpec { context: "app".into(), cache_from: from, cache_to: to, ..Default::default() };
+
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
+        let args = docker
+            .args_build(&spec(
+                vec![cache(CacheKind::Local, &folder, false), cache(CacheKind::Registry, "ghcr.io/team/app:cache", false)],
+                Some(cache(CacheKind::Registry, "ghcr.io/team/app:cache", true)),
+            ))
+            .unwrap();
+        assert_eq!(value_of(&args, "--cache-from"), [format!("type=local,src={folder}").as_str(), "type=registry,ref=ghcr.io/team/app:cache"]);
+        assert_eq!(value_of(&args, "--cache-to"), ["type=registry,ref=ghcr.io/team/app:cache,mode=max"]);
+        let local = docker.args_build(&spec(vec![], Some(cache(CacheKind::Local, &dir.join("new").display().to_string(), false)))).unwrap();
+        assert_eq!(value_of(&local, "--cache-to"), [format!("type=local,dest={}", dir.join("new").display()).as_str()], "a folder to save to can be new");
+        assert_eq!(value_of(&docker.args_build(&spec(vec![], Some(cache(CacheKind::Inline, "", true)))).unwrap(), "--cache-to"), ["type=inline"]);
+        assert!(docker.args_build(&spec(vec![cache(CacheKind::Inline, "", false)], None)).is_err(), "inline is read through the image's reference");
+        for bad in ["missing", "relative/folder", &format!("{folder},x"), &dir.join("no").join("such").display().to_string()] {
+            assert!(docker.args_build(&spec(vec![], Some(cache(CacheKind::Local, bad, false)))).is_err(), "{bad}");
+        }
+        assert!(docker.args_build(&spec(vec![cache(CacheKind::Local, &dir.join("never-saved").display().to_string(), false)], None)).is_err());
+        assert!(docker.args_build(&spec(vec![cache(CacheKind::Registry, "app cache", false)], None)).is_err());
+        assert!(docker.args_build(&spec(vec![cache(CacheKind::Registry, "app,mode=max", false)], None)).is_err());
+
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman.exe".into(), prefix: Vec::new() };
+        let args = podman.args_build(&spec(vec![cache(CacheKind::Registry, "quay.io/team/app-cache", false)], Some(cache(CacheKind::Registry, "localhost:5000/cache", true)))).unwrap();
+        assert_eq!(value_of(&args, "--cache-from"), ["quay.io/team/app-cache"]);
+        assert_eq!(value_of(&args, "--cache-to"), ["localhost:5000/cache"], "Buildah takes the repository itself");
+        assert!(matches!(podman.args_build(&spec(vec![cache(CacheKind::Registry, "quay.io/team/app-cache:v1", false)], None)), Err(EngineError::InvalidInput(m)) if m.contains("without a tag")));
+        assert!(matches!(podman.args_build(&spec(vec![cache(CacheKind::Local, &folder, false)], None)), Err(EngineError::Unsupported(_))));
+        assert!(matches!(podman.args_build(&spec(vec![], Some(cache(CacheKind::Inline, "", false)))), Err(EngineError::Unsupported(_))));
+
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        assert!(matches!(wslc.args_build(&spec(vec![cache(CacheKind::Registry, "ghcr.io/team/app:cache", false)], None)), Err(EngineError::Unsupported(r)) if r.contains("Docker Engine")));
+
+        let in_wsl = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: ["-d", "Ubuntu", "--exec", "docker"].map(String::from).to_vec() };
+        let args = in_wsl.args_build(&spec(vec![cache(CacheKind::Local, &folder, false)], None)).unwrap();
+        #[cfg(windows)]
+        assert!(value_of(&args, "--cache-from")[0].starts_with("type=local,src=/mnt/"), "Docker in WSL reads the folder through /mnt: {args:?}");
+        #[cfg(not(windows))]
+        assert_eq!(value_of(&args, "--cache-from"), [format!("type=local,src={folder}").as_str()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancelled_steps_say_so() {
+        let p = run("#5 [1/2] FROM docker.io/library/alpine\n#5 DONE 0.1s\n#6 [2/2] RUN sleep 60\n#6 CANCELED");
+        assert_eq!(p.steps.iter().map(|s| s.status).collect::<Vec<_>>(), [StepStatus::Done, StepStatus::Cancelled]);
+        let mut stopped = run("#6 [2/2] RUN sleep 60");
+        stopped.cancel_running();
+        assert_eq!(stopped.steps[0].status, StepStatus::Cancelled);
+        assert!(stopped.steps[0].finished_ms.is_some());
+        assert_eq!(serde_json::to_value(StepStatus::Cancelled).unwrap(), "cancelled");
     }
 }

@@ -105,16 +105,32 @@ where
 {
     let _live = live();
     let started = crate::telemetry::start();
-    let result = stream_lines_untimed(exe, args, cancel, on_signal).await;
+    let result = stream_lines_untimed(exe, args, None, cancel, on_signal).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }
 
-async fn stream_lines_untimed<F>(exe: &Path, args: &[String], cancel: CancellationToken, mut on_signal: F) -> EngineResult<()>
+/// `stream_lines`, run in `cwd`.
+pub async fn stream_lines_in<F>(exe: &Path, args: &[String], cwd: &Path, cancel: CancellationToken, on_signal: F) -> EngineResult<()>
 where
     F: FnMut(Signal),
 {
-    let mut child = cli::command(exe, args).spawn()?;
+    let _live = live();
+    let started = crate::telemetry::start();
+    let result = stream_lines_untimed(exe, args, Some(cwd), cancel, on_signal).await;
+    crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
+    result
+}
+
+async fn stream_lines_untimed<F>(exe: &Path, args: &[String], cwd: Option<&Path>, cancel: CancellationToken, mut on_signal: F) -> EngineResult<()>
+where
+    F: FnMut(Signal),
+{
+    let mut command = cli::command(exe, args);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+    let mut child = command.spawn()?;
     cli::contain(&child);
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill().await;

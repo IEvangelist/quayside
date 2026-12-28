@@ -62,6 +62,39 @@ pub struct BuildRecord {
     /// tag can be compared with it. Older records don't have it.
     #[serde(default)]
     pub image_id: Option<String>,
+    /// Set when the build was one target of a Bake run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bake: Option<BakeOrigin>,
+    /// BuildKit's own record of this build (`builder/node/id`), for its BuildKit history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buildkit_ref: Option<String>,
+}
+
+/// Where a Bake target's build came from, to run it again the same way.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BakeOrigin {
+    /// The folder Bake ran in.
+    pub folder: String,
+    /// The definition files it read; empty for the folder's own.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// This build's target.
+    pub target: String,
+    /// What the run was asked to build: targets or groups, or nothing for the default.
+    #[serde(default)]
+    pub asked: Vec<String>,
+    /// The run this target was part of; every target of one run shares it.
+    pub run: String,
+    /// The Dockerfile, when the definition writes it inline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dockerfile_inline: Option<String>,
+    /// Every platform the target builds for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platforms: Vec<String>,
+    /// The builder the run used, when one was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builder: Option<String>,
 }
 
 fn dir(data_dir: &Path) -> PathBuf {
@@ -121,6 +154,11 @@ const LIVE_LINES: usize = 1024;
 
 impl BuildLog {
     pub fn start(data_dir: &Path, id: &str, engine: EngineKind, spec: &BuildSpec) -> EngineResult<Self> {
+        Self::start_from(data_dir, id, engine, spec, None)
+    }
+
+    /// Starts recording a build, noting the Bake run it belongs to.
+    pub fn start_from(data_dir: &Path, id: &str, engine: EngineKind, spec: &BuildSpec, bake: Option<BakeOrigin>) -> EngineResult<Self> {
         let id = checked(id)?.to_string();
         let folder = dir(data_dir);
         let _ = fs::create_dir_all(&folder);
@@ -136,6 +174,8 @@ impl BuildLog {
             error: None,
             log_bytes: 0,
             image_id: None,
+            bake,
+            buildkit_ref: None,
         };
         save(data_dir, &record).map_err(|e| EngineError::Io(format!("Couldn't record this build: {e}")))?;
         prune(data_dir);
@@ -180,6 +220,11 @@ impl BuildLog {
         }
     }
 
+    /// BuildKit's own record of this build, once the run says which it is.
+    pub fn note_buildkit_ref(&mut self, reference: Option<String>) {
+        self.record.buildkit_ref = reference;
+    }
+
     pub fn finish(mut self, progress: &BuildProgress, result: &EngineResult<()>, image_id: Option<String>) {
         self.record.progress = progress.clone();
         self.record.finished_ms = Some(now_ms());
@@ -189,6 +234,10 @@ impl BuildLog {
             Err(EngineError::Cancelled) => BuildStatus::Cancelled,
             Err(_) => BuildStatus::Failed,
         };
+        // A build that stopped leaves no step running.
+        if result.is_err() {
+            self.record.progress.cancel_running();
+        }
         if let Err(e) = result && !matches!(e, EngineError::Cancelled) {
             self.record.error = progress.error.clone().or_else(|| Some(e.to_string()));
         }
@@ -212,7 +261,8 @@ impl Drop for BuildLog {
 /// changes. Builds started from the Build dialog and by watch rebuilds both come through here, so
 /// both show on the Builds page with their log. Failures report the build's own error.
 pub async fn run(backend: &Backend, data_dir: &Path, id: &str, spec: &BuildSpec, token: CancellationToken, mut on_progress: impl FnMut(&BuildProgress)) -> EngineResult<()> {
-    let args = backend.args_build(spec)?;
+    let load = crate::engine::builders::keeps_images(backend, spec.builder.as_deref()).await;
+    let args = backend.args_build_loading(spec, load)?;
     let mut history = BuildLog::start(data_dir, id, backend.kind, spec)?;
     let mut progress = BuildProgress::default();
     let mut received = false;
@@ -273,7 +323,12 @@ fn names(repository: Option<&str>, tag: Option<&str>, reference: &str) -> bool {
 async fn built_image(backend: &Backend, spec: &BuildSpec) -> Option<String> {
     let tag = spec.tags.first()?;
     let images = backend.images().await.ok()?;
-    images.into_iter().find(|i| names(i.repository.as_deref(), i.tag.as_deref(), tag)).map(|i| i.id)
+    image_tagged(&images, tag)
+}
+
+/// The image in a list that `tag` names.
+pub(crate) fn image_tagged(images: &[crate::engine::model::Image], tag: &str) -> Option<String> {
+    images.iter().find(|i| names(i.repository.as_deref(), i.tag.as_deref(), tag)).map(|i| i.id.clone())
 }
 
 /// Every record, newest first, each known by its file's name: an id inside the file is never
@@ -455,6 +510,8 @@ pub fn delete(data_dir: &Path, id: &str) -> EngineResult<()> {
 pub struct Dockerfile {
     pub path: String,
     pub text: String,
+    /// Written inline in a Bake definition, so `path` names the definition rather than a Dockerfile.
+    pub inline: bool,
 }
 
 const MAX_DOCKERFILE_BYTES: u64 = 1 << 20;
@@ -468,8 +525,15 @@ pub(crate) fn read_dockerfile(path: &Path) -> EngineResult<Option<String>> {
 }
 
 /// The Dockerfile a build used, read from the host. Only files named by a recorded build are
-/// readable, so this can't be used to read anything else on disk.
+/// readable, so this can't be used to read anything else on disk. A Bake target with an inline
+/// Dockerfile has it in its record.
 pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
+    if let Some(bake) = &record.bake
+        && let Some(text) = &bake.dockerfile_inline
+    {
+        let file = bake.files.first().map_or_else(|| PathBuf::from(&bake.folder).join("docker-bake.hcl"), PathBuf::from);
+        return Ok(Dockerfile { path: file.to_string_lossy().into_owned(), text: text.clone(), inline: true });
+    }
     let context = PathBuf::from(&record.spec.context);
     let candidates: Vec<PathBuf> = match record.spec.dockerfile.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
         Some(file) => {
@@ -480,7 +544,7 @@ pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
     };
     let path = candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| EngineError::InvalidInput("The Dockerfile is no longer where this build found it.".into()))?;
     let text = read_dockerfile(&path)?.ok_or_else(|| EngineError::InvalidInput("This Dockerfile is too large to show here.".into()))?;
-    Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text })
+    Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text, inline: false })
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -617,6 +681,57 @@ mod tests {
         let record: BuildRecord = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/build.json")).unwrap();
         assert_eq!(record.status, BuildStatus::Failed);
         assert_eq!(record.progress.steps.len(), 3);
+        assert!(record.bake.is_none() && record.buildkit_ref.is_none() && record.spec.cache_from.is_empty());
+    }
+
+    #[test]
+    fn reads_bake_targets_and_cache_options_written_by_0_12_0() {
+        let bake: BuildRecord = serde_json::from_str(include_str!("../tests/fixtures/v0.12.0/build-bake.json")).unwrap();
+        let origin = bake.bake.as_ref().unwrap();
+        assert_eq!((origin.target.as_str(), origin.asked.as_slice(), origin.builder.as_deref()), ("web", ["default".to_string()].as_slice(), Some("multiarch")));
+        assert_eq!(origin.platforms, ["linux/amd64", "linux/arm64"]);
+        assert_eq!(bake.status, BuildStatus::Cancelled);
+        assert_eq!(bake.progress.steps[2].status, StepStatus::Cancelled);
+        assert_eq!(bake.buildkit_ref.as_deref(), Some("multiarch/multiarch0/dz6arto36xff9835mn9qt9icl"));
+
+        let cached: BuildRecord = serde_json::from_str(include_str!("../tests/fixtures/v0.12.0/build-cache.json")).unwrap();
+        use crate::engine::build::CacheKind;
+        assert_eq!(cached.spec.builder.as_deref(), Some("multiarch"));
+        assert_eq!(cached.spec.cache_from.iter().map(|c| c.kind).collect::<Vec<_>>(), [CacheKind::Local, CacheKind::Registry]);
+        assert!(cached.spec.cache_to.as_ref().is_some_and(|c| c.kind == CacheKind::Local && c.all_stages));
+        // Written back, a record keeps what it read.
+        let again: BuildRecord = serde_json::from_value(serde_json::to_value(&cached).unwrap()).unwrap();
+        assert_eq!(again.spec.cache_from, cached.spec.cache_from);
+    }
+
+    #[test]
+    fn a_bake_target_shows_its_inline_dockerfile() {
+        let data = temp("inline");
+        let origin = BakeOrigin {
+            folder: "C:\\src\\shop".into(),
+            files: vec!["C:\\src\\shop\\docker-bake.hcl".into()],
+            target: "base".into(),
+            run: "run-1".into(),
+            dockerfile_inline: Some("FROM alpine:3.21\nRUN echo base > /base".into()),
+            ..Default::default()
+        };
+        let log = BuildLog::start_from(&data, "base-1", EngineKind::Docker, &BuildSpec { context: "C:\\src\\shop".into(), ..Default::default() }, Some(origin)).unwrap();
+        let file = dockerfile(&log.record).unwrap();
+        assert!(file.inline && file.path.ends_with("docker-bake.hcl"));
+        assert_eq!(file.text, "FROM alpine:3.21\nRUN echo base > /base");
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_stopped_build_leaves_no_step_running() {
+        let data = temp("stopped");
+        let log = BuildLog::start(&data, "stop-1", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        let mut progress = BuildProgress::default();
+        progress.apply("#6 [1/1] RUN sleep 60");
+        log.finish(&progress, &Err(EngineError::Cancelled), None);
+        let record = get(&data, "stop-1", |_| false).unwrap();
+        assert_eq!((record.status, record.progress.steps[0].status), (BuildStatus::Cancelled, StepStatus::Cancelled));
+        let _ = fs::remove_dir_all(&data);
     }
 
     fn temp(name: &str) -> PathBuf {

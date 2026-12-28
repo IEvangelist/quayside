@@ -38,7 +38,7 @@ import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/D
 import { ListStates } from "../components/ListStates";
 import { Lamp, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
-import { api, type BuildProgress, type BuildRecord, type BuildSpec, type BuildStatus, type BuildStep, type EngineKind } from "../lib/api";
+import { api, type BakeOrigin, type BuildProgress, type BuildRecord, type BuildSpec, type BuildStatus, type BuildStep, type CacheOption, type EngineKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
@@ -55,6 +55,9 @@ import { buildFailureRequest } from "../lib/ai";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
 import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
+import { bakeHref, bakeRuns, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
+import { BakeFiles } from "../components/BakeFiles";
+import { BuildkitHistory } from "../components/BuildkitHistory";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
@@ -78,21 +81,16 @@ const LAMPS: Record<BuildStatus, LampSpec> = {
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** What people call a build: its first tag, or the folder it was built from. */
-export function buildName(spec: BuildSpec) {
-  return spec.tags[0] || folderName(spec.context) || "Untitled build";
+/** A cache option in a few words: its folder or reference, or that it's in the image. */
+const cacheWords = (c: CacheOption) => `${c.kind === "inline" ? "Inside the image" : c.location}${c.allStages ? " (every stage)" : ""}`;
+
+/** What people call a build: its first tag, its Bake target's name, or the folder it was built from. */
+export function buildName(spec: BuildSpec, bake?: Pick<BakeOrigin, "target"> | null) {
+  return spec.tags[0] || bake?.target || folderName(spec.context) || "Untitled build";
 }
 
 function elapsed(r: Pick<BuildRecord, "startedMs" | "finishedMs">, now: number) {
   return Math.max(0, (r.finishedMs ?? now) - r.startedMs);
-}
-
-/** Build-scale durations: "4.2 s", "38 s", "2m 05s". */
-export function buildDuration(ms: number) {
-  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
-  const m = Math.floor(ms / 60_000);
-  return `${m}m ${String(Math.round((ms % 60_000) / 1000)).padStart(2, "0")}s`;
 }
 
 /** Step counts for a build; `total` comes from the engine's "n/N" counters when it reported them. */
@@ -132,20 +130,30 @@ function useBuilds(engine: EngineKind) {
   });
 }
 
-/** Build again, edit and build again, cancel and delete, shared by the list and the detail page. */
+/** Build again, edit and build again, cancel and delete, shared by the list and the detail page. A Bake target runs again through Bake. */
 function useBuildActions() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { build, cancel, notify } = useActivity();
   const { openBuild, confirm } = useUi();
+  const startBake = useStartBake();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["builds"] });
   return {
-    again: (r: BuildRecord) => navigate(`/builds/${build(r.engine, r.spec)}`),
-    edit: (r: BuildRecord) => openBuild(r.spec, (id) => navigate(`/builds/${id}`)),
-    cancel: (r: BuildRecord) => cancel(r.id),
+    again: (r: BuildRecord) => {
+      if (!r.bake) return navigate(`/builds/${build(r.engine, r.spec)}`);
+      startBake(r.engine, rebakeRequest(r), r.bake.target);
+      navigate(bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target]));
+    },
+    edit: (r: BuildRecord) => (r.bake ? navigate(bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target])) : openBuild(r.spec, (id) => navigate(`/builds/${id}`))),
+    // A Bake target's build is one part of its run, so Cancel stops the run.
+    cancel: (r: BuildRecord) => {
+      if (!r.bake) return cancel(r.id);
+      const run = bakeRuns.get(sourceKey({ folder: r.bake.folder, files: r.bake.files }));
+      if (run?.status === "running") cancel(run.jobId);
+    },
     remove: async (r: BuildRecord, after?: () => void) => {
       const ok = await confirm({
-        title: `Delete this build of ${buildName(r.spec)}?`,
+        title: `Delete this build of ${buildName(r.spec, r.bake)}?`,
         body: "Its record and log are removed from Quayside's history. The image it built isn't touched.",
         confirmLabel: "Delete Build",
       });
@@ -187,21 +195,27 @@ export function BuildsPage() {
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
   // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench. A
-  // folder without one can be containerized instead.
-  const openDockerfile = (path: string) =>
-    api.buildResolveDrop(path).then(
+  // folder without one can be containerized instead, or baked when it has a Bake file.
+  const openDockerfile = (path: string) => {
+    if (isBakeFile(path)) return navigate(bakeHref({ folder: folderOf(path), files: [path] }));
+    return api.buildResolveDrop(path).then(
       (t) => navigate(workbenchHref(t.file, t.context)),
-      (e: { message: string }) =>
+      async (e: { message: string }) => {
+        const noDockerfile = e.message.startsWith("There's no Dockerfile in");
+        const bakeFolder = noDockerfile ? await buildkitApi.bakeFiles(path).catch(() => null) : null;
+        if (bakeFolder?.files.length) return navigate(bakeHref({ folder: bakeFolder.folder, files: [] }));
         notify(
           {
             tone: "danger",
             title: "That isn't a Dockerfile",
             description: e.message,
-            action: e.message.startsWith("There's no Dockerfile in") ? { label: "Containerize This Folder", href: containerizeHref(path) } : undefined,
+            action: noDockerfile ? { label: "Containerize This Folder", href: containerizeHref(path) } : undefined,
           },
           "failure",
-        ),
+        );
+      },
     );
+  };
   const dragging = useFileDrop((path) => void openDockerfile(path));
   const choose = async (directory: boolean) => {
     const picked = await open({ directory, multiple: false, title: directory ? "Choose a folder with a Dockerfile" : "Choose a Dockerfile" });
@@ -212,11 +226,11 @@ export function BuildsPage() {
   const visible = useMemo(
     () =>
       sortBy(
-        all.filter((b) => matches(list.query, buildName(b.spec), b.spec.context, LAMPS[b.status].label)),
+        all.filter((b) => matches(list.query, buildName(b.spec, b.bake), b.spec.context, LAMPS[b.status].label)),
         list.sort,
         {
           status: (b) => b.status,
-          name: (b) => buildName(b.spec),
+          name: (b) => buildName(b.spec, b.bake),
           steps: (b) => stepSummary(b.progress).total,
           duration: (b) => elapsed(b, now),
           started: (b) => b.startedMs,
@@ -251,7 +265,7 @@ export function BuildsPage() {
           <span className="drop-zone-card">
             <Hammer size={28} />
             <strong>Drop to check and build</strong>
-            <span>A Dockerfile, or a folder with one in it.</span>
+            <span>A Dockerfile, a Bake file, or a folder with one in it.</span>
           </span>
         </div>
       )}
@@ -274,6 +288,7 @@ export function BuildsPage() {
       </header>
 
       <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} />
+      <BakeFiles />
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
@@ -323,7 +338,7 @@ export function BuildsPage() {
               </TableHeader>
               <TableBody items={visible} dependencies={[columns, now]}>
                 {(b) => {
-                  const name = buildName(b.spec);
+                  const name = buildName(b.spec, b.bake);
                   const steps = stepSummary(b.progress);
                   const running = b.status === "running";
                   return (
@@ -335,9 +350,16 @@ export function BuildsPage() {
                             return (
                               <Cell textValue={name}>
                                 <span className="build-cell">
-                                  <Link className="cell-title cell-link mono" href={`/builds/${b.id}`} translate="no">
-                                    <span title={name}>{name}</span>
-                                  </Link>
+                                  <span className="build-name-line">
+                                    <Link className="cell-title cell-link mono" href={`/builds/${b.id}`} translate="no">
+                                      <span title={name}>{name}</span>
+                                    </Link>
+                                    {b.bake && (
+                                      <span className="tag" title={`The ${b.bake.target} target of a Bake run`}>
+                                        Bake
+                                      </span>
+                                    )}
+                                  </span>
                                   <span className="build-context mono" title={b.spec.context} translate="no">
                                     {b.spec.context}
                                   </span>
@@ -378,9 +400,9 @@ export function BuildsPage() {
                                     label={`Actions for ${name}`}
                                     actions={[
                                       running
-                                        ? { id: "cancel", label: "Cancel Build", icon: Square }
-                                        : { id: "again", label: "Build Again", icon: RotateCcw },
-                                      { id: "edit", label: "Edit and Build Again…", icon: SlidersHorizontal },
+                                        ? { id: "cancel", label: b.bake ? "Cancel Bake" : "Cancel Build", icon: Square }
+                                        : { id: "again", label: b.bake ? "Bake Again" : "Build Again", icon: RotateCcw },
+                                      { id: "edit", label: b.bake ? "Open in Bake" : "Edit and Build Again…", icon: SlidersHorizontal },
                                       { id: "log", label: "View Log", icon: ScrollText },
                                       { id: "copy", label: "Copy Folder Path", icon: Copy },
                                       { id: "delete", label: "Delete…", icon: Trash, danger: true, separatorBefore: true, disabled: running },
@@ -432,6 +454,7 @@ export function BuildsPage() {
       )}
 
       <Builders />
+      <BuildkitHistory />
     </div>
   );
 }
@@ -522,13 +545,31 @@ export function failingLine(dockerfile: string, instruction: string | undefined)
 function DockerfileView({ record }: { record: BuildRecord }) {
   const navigate = useNavigate();
   const file = useQuery({ queryKey: ["builds", "dockerfile", record.id], queryFn: () => api.buildDockerfile(record.id), staleTime: 5_000, retry: false });
-  const check = useDockerfileCheck(file.data?.path ?? null, record.spec.context);
+  // An inline Dockerfile lives in the Bake file, which the checks can't read as one.
+  const check = useDockerfileCheck(file.data && !file.data.inline ? file.data.path : null, record.spec.context);
   const [selected, setSelected] = useState<string | null>(null);
   const failed = record.progress.steps.find((s) => s.status === "failed")?.instruction;
   if (file.isPending) return <SkeletonRows rows={6} label="Loading the Dockerfile" />;
   if (file.error) return <Banner tone="warn" icon={TriangleExclamationPoint} title="Couldn't show the Dockerfile">{file.error.message}</Banner>;
   const mark = failingLine(file.data.text, failed);
   const counts = check.data ? findingCounts(check.data.findings) : null;
+  if (file.data.inline) {
+    return (
+      <div className="build-dockerfile">
+        <div className="build-log-bar">
+          <span className="subtle truncate" title={file.data.path}>
+            Written inline in <span className="mono">{folderName(file.data.path)}</span>
+          </span>
+          {mark && <span className="tag tag-danger">Failed on line {mark}</span>}
+          <span className="toolbar-spacer" />
+          <CopyButton value={file.data.text} label="Copy the Dockerfile" />
+        </div>
+        <div className="build-dockerfile-body">
+          <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="build-dockerfile">
       <div className="build-log-bar">
@@ -580,9 +621,11 @@ function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; 
       ? LAMPS.running
       : step.status === "failed"
         ? LAMPS.failed
-        : step.status === "cached"
-          ? { tone: "info", label: "Cached", icon: Zap }
-          : { tone: "ok", label: "Done", icon: CircleCheck };
+        : step.status === "cancelled"
+          ? { tone: "idle", label: "Stopped", icon: CircleSlash }
+          : step.status === "cached"
+            ? { tone: "info", label: "Cached", icon: Zap }
+            : { tone: "ok", label: "Done", icon: CircleCheck };
   const ms = step.startedMs ? (step.finishedMs ?? now) - step.startedMs : null;
   const hasOutput = step.output.length > 0;
   const body = (
@@ -809,7 +852,7 @@ function BuildDetail({ id }: { id: string }) {
   // Smaller, faster images: offered once a build has finished on the engine in use.
   const optimize = useAssist({
     label: "Optimize Dockerfile",
-    subject: r ? buildName(r.spec) : "",
+    subject: r ? buildName(r.spec, r.bake) : "",
     enabled: !!r && r.status !== "running" && r.engine === engine,
     input: () => ({ assist: "dockerfile", engine: r!.engine, build: r!.id }),
   });
@@ -846,7 +889,7 @@ function BuildDetail({ id }: { id: string }) {
     );
   }
 
-  const name = buildName(r.spec);
+  const name = buildName(r.spec, r.bake);
   const steps = stepSummary(r.progress);
   const imageHref = r.status === "succeeded" && r.spec.tags[0] ? `/images/${encodeURIComponent(r.spec.tags[0])}` : null;
   const runningStep = r.progress.steps.find((s) => s.status === "running");
@@ -889,16 +932,16 @@ function BuildDetail({ id }: { id: string }) {
                   Check Readiness
                 </Button>
               )}
-              <Button icon={SlidersHorizontal} onPress={() => actions.edit(r)}>
-                Edit and Build Again…
+              <Button icon={r.bake ? Layers : SlidersHorizontal} onPress={() => actions.edit(r)}>
+                {r.bake ? "Open in Bake" : "Edit and Build Again…"}
               </Button>
               {running ? (
                 <Button icon={Square} onPress={() => actions.cancel(r)}>
-                  Cancel Build
+                  {r.bake ? "Cancel Bake" : "Cancel Build"}
                 </Button>
               ) : (
                 <Button variant="primary" icon={RotateCcw} onPress={() => actions.again(r)}>
-                  Build Again
+                  {r.bake ? `Bake ${r.bake.target} Again` : "Build Again"}
                 </Button>
               )}
             </>
@@ -947,6 +990,37 @@ function BuildDetail({ id }: { id: string }) {
             <Fact icon={SlidersHorizontal} label="Build arguments">
               <span className="mono truncate fact-line" title={r.spec.buildArgs.map((a) => `${a.key}=${a.value}`).join("\n")} translate="no">
                 {r.spec.buildArgs.map((a) => a.key).join(", ")}
+              </span>
+            </Fact>
+          )}
+          {r.bake && (
+            <Fact icon={Layers} label="Bake target">
+              <span className="fact-line truncate">
+                <Link className="cell-link mono" href={bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target])} translate="no">
+                  {r.bake.target}
+                </Link>
+                <span className="subtle"> in {r.bake.files.length ? r.bake.files.map(folderName).join(", ") : folderName(r.bake.folder)}</span>
+              </span>
+            </Fact>
+          )}
+          {(r.spec.builder || r.bake?.builder) && (
+            <Fact icon={Hammer} label="Builder">
+              <span className="mono truncate fact-line" translate="no">
+                {r.spec.builder ?? r.bake?.builder}
+              </span>
+            </Fact>
+          )}
+          {(r.spec.cacheFrom?.length ?? 0) > 0 && (
+            <Fact icon={Zap} label="Cache read from">
+              <span className="mono truncate fact-line" title={r.spec.cacheFrom!.map(cacheWords).join("\n")} translate="no">
+                {r.spec.cacheFrom!.map(cacheWords).join(", ")}
+              </span>
+            </Fact>
+          )}
+          {r.spec.cacheTo && (
+            <Fact icon={Zap} label="Cache saved to">
+              <span className="mono truncate fact-line" title={cacheWords(r.spec.cacheTo)} translate="no">
+                {cacheWords(r.spec.cacheTo)}
               </span>
             </Fact>
           )}

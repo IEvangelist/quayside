@@ -103,7 +103,7 @@ export type { Args, Handler };
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" || scenario === "long" || scenario === "w1-debug-shell-toolbox" || scenario === "w1-debug-shell-readonly" || scenario.startsWith("w2-kube-everywhere-") ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" || scenario === "long" || scenario === "w1-debug-shell-toolbox" || scenario === "w1-debug-shell-readonly" || scenario.startsWith("w2-kube-everywhere-") || (scenario.startsWith("w2-builds-bake") && scenario !== "w2-builds-bake-wslc") ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
 // Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
@@ -773,13 +773,6 @@ export const handlers: Record<string, Handler> = {
         : ["Restarting the engine…", "The engine is running"];
     return timeline(a.jobId, 500, lines(send, steps), () => null);
   },
-  buildx_builders: (a) =>
-    a.engine === "wslc"
-      ? [{ name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.12.5", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3", "linux/386"], nodes: 1, error: null }]
-      : [
-          { name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.35.2", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3"], nodes: 1, error: null },
-          { name: "multiarch", driver: "docker-container", current: false, status: "inactive", buildkit: null, platforms: ["linux/amd64", "linux/arm64", "linux/arm/v7"], nodes: 1, error: null },
-        ],
 
   // Lists
   containers_list: () => containerList(),

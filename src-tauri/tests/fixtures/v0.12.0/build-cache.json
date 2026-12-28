@@ -1,0 +1,35 @@
+{
+  "id": "4a1f9c2e-6b3d-4e7a-9f08-1c5d2e8b7a60",
+  "engine": "docker",
+  "spec": {
+    "context": "C:\\src\\shop\\api",
+    "dockerfile": null,
+    "tags": ["shop-api:latest"],
+    "buildArgs": [],
+    "target": null,
+    "noCache": false,
+    "pull": true,
+    "secrets": [],
+    "platform": null,
+    "builder": "multiarch",
+    "cacheFrom": [
+      { "kind": "local", "location": "C:\\cache\\shop-api", "allStages": false },
+      { "kind": "registry", "location": "ghcr.io/contoso/shop-api:cache", "allStages": false }
+    ],
+    "cacheTo": { "kind": "local", "location": "C:\\cache\\shop-api", "allStages": true }
+  },
+  "status": "succeeded",
+  "startedMs": 1798465631561,
+  "finishedMs": 1798465635957,
+  "progress": {
+    "steps": [
+      { "index": 1, "total": 2, "instruction": "FROM docker.io/library/node:24-alpine", "status": "cached", "output": [], "startedMs": 1798465631600, "finishedMs": 1798465631700 },
+      { "index": 2, "total": 2, "instruction": "RUN npm ci --omit=dev", "status": "done", "output": [], "startedMs": 1798465631700, "finishedMs": 1798465635900 }
+    ],
+    "exporting": false,
+    "error": null
+  },
+  "error": null,
+  "logBytes": 2048,
+  "imageId": "sha256:6bd86738bdd0172cbb465e9524c0f1ef29799751bac020f4948d4e983d5ba161"
+}

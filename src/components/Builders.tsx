@@ -1,12 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
-import { Circle, CircleCheck, CircleX, Eraser, Hammer, HardDrive, LoaderCircle } from "lucide-react";
-import { api, supportOf, type Builder } from "../lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Circle, CircleCheck, CircleX, Copy, Ellipsis, Eraser, FileSearch, Hammer, HardDrive, LoaderCircle, Play, Plus, Square, Trash } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { Button as AriaButton, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { useSearchParams } from "react-router";
+import { api, supportOf, type Builder, type BuilderNode, type EngineErrorPayload } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { buildkitApi, unsupportedReason } from "../lib/buildkit";
 import { useEngine } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes, formatRelative, pluralize } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { Lamp, type LampSpec } from "./status";
-import { Button, SkeletonRows } from "./ui";
+import { ActionMenu, Button, SkeletonRows } from "./ui";
+
+/** The dialog loads when someone opens it. */
+const BuilderCreateDialog = lazy(() => import("./BuilderCreateDialog").then((m) => ({ default: m.BuilderCreateDialog })));
 
 export function builderLamp(status: string): LampSpec {
   switch (status) {
@@ -28,18 +36,195 @@ export function builderDetail(b: Builder): string {
   return [b.driver && `${b.driver} driver`, b.buildkit && `BuildKit ${b.buildkit}`, b.nodes > 1 && pluralize(b.nodes, "node")].filter(Boolean).join(" · ");
 }
 
-/** The engine's BuildKit builders from `docker buildx ls`, and its build cache with Clear Cache, under the build history. */
+/** A builder a Docker context owns (the docker driver): it runs as long as its engine does. */
+export const ownedByContext = (b: Pick<Builder, "driver">) => b.driver === "docker" || b.driver == null;
+
+const lastBuilt = (b: Builder) => {
+  const at = b.lastActivity ? Date.parse(b.lastActivity) : NaN;
+  return Number.isNaN(at) ? null : `last built ${formatRelative(at / 1000)}`;
+};
+
+function Settings({ label, rows }: { label: string; rows: { key: string; value: string }[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <div className="bk-dl-row">
+      <dt>{label}</dt>
+      <dd>
+        <ul className="bk-list">
+          {rows.map((r) => (
+            <li key={r.key} className="mono truncate" title={`${r.key}=${r.value}`} translate="no">
+              {r.key}
+              <span className="subtle">={r.value}</span>
+            </li>
+          ))}
+        </ul>
+      </dd>
+    </div>
+  );
+}
+
+const gcWords = (g: BuilderNode["gc"][number]) =>
+  [
+    g.all ? "Everything" : g.filters.length ? g.filters.join(", ") : "Unused cache",
+    g.keepSeconds != null && `kept ${g.keepSeconds >= 86_400 ? pluralize(Math.round(g.keepSeconds / 86_400), "day") : pluralize(Math.round(g.keepSeconds / 3600), "hour")}`,
+    g.maxUsedBytes != null && `up to ${formatBytes(g.maxUsedBytes)}`,
+    g.reservedBytes != null && `${formatBytes(g.reservedBytes)} reserved`,
+    g.minFreeBytes != null && `leaves ${formatBytes(g.minFreeBytes)} free`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+/** Everything `docker buildx ls` says about a builder, node by node. */
+export function BuilderInspect({ builder, onClose }: { builder: Builder | null; onClose: () => void }) {
+  const b = builder;
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={!!b} onOpenChange={(o) => !o && onClose()} isDismissable>
+      <Modal className="modal modal-wide">
+        <Dialog className="dialog bk-detail">
+          {b && (
+            <>
+              <div>
+                <Heading slot="title" className="dialog-title mono" translate="no">
+                  {b.name}
+                </Heading>
+                <p className="bk-status">
+                  <Lamp spec={builderLamp(b.status)} />
+                  <span className="subtle">{[builderDetail(b), b.current && "in use", lastBuilt(b)].filter(Boolean).join(" · ")}</span>
+                </p>
+              </div>
+              {ownedByContext(b) && <p className="subtle">This builder belongs to a Docker context, so it runs as long as its engine does and can't be stopped or removed on its own.</p>}
+              {(b.details ?? []).map((n) => (
+                <section key={n.name} className="bk-pairs" aria-label={`Node ${n.name}`}>
+                  <h3 className="bk-subtitle">
+                    <span className="mono" translate="no">
+                      {n.name}
+                    </span>
+                    <Lamp spec={builderLamp(n.status)} />
+                  </h3>
+                  <dl className="bk-dl">
+                    <div className="bk-dl-row">
+                      <dt>Endpoint</dt>
+                      <dd className="mono truncate" title={n.endpoint ?? ""} translate="no">
+                        {n.endpoint ?? "—"}
+                      </dd>
+                    </div>
+                    {n.buildkit && (
+                      <div className="bk-dl-row">
+                        <dt>BuildKit</dt>
+                        <dd className="mono">{n.buildkit}</dd>
+                      </div>
+                    )}
+                    {n.platforms.length > 0 && (
+                      <div className="bk-dl-row">
+                        <dt>Platforms</dt>
+                        <dd className="mono bk-wrap" translate="no">
+                          {n.platforms.join(", ")}
+                        </dd>
+                      </div>
+                    )}
+                    <Settings label="Driver options" rows={n.driverOpts} />
+                    {n.flags.length > 0 && (
+                      <div className="bk-dl-row">
+                        <dt>BuildKit flags</dt>
+                        <dd className="mono bk-wrap" translate="no">
+                          {n.flags.join(" ")}
+                        </dd>
+                      </div>
+                    )}
+                    <Settings label="Labels" rows={n.labels} />
+                    {n.gc.length > 0 && (
+                      <div className="bk-dl-row">
+                        <dt>Cache cleanup</dt>
+                        <dd>
+                          <ul className="bk-list">
+                            {n.gc.map((g, i) => (
+                              <li key={i}>{gcWords(g)}</li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    )}
+                    {n.error && (
+                      <div className="bk-dl-row">
+                        <dt>Error</dt>
+                        <dd>{n.error}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              ))}
+              <div className="dialog-actions">
+                <Button variant="primary" onPress={onClose}>
+                  Close
+                </Button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+/**
+ * The engine's BuildKit builders from `docker buildx ls`, with Create a Builder and each one's
+ * actions, and its build cache with Clear Cache, under the build history.
+ */
 export function Builders() {
   const { activeInfo } = useEngine();
   const engine = activeInfo?.kind;
   const support = supportOf(activeInfo, "builds.cache");
   const available = support?.support === "available";
+  const manageWhy = unsupportedReason(activeInfo, "builds.builders");
   const builders = useQuery({ queryKey: [engine, "builders"], queryFn: () => api.buildxBuilders(engine!), enabled: !!engine && available, staleTime: 30_000, retry: false });
   const usage = useDiskUsage();
   const cache = usage.data?.categories.find((c) => c.kind === "buildCache");
   const prune = usePrune("buildCache");
   const { confirm } = useUi();
+  const { notify, runTask } = useActivity();
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const creating = params.get("create") === "builder";
+  const [inspecting, setInspecting] = useState<Builder | null>(null);
   if (!engine || !support) return null;
+
+  const setCreating = (on: boolean) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (on) next.set("create", "builder");
+        else next.delete("create");
+        return next;
+      },
+      { replace: true },
+    );
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: [engine, "builders"] });
+  const act = async (b: Builder, id: string) => {
+    const name = b.name;
+    const attempt = async (work: () => Promise<void>, done: string, failed: string) => {
+      try {
+        await work();
+        notify({ tone: "ok", title: done }, "success");
+      } catch (e) {
+        notify({ tone: "danger", title: failed, description: (e as EngineErrorPayload).message }, "failure");
+      } finally {
+        refresh();
+      }
+    };
+    if (id === "use") await attempt(() => buildkitApi.builderUse(engine, name), `Builds use ${name} now`, `Couldn't switch to ${name}`);
+    else if (id === "stop") await attempt(() => buildkitApi.builderStop(engine, name), `Stopped ${name}`, `Couldn't stop ${name}`);
+    else if (id === "start") runTask(engine, `Start builder ${name}`, (jobId, onOutput) => buildkitApi.builderStart(engine, name, jobId, onOutput), { title: `Started ${name}`, invalidate: ["builders"] });
+    else if (id === "inspect") setInspecting(b);
+    else if (id === "copy") void navigator.clipboard.writeText(name).then(() => notify({ tone: "ok", title: "Copied the builder's name" }, "info"));
+    else if (id === "remove") {
+      const ok = await confirm({
+        title: `Remove ${name}?`,
+        body: `${name}'s BuildKit${b.driver === "docker-container" ? " container" : ""} and its build cache go. Images it put into the engine stay.${b.current ? " Builds go back to the engine's own builder." : ""}`,
+        confirmLabel: "Remove",
+      });
+      if (ok) await attempt(() => buildkitApi.builderRemove(engine, name), `Removed ${name}`, `Couldn't remove ${name}`);
+    }
+  };
 
   const clear = async () => {
     const ok = await confirm({ title: "Clear the build cache?", body: "Cached build steps are deleted, so your next builds run every step again.", confirmLabel: "Clear Cache" });
@@ -48,61 +233,99 @@ export function Builders() {
 
   return (
     <section className="builders" aria-labelledby="builders-title">
-      <h2 id="builders-title">Builders</h2>
+      <div className="bk-head">
+        <h2 id="builders-title">Builders</h2>
+        {available && !manageWhy && (
+          <Button size="sm" icon={Plus} onPress={() => setCreating(true)}>
+            Create Builder…
+          </Button>
+        )}
+      </div>
       {support.support === "unsupported" ? (
         <p className="subtle">{support.reason}</p>
       ) : builders.isPending ? (
         <SkeletonRows rows={2} label="Finding builders" />
       ) : (
-        <ul className="storage-rows">
-          {builders.error ? (
-            <li className="storage-row">
-              <span className="subtle">Couldn't list builders: {builders.error.message}</span>
-            </li>
-          ) : (
-            builders.data.map((b) => (
-              <li key={b.name} className="storage-row">
-                <span className="fact-icon" aria-hidden="true">
-                  <Hammer size={16} />
-                </span>
-                <span className="storage-row-text">
-                  <span className="storage-row-title">
-                    <span className="mono" translate="no">
-                      {b.name}
-                    </span>
-                    {b.current && <span className="tag builder-tag">In use</span>}
-                  </span>
-                  {builderDetail(b) && <span className="subtle">{builderDetail(b)}</span>}
-                  {b.platforms.length > 0 && (
-                    <span className="subtle mono builder-platforms" translate="no">
-                      {b.platforms.join(", ")}
-                    </span>
-                  )}
-                  {b.error && <span className="subtle builder-platforms">{b.error}</span>}
-                </span>
-                <span className="storage-row-size">
-                  <Lamp spec={builderLamp(b.status)} />
-                </span>
+        <>
+          {manageWhy && <p className="subtle">{manageWhy}</p>}
+          <ul className="storage-rows">
+            {builders.error ? (
+              <li className="storage-row">
+                <span className="subtle">Couldn't list builders: {builders.error.message}</span>
               </li>
-            ))
-          )}
-          <li className="storage-row">
-            <span className="fact-icon" aria-hidden="true">
-              <HardDrive size={16} />
-            </span>
-            <span className="storage-row-text">
-              <span className="storage-row-title">Build cache</span>
-              <span className="subtle">{cache ? pluralize(cache.count, "cache entry", "cache entries") : usage.isPending ? "Measuring…" : "Not reported"}</span>
-            </span>
-            <span className="storage-row-size num">
-              {cache?.sizeBytes != null ? formatBytes(cache.sizeBytes) : null}
-              {(cache?.reclaimableBytes ?? 0) > 0 && <span className="storage-row-reclaim">{formatBytes(cache?.reclaimableBytes)} reclaimable</span>}
-            </span>
-            <Button size="sm" variant="quiet" icon={Eraser} isDisabled={!cache?.sizeBytes} isPending={prune.isPending} onPress={() => void clear()}>
-              Clear Cache
-            </Button>
-          </li>
-        </ul>
+            ) : (
+              builders.data.map((b) => {
+                const own = !manageWhy && !ownedByContext(b);
+                const actions = [
+                  ...(!manageWhy && !b.current ? [{ id: "use", label: "Use for Builds", icon: CircleCheck }] : []),
+                  ...(own && b.status !== "running" && b.status !== "booting" ? [{ id: "start", label: "Start", icon: Play }] : []),
+                  ...(own && b.status === "running" ? [{ id: "stop", label: "Stop", icon: Square }] : []),
+                  { id: "inspect", label: "Inspect…", icon: FileSearch },
+                  { id: "copy", label: "Copy Name", icon: Copy },
+                  ...(own ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true }] : []),
+                ];
+                const detail = [builderDetail(b), lastBuilt(b)].filter(Boolean).join(" · ");
+                return (
+                  <li key={b.name} className="storage-row">
+                    <span className="fact-icon" aria-hidden="true">
+                      <Hammer size={16} />
+                    </span>
+                    <span className="storage-row-text">
+                      <span className="storage-row-title">
+                        <span className="mono truncate" translate="no">
+                          {b.name}
+                        </span>
+                        {b.current && <span className="tag builder-tag">In use</span>}
+                      </span>
+                      {detail && <span className="subtle">{detail}</span>}
+                      {b.platforms.length > 0 && (
+                        <span className="subtle mono builder-platforms" translate="no">
+                          {b.platforms.join(", ")}
+                        </span>
+                      )}
+                      {b.error && <span className="subtle builder-platforms">{b.error}</span>}
+                    </span>
+                    <span className="storage-row-size">
+                      <Lamp spec={builderLamp(b.status)} />
+                    </span>
+                    <ActionMenu
+                      label={`Actions for ${b.name}`}
+                      actions={actions}
+                      onAction={(id) => void act(b, id)}
+                      trigger={
+                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${b.name}`}>
+                          <Ellipsis size={16} aria-hidden="true" />
+                        </AriaButton>
+                      }
+                    />
+                  </li>
+                );
+              })
+            )}
+            <li className="storage-row">
+              <span className="fact-icon" aria-hidden="true">
+                <HardDrive size={16} />
+              </span>
+              <span className="storage-row-text">
+                <span className="storage-row-title">Build cache</span>
+                <span className="subtle">{cache ? pluralize(cache.count, "cache entry", "cache entries") : usage.isPending ? "Measuring…" : "Not reported"}</span>
+              </span>
+              <span className="storage-row-size num">
+                {cache?.sizeBytes != null ? formatBytes(cache.sizeBytes) : null}
+                {(cache?.reclaimableBytes ?? 0) > 0 && <span className="storage-row-reclaim">{formatBytes(cache?.reclaimableBytes)} reclaimable</span>}
+              </span>
+              <Button size="sm" variant="quiet" icon={Eraser} isDisabled={!cache?.sizeBytes} isPending={prune.isPending} onPress={() => void clear()}>
+                Clear Cache
+              </Button>
+            </li>
+          </ul>
+        </>
+      )}
+      <BuilderInspect builder={inspecting} onClose={() => setInspecting(null)} />
+      {creating && !manageWhy && (
+        <Suspense fallback={null}>
+          <BuilderCreateDialog isOpen onClose={() => setCreating(false)} existing={(builders.data ?? []).map((b) => b.name)} />
+        </Suspense>
       )}
     </section>
   );

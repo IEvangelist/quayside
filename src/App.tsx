@@ -44,6 +44,7 @@ const pages = {
   compare: () => import("./pages/Compare"),
   images: () => import("./pages/Images"),
   builds: () => import("./pages/Builds"),
+  bake: () => import("./pages/Bake"),
   dockerfile: () => import("./pages/DockerfileWorkbench"),
   containerize: () => import("./pages/Containerize"),
   apps: () => import("./pages/Apps"),
@@ -78,6 +79,7 @@ const ComparePage = page(pages.compare, (m) => m.ComparePage);
 const ImagesPage = page(pages.images, (m) => m.ImagesPage);
 const BuildsPage = page(pages.builds, (m) => m.BuildsPage);
 const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
+const BakePage = page(pages.bake, (m) => m.BakePage);
 const DockerfileWorkbenchPage = page(pages.dockerfile, (m) => m.DockerfileWorkbenchPage);
 const ContainerizePage = page(pages.containerize, (m) => m.ContainerizePage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
@@ -466,6 +468,7 @@ function Workspace() {
               <Route path="/builds" element={<BuildsPage />} />
               <Route path="/builds/dockerfile" element={<DockerfileWorkbenchPage />} />
               <Route path="/builds/containerize" element={<ContainerizePage />} />
+              <Route path="/builds/bake" element={<BakePage />} />
           <Route path="/builds/:id" element={<BuildDetailPage />} />
               <Route path="/volumes" element={<VolumesPage />} />
               <Route path="/volumes/:name" element={<VolumeDetailPage />} />

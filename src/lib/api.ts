@@ -348,7 +348,7 @@ export const api = {
     return call<void>("build_log_follow", { id, from, jobId, onChunk: channel });
   },
   buildResolveDrop: (path: string) => call<DropTarget>("build_resolve_drop", { path }),
-  buildDockerfile: (id: string) => call<{ path: string; text: string }>("build_dockerfile", { id }),
+  buildDockerfile: (id: string) => call<{ path: string; text: string; inline?: boolean }>("build_dockerfile", { id }),
   buildDelete: (id: string) => call<void>("build_delete", { id }),
   buildsClear: (engine: EngineKind) => call<number>("builds_clear", { engine }),
   tagImage: (engine: EngineKind, source: string, target: string) => call<void>("image_tag", { engine, source, target }),
@@ -862,6 +862,29 @@ export interface Builder {
   platforms: string[];
   nodes: number;
   error: string | null;
+  /** When it last built, as Buildx records it. */
+  lastActivity?: string | null;
+  /** Each node in detail, for Inspect. */
+  details?: BuilderNode[];
+}
+
+export interface Setting {
+  key: string;
+  value: string;
+}
+
+/** One node of a builder: where BuildKit runs and how it's set up. */
+export interface BuilderNode {
+  name: string;
+  endpoint: string | null;
+  status: string;
+  buildkit: string | null;
+  platforms: string[];
+  driverOpts: Setting[];
+  flags: string[];
+  labels: Setting[];
+  gc: { all: boolean; filters: string[]; keepSeconds: number | null; maxUsedBytes: number | null; reservedBytes: number | null; minFreeBytes: number | null }[];
+  error: string | null;
 }
 
 export type ResetLevel = "system" | "everything";
@@ -888,6 +911,20 @@ export interface BuildSpec {
   secrets?: { id: string; file: string }[];
   /** The platform to build for, like linux/arm64. */
   platform?: string;
+  /** The BuildKit builder to build with; the one `docker buildx` uses when empty. */
+  builder?: string;
+  /** Where to read cached steps from. */
+  cacheFrom?: CacheOption[];
+  /** Where to save the build's cache. */
+  cacheTo?: CacheOption;
+}
+
+/** A build cache in a folder, a registry, or inside the image (saving only). */
+export interface CacheOption {
+  kind: "local" | "registry" | "inline";
+  location: string;
+  /** Saves every stage's steps (`mode=max`), not only the final image's. */
+  allStages: boolean;
 }
 
 export interface BuildStep {
@@ -896,7 +933,7 @@ export interface BuildStep {
   index: number;
   total: number;
   instruction: string;
-  status: "running" | "done" | "cached" | "failed";
+  status: "running" | "done" | "cached" | "failed" | "cancelled";
   output: string[];
   startedMs?: number | null;
   finishedMs?: number | null;
@@ -1358,6 +1395,24 @@ export interface BuildRecord {
   logBytes: number;
   /** The image a successful build made, as the engine lists it. Older records don't have it. */
   imageId?: string | null;
+  /** Set when the build was one target of a Bake run. */
+  bake?: BakeOrigin | null;
+  /** BuildKit's own record of the build (`builder/node/id`). */
+  buildkitRef?: string | null;
+}
+
+/** Where a Bake target's build came from, to run it again the same way. */
+export interface BakeOrigin {
+  folder: string;
+  files: string[];
+  target: string;
+  /** What the run was asked to build; none for the default group. */
+  asked: string[];
+  /** The run it was part of; every target of one run shares it. */
+  run: string;
+  dockerfileInline?: string | null;
+  platforms?: string[];
+  builder?: string | null;
 }
 
 export interface BuildProgress {

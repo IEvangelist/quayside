@@ -1,0 +1,115 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load local bake definitions
+#1 reading docker-bake.hcl 547B / 547B 0.0s done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 78B 0.0s done
+#2 DONE 0.1s
+
+#3 [base internal] load build definition from Dockerfile
+#3 transferring dockerfile: 75B 0.0s done
+#3 DONE 0.1s
+
+#4 [base internal] load metadata for docker.io/library/alpine:3.21
+#4 DONE 0.2s
+
+#5 [api internal] load .dockerignore
+#5 transferring context: 2B 0.0s done
+#5 DONE 0.1s
+
+#6 [api 1/2] FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+#6 resolve docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab 0.1s done
+#6 DONE 0.2s
+
+#7 [base internal] load .dockerignore
+#7 transferring context: 2B 0.0s done
+#7 DONE 0.2s
+
+#6 [api 1/2] FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+#6 CACHED
+
+#8 [api 2/2] RUN echo api && exit 3
+#8 ...
+
+#9 [web internal] load build definition from Dockerfile
+#9 transferring dockerfile: 68B 0.2s done
+#9 DONE 0.3s
+
+#7 [web internal] load .dockerignore
+#7 transferring context: 2B 0.0s done
+#7 DONE 0.3s
+
+#6 [base 1/2] FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+#6 resolve docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab 0.1s done
+#6 CACHED
+
+#8 [api 2/2] RUN echo api && exit 3
+#8 ...
+
+#6 [web 1/2] FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+#6 resolve docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab 0.1s done
+#6 CACHED
+
+#10 [web 2/2] RUN echo base > /base
+#10 CACHED
+
+#11 [web] importing cache manifest from local:17573765055701077399
+#11 inferred cache manifest type: application/vnd.oci.image.manifest.v1+json done
+#11 DONE 0.4s
+
+#8 [api 2/2] RUN echo api && exit 3
+#8 ...
+
+#12 [web 1/2] RUN echo web > /web
+#12 CACHED
+
+#13 [web] exporting to image
+#13 exporting layers
+#13 exporting layers done
+#13 exporting manifest sha256:b7227684a3186aad42fcce5eee92504f0e133a2c7e6bd3fd2e49a7c40981b771
+#13 exporting manifest sha256:b7227684a3186aad42fcce5eee92504f0e133a2c7e6bd3fd2e49a7c40981b771 0.2s done
+#13 exporting config sha256:d43677d7480942e74f4ac48d578e2b53e5f84cd1d13a2f4f7c44a58f2f4a3539
+#13 exporting config sha256:d43677d7480942e74f4ac48d578e2b53e5f84cd1d13a2f4f7c44a58f2f4a3539 0.6s done
+#13 ...
+
+#8 [api 2/2] RUN echo api && exit 3
+#8 2.331 api
+#8 ERROR: process "/bin/sh -c echo api && exit 3" did not complete successfully: exit code: 3
+
+#13 [web] exporting to image
+#13 exporting attestation manifest sha256:6cdeea864dade1f0cefbf5519eb773e1a6768a84359c5f7e68cbcc4992ed2e70
+#13 exporting attestation manifest sha256:6cdeea864dade1f0cefbf5519eb773e1a6768a84359c5f7e68cbcc4992ed2e70 0.9s done
+#13 exporting manifest list sha256:a1166d1559b3c9cc1999b7c0b0677f7812460c6ef185228806b546182f2aff39
+#13 exporting manifest list sha256:a1166d1559b3c9cc1999b7c0b0677f7812460c6ef185228806b546182f2aff39 1.5s done
+#13 naming to docker.io/quayside-probe/web:dev
+#13 naming to docker.io/quayside-probe/web:dev 0.3s done
+#13 unpacking to docker.io/quayside-probe/web:dev
+#13 unpacking to docker.io/quayside-probe/web:dev 0.2s done
+#13 DONE 5.3s
+
+#14 [web] exporting cache to client directory
+#14 preparing build cache for export 0.1s done
+#14 sending cache export
+#14 writing layer sha256:871d48e9bf6b789a439a4a19c1e152009924d818e60f7c51e498573223cd7cda 0.2s done
+#14 writing layer sha256:08fdd55fd057a43bbc1e1d786f8d958e144014557bddd81dfa21aaa4df775086 0.2s done
+#14 writing layer sha256:a26d991b2e1d9e2c56aac9e538505c16716afe888a251395d472aaa7ef0659c6
+#14 writing layer sha256:a26d991b2e1d9e2c56aac9e538505c16716afe888a251395d472aaa7ef0659c6 0.2s done
+#14 writing config sha256:a0806148491b667bc20c91740b326fade412c9f9cb238cf74d94eeb6b7e0543e
+#14 writing config sha256:a0806148491b667bc20c91740b326fade412c9f9cb238cf74d94eeb6b7e0543e 0.3s done
+#14 writing cache image manifest sha256:b1d63126cbe1f707d779fa2adcceb77b5d626a466ed5ea7adabf07d9003af976
+#14 sending cache export 0.7s done
+#14 writing cache image manifest sha256:b1d63126cbe1f707d779fa2adcceb77b5d626a466ed5ea7adabf07d9003af976 0.2s done
+#14 DONE 0.8s
+------
+ > [api 2/2] RUN echo api && exit 3:
+2.331 api
+------
+Dockerfile:2
+--------------------
+   1 |     FROM alpine:3.21
+   2 | >>> RUN echo api && exit 3
+   3 |     
+--------------------
+ERROR: target api: failed to solve: process "/bin/sh -c echo api && exit 3" did not complete successfully: exit code: 3

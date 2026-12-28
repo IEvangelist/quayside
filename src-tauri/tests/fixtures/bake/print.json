@@ -1,0 +1,62 @@
+{
+  "group": {
+    "all": {
+      "targets": [
+        "default",
+        "base"
+      ]
+    },
+    "default": {
+      "targets": [
+        "all",
+        "api",
+        "base",
+        "web"
+      ]
+    }
+  },
+  "target": {
+    "api": {
+      "context": "api",
+      "dockerfile": "Dockerfile",
+      "tags": [
+        "quayside-probe/api:dev"
+      ],
+      "target": ""
+    },
+    "base": {
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "dockerfile-inline": "FROM alpine:3.21\nRUN echo base \u003e /base"
+    },
+    "web": {
+      "context": ".",
+      "contexts": {
+        "base": "target:base"
+      },
+      "dockerfile": "Dockerfile",
+      "args": {
+        "MODE": "debug"
+      },
+      "tags": [
+        "quayside-probe/web:dev"
+      ],
+      "cache-from": [
+        {
+          "src": ".cache/web",
+          "type": "local"
+        }
+      ],
+      "cache-to": [
+        {
+          "dest": ".cache/web",
+          "mode": "max",
+          "type": "local"
+        }
+      ],
+      "platforms": [
+        "linux/amd64"
+      ]
+    }
+  }
+}

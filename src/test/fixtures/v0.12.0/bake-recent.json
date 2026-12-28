@@ -1,0 +1,10 @@
+[
+  { "folder": "C:\\Users\\dev\\src\\shop", "files": [], "targets": 5, "groups": 3, "openedMs": 1798465631561 },
+  {
+    "folder": "C:\\Users\\dev\\src\\docs",
+    "files": ["C:\\Users\\dev\\src\\docs\\docker-bake.hcl", "C:\\Users\\dev\\src\\docs\\docker-bake.override.hcl"],
+    "targets": 2,
+    "groups": 1,
+    "openedMs": 1798379231561
+  }
+]

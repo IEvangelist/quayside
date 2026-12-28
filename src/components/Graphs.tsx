@@ -86,7 +86,7 @@ const SAVE_TYPES: Record<"png" | "svg" | "mmd", { name: string; what: string }> 
  * (or a pinch) zooms at the pointer, the wheel or a drag on empty canvas pans, and + − 0 1 work from
  * the keyboard. The toolbar and the canvas's context menu export what's on screen.
  */
-function GraphFrame({
+export function GraphFrame({
   label,
   name,
   width,
@@ -403,7 +403,7 @@ function useContainerNodeMenu() {
 }
 
 /** Hover highlights what a node connects to; "Highlight Connections" pins it until cleared. */
-function useHighlight() {
+export function useHighlight() {
   const [hover, setHover] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const bind = (key: string) => ({

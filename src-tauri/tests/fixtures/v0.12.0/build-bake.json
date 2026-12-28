@@ -1,0 +1,40 @@
+{
+  "id": "7d3e1c52-9a4b-4f80-b2c6-5e1f0a9d8c34",
+  "engine": "docker",
+  "spec": {
+    "context": "C:\\src\\shop\\web",
+    "dockerfile": "C:\\src\\shop\\web\\Dockerfile",
+    "tags": ["shop-web:dev"],
+    "buildArgs": [{ "key": "MODE", "value": "debug" }],
+    "target": "runtime",
+    "noCache": false,
+    "pull": false,
+    "secrets": [],
+    "platform": "linux/amd64"
+  },
+  "status": "cancelled",
+  "startedMs": 1798465647700,
+  "finishedMs": 1798465655111,
+  "progress": {
+    "steps": [
+      { "stage": "build", "index": 1, "total": 3, "instruction": "FROM docker.io/library/node:24-alpine", "status": "cached", "output": [], "startedMs": 1798465647800, "finishedMs": 1798465647900 },
+      { "stage": "build", "index": 2, "total": 3, "instruction": "RUN npm ci", "status": "done", "output": ["added 112 packages in 6s"], "startedMs": 1798465647900, "finishedMs": 1798465654100 },
+      { "stage": "build", "index": 3, "total": 3, "instruction": "RUN npm run build", "status": "cancelled", "output": ["> shop-web@1.0.0 build"], "startedMs": 1798465654100, "finishedMs": 1798465655100 }
+    ],
+    "exporting": false,
+    "error": null
+  },
+  "error": null,
+  "logBytes": 4120,
+  "imageId": null,
+  "bake": {
+    "folder": "C:\\src\\shop",
+    "files": ["C:\\src\\shop\\docker-bake.hcl"],
+    "target": "web",
+    "asked": ["default"],
+    "run": "2b8f0e61-4c7d-4a93-8e15-d06c3a7b9f42",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "builder": "multiarch"
+  },
+  "buildkitRef": "multiarch/multiarch0/dz6arto36xff9835mn9qt9icl"
+}

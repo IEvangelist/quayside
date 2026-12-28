@@ -10,6 +10,7 @@ import { useUi } from "../lib/ui";
 import { validateNewReference } from "./ImageActions";
 import { useNavigate } from "react-router";
 import { craftApi, findingCounts, workbenchHref } from "../lib/craft";
+import { BuildAdvanced, advancedOf, advancedProblems, advancedSpec, advancedUsed, emptyAdvanced, type Advanced } from "./BuildAdvanced";
 import { Banner, Button, IconButton } from "./ui";
 
 type ArgRow = { id: number; key: string; value: string };
@@ -77,6 +78,8 @@ export function BuildDialog({
   const [target, setTarget] = useState("");
   const [noCache, setNoCache] = useState(false);
   const [pull, setPull] = useState(false);
+  const [advanced, setAdvanced] = useState<Advanced>(emptyAdvanced);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const secretsSupport = supportOf(activeInfo, "builds.secrets");
   const secretsUnsupported = secretsSupport?.support === "unsupported" ? secretsSupport.reason : null;
@@ -98,6 +101,9 @@ export function BuildDialog({
       setTarget(initial.target ?? "");
       setNoCache(initial.noCache);
       setPull(initial.pull);
+      const earlier = advancedOf(initial);
+      setAdvanced(earlier);
+      setAdvancedOpen(advancedUsed(earlier));
     }
   }, [isOpen, initial]);
 
@@ -147,7 +153,9 @@ export function BuildDialog({
 
   const submit = () => {
     setSubmitted(true);
-    if (contextUnsupported || contextProblem || tagProblem || argProblem || secretProblem || platformProblem) return;
+    const advancedProblem = advancedProblems(advanced, activeInfo).any;
+    if (advancedProblem) setAdvancedOpen(true);
+    if (contextUnsupported || contextProblem || tagProblem || argProblem || secretProblem || platformProblem || advancedProblem) return;
     const id = build(engine, {
       context: context.trim(),
       dockerfile: dockerfile.trim() || undefined,
@@ -158,6 +166,7 @@ export function BuildDialog({
       pull,
       secrets: secretsUnsupported ? [] : secrets.map((s) => ({ id: s.name.trim(), file: s.file.trim() })),
       platform: (!platformUnsupported && platform.trim()) || undefined,
+      ...advancedSpec(advanced, activeInfo),
     });
     if (onStarted) onStarted(id);
     else setActivityOpen(true);
@@ -371,6 +380,8 @@ export function BuildDialog({
               <Toggle label="Don't use the cache" hint="slower, but rebuilds every step" isSelected={noCache} onChange={setNoCache} />
               <Toggle label="Pull newer base images" hint="checks the registry for updated FROM images" isSelected={pull} onChange={setPull} />
             </div>
+
+            <BuildAdvanced value={advanced} onChange={setAdvanced} info={activeInfo} submitted={submitted} isOpen={advancedOpen} onOpenChange={setAdvancedOpen} />
 
             <div className="dialog-actions">
               <Button onPress={onClose}>Cancel</Button>

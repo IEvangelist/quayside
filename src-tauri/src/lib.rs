@@ -5,6 +5,7 @@ mod appmodel;
 #[doc(hidden)]
 pub mod bench;
 mod builds;
+mod buildkit;
 pub mod cli;
 mod cloudnet;
 mod security;
@@ -323,6 +324,20 @@ pub fn run() {
             commands::engine_reset_preview,
             commands::engine_reset,
             commands::buildx_builders,
+            buildkit::commands::bake_files,
+            buildkit::commands::bake_read,
+            buildkit::commands::bake_run,
+            buildkit::commands::builder_plan,
+            buildkit::commands::builder_create,
+            buildkit::commands::builder_start,
+            buildkit::commands::builder_stop,
+            buildkit::commands::builder_use,
+            buildkit::commands::builder_remove,
+            buildkit::commands::buildkit_history,
+            buildkit::commands::buildkit_history_inspect,
+            buildkit::commands::buildkit_history_export,
+            buildkit::commands::buildkit_history_import,
+            buildkit::commands::buildkit_history_remove,
             hub::image_search,
             hub::image_tags,
             hub::repository_info,

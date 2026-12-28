@@ -245,6 +245,35 @@ pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: 
     }
 }
 
+/// Runs a command in `cwd` and returns stdout, recorded like any call. For tools that read paths
+/// relative to where they run, like Bake's definitions.
+pub async fn run_in(exe: &Path, args: &[String], cwd: &Path, timeout: Duration) -> EngineResult<String> {
+    let started = crate::telemetry::start();
+    let result = async {
+        let mut cmd = command(exe, args);
+        cmd.current_dir(cwd);
+        finish(cmd.spawn()?, timeout, None).await
+    }
+    .await;
+    let kind = crate::telemetry::CallKind::Command;
+    match result {
+        Ok(output) => {
+            let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
+            if output.status.success() {
+                crate::telemetry::process(kind, exe, args, started, Ok(output.status.code()));
+                Ok(stdout)
+            } else {
+                crate::telemetry::process_failed(kind, exe, args, started, output.status.code(), &stderr, &stdout);
+                Err(command_error(&stderr, &stdout))
+            }
+        }
+        Err(e) => {
+            crate::telemetry::process(kind, exe, args, started, Err(&e));
+            Err(e)
+        }
+    }
+}
+
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.
 pub async fn run(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<String> {
     let out = capture(exe, args, timeout).await?;

@@ -1,6 +1,8 @@
 pub mod apple;
+pub mod bake;
 pub mod build;
 pub mod builders;
+pub mod buildkit_history;
 pub mod cli;
 pub mod compose;
 pub mod compose_merge;
@@ -395,6 +397,12 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "builds.secrets", support: build::secrets_support(kind) },
         Capability { feature: "builds.platforms", support: build::platforms_support(kind) },
         Capability { feature: "builds.cache", support: builders::cache_support(kind) },
+        Capability { feature: "builds.builders", support: builders::manage_support(kind) },
+        Capability { feature: "builds.bake", support: bake::bake_support(kind) },
+        Capability { feature: "builds.history", support: buildkit_history::history_support(kind) },
+        Capability { feature: "builds.cache.local", support: build::cache_kind_support(kind, build::CacheKind::Local) },
+        Capability { feature: "builds.cache.registry", support: build::cache_kind_support(kind, build::CacheKind::Registry) },
+        Capability { feature: "builds.cache.inline", support: build::cache_kind_support(kind, build::CacheKind::Inline) },
         Capability { feature: "containers.debug.toolbox", support: debug::toolbox_support(kind) },
         Capability { feature: "containers.debug.copy", support: debug::copy_support(kind) },
     ];

@@ -1,0 +1,21 @@
+[
+  {
+    "name": "all",
+    "description": "base, default",
+    "group": true
+  },
+  {
+    "name": "api"
+  },
+  {
+    "name": "base"
+  },
+  {
+    "name": "default",
+    "description": "api, web",
+    "group": true
+  },
+  {
+    "name": "web"
+  }
+]

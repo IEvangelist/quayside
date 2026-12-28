@@ -1,0 +1,181 @@
+{
+  "api": {
+    "buildx.build.provenance": {
+      "builder": {
+        "id": ""
+      },
+      "buildType": "https://mobyproject.org/buildkit@v1",
+      "materials": [
+        {
+          "uri": "pkg:docker/alpine@3.21?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+          }
+        }
+      ],
+      "invocation": {
+        "configSource": {
+          "entryPoint": "Dockerfile"
+        },
+        "parameters": {
+          "frontend": "dockerfile.v0",
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ],
+          "compatibilityVersion": 30
+        },
+        "environment": {
+          "dockerfileVersion": "1.29.0",
+          "platform": "linux/amd64"
+        }
+      }
+    },
+    "buildx.build.ref": "desktop-linux/desktop-linux/i7dsjbuhq2v9wvijzu8by87w5",
+    "containerimage.descriptor": {
+      "mediaType": "application/vnd.oci.image.index.v1+json",
+      "digest": "sha256:e443eee036bd6816059b2fbb599739965371a35c6fb3ccc336f4d1d9ee2564ad",
+      "size": 855
+    },
+    "containerimage.digest": "sha256:e443eee036bd6816059b2fbb599739965371a35c6fb3ccc336f4d1d9ee2564ad",
+    "image.name": "docker.io/quayside-probe/api:dev"
+  },
+  "base": {
+    "buildx.build.provenance": {
+      "builder": {
+        "id": ""
+      },
+      "buildType": "https://mobyproject.org/buildkit@v1",
+      "materials": [
+        {
+          "uri": "pkg:docker/alpine@3.21?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+          }
+        }
+      ],
+      "invocation": {
+        "configSource": {
+          "entryPoint": "Dockerfile"
+        },
+        "parameters": {
+          "frontend": "dockerfile.v0",
+          "args": {
+            "dockerfilekey": "dockerfile",
+            "local-sessionid:context": "cbpeg430dhz5mlwht29ovc4aj"
+          },
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ],
+          "root": {
+            "configSource": {
+              "path": "Dockerfile"
+            },
+            "request": {
+              "args": {
+                "dockerfilekey": "dockerfile",
+                "local-sessionid:context": "cbpeg430dhz5mlwht29ovc4aj"
+              }
+            }
+          },
+          "compatibilityVersion": 30
+        },
+        "environment": {
+          "dockerfileVersion": "1.29.0",
+          "platform": "linux/amd64"
+        }
+      }
+    },
+    "buildx.build.ref": "desktop-linux/desktop-linux/5v8o8sbmmnngd0u41ihx92c4g"
+  },
+  "web": {
+    "buildx.build.provenance": {
+      "builder": {
+        "id": ""
+      },
+      "buildType": "https://mobyproject.org/buildkit@v1",
+      "materials": [
+        {
+          "uri": "pkg:docker/alpine@3.21?digest=sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\u0026platform=linux%2Famd64",
+          "digest": {
+            "sha256": "bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+          }
+        }
+      ],
+      "invocation": {
+        "configSource": {
+          "entryPoint": "Dockerfile"
+        },
+        "parameters": {
+          "frontend": "dockerfile.v0",
+          "args": {
+            "build-arg:MODE": "debug",
+            "context:base": "input:0-base",
+            "frontend.caps": "moby.buildkit.frontend.contexts+forward",
+            "input-metadata:0-base": "{\"containerimage.config\":\"eyJhcmNoaXRlY3R1cmUiOiJhbWQ2NCIsIm9zIjoibGludXgiLCJyb290ZnMiOnsidHlwZSI6ImxheWVycyIsImRpZmZfaWRzIjpbInNoYTI1Njo0MmNjNzUwNGQ5ZDVmOTE4ZDZjYTUyZDk2NzA2ZTdiNjAyYzhmZmNhNWI4MGIxY2FkNDRlMDA0ZTFjNjlmYjcwIl19LCJoaXN0b3J5IjpbeyJjcmVhdGVkIjoiMjAyNi0xMS0wNVQxODowMDo0My4xODE2NzU2NThaIiwiY3JlYXRlZF9ieSI6IkFERCBhbHBpbmUtbWluaXJvb3Rmcy0zLjIxLjEwLXg4Nl82NC50YXIuZ3ogLyAjIGJ1aWxka2l0IiwiY29tbWVudCI6ImJ1aWxka2l0LmRvY2tlcmZpbGUudjAifSx7ImNyZWF0ZWQiOiIyMDI2LTExLTA1VDE4OjAwOjQzLjE4MTY3NTY1OFoiLCJjcmVhdGVkX2J5IjoiQ01EIFtcIi9iaW4vc2hcIl0iLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCIsImVtcHR5X2xheWVyIjp0cnVlfSx7ImNyZWF0ZWRfYnkiOiJSVU4gL2Jpbi9zaCAtYyBlY2hvIGJhc2UgXHUwMDNlIC9iYXNlICMgYnVpbGRraXQiLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCJ9XSwiY29uZmlnIjp7IkVudiI6WyJQQVRIPS91c3IvbG9jYWwvc2JpbjovdXNyL2xvY2FsL2JpbjovdXNyL3NiaW46L3Vzci9iaW46L3NiaW46L2JpbiJdLCJDbWQiOlsiL2Jpbi9zaCJdLCJXb3JraW5nRGlyIjoiLyJ9fQ==\"}",
+            "local-sessionid:context": "cbpeg430dhz5mlwht29ovc4aj"
+          },
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ],
+          "inputs": {
+            "0-base": {
+              "configSource": {
+                "path": "Dockerfile"
+              },
+              "request": {
+                "frontend": "dockerfile.v0",
+                "args": {
+                  "dockerfilekey": "dockerfile",
+                  "local-sessionid:context": "cbpeg430dhz5mlwht29ovc4aj"
+                }
+              }
+            }
+          },
+          "root": {
+            "configSource": {
+              "path": "Dockerfile"
+            },
+            "request": {
+              "args": {
+                "build-arg:MODE": "debug",
+                "context:base": "input:0-base",
+                "frontend.caps": "moby.buildkit.frontend.contexts+forward",
+                "input-metadata:0-base": "{\"containerimage.config\":\"eyJhcmNoaXRlY3R1cmUiOiJhbWQ2NCIsIm9zIjoibGludXgiLCJyb290ZnMiOnsidHlwZSI6ImxheWVycyIsImRpZmZfaWRzIjpbInNoYTI1Njo0MmNjNzUwNGQ5ZDVmOTE4ZDZjYTUyZDk2NzA2ZTdiNjAyYzhmZmNhNWI4MGIxY2FkNDRlMDA0ZTFjNjlmYjcwIl19LCJoaXN0b3J5IjpbeyJjcmVhdGVkIjoiMjAyNi0xMS0wNVQxODowMDo0My4xODE2NzU2NThaIiwiY3JlYXRlZF9ieSI6IkFERCBhbHBpbmUtbWluaXJvb3Rmcy0zLjIxLjEwLXg4Nl82NC50YXIuZ3ogLyAjIGJ1aWxka2l0IiwiY29tbWVudCI6ImJ1aWxka2l0LmRvY2tlcmZpbGUudjAifSx7ImNyZWF0ZWQiOiIyMDI2LTExLTA1VDE4OjAwOjQzLjE4MTY3NTY1OFoiLCJjcmVhdGVkX2J5IjoiQ01EIFtcIi9iaW4vc2hcIl0iLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCIsImVtcHR5X2xheWVyIjp0cnVlfSx7ImNyZWF0ZWRfYnkiOiJSVU4gL2Jpbi9zaCAtYyBlY2hvIGJhc2UgXHUwMDNlIC9iYXNlICMgYnVpbGRraXQiLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCJ9XSwiY29uZmlnIjp7IkVudiI6WyJQQVRIPS91c3IvbG9jYWwvc2JpbjovdXNyL2xvY2FsL2JpbjovdXNyL3NiaW46L3Vzci9iaW46L3NiaW46L2JpbiJdLCJDbWQiOlsiL2Jpbi9zaCJdLCJXb3JraW5nRGlyIjoiLyJ9fQ==\"}",
+                "local-sessionid:context": "cbpeg430dhz5mlwht29ovc4aj"
+              }
+            }
+          },
+          "compatibilityVersion": 30
+        },
+        "environment": {
+          "dockerfileVersion": "1.29.0",
+          "platform": "linux/amd64"
+        }
+      }
+    },
+    "buildx.build.ref": "desktop-linux/desktop-linux/dz6arto36xff9835mn9qt9icl",
+    "cache.manifest": "{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:b1d63126cbe1f707d779fa2adcceb77b5d626a466ed5ea7adabf07d9003af976\",\"size\":1232}",
+    "containerimage.descriptor": {
+      "mediaType": "application/vnd.oci.image.index.v1+json",
+      "digest": "sha256:0773fe35ab7296c8901291bbb4d4a5a85292e649415c347920a5a8b7cdf25697",
+      "size": 855
+    },
+    "containerimage.digest": "sha256:0773fe35ab7296c8901291bbb4d4a5a85292e649415c347920a5a8b7cdf25697",
+    "image.name": "docker.io/quayside-probe/web:dev"
+  }
+}
