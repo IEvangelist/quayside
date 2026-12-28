@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DISMISSED_KEY, reloadDismissed, type Insight } from "../lib/insights";
+import type { Explanation } from "../lib/aiHistory";
 
 const openAssist = vi.hoisted(() => vi.fn());
 vi.mock("../lib/ai", async (original) => ({ ...(await original<typeof import("../lib/ai")>()), openAssist }));
@@ -60,6 +61,13 @@ describe("Insights, used with a mouse and keyboard", () => {
     await user.keyboard("{Enter}");
     expect(openAssist).toHaveBeenCalledTimes(1);
     expect(openAssist.mock.calls[0][0]).toMatchObject({ label: "Fix with AI", subject: "api keeps restarting" });
+  });
+
+  it("Read Answer's name starts with the words it shows, for voice control", () => {
+    const answer: Explanation = { id: "a1", title: "Diagnose", subject: loop.title, provider: "copilot", model: "auto", at: Date.now() - 60_000, text: "It exits on a missing variable.", truncated: false, href: null, ask: null, background: true };
+    show({ diagnose: { items: [], all: [loop], answers: new Map([[`Diagnose\u0000${loop.title}`, answer]]), onRead: () => {} } });
+    const read = screen.getByRole("button", { name: /^Read Answer about api keeps restarting, from / });
+    expect(read.textContent).toBe("Read Answer");
   });
 
   it("the dismissed list opens, says it's expanded, and brings an insight back", async () => {

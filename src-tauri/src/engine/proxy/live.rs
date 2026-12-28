@@ -28,6 +28,8 @@ use crate::{
 
 /// python:3.13-alpine, pinned: the test proxy, and the client that goes through it.
 const PYTHON: &str = "python@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e";
+/// buildpack-deps:noble-curl, pinned: Ubuntu 24.04 with `update-ca-certificates`, as Docker Engine's distro has it.
+const UBUNTU: &str = "buildpack-deps@sha256:02a8f5c7f6c0ffcc3241a0eb1680adead4a96b9ddec0917a1b0ec0642333f8c7";
 /// fedora:43, pinned: `update-ca-trust`, as Podman machines and Fedora distros have it.
 const FEDORA: &str = "fedora@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5";
 
@@ -261,18 +263,48 @@ async fn sh(b: &Backend, name: &str, script: &str) -> String {
     run(b, &["exec", name, "sh", "-c", script]).await
 }
 
-/// Docker Engine's row from what `DOCKER_READ` finds in the container.
-async fn docker_row(b: &Backend, name: &str, wanted: &Wanted, files: &engines::Files) -> engines::EngineNetwork {
-    engines::docker_in_wsl_state("Fedora", &engines::parse_docker_facts(&sh(b, name, "sh /in/docker-read.sh").await), wanted, files)
+/// A distro family's trust store: where Quayside's certificates go, and the bundle its tool builds.
+struct TrustStore {
+    image: &'static str,
+    distro: &'static str,
+    /// Lists the certificates Quayside added.
+    list: &'static str,
+    bundle: &'static str,
 }
 
-/// The scripts Apply runs as root in Docker Engine's distro and a Podman machine, run as root in a
-/// Fedora container with a stand-in systemctl: what they write, what reading it back says, and
-/// that applying nothing takes it all out.
-async fn apply_scripts_write_read_and_remove(b: Backend) {
-    ensure_image(&b, FEDORA).await;
+/// Ubuntu, where Quayside installs Docker Engine, then Fedora.
+const TRUST_STORES: [TrustStore; 2] = [
+    TrustStore {
+        image: UBUNTU,
+        distro: "Ubuntu-24.04",
+        list: "ls /usr/local/share/ca-certificates/quayside 2>/dev/null || true",
+        bundle: "/etc/ssl/certs/ca-certificates.crt",
+    },
+    TrustStore { image: FEDORA, distro: "Fedora", list: "ls /etc/pki/ca-trust/source/anchors", bundle: "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem" },
+];
+
+/// A container from `image` with the scripts at /in and a stand-in systemctl, to run them as root.
+async fn script_box(b: &Backend, image: &str, dir: &std::path::Path) -> &'static str {
     let name = "quayside-live-apply-scripts";
-    clear(&b, &[name]).await;
+    clear(b, &[name]).await;
+    ensure_image(b, image).await;
+    b.run_container(&RunSpec {
+        name: Some(name.into()),
+        image: image.into(),
+        command: Some("sleep 600".into()),
+        volumes: vec![mounted(dir)],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    sh(b, name, "cp /in/systemctl /usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl && mkdir -p /run/systemd/system").await;
+    name
+}
+
+/// The scripts Apply runs as root in Docker Engine's distro and a Podman machine, run as root in
+/// Ubuntu and Fedora containers with a stand-in systemctl: what they write, what reading it back
+/// says, and that applying nothing takes it all out.
+async fn apply_scripts_write_read_and_remove(b: Backend) {
     let (wanted, fingerprint) = wanted();
     let docker = engines::docker_files(&wanted);
     let empty = engines::docker_files(&Wanted::default());
@@ -291,49 +323,39 @@ async fn apply_scripts_write_read_and_remove(b: Backend) {
     ] {
         std::fs::write(dir.join(file), bytes).unwrap();
     }
-    b.run_container(&RunSpec {
-        name: Some(name.into()),
-        image: FEDORA.into(),
-        command: Some("sleep 600".into()),
-        volumes: vec![mounted(&dir)],
-        ..Default::default()
-    })
-    .await
-    .unwrap();
-    sh(&b, name, "cp /in/systemctl /usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl && mkdir -p /run/systemd/system").await;
-
-    // Docker Engine: applied without restarting, then restarted.
-    sh(&b, name, &format!("sh /in/docker-apply.sh keep {} < /in/docker.tar", docker.digest())).await;
-    assert_eq!(sh(&b, name, "stat -c '%a %U' /etc/quayside/proxy.env").await.trim(), "600 root", "only root reads the sign-in");
-    assert!(sh(&b, name, "cat /etc/quayside/proxy.env").await.contains("HTTPS_PROXY=http://build:p%40ss%20w0rd@proxy.contoso.com:8080"));
-    assert!(sh(&b, name, &format!("cat {}", engines::DOCKER_DROP_IN)).await.contains("EnvironmentFile=-/etc/quayside/proxy.env"));
-    assert!(sh(&b, name, "ls /etc/pki/ca-trust/source/anchors").await.contains(&format!("quayside-{fingerprint}.crt")));
     let first_line = wanted.certs[0].pem.lines().nth(1).unwrap().to_string();
-    assert!(sh(&b, name, "cat /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem").await.contains(&first_line), "update-ca-trust took the certificate in");
-    let log = sh(&b, name, "cat /tmp/systemctl.log").await;
-    assert!(log.contains("daemon-reload") && !log.contains("restart docker"), "{log}");
-    let waiting = docker_row(&b, name, &wanted, &docker).await;
-    assert_eq!((waiting.state, waiting.certificates), (ApplyState::NeedsRestart, Some(1)), "{}", waiting.summary);
-    sh(&b, name, &format!("sh /in/docker-restart.sh {}", docker.digest())).await;
-    assert!(sh(&b, name, "cat /tmp/systemctl.log").await.contains("restart docker"));
-    assert_eq!(docker_row(&b, name, &wanted, &docker).await.state, ApplyState::Applied);
 
-    // Applying with nothing to add takes everything out.
-    sh(&b, name, &format!("sh /in/docker-apply.sh restart {} < /in/empty.tar", empty.digest())).await;
-    let left = sh(
-        &b,
-        name,
-        &format!(
-            "test ! -e /etc/quayside/proxy.env && test ! -e {} && ls /etc/pki/ca-trust/source/anchors | grep -c quayside- || true",
-            engines::DOCKER_DROP_IN
-        ),
-    )
-    .await;
-    assert_eq!(left.trim(), "0", "the files and certificates are gone");
-    let cleared = engines::parse_docker_facts(&sh(&b, name, "sh /in/docker-read.sh").await);
-    assert_eq!((cleared.certs, cleared.stamp.digest.as_deref()), (0, Some(empty.digest().as_str())));
+    // Docker Engine: applied without restarting, then restarted, then everything taken out again.
+    for store in &TRUST_STORES {
+        let name = script_box(&b, store.image, &dir).await;
+        let which = store.distro;
+        let row = |facts: &str| engines::docker_in_wsl_state(which, &engines::parse_docker_facts(facts), &wanted, &docker);
+        sh(&b, name, &format!("sh /in/docker-apply.sh keep {} < /in/docker.tar", docker.digest())).await;
+        assert_eq!(sh(&b, name, "stat -c '%a %U' /etc/quayside/proxy.env").await.trim(), "600 root", "{which}: only root reads the sign-in");
+        assert!(sh(&b, name, "cat /etc/quayside/proxy.env").await.contains("HTTPS_PROXY=http://build:p%40ss%20w0rd@proxy.contoso.com:8080"), "{which}");
+        assert!(sh(&b, name, &format!("cat {}", engines::DOCKER_DROP_IN)).await.contains("EnvironmentFile=-/etc/quayside/proxy.env"), "{which}");
+        assert!(sh(&b, name, store.list).await.contains(&fingerprint), "{which}: the certificate is added");
+        assert!(sh(&b, name, &format!("cat {}", store.bundle)).await.contains(&first_line), "{which}: the trust store took the certificate in");
+        let log = sh(&b, name, "cat /tmp/systemctl.log").await;
+        assert!(log.contains("daemon-reload") && !log.contains("restart docker"), "{which}: {log}");
+        let waiting = row(&sh(&b, name, "sh /in/docker-read.sh").await);
+        assert_eq!((waiting.state, waiting.certificates), (ApplyState::NeedsRestart, Some(1)), "{which}: {}", waiting.summary);
+        sh(&b, name, &format!("sh /in/docker-restart.sh {}", docker.digest())).await;
+        assert!(sh(&b, name, "cat /tmp/systemctl.log").await.contains("restart docker"), "{which}");
+        assert_eq!(row(&sh(&b, name, "sh /in/docker-read.sh").await).state, ApplyState::Applied, "{which}");
+
+        sh(&b, name, &format!("sh /in/docker-apply.sh restart {} < /in/empty.tar", empty.digest())).await;
+        let files = sh(&b, name, &format!("test ! -e /etc/quayside/proxy.env && test ! -e {} && echo gone || true", engines::DOCKER_DROP_IN)).await;
+        assert_eq!(files.trim(), "gone", "{which}: the proxy files are gone");
+        assert!(!sh(&b, name, store.list).await.contains(&fingerprint), "{which}: the certificate is gone");
+        assert!(!sh(&b, name, &format!("cat {}", store.bundle)).await.contains(&first_line), "{which}: the trust store let it go");
+        let cleared = engines::parse_docker_facts(&sh(&b, name, "sh /in/docker-read.sh").await);
+        assert_eq!((cleared.certs, cleared.stamp.digest.as_deref()), (0, Some(empty.digest().as_str())), "{which}");
+        clear(&b, &[name]).await;
+    }
 
     // A Podman machine: its conf, readable by root and its user's group, and the trust store.
+    let name = script_box(&b, FEDORA, &dir).await;
     sh(&b, name, &format!("sh /in/podman-apply.sh {} < /in/podman.tar", podman.digest())).await;
     assert_eq!(sh(&b, name, &format!("stat -c '%a %g' {}", engines::PODMAN_CONF)).await.trim(), "640 0");
     let conf = sh(&b, name, &format!("cat {}", engines::PODMAN_CONF)).await;
@@ -341,7 +363,6 @@ async fn apply_scripts_write_read_and_remove(b: Backend) {
     let facts = engines::parse_docker_facts(&sh(&b, name, "sh /in/podman-read.sh").await);
     let machine = engines::podman_machine_state("live", &facts.stamp, facts.certs, &wanted, &podman);
     assert_eq!((machine.state, machine.certificates), (ApplyState::Applied, Some(1)), "{}", machine.summary);
-
     clear(&b, &[name]).await;
     let _ = std::fs::remove_dir_all(&dir);
 }

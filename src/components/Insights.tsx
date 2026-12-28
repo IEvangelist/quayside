@@ -133,7 +133,7 @@ export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: {
       <div className="insight-actions">
         {insight.action && <DirectAction action={insight.action} />}
         {answer && onRead && (
-          <Button size="sm" variant="quiet" aria-label={`Read the answer about ${insight.title}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
+          <Button size="sm" variant="quiet" aria-label={`Read Answer about ${insight.title}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
             Read Answer
           </Button>
         )}
@@ -184,7 +184,7 @@ export function DiagnoseRow({ item, aiOn, answer, onRead }: { item: ExplainItem;
       </div>
       <div className="insight-actions">
         {answer && onRead && (
-          <Button size="sm" variant="quiet" aria-label={`Read the answer about ${item.request.subject}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
+          <Button size="sm" variant="quiet" aria-label={`Read Answer about ${item.request.subject}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
             Read Answer
           </Button>
         )}
