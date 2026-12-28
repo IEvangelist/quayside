@@ -595,7 +595,7 @@ async fn listed(registry: &mut Registry, digest: &str) -> EngineResult<(Option<F
     let response = registry.request(Method::GET, &format!("referrers/{digest}"), Some(ACCEPT_INDEX)).await?;
     if response.status().is_success() {
         let name = registry.image().registry.clone();
-        let (api, repository) = (registry.image().api.clone(), registry.image().repository.clone());
+        let (api, repository) = registry.answering();
         let mut next = response.headers().get(header::LINK).and_then(|l| l.to_str().ok()).and_then(|l| next_page(l, &api, &repository));
         let bytes = read_capped(response, MAX_MANIFEST).await.map_err(|e| unreachable(&name, e))?;
         let mut items = referrers_in(&bytes, Found::Api)?;

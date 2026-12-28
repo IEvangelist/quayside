@@ -183,6 +183,16 @@ impl Registry {
         self.mirrors.front()
     }
 
+    /// Who answered the last request, and where the repository sits there: a mirror's host, with
+    /// its namespace in front of the repository, or the registry's own API host. Links in an
+    /// answer, such as the next page's, name these.
+    pub(crate) fn answering(&self) -> (String, String) {
+        match self.mirrors.front() {
+            Some(m) => (m.host.clone(), m.namespace.as_deref().map_or_else(|| self.image.repository.clone(), |n| format!("{n}/{}", self.image.repository))),
+            None => (self.image.api.clone(), self.image.repository.clone()),
+        }
+    }
+
     fn http(&self) -> &reqwest::Client {
         match (self.mirrors.front(), &self.mirror_http) {
             (Some(_), Some(client)) => client,
@@ -618,6 +628,18 @@ mod tests {
         for bad in ["", "Nginx", "a/../b", "nginx:", "nginx@sha256:abc", "-x", "a b", "nginx:-bad"] {
             assert!(parse_reference(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_mirror_that_answers_is_where_its_links_point() {
+        let nginx = parse_reference("nginx").unwrap();
+        let harbor = crate::engine::mirrors::parse_mirror("https://harbor.contoso.com/dockerhub-proxy").unwrap();
+        let mirrored = Registry::with_mirrors(nginx.clone(), vec![harbor]).unwrap();
+        assert_eq!(mirrored.answering(), ("harbor.contoso.com".into(), "dockerhub-proxy/library/nginx".into()));
+        let (api, repository) = mirrored.answering();
+        let link = "<https://harbor.contoso.com/v2/dockerhub-proxy/library/nginx/referrers/sha256:abc?last=x>; rel=\"next\"";
+        assert_eq!(crate::layers::oci::next_page(link, &api, &repository).as_deref(), Some("referrers/sha256:abc?last=x"), "the second page is read");
+        assert_eq!(Registry::with_mirrors(nginx, Vec::new()).unwrap().answering(), ("registry-1.docker.io".into(), "library/nginx".into()));
     }
 
     #[test]
