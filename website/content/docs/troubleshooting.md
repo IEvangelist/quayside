@@ -89,6 +89,23 @@ Quayside shows this message box before it exits after an internal error. If the 
 
 "Couldn't reach the update server. Check your connection." means Quayside couldn't reach GitHub. "There's no release on this channel yet." means the channel you picked has nothing published. A failed download or install leaves your current version in place, and the update dialog's **Try Again** downloads it again. See [Updates](/docs/updates).
 
+## An image says "Can't check"
+
+Hover the lamp in the Images page's **Updates** column, or open the image's [Updates tab](/docs/image-details#updates), for the reason:
+
+| The reason says | Do this |
+|---|---|
+| The registry wants a sign-in | Sign in under **Settings** > **Registries**, then **Check Again**. Docker Hub answers a private repository the same way it answers one that doesn't exist, so an official image it says isn't there really isn't |
+| There's no such tag any more | The publisher removed or renamed the tag. Pull the tag you want instead |
+| The registry didn't answer within 30 seconds, or answered with an error | Try again later. Behind a company network, run the connection test in **Settings** > **Network** (below) |
+| The registry is limiting requests | Wait a while, or sign in: registries allow signed-in accounts more |
+
+*Built here* isn't a problem: an image you built or loaded has no registry copy to compare with.
+
+## A signature check fails
+
+The Trust panel on an image's Updates tab names the reason under its lamp. "Not signed by the expected signer" names who did sign; if you set the signer yourself with **Expect a Signer…**, check it with the publisher, or **Forget** it to go back to Quayside's list. "Couldn't read its signatures" means the registry refused cosign: sign in to it under **Settings** > **Registries**. For Docker Hardened Images, sign in to both `dhi.io` and `registry.scout.docker.com`, where Docker keeps their signatures. Keyless checks need Sigstore's public services (`tuf-repo-cdn.sigstore.dev` and `rekor.sigstore.dev`), so a network that blocks them fails the check.
+
 ## The Flatpak doesn't find Docker Engine or Podman
 
 In the [Flatpak](/docs/install#flatpak), Quayside runs your engine's commands on the host through `flatpak-spawn --host`. Check that the engine answers in a terminal first, with `docker version` or `podman version`, then press **Check Again** on the welcome screen.

@@ -27,6 +27,7 @@ import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemov
 import { useUi } from "../lib/ui";
 import { useEngine } from "../lib/engine";
 import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
+import { checkForContainer, hasUpdate, useImageUpdates } from "../lib/imageUpdateResults";
 import { useAssist } from "../components/ai/Assist";
 import { useFeature } from "../lib/features";
 
@@ -141,6 +142,9 @@ export function ContainerDetailPage() {
   const inspect = useInspect("container", container?.id);
   const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
   const imageInspect = useInspect("image", container?.image);
+  const imageUpdates = useImageUpdates();
+  const found = container ? checkForContainer(imageUpdates.data, container.image) : null;
+  const imageUpdate = hasUpdate(found) ? found : null;
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const { active: activeEngine, activeInfo } = useEngine();
   const engine = activeEngine?.kind;
@@ -309,9 +313,16 @@ export function ContainerDetailPage() {
 
       <Facts label={`About ${container.name}`}>
         <Fact icon={Layers} label="Image">
-          <Link className="link mono" href={`/images/${encodeURIComponent(container.image)}`}>
-            {container.image}
-          </Link>
+          <span className="image-cell">
+            <Link className="link mono truncate" href={`/images/${encodeURIComponent(container.image)}`}>
+              {container.image}
+            </Link>
+            {imageUpdate && (
+              <Link className="update-chip stencil" href={`/images/${encodeURIComponent(imageUpdate.reference)}?tab=updates`} aria-label={`Update available for ${imageUpdate.reference}, review it`}>
+                Update
+              </Link>
+            )}
+          </span>
         </Fact>
         <Fact icon={Plug} label="Endpoints" wide action={editButton("Edit ports", "ports")}>
           <Endpoints ports={container.ports} running={container.state === "running"} />

@@ -24,6 +24,7 @@ import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
 import { whenIdle } from "./lib/idle";
 import { attention, useInsights } from "./lib/insights";
+import { usePreferences } from "./lib/preferences";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { ariaShortcut, shortcutText } from "./lib/platform";
 import { useShortcuts } from "./lib/shortcuts";
@@ -110,6 +111,13 @@ const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
 /** Alert rules' notifications load only while the `log-alerts` flag is on. */
 const LogAlertsListener = lazy(() => import("./components/logs/LogAlertsListener"));
+/** Automatic image update checks load only while Settings > Images turns them on, so Off costs nothing. */
+const UpdatesRunner = lazy(() => import("./lib/updatesRunner"));
+
+function UpdatesSchedule() {
+  const on = usePreferences().preferences.imageUpdateChecks !== "off";
+  return on ? <UpdatesRunner /> : null;
+}
 /** Ask Quayside's dock loads the first time it opens. */
 const AskDock = lazy(() => import("./components/ai/AskDock").then((m) => ({ default: m.AskDock })));
 
@@ -430,6 +438,7 @@ function Workspace() {
         <InsightsRunner />
         <BackgroundDiagnosis />
         {alertsOn && <LogAlertsListener />}
+        <UpdatesSchedule />
       </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />

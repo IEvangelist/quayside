@@ -14,14 +14,15 @@ The Images page lists every image on the active engine with its tag, size, age a
 |---|---|
 | Image | The repository, with a registry host like `ghcr.io/` set apart. An image with no name shows as *Untagged* |
 | Tag | The tag, or a dash when there isn't one |
+| Updates | Once images have been checked: *Up to date*, *Update available* with how long ago it was published, *Built here*, or *Can't check* with the reason on hover |
 | ID | The image ID |
 | Size | The image's size on disk |
 | Created | How long ago the image was built, with the exact time on hover |
 | In Use | How many containers use the image, or *Unused* |
 
-Every column sorts. <kbd>Ctrl</kbd> <kbd>F</kbd> filters by name, tag or ID, and **All**, **In Use** and **Unused** narrow the list to the images containers use or don't.
+Every column sorts. <kbd>Ctrl</kbd> <kbd>F</kbd> filters by name, tag or ID, and **All**, **In Use**, **Unused** and **Has Update** narrow the list to the images containers use or don't, or the ones with a newer image published.
 
-The **Run** button on a row opens the Run a Container dialog (see [Containers](/docs/containers)). The row menu holds **Run…**, **Pull Again**, **Copy Reference** (**Copy ID** for an untagged image), **Tag…**, **Push**, **Save to File…** and **Remove…**. Tagging, pushing and saving need a name, so an untagged image can't use them. Tick the checkboxes to **Save to File…** or **Remove…** several images at once.
+The **Run** button on a row opens the Run a Container dialog (see [Containers](/docs/containers)). The row menu holds **Run…**, **Pull Again**, **Check for Update** (**Review Update** once one is found), **Copy Reference** (**Copy ID** for an untagged image), **Tag…**, **Push**, **Save to File…** and **Remove…**. Tagging, pushing and saving need a name, so an untagged image can't use them. Tick the checkboxes to **Update…**, **Save to File…** or **Remove…** several images at once.
 
 ::engines Image list, remove, prune
 
@@ -44,6 +45,29 @@ The [Activity](/docs/activity) panel opens as a pull starts, and you can close i
 ::shot activity | Pulling node:24-alpine, with a bar for each layer
 
 ::engines Image pull with live
+
+## Check for updates
+
+A tag such as `postgres:17` moves when its publisher ships a fix, but the copy on your engine stays where it was pulled. **Check for Updates** in the header asks each tagged image's registry which digest the tag names now and compares it with the one your copy was pulled as. Nothing is downloaded: Quayside reads the tag's manifest with a `HEAD` request (Docker Hub doesn't count those against its pull limit), four images at a time, and on Docker Hub asks its API when the tag was pushed. Answers are kept for 6 hours, so checking again soon after reads them from disk.
+
+::shot images-updates | The Images page after a check, with updates for postgres, nginx and a Chainguard image, and the rest up to date or built here
+
+Results fill in the **Updates** column as they arrive:
+
+| Word | Means |
+|---|---|
+| *Up to date* | The tag still names the image you have |
+| *Update available* | The tag names a newer image, published the time shown under it |
+| *Built here* | The image was built or loaded on this computer, so there's no registry copy to compare with |
+| *Can't check* | The registry wants a sign-in, no longer has the tag, or didn't answer. Hover for which, and sign in under [Settings](/docs/settings) > Registries when it asks |
+
+**Has Update** keeps only the images with an update. **Review Update** in a row's menu, or the lamp itself, opens the image's [Updates tab](/docs/image-details#updates), which shows what the update changes and who signed it before you take it. Selecting several images and choosing **Update…** pulls each new image and keeps the previous one; containers keep running on the current image until you recreate them from each image's Updates tab.
+
+A container whose image has an update shows **UPDATE** beside its image on the [Containers](/docs/containers) page, and [insights](/docs/ai#insights) mention updates that fix critical vulnerabilities or drop a signature the current image has.
+
+Quayside checks only when you ask, unless you turn on automatic checks under [Settings](/docs/settings#images) > Images: daily or weekly, while the window is idle, as a job in [Activity](/docs/activity) that tells you about updates it hadn't seen before.
+
+::engines Image updates
 
 ## Tag and push
 
@@ -88,3 +112,7 @@ A pin covers the whole repository on every engine, so `postgres:17` and `postgre
 Quayside pins `mcr.microsoft.com/aspire/nightly/dashboard` itself, because it runs the Aspire dashboard to show its own traces, logs and metrics. Its mark reads *Pinned by Quayside*. You can still choose **Unpin**: Quayside asks first, then lets cleanups remove it. **Pin** puts it back.
 
 **Unpin** lets Remove and Clean Up delete an image again. Pins are saved in `pins.json` in Quayside's data folder.
+
+### The version an update replaced
+
+When you update an image, Quayside keeps the version it replaced for 7 days so you can [roll back](/docs/image-details#roll-back). It usually shows as *Untagged*, with a pin mark that says until when it's kept and which update it belongs to. Cleanups leave it alone, **Remove…** is disabled, and agents can't remove it. **Stop Keeping…** in its menu asks first, then lets it go: rolling back still works afterwards, by pulling that version again from its registry.

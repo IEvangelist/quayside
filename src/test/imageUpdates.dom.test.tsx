@@ -1,0 +1,261 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { handlers, type Handler } from "../../demo/fixtures/handlers";
+import { images } from "../../demo/fixtures/images";
+import { installMocks } from "../../demo/fixtures/mock";
+import { ActivityProvider } from "../lib/activity";
+import { EngineProvider, useEngine } from "../lib/engine";
+import type { AppliedUpdate, ImageUpdates, UpdateCheck } from "../lib/imageUpdates";
+import { PreferencesProvider } from "../lib/preferences";
+import { UiProvider } from "../lib/ui";
+import UpdatesRunner from "../lib/updatesRunner";
+import { ContainersPage } from "../pages/Containers";
+import { ImageDetailPage } from "../pages/ImageDetail";
+import { ImagesPage } from "../pages/Images";
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  // jsdom lays nothing out; a wide table frame keeps every column showing.
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1600 });
+  installMocks();
+});
+
+const original = { ...handlers };
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  localStorage.clear();
+  Object.assign(handlers, original);
+});
+
+/** Replaces a command's demo answer for one test, keeping the calls for assertions. */
+function answer(command: string, handler: Handler) {
+  const spy = vi.fn(handler);
+  handlers[command] = spy;
+  return spy;
+}
+
+const postgres = images.find((i) => i.reference === "postgres:17-alpine")!;
+const LATEST = `sha256:${"4f".repeat(32)}`;
+const postgresUpdate: UpdateCheck = {
+  reference: "postgres:17-alpine",
+  imageId: postgres.id,
+  status: "updateAvailable",
+  current: `sha256:${"0c".repeat(32)}`,
+  latest: LATEST,
+  published: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+  message: null,
+  registry: "docker.io",
+  checkedMs: Date.now() - 3_600_000,
+};
+const cached = (checks: UpdateCheck[], undoable: AppliedUpdate[] = []): ImageUpdates => ({ checks, checkedMs: Date.now() - 3_600_000, undoable });
+
+function Connected({ children }: { children: ReactNode }) {
+  const { phase, active } = useEngine();
+  return phase === "ready" && active ? <>{children}</> : null;
+}
+
+function renderAt(path: string, routes: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <PreferencesProvider>
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <ActivityProvider>
+            <EngineProvider onDisconnect={() => {}}>
+              <UiProvider>
+                <main id="main">
+                  <Connected>
+                    <Routes>{routes}</Routes>
+                  </Connected>
+                </main>
+              </UiProvider>
+            </EngineProvider>
+          </ActivityProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </PreferencesProvider>,
+  );
+}
+
+const updatesTab = (ref = "postgres%3A17-alpine") => renderAt(`/images/${ref}?tab=updates`, <Route path="/images/:ref" element={<ImageDetailPage />} />);
+
+describe("Images page", () => {
+  it("checks every tagged image, fills in the Updates column as answers come and filters to the ones with an update", async () => {
+    // The demo keeps what a check finds, as the backend's file does; nothing has been checked yet.
+    const check = answer("images_check_updates", original.images_check_updates);
+    renderAt("/images", <Route path="/images" element={<ImagesPage />} />);
+    const user = userEvent.setup({ delay: null });
+    await screen.findByRole("button", { name: "Check for Updates" });
+    // Nothing has been checked, so there's no column for it yet.
+    expect(screen.queryByRole("columnheader", { name: /Updates/ })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Check for Updates" }));
+    await waitFor(() => expect(screen.getAllByText("Update available")).toHaveLength(2), { timeout: 8_000 });
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ refs: null, force: true }));
+    expect(screen.getByRole("columnheader", { name: /Updates/ })).toBeTruthy();
+    expect(screen.getAllByText("Built here").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("radio", { name: "Has Update (2)" }));
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(expect.arrayContaining([expect.stringContaining("nginx"), expect.stringContaining("postgres")]));
+    expect(rows).toHaveLength(2);
+  });
+});
+
+describe("Updates tab", () => {
+  it("shows what the update changes and who signed it, then updates the image and recreates its container", async () => {
+    answer("image_updates", () => cached([postgresUpdate]));
+    const preview = answer("image_update_preview", original.image_update_preview);
+    const verify = answer("image_verify", original.image_verify);
+    const update = answer("image_update", (args) => ({ reference: args.reference, digest: LATEST, imageId: postgres.id, previousId: postgres.id, keptUntilMs: Date.now() + 7 * 86_400_000, recreated: ["shop-db-1"], failed: [], savePoint: null }));
+    updatesTab();
+    const user = userEvent.setup({ delay: null });
+
+    await screen.findByText("published 3 days ago · checked 1 hour ago");
+    // The tiles fill in as the preview streams: packages from the SBOMs, then Grype's comparison.
+    await screen.findByText("6 changed", undefined, { timeout: 8_000 });
+    await screen.findByRole("img", { name: "1 critical, 3 high, 4 medium, 1 low" }, { timeout: 8_000 });
+    expect(screen.getByText("PG_VERSION, PG_SHA256")).toBeTruthy();
+    expect(preview).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", latest: LATEST }));
+    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", digest: LATEST, current: postgresUpdate.current, expected: null }));
+    await screen.findByText("Not signed");
+    expect(screen.getByText("Provenance from the build, not signed.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Update and Recreate 1 Container" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/replaces shop-db-1 with new containers on it/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Update and Recreate" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", digest: LATEST, recreate: true })));
+  });
+
+  it("rolls back an update while the previous image is kept", async () => {
+    const applied: AppliedUpdate = {
+      engine: "wslc",
+      reference: "postgres:17-alpine",
+      previousId: `sha256:${"9d".repeat(32)}`,
+      previousDigest: postgresUpdate.current,
+      id: postgres.id,
+      digest: LATEST,
+      containers: ["shop-db-1"],
+      atMs: Date.now() - 3_600_000,
+      untilMs: Date.now() + 6 * 86_400_000,
+      rolledBackMs: null,
+    };
+    answer("image_updates", () => cached([{ ...postgresUpdate, status: "upToDate", current: LATEST, latest: LATEST }], [applied]));
+    answer("image_verify", original.image_verify);
+    const rollback = answer("image_rollback", (args) => ({ reference: args.reference, digest: applied.previousDigest, imageId: applied.previousId, previousId: applied.id, keptUntilMs: null, recreated: ["shop-db-1"], failed: [], savePoint: null }));
+    updatesTab();
+    const user = userEvent.setup({ delay: null });
+
+    await screen.findByText("Updated 1 hour ago");
+    expect(screen.getByText("Same image")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Roll Back" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/recreates shop-db-1 on it/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Roll Back" }));
+    await waitFor(() => expect(rollback).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine" })));
+  });
+
+  it("checks the signature again against a signer you name", async () => {
+    answer("image_updates", () => cached([postgresUpdate]));
+    const verify = answer("image_verify", original.image_verify);
+    updatesTab();
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(await screen.findByRole("button", { name: "Expect a Signer…" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Check Signature" }));
+    expect(within(dialog).getByText("Enter the identity that signs this image.")).toBeTruthy();
+    await user.type(within(dialog).getByRole("textbox", { name: "Identity" }), "https://github.com/docker-library/postgres/.github/workflows/release.yml@refs/heads/master");
+    await user.click(within(dialog).getByRole("button", { name: "Check Signature" }));
+    await waitFor(() =>
+      expect(verify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          digest: LATEST,
+          expected: { kind: "keyless", identity: "https://github.com/docker-library/postgres/.github/workflows/release.yml@refs/heads/master", issuer: "https://token.actions.githubusercontent.com" },
+        }),
+      ),
+    );
+  });
+
+  it("offers a check when the image hasn't been checked, without asking a registry on its own", async () => {
+    let checked = false;
+    answer("image_updates", (args) => (checked ? original.image_updates(args) : cached([])));
+    const check = answer("images_check_updates", (args) => {
+      checked = true;
+      return original.images_check_updates(args);
+    });
+    const preview = answer("image_update_preview", original.image_update_preview);
+    updatesTab();
+    const user = userEvent.setup({ delay: null });
+
+    expect(await screen.findByText("Not checked yet")).toBeTruthy();
+    expect(check).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Check for Updates" }));
+    await waitFor(() => expect(check).toHaveBeenCalledWith(expect.objectContaining({ refs: ["postgres:17-alpine"], force: true })));
+    await screen.findByText("Update available", undefined, { timeout: 8_000 });
+    await waitFor(() => expect(preview).toHaveBeenCalled());
+  });
+});
+
+describe("Containers page", () => {
+  it("marks a container whose image has an update, linking to the image's Updates tab", async () => {
+    answer("image_updates", () => cached([postgresUpdate]));
+    renderAt("/containers", <Route path="/containers" element={<ContainersPage />} />);
+    const chip = await screen.findByRole("link", { name: "Update available for postgres:17-alpine, review it" });
+    expect(chip.getAttribute("href")).toContain("/images/postgres%3A17-alpine?tab=updates");
+    expect(screen.getAllByRole("link", { name: /^Update available for/ })).toHaveLength(1);
+  });
+});
+
+describe("Automatic checks", () => {
+  const runner = () => renderAt("/", <Route path="/" element={<UpdatesRunner />} />);
+  /** Runs `ms` of simulated time a second at a time, so each second's renders and effects land before the next. */
+  async function run(ms: number) {
+    for (let left = ms; left > 0; left -= 1000) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(1000, left));
+      });
+    }
+  }
+
+  it("check on their own once the last check is older than the schedule", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    localStorage.setItem("quayside.preferences.v1", JSON.stringify({ imageUpdateChecks: "daily" }));
+    answer("image_updates", () => ({ checks: [], checkedMs: Date.now() - 2 * 86_400_000, undoable: [] }));
+    const check = answer("images_check_updates", () => ({ checked: 0, available: 0, problems: 0, cached: 0, elapsedMs: 0 }));
+    runner();
+    await run(25_000);
+    // Startup settles first.
+    expect(check).not.toHaveBeenCalled();
+    await run(10_000);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ refs: null, force: false }));
+  });
+
+  it("make no calls at all while they're off", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    localStorage.setItem("quayside.preferences.v1", JSON.stringify({ imageUpdateChecks: "off" }));
+    const cachedCall = answer("image_updates", () => cached([]));
+    const check = answer("images_check_updates", original.images_check_updates);
+    runner();
+    await run(20 * 60_000);
+    expect(cachedCall).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
+  });
+});

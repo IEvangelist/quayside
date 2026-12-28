@@ -21879,3 +21879,200 @@ tr[data-expanded] .compat-chevron {
   color: var(--ink-2);
   font-size: var(--text-xs);
 }
+
+/* ───────────── Image updates ───────────── */
+
+/* The Updates column: a lamp and its word, with how long ago the update was published under it. */
+.update-cell {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: var(--leading-tight);
+}
+
+.update-cell-link {
+  border-radius: var(--r1);
+  color: inherit;
+  text-decoration: none;
+}
+
+.update-cell-link[data-hovered] .lamp > span {
+  text-decoration: underline;
+}
+
+.update-cell-link[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+/* An image name with the UPDATE chip beside it, on Containers and a container's Image tile. */
+.image-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.update-chip {
+  flex: none;
+  padding: 0 var(--s1);
+  border: var(--hairline) solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: var(--r1);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--text-3xs);
+  line-height: var(--leading-chip);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.update-chip[data-hovered] {
+  border-color: var(--info);
+}
+
+.update-chip[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.tab-update {
+  margin-left: var(--s1-5);
+  color: var(--info);
+  vertical-align: -0.1em;
+}
+
+/* The Updates tab. */
+.upd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+/* Current and Latest stand the same height, whatever each says. */
+.upd-sides {
+  align-items: stretch;
+}
+
+.upd-sides > .cmp-sides-arrow {
+  align-self: center;
+}
+
+.upd-side-line {
+  display: block;
+}
+
+.upd-head-meta {
+  font-size: var(--text-sm);
+}
+
+.upd-digest {
+  white-space: nowrap;
+}
+
+.upd-digest-alg {
+  margin-right: 0.4em;
+  color: var(--ink-3);
+}
+
+.upd-status {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.upd-tile-link {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+  border-radius: var(--r1);
+  color: inherit;
+  text-decoration: none;
+}
+
+.upd-tile-link[data-hovered] > .num {
+  text-decoration: underline;
+}
+
+.upd-tile-link[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.upd-tile-sub {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.upd-tile-note {
+  display: grid;
+  gap: var(--s0);
+}
+
+.upd-waiting {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.25rem;
+}
+
+/* Trust: the lamp and who signed, then the signature's facts in the shared field grid. */
+.trust {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.trust-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.trust-summary {
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.trust-when {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+
+.trust-reason,
+.trust-expected,
+.trust-provenance {
+  max-inline-size: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.trust-grid .summary-field dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trust-attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trust-attached-signed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s0-5);
+  margin-left: var(--s1);
+  color: var(--ok);
+}
+
+.upd-cosign-line {
+  overflow-wrap: anywhere;
+}

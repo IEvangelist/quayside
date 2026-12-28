@@ -71,6 +71,7 @@ Insights come right after Ask Quayside on the AI page. They're patterns Quayside
 - Images whose last scan found serious vulnerabilities that have fixes
 - Apps whose checks or network checks found problems
 - Containers running an image pulled by `latest`, which the next pull can change without warning
+- Images with an update published, as one note after a check, and a warning for each update that fixes critical vulnerabilities or isn't signed when the current image is (see [Check for updates](/docs/images#check-for-updates))
 - An app that can't publish a port because another container already holds it
 - A container on a Kubernetes cluster that keeps crashing, runs out of memory, can't pull its image or can't be scheduled, with the cluster's Warning events as evidence
 

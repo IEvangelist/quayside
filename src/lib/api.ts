@@ -80,10 +80,12 @@ export interface Image {
   containers: number | null;
   /** Who pinned its repository. Quayside won't delete a pinned image. */
   pin?: PinOwner;
+  /** Set on the version an update replaced, which Quayside keeps until `untilMs` so the update can be rolled back. */
+  held?: { reference: string; untilMs: number };
 }
 
-/** `user` for a pin from the Images page, `app` for an image Quayside runs itself. */
-export type PinOwner = "user" | "app";
+/** `user` for a pin from the Images page, `app` for an image Quayside runs itself, `rollback` for the version an update replaced. */
+export type PinOwner = "user" | "app" | "rollback";
 
 export interface Volume {
   name: string;

@@ -24,6 +24,7 @@ import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights, type Insight } from "../lib/insights";
 import { useContainersGpus, type ContainerGpus } from "../lib/gpus";
 import { GpuChip } from "../components/GpuChip";
+import { checkForContainer, hasUpdate, useImageUpdates, type UpdateCheck } from "../lib/imageUpdateResults";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
@@ -144,6 +145,7 @@ function ContainerTable({
   selection,
   markFor,
   gpusOf,
+  updateFor,
 }: {
   label: string;
   containers: Container[];
@@ -157,6 +159,8 @@ function ContainerTable({
   markFor: (id: string) => Insight | null;
   /** The GPUs a container has, if any. */
   gpusOf: (id: string) => ContainerGpus | undefined;
+  /** The update published for the container's image, if there's one. */
+  updateFor: (c: Container) => UpdateCheck | null;
 }) {
   const [now] = useState(() => Date.now());
   const navigate = useNavigate();
@@ -189,7 +193,7 @@ function ContainerTable({
             )
           }
         </TableHeader>
-        <TableBody items={containers} dependencies={[columns, stats, commands, markFor, gpusOf]}>
+        <TableBody items={containers} dependencies={[columns, stats, commands, markFor, gpusOf, updateFor]}>
           {(c) => {
             const pending = commands.pendingFor(c);
             const lamp = pending ? { tone: "warn" as const, label: pending, icon: RotateCw, spin: true } : containerLamp(c);
@@ -197,9 +201,10 @@ function ContainerTable({
             const active = isActive(c);
             const gpus = gpusOf(c.id);
             const mark = markFor(c.id);
+            const update = updateFor(c);
             return (
               // React Aria keeps a row's cells until its container or one of these changes, so list everything they show.
-              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[s, pending, mark, gpus, engine, commands]}>
+              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[s, pending, mark, gpus, engine, commands, update]}>
                 {(col) => {
                   switch (col.id) {
                     case "select":
@@ -238,9 +243,20 @@ function ContainerTable({
                       );
                     case "image":
                       return (
-                        <Cell textValue={c.image}>
-                          <span className="mono" title={c.image} translate="no">
-                            {c.image}
+                        <Cell textValue={update ? `${c.image}, update available` : c.image}>
+                          <span className="image-cell">
+                            <span className="mono truncate" title={c.image} translate="no">
+                              {c.image}
+                            </span>
+                            {update && (
+                              <Link
+                                className="update-chip stencil"
+                                href={`/images/${encodeURIComponent(update.reference)}?tab=updates`}
+                                aria-label={`Update available for ${update.reference}, review it`}
+                              >
+                                Update
+                              </Link>
+                            )}
                           </span>
                         </Cell>
                       );
@@ -388,7 +404,12 @@ export function ContainersPage() {
   const layout = useColumnLayout("containers", columnOrder, measured, visible.map((c) => c.id).join(","));
   const insights = useInsights().shown;
   const markFor = useCallback((id: string) => topInsightFor(insights, { container: id }), [insights]);
-  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor, gpusOf };
+  const updates = useImageUpdates();
+  const updateFor = useCallback((c: Container) => {
+    const found = checkForContainer(updates.data, c.image);
+    return hasUpdate(found) ? found : null;
+  }, [updates.data]);
+  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor, gpusOf, updateFor };
 
   const bulk = async (verb: "start" | "stop" | "restart" | "remove") => {
     const chosen = all.filter((c) => selection.selected.has(c.id));

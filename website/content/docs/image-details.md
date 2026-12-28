@@ -1,6 +1,6 @@
 ---
 title: Image details
-description: One page per image, with whether it's ready to publish, the files each layer adds, how efficiently it's built, how it compares with another image, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
+description: One page per image, with whether it's ready to publish, the files each layer adds, how efficiently it's built, how it compares with another image, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan, whether a newer image is published and who signed it, and inspect output.
 share: See which files each layer of an image added
 ---
 
@@ -163,6 +163,57 @@ The Security tab holds the image's latest vulnerability scan. Until there is one
 Filter the vulnerabilities by ID, package or summary, or press a severity chip to see only that severity. Each one lists its ID (linked to the advisory), severity, the package and installed version, the version that fixes it or *No fix yet*, and a summary. With [AI](/docs/ai) turned on, **Explain** beside a vulnerability asks your model what it means for this image. The [Security](/docs/security) page covers the scanners and scanning every image.
 
 ::shot image-security | A Trivy report for shop-api:latest
+
+## Updates
+
+The Updates tab, on tagged images, says whether a newer image is published under the tag and what taking it means. Its label carries an arrow while an update is waiting, and the header shows **UPDATE**, which opens the tab. Until the image has been checked, **Check for Updates** asks its registry, the same way as on the [Images](/docs/images#check-for-updates) page; nothing is asked on its own.
+
+::shot image-updates-tab | The Updates tab for postgres:17-alpine: the current and latest digests, then tiles for the download, packages, vulnerabilities fixed and new, and settings that change
+
+The top line says *Update available* with when the newer image was published and when Quayside checked, or *Up to date*. Below it, **Current** and **Latest** show each image's digest in groups of four, when it was built, its platform, size and layer count, each with a copy button. Then a row of tiles, each opening the two images in [Compare](#compare-with-another-image):
+
+| Tile | Shows |
+|---|---|
+| Download | What pulling the update downloads (its layers this image doesn't share), how many layers are new and how the size changes |
+| Packages | Packages changed, added and removed, from the SBOMs the registry holds for both images (Docker's official images carry them). Without one, the tile says why: List Packages on the Packages tab covers this image |
+| Fixed and New | Vulnerabilities the update fixes and the ones it brings, by severity. Grype (or Trivy) scans both SBOMs on your PC; with neither installed, **Get a scanner** opens the [Security](/docs/security) page |
+| Settings | Environment variables, ports, volumes, labels and run settings that differ, such as `PG_VERSION` going from 17.7 to 17.8 |
+
+Reading the previews takes manifests, configs and SBOMs only, never the layers, and runs once per update: leave the tab and come back, and the answer is there.
+
+### Trust
+
+**Trust** says who signed the image the update would bring (or, when it's up to date, the one you have), checked with [cosign](https://github.com/sigstore/cosign):
+
+| Lamp | Means |
+|---|---|
+| *Verified* | The signature holds and comes from the signer expected for this image |
+| *Signed* | The signature holds, and nobody said whose to expect; the signer is shown |
+| *Didn't verify* | A signature is there but it's from someone else, or it doesn't hold. The reason names who did sign |
+| *Not signed* | No cosign or Sigstore signature |
+| *Notation* | Only Notation signatures, which Quayside lists but doesn't check |
+| *Not checked* | It's signed, but cosign isn't here yet. **Get cosign** downloads it after you confirm |
+
+::shot image-trust | The Trust panel for cgr.dev/chainguard/nginx: verified, signed by Chainguard's release workflow, with its transparency log entry, source repository, commit, build date and signed attestations
+
+Under the lamp are the signer's identity and issuer, when it was signed, its entry in Sigstore's transparency log (opening it on search.sigstore.dev), and for builds on GitHub Actions, the repository, commit and workflow run. Signed SLSA provenance adds the builder and build date, and the attestations attached to the image (SBOM, provenance, VEX) are listed with whether each is signed. Provenance Docker's builder attached without a signature is shown as such.
+
+Quayside knows whose signature to expect for Chainguard's images, Kubernetes' (`registry.k8s.io`) and Docker Hardened Images. For anything else, **Expect a Signer…** takes a keyless identity and issuer (such as a GitHub Actions workflow address and `https://token.actions.githubusercontent.com`) or a public key, and checks again against it. Quayside remembers it for the repository; **Forget** goes back to the list. Keyless checks contact Sigstore's public services (see [Privacy](/docs/privacy)).
+
+### Update and recreate
+
+| Action | Does |
+|---|---|
+| **Update** | Pulls exactly the digest previewed, by digest, tags it with the image's name, and keeps the image it replaced for 7 days. Containers keep running on the current image. Called **Update Image Only** when containers use the image |
+| **Update and Recreate N Containers** | The same, then replaces each container on the image with a new one on the update, keeping its settings, networks and volumes. Containers in a Compose app go through [Apply Changes](/docs/apps); others are recreated one at a time, and one that won't start is put back as it was. It asks first, naming the containers |
+
+The pull shows its progress in [Activity](/docs/activity), where you can cancel it, and a notification says which containers were recreated and until when the previous image is kept. A container that couldn't be recreated is named with the reason.
+
+### Roll back
+
+For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced).
+
+::engines Image updates
 
 ## Inspect
 

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "images-updates",
+    "alt": "The Images page after a check, with an Updates column: Update available for cgr.dev/chainguard/nginx (published 14 hours ago), nginx 1.29-alpine (6 days ago) and postgres 17-alpine (3 days ago), Up to date for the Aspire dashboard, node, python, redis and ubuntu, and Built here for shop-api and shop-worker. The filter above the table reads All, In Use, Unused and Has Update (3), and Check for Updates sits in the header.",
+    "route": "?scenario=w1-image-updates-trust#/images",
+    "settle": 900
+  },
+  {
+    "id": "image-updates-tab",
+    "alt": "The Updates tab for postgres:17-alpine, with the header folded away: Update available, published 3 days ago and checked 2 hours ago, with Check Again, Update Image Only and Update and Recreate 1 Container. Below are the current and latest digests in groups of four with their build dates, then tiles for a 41.3 MB download with 4 of 13 layers new, 6 packages changed, vulnerabilities fixed (1 critical, 3 high, 4 medium, 1 low), 1 new medium, and 2 settings that change, PG_VERSION and PG_SHA256.",
+    "route": "?scenario=w1-image-updates-trust#/images/postgres%3A17-alpine?tab=updates&expand=1",
+    "steps": [{ "waitFor": ".upd .facts" }, { "wait": 1700 }],
+    "settle": 600
+  },
+  {
+    "id": "image-trust",
+    "alt": "The Trust panel for the update to cgr.dev/chainguard/nginx: Verified, signed by Chainguard's release workflow on GitHub Actions, the signer Chainguard uses. The facts list the signer, the issuer token.actions.githubusercontent.com, when it was signed, its entry in rekor.sigstore.dev, the source repository chainguard-images/images, the commit, the builder, the build date and the workflow run, then that the provenance is signed by the same signer, and the attached SBOM and provenance, both signed.",
+    "route": "?scenario=w1-image-updates-trust#/images/cgr.dev%2Fchainguard%2Fnginx%3Alatest?tab=updates&expand=1",
+    "steps": [{ "waitFor": ".trust-grid" }, { "wait": 1500 }, { "scroll": { "selector": ".upd", "top": 2000 } }, { "wait": 200 }],
+    "settle": 600
+  },
+  {
+    "id": "settings-images",
+    "alt": "Settings open on Images: Check for image updates set to Off, with Daily and Weekly beside it, Last check saying it ran 2 hours ago and 3 tags can be updated, with Check Images, and Signature checks using Quayside's own copy of cosign 3.1.7 with Remove.",
+    "route": "?scenario=w1-image-updates-trust#/settings?section=images",
+    "settle": 900
+  }
+]

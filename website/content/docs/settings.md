@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Each Settings section in order, covering version details, registries, updates, appearance, engine resources, startup, notifications, logs, backup and Labs.
+description: Each Settings section in order, covering version details, registries, image updates, Quayside updates, appearance, engine resources, startup, notifications, logs, backup and Labs.
 share: Themes, engine limits, sign-ins and log retention
 ---
 
@@ -83,6 +83,20 @@ Docker Engine takes mirrors for Docker Hub only, at a registry's root, so it lea
 Your organization can set the mirrors and lock them. A locked registry shows "Set by your organization", and its mirrors can be tested but not changed. See [Managed settings](/docs/managed-settings).
 
 ::engines Registry mirrors
+
+## Images
+
+Images comes after Registries. Its settings are about the images on your engines, not Quayside itself.
+
+::shot settings-images | Settings open on Images, with automatic checks off, when the last check ran, and Quayside's copy of cosign
+
+| Setting | What it does |
+|---|---|
+| Check for image updates | **Off** (default) checks only when you ask. **Daily** or **Weekly** checks every tagged image while the window is idle, as a job in [Activity](/docs/activity), and tells you about updates it hadn't seen before. Off sends no requests |
+| Last check | When the last check of the active engine's images ran and how many tags can be updated. **Check Images** checks every tagged image now |
+| Signature checks | The Updates tab checks who signed an image with cosign, the Sigstore project's tool. **Get cosign** downloads a pinned release (3.1.7) from its GitHub release into Quayside's tools folder and checks it against the published SHA-256; **Remove** deletes Quayside's copy. A cosign on your `PATH` is used when Quayside has none of its own |
+
+See [Check for updates](/docs/images#check-for-updates) and the [Updates tab](/docs/image-details#updates). An organization can set and lock automatic checks with the `imageUpdateChecks` key; see [Managed settings](/docs/managed-settings).
 
 ## Updates
 

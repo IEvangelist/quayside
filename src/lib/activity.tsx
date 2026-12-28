@@ -113,6 +113,18 @@ interface ActivityContextValue {
     done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
+  /**
+   * A job with a result: an image update or roll back (`pull`, with per-layer progress and a line
+   * for each step), or a check (`task`, lines only). Resolves to what `start` returned, or null when
+   * it failed or was cancelled; `done` says what to tell the user, or null for nothing.
+   */
+  transferTask: <T>(
+    engine: EngineKind,
+    title: string,
+    start: (jobId: string, onProgress: (p: PullProgress) => void, onOutput: (line: string) => void) => Promise<T>,
+    done: (result: T) => ToastContent | null,
+    kind?: "pull" | "task",
+  ) => Promise<T | null>;
   /** Starts a request trace as a job and returns its id; it runs until it ends or is cancelled. */
   trace: (engine: EngineKind, request: TraceRequest, meta: { key: string; title: string; href?: string }) => string;
   /** Installs or updates an engine, as a job with its output in Activity. */
@@ -364,6 +376,43 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (engine: EngineKind, title: string) => engineJob(engine, title, (id, onOutput) => api.prepare(engine, id, onOutput), (info) => `${info.displayName} is ready`),
     [engineJob],
   );
+  const transferTask = useCallback(
+    async <T,>(
+      engine: EngineKind,
+      title: string,
+      start: (jobId: string, onProgress: (p: PullProgress) => void, onOutput: (line: string) => void) => Promise<T>,
+      done: (result: T) => ToastContent | null,
+      kind: "pull" | "task" = "pull",
+    ): Promise<T | null> => {
+      const id = crypto.randomUUID();
+      addJob({ id, kind, title, engine, status: "running", output: [], startedAt: Date.now(), ...(kind === "pull" ? { progress: { layers: [], message: null } } : {}) });
+      try {
+        const result = await start(
+          id,
+          (progress) => patchJob(id, { progress }),
+          (line) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })),
+        );
+        finish(id, "succeeded");
+        // A pull changes what's on the engine; a check doesn't.
+        if (kind === "pull") for (const key of ["images", "containers", "apps"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
+        const content = done(result);
+        if (content) notify(content, "success");
+        return result;
+      } catch (e) {
+        const error = e as EngineErrorPayload;
+        // Even a failed update may have pulled the image or replaced a container part way.
+        if (kind === "pull") for (const key of ["images", "containers", "apps"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
+        if (error.code === "cancelled") {
+          finish(id, "cancelled");
+          return null;
+        }
+        finish(id, "failed", error);
+        notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+        return null;
+      }
+    },
+    [addJob, finish, notify, patchJob, queryClient],
+  );
   const trace = useCallback(
     (engine: EngineKind, request: TraceRequest, meta: { key: string; title: string; href?: string }) => {
       const id = crypto.randomUUID();
@@ -524,6 +573,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       build,
       runTask,
       prepare,
+      transferTask,
       trace,
       installEngine,
       cancel,
@@ -531,7 +581,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       clearNotices,
       notify,
     }),
-    [jobs, notices, pull, push, build, runTask, prepare, trace, installEngine, cancel, clearFinished, clearNotices, notify],
+    [jobs, notices, pull, push, build, runTask, prepare, transferTask, trace, installEngine, cancel, clearFinished, clearNotices, notify],
   );
 
   return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;

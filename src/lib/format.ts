@@ -81,6 +81,13 @@ export function formatDateTime(unixSeconds: number | null | undefined): string {
   return absolute.format(new Date(unixSeconds * 1000));
 }
 
+const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+/** The date alone, for where the time of day doesn't matter: "Dec 12, 2026". */
+export function formatDate(unixSeconds: number | null | undefined): string {
+  if (unixSeconds == null) return "";
+  return day.format(new Date(unixSeconds * 1000));
+}
+
 const plural = new Intl.PluralRules(locale);
 /** `pluralize(3, "container")` → "3 containers". Only for English nouns with regular plurals. */
 export function pluralize(count: number, singular: string, pluralForm = `${singular}s`): string {

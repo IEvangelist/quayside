@@ -327,9 +327,10 @@ export function usePin() {
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   return useMutation({
-    mutationFn: (v: { repository: string; pinned: boolean }) => api.pinImage(v.repository, v.pinned),
-    onSuccess: (_, v) => notify({ tone: "ok", title: `${v.pinned ? "Pinned" : "Unpinned"} ${v.repository}` }, "info"),
-    onError: (error: EngineErrorPayload, v) => notify({ tone: "danger", title: `Couldn't ${v.pinned ? "pin" : "unpin"} ${v.repository}`, description: error.message }, "failure"),
+    /** `repository` is a reference, or a held image's ID; `label` names it in the toast when that reads better. */
+    mutationFn: (v: { repository: string; pinned: boolean; label?: string }) => api.pinImage(v.repository, v.pinned),
+    onSuccess: (_, v) => notify({ tone: "ok", title: v.label && !v.pinned ? `Stopped keeping ${v.label}` : `${v.pinned ? "Pinned" : "Unpinned"} ${v.label ?? v.repository}` }, "info"),
+    onError: (error: EngineErrorPayload, v) => notify({ tone: "danger", title: `Couldn't ${v.pinned ? "pin" : "unpin"} ${v.label ?? v.repository}`, description: error.message }, "failure"),
     onSettled: () => void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "images" || q.queryKey[1] === "disk" }),
   });
 }

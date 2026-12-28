@@ -93,6 +93,7 @@ A boolean can be `true` and `false`, `1` and `0`, or a registry DWORD.
 | `closeToTray`, `sidebarCollapsed`, `nativeTitleBar` | `true` or `false` |
 | `scanWith` | `all`, `trivy` or `grype` |
 | `updateMode`, `updateChannel` | As `updates.mode` and `updates.channel` |
+| `imageUpdateChecks` | `off`, `daily` or `weekly`: whether Quayside checks images for updates on its own (see [Check for updates](/docs/images#check-for-updates)). Locking it to `off` keeps Quayside from asking registries about updates unless someone presses **Check for Updates** |
 
 ## Windows: registry keys from Group Policy or Intune
 

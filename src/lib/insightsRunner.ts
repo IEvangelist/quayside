@@ -96,7 +96,7 @@ async function detect(engine: EngineKind, observed: Observed): Promise<unknown> 
 }
 
 /** Caches whose new data can change an insight; reading them never fetches. */
-const WATCHED = new Set(["disk", "apps", "preflight", "netdiag", "resources", "kubeApps"]);
+const WATCHED = new Set(["disk", "apps", "preflight", "netdiag", "resources", "kubeApps", "imageUpdates"]);
 
 /**
  * Keeps insights current: re-runs the detectors when what they read changes, only while the window
@@ -136,7 +136,8 @@ export function useInsightsRunner() {
   useEffect(() => {
     if (!containers || !visible) return;
     const observed = observe(engine, queryClient, containers, images);
-    const signature = JSON.stringify(observed);
+    // Image update results live in the backend's own file; when they change, the detectors read them again.
+    const signature = `${JSON.stringify(observed)}|${queryClient.getQueryState([engine, "imageUpdates"])?.dataUpdatedAt ?? 0}`;
     if (signature === last.current) return;
     const timer = window.setTimeout(() => {
       last.current = signature;

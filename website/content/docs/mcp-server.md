@@ -50,7 +50,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | Toolset | Tools |
 |---|---|
 | `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
-| `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
+| `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, update checks and updates, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
 | `network` | Networks and creating them, ports, network findings, request traces, Network Doctor, the proxy and registry mirrors |
 | `system` | Volumes and their save points, container stats, GPUs, running and removing containers, and commands in containers |
@@ -99,6 +99,8 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it. A registry other than Docker Hub, `mcr.microsoft.com`, `ghcr.io`, `quay.io` or one your images already come from asks you first, since the agent would contact it |
 | `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
 | `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values, build argument values and secret-looking label values stay hidden. Reads the images' layers the first time |
+| `check_image_updates` | Whether a newer image is published under each tagged image's tag, or the tags it names, as **Check for Updates** on the Images page finds it: up to date, an update with its digest and when it was published, or why it couldn't be checked. Reads registries without pulling |
+| `get_image_update` | What updating one image changes, as its [Updates tab](/docs/image-details#updates) shows it: the download, layers, settings, packages, vulnerabilities fixed and new, the containers it would recreate, and who signed the update |
 | `get_events` | What happened on the engine in the last hour: containers that started, died, were killed for memory or changed health, and images, volumes and networks that came or went |
 | `list_templates` | The [template](/docs/templates) catalog, with any that can't launch on this engine and why, and what's been launched from it with its ports and connection strings. Passwords stay masked |
 | `list_remote_engines`, `test_remote_engine` | The [remote engines](/docs/engines#remote-engines) you added, with each one's host, state and round trip, and which is in use. The test signs in over SSH and runs the same six steps as **Test Connection**, with the fix for the first that fails. A host key nobody has trusted yet stops it: only you trust one, in Quayside |
@@ -154,7 +156,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | Asks first (you can allow it for the session) | Asks every time |
 |---|---|
 | `start_container`, `stop_container`, `restart_container` | `remove_container` |
-| `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
+| `pull_image`, `scan_image`, and `update_image`, which names the digest it pulls and the containers it recreates, and keeps the image it replaces for 7 days | `remove_app`, which deletes volumes only if the agent asked for that |
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `take_save_point`, of one volume or every volume of an app, running, paused or stopped while it copies | `restore_save_point`, which names the volumes it replaces and the containers that stop, and keeps a save point of what's there first so the restore can be undone |

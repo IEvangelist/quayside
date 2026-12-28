@@ -16,6 +16,8 @@ export type TextScale = 90 | 100 | 110 | 120 | 150 | 200;
 export type PreferredScanner = "all" | "trivy" | "grype";
 /** Automatic downloads in the background and asks for a restart; Notify only says one is out; Manual never checks on its own. */
 export type UpdateMode = "auto" | "notify" | "manual";
+/** Automatic image update checks: never (the default), or once a day or week. */
+export type ImageUpdateChecks = "off" | "daily" | "weekly";
 
 export interface Preferences {
   theme: Theme;
@@ -50,6 +52,8 @@ export interface Preferences {
   scanWith: PreferredScanner;
   updateMode: UpdateMode;
   updateChannel: "stable" | "preview";
+  /** How often Quayside checks images for updates on its own, while the window is idle. Off makes no calls. */
+  imageUpdateChecks: ImageUpdateChecks;
 }
 
 export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
@@ -81,6 +85,7 @@ export const defaultPreferences: Preferences = {
   scanWith: "all",
   updateMode: "auto",
   updateChannel: "stable",
+  imageUpdateChecks: "off",
 };
 
 export const accents: { id: Accent; label: string }[] = [
@@ -124,6 +129,7 @@ const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
   scanWith: ["all", "trivy", "grype"],
   updateMode: ["auto", "notify", "manual"],
   updateChannel: ["stable", "preview"],
+  imageUpdateChecks: ["off", "daily", "weekly"],
 };
 
 /**

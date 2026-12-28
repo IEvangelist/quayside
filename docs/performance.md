@@ -394,6 +394,17 @@ A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH r
 | Engines not in use | Read at most once a minute | `remote_engines_check` reads each one when the switcher or **Settings > Remote engines** opens, unless it was read in the last minute; **Check Again** and **Check Now** read them all. The engine in use isn't asked |
 | Startup JavaScript | 900 KB, as for every page | 880 KB, 8 KB more than main's 872 KB (`scripts/check-bundle.mjs`): the switcher's cards, the status bar's chip and the Settings section. Add a Remote Engine, with its form checks and test report (20 KB), loads when it first opens |
 
+## Image update checks
+
+A check asks each tagged image's registry which digest its tag names now (`src-tauri/src/layers/updates`), at most four registry requests at a time and 30 seconds per tag, and streams results to the window in 100 ms batches. Answers stand for six hours, and a digest's date and platforms are read once. The engine is asked once for its images and once, batched, to inspect those it hasn't described before.
+
+| Measure | Budget | Now |
+|---|---|---|
+| 100 tags checked, every one with an update (the slowest case: each also asks Docker Hub when it was pushed) | 20 s on broadband | 5.7 s on WSL Containers 3.1.0.0 and 6.4 s on Docker Desktop's engine 29.10.2, from `live_hundred_tags_within_the_budget` on a Windows 11 PC |
+| Calls while automatic checks are off and no page asks | 0 | 0. The schedule's code doesn't load while the setting is off (`App.tsx`), and `src/test/imageUpdates.dom.test.tsx` holds it to no calls over 20 minutes; reading the last results (`image_updates`) reads Quayside's own file |
+| A preview | Manifests, configs and SBOMs only | The layers are never downloaded; the Grype comparison of both SBOMs runs once per update and is kept for the session |
+| Automatic checks, when on | One check a day or a week | The schedule reads when the last check ran every 15 minutes, from that file, and checks while the window is idle |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

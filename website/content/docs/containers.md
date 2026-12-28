@@ -14,7 +14,7 @@ The Containers page lists every container on the active engine with its state, p
 |---|---|
 | State | The container's lamp and the engine's status line |
 | Name | The container name, with its Compose service and the first eight characters of its ID underneath, and a **GPU** chip when it has [GPUs](/docs/gpus) |
-| Image | The image it runs |
+| Image | The image it runs, with **UPDATE** beside it when a [check](/docs/images#check-for-updates) found a newer image under its tag. **UPDATE** opens the image's Updates tab |
 | Ports | The first two published ports and a count of the rest. While the container runs, each port is a link that opens it on `localhost` in your browser |
 | CPU | Current CPU use of a running container |
 | Memory | Current memory use of a running container. Hover to see it against the memory limit |

@@ -744,6 +744,15 @@ if (scenario === "long") {
   });
 }
 
+// ?scenario=w1-image-updates-trust… (features/w1-image-updates-trust.ts): a Chainguard image, signed
+// keyless by its release workflow, so the Trust panel has a verified signature to show.
+if (scenario.startsWith("w1-image-updates-trust")) {
+  const nginx = IMAGES.find((i) => i.seed === "nginx")!;
+  IMAGES.push({ ...nginx, repository: "cgr.dev/chainguard/nginx", tag: "latest", seed: "chainguard-nginx", createdAgo: 8 * DAY, registry: true });
+  // A private image whose registry wants a sign-in before it says anything.
+  if (scenario === "w1-image-updates-trust-problems") IMAGES.push({ ...IMAGES[0], repository: "ghcr.io/contoso/billing", tag: "1.4", seed: "contoso-billing", createdAgo: 20 * DAY, registry: true });
+}
+
 // ───────────── Derived views ─────────────
 
 export interface BuiltImage {
@@ -782,22 +791,35 @@ export const imageUse = new Map<string, number>();
 const APP_PINS = ["mcr.microsoft.com/aspire/nightly/dashboard"];
 const pins = new Map<string, PinOwner>(APP_PINS.map((r) => [r, "app"]));
 
+/** Images a feature adds while the demo runs, such as the version an update replaced and keeps. */
+export const extraImages: Image[] = [];
+
 export function setPin(reference: string, pinned: boolean) {
+  // Unpinning a held image by its ID ends the hold, as pins.rs does.
+  const held = extraImages.find((i) => i.id === reference && i.held);
+  if (held && !pinned) {
+    delete held.held;
+    delete held.pin;
+    return;
+  }
   const repository = reference.replace(/@.*$/, "").replace(/:[^/]*$/, "");
   if (pinned) pins.set(repository, APP_PINS.includes(repository) ? "app" : "user");
   else pins.delete(repository);
 }
 
 export function imageList(): Image[] {
-  return built.map((i) => ({
-    id: i.id,
-    repository: i.def.repository,
-    tag: i.def.tag,
-    sizeBytes: i.size,
-    createdAt: i.created,
-    containers: imageUse.get(i.id) ?? 0,
-    pin: (i.def.repository && pins.get(i.def.repository)) || undefined,
-  }));
+  return [
+    ...built.map((i) => ({
+      id: i.id,
+      repository: i.def.repository,
+      tag: i.def.tag,
+      sizeBytes: i.size,
+      createdAt: i.created,
+      containers: imageUse.get(i.id) ?? 0,
+      pin: (i.def.repository && pins.get(i.def.repository)) || undefined,
+    })),
+    ...extraImages.map((i) => ({ ...i })),
+  ];
 }
 
 export function imageDigest(i: BuiltImage) {

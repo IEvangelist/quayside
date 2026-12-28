@@ -18,6 +18,18 @@ Containerize a Folder finds more kinds of .NET app ([#99](https://github.com/IEv
 - A `.sln` or `.slnx` decides which projects count. When it holds more than one app, such as an API and a worker, **App** lets you choose which one to containerize. Libraries, test projects and projects the solution doesn't list aren't offered.
 - The Dockerfile restores every project the app references, including the ones those projects reference, so a restore no longer fails on a project it didn't copy.
 
+### Image updates you can inspect, verify and roll back
+
+Quayside tells you when a newer image is published under an image's tag, shows what taking it changes and who signed it, takes it, and puts the old one back if it doesn't work out ([orbstack/orbstack#1753](https://github.com/orbstack/orbstack/issues/1753), [podman-desktop/podman-desktop#923](https://github.com/podman-desktop/podman-desktop/issues/923)).
+
+- **Check for Updates** on the Images page asks each image's registry which image its tag names now, without downloading anything. An **Updates** column says *Up to date*, *Update available* with when it was published, *Built here*, or *Can't check* with the reason, and **Has Update** narrows the list to the images with one. 100 images check in about 6 seconds.
+- Containers on an image with an update show **UPDATE** beside the image, and Insights mention updates that fix critical vulnerabilities or aren't signed when the current image is.
+- An image's new **Updates** tab compares the image you have with the newer one: their digests and dates, the download, the packages that change, the vulnerabilities it fixes and brings, and the settings that differ, each opening Compare. Nothing is pulled to find out.
+- **Trust** checks who signed the newer image with cosign and shows the signer, its entry in Sigstore's transparency log, the source repository and commit it was built from, and its signed attestations. Quayside knows the signers of Chainguard's images, the Kubernetes images and Docker Hardened Images, and **Expect a Signer…** names one for anything else. **Get cosign** downloads a pinned, checksum-verified copy.
+- **Update and Recreate** pulls exactly the image you previewed and replaces the containers on it, Compose apps through Apply Changes. The image it replaced is kept for 7 days, so cleanups skip it and **Roll Back** puts the tag and the containers back.
+- Automatic checks, daily or weekly, are off until you turn them on in **Settings** > **Images**, and an organization can set or lock them with `imageUpdateChecks`.
+- Agents can check for updates and read what one changes with `check_image_updates` and `get_image_update` in the MCP server's `images` toolset, and take one with `update_image`, which asks you first.
+
 ### A Flatpak for Linux
 
 Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppImage, `.deb` and `.rpm`. Install it with `flatpak install --user` and the bundle's file name ([#55](https://github.com/IEvangelist/quayside/issues/55)).

@@ -1,9 +1,9 @@
-import { Copy, Download, Ellipsis, Eraser, FolderInput, Hammer, RefreshCw, Trash } from "lucide-react";
+import { CircleArrowUp, Copy, Download, Ellipsis, Eraser, FolderInput, Hammer, RefreshCw, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
-import { IdCode } from "../components/status";
+import { IdCode, Lamp } from "../components/status";
 import { RunDialog } from "../components/RunDialog";
 import { importMenu, useImageActions } from "../components/ImageActions";
 import { ActionMenu, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
@@ -23,8 +23,11 @@ import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { checkFor, hasUpdate, updateLamp, useImageUpdates, useUpdateActions, useUpdateCheck, type UpdateCheck } from "../lib/imageUpdates";
 
-const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+type ImageColumn = ColumnSpec & { id: string; label: string; className: string };
+
+const IMAGE_COLUMNS: ImageColumn[] = [
   { id: "select", label: "Select", className: "col-select", fixed: true },
   { id: "name", label: "Image", className: "", min: 140, max: 360, grow: 1 },
   { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200, keep: true },
@@ -35,6 +38,10 @@ const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: strin
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 
+/** Once any image has been checked, the Updates column joins after Tag. */
+const UPDATE_COLUMN: ImageColumn = { id: "update", label: "Updates", className: "col-update", min: 112, max: 240, hide: 1 };
+const WITH_UPDATES: ImageColumn[] = [...IMAGE_COLUMNS.slice(0, 3), UPDATE_COLUMN, ...IMAGE_COLUMNS.slice(3)];
+
 const reference = imageReference;
 /** One row per tag: the engine lists each tag of an image separately under the same ID. */
 export const imageKey = (i: Image) => `${i.id}|${reference(i) ?? ""}`;
@@ -43,7 +50,10 @@ const displayName = (i: Image) => {
   return reference(i) ?? (i.repository ? `${i.repository} (untagged ${short})` : `Untagged ${short}`);
 };
 
-type ColumnId = "select" | "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
+type ColumnId = "select" | "name" | "tag" | "update" | "id" | "size" | "created" | "used" | "actions";
+
+/** Sorts updates first, then tags that couldn't be checked, then the rest. */
+const UPDATE_RANK: Record<UpdateCheck["status"], number> = { updateAvailable: 0, needsSignIn: 1, notFound: 1, error: 1, upToDate: 2, local: 3 };
 
 /** Splits a registry host (ghcr.io/, localhost:5000/) off a repository so the name scans first. */
 export function splitRegistry(repository: string): [string, string] {
@@ -67,8 +77,31 @@ export function ImagesPage() {
   const [bulkPending, setBulkPending] = useState<string | null>(null);
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
+  const updates = useImageUpdates();
+  const { check: checkUpdates, progress: checkProgress, checking } = useUpdateCheck();
+  const updateActions = useUpdateActions();
+  const updateOf = (i: Image) => checkFor(updates.data, i);
+  const showUpdates = checking || (updates.data?.checks.length ?? 0) > 0;
 
   const chosen = () => (data ?? []).filter((i) => selection.selected.has(imageKey(i)));
+
+  const bulkUpdate = async () => {
+    const targets = chosen().filter((i) => hasUpdate(updateOf(i)));
+    if (targets.length === 0) return;
+    const names = targets.slice(0, 4).map(displayName).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
+    const ok = await confirm({
+      title: `Update ${pluralize(targets.length, "image")}?`,
+      body: `${names}. Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.`,
+      confirmLabel: `Update ${pluralize(targets.length, "Image")}`,
+      tone: "primary",
+    });
+    if (!ok) return;
+    setBulkPending("update");
+    setActivityOpen(true);
+    for (const i of targets) await updateActions.update(reference(i)!, updateOf(i)?.latest ?? null, false, []);
+    setBulkPending(null);
+    selection.clear();
+  };
 
   const bulkRemove = async () => {
     const targets = chosen().filter((i) => !i.pin);
@@ -115,24 +148,40 @@ export function ImagesPage() {
   const dangling = all.filter((i) => !i.repository).length;
 
   const visible = useMemo(() => {
-    const filtered = all.filter(
-      (i) =>
-        (list.filter === "all" || (list.filter === "used" ? (i.containers ?? 0) > 0 : (i.containers ?? 0) === 0)) &&
-        matches(list.query, i.repository, i.tag, i.id),
-    );
+    const checkOf = (i: Image) => checkFor(updates.data, i);
+    const shown = (i: Image) => {
+      switch (list.filter) {
+        case "used":
+          return (i.containers ?? 0) > 0;
+        case "unused":
+          return (i.containers ?? 0) === 0;
+        case "updates":
+          return hasUpdate(checkOf(i));
+        default:
+          return true;
+      }
+    };
+    const filtered = all.filter((i) => shown(i) && matches(list.query, i.repository, i.tag, i.id));
     return sortBy(filtered, list.sort, {
       name: (i) => i.repository ?? "\uffff",
       tag: (i) => i.tag,
+      update: (i) => {
+        const c = checkOf(i);
+        return c ? UPDATE_RANK[c.status] * 1e13 - (c.published ? Date.parse(c.published) || 0 : 0) / 1e3 : 9e13;
+      },
       id: (i) => i.id,
       size: (i) => i.sizeBytes,
       created: (i) => i.createdAt,
       used: (i) => i.containers,
     });
-  }, [all, list.filter, list.query, list.sort]);
+  }, [all, list.filter, list.query, list.sort, updates.data]);
 
   const menuFor = (i: Image) => [
     { id: "run", label: "Run…", icon: PlayIcon },
     { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
+    hasUpdate(updateOf(i))
+      ? { id: "review-update", label: "Review Update", icon: CircleArrowUp }
+      : { id: "check-update", label: "Check for Update", icon: CircleArrowUp, disabled: !reference(i) || checking, hint: reference(i) ? undefined : "Untagged" },
     { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
     ...imageActions.menuFor(reference(i)).map((a, n) => (n === 0 ? { ...a, separatorBefore: true } : a)),
     { ...pinMenuItem(i), separatorBefore: true },
@@ -151,6 +200,8 @@ export function ImagesPage() {
     if (id === "run") setRunImage(reference(i) ?? i.id);
     if (id === "pin") await togglePin(i);
     if (id === "pull" && reference(i)) pull(engine, reference(i)!);
+    if (id === "review-update") navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}?tab=updates`);
+    if (id === "check-update" && reference(i)) void checkUpdates([reference(i)!], true);
     if (id === "copy") {
       await navigator.clipboard.writeText(reference(i) ?? i.id);
       notify({ tone: "ok", title: `Copied ${reference(i) ? "reference" : "ID"}` }, "info");
@@ -182,8 +233,10 @@ export function ImagesPage() {
     if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
   };
 
-  const layout = useColumnLayout("images", IMAGE_COLUMNS, visible);
+  const layout = useColumnLayout("images", showUpdates ? WITH_UPDATES : IMAGE_COLUMNS, visible);
   const columns = layout.columns;
+  const available = all.filter((i) => hasUpdate(updateOf(i))).length;
+  const checkLabel = checkProgress ? (checkProgress.total ? `Checking ${checkProgress.done} of ${checkProgress.total}…` : "Checking…") : "Check for Updates";
   return (
     <div className="page">
       <header className="page-header">
@@ -210,6 +263,9 @@ export function ImagesPage() {
               </AriaButton>
             }
           />
+          <Button icon={CircleArrowUp} isPending={checking} isDisabled={all.every((i) => !reference(i))} onPress={() => void checkUpdates(null, true)}>
+            {checkLabel}
+          </Button>
           <ButtonGroup label="Get images">
             <ActionMenu
               label="Import images"
@@ -237,18 +293,36 @@ export function ImagesPage() {
           <SearchFilter label="Filter images" value={list.query} onChange={list.setQuery} placeholder="Filter by name, tag or ID…" />
           <Segmented
             label="Show"
-            value={list.filter as "all" | "used" | "unused"}
+            value={list.filter as "all" | "used" | "unused" | "updates"}
             onChange={list.setFilter}
             options={[
               { id: "all", label: "All" },
               { id: "used", label: "In Use" },
               { id: "unused", label: "Unused" },
+              { id: "updates", label: available ? `Has Update (${available})` : "Has Update" },
             ]}
           />
         </div>
       )}
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
+        {list.filter === "updates" && !list.query && visible.length === 0 && all.length > 0 && !isPending && !error ? (
+          <EmptyState
+            title={checking ? "Checking for updates…" : updates.data?.checkedMs ? "Every image is up to date" : "Not checked yet"}
+            actions={
+              <>
+                <Button variant="primary" icon={CircleArrowUp} isPending={checking} onPress={() => void checkUpdates(null, true)}>
+                  {checkLabel}
+                </Button>
+                <Button onPress={list.clear}>Show All Images</Button>
+              </>
+            }
+          >
+            {updates.data?.checkedMs
+              ? `No tag has a newer image published, as of ${formatRelative(updates.data.checkedMs / 1000, now)}.`
+              : "Quayside asks each image's registry for the digest its tag points at now and compares it with yours. Nothing is downloaded."}
+          </EmptyState>
+        ) : (
         <ListStates
           noun="images"
           isPending={isPending}
@@ -299,9 +373,9 @@ export function ImagesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns]}>
+              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress]}>
                 {(i) => (
-                  <Row id={imageKey(i)} columns={columns} className="react-aria-Row row-enter">
+                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress]} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "select":
@@ -345,6 +419,28 @@ export function ImagesPage() {
                               )}
                             </Cell>
                           );
+                        case "update": {
+                          const c = updateOf(i);
+                          const lamp = reference(i) ? updateLamp(c, checking && (!checkProgress?.refs || checkProgress.refs.includes(reference(i)!)), now) : null;
+                          return (
+                            <Cell textValue={lamp ? `${lamp.spec.label}${lamp.detail ? `, ${lamp.detail}` : ""}` : "Not checked"}>
+                              {lamp ? (
+                                <span className="update-cell" title={lamp.title}>
+                                  {hasUpdate(c) ? (
+                                    <Link className="update-cell-link" href={`/images/${encodeURIComponent(reference(i)!)}?tab=updates`} aria-label={`${lamp.spec.label} for ${displayName(i)}, review it`}>
+                                      <Lamp spec={lamp.spec} />
+                                    </Link>
+                                  ) : (
+                                    <Lamp spec={lamp.spec} />
+                                  )}
+                                  {lamp.detail && <span className="cell-sub">{lamp.detail}</span>}
+                                </span>
+                              ) : (
+                                <span className="subtle">—</span>
+                              )}
+                            </Cell>
+                          );
+                        }
                         case "id":
                           return (
                             <Cell textValue={i.id}>
@@ -393,8 +489,14 @@ export function ImagesPage() {
             </Table>
           </TableFrame>
         </ListStates>
+        )}
       </div>
       <SelectionBar count={selection.count} noun="image" onClear={selection.clear}>
+        {showUpdates && (
+          <Button size="sm" icon={CircleArrowUp} isPending={bulkPending === "update"} isDisabled={!!bulkPending || !chosen().some((i) => hasUpdate(updateOf(i)))} onPress={() => void bulkUpdate()}>
+            Update…
+          </Button>
+        )}
         <Button size="sm" icon={Download} isDisabled={!!bulkPending || chosen().every((i) => !reference(i))} onPress={() => void bulkSave()}>
           Save to File…
         </Button>

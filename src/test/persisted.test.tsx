@@ -10,8 +10,10 @@ import exploreRegistries from "./fixtures/v0.6.0/explore-registries.json";
 import askDock from "./fixtures/v0.8.0/ask-dock.json";
 import recentDockerfiles from "./fixtures/v0.9.0/recent-dockerfiles.json";
 import browserPorts from "./fixtures/v0.12.0/browser-ports.json";
+import preferences from "./fixtures/v0.12.0/preferences.json";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
+import { sanitizePreferences } from "../lib/preferences";
 
 /**
  * What released versions of Quayside left in localStorage (`fixtures/<version>/`), read back the way
@@ -62,5 +64,10 @@ describe("state saved by earlier versions", () => {
       { hostIp: "0.0.0.0", hostPort: 4317, containerPort: 18889, protocol: "tcp" },
     ];
     expect(chosenWebPort("aspire-dashboard", dashboard, savedBrowserPorts())).toMatchObject({ chosen: { url: "http://localhost:18888" }, remembered: true });
+  });
+
+  it("keeps the preferences 0.12.0 saved, with how often to check images for updates", () => {
+    expect(sanitizePreferences(preferences)).toEqual(preferences);
+    expect(sanitizePreferences({ ...preferences, imageUpdateChecks: "hourly" })).not.toHaveProperty("imageUpdateChecks");
   });
 });

@@ -34,7 +34,10 @@ export type InsightKind =
   | "lowDisk"
   | "dataDiskFull"
   | "pullNetwork"
-  | "logAlert";
+  | "logAlert"
+  | "imageUpdates"
+  | "updateFixesCritical"
+  | "unsignedUpdate";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -78,6 +81,9 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   dataDiskFull: "Data disk almost full",
   pullNetwork: "Pulls failing",
   logAlert: "Alert rule fired",
+  imageUpdates: "Updates available",
+  updateFixesCritical: "Update fixes criticals",
+  unsignedUpdate: "Update not signed",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };

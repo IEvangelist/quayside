@@ -1,0 +1,622 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  Bug,
+  BugOff,
+  CircleArrowUp,
+  CloudDownload,
+  FileCog,
+  KeyRound,
+  PackageCheck,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Signature,
+  TriangleExclamationPoint,
+  Undo2,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { FieldError, Input, Label, Link, Text, TextField } from "react-aria-components";
+import type { Container, Image } from "../lib/api";
+import { compareHref } from "../lib/compare";
+import { useActiveKind } from "../lib/engine";
+import { formatBytes, formatDate, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import {
+  checkFor,
+  digestGroups,
+  imageUpdatesApi,
+  publishedText,
+  seconds,
+  sizeDelta,
+  trustLamp,
+  undoableFor,
+  updateLamp,
+  useCosign,
+  useImageUpdates,
+  useTrust,
+  useUpdateActions,
+  useUpdateCheck,
+  useUpdatePreview,
+  type Expected,
+  type SeverityCounts,
+  type TrustReport,
+  type UpdatePreview,
+  type UpdateSide,
+} from "../lib/imageUpdates";
+import { CopyButton, Fact, Facts } from "./DetailLayout";
+import { Section } from "./Section";
+import { Lamp } from "./status";
+import { Banner, Button, EmptyState, FormDialog, Segmented, SkeletonRows } from "./ui";
+
+const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
+
+/** A digest the way IDs are stenciled: the algorithm, then the hex in groups of four. */
+export function DigestCode({ digest, length = 16 }: { digest: string; length?: number }) {
+  const { algorithm, groups } = digestGroups(digest, length);
+  return (
+    <span className="code upd-digest" translate="no" title={digest}>
+      <span className="upd-digest-alg">{algorithm}</span>
+      <span className="visually-hidden">{groups.join("")}</span>
+      {groups.map((g, i) => (
+        <span key={i} className="code-group" aria-hidden="true">
+          {g}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Severity pills for what an update fixes or brings, leaving out the severities it doesn't touch. */
+function SeverityPills({ counts, none }: { counts: SeverityCounts; none: string }) {
+  const shown = SEVERITY_ORDER.filter((s) => counts[s] > 0);
+  if (shown.length === 0 && counts.unknown === 0) return <span className="subtle">{none}</span>;
+  const words = [...shown.map((s) => `${counts[s]} ${s}`), ...(counts.unknown ? [`${counts.unknown} unrated`] : [])];
+  return (
+    <span className="sev-counts" role="img" aria-label={words.join(", ")}>
+      {shown.map((s) => (
+        <span key={s} className="sev-pill" data-sev={s} aria-hidden="true">
+          <b>{counts[s]}</b> {s[0].toUpperCase() + s.slice(1)}
+        </span>
+      ))}
+      {counts.unknown > 0 && (
+        <span className="sev-pill" data-sev="unknown" aria-hidden="true">
+          <b>{counts.unknown}</b> Unrated
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** One side of the update: its digest, when it was built and what it holds. */
+function SidePlate({ label, digest, side }: { label: string; digest: string | null; side: UpdateSide | undefined }) {
+  const built = seconds(side?.created);
+  return (
+    <div className="cmp-side upd-side" data-copy-scope="">
+      <span className="cmp-side-label stencil">{label}</span>
+      <span className="cmp-side-name">{digest ? <DigestCode digest={digest} /> : <span className="subtle">Unknown</span>}</span>
+      <span className="cmp-side-meta muted">
+        {side ? (
+          <>
+            <span className="upd-side-line" title={built != null ? formatDateTime(built) : undefined}>
+              {[built != null ? `Built ${formatDate(built)}` : "Build date not recorded", side.platform].filter(Boolean).join(" · ")}
+            </span>
+            <span className="upd-side-line">
+              {[side.size != null ? formatBytes(side.size) : null, pluralize(side.layers, "layer"), side.localOnly ? "only on this engine now" : null].filter(Boolean).join(" · ")}
+            </span>
+          </>
+        ) : (
+          <span className="skeleton" style={{ width: "14rem" }} />
+        )}
+      </span>
+      {digest && (
+        <span className="cmp-side-change">
+          <CopyButton value={digest} label={`Copy ${label.toLowerCase()} digest`} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What taking the update changes, as fact tiles that each open Compare. */
+function ChangeTiles({ preview, reference, repository, busy }: { preview: UpdatePreview | null; reference: string; repository: string; busy: { packages: boolean; vulnerabilities: boolean } }) {
+  if (!preview) return <SkeletonRows rows={2} label="Reading both images" />;
+  const compare = (tab: "summary" | "layers") =>
+    `${compareHref({ kind: "local", ref: reference }, { kind: "remote", ref: `${repository}@${preview.latest.digest}`, platform: preview.latest.platform })}${tab === "summary" ? "" : `&tab=${tab}`}`;
+  const delta = sizeDelta(preview.current.size, preview.latest.size, formatBytes);
+  const fresh = preview.layers.changed + preview.layers.added;
+  const total = preview.latest.layers;
+  const pkg = preview.packages;
+  const vulns = preview.vulnerabilities;
+  const settings = preview.config.length;
+  const waiting = (label: string) => (
+    <span className="upd-waiting">
+      <span className="skeleton" style={{ width: "6rem" }} />
+      <span className="visually-hidden">{label}</span>
+    </span>
+  );
+  return (
+    <Facts label="What the update changes">
+      <Fact icon={CloudDownload} label="Download">
+        <Link className="upd-tile-link" href={compare("layers")}>
+          <span className="num">{preview.samePlatform ? "Nothing" : formatBytes(preview.layers.downloadBytes)}</span>
+          <span className="upd-tile-sub muted">
+            {preview.samePlatform ? "This platform's image didn't change" : `${fresh} of ${pluralize(total, "layer")} new${delta ? ` · ${delta}` : ""}`}
+          </span>
+          <span className="visually-hidden">, compare layers</span>
+        </Link>
+      </Fact>
+      <Fact icon={PackageCheck} label="Packages">
+        {pkg ? (
+          <Link className="upd-tile-link" href={compare("summary")}>
+            <span className="num">{pkg.changed + pkg.added + pkg.removed === 0 ? "No changes" : `${pkg.changed} changed`}</span>
+            <span className="upd-tile-sub muted">{`${pkg.added} added · ${pkg.removed} removed`}</span>
+            <span className="visually-hidden">, compare packages</span>
+          </Link>
+        ) : busy.packages ? (
+          waiting("Reading packages")
+        ) : (
+          <span className="upd-tile-note subtle" title={preview.packagesNote ?? undefined}>
+            Not known
+            <span className="upd-tile-sub">{preview.packagesNote}</span>
+          </span>
+        )}
+      </Fact>
+      <Fact icon={BugOff} label="Fixed">
+        {vulns ? (
+          <Link className="upd-tile-link" href={compare("summary")}>
+            <SeverityPills counts={vulns.fixed} none="None" />
+            <span className="visually-hidden">, compare the images</span>
+          </Link>
+        ) : busy.vulnerabilities ? (
+          waiting("Scanning")
+        ) : (
+          <VulnerabilityNote note={preview.vulnerabilitiesNote} />
+        )}
+      </Fact>
+      <Fact icon={Bug} label="New">
+        {vulns ? (
+          <Link className="upd-tile-link" href={compare("summary")}>
+            <SeverityPills counts={vulns.new} none="None" />
+            <span className="visually-hidden">, compare the images</span>
+          </Link>
+        ) : busy.vulnerabilities ? (
+          waiting("Scanning")
+        ) : (
+          <VulnerabilityNote note={preview.vulnerabilitiesNote} />
+        )}
+      </Fact>
+      <Fact icon={FileCog} label="Settings">
+        <Link className="upd-tile-link" href={compare("summary")}>
+          <span className="num">{settings === 0 ? "No changes" : `${pluralize(settings, "change")}`}</span>
+          {settings > 0 && (
+            <span className="upd-tile-sub muted mono truncate" translate="no">
+              {preview.config
+                .slice(0, 3)
+                .map((c) => c.key)
+                .join(", ")}
+            </span>
+          )}
+          <span className="visually-hidden">, compare settings</span>
+        </Link>
+      </Fact>
+    </Facts>
+  );
+}
+
+function VulnerabilityNote({ note }: { note: string | null }) {
+  const needsScanner = note?.startsWith("Install");
+  return (
+    <span className="upd-tile-note subtle">
+      {needsScanner ? (
+        <Link className="link" href="/security">
+          Get a scanner
+        </Link>
+      ) : (
+        "Not compared"
+      )}
+      <span className="upd-tile-sub">{note}</span>
+    </span>
+  );
+}
+
+// ───────────── Trust ─────────────
+
+const ISSUERS = [
+  { id: "https://token.actions.githubusercontent.com", label: "GitHub Actions" },
+  { id: "https://accounts.google.com", label: "Google" },
+  { id: "https://gitlab.com", label: "GitLab" },
+  { id: "https://login.microsoftonline.com", label: "Microsoft" },
+];
+
+/** Says whose signature to expect for a repository: an identity and issuer, or a public key. */
+function ExpectSignerDialog({ isOpen, onClose, repository, onSubmit }: { isOpen: boolean; onClose: () => void; repository: string; onSubmit: (expected: Expected) => Promise<boolean> }) {
+  const [kind, setKind] = useState<"keyless" | "key">("keyless");
+  const [identity, setIdentity] = useState("");
+  const [issuer, setIssuer] = useState(ISSUERS[0].id);
+  const [key, setKey] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return (
+    <FormDialog
+      isOpen={isOpen}
+      onOpenChange={(o) => !o && onClose()}
+      title="Expect a Signer"
+      submitLabel="Check Signature"
+      isPending={pending}
+      onSubmit={async () => {
+        const missing = kind === "keyless" ? (!identity.trim() ? "Enter the identity that signs this image." : !issuer.trim() ? "Enter its issuer." : null) : !key.trim() ? "Enter a key file or an https address." : null;
+        setError(missing);
+        if (missing) return false;
+        setPending(true);
+        try {
+          return await onSubmit(kind === "keyless" ? { kind, identity: identity.trim(), issuer: issuer.trim() } : { kind, key: key.trim() });
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <p className="muted" style={{ margin: 0 }}>
+        Quayside checks every image from <span className="mono">{repository}</span> against this signer from now on. Ask the publisher which identity or key they sign with.
+      </p>
+      <Segmented
+        label="Kind of signature"
+        value={kind}
+        onChange={(k) => (setKind(k), setError(null))}
+        options={[
+          { id: "keyless", label: "Keyless" },
+          { id: "key", label: "Public Key" },
+        ]}
+      />
+      {kind === "keyless" ? (
+        <>
+          <TextField className="field" value={identity} onChange={(v) => (setIdentity(v), setError(null))} isInvalid={!!error && !identity.trim()} autoFocus name="signer-identity">
+            <Label className="field-label">Identity</Label>
+            <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main" />
+            <Text slot="description" className="field-description">
+              A workflow address for builds on GitHub Actions, or an email address.
+            </Text>
+            <FieldError className="field-error">{error}</FieldError>
+          </TextField>
+          <TextField className="field" value={issuer} onChange={(v) => (setIssuer(v), setError(null))} name="signer-issuer">
+            <Label className="field-label">Issuer</Label>
+            <Input className="input mono" spellCheck={false} autoComplete="off" list="signer-issuers" />
+            <datalist id="signer-issuers">
+              {ISSUERS.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.label}
+                </option>
+              ))}
+            </datalist>
+            <Text slot="description" className="field-description">
+              Who vouched for the identity: GitHub Actions, Google, GitLab or Microsoft.
+            </Text>
+          </TextField>
+        </>
+      ) : (
+        <TextField className="field" value={key} onChange={(v) => (setKey(v), setError(null))} isInvalid={!!error} autoFocus name="signer-key">
+          <Label className="field-label">Public key</Label>
+          <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="https://example.com/cosign.pub" />
+          <Text slot="description" className="field-description">
+            A .pub file on this computer, or an https address the publisher gives.
+          </Text>
+          <FieldError className="field-error">{error}</FieldError>
+        </TextField>
+      )}
+    </FormDialog>
+  );
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** "github.com/org/repo run 123456" for a GitHub Actions run address, or the address. */
+function runText(url: string) {
+  try {
+    const u = new URL(url);
+    const m = u.pathname.match(/^\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/);
+    return m ? `${m[1]} run ${m[2]}` : `${u.host}${u.pathname}`;
+  } catch {
+    return url;
+  }
+}
+
+/** A field in the Trust panel's grid; long values truncate with the full text on hover. Addresses drop their `https://`. */
+function TrustField({ label, value, href, mono = true }: { label: string; value: string | null | undefined; href?: string | null; mono?: boolean }) {
+  if (!value) return null;
+  const shown = value.replace(/^https?:\/\//, "");
+  return (
+    <div className="summary-field">
+      <dt>{label}</dt>
+      <dd className={mono ? "mono truncate" : "truncate"} title={value} translate="no">
+        {href ? (
+          <Link className="link" onPress={() => void openUrl(href)} aria-label={`${label}: ${shown}, opens in your browser`}>
+            {shown}
+          </Link>
+        ) : (
+          shown
+        )}
+      </dd>
+    </div>
+  );
+}
+
+const ATTACHED: Record<string, string> = { sbom: "SBOM", provenance: "Provenance", vex: "VEX", signature: "Signature", other: "Attestation" };
+
+/** Who signed the image at `digest`, its provenance and what's attached to it. */
+export function TrustPanel({ reference, repository, digest, current, title }: { reference: string; repository: string; digest: string; current: string | null; title: string }) {
+  const trust = useTrust(reference, digest, current);
+  const cosign = useCosign();
+  const queryClient = useQueryClient();
+  const [expecting, setExpecting] = useState(false);
+  const report: TrustReport | null = trust.data ?? null;
+  const checking = trust.isFetching;
+  const signer = report?.signers[0];
+  const provenance = report?.provenance;
+  const recheck = () => void trust.refetch();
+  const needsCosign = report?.verdict === "notChecked" && !cosign.data?.path;
+  const chosen = report?.publisher?.chosen;
+
+  const actions = (
+    <>
+      {needsCosign && (
+        <Button size="sm" variant="primary" icon={CloudDownload} isPending={cosign.installing} onPress={() => void cosign.install().then((ok) => ok && recheck())}>
+          Get cosign
+        </Button>
+      )}
+      <Button size="sm" icon={Signature} onPress={() => setExpecting(true)}>
+        {chosen ? "Change Signer…" : "Expect a Signer…"}
+      </Button>
+      <Button size="sm" icon={RefreshCw} isPending={checking} onPress={recheck}>
+        Check Again
+      </Button>
+    </>
+  );
+
+  return (
+    <Section id="update-trust" title={title} actions={actions}>
+      <div className="trust" aria-busy={checking || undefined}>
+        <div className="trust-head">
+          <Lamp spec={trustLamp(report, checking && !report)} />
+          {report && <span className="trust-summary truncate" title={report.summary}>{report.summary !== trustLamp(report, false).label ? report.summary : null}</span>}
+          {report && <span className="subtle trust-when">{`checked ${formatRelative(report.checkedMs / 1000)}`}</span>}
+        </div>
+        {trust.error && (
+          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't check the signature">
+            {trust.error.message}
+          </Banner>
+        )}
+        {report?.reason && <p className="trust-reason muted">{report.reason}</p>}
+        {report?.publisher && (
+          <p className="trust-expected muted">
+            {chosen ? "You expect " : report.verdict === "verified" ? `This is the signer ${report.publisher.name} uses.` : `Expected from ${report.publisher.name}: `}
+            {(chosen || report.verdict !== "verified") && (
+              <span className="mono" translate="no">
+                {report.publisher.expected.kind === "keyless" ? report.publisher.expected.identity : report.publisher.expected.key}
+              </span>
+            )}
+            {chosen && (
+              <>
+                {" "}
+                <Link
+                  className="link"
+                  onPress={() =>
+                    void imageUpdatesApi.forgetSigner(reference).then(() => queryClient.invalidateQueries({ queryKey: ["imageTrust", reference] }))
+                  }
+                >
+                  Forget
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+        {(signer || provenance) && (
+          <dl className="summary-grid trust-grid" aria-label="Signature details">
+            <TrustField label="Signed by" value={signer?.identity ?? (signer?.key ? "A key" : null)} />
+            <TrustField label="Issuer" value={signer?.issuer ? hostOf(signer.issuer) : null} />
+            <TrustField label="Signed" value={signer?.signedAt ? formatDateTime(seconds(signer.signedAt)) : null} mono={false} />
+            <TrustField label="Transparency log" value={signer?.logIndex != null ? `Entry ${signer.logIndex}${signer.log ? ` in ${hostOf(signer.log)}` : ""}` : signer?.log ? hostOf(signer.log) : null} href={signer?.logUrl} mono={false} />
+            <TrustField label="Built from" value={provenance?.sourceRepository ?? signer?.sourceRepository} href={(provenance?.sourceRepository ?? signer?.sourceRepository)?.startsWith("https://") ? (provenance?.sourceRepository ?? signer?.sourceRepository) : null} />
+            <TrustField label="Commit" value={(provenance?.commit ?? signer?.sourceCommit)?.slice(0, 12)} />
+            <TrustField label="Builder" value={provenance?.builder} />
+            <TrustField label="Build date" value={provenance?.built ? formatDateTime(seconds(provenance.built)) : null} mono={false} />
+            <TrustField label="Workflow run" value={signer?.run ? runText(signer.run) : null} href={signer?.run} mono={false} />
+          </dl>
+        )}
+        {provenance && (
+          <p className="trust-provenance subtle">{provenance.verified ? "Provenance is signed by the same signer and checked." : "Provenance from the build, not signed."}</p>
+        )}
+        {report && report.attached.length > 0 && (
+          <ul className="trust-attached" aria-label="Attached to the image">
+            {report.attached.map((a, i) => (
+              <li key={i} className="tag" title={a.predicateType ?? undefined}>
+                {ATTACHED[a.kind] ?? a.kind}
+                {a.signed && (
+                  <span className="trust-attached-signed">
+                    <ShieldCheck size={12} aria-hidden="true" /> signed
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!report && checking && <p className="subtle trust-reason">Checking who signed it…</p>}
+      </div>
+      <ExpectSignerDialog
+        isOpen={expecting}
+        onClose={() => setExpecting(false)}
+        repository={repository}
+        onSubmit={async (expected) => {
+          try {
+            const result = await imageUpdatesApi.verify(reference, digest, current, expected, crypto.randomUUID());
+            queryClient.setQueryData(["imageTrust", reference, digest], result);
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+      />
+    </Section>
+  );
+}
+
+// ───────────── The tab ─────────────
+
+/** The Updates tab: whether a newer image is published under this tag, what it changes, who signed it, and taking it or rolling it back. */
+export function ImageUpdates({ image, reference, usedBy }: { image: Image; reference: string; usedBy: Container[] }) {
+  const engine = useActiveKind();
+  const updates = useImageUpdates();
+  const { check: runCheck, progress } = useUpdateCheck();
+  const check = checkFor(updates.data, image);
+  const undoable = undoableFor(updates.data, reference);
+  const available = check?.status === "updateAvailable" && !!check.latest;
+  const preview = useUpdatePreview(reference, available ? check!.latest : null);
+  const actions = useUpdateActions();
+  const checkingThis = !!progress && (progress.refs === null || progress.refs.includes(reference));
+  const [now] = useState(() => Date.now());
+  const repository = image.repository ?? reference.replace(/:[^:/]+$/, "");
+  const recreating = preview.data?.containers.length ?? usedBy.length;
+  const lamp = updateLamp(check, checkingThis, now);
+  const recheck = () => void runCheck([reference], true);
+
+  const meta = useMemo(() => {
+    if (!check) return null;
+    const parts = [check.status === "updateAvailable" ? publishedText(check.published, now) : null, `checked ${formatRelative(check.checkedMs / 1000, now)}`];
+    return parts.filter(Boolean).join(" · ");
+  }, [check, now]);
+
+  if (updates.isPending) return <SkeletonRows rows={4} label="Loading update checks" />;
+
+  const rollBackBanner = undoable && (
+    <Banner
+      tone="info"
+      icon={Undo2}
+      title={`Updated ${formatRelative(undoable.atMs / 1000, now)}`}
+      actions={
+        <Button size="sm" icon={RotateCcw} isPending={actions.pending === reference} onPress={() => void actions.rollBack(undoable)}>
+          Roll Back
+        </Button>
+      }
+    >
+      {`The previous image is kept until ${formatDateTime(undoable.untilMs / 1000)}, so you can go back to it${undoable.containers.length ? ` and recreate ${undoable.containers.join(", ")} on it` : ""}.`}
+    </Banner>
+  );
+
+  if (!check) {
+    return (
+      <div className="summary upd">
+        {rollBackBanner}
+        <EmptyState
+          title={checkingThis ? "Checking for an update…" : "Not checked yet"}
+          actions={
+            <Button variant="primary" icon={CircleArrowUp} isPending={checkingThis} onPress={recheck}>
+              Check for Updates
+            </Button>
+          }
+        >
+          Quayside asks {repository.includes("/") && repository.split("/")[0].includes(".") ? repository.split("/")[0] : "Docker Hub"} for the digest of{" "}
+          <span className="mono">{reference}</span> and compares it with this image. Nothing is downloaded.
+        </EmptyState>
+      </div>
+    );
+  }
+
+  return (
+    <div className="summary upd">
+      <div className="upd-head">
+        {lamp && <Lamp spec={lamp.spec} />}
+        {meta && <span className="subtle upd-head-meta">{meta}</span>}
+        <span className="toolbar-spacer" />
+        <div className="detail-actions">
+          <Button size="sm" variant={available ? "default" : "quiet"} icon={RefreshCw} isPending={checkingThis} onPress={recheck}>
+            Check Again
+          </Button>
+          {available && (
+            <>
+              <Button size="sm" icon={CloudDownload} isDisabled={!!actions.pending} onPress={() => void actions.update(reference, check.latest, false, [])}>
+                {recreating ? "Update Image Only" : "Update"}
+              </Button>
+              {recreating > 0 && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={CircleArrowUp}
+                  isPending={actions.pending === reference}
+                  isDisabled={!!actions.pending && actions.pending !== reference}
+                  onPress={() => void actions.update(reference, check.latest, true, preview.data?.containers.map((c) => c.name) ?? usedBy.map((c) => c.name))}
+                >
+                  {`Update and Recreate ${pluralize(recreating, "Container")}`}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {rollBackBanner}
+      {check.status === "local" && (
+        <p className="eff-note muted">{check.message ?? "This image was built or loaded on this computer, so there's no registry copy to compare it with."}</p>
+      )}
+      {(check.status === "notFound" || check.status === "needsSignIn" || check.status === "error") && (
+        <Banner
+          tone={check.status === "needsSignIn" ? "warn" : "danger"}
+          icon={check.status === "needsSignIn" ? KeyRound : TriangleExclamationPoint}
+          title={lamp?.title ?? "Couldn't check this image"}
+          actions={
+            check.status === "needsSignIn" ? (
+              <Link className="link" href="/settings?section=registries">
+                Sign In to {check.registry}
+              </Link>
+            ) : undefined
+          }
+        >
+          {check.status === "needsSignIn" ? `${check.registry} only answers signed-in requests for this repository.` : null}
+        </Banner>
+      )}
+      {(check.status === "upToDate" || available) && (
+        <div className="cmp-sides upd-sides">
+          <SidePlate label="Current" digest={check.current} side={preview.data?.current} />
+          <ArrowRight size={18} className="cmp-sides-arrow subtle" aria-hidden="true" />
+          {available ? (
+            <SidePlate label="Latest" digest={check.latest} side={preview.data?.latest} />
+          ) : (
+            <div className="cmp-side upd-side upd-side-same">
+              <span className="cmp-side-label stencil">Latest</span>
+              <span className="cmp-side-name">
+                <Lamp spec={{ tone: "ok", label: "Same image", icon: ShieldCheck }} />
+              </span>
+              <span className="cmp-side-meta muted">{`${check.registry} still has this digest under ${reference.slice(repository.length + 1)}`}</span>
+            </div>
+          )}
+        </div>
+      )}
+      {available && (
+        <>
+          {preview.error && (
+            <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read the update" actions={<Button size="sm" onPress={() => void preview.refetch()}>Try Again</Button>}>
+              {preview.error.message}
+            </Banner>
+          )}
+          {preview.status && !preview.done && <p className="subtle upd-status" role="status">{preview.status}</p>}
+          {!preview.error && (
+            <ChangeTiles preview={preview.data} reference={reference} repository={repository} busy={{ packages: !preview.packagesDone, vulnerabilities: !preview.vulnerabilitiesDone }} />
+          )}
+        </>
+      )}
+      {(check.status === "upToDate" || available) && (available ? check.latest : check.current) && (
+        <TrustPanel
+          key={`${engine}|${available ? check.latest : check.current}`}
+          reference={reference}
+          repository={repository}
+          digest={(available ? check.latest : check.current)!}
+          current={available ? check.current : null}
+          title={available ? "Trust (latest)" : "Trust"}
+        />
+      )}
+    </div>
+  );
+}

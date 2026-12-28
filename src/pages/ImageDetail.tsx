@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Boxes,
+  CircleArrowUp,
   Code,
   Ellipsis,
   Fingerprint,
@@ -44,11 +45,14 @@ import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize, shortId } from "../lib/format";
 import { summarizeImage } from "../lib/inspect";
 import { compareHref, imageReference, matchesImage } from "../lib/compare";
+import { checkFor, hasUpdate, publishedText, useImageUpdates } from "../lib/imageUpdateResults";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
 /** The Efficiency tab loads the first time it opens. */
 const ImageEfficiency = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.ImageEfficiency })));
+/** The Updates tab loads the first time it opens. */
+const ImageUpdates = lazy(() => import("../components/ImageUpdates").then((m) => ({ default: m.ImageUpdates })));
 /** Compare With… loads its dialog the first time it's chosen. */
 const CompareDialog = lazy(() => import("../components/CompareDialog").then((m) => ({ default: m.CompareDialog })));
 
@@ -104,6 +108,8 @@ export function ImageDetailPage() {
   const [running, setRunning] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const image = images.data?.find((i) => matchesImage(i, key));
+  const updates = useImageUpdates();
+  const update = image ? checkFor(updates.data, image) : null;
   const reference = image ? (imageReference(image) ?? image.id) : key;
   const inspect = useInspect("image", image ? reference : undefined);
   const summary = useMemo(() => (inspect.data ? summarizeImage(inspect.data) : null), [inspect.data]);
@@ -186,7 +192,14 @@ export function ImageDetailPage() {
               {summary && <MetaItem>{pluralize(summary.layers.length, "layer")}</MetaItem>}
               <MetaItem title={formatDateTime(created)}>Built {formatRelative(created)}</MetaItem>
               <MetaItem>{usedBy.length ? `Used by ${pluralize(usedBy.length, "container")}` : "Not used by any container"}</MetaItem>
-              {image.pin && <MetaItem title={pinLabel(image) ?? undefined}>{image.pin === "app" ? "Pinned by Quayside" : "Pinned"}</MetaItem>}
+              {image.pin && <MetaItem title={pinLabel(image) ?? undefined}>{image.pin === "app" ? "Pinned by Quayside" : image.pin === "rollback" ? "Kept for a roll back" : "Pinned"}</MetaItem>}
+              {hasUpdate(update) && (
+                <MetaItem title={update?.published ? `A newer image was ${publishedText(update.published)}` : undefined}>
+                  <AriaButton className="update-chip stencil" aria-label="Update available, review it" onPress={() => setParams((p) => (p.set("tab", "updates"), p), { replace: true })}>
+                    Update
+                  </AriaButton>
+                </MetaItem>
+              )}
               {optimize.button}
             </>
           }
@@ -344,6 +357,17 @@ export function ImageDetailPage() {
             <Tab id="security" className="tab">
               Security
             </Tab>
+            {tagged && (
+              <Tab id="updates" className="tab">
+                Updates
+                {hasUpdate(update) && (
+                  <>
+                    <CircleArrowUp size={12} className="tab-update" aria-hidden="true" />
+                    <span className="visually-hidden">, update available</span>
+                  </>
+                )}
+              </Tab>
+            )}
             <Tab id="inspect" className="tab">
               Inspect
             </Tab>
@@ -380,6 +404,13 @@ export function ImageDetailPage() {
         <TabPanel id="security" className="tab-panel">
           <ImageSecurity reference={reference} imageId={image.id} />
         </TabPanel>
+        {tagged && (
+          <TabPanel id="updates" className="tab-panel">
+            <Suspense fallback={<SkeletonRows rows={4} label="Loading updates" />}>
+              <ImageUpdates image={image} reference={tagged} usedBy={usedBy} />
+            </Suspense>
+          </TabPanel>
+        )}
         <TabPanel id="inspect" className="tab-panel">
           {inspect.error ? (
             <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load details">
