@@ -108,6 +108,8 @@ An engine pulls images with its own proxy settings and its own trusted certifica
 | **Needs restart** | Quayside wrote the settings, and the engine reads them when it restarts |
 | **Set elsewhere** or **Differs** | Quayside doesn't run this engine's settings. The row says what the engine uses, whether that differs from Quayside's, and where to change it |
 | **Not supported** | The engine has no setting Quayside can change, and the row says why |
+| **Not running** | The engine is stopped. Start it, and its row reads its settings |
+| **Couldn't check** | Quayside couldn't read the engine's settings, and the row says why |
 
 ::shot settings-network-engines | Engines with WSL Containers not supported, Docker Engine applied and Podman not running, then both container switches on and what new containers get
 
@@ -150,7 +152,7 @@ A container that sets one of these variables keeps its own value, and a volume a
 
 ## Pulls that fail on the network
 
-When a pull fails at the proxy, on a certificate the engine doesn't trust, or going around the proxy Quayside uses, an [insight](/docs/ai#insights) says which, what Settings > Network found for that engine, and the fix: apply the settings to the engine, restart it, or change them where the engine keeps them. **Open Network Settings** goes straight to the engine's row.
+When a pull fails at the proxy, on a certificate the engine doesn't trust, or going around the proxy Quayside uses, an [insight](/docs/ai#insights) says which, what Settings > Network found for that engine, and the fix: apply the settings to the engine, restart it, or change them where the engine keeps them. **Open Network Settings** opens the section with the engine's row.
 
 ## Files and the credential store
 
