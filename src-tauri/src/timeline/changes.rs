@@ -451,6 +451,15 @@ pub(super) fn settings_changed(previous: &RunSpec, next: &RunSpec) -> Vec<Settin
     let command = |s: &RunSpec| s.args.as_ref().map(|a| a.join(" ")).or_else(|| s.command.clone()).map(|c| redact::redact(&c).text);
     let text = |v: &Option<String>| v.clone().filter(|v| !v.trim().is_empty());
     let flag = |on: bool| on.then(|| "on".to_string());
+    let gpus = |g: &crate::engine::gpus::Gpus| {
+        use crate::engine::gpus::Gpus;
+        match g {
+            Gpus::None => None,
+            Gpus::All => Some("All".to_string()),
+            Gpus::Count(n) => Some(n.to_string()),
+            Gpus::Devices(ids) => Some(format!("Devices {}", ids.join(", "))),
+        }
+    };
     setting("Image", Some(previous.image.clone()), Some(next.image.clone()));
     setting("Ports", ports(previous), ports(next));
     if let Some(keys) = keys_changed(&previous.env, &next.env) {
@@ -473,7 +482,7 @@ pub(super) fn settings_changed(previous: &RunSpec, next: &RunSpec) -> Vec<Settin
     );
     setting("Privileged", flag(previous.privileged), flag(next.privileged));
     setting("Read-only root", flag(previous.read_only), flag(next.read_only));
-    setting("GPUs", flag(previous.gpus), flag(next.gpus));
+    setting("GPUs", gpus(&previous.gpus), gpus(&next.gpus));
     setting("Platform", text(&previous.platform), text(&next.platform));
     setting("Runtime", text(&previous.runtime), text(&next.runtime));
     if let Some(keys) = keys_changed(&previous.labels, &next.labels) {
