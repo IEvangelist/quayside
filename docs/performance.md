@@ -360,7 +360,7 @@ A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH r
 | SSH sessions for list refreshes | Connections kept, not one sign-in per call | 10 refreshes used 1 `dial-stdio` session on the host. The pipe keeps up to 4 idle connections for 4 minutes (`forward::MAX_IDLE_CONNECTIONS`, `MAX_IDLE`) |
 | Latency readings | No polling | One SSH session runs `cat` on the host while the engine is in use; every 30 s Quayside times a line's echo and sends it to the window as `remote://latency`. A reading that takes over 10 s is dropped |
 | Engines not in use | Read at most once a minute | `remote_engines_check` reads each one when the switcher or **Settings > Remote engines** opens, unless it was read in the last minute; **Check Again** and **Check Now** read them all. The engine in use isn't asked |
-| Startup JavaScript | 900 KB, as for every page | 868 KB, about 9 KB more than without remote engines (`scripts/check-bundle.mjs`): the switcher's cards, the status bar's chip and the Settings section. Add a Remote Engine (20 KB) loads when it first opens |
+| Startup JavaScript | 900 KB, as for every page | 880 KB, 8 KB more than main's 872 KB (`scripts/check-bundle.mjs`): the switcher's cards, the status bar's chip and the Settings section. Add a Remote Engine, with its form checks and test report (20 KB), loads when it first opens |
 
 ## Benches
 
