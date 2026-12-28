@@ -216,6 +216,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - On Linux, a D-Bus message with a header field Quayside's D-Bus library didn't know could stop notifications, links and the single-window handoff from working. The library is updated to zbus 5.19.1, which fixes it ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
 - On WSL Containers, a Logs tab picks the logs back up when its stopped container starts again. WSL Containers refuses `--tail 0`, so the tab used to keep retrying.
 - **Add a Remote Engine** keeps its title and buttons in view and scrolls the form between them, as **View Policy** does. Once the host key check and the test results showed, the dialog used to scroll away its title and buttons, most of all in a small window ([#102](https://github.com/IEvangelist/quayside/issues/102)).
+- On Podman, an image with more than one tag lists each of its tags on the Images page, as it does on Docker. It used to show its first tag once for every tag it had.
 
 ### Other changes
 

@@ -618,6 +618,7 @@ async fn run_check(
     }
     let wanted: Option<BTreeSet<String>> = refs.map(|r| r.iter().filter_map(|r| target(r).map(|t| t.key)).collect());
     let images = backend.images().await?;
+    let mut seen = BTreeSet::new();
     let tagged: Vec<(String, String, Target)> = images
         .iter()
         .filter_map(|i| {
@@ -625,7 +626,7 @@ async fn run_check(
             let target = target(&reference)?;
             Some((reference, i.id.clone(), target))
         })
-        .filter(|(_, _, t)| wanted.as_ref().is_none_or(|w| w.contains(&t.key)))
+        .filter(|(reference, _, t)| wanted.as_ref().is_none_or(|w| w.contains(&t.key)) && seen.insert(reference.clone()))
         .collect();
     let total = tagged.len();
     emit(CheckEvent::Started { total });

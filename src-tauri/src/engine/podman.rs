@@ -225,17 +225,35 @@ pub fn containers(out: &str) -> Vec<Container> {
         .collect()
 }
 
+/// Podman's JSON has a record per tag, each also carrying every name the image has (`Names`), so
+/// each image is listed once per name, as Docker lists it: by the record's own `Repository` and
+/// `Tag`, or from `Names` where an older Podman doesn't give them.
 pub fn images(out: &str) -> Vec<Image> {
-    json_records(out)
-        .into_iter()
-        .filter_map(|r| {
-            let name = strings_of(field_value(&r, "Names")).into_iter().next().map(|n| short_name(&n));
+    let mut listed = std::collections::HashSet::new();
+    let mut list = Vec::new();
+    for r in json_records(out) {
+        let Some(id) = field(&r, "Id") else { continue };
+        let names: Vec<Option<String>> = match field(&r, "Repository") {
+            Some(repo) if repo == "<none>" => vec![None],
+            Some(repo) => vec![Some(match field(&r, "Tag").filter(|t| t != "<none>") {
+                Some(tag) => format!("{repo}:{tag}"),
+                None => repo,
+            })],
+            None => {
+                let names = strings_of(field_value(&r, "Names"));
+                if names.is_empty() { vec![None] } else { names.into_iter().map(Some).collect() }
+            }
+        };
+        for name in names.into_iter().map(|n| n.map(|n| short_name(&n))) {
+            if !listed.insert((id.clone(), name.clone())) {
+                continue;
+            }
             let (repository, tag) = match name.as_deref().map(split_reference) {
                 Some((repo, tag)) => (Some(repo), tag),
                 None => (None, None),
             };
-            Some(Image {
-                id: field(&r, "Id")?,
+            list.push(Image {
+                id: id.clone(),
                 repository,
                 tag,
                 size_bytes: field(&r, "Size").and_then(|s| s.parse().ok().or_else(|| parse_size(&s))),
@@ -243,9 +261,10 @@ pub fn images(out: &str) -> Vec<Image> {
                 containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
                 pin: None,
                 held: None,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    list
 }
 
 /// Splits `registry:5000/ns/app:1.2` into `("registry:5000/ns/app", Some("1.2"))`.
@@ -384,6 +403,24 @@ mod tests {
         assert_eq!((i[0].repository.as_deref(), i[0].tag.as_deref(), i[0].size_bytes), (Some("alpine"), Some("3.21"), Some(7_800_000)), "named as Docker shows it");
         let short: Vec<String> = ["docker.io/library/alpine:3.21", "docker.io/team/app:1", "quay.io/org/app:2", "localhost:5000/app"].iter().map(|r| short_name(r)).collect();
         assert_eq!(short, ["alpine:3.21", "team/app:1", "quay.io/org/app:2", "localhost:5000/app"]);
+    }
+
+    #[test]
+    fn lists_an_image_once_per_tag_as_docker_does() {
+        let names = r#""Names":["docker.io/library/alpine:3.17.3","docker.io/library/alpine:3.17.2"]"#;
+        let listed = |out: &str| images(out).into_iter().map(|i| (i.id, i.repository, i.tag)).collect::<Vec<_>>();
+        let both = vec![
+            ("sha256:1".to_string(), Some("alpine".to_string()), Some("3.17.3".to_string())),
+            ("sha256:1".into(), Some("alpine".into()), Some("3.17.2".into())),
+        ];
+        let per_tag = format!(
+            r#"[{{"Id":"sha256:1",{names},"Repository":"docker.io/library/alpine","Tag":"3.17.3"}},{{"Id":"sha256:1",{names},"Repository":"docker.io/library/alpine","Tag":"3.17.2"}},{{"Id":"sha256:2","Repository":"<none>","Tag":"<none>"}}]"#
+        );
+        let mut expected = both.clone();
+        expected.push(("sha256:2".into(), None, None));
+        assert_eq!(listed(&per_tag), expected, "a record per tag, each with every name");
+        let older = format!(r#"[{{"Id":"sha256:1",{names}}},{{"Id":"sha256:1",{names}}}]"#);
+        assert_eq!(listed(&older), both, "without Repository and Tag, the names are the tags");
     }
 
     #[test]

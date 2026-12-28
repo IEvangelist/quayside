@@ -21888,7 +21888,13 @@ tr[data-expanded] .compat-chevron {
   flex-direction: column;
   justify-content: center;
   min-width: 0;
+  max-width: 100%;
   line-height: var(--leading-tight);
+}
+
+/* A narrow column or large text wraps the status instead of cutting it off. */
+.update-cell .lamp {
+  white-space: normal;
 }
 
 .update-cell-link {
