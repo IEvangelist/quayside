@@ -420,7 +420,7 @@ pub async fn preview(
     let latest = match latest.map(str::to_string).or_else(|| checked.as_ref().and_then(|c| c.latest.clone())) {
         Some(d) => d,
         None => {
-            let remote = read_tag(image).await;
+            let remote = Box::pin(read_tag(image)).await;
             if let Some(problem) = remote.problem {
                 return Err(EngineError::InvalidInput(problem.message));
             }
@@ -433,8 +433,12 @@ pub async fn preview(
     }
 
     let platform = local.platform.as_deref();
-    let (now, next, current_signed, latest_signed) =
-        tokio::join!(from_registry(image, &current, platform), from_registry(image, &latest, platform), signed(image, &current), signed(image, &latest));
+    // The registry reads are boxed, so a preview stays small wherever it's held: an agent's tool
+    // call keeps it in a future beside every other tool's.
+    let (now, next, current_signed, latest_signed) = Box::pin(async {
+        tokio::join!(from_registry(image, &current, platform), from_registry(image, &latest, platform), signed(image, &current), signed(image, &latest))
+    })
+    .await;
     let mut now = match now {
         Ok(read) => read,
         Err(_) => from_engine(&current, &inspect, &local),
@@ -472,7 +476,7 @@ pub async fn preview(
     emit(PreviewEvent::Overview { preview: Box::new(result.clone()) });
 
     emit(PreviewEvent::Status { message: "Reading SBOMs…".into() });
-    let (current_sbom, latest_sbom) = tokio::join!(registry_sbom(image, &current), registry_sbom(image, &latest));
+    let (current_sbom, latest_sbom) = Box::pin(async { tokio::join!(registry_sbom(image, &current), registry_sbom(image, &latest)) }).await;
     let (current_sbom, from_here) = match current_sbom {
         Some(s) => (Some(s), false),
         None => (local_sbom(data_dir, backend.kind, &found.id), true),
@@ -490,7 +494,7 @@ pub async fn preview(
     }
     emit(PreviewEvent::Packages { packages: result.packages.clone(), note: result.packages_note.clone() });
 
-    let scanners = crate::security::detect(data_dir).await;
+    let scanners = Box::pin(crate::security::detect(data_dir)).await;
     let scanner = scanners.iter().find(|s| s.kind == ScannerKind::Grype).or_else(|| scanners.first());
     match (scanner, &current_sbom, &latest_sbom) {
         (None, ..) => result.vulnerabilities_note = Some("Install Grype on the Security page to compare vulnerabilities.".into()),
@@ -502,7 +506,7 @@ pub async fn preview(
                     emit(PreviewEvent::Status { message: line });
                 }
             };
-            match scan_both(scanner, a, b, token, &mut log).await {
+            match Box::pin(scan_both(scanner, a, b, token, &mut log)).await {
                 Ok((before, after)) => result.vulnerabilities = Some(vulnerability_changes(&before, &after, scanner.kind)),
                 Err(EngineError::Cancelled) => return Err(EngineError::Cancelled),
                 Err(e) => result.vulnerabilities_note = Some(format!("{} couldn't scan the SBOMs: {e}", scanner.kind.name())),
