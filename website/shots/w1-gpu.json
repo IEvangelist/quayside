@@ -1,0 +1,59 @@
+[
+  {
+    "id": "settings-gpus",
+    "alt": "GPUs in Settings > Engines on a PC whose only GPU is an AMD Radeon(TM) 860M Graphics, with 7.9 GB memory and driver 32.0.31044.1004. WSL Containers is Ready with DirectX 12, and Check GPU has passed: DirectX 12 works on WSL Containers, containers get the AMD Radeon(TM) 860M Graphics through /dev/dxg, apps built for DirectML or Mesa's D3D12 driver can use it and CUDA needs an NVIDIA GPU, with a wslc run command to copy and its three passed steps. Docker Engine in Ubuntu-24.04 is Ready with DirectX 12 through /dev/dxg and WSL's Direct3D 12 libraries, and Podman is Not running.",
+    "route": "#/settings?section=engines",
+    "steps": [{ "wait": 800 }, { "click": { "role": "button", "name": "Check GPU" } }, { "wait": 2800 }],
+    "height": 1150,
+    "settle": 600,
+    "mac": {
+      "alt": "GPUs in Settings > Engines on a Mac with an Apple M3 Pro GPU sharing 36 GB of memory. Apple Containers is Not supported, since each container runs in its own VM and Apple's Virtualization framework gives Linux VMs no GPU. Docker Engine is Not supported either, since its Linux VM has no GPU, and the row says Podman machines on krunkit can give containers the Mac's GPU. Podman is Not running.",
+      "steps": [{ "wait": 800 }]
+    },
+    "linux": {
+      "alt": "GPUs in Settings > Engines on Linux with Intel Arc Graphics. Docker Engine and Podman are both Ready with /dev/dri, giving containers the GPU for VA-API, Vulkan and OpenGL.",
+      "steps": [{ "wait": 800 }]
+    }
+  },
+  {
+    "id": "settings-gpus-setup",
+    "alt": "GPUs in Settings > Engines on a PC with an NVIDIA GeForce RTX 4090 and an AMD Radeon(TM) 860M Graphics. WSL Containers is Ready with CUDA and DirectX 12, with Pull and Check (35 MB) and a note that Check GPU pulls nvidia/cuda:12.8.2-base-ubuntu24.04 from Docker Hub. Docker Engine in Ubuntu-24.04 Needs setup: NVIDIA's driver is done, and installing NVIDIA's container toolkit, letting Docker use it with sudo nvidia-ctk runtime configure --runtime=docker, and restarting Docker are left, each with its command to copy. Until then, All gives its containers DirectX 12.",
+    "route": "?scenario=w1-gpu-setup#/settings?section=engines",
+    "steps": [{ "wait": 800 }],
+    "height": 1250,
+    "settle": 600
+  },
+  {
+    "id": "run-dialog-gpu",
+    "alt": "The Run a Container dialog for python:3.12-slim on WSL Containers, scrolled to GPUs, set to All with CUDA and DirectX 12 chips. The sentence under it says containers get every GPU with --gpus all: CUDA on the NVIDIA GeForce RTX 4090, and DirectX 12 on all of them, and that WSL Containers gives a container every GPU or none.",
+    "route": "?scenario=w1-gpu-nvidia#/images/python%3A3.12-slim",
+    "steps": [
+      { "click": { "role": "button", "name": "/^Run/" } },
+      { "wait": 500 },
+      { "click": { "role": "radio", "name": "/^All$/" } },
+      { "wait": 200 },
+      { "scroll": { "selector": ".modal", "top": 100000 } },
+      { "wait": 300 }
+    ],
+    "height": 900,
+    "linux": {
+      "alt": "The Run a Container dialog for python:3.12-slim on Docker Engine on Linux, with GPUs set to Choose: the NVIDIA GeForce RTX 4090 (GPU 0, 24 GB memory) and the NVIDIA GeForce RTX 3060 (GPU 1, 12 GB memory), both with driver 580.95.05, and the RTX 3060 ticked.",
+      "steps": [
+        { "click": { "role": "button", "name": "/^Run/" } },
+        { "wait": 500 },
+        { "click": { "role": "radio", "name": "Choose" } },
+        { "wait": 200 },
+        { "click": { "text": "NVIDIA GeForce RTX 3060 (GPU 1)" } },
+        { "scroll": { "selector": ".modal", "top": 100000 } },
+        { "wait": 300 }
+      ]
+    }
+  },
+  {
+    "id": "container-stats-gpu",
+    "alt": "The Stats tab for ollama, which has every GPU with CUDA and DirectX 12. Under the CPU, memory and network charts, GPU 0 use charts the NVIDIA GeForce RTX 4090 with its temperature and power draw, and GPU 0 memory charts its use of 24 GB. A note says GPU use is the whole GPU's, sampled every 2 seconds while the tab is open.",
+    "route": "?scenario=w1-gpu-nvidia#/containers/ollama?tab=stats",
+    "settle": 21000,
+    "height": 1000
+  }
+]

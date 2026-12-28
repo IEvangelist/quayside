@@ -1,0 +1,53 @@
+{
+  "Config": {
+    "CreateCommand": [
+      "podman",
+      "run",
+      "-d",
+      "--replace",
+      "--name",
+      "frontier-g01-incumbent-a9",
+      "--device",
+      "nvidia.com/gpu=all"
+    ]
+  },
+  "HostConfig": {
+    "Devices": [
+      {
+        "PathOnHost": "/dev/nvidia-modeset",
+        "PathInContainer": "/dev/nvidia-modeset",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/nvidia-uvm",
+        "PathInContainer": "/dev/nvidia-uvm",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/nvidia-uvm-tools",
+        "PathInContainer": "/dev/nvidia-uvm-tools",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/nvidiactl",
+        "PathInContainer": "/dev/nvidiactl",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/nvidia0",
+        "PathInContainer": "/dev/nvidia0",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/dri/card0",
+        "PathInContainer": "/dev/dri/card0",
+        "CgroupPermissions": ""
+      },
+      {
+        "PathOnHost": "/dev/dri/renderD128",
+        "PathInContainer": "/dev/dri/renderD128",
+        "CgroupPermissions": ""
+      }
+    ]
+  }
+}

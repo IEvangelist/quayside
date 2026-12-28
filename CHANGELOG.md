@@ -32,6 +32,17 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Under **Mirrors in engines**, **Apply…** writes the mirrors into `daemon.json` for Docker Engine in a WSL distro, which reads them again without stopping containers, and into `registries.conf.d` for Podman on Linux and in a Podman machine. Docker Desktop's row has the setting to paste into its settings. WSL Containers and Apple's containers have no mirror setting, and their rows say so.
 - Organizations can set and lock each registry's mirrors with `registries.mirrors`, or only set where Quayside starts. Agents read the mirrors, and whether the engine uses them, in the MCP server's `get_proxy_status`.
 
+### GPUs for containers
+
+Quayside finds the GPUs in your computer and says what each engine can give a container: CUDA on an NVIDIA GPU, DirectX 12 on any GPU Windows has a driver for, and `/dev/dri` on Linux. See [GPUs](https://ievangelist.github.io/quayside/docs/gpus).
+
+- The Run dialog has a **GPUs** field: **None**, **All**, or **Choose** where the engine can pass GPUs one at a time, with a sentence on what **All** gives on your engine. Without an NVIDIA GPU, WSL Containers and Docker in WSL give containers DirectX 12 through `/dev/dxg` and WSL's libraries, for apps built for DirectML, Direct3D 12 or Mesa's D3D12 driver.
+- **Settings** > **Engines** > **GPUs** lists your GPUs and a row per engine with what its containers get, or the steps it needs first, such as installing NVIDIA's container toolkit, with each command to copy. Apple's containers can't use a GPU, and their row says why.
+- **Check GPU** proves it with a container. With an NVIDIA GPU it runs `nvidia-smi` in NVIDIA's CUDA image, which it pulls only after showing its size (35 MB); without one, it looks for DirectX 12 where the engine runs and pulls nothing.
+- Containers with GPUs carry a **GPU** chip in the list and a GPUs fact on their page, and their Stats tab charts the GPU's use and memory every 2 seconds while it's open.
+- Compose files' `gpus:` and GPU device reservations start services with GPUs on every engine, and an app's checks say before it starts when the engine can't give a service what it asks for. Editing a container keeps its GPUs, which recreating it used to drop.
+- When NVIDIA's container toolkit stops a container from starting, Quayside says why in plain words. Agents can read your GPUs with the MCP server's new `get_gpus` tool, and `run_container` can give a container every GPU.
+
 ### Labs and managed settings
 
 - A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. Labs stays empty until the first of these features ships. See [Labs](https://ievangelist.github.io/quayside/docs/labs).

@@ -162,6 +162,8 @@ You can also switch from **Settings** > **Engines**, which has a row for each en
 
 ::shot settings-engines | Engines in Settings: WSL Containers in use, Docker Engine ready and Podman stopped
 
+Below the engines, **GPUs** lists this computer's GPUs and what each engine can give containers, with **Check GPU** to prove it. See [GPUs](/docs/gpus).
+
 Each engine keeps its own containers, images and volumes, so after a switch every page shows what the new engine has. A Compose app's Watch stops when you switch, because it follows one engine's containers. If a request was still running against the old engine, it stops with "The active engine changed before this request finished. Try again."
 
 ## Verified on every engine

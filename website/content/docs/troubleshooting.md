@@ -164,6 +164,20 @@ A [template](/docs/templates) that fails removes what it made and keeps the imag
 | MongoDB stops at once on an x64 PC | MongoDB 8 needs a processor with AVX, which some virtual machines don't pass through |
 | The download fails | Your engine pulls the images. Behind a proxy, check **Settings** > **Network** with **Test**, as above |
 
+## A container with a GPU won't start
+
+When NVIDIA's container toolkit stops a container from starting, Quayside says why, with the toolkit's own message under it. **Check GPU** in **Settings** > **Engines** shows what the engine can give; see [GPUs](/docs/gpus).
+
+| The toolkit says | Quayside says | Do this |
+|---|---|---|
+| `WSL environment detected but no adapters were found` | NVIDIA's container toolkit found no NVIDIA GPU in WSL | Docker Desktop got `--gpus all` on a computer without an NVIDIA GPU. Run the container with **GPUs** set to **All** in Quayside, which gives it DirectX 12 there, or on WSL Containers |
+| `could not select device driver "" with capabilities: [[gpu]]` | Docker has nothing to give GPUs with | Install NVIDIA's container toolkit and restart Docker, as the engine's row lists |
+| `unsatisfied condition: cuda>=12.8` | This image needs CUDA 12.8 or later | Update NVIDIA's driver, or use an image built for an older CUDA |
+| `unresolvable CDI devices nvidia.com/gpu=all` | The engine has no CDI spec for that GPU | Generate one with `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` |
+| `driver not loaded` | NVIDIA's driver isn't loaded on this computer | Install or repair NVIDIA's driver |
+
+A service whose compose file asks for an NVIDIA GPU on a computer without one is caught by the app's [checks before starting](/docs/apps#checks-before-starting), which offer DirectX 12 instead where the engine has it.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

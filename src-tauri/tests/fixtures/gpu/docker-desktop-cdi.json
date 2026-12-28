@@ -1,0 +1,23 @@
+{
+  "cdiVersion": "0.6.0",
+  "kind": "docker.com/gpu",
+  "devices": [
+    {
+      "name": "webgpu",
+      "containerEdits": {
+        "env": [
+          "DD_WEBGPU=1"
+        ]
+      }
+    }
+  ],
+  "containerEdits": {
+    "hooks": [
+      {"hookName": "createContainer", "path": "/usr/lib/webgpu/dd-webgpu-create-hook"},
+      {"hookName": "startContainer", "path": "/usr/lib/webgpu/dd-webgpu-start-hook"}
+    ],
+    "mounts": [
+      {"containerPath": "/usr/lib/webgpu", "hostPath": "/usr/lib/webgpu", "type": "none", "options": ["rbind"]}
+    ]
+  }
+}

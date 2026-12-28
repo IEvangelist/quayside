@@ -16,6 +16,7 @@ import {
   EthernetPort,
   FlaskConical,
   Globe,
+  Gpu,
   Grid3x3,
   Hammer,
   HardDrive,
@@ -75,6 +76,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "containers", title: "Containers", icon: Boxes },
       { slug: "container-details", title: "Container details", icon: PanelsTopLeft, parent: "containers", label: "Details" },
+      { slug: "gpus", title: "GPUs", icon: Gpu, parent: "containers" },
       { slug: "apps", title: "Apps", icon: Blocks },
       { slug: "app-details", title: "App details", icon: PanelsTopLeft, parent: "apps", label: "Details" },
       { slug: "kubernetes", title: "Kubernetes apps", icon: ShipWheel, parent: "apps", label: "Kubernetes" },

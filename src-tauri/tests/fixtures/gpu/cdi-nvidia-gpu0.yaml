@@ -1,0 +1,29 @@
+devices:
+- containerEdits:
+    deviceNodes:
+    - path: /dev/nvidia0
+    - hostPath: /dev/dri/card0
+      path: /dev/dri/card0
+    - hostPath: /dev/dri/renderD128
+      path: /dev/dri/renderD128
+    hooks:
+    - args:
+      - /bin/nvidia-ctk
+      - hook
+      - create-symlinks
+      - --link
+      - ../card0::/dev/dri/by-path/pci-0000:00:1e.0-card
+      - --link
+      - ../renderD128::/dev/dri/by-path/pci-0000:00:1e.0-render
+      hookName: createContainer
+      path: /bin/nvidia-ctk
+  name: gpu0
+- containerEdits:
+    deviceNodes:
+    - path: /dev/nvidia0
+    - hostPath: /dev/dri/card0
+      path: /dev/dri/card0
+    - hostPath: /dev/dri/renderD128
+      path: /dev/dri/renderD128
+  name: all
+kind: nvidia.com/gpu

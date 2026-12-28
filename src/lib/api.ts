@@ -190,6 +190,10 @@ export interface RunSpec {
   workdir?: string | null;
   /** The OCI runtime, such as runsc for gVisor. Unset uses the engine's default. */
   runtime?: string | null;
+  /** No GPU (null), every GPU ("all"), a number of them, or the ones named (`src/lib/gpus.ts`). */
+  gpus?: null | "all" | number | string[];
+  /** How the GPUs reach the container; null is the engine's usual way. */
+  gpuDriver?: "nvidia" | "cdi" | "directx" | "dri" | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";

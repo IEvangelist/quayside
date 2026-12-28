@@ -109,8 +109,10 @@ pub struct ServiceOptions {
     pub stop_timeout: Option<u64>,
     pub shm_size: Option<String>,
     pub domainname: Option<String>,
-    /// `gpus: all`, or a GPU device reservation under `deploy`.
-    pub gpus: bool,
+    /// `gpus:`, or a GPU device reservation under `deploy`: every GPU, a count, or device IDs.
+    pub gpus: super::gpus::Gpus,
+    /// `driver: cdi` names CDI devices; anything else is NVIDIA's (Compose's default).
+    pub gpu_driver: Option<super::gpus::GpuDriver>,
     /// Mounted read-only at `/run/secrets/<name>` (or their target).
     pub secrets: Vec<FileMount>,
     /// Mounted read-only at `/<name>` (or their target).
@@ -154,7 +156,13 @@ impl Hash for ServiceOptions {
         some(state, "stop_timeout", &o.stop_timeout, o.stop_timeout.is_some());
         some(state, "shm_size", &o.shm_size, o.shm_size.is_some());
         some(state, "domainname", &o.domainname, o.domainname.is_some());
-        some(state, "gpus", &o.gpus, o.gpus);
+        // `gpus: all` hashed as `true` before counts and device IDs were read; it still does, so
+        // those containers aren't recreated.
+        match &o.gpus {
+            super::gpus::Gpus::None => {}
+            super::gpus::Gpus::All if o.gpu_driver.is_none() => some(state, "gpus", &true, true),
+            gpus => some(state, "gpus", &(gpus, o.gpu_driver), true),
+        }
         some(state, "secrets", &o.secrets, !o.secrets.is_empty());
         some(state, "configs", &o.configs, !o.configs.is_empty());
     }
@@ -1178,6 +1186,29 @@ fn hooks(v: Option<&Yaml>) -> EngineResult<Vec<Hook>> {
     Ok(out)
 }
 
+/// One `gpus:` entry or `deploy` device reservation, when it asks for GPUs: every GPU (`count:
+/// all`, or no count), a count, or `device_ids`. `gpus:` entries are GPUs whatever they name;
+/// reservations need `capabilities: [gpu]`, or NVIDIA's or CDI's driver.
+fn gpu_entry(m: &Mapping, listed_as_gpu: bool) -> Option<(super::gpus::Gpus, Option<super::gpus::GpuDriver>)> {
+    use super::gpus::{GpuDriver, Gpus};
+    let driver = text(m, "driver");
+    let cdi = driver.as_deref() == Some("cdi");
+    let gpu = listed_as_gpu || cdi || driver.as_deref() == Some("nvidia") || get(m, "capabilities").map(strings).unwrap_or_default().iter().any(|c| c == "gpu");
+    if !gpu {
+        return None;
+    }
+    let ids = get(m, "device_ids").map(strings).unwrap_or_default();
+    let gpus = if !ids.is_empty() {
+        Gpus::Devices(ids)
+    } else {
+        match text(m, "count").as_deref().map(str::trim) {
+            None | Some("all") | Some("-1") => Gpus::All,
+            Some(n) => n.parse::<u32>().ok().filter(|n| *n > 0).map_or(Gpus::All, Gpus::Count),
+        }
+    };
+    Some((gpus, cdi.then_some(GpuDriver::Cdi)))
+}
+
 /// Everything in `ServiceOptions`, from a service's keys.
 fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<ServiceOptions> {
     let list = |key: &str| get(map, key).map(strings).unwrap_or_default();
@@ -1217,7 +1248,14 @@ fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Ve
         None => None,
     };
     let mut replicas = text(map, "scale").and_then(|s| s.parse().ok());
-    let mut gpus = get(map, "gpus").is_some_and(|g| !strings(g).is_empty() || matches!(g, Yaml::Sequence(_)));
+    let mut gpus = match get(map, "gpus") {
+        Some(Yaml::Sequence(entries)) => entries.iter().find_map(|e| match e {
+            Yaml::Mapping(m) => gpu_entry(m, true),
+            _ => None,
+        }),
+        Some(other) => strings(other).iter().any(|g| g == "all").then_some((super::gpus::Gpus::All, None)),
+        None => None,
+    };
     if let Some(Yaml::Mapping(deploy)) = get(map, "deploy") {
         if let Some(n) = text(deploy, "replicas").and_then(|r| r.parse().ok()) {
             replicas = Some(n);
@@ -1225,10 +1263,15 @@ fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Ve
         if let Some(Yaml::Mapping(resources)) = get(deploy, "resources")
             && let Some(Yaml::Mapping(reservations)) = get(resources, "reservations")
             && let Some(Yaml::Sequence(devices)) = get(reservations, "devices")
+            && gpus.is_none()
         {
-            gpus |= devices.iter().any(|d| matches!(d, Yaml::Mapping(m) if get(m, "capabilities").map(strings).unwrap_or_default().iter().any(|c| c == "gpu")));
+            gpus = devices.iter().find_map(|d| match d {
+                Yaml::Mapping(m) => gpu_entry(m, false),
+                _ => None,
+            });
         }
     }
+    let (gpus, gpu_driver) = gpus.unwrap_or_default();
     let pull_policy = text(map, "pull_policy");
     if let Some(p) = &pull_policy
         && !matches!(p.as_str(), "always" | "never" | "missing" | "if_not_present" | "build" | "daily" | "weekly")
@@ -1281,6 +1324,7 @@ fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Ve
         shm_size: text(map, "shm_size"),
         domainname: text(map, "domainname"),
         gpus,
+        gpu_driver,
         secrets: file_mounts(get(map, "secrets"), &sources.secrets, true, name, issues)?,
         configs: file_mounts(get(map, "configs"), &sources.configs, false, name, issues)?,
         pull_policy,
@@ -1964,7 +2008,7 @@ configs:
         assert_eq!(o.sysctls, [("net.core.somaxconn".to_string(), "1024".to_string())]);
         assert_eq!(o.ulimits, [("nofile".to_string(), 1024, 2048), ("nproc".to_string(), 512, 512)]);
         assert_eq!((o.stop_signal.as_deref(), o.stop_timeout, o.shm_size.as_deref()), (Some("SIGINT"), Some(90), Some("256m")));
-        assert_eq!((o.pull_policy.as_deref(), o.replicas, o.gpus), (Some("always"), Some(2), true));
+        assert_eq!((o.pull_policy.as_deref(), o.replicas, &o.gpus, o.gpu_driver), (Some("always"), Some(2), &crate::engine::gpus::Gpus::All, None));
         assert_eq!(o.optional_deps, ["cache"], "cache isn't in the file, but it isn't required, so the strict parse passed");
         assert_eq!(o.secrets[0].target, "/run/secrets/db_password");
         assert!(o.secrets[0].file.as_deref().unwrap().ends_with(&crate::engine::native(r"shop\secrets\db.txt")));
@@ -1987,6 +2031,49 @@ configs:
         assert_eq!(plain.config_hash(&plain.services[0]), with_policy.config_hash(&with_policy.services[0]), "neither changes the container");
         let hosts = parse_str("services:\n  web:\n    image: nginx\n    extra_hosts: [\"a:1.2.3.4\"]\n", &[]).unwrap();
         assert_ne!(plain.config_hash(&plain.services[0]), hosts.config_hash(&hosts.services[0]));
+    }
+
+    #[test]
+    fn gpus_keep_their_count_devices_and_driver() {
+        use crate::engine::gpus::{GpuDriver, Gpus};
+        let read = |yaml: &str| {
+            let p = parse_str(&format!("services:\n  ai:\n    image: ollama/ollama\n{yaml}"), &[]).unwrap();
+            (p.services[0].options.gpus.clone(), p.services[0].options.gpu_driver)
+        };
+        assert_eq!(read("    gpus: all\n"), (Gpus::All, None));
+        assert_eq!(read("    gpus:\n      - driver: nvidia\n        count: 2\n"), (Gpus::Count(2), None));
+        assert_eq!(read("    gpus:\n      - device_ids: [\"0\", \"3\"]\n        capabilities: [gpu]\n"), (Gpus::Devices(vec!["0".into(), "3".into()]), None));
+        assert_eq!(
+            read("    gpus:\n      - driver: cdi\n        device_ids: [nvidia.com/gpu=all]\n"),
+            (Gpus::Devices(vec!["nvidia.com/gpu=all".into()]), Some(GpuDriver::Cdi))
+        );
+        let reservation = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: 1\n              capabilities: [gpu]\n";
+        assert_eq!(read(reservation), (Gpus::Count(1), None));
+        assert_eq!(
+            read("    deploy:\n      resources:\n        reservations:\n          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]\n"),
+            (Gpus::All, None)
+        );
+        assert_eq!(
+            read("    deploy:\n      resources:\n        reservations:\n          devices: [{ capabilities: [tpu] }]\n"),
+            (Gpus::None, None),
+            "only GPU reservations"
+        );
+        assert_eq!(read(""), (Gpus::None, None));
+    }
+
+    #[test]
+    fn an_app_with_every_gpu_keeps_its_old_hash() {
+        // `gpus: all` hashed as the boolean `true` before counts and device IDs were read; the
+        // same value keeps those containers from being recreated after an update.
+        let p = parse_str("services:\n  ai:\n    image: ollama/ollama\n    gpus: all\n", &[]).unwrap();
+        let mut ours = std::collections::hash_map::DefaultHasher::new();
+        p.services[0].options.hash(&mut ours);
+        let mut theirs = std::collections::hash_map::DefaultHasher::new();
+        "gpus".hash(&mut theirs);
+        true.hash(&mut theirs);
+        assert_eq!(ours.finish(), theirs.finish());
+        let two = parse_str("services:\n  ai:\n    image: ollama/ollama\n    gpus:\n      - count: 2\n", &[]).unwrap();
+        assert_ne!(p.config_hash(&p.services[0]), two.config_hash(&two.services[0]), "a count is a change");
     }
 
     #[test]

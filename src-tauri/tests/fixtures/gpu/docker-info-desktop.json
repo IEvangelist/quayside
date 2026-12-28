@@ -1,0 +1,29 @@
+{
+  "ServerVersion": "29.10.2",
+  "OperatingSystem": "Docker Desktop",
+  "OSType": "linux",
+  "KernelVersion": "6.18.64.2-microsoft-standard-WSL2",
+  "Architecture": "x86_64",
+  "Runtimes": {
+    "io.containerd.runc.v2": {
+      "path": "runc"
+    },
+    "nvidia": {
+      "path": "nvidia-container-runtime"
+    },
+    "runc": {
+      "path": "runc"
+    }
+  },
+  "DefaultRuntime": "runc",
+  "CDISpecDirs": [
+    "/etc/cdi",
+    "/var/run/cdi"
+  ],
+  "DiscoveredDevices": [
+    {
+      "Source": "cdi",
+      "ID": "docker.com/gpu=webgpu"
+    }
+  ]
+}

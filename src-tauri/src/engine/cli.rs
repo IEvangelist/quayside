@@ -269,6 +269,10 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
     if lines.is_empty() {
         lines = meaningful(stdout);
     }
+    // NVIDIA's container toolkit buries its reason at the end of a runtime chain.
+    if let Some(message) = super::gpus::explain_failure(stderr) {
+        return EngineError::Command { message, detail: Some(lines.join("\n")).filter(|d| !d.is_empty()) };
+    }
     // A failure that printed only warnings: they're better than nothing.
     if lines.is_empty() {
         lines = stderr.lines().map(str::trim).filter(|l| l.to_lowercase().starts_with("warning")).collect();

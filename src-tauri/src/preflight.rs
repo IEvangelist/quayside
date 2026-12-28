@@ -19,8 +19,10 @@ use crate::{
         Backend, QUERY_TIMEOUT, cli,
         compose::{self, Issue, MountKind, Project, Service},
         error::EngineResult,
+        gpus::{GpuDriver, Gpus},
         model::{ContainerState, EngineKind},
     },
+    host::gpu::engines::{EngineGpus, GpuApi},
     netdiag::{
         facts::ImagePorts,
         findings::{Finding, Severity, cli_name},
@@ -65,6 +67,8 @@ pub struct Facts {
     /// Networks and volumes on the engine, when they could be listed.
     pub networks: Option<BTreeSet<String>>,
     pub volumes: Option<BTreeSet<String>>,
+    /// What the engine can do with this computer's GPUs, read only when a service asks for one.
+    pub gpus: Option<EngineGpus>,
 }
 
 impl Facts {
@@ -79,6 +83,7 @@ impl Facts {
             images: HashMap::new(),
             networks: None,
             volumes: None,
+            gpus: None,
         }
     }
 }
@@ -183,6 +188,7 @@ pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding>
     health_gates(project, facts, &mut out);
     platforms(project, facts, &mut out);
     options(project, facts, &mut out);
+    gpus(project, facts, &mut out);
     externals(project, facts, &mut out);
     network(project, facts, &mut out);
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
@@ -575,6 +581,67 @@ fn options(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     }
 }
 
+/// Services that ask for GPUs the engine can't give them, or can give only another way.
+fn gpus(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let Some(status) = &facts.gpus else { return };
+    let engine = status.name.as_str();
+    for s in project.services.iter().filter(|s| s.options.gpus != Gpus::None) {
+        let (name, o) = (s.name.as_str(), &s.options);
+        if !status.all {
+            let step = status.checklist.iter().find(|c| c.done != Some(true));
+            out.push(finding("gpu", name, Severity::Problem, &[name], format!("{engine} can't give {name} a GPU")).explain(
+                format!("{name} asks for GPUs. {}", status.summary),
+                step.map_or_else(
+                    || "Settings > Engines > GPUs says what this engine needs. Remove the GPU request to run the service on the CPU.".into(),
+                    |c| c.title.clone(),
+                ),
+                step.and_then(|c| c.command.clone()),
+            ));
+            continue;
+        }
+        if facts.engine == EngineKind::Wslc {
+            match &o.gpus {
+                Gpus::Devices(ids) => {
+                    out.push(finding("gpu-choice", name, Severity::Problem, &[name], format!("WSL Containers can't give {name} only some GPUs")).explain(
+                        format!("{name} asks for GPU {}, and WSL Containers gives a container every GPU or none.", ids.join(", ")),
+                        "Ask for every GPU (count: all), then pick one inside the container, for example with CUDA_VISIBLE_DEVICES.".into(),
+                        None,
+                    ));
+                    continue;
+                }
+                Gpus::Count(n) => out.push(finding("gpu-choice", name, Severity::Note, &[name], format!("WSL Containers gives {name} every GPU")).explain(
+                    format!("{name} asks for {n}, and WSL Containers gives a container every GPU or none."),
+                    "Pick GPUs inside the container if it matters, for example with CUDA_VISIBLE_DEVICES.".into(),
+                    None,
+                )),
+                _ => {}
+            }
+        }
+        let wants_cuda = !matches!(o.gpu_driver, Some(GpuDriver::Directx | GpuDriver::Dri));
+        if !wants_cuda || status.apis.contains(&GpuApi::Cuda) {
+            continue;
+        }
+        if facts.engine == EngineKind::Wslc {
+            out.push(finding("gpu-cuda", name, Severity::Warning, &[name], format!("{name} gets DirectX 12, not CUDA")).explain(
+                format!("WSL Containers gives {name} this computer's GPUs through DirectX 12. There's no NVIDIA GPU, so an app built for CUDA runs on the CPU or stops."),
+                "Apps built on DirectML, Direct3D 12 or Mesa's d3d12 driver use the GPU as it is. For CUDA, run the app on a computer with an NVIDIA GPU.".into(),
+                None,
+            ));
+        } else {
+            let directx = status.apis.contains(&GpuApi::Directx);
+            out.push(finding("gpu-cuda", name, Severity::Problem, &[name], format!("{name} asks for an NVIDIA GPU, and {engine} has none")).explain(
+                format!("Compose asks {engine} for NVIDIA GPUs, and this computer has none, so {name} won't start. {}", status.summary),
+                if directx {
+                    format!("{engine} can give {name} this computer's GPU through DirectX 12 instead, for apps built on DirectML or Direct3D 12: replace the GPU request with the device and WSL's libraries.")
+                } else {
+                    "Remove the GPU request to run the service on the CPU, or run it on a computer with an NVIDIA GPU.".into()
+                },
+                directx.then(|| "devices:\n  - /dev/dxg\nvolumes:\n  - /usr/lib/wsl:/usr/lib/wsl:ro".to_string()),
+            ));
+        }
+    }
+}
+
 fn externals(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     let cli = cli_name(facts.engine);
     if let Some(existing) = &facts.networks {
@@ -669,6 +736,9 @@ async fn gather_facts(backend: &Backend, project: &Project) -> Facts {
     let (containers, networks, volumes) = tokio::join!(backend.containers(), backend.networks(), backend.volumes());
     facts.networks = networks.ok().map(|n| n.into_iter().map(|n| n.name).collect());
     facts.volumes = volumes.ok().map(|v| v.into_iter().map(|v| v.name).collect());
+    if project.services.iter().any(|s| s.options.gpus != Gpus::None) {
+        facts.gpus = Some(crate::host::gpu::engines::for_backend(backend).await);
+    }
     let containers = containers.unwrap_or_default();
     let running = containers.iter().filter(|c| c.state == ContainerState::Running);
     let own: BTreeSet<u16> = running.clone().filter(|c| c.compose_project.as_deref() == Some(&project.name)).flat_map(|c| c.ports.iter().filter_map(|p| p.host_port)).collect();
@@ -956,5 +1026,69 @@ mod tests {
         assert!(!looks_like_file("/home/app/.config"));
         assert!(!looks_like_file("/opt/v1.2"));
         assert!(is_windows_path(r"C:\src") && !is_windows_path("/var/run"));
+    }
+
+    #[test]
+    fn gpu_requests_an_engine_cant_meet() {
+        use crate::host::gpu::{
+            Gpu, GpuHost, Vendor,
+            engines::{EngineFacts, Os, readiness},
+        };
+        let gpu = |vendor, name: &str, index| Gpu {
+            id: name.into(),
+            vendor,
+            name: name.into(),
+            memory_bytes: None,
+            shared_bytes: None,
+            driver: None,
+            integrated: vendor != Vendor::Nvidia,
+            index,
+            uuid: None,
+        };
+        let amd = GpuHost { gpus: vec![gpu(Vendor::Amd, "AMD Radeon(TM) 860M Graphics", None)], ..GpuHost::default() };
+        let nvidia =
+            GpuHost { gpus: vec![gpu(Vendor::Nvidia, "NVIDIA GeForce RTX 4090", Some(0))], cuda: Some("13.0".into()), wsl_cuda: true, ..GpuHost::default() };
+        let running = EngineFacts { running: true, ..EngineFacts::default() };
+        let on = |kind, os, host: &GpuHost, facts: &EngineFacts| {
+            let mut f = facts_for(kind);
+            f.gpus = Some(readiness(kind, os, host, facts));
+            f
+        };
+        let nvidia_ask = "services:\n  llm:\n    image: ollama/ollama\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu]\n";
+
+        // Docker Desktop on this AMD PC: Compose's NVIDIA request fails, and DirectX is the way in.
+        let desktop = EngineFacts { desktop: true, wsl: true, runtimes: vec!["nvidia".into(), "runc".into()], ..running.clone() };
+        let f = run_checks(nvidia_ask, &[], &on(EngineKind::Docker, Os::Windows, &amd, &desktop));
+        assert_eq!((kinds(&f), f[0].severity), (vec!["gpu-cuda"], Severity::Problem));
+        assert_eq!(f[0].title, "llm asks for an NVIDIA GPU, and Docker Desktop has none");
+        assert!(f[0].snippet.as_deref().unwrap().contains("/dev/dxg"), "{:?}", f[0].snippet);
+
+        // WSL Containers gives DirectX, so CUDA apps are warned; counts become every GPU, and lists can't work.
+        let wslc = on(EngineKind::Wslc, Os::Windows, &amd, &running);
+        let f = run_checks("services:\n  llm:\n    image: ollama/ollama\n    gpus: all\n", &[], &wslc);
+        assert_eq!((kinds(&f), f[0].severity), (vec!["gpu-cuda"], Severity::Warning));
+        let f = run_checks(&nvidia_ask.replace("count: all", "count: 1"), &[], &wslc);
+        assert_eq!(kinds(&f), ["gpu-cuda", "gpu-choice"]);
+        let f = run_checks(&nvidia_ask.replace("count: all", "device_ids: [\"1\"]"), &[], &wslc);
+        assert_eq!((kinds(&f), f[0].severity), (vec!["gpu-choice"], Severity::Problem));
+
+        // With CUDA in WSL there's nothing to say, and Docker Engine without NVIDIA's toolkit says how to add it.
+        assert!(run_checks(nvidia_ask, &[], &on(EngineKind::Wslc, Os::Windows, &nvidia, &running)).is_empty());
+        let f = run_checks(nvidia_ask, &[], &on(EngineKind::Docker, Os::Linux, &nvidia, &running));
+        assert_eq!((kinds(&f), f[0].severity), (vec!["gpu"], Severity::Problem));
+        assert_eq!(f[0].fix, "Install NVIDIA's container toolkit");
+        let f = run_checks(nvidia_ask, &[], &on(EngineKind::Apple, Os::Mac, &amd, &running));
+        assert_eq!(kinds(&f), ["gpu"]);
+
+        // Unread readiness stays quiet, and a DirectX request on Docker Desktop is what it can do.
+        assert!(run_checks(nvidia_ask, &[], &facts_for(EngineKind::Docker)).is_empty());
+        let dxg = "services:\n  ml:\n    image: x\n    devices: [/dev/dxg]\n";
+        assert!(run_checks(dxg, &[], &on(EngineKind::Docker, Os::Windows, &amd, &desktop)).is_empty());
+    }
+
+    fn facts_for(kind: EngineKind) -> Facts {
+        let mut f = facts();
+        f.engine = kind;
+        f
     }
 }

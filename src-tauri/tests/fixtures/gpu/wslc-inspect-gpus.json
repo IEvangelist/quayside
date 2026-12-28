@@ -1,0 +1,62 @@
+[
+  {
+    "Config": {
+      "Cmd": [
+        "sleep",
+        "120"
+      ],
+      "Entrypoint": null,
+      "Env": [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      ],
+      "Healthcheck": null,
+      "Image": "alpine:3.21",
+      "Labels": {},
+      "StopTimeout": null,
+      "User": "",
+      "WorkingDir": "/"
+    },
+    "Created": "2026-12-28T03:55:37.671742429Z",
+    "HostConfig": {
+      "CapAdd": [],
+      "CapDrop": [],
+      "Memory": 0,
+      "NanoCpus": 0,
+      "NetworkMode": "bridge",
+      "RestartPolicy": {
+        "MaximumRetryCount": 0,
+        "Name": "no"
+      },
+      "Ulimits": []
+    },
+    "Id": "ae18cbc697f82704dab06f28321a688086957baa9eceffcb41a64d358a1fc7b5",
+    "Image": "sha256:e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331",
+    "Labels": {},
+    "Mounts": [],
+    "Name": "/qs-gpu-probe-w",
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "Aliases": [],
+          "DriverOpts": {},
+          "Gateway": "172.17.0.1",
+          "IPAMConfig": null,
+          "IPAddress": "172.17.0.5",
+          "IPPrefixLen": 16,
+          "Links": [],
+          "MacAddress": "02:42:ac:11:00:05"
+        }
+      }
+    },
+    "Ports": {},
+    "RestartCount": 0,
+    "State": {
+      "ExitCode": 0,
+      "FinishedAt": "0001-01-01T00:00:00Z",
+      "Health": null,
+      "Running": true,
+      "StartedAt": "2026-12-28T03:55:40.959536206Z",
+      "Status": "running"
+    }
+  }
+]

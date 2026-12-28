@@ -152,7 +152,11 @@ interface ContainerDef {
   mem: number;
   limit: number;
   pids: number;
+  /** GPUs it was given (w1-gpu's scenarios): every GPU, or the ones in `ids`; `driver` null is WSL Containers' --gpus. */
+  gpus?: { driver: "nvidia" | "cdi" | "directx" | "dri" | null; ids?: string[] };
 }
+
+export type { ContainerDef };
 
 const port = (hostPort: number | null, containerPort: number, hostIp: string | null = hostPort ? "0.0.0.0" : null): PortBinding => ({ hostIp, hostPort, containerPort, protocol: "tcp" });
 
@@ -431,6 +435,24 @@ export function runningDefs() {
 
 export const allDefs = () => DEFS;
 
+/** Adds a container to the world for a feature's scenario, such as w1-gpu's GPU containers. */
+export function addContainer(def: ContainerDef) {
+  DEFS.push(def);
+  live.set(def.name, { state: def.state, health: def.health, since: ago(def.upFor) });
+  const image = findImage(def.image);
+  if (image) imageUse.set(image.id, (imageUse.get(image.id) ?? 0) + 1);
+}
+
+/** How inspect shows a container's GPUs: device requests for NVIDIA's toolkit, devices otherwise, nothing on WSL Containers. */
+function gpuConfig(def: ContainerDef) {
+  const g = def.gpus;
+  if (!g || g.driver === null) return {};
+  const device = (path: string) => ({ PathOnHost: path, PathInContainer: path, CgroupPermissions: "rwm" });
+  if (g.driver === "nvidia") return { DeviceRequests: [{ Driver: "", Count: g.ids ? 0 : -1, DeviceIDs: g.ids ?? null, Capabilities: [["gpu"]], Options: {} }] };
+  if (g.driver === "cdi") return { Devices: (g.ids ?? ["nvidia.com/gpu=all"]).map(device) };
+  return { Devices: [device(g.driver === "directx" ? "/dev/dxg" : "/dev/dri")] };
+}
+
 const mac = (seed: string) => `02:42:${hex(seed, 8).match(/../g)!.join(":")}`;
 
 export function containerInspect(id: string) {
@@ -491,6 +513,7 @@ export function containerInspect(id: string) {
       CpuPeriod: 0,
       CpuQuota: 0,
       LogConfig: { Type: "json-file", Config: {} },
+      ...gpuConfig(def),
     },
     Mounts: def.mounts.map((m) => ({ Type: m.type, Name: m.name, Source: m.source, Destination: m.target, Driver: m.type === "volume" ? "local" : undefined, Mode: m.rw ? "" : "ro", RW: m.rw, Propagation: m.type === "bind" ? "rprivate" : "" })),
     Config: {

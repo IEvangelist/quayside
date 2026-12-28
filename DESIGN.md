@@ -233,6 +233,7 @@ A stopped container's primary is Start; a running one with a web port is Open in
 
 ### Chips
 **Port chips** link to `http://localhost:<port>`. Unpublished ports use a dashed border and tertiary ink.
+**GPU chips** follow a container's ID: a 3px outlined chip with the GPU glyph and "GPU" in sentence case (the Stencil Rule keeps it out of uppercase), its tooltip naming the GPUs and what they give the container, such as "Every GPU, with CUDA and DirectX 12." What a GPU gives is a row of the same outlined chips (**CUDA**, **DirectX 12**, `/dev/dri`, **Vulkan**) beside the Run dialog's GPUs choice and each engine's lamp in Settings > Engines > GPUs. Those rows put the name, lamp, chips and sentence beside their buttons, then let the setup checklist and Check GPU's step timeline (the trace's steps) span the row.
 
 ### Inputs / Fields
 32px fields on plate with a strong rule; focus adds a 1px accent outline. Search fields carry a leading icon and a clear button. Errors sit inline below the field in signal red. **Search stays in reach:** a search or filter box above scrolling content pins to the top of the pane (`.page > .toolbar[role="search"]`, or a `.page-header` holding a search, as in Settings). The bar goes full-bleed on the page background, and a hairline and soft shadow fade in over the first few pixels of scroll (a scroll-driven animation). Anything else that sticks beneath it, like Settings' section list and jump targets, offsets by `--sticky-head`.

@@ -1,0 +1,78 @@
+---
+cdiVersion: 0.3.0
+containerEdits:
+  hooks:
+  - args:
+    - nvidia-ctk
+    - hook
+    - create-symlinks
+    - --link
+    - /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/nvidia-smi::/usr/bin/nvidia-smi
+    hookName: createContainer
+    path: /usr/bin/nvidia-ctk
+  - args:
+    - nvidia-ctk
+    - hook
+    - update-ldcache
+    - --folder
+    - /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137
+    - --folder
+    - /usr/lib/wsl/lib
+    hookName: createContainer
+    path: /usr/bin/nvidia-ctk
+  mounts:
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ml.so.1
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ml.so.1
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ml_loader.so
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ml_loader.so
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/lib/libdxcore.so
+    hostPath: /usr/lib/wsl/lib/libdxcore.so
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/nvidia-smi
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/nvidia-smi
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libcuda.so.1.1
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libcuda.so.1.1
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libcuda_loader.so
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libcuda_loader.so
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+  - containerPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ptxjitcompiler.so.1
+    hostPath: /usr/lib/wsl/drivers/nv_dispwi.inf_amd64_49a37b828e919137/libnvidia-ptxjitcompiler.so.1
+    options:
+    - ro
+    - nosuid
+    - nodev
+    - bind
+devices:
+- containerEdits:
+    deviceNodes:
+    - path: /dev/dxg
+  name: all
+kind: nvidia.com/gpu

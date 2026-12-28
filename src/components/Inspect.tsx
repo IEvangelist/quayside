@@ -86,6 +86,7 @@ export function Chart({
   value,
   samples,
   max,
+  ceiling,
   note,
   formatScale,
 }: {
@@ -93,6 +94,8 @@ export function Chart({
   value: string;
   samples: number[];
   max?: number;
+  /** The most a value can be, such as 100 for a percentage of a GPU: the scale never goes above it. */
+  ceiling?: number;
   note?: string;
   formatScale: (value: number) => string;
 }) {
@@ -100,7 +103,7 @@ export function Chart({
   const height = 40;
   // Headroom above the observed peak keeps small, steady values from reading as "full".
   const peak = Math.max(...samples, 0);
-  const top = Math.max(max ?? 0, peak * 1.25, 1e-9);
+  const top = Math.min(ceiling ?? Infinity, Math.max(max ?? 0, peak * 1.25, 1e-9));
   const step = samples.length > 1 ? width / (samples.length - 1) : width;
   const points = samples.map((v, i) => `${(i * step).toFixed(2)},${(height - (v / top) * height).toFixed(2)}`);
   return (

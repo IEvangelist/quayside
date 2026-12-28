@@ -9,6 +9,10 @@
 //!   character outside ASCII (an em dash, say), because it writes the name into JSON in the ANSI
 //!   code page (microsoft/WSL#42539). Renaming the PC to an ASCII name and restarting fixes it.
 //! - Otherwise, repairing the plug-in's installation is the fix Windows offers.
+//!
+//! `gpu` finds this PC's GPUs and says what each engine can do with them.
+
+pub mod gpu;
 
 use std::{path::Path, time::Duration};
 

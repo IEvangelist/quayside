@@ -1,4 +1,5 @@
 import type { PortBinding, RunSpec } from "./api";
+import { gpusFromInspect } from "./gpuSpec";
 import { isolatingRuntime } from "./isolation";
 
 /** Turns Docker- or Podman-shaped `inspect` JSON into the facts people actually look for. */
@@ -238,6 +239,9 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
   const networkMode = str(host.NetworkMode);
 
   const seen = new Set<string>();
+  const gpus = gpusFromInspect(container);
+  // DirectX 12 brings WSL's libraries with it; recreating passes them again.
+  const gpuMount = (target: string) => gpus.gpuDriver === "directx" && target === "/usr/lib/wsl";
   const publish = ports
     .filter((p) => p.containerPort > 0)
     .map((p) => ({ hostPort: p.hostPort, containerPort: p.containerPort, protocol: (p.protocol === "udp" ? "udp" : "tcp") as "tcp" | "udp" }))
@@ -258,7 +262,7 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
         const i = line.indexOf("=");
         return { key: i === -1 ? line : line.slice(0, i), value: i === -1 ? "" : line.slice(i + 1) };
       }),
-    volumes: summary.mounts.filter((m) => m.destination).map((m) => ({ source: m.volume ?? m.source, target: m.destination, readOnly: m.readOnly })),
+    volumes: summary.mounts.filter((m) => m.destination && !gpuMount(m.destination)).map((m) => ({ source: m.volume ?? m.source, target: m.destination, readOnly: m.readOnly })),
     command: cmd.length && cmd.join("\u0000") !== imageCmd ? cmd.map(quote).join(" ") : undefined,
     restart: (["no", "on-failure", "always", "unless-stopped"].includes(summary.restartPolicy) ? summary.restartPolicy : "no") as RunSpec["restart"],
     cpus: summary.cpus,
@@ -268,6 +272,7 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     user: str(config.User) && str(config.User) !== str(imageConfig.User) ? str(config.User) : null,
     workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
     runtime: isolatingRuntime(summary.runtime),
+    ...gpus,
   };
 }
 

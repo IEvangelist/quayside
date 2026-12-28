@@ -16950,6 +16950,222 @@ tr[data-expanded] .compat-chevron {
   color: var(--ink-3);
 }
 
+/* GPUs: this computer's GPUs and each engine's row in Settings > Engines, the Run dialog's field,
+   the chip on containers that have one, and GPU use on Stats. */
+.gpu-settings {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.gpu-host-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gpu-host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--s1) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+}
+
+.gpu-host-icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.gpu-host-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* An engine's row: name, summary and buttons on top; its checklist and Check GPU's steps span the row. */
+.gpu-engine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+.gpu-engine-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+/* Wordy rows keep room to read: in a narrow window the buttons go under the text instead of squeezing it. */
+.gpu-engine-top > .network-cert-text {
+  flex: 1 1 20rem;
+}
+
+.gpu-engine > .field-error,
+.gpu-engine > .setting-hint {
+  margin: 0;
+}
+
+.gpu-apis {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.gpu-api,
+.gpu-chip {
+  padding: 0 var(--s1);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r1);
+  color: var(--ink-2);
+  font-size: var(--text-3xs);
+  line-height: var(--leading-chip);
+  white-space: nowrap;
+}
+
+.gpu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s0);
+  margin-inline-start: var(--s1);
+  font-weight: var(--weight-medium);
+  vertical-align: middle;
+}
+
+.gpu-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.gpu-checklist {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.gpu-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.gpu-checklist-item .lamp {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.gpu-checklist-text {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.gpu-checklist-title {
+  font-weight: var(--weight-medium);
+}
+
+.gpu-checklist-item[data-done="true"] .gpu-checklist-title {
+  color: var(--ink-2);
+}
+
+.gpu-checklist-command {
+  justify-self: start;
+  max-width: 100%;
+  margin-top: var(--s1);
+}
+
+/* Commands wrap rather than scroll, so the narrowest window needs no scroll region to reach them. */
+.gpu-checklist-command code {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+}
+
+.gpu-check {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.gpu-check .banner-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gpu-check .net-snippet-code,
+.gpu-check .net-snippet-code pre,
+.gpu-check .net-snippet-code code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+}
+
+.gpu-check .net-snippet-code pre {
+  width: auto;
+}
+
+.gpu-check-cuda {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.gpu-field-note {
+  max-width: 72ch;
+}
+
+.gpu-choices {
+  display: grid;
+  gap: var(--s2);
+}
+
+.gpu-choice-text {
+  display: grid;
+  gap: var(--s0);
+  font-size: var(--text-sm);
+}
+
+.gpu-stats {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.gpu-stats-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.gpu-stats-note svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--ink-3);
+}
+
+.gpu-stats-caption {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
 /* Apply's preview: each file written or removed and each command run, then what restarting stops. */
 .engine-changes {
   display: grid;

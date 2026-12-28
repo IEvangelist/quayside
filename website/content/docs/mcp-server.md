@@ -53,7 +53,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
 | `network` | Networks, ports, network findings, request traces, the proxy and registry mirrors |
-| `system` | Volumes, container stats, running and removing containers, and commands in containers |
+| `system` | Volumes, container stats, GPUs, running and removing containers, and commands in containers |
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
@@ -82,6 +82,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_proxy_status` | The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get, from [Settings > Network](/docs/network-settings). Never the proxy's sign-in. It also has the [registry mirrors](/docs/settings#mirrors) Quayside tries for each registry, whether each answers and what it served, and whether the active engine pulls through them, for pulls that hit Docker Hub's limit |
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
+| `get_gpus` | Your [GPUs](/docs/gpus), what the active engine can give containers (CUDA, DirectX 12, `/dev/dri`) or what it needs first, and which containers have GPUs |
 | `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden. Files in build folders outside the app's own folder can be read but not edited |
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, volumes with what mounts them, and the BuildKit builders from `docker buildx ls` |
@@ -148,7 +149,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
-| `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
+| `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names), can't use the host's network, and gives the container every GPU only when asked (`gpus: "all"`) and the engine can | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |

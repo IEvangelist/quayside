@@ -1,0 +1,7 @@
+{
+  "gpus-all": { "DeviceRequests": [{"Driver":"","Count":-1,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":{}}] },
+  "gpus-device-0-1": { "DeviceRequests": [{"Driver":"","Count":0,"DeviceIDs":["0","1"],"Capabilities":[["gpu"]],"Options":{}}] },
+  "gpus-2": { "DeviceRequests": [{"Driver":"","Count":2,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":{}}] },
+  "cdi-webgpu": { "DeviceRequests": [{"Driver":"cdi","Count":0,"DeviceIDs":["docker.com/gpu=webgpu"],"Capabilities":null,"Options":null}], "Devices": [], "Runtime": "runc" },
+  "dxg": { "DeviceRequests": null, "Devices": [{"PathOnHost":"/dev/dxg","PathInContainer":"/dev/dxg","CgroupPermissions":"rwm"}], "Binds": ["/usr/lib/wsl:/usr/lib/wsl:ro"] }
+}

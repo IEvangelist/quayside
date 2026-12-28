@@ -15,6 +15,7 @@ export const APP_LINKS = {
   "Settings > Updates": "/settings?section=updates",
   "Settings > Appearance": "/settings?section=appearance",
   "Settings > Engines": "/settings?section=engines",
+  "Settings > Engines > GPUs": "/settings?section=engines",
   "Settings > Engine resources": "/settings?section=resources",
   "Settings > Engines > Move…": "/move",
   "Settings > Docker API": "/settings?section=docker-api",

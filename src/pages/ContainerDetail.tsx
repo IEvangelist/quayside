@@ -1,4 +1,4 @@
-import { Boxes, Gauge, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Boxes, Gauge, Gpu as GpuIcon, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -16,6 +16,9 @@ import { OpenInBrowser } from "../components/OpenInBrowser";
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
+import { GpuFact, GpuStats } from "../components/GpuStats";
+import { useContainersGpus } from "../lib/gpus";
+import { useActiveKind } from "../lib/engine";
 import { Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -80,6 +83,7 @@ function StatsPanel({ container }: { container: Container }) {
         <Chart label="Network in" value={`${formatBytes(rx.at(-1) ?? 0)}/s`} samples={rx} note={`${formatBytes(current.netRxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
         <Chart label="Network out" value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={`${formatBytes(current.netTxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
       </div>
+      <GpuStats container={container} />
       <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
         Sampled every {STATS_INTERVAL / 1000} seconds while Quayside is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
       </p>
@@ -134,6 +138,9 @@ export function ContainerDetailPage() {
   const imageInspect = useInspect("image", container?.image);
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const engine = useEngine().active?.kind;
+  const activeKind = useActiveKind();
+  const ids = useMemo(() => (container ? [container.id] : []), [container?.id]);
+  const gpus = useContainersGpus(ids)(container?.id ?? "");
   const trouble = container ? containerTrouble(container, inspect.data) : null;
   const explain = useAssist({
     label: TROUBLE_LABEL[trouble ?? "stopped"],
@@ -144,9 +151,12 @@ export function ContainerDetailPage() {
   const canEdit = !!container && !!inspect.data && !!container.name;
   const openEditor = (focus?: EditTarget["focus"]) => {
     if (!container || !inspect.data) return;
+    const spec = specFromContainer(inspect.data, imageInspect.data, container.ports);
+    // WSL Containers' inspect doesn't say a container has GPUs; its list does.
+    if (spec.gpus == null && gpus?.gpus != null) Object.assign(spec, { gpus: gpus.gpus, gpuDriver: gpus.driver });
     setEditing({
       containerId: container.id,
-      spec: specFromContainer(inspect.data, imageInspect.data, container.ports),
+      spec,
       running: container.state === "running" || container.state === "restarting",
       focus,
     });
@@ -313,6 +323,11 @@ export function ContainerDetailPage() {
             <span className="skeleton" style={{ width: "6rem" }} />
           )}
         </Fact>
+        {gpus?.gpus != null && (
+          <Fact icon={GpuIcon} label="GPUs" action={editButton("Edit GPUs", "gpus")}>
+            <GpuFact gpus={gpus} engine={activeKind} />
+          </Fact>
+        )}
         {container.composeProject && (
           <Fact icon={Boxes} label="Compose">
             <span translate="no">

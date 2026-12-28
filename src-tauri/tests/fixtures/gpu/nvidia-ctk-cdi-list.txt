@@ -1,0 +1,4 @@
+INFO[0000] Found 3 CDI devices
+nvidia.com/gpu=0
+nvidia.com/gpu=GPU-cb95705e-08f6-ce0e-6472-206e27afae06
+nvidia.com/gpu=all

@@ -4,7 +4,8 @@
  * page may cost at most 16 engine calls a minute while the window shows and 2 while it's hidden. The
  * whole app renders over the demo's fixtures with fake timers, sits on each route for a simulated
  * minute, and counts the IPC calls that reach an engine or a cluster. A page or feature that polls
- * more fails here, naming the route and the commands.
+ * more fails here, naming the route and the commands. It runs in the w1-gpu-nvidia world, so GPU
+ * use is held to its own budget: read only on a GPU container's Stats tab, once every 2 seconds.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
@@ -21,6 +22,9 @@ import type { IpcCall } from "../../../demo/fixtures/mock";
 const BUDGET = { visible: 16, hidden: 2 };
 /** Live readings, counted against one sample per STATS_INTERVAL. */
 const SAMPLING = new Set(["containers_stats"]);
+/** GPU use, read for a container's Stats tab only (src/lib/gpus.ts): at most one a GPU_SAMPLE_INTERVAL there, none anywhere else. */
+const GPU_SAMPLING = "gpu_sample";
+const GPU_ROUTE = "/containers/ollama?tab=stats";
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
 
@@ -38,6 +42,7 @@ const ROUTES = [
   "/containers",
   "/containers/shop-api-1?tab=logs",
   "/containers/shop-api-1?tab=stats",
+  GPU_ROUTE,
   "/containers/shop-api-1?tab=inspect",
   "/containers/shop-db-1?tab=storage",
   "/apps",
@@ -92,13 +97,14 @@ function show(state: DocumentVisibilityState) {
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
 
-/** The engine calls made since `seq`, counted by command, with live stats samples apart. */
+/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU samples (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
   const counts = new Map<string, number>();
   for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
   const all = [...counts.values()].reduce((a, b) => a + b, 0);
   const samples = [...counts].filter(([cmd]) => SAMPLING.has(cmd)).reduce((a, [, n]) => a + n, 0);
-  return { all, polls: all - samples, samples, counts };
+  const gpu = calls().filter((c) => c.seq > seq && c.cmd === GPU_SAMPLING).length;
+  return { all, polls: all - samples, samples, gpu, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -127,6 +133,8 @@ beforeAll(async () => {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => visibility === "hidden" });
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
+  // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample.
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
@@ -204,8 +212,10 @@ describe("the polling budget", () => {
     await run(SETTLE_MS);
 
     const { STATS_INTERVAL } = await import("../../lib/queries");
+    const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
     const maxSamples = 60_000 / STATS_INTERVAL;
-    const results: { route: string; polls: number; samples: number; hidden: number; showing: string; whileHidden: string }[] = [];
+    const maxGpuSamples = 60_000 / GPU_SAMPLE_INTERVAL;
+    const results: { route: string; polls: number; samples: number; gpu: number; hidden: number; hiddenGpu: number; showing: string; whileHidden: string }[] = [];
     for (const route of ROUTES) {
       await act(async () => navigate(route));
       await run(SETTLE_MS);
@@ -223,7 +233,7 @@ describe("the polling budget", () => {
       const hidden = engineCallsSince(from);
       show("visible");
 
-      results.push({ route, polls: visible.polls, samples: visible.samples, hidden: hidden.all, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
+      results.push({ route, polls: visible.polls, samples: visible.samples, gpu: visible.gpu, hidden: hidden.all, hiddenGpu: hidden.gpu, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
     }
 
     // QUAYSIDE_POLLING_REPORT=1 prints every route's counts, for docs/performance.md.
@@ -233,6 +243,9 @@ describe("the polling budget", () => {
       ...(r.polls > BUDGET.visible ? [`${r.route}: ${r.polls} engine calls a minute while showing, besides stats (${r.showing}); the budget is ${BUDGET.visible}`] : []),
       ...(r.samples > maxSamples ? [`${r.route}: ${r.samples} stats samples a minute (${r.showing}); one every ${STATS_INTERVAL / 1000} s is ${maxSamples}`] : []),
       ...(r.hidden > BUDGET.hidden ? [`${r.route}: ${r.hidden} engine calls a minute while hidden (${r.whileHidden}); the budget is ${BUDGET.hidden}`] : []),
+      ...(r.gpu > (r.route === GPU_ROUTE ? maxGpuSamples : 0) ? [`${r.route}: ${r.gpu} GPU samples a minute; only a GPU container's Stats tab reads them, one every ${GPU_SAMPLE_INTERVAL / 1000} s`] : []),
+      ...(r.hiddenGpu > 0 ? [`${r.route}: ${r.hiddenGpu} GPU samples a minute while hidden`] : []),
+      ...(r.route === GPU_ROUTE && r.gpu === 0 ? [`${r.route}: no GPU samples while showing`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);

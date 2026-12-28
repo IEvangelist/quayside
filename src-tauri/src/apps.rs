@@ -226,7 +226,8 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         stop_timeout: o.stop_timeout,
         shm_size: o.shm_size.clone(),
         domainname: o.domainname.clone(),
-        gpus: o.gpus,
+        gpus: o.gpus.clone(),
+        gpu_driver: o.gpu_driver,
         platform: service.extras.platform.clone(),
         runtime: None,
     })

@@ -1,0 +1,4 @@
+nvidia-container-cli: requirement error: unsatisfied condition: cuda>=12.8, please update your driver to a newer version, or use an earlier cuda container: unknown.
+docker: Error response from daemon: could not select device driver "" with capabilities: [[gpu]]
+Error: setting up CDI devices: unresolvable CDI devices nvidia.com/gpu=all
+nvidia-container-cli: initialization error: WSL environment detected but no adapters were found: unknown.

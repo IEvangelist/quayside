@@ -10,7 +10,7 @@ Open any container from the [Containers](/docs/containers) list to see its detai
 
 ## The header and facts
 
-The header shows the container's lamp and state, how long it has been up and when it was created. Its actions change with the state: **Start** when the container is stopped, **Stop** and **Restart** while it runs, and **Open in Browser** when it publishes a web port. With more than one port, **Open in Browser…** asks once which to open and remembers it, as [Ports](/docs/ports#open-in-browser) describes. **Edit…** changes its ports, environment, volumes, command or limits.
+The header shows the container's lamp and state, how long it has been up and when it was created. Its actions change with the state: **Start** when the container is stopped, **Stop** and **Restart** while it runs, and **Open in Browser** when it publishes a web port. With more than one port, **Open in Browser…** asks once which to open and remembers it, as [Ports](/docs/ports#open-in-browser) describes. **Edit…** changes its ports, environment, volumes, command, limits or GPUs.
 
 Under the header is a row of facts about the container:
 
@@ -22,6 +22,7 @@ Under the header is a row of facts about the container:
 | Container ID | The ID in groups of four, with a copy button |
 | Restart policy | When the engine restarts it, with an edit button |
 | Limits | CPU and memory limits, with an edit button |
+| GPUs | For a container with GPUs, which ones and what they give it, such as *Every GPU · CUDA and DirectX 12*, with an edit button. See [GPUs](/docs/gpus) |
 | Compose | The app and service it belongs to, if any |
 
 > [!TIP]
@@ -115,6 +116,8 @@ The Stats tab charts CPU, memory, network in and network out as they change, wit
 ::shot container-stats | Live CPU, memory and network usage
 
 ::engines Live CPU, memory
+
+A container with an NVIDIA GPU also gets a chart of the GPU's use and one of its memory, read every 2 seconds while the tab is open. See [GPU use](/docs/gpus#gpu-use).
 
 ## Inspect
 

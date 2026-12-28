@@ -10,6 +10,7 @@ pub mod disk;
 pub mod docker;
 pub mod error;
 pub mod files;
+pub mod gpus;
 pub mod hosts;
 pub mod images;
 pub mod install;
@@ -162,8 +163,12 @@ pub struct RunSpec {
     pub shm_size: Option<String>,
     #[serde(default)]
     pub domainname: Option<String>,
+    /// None, every GPU, a count, or the GPUs named (`engine::gpus`).
     #[serde(default)]
-    pub gpus: bool,
+    pub gpus: gpus::Gpus,
+    /// How the GPUs reach the container; unset is the engine's usual way.
+    #[serde(default)]
+    pub gpu_driver: Option<gpus::GpuDriver>,
     /// `os/arch`, as `platform:` writes it.
     #[serde(default)]
     pub platform: Option<String>,
@@ -467,6 +472,7 @@ impl Backend {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
         let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
         if self.kind == EngineKind::Wslc {
+            gpus::note_wslc_list(&out);
             let stale = wslc::stale_names(&list);
             if !stale.is_empty() {
                 let mut args = strings(&["inspect", "--type", "container", "--format", "json"]);
@@ -840,13 +846,14 @@ impl Backend {
         if let Some(domain) = &spec.domainname {
             args.extend(["--domainname".into(), operand(domain, "domain name")?]);
         }
-        if spec.gpus {
-            match self.kind {
-                // Podman reaches GPUs through CDI.
-                EngineKind::Podman => args.extend(["--device".into(), "nvidia.com/gpu=all".into()]),
-                _ => args.extend(["--gpus".into(), "all".into()]),
-            }
+        let mut gpu_args = gpus::args(self.kind, &spec.gpus, spec.gpu_driver)?;
+        // DirectX 12 mounts WSL's libraries; a spec that already mounts them would mount them twice.
+        if spec.volumes.iter().any(|v| v.target.trim_end_matches('/') == gpus::WSL_LIBS)
+            && let Some(at) = gpu_args.iter().position(|a| a.starts_with(&format!("{}:", gpus::WSL_LIBS)))
+        {
+            gpu_args.drain(at - 1..=at);
         }
+        args.extend(gpu_args);
         if let Some(platform) = spec.platform.as_deref().filter(|p| !p.is_empty()) {
             if wslc {
                 let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "amd64" };
@@ -1269,6 +1276,17 @@ mod tests {
         assert!(bad(|s| s.memory_bytes = Some(1024)));
         assert!(bad(|s| s.labels = vec![EnvVar { key: "a=b".into(), value: String::new() }]));
         assert!(bad(|s| s.workdir = Some("app".into())));
+    }
+
+    #[test]
+    fn directx_gpus_mount_wsl_libraries_once() {
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        let mut spec = RunSpec { image: "ml".into(), gpus: gpus::Gpus::All, gpu_driver: Some(gpus::GpuDriver::Directx), ..Default::default() };
+        let mounts = |spec: &RunSpec| docker.args_run(spec).unwrap().iter().filter(|a| a.starts_with("/usr/lib/wsl")).count();
+        assert_eq!(mounts(&spec), 1);
+        spec.volumes = vec![VolumeSpec { source: "/usr/lib/wsl".into(), target: "/usr/lib/wsl".into(), read_only: true }];
+        assert_eq!(mounts(&spec), 1, "a recreated container already mounts them");
+        assert!(docker.args_run(&spec).unwrap().windows(2).any(|w| w == ["--device", "/dev/dxg"]));
     }
 
     #[test]

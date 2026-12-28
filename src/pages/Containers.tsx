@@ -21,6 +21,8 @@ import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights, type Insight } from "../lib/insights";
+import { useContainersGpus, type ContainerGpus } from "../lib/gpus";
+import { GpuChip } from "../components/GpuChip";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
@@ -135,6 +137,7 @@ function ContainerTable({
   onSortChange,
   selection,
   markFor,
+  gpusOf,
 }: {
   label: string;
   containers: Container[];
@@ -146,9 +149,12 @@ function ContainerTable({
   selection: ReturnType<typeof useSelection>;
   /** The insight worth marking on a row, if any. */
   markFor: (id: string) => Insight | null;
+  /** The GPUs a container has, if any. */
+  gpusOf: (id: string) => ContainerGpus | undefined;
 }) {
   const [now] = useState(() => Date.now());
   const navigate = useNavigate();
+  const engine = useActiveKind();
   const columns = layout.columns;
   return (
     <TableFrame {...layout.containerProps}>
@@ -177,14 +183,16 @@ function ContainerTable({
             )
           }
         </TableHeader>
-        <TableBody items={containers} dependencies={[columns, stats, commands, markFor]}>
+        <TableBody items={containers} dependencies={[columns, stats, commands, markFor, gpusOf]}>
           {(c) => {
             const pending = commands.pendingFor(c);
             const lamp = pending ? { tone: "warn" as const, label: pending, icon: RotateCw, spin: true } : containerLamp(c);
             const s = c.state === "running" ? stats(c.id) : undefined;
             const active = isActive(c);
+            const gpus = gpusOf(c.id);
             return (
-              <Row id={c.id} columns={columns} className="react-aria-Row row-enter">
+              // A row's cells are cached until its dependencies change; GPUs arrive after the list.
+              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[gpus]}>
                 {(col) => {
                   switch (col.id) {
                     case "select":
@@ -212,6 +220,7 @@ function ContainerTable({
                             <span className="cell-sub">
                               {c.composeService ? `${c.composeService} · ` : ""}
                               <IdCode id={c.id} length={8} />
+                              <GpuChip gpus={gpus} engine={engine} />
                               <InsightMark insight={markFor(c.id)} />
                             </span>
                           </span>
@@ -316,6 +325,8 @@ export function ContainersPage() {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const selection = useSelection((data ?? []).map((c) => c.id));
+  const ids = useMemo(() => (data ?? []).map((c) => c.id), [data]);
+  const gpusOf = useContainersGpus(ids);
   const [bulkPending, setBulkPending] = useState<string | null>(null);
 
   const all = data ?? [];
@@ -367,7 +378,7 @@ export function ContainersPage() {
   const layout = useColumnLayout("containers", columnOrder, measured, visible.map((c) => c.id).join(","));
   const insights = useInsights().shown;
   const markFor = useCallback((id: string) => topInsightFor(insights, { container: id }), [insights]);
-  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor };
+  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor, gpusOf };
 
   const bulk = async (verb: "start" | "stop" | "restart" | "remove") => {
     const chosen = all.filter((c) => selection.selected.has(c.id));

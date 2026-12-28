@@ -10,6 +10,8 @@ import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { platform } from "../lib/platform";
 import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
 import { blockingRange, programName, rangeText, useOwners, useReserved, useSettled } from "../lib/endpoints";
+import { fieldOf, specGpus, useEngineGpus } from "../lib/gpus";
+import { GpuField, type GpuMode } from "./Gpus";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
@@ -36,7 +38,7 @@ export interface EditTarget {
   containerId: string;
   spec: RunSpec;
   running: boolean;
-  focus?: "ports" | "restart" | "limits";
+  focus?: "ports" | "restart" | "limits" | "gpus";
 }
 
 const MB = 1024 * 1024;
@@ -61,6 +63,8 @@ function normalize(spec: RunSpec, withoutRestart = false) {
     network: spec.network ?? null,
     user: spec.user ?? null,
     workdir: spec.workdir ?? null,
+    gpus: spec.gpus ?? null,
+    gpuDriver: spec.gpus ? (spec.gpuDriver ?? null) : null,
   });
 }
 
@@ -101,6 +105,8 @@ export function RunDialog({
   const [cpus, setCpus] = useState("");
   const [memory, setMemory] = useState("");
   const [runtime, setRuntime] = useState("");
+  const [gpuMode, setGpuMode] = useState<GpuMode>("none");
+  const [gpuChosen, setGpuChosen] = useState<string[]>([]);
   const isolation = useSandboxIsolation(edit ? null : engine);
   const isolating = (isolation.data?.runtimes ?? []).filter((r) => r.name && r.check?.ok);
   const [submitted, setSubmitted] = useState(false);
@@ -124,6 +130,9 @@ export function RunDialog({
     setCpus(s?.cpus ? String(Number(s.cpus.toFixed(2))) : "");
     setMemory(s?.memoryBytes ? String(Math.round(s.memoryBytes / MB)) : "");
     setRuntime("");
+    const gpus = fieldOf(s?.gpus);
+    setGpuMode(gpus.mode);
+    setGpuChosen(gpus.chosen);
     setSubmitted(false);
     setError(null);
     setPorts((s?.ports ?? []).map((p) => ({ id: newId(), host: p.hostPort == null ? "" : String(p.hostPort), container: String(p.containerPort), protocol: p.protocol })));
@@ -205,6 +214,11 @@ export function RunDialog({
         ? "Enter memory in whole megabytes, at least 6, or leave it empty for no limit."
         : null;
   const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), limitProblem].filter(Boolean);
+  const gpuStatus = useEngineGpus(target !== null ? engine : null);
+  // A count shows as All; an edited container keeps its count unless GPUs change.
+  const gpus = gpuMode === "all" && typeof edit?.spec.gpus === "number" ? edit.spec.gpus : specGpus(gpuMode, gpuChosen);
+  const gpuProblem = gpuMode === "choose" && gpuChosen.length === 0 ? "Choose at least one GPU, or None." : null;
+  if (gpuProblem) problems.push(gpuProblem);
   const canUpdateInPlace = supportOf(activeInfo, "containers.update")?.support === "available";
   const limitsSupport = supportOf(activeInfo, "containers.limits");
   const limitsUnsupported = limitsSupport?.support === "unsupported" ? limitsSupport.reason : null;
@@ -225,6 +239,9 @@ export function RunDialog({
       cpus: cpuValue,
       memoryBytes: memoryValue == null ? null : memoryValue * MB,
       ...(edit ? {} : { runtime: runtime || null }),
+      gpus,
+      // A container keeps the way it reached its GPUs; new ones use the engine's.
+      gpuDriver: gpus === null ? null : edit?.spec.gpus && edit.spec.gpuDriver ? edit.spec.gpuDriver : (gpuStatus.data?.driver ?? null),
     };
     if (edit && normalize(spec) === normalize(edit.spec)) {
       onClose();
@@ -463,6 +480,8 @@ export function RunDialog({
               {limitsUnsupported && <p className="field-description">{limitsUnsupported}</p>}
               {(submitted || cpus || memory) && limitProblem && <p className="field-error">{limitProblem}</p>}
             </fieldset>
+
+            <GpuField engine={engine} mode={gpuMode} chosen={gpuChosen} onMode={setGpuMode} onChosen={setGpuChosen} problem={submitted ? gpuProblem : null} />
 
             {isolating.length > 0 && (
               <div className="field">

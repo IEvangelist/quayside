@@ -117,6 +117,14 @@ At the 16 engine calls a minute Quayside allows itself with the window open, tha
 
 The startup JavaScript grows by 3 KB (845 KB to 848 KB) for how package-managed copies update. The update command and its highlighting load only in copies that show it.
 
+## GPUs
+
+Quayside finds the computer's [GPUs](../website/content/docs/gpus.md) once a launch, the first time a page asks, and keeps the answer. On the test PC (an AMD Radeon 860M, no NVIDIA driver) DXGI lists the adapter in 6 ms, under the spec's 200 ms; with NVIDIA's driver, `nvidia-smi` runs alongside and adds its own start-up. Each engine's row in Settings > Engines is kept a minute.
+
+GPU use is read with `nvidia-smi`, never as an engine call, and only on a GPU container's Stats tab while it shows. `src/test/perf/polling.dom.test.tsx` runs in the `w1-gpu-nvidia` demo world and holds it there: 30 samples a minute on `/containers/ollama?tab=stats` (one every 2 seconds), none while hidden, and none on any other page, with no extra engine calls from the GPU chip, the GPUs fact or Settings. Without NVIDIA's driver nothing is sampled at all.
+
+The startup JavaScript grows by 6 KB (852 KB to 858 KB) for the Containers list's GPU chip and the calls behind it. The Run dialog's GPUs, the Stats tab's charts and Settings > Engines > GPUs load with the pages that show them, so Check GPU's steps don't bring the network diagnostics they share into startup.
+
 ## Installing and starting
 
 The [install checks](releasing.md#install-checks) time each step on GitHub's runners. Starting runs from launching Quayside to its MCP server answering through `quayside mcp`, which comes after the backend's setup; a check fails when that takes more than 30 seconds. These are 0.11.2's published installers, upgraded from 0.11.1, in [one run](https://github.com/IEvangelist/quayside/actions/runs/52196362309) in December 2026:

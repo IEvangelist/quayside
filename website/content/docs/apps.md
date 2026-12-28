@@ -70,7 +70,7 @@ WSL Containers has no way to set `privileged`, `init`, `read_only`, `security_op
 
 ## Checks before starting
 
-Starting an app from its compose file runs its checks first. They look for missing variables and env files, bind-mounted files and folders that don't exist, ports already taken, services that don't wait for a health check, images built for another processor, settings the engine can't apply, replicas that can't share a port, and secrets, networks or volumes that aren't defined or don't exist.
+Starting an app from its compose file runs its checks first. They look for missing variables and env files, bind-mounted files and folders that don't exist, ports already taken, services that don't wait for a health check, images built for another processor, settings the engine can't apply, [GPUs](/docs/gpus#in-compose-files) the engine can't give, replicas that can't share a port, and secrets, networks or volumes that aren't defined or don't exist.
 
 When a check finds a problem that will likely stop the app from starting, Quayside asks before going ahead. The dialog lists each problem with its fix, and **Start Anyway** starts the app as written. Warnings and notes don't interrupt the start. If the checks can't run at all, the app starts and the engine reports any error itself.
 

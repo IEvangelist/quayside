@@ -2,6 +2,7 @@ import { useNavigate } from "react-router";
 import { EngineAction, engineSentence } from "../../components/EngineSwitcher";
 import { EngineReset } from "../../components/EngineReset";
 import { EngineUpdateButton, useEngineVersions, versionHint } from "../../components/EngineUpdates";
+import { GpuSettings } from "../../components/GpuSettings";
 import { elsewhereLamp, engineLamp, Lamp } from "../../components/status";
 import { Button } from "../../components/ui";
 import { enginesElsewhere, useEngine } from "../../lib/engine";
@@ -39,6 +40,14 @@ export function useSection(): SettingsSection {
         keywords: "engine wsl apple container mac windows unavailable",
         render: () => <Lamp spec={elsewhereLamp} />,
       })),
+      {
+        id: "engine-gpus",
+        label: "GPUs",
+        hint: "This computer's GPUs and what each engine can give containers. Check GPU runs a container to prove it.",
+        keywords: "gpu gpus graphics nvidia cuda amd radeon intel directx directml dxg dri vulkan toolkit cdi nvidia-smi machine learning ai",
+        wide: true,
+        render: () => <GpuSettings engines={engines} />,
+      },
       {
         id: "engine-move",
         label: "Move to another engine",

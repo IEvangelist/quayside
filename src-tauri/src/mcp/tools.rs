@@ -209,6 +209,7 @@ pub const SPECS: &[Spec] = &[
         "Get Container Stats",
         "A snapshot of CPU, memory, network and disk use for running containers on the active engine. Scope to a container or an app, or leave both out for every running container.",
     ),
+    reader("get_gpus", "Get GPUs", "This PC's GPUs, what containers on the engine can use, and which have them."),
     reader(
         "list_builds",
         "List Builds",
@@ -520,8 +521,8 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "system",
-        summary: "volumes, container stats, run and remove containers, run commands in them",
-        tools: &["list_volumes", "remove_volume", "get_container_stats", "exec_in_container", "run_container", "remove_container"],
+        summary: "volumes, container stats, GPUs, run and remove containers, run commands in them",
+        tools: &["list_volumes", "remove_volume", "get_container_stats", "get_gpus", "exec_in_container", "run_container", "remove_container"],
     },
     Toolset {
         name: "sandbox",
@@ -746,7 +747,8 @@ fn schema(name: &str) -> Value {
                 "network": { "type": "string" },
                 "restart": { "type": "string", "enum": ["no", "on-failure", "unless-stopped", "always"] },
                 "memory_mb": { "type": "integer", "minimum": 6, "maximum": 1048576 },
-                "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024 }
+                "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024 },
+                "gpus": { "type": "string", "enum": ["all"] }
             }),
             &["image"],
         ),
@@ -1432,6 +1434,10 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         }
         "get_scan_report" => scan_report(ctx, parse(args)?).await.map(render),
         "get_container_stats" => container_stats(ctx, parse(args)?).await.map(render),
+        "get_gpus" => {
+            parse::<NoArgs>(args)?;
+            gpus(ctx).await.map(render)
+        }
         "list_builds" => list_builds(ctx, parse(args)?).map(render),
         "get_build" => get_build(ctx, parse(args)?).map(render),
         "list_app_files" => list_app_files(ctx, parse(args)?).await.map(render),
@@ -1567,6 +1573,23 @@ async fn list_endpoints(ctx: &Ctx, a: EndpointArgs) -> Result<Value, Stop> {
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
     Ok(json!({ "active": ctx.host.active(), "engines": engines, "labs": crate::features::enabled_ids() }))
+}
+
+/// This computer's GPUs, what the active engine can give containers, and the containers that have them.
+async fn gpus(ctx: &Ctx) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let host = crate::host::gpu::host().await;
+    let engine = crate::host::gpu::engines::for_backend(&backend).await;
+    let containers = backend.containers().await?;
+    let ids: Vec<String> = containers.iter().map(|c| c.id.clone()).collect();
+    let with: Vec<Value> = backend
+        .container_gpus(&ids)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|g| containers.iter().find(|c| c.id == g.id).map(|c| json!({ "name": c.name, "state": c.state, "gpus": g.gpus, "driver": g.driver })))
+        .collect();
+    Ok(json!({ "gpus": host.gpus, "cuda": host.cuda, "engine": engine, "containers": with }))
 }
 
 /// Settings > Network for agents: Quayside's proxy and certificates, the active engine's row and
@@ -3605,6 +3628,7 @@ struct RunArgs {
     restart: Option<String>,
     memory_mb: Option<u64>,
     cpus: Option<f64>,
+    gpus: Option<String>,
 }
 
 /// A name the engine accepts for a container or a volume, which also means it can't be a path.
@@ -3659,6 +3683,11 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
     if a.memory_mb.is_some_and(|m| m < 6) || a.cpus.is_some_and(|c| !c.is_finite() || c <= 0.0) {
         return Err(Stop::Invalid("memory_mb is at least 6, and cpus is more than 0.".into()));
     }
+    let gpus = match a.gpus.as_deref() {
+        None => crate::engine::gpus::Gpus::None,
+        Some("all") => crate::engine::gpus::Gpus::All,
+        Some(other) => return Err(Stop::Invalid(format!("gpus is all, not {other}; leave it out for none."))),
+    };
 
     let mut lines = vec![format!(
         "Creates and starts a container{} on {on} from {image}, pulling the image first if {on} doesn't have it.",
@@ -3705,6 +3734,7 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
         network,
         memory_bytes: a.memory_mb.map(|m| m << 20),
         cpus: a.cpus,
+        gpus,
         ..Default::default()
     };
     Ok((spec, lines.join("\n")))
@@ -3714,6 +3744,14 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let (mut run, mut detail) = run_plan(a, on)?;
+    if run.gpus != crate::engine::gpus::Gpus::None {
+        let gpus = crate::host::gpu::engines::for_backend(&backend).await;
+        if !gpus.all {
+            return Err(Stop::Invalid(format!("{on} can't give this container GPUs: {}", gpus.summary)));
+        }
+        run.gpu_driver = gpus.driver;
+        detail.push_str(&format!("\nGPUs: every GPU {on} gives containers ({})", gpus.apis.iter().map(|a| a.label()).collect::<Vec<_>>().join(", ")));
+    }
     // The proxy and certificates Settings > Network gives new containers, said in the prompt too.
     let additions = crate::engine::proxy::containers::current().await;
     if let Some(line) = crate::engine::proxy::containers::describe(&additions) {
@@ -4199,6 +4237,9 @@ mod run_tests {
         assert!(run_plan(parse(json!({ "image": "alpine", "network": "shop_default" })), "Podman").is_ok());
         assert!(run_plan(parse(json!({ "image": "alpine", "env": { "BAD-NAME": "x" } })), "Podman").is_err());
         assert!(run_plan(parse(json!({ "image": "--privileged" })), "Podman").is_err());
+        let gpus = |g: &str| run_plan(parse(json!({ "image": "ollama/ollama", "gpus": g })), "Docker Engine").map(|(s, _)| s.gpus);
+        assert_eq!(gpus("all").ok(), Some(crate::engine::gpus::Gpus::All));
+        assert!(gpus("device=0 --privileged").is_err() && gpus("2").is_err());
     }
 
     #[test]

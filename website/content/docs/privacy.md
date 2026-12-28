@@ -55,6 +55,8 @@ Every connection in the table goes through the proxy your network settings choos
 
 Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.
 
+Quayside finds your [GPUs](/docs/gpus) on your PC, from Windows' list of graphics adapters, `nvidia-smi` and `/dev/dri`, and sends nothing. **Check GPU** pulls NVIDIA's CUDA image from Docker Hub only when you press **Pull and Check**, which shows its size first.
+
 The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
 
 While the [Ports](/docs/ports) page is open, Quayside connects to the ports your containers and port-forwards publish, on your PC's loopback address only, to see what answers. Those connections don't leave your PC and don't go through a proxy.

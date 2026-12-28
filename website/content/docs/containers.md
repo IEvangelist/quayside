@@ -13,7 +13,7 @@ The Containers page lists every container on the active engine with its state, p
 | Column | Shows |
 |---|---|
 | State | The container's lamp and the engine's status line |
-| Name | The container name, with its Compose service and the first eight characters of its ID underneath |
+| Name | The container name, with its Compose service and the first eight characters of its ID underneath, and a **GPU** chip when it has [GPUs](/docs/gpus) |
 | Image | The image it runs |
 | Ports | The first two published ports and a count of the rest. While the container runs, each port is a link that opens it on `localhost` in your browser |
 | CPU | Current CPU use of a running container |
@@ -96,6 +96,7 @@ The **Run a Container** dialog starts a new container from an image. Open it wit
 | Volumes | A named volume or a folder on this computer, such as `C:\projects\app` on Windows, mounted at an absolute path like `/data`. Tick **Read-only** to keep the container from writing to it |
 | Command | Arguments after the image. Leave it empty for the image's default, which the dialog shows |
 | Limits | CPUs, like `0.5` or `2`, and memory in whole megabytes, at least 6. Empty means no limit |
+| GPUs | **None**, **All**, or **Choose** where the engine can pass GPUs one at a time, with a sentence on what **All** gives on this engine. See [GPUs](/docs/gpus) |
 | Restart | **Never**, **On Failure**, **Unless Stopped** or **Always** |
 
 **Run Container** starts it, and the notification links to the new container. If the engine refuses, the dialog stays open with the engine's error. **Edit…** on a container's page opens the same fields for an existing container.

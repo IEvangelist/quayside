@@ -536,6 +536,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             Some(s) => verb("Measuring", "Measured", &format!("CPU and memory of {s}")),
             None => verb("Measuring", "Measured", "CPU and memory of running containers"),
         },
+        "get_gpus" => verb("Checking", "Checked", "the GPUs"),
         "list_builds" => verb("Listing", "Listed", "recent builds"),
         "get_build" => pair("Reading a build".into(), "Read a build's steps and log".into()),
         "list_app_files" => match arg("build") {

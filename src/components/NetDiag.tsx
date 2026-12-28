@@ -69,7 +69,7 @@ export const severityLamp: Record<FindingSeverity, LampSpec> = {
   note: { tone: "info", label: "Note", icon: Info },
 };
 
-const stepLamp: Record<StepStatus, LampSpec> = {
+export const stepLamp: Record<StepStatus, LampSpec> = {
   pending: { tone: "idle", label: stepStatusLabel.pending, icon: Circle },
   running: { tone: "info", label: stepStatusLabel.running, icon: LoaderCircle, spin: true },
   pass: { tone: "ok", label: stepStatusLabel.pass, icon: CircleCheck },
@@ -158,7 +158,10 @@ function FindingsSection({ overview, refetch, isRefetching, scopeLabel }: { over
   );
 }
 
-function Evidence({ step }: { step: TraceStep }) {
+/** A step in a trace, or any check laid out like one (Check GPU). */
+type StepLike = Pick<TraceStep, "status" | "title" | "summary" | "explanation" | "evidence" | "elapsedMs">;
+
+function Evidence({ step }: { step: StepLike }) {
   return (
     <div className="trace-detail">
       {step.explanation && <p className="trace-explanation">{step.explanation}</p>}
@@ -181,7 +184,7 @@ function Evidence({ step }: { step: TraceStep }) {
   );
 }
 
-function StepRow({ step, index, open, onToggle }: { step: TraceStep; index: number; open: boolean; onToggle: () => void }) {
+export function StepRow({ step, index, open, onToggle }: { step: StepLike; index: number; open: boolean; onToggle: () => void }) {
   const hasDetail = !!step.explanation || step.evidence.length > 0;
   const body = (
     <>

@@ -17,7 +17,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Parity | [Image updates you can inspect, verify and roll back](specs/w1-image-updates-trust.md) |  | Planned |
 | Parity | [A shell for containers that have none](specs/w1-debug-shell.md) |  | Done |
 | Parity | [Docker inside your WSL distros](specs/w1-wsl-integration.md) |  | Done |
-| Parity | [GPUs for containers](specs/w1-gpu.md) |  | Planned |
+| Parity | [GPUs for containers](specs/w1-gpu.md) |  | Done |
 | Parity | [Registry mirrors](specs/w1-registry-mirrors.md) |  | Done |
 | Parity | [Every published port in one place](specs/w1-endpoints.md) |  | Done |
 | Parity | [Rename, duplicate, commit and export](specs/w1-container-ops.md) |  | Planned |
