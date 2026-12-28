@@ -463,7 +463,7 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Memory a rest gave back | | 150 MB for that distro with no containers: what its processes held just before it stopped (`/proc/*/statm`) |
 | Idle engine calls | Unchanged | None more on any page: the polling budget test runs with the flag on. While the engine rests, `src/test/perf/resting.dom.test.tsx` opens every page that test does, sits on each for 30 s and none reaches the engine |
 | The idle clock | Under 1 µs an event | 82 ns an event with its request: 822 µs (799 to 850 µs) for 10,000, from the `saver/track_10k_events_and_requests` bench |
-| Startup JavaScript | 900 KB, as for every page | 892 KB, 6 KB more than main's 886 KB (`scripts/check-bundle.mjs`): the gate every call passes and the banner. Its Settings section loads with Settings |
+| Startup JavaScript | 900 KB, as for every page | 893 KB, 7 KB more than main's 886 KB (`scripts/check-bundle.mjs`): the gate every call passes and the banner. Its Settings section loads with Settings |
 
 ## Benches
 

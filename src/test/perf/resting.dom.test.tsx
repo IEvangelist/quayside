@@ -8,11 +8,10 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { MemoryRouter, useNavigate } from "react-router";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { IpcCall } from "../../../demo/fixtures/mock";
+import pollingSource from "./polling.dom.test.tsx?raw";
 
 /** Commands that take an engine but read only Quayside's own records, or are Resource saver's own. */
 const LOCAL = new Set([
@@ -37,7 +36,7 @@ const LOCAL = new Set([
  * here too, and Resource saver's own section. A deep link that starts a trace is an action, so
  * it's left out.
  */
-const PAGES = [...readFileSync(resolve(process.cwd(), "src/test/perf/polling.dom.test.tsx"), "utf8").matchAll(/^\s+"(\/[^"]*)",$/gm)].map((m) => m[1]);
+const PAGES = [...pollingSource.matchAll(/^\s+"(\/[^"]*)",$/gm)].map((m) => m[1]);
 const ROUTES = [...PAGES.filter((route) => !route.includes("trace=")), "/settings?section=resource-saver"];
 
 let navigate: (to: string) => void = () => {};
