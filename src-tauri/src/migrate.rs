@@ -53,6 +53,9 @@ pub struct PlanContainer {
     pub running: bool,
     pub volumes: Vec<String>,
     pub skip: Option<String>,
+    /// What each engine does with its settings, as Move recreates it (`portability::container`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portability: Option<crate::portability::Report>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -171,7 +174,14 @@ pub fn plan_from(
                 app.volumes.extend(mounted);
                 app.images.push(display_image(&c.image));
             }
-            None => standalone.push(PlanContainer { name: c.name.clone(), image: display_image(&c.image), running, volumes: mounted, skip: None }),
+            None => standalone.push(PlanContainer {
+                name: c.name.clone(),
+                image: display_image(&c.image),
+                running,
+                volumes: mounted,
+                skip: None,
+                portability: None,
+            }),
         }
     }
     for app in apps.values_mut() {
@@ -228,22 +238,29 @@ fn is_anonymous(name: &str) -> bool {
     name.len() == 64 && name.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// The named volumes each container mounts, from one `inspect` of every container.
-async fn volumes_by_container(backend: &Backend) -> EngineResult<BTreeMap<String, Vec<String>>> {
+/// The named volumes each container mounts, and each container's details, from one `inspect` of
+/// every container.
+async fn volumes_by_container(backend: &Backend) -> EngineResult<(BTreeMap<String, Vec<String>>, Vec<Value>)> {
     let containers = backend.containers().await?;
     let ids: Vec<String> = containers.iter().filter(|c| !is_helper(&c.name)).map(|c| c.id.clone()).collect();
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if ids.is_empty() {
-        return Ok(out);
+        return Ok((out, Vec::new()));
     }
     let mut args = inspect_args(backend.kind, "container");
     args.extend(ids);
-    for m in mounts::from_inspect(&backend.run(args, engine::QUERY_TIMEOUT).await?) {
+    let json = backend.run(args, engine::QUERY_TIMEOUT).await?;
+    for m in mounts::from_inspect(&json) {
         if let (SourceKind::Volume, Some(volume), Some(container)) = (m.kind, m.source, m.user.container) {
             out.entry(container).or_default().push(volume);
         }
     }
-    Ok(out)
+    let details = match serde_json::from_str::<Value>(json.trim()) {
+        Ok(Value::Array(items)) => items,
+        Ok(one) => vec![one],
+        Err(_) => Vec::new(),
+    };
+    Ok((out, details))
 }
 
 fn inspect_args(kind: EngineKind, object: &str) -> Vec<String> {
@@ -251,8 +268,18 @@ fn inspect_args(kind: EngineKind, object: &str) -> Vec<String> {
 }
 
 pub async fn plan(backend: &Backend) -> EngineResult<MovePlan> {
-    let (containers, images, volumes, volumes_of) = tokio::try_join!(backend.containers(), backend.images(), backend.volumes(), volumes_by_container(backend))?;
-    Ok(plan_from(backend.kind, &containers, &volumes_of, &images, &volumes, |f| Path::new(f).is_file()))
+    let (containers, images, volumes, (volumes_of, details)) =
+        tokio::try_join!(backend.containers(), backend.images(), backend.volumes(), volumes_by_container(backend))?;
+    let mut plan = plan_from(backend.kind, &containers, &volumes_of, &images, &volumes, |f| Path::new(f).is_file());
+    // What each engine would do with a container's settings, from the inspect just read.
+    let ctx = crate::portability::Context::here();
+    for c in plan.containers.iter_mut().filter(|c| c.skip.is_none()) {
+        let named = |d: &&Value| d.get("Name").and_then(Value::as_str).map(|n| n.trim_start_matches('/')) == Some(c.name.as_str());
+        if let Some(detail) = details.iter().find(named) {
+            c.portability = Some(crate::portability::container(detail, &ctx, true));
+        }
+    }
+    Ok(plan)
 }
 
 /// The engine, if it's ready and runs commands. An engine that answers detection but fails the

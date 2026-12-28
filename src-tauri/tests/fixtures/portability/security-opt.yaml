@@ -1,0 +1,6 @@
+# security-opt: wslc=blocker docker=works podman=works apple=issue
+services:
+  api:
+    image: node:22-alpine
+    security_opt:
+      - no-new-privileges:true

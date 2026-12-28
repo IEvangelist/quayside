@@ -1,0 +1,5 @@
+# network-none: wslc=unchecked docker=works podman=works apple=blocker
+services:
+  batch:
+    image: alpine:3.21
+    network_mode: none

@@ -212,6 +212,11 @@ pub struct ServiceExtras {
     pub watch_issues: Vec<String>,
     /// `expose:` ports, `(port, protocol)`: reachable from other containers, not published.
     pub expose: Vec<(u16, String)>,
+    /// `build.secrets` by name, and `build.platforms`, read for the portability checks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub build_secrets: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub build_platforms: Vec<String>,
 }
 
 /// What a `develop.watch` rule does when a file under its path changes.
@@ -443,6 +448,12 @@ pub struct VolumeDef {
     pub key: String,
     pub name: String,
     pub external: bool,
+    /// `driver:` and the keys under `driver_opts:`. Quayside creates every volume as a plain one,
+    /// so these only feed the portability checks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub driver_opts: Vec<String>,
 }
 
 /// Service keys Quayside applies. Others are reported.
@@ -1352,6 +1363,22 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         Some(other) => scalar(other).map(|c| BuildDef { context: resolve_path(dir, &c), dockerfile: None, args: Vec::new(), target: None }),
         None => None,
     };
+    let (build_secrets, build_platforms) = match get(map, "build") {
+        Some(Yaml::Mapping(b)) => {
+            let secrets = match get(b, "secrets") {
+                Some(Yaml::Sequence(items)) => items
+                    .iter()
+                    .filter_map(|i| match i {
+                        Yaml::Mapping(m) => text(m, "source"),
+                        other => scalar(other),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            (secrets, get(b, "platforms").map(strings).unwrap_or_default())
+        }
+        _ => (Vec::new(), Vec::new()),
+    };
     let image = text(map, "image");
     if image.is_none() && build.is_none() {
         return Err(invalid(format!("The {name} service needs an image or a build section.")));
@@ -1476,6 +1503,8 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
             watch,
             watch_issues,
             expose: expose(get(map, "expose")),
+            build_secrets,
+            build_platforms,
         },
         options,
     })
@@ -1692,7 +1721,13 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
 
     let volumes: Vec<VolumeDef> = definitions(get(&root, "volumes"))
         .into_iter()
-        .map(|(key, def)| VolumeDef { name: def.name.unwrap_or_else(|| if def.external { key.clone() } else { format!("{name}_{key}") }), external: def.external, key })
+        .map(|(key, def)| VolumeDef {
+            name: def.name.unwrap_or_else(|| if def.external { key.clone() } else { format!("{name}_{key}") }),
+            external: def.external,
+            driver: def.driver,
+            driver_opts: def.driver_opts,
+            key,
+        })
         .collect();
     for service in &services {
         for m in service.mounts.iter().filter(|m| m.kind == MountKind::Volume) {
@@ -1758,6 +1793,8 @@ struct Definition {
     name: Option<String>,
     external: bool,
     internal: bool,
+    driver: Option<String>,
+    driver_opts: Vec<String>,
 }
 
 fn definitions(v: Option<&Yaml>) -> BTreeMap<String, Definition> {
@@ -1770,8 +1807,13 @@ fn definitions(v: Option<&Yaml>) -> BTreeMap<String, Definition> {
                 name: text(m, "name"),
                 external: get(m, "external").map(|e| e.as_bool().unwrap_or(true)).unwrap_or(false),
                 internal: get(m, "internal").and_then(Yaml::as_bool).unwrap_or(false),
+                driver: text(m, "driver"),
+                driver_opts: match get(m, "driver_opts") {
+                    Some(Yaml::Mapping(opts)) => opts.iter().filter_map(|(k, _)| scalar(k)).collect(),
+                    _ => Vec::new(),
+                },
             },
-            _ => Definition { name: None, external: false, internal: false },
+            _ => Definition { name: None, external: false, internal: false, driver: None, driver_opts: Vec::new() },
         };
         out.insert(key, def);
     }

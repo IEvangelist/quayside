@@ -1,0 +1,9 @@
+# network-shared: wslc=works docker=works podman=works apple=blocker
+services:
+  web:
+    image: nginx:1.29-alpine
+    ports:
+      - "127.0.0.1:8080:80"
+  envoy:
+    image: envoyproxy/envoy:v1.36-latest
+    network_mode: service:web

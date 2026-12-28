@@ -201,6 +201,11 @@ pub const SPECS: &[Spec] = &[
         "Checks an app's compose file against this PC and the engine before it starts: missing files and folders, ports in use, images for another architecture, and more. Each finding says how to fix it.",
     ),
     reader(
+        "get_portability",
+        "Check Portability",
+        "Whether an app or container runs on each engine (WSL Containers, Docker Engine, Podman, Apple's): settings an engine refuses or drops, each with what to change. Reads its settings only. Give app or container.",
+    ),
+    reader(
         "get_network_findings",
         "Get Network Findings",
         "Network problems Quayside detects between containers: names that don't resolve, ports nothing listens on, containers on different networks, proxy settings that point nowhere. Scope to a container or an app, or neither for everything.",
@@ -594,11 +599,12 @@ pub struct Toolset {
 pub const TOOLSETS: &[Toolset] = &[
     Toolset {
         name: "apps",
-        summary: "notes, preflight, compose files and edits, apply, services, scale, open and remove apps",
+        summary: "notes, preflight, portability, compose files and edits, apply, services, scale, open and remove apps",
         tools: &[
             "get_app_notes",
             "add_app_note",
             "get_preflight",
+            "get_portability",
             "apply_app_changes",
             "restart_service",
             "rebuild_service",
@@ -1050,6 +1056,10 @@ fn schema(name: &str) -> Value {
             &["app"],
         ),
         "get_network_findings" => object(json!({ "container": container(), "app": app() }), &[]),
+        "get_portability" => object(
+            json!({ "app": app(), "container": container(), "engine": { "type": "string", "enum": ["wslc", "docker", "podman", "apple"], "description": "Only this engine." } }),
+            &[],
+        ),
         "list_endpoints" => object(json!({ "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }), &[]),
         "get_scan_report" => object(
             json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "limit": { "type": "integer", "minimum": 1, "maximum": MAX_VULNERABILITIES, "description": "How many findings to include, most severe first. Default 50." } }),
@@ -1736,6 +1746,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         }),
         "add_app_note" => boxed(move || async move { add_app_note(ctx, spec, parse(args)?, consent).await }),
         "get_preflight" => boxed(move || async move { preflight(ctx, parse(args)?).await.map(render) }),
+        "get_portability" => boxed(move || async move { portability(ctx, parse(args)?).await.map(render) }),
         "get_network_findings" => boxed(move || async move { network_findings(ctx, parse(args)?).await.map(render) }),
         "get_proxy_status" => boxed(move || async move {
             parse::<NoArgs>(args)?;
@@ -2308,6 +2319,33 @@ async fn preflight(ctx: &Ctx, a: AppArgs) -> Result<Value, Stop> {
 
 fn known_file(app: &AppModel) -> Option<String> {
     app.file.clone().filter(|_| !app.missing)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PortabilityArgs {
+    app: Option<String>,
+    container: Option<String>,
+    engine: Option<EngineKind>,
+}
+
+/// Reads the app's compose file or the container's settings; no engine runs anything.
+async fn portability(ctx: &Ctx, a: PortabilityArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let here = crate::portability::Context::here();
+    let report = match (a.app, a.container) {
+        (Some(app), None) => {
+            let app = find_app(ctx, &backend, &app).await?;
+            let file = known_file(&app).ok_or_else(|| Stop::Invalid(no_file(&app.name)))?;
+            crate::portability::app(Path::new(&file), &here)?
+        }
+        (None, Some(c)) => {
+            let found = find_container(&backend, &c).await?;
+            crate::portability::container(&backend.inspect(ObjectType::Container, &found.id).await?, &here, false)
+        }
+        _ => return Err(Stop::Invalid("Give exactly one of app or container.".into())),
+    };
+    Ok(crate::portability::brief(&report, a.engine))
 }
 
 fn no_file(app: &str) -> String {

@@ -538,6 +538,12 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "get_app_notes" => verb("Reading", "Read", &format!("the notes saved about {app}")),
         "add_app_note" => pair(format!("Saving a note about {app}"), format!("Saved a note about {app}")),
         "get_preflight" => pair(format!("Checking {app}'s compose file"), format!("Checked {app}'s compose file against this PC")),
+        "get_portability" => {
+            let on = arg("engine")
+                .and_then(|e| serde_json::from_value::<crate::engine::model::EngineKind>(Value::String(e)).ok())
+                .map_or("each engine", |k| k.display_name());
+            verb("Checking", "Checked", &format!("how {} runs on {on}", scope.unwrap_or_else(|| "the app".into())))
+        }
         "get_network_findings" => match scope {
             Some(s) => verb("Checking", "Checked", &format!("the network around {s}")),
             None => verb("Checking", "Checked", "the network"),
@@ -947,6 +953,7 @@ mod tests {
         assert_eq!(describe("helm_rollback", &json!({ "release": "redis", "namespace": "shop", "revision": 2 })).1, "Rolled back redis to revision 2");
         assert_eq!(describe("check_image_updates", &json!({ "images": ["postgres:17"] })).1, "Checked postgres:17 for an update");
         assert_eq!(describe("update_image", &json!({ "image": "postgres:17" })).0, "Updating postgres:17");
+        assert_eq!(describe("get_portability", &json!({ "app": "shop", "engine": "wslc" })).1, "Checked how shop runs on WSL Containers");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

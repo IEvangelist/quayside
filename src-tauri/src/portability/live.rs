@@ -1,0 +1,115 @@
+//! Live checks that the facts hold on each engine: every setting the facts say an engine takes is
+//! created by it, and the container check reads it back from the engine's own `inspect`, so a
+//! container's report (and Move's) sees what the engine kept. Settings the facts say it refuses are
+//! refused before anything reaches the engine.
+//!
+//! ```text
+//! cargo test --lib -- --ignored portability_facts_hold --test-threads=1
+//! ```
+
+use std::time::Instant;
+
+use super::{
+    facts::{self, Key, Os, Verdict, engine_os},
+    subject::{self, Workload},
+};
+use crate::{
+    engine::{ACTION_TIMEOUT, Backend, HealthSpec, ObjectType, RunSpec, VolumeSpec, error::EngineError},
+    live::{ALPINE, ensure_image, on_every_engine},
+};
+
+on_every_engine!(portability_facts_hold);
+
+/// The fact whose verdict decides what to expect, the case's name, the setting, and whether the
+/// check reads it back.
+type Case = (Key, &'static str, fn(&mut RunSpec), fn(&Workload) -> bool);
+
+const CASES: [Case; 12] = [
+    (Key::Privileged, "privileged", |s| s.privileged = true, |w| w.privileged),
+    (Key::Init, "init", |s| s.init = true, |w| w.init),
+    (Key::ReadOnly, "read-only", |s| s.read_only = true, |w| w.read_only),
+    (Key::SecurityOpt, "security-opt", |s| s.security_opt = vec!["no-new-privileges".into()], |w| !w.security_opt.is_empty()),
+    // Podman's inspect has no kernel parameters, so the check says it can't tell instead.
+    (
+        Key::Sysctls,
+        "sysctls",
+        |s| s.sysctls = vec![("net.core.somaxconn".into(), "1024".into())],
+        |w| w.sysctls.iter().any(|k| k == "net.core.somaxconn") || w.sysctls_unread,
+    ),
+    (Key::Restart, "restart", |s| s.restart = Some("always".into()), |w| w.restart.as_deref() == Some("always")),
+    (
+        Key::Healthcheck,
+        "healthcheck",
+        |s| s.health = Some(HealthSpec { command: Some("true".into()), interval: Some("30s".into()), ..Default::default() }),
+        |w| w.healthcheck,
+    ),
+    // WSL Containers' inspect has no host name, so the check says it can't tell instead.
+    (Key::Hostname, "hostname", |s| s.hostname = Some("quayside-probe".into()), |w| w.hostname.as_deref() == Some("quayside-probe") || w.hostname_unread),
+    (
+        Key::AnonymousVolume,
+        "anonymous",
+        |s| s.volumes = vec![VolumeSpec { source: String::new(), target: "/scratch".into(), read_only: false }],
+        |w| w.anonymous == ["/scratch"],
+    ),
+    (Key::ExtraHosts, "extra-hosts", |s| s.extra_hosts = vec![("db.local".into(), "10.9.8.7".into())], |w| w.extra_hosts),
+    // A CPU or memory limit goes by the limits fact, which follows detection on Podman.
+    (Key::Limits, "cpus", |s| s.cpus = Some(0.5), |w| w.limits && w.cpus == Some(0.5)),
+    (Key::Limits, "memory", |s| s.memory_bytes = Some(64 * 1024 * 1024), |w| w.limits),
+];
+
+async fn portability_facts_hold(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let engine = b.kind.display_name();
+    let os = engine_os(b.kind, Os::here());
+    let mut read_back = 0;
+    // Every case runs, so one run shows everything an engine disagrees with.
+    let mut wrong = Vec::new();
+    for (key, id, set, reads) in CASES {
+        let name = format!("quayside-live-portability-{id}");
+        let _ = b.remove(ObjectType::Container, &name, true).await;
+        let mut spec = RunSpec { image: ALPINE.into(), name: Some(name.clone()), args: Some(vec!["sleep".into(), "300".into()]), ..Default::default() };
+        set(&mut spec);
+        let (verdict, why) = facts::fact(key).cell(b.kind).on(os);
+        let args = b.args_spec(&spec, false);
+        if verdict == Verdict::Blocker {
+            if !matches!(args, Err(EngineError::Unsupported(_))) {
+                wrong.push(format!("the facts say “{why}” for {id}, but Quayside built {args:?}"));
+            }
+            continue;
+        }
+        let args = match args {
+            Ok(args) => args,
+            Err(e) => {
+                wrong.push(format!("{id}: {e:?}"));
+                continue;
+            }
+        };
+        let created = b.run(args, ACTION_TIMEOUT).await;
+        if verdict == Verdict::Unchecked {
+            eprintln!("{engine}: the facts leave {id} unchecked; create gave {:?}", created.as_ref().map(|_| "a container"));
+            let _ = b.remove(ObjectType::Container, &name, true).await;
+            continue;
+        }
+        if let Err(e) = created {
+            wrong.push(format!("the facts say {verdict:?} for {id}, but create failed: {e:?}"));
+            let _ = b.remove(ObjectType::Container, &name, true).await;
+            continue;
+        }
+        let inspect = b.inspect(ObjectType::Container, &name).await.unwrap();
+        let started = Instant::now();
+        let report = super::container(&inspect, &super::Context::here(), false);
+        let took = started.elapsed();
+        let one = inspect.as_array().and_then(|a| a.first()).cloned().unwrap_or_else(|| inspect.clone());
+        let workload = subject::from_inspect(&one);
+        let _ = b.remove(ObjectType::Container, &name, true).await;
+        eprintln!("{engine}: {id} created, read back and checked in {took:?}");
+        if !reads(&workload) {
+            wrong.push(format!("the check doesn't see {id} in the engine's inspect: {workload:#?}"));
+            continue;
+        }
+        assert_eq!(report.name, name);
+        read_back += 1;
+    }
+    eprintln!("{engine}: {read_back} of {} settings created and read back", CASES.len());
+    assert!(wrong.is_empty(), "{engine}:\n{}", wrong.join("\n"));
+}

@@ -45,6 +45,7 @@ mod persist;
 pub mod pins;
 mod places;
 mod policy;
+mod portability;
 mod preflight;
 mod sbom;
 mod pty;
@@ -546,6 +547,10 @@ pub fn run() {
             endpoints::host_port_owners,
             endpoints::excluded_port_ranges,
             preflight::app_preflight,
+            portability::app_portability,
+            portability::fix::portability_fix_preview,
+            portability::fix::portability_fix_apply,
+            portability::fix::portability_fix_undo,
             mounts::mounts_view,
             mounts::volume_size,
             commands::volume_files,

@@ -1,0 +1,8 @@
+# privileged: wslc=blocker docker=works podman=works apple=blocker
+name: vpn
+services:
+  tunnel:
+    image: alpine:3.21
+    # Brings the VPN interface up.
+    privileged: true
+    command: ["sleep", "infinity"]

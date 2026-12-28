@@ -1,0 +1,6 @@
+# names: wslc=works docker=works podman=works apple=unchecked
+services:
+  web:
+    image: nginx:1.29-alpine
+  api:
+    image: node:22-alpine

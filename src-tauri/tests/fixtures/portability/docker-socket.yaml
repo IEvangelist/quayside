@@ -1,0 +1,10 @@
+# docker-socket: wslc=blocker docker=works podman=unchecked apple=issue
+# A test runner that starts its own containers with Testcontainers.
+services:
+  tests:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    command: ["dotnet", "test"]
+    environment:
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

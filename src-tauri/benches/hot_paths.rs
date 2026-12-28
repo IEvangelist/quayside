@@ -219,6 +219,19 @@ fn compose_files(c: &mut Criterion) {
     group.finish();
 }
 
+/// The portability check an app page runs once its compose file is read: every service against
+/// every engine's facts, with no engine calls.
+fn portability(c: &mut Criterion) {
+    let source = compose_file(200);
+    let (file, dir) = (Path::new("bench/compose.yaml"), Path::new("bench"));
+    let parsed = compose::parse(&source, file, dir, &HashMap::new()).expect("the generated compose file parses");
+    assert!(bench::portability_findings(&parsed) > 0, "the generated app waits for health checks, which Apple's containers don't run");
+    let mut group = c.benchmark_group("portability");
+    group.sample_size(30);
+    group.bench_function("check_200_services", |b| b.iter(|| bench::portability_findings(black_box(&parsed))));
+    group.finish();
+}
+
 fn layers(c: &mut Criterion) {
     let tar = layer_tar(50_000);
     assert!(bench::index_layer(&tar, false).expect("the generated layer indexes") > 49_000);
@@ -352,7 +365,7 @@ fn log_queries(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, layers, dockerfiles, containerize, subnets, timelines, bake);
+criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake);
 criterion_main!(benches);
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,

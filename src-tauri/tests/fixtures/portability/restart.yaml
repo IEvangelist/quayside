@@ -1,0 +1,5 @@
+# restart: wslc=works docker=works podman=works apple=issue
+services:
+  web:
+    image: nginx:1.29-alpine
+    restart: unless-stopped

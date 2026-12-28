@@ -1,0 +1,6 @@
+# anonymous-volume: wslc=works docker=works podman=works apple=issue
+services:
+  web:
+    image: node:22-alpine
+    volumes:
+      - /app/node_modules

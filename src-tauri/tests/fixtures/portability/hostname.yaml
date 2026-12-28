@@ -1,0 +1,5 @@
+# hostname: wslc=works docker=works podman=works apple=issue
+services:
+  ldap:
+    image: alpine:3.21
+    hostname: ldap.local

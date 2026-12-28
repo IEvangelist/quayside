@@ -1,0 +1,6 @@
+# port-default: wslc=note docker=note podman=note apple=note
+services:
+  web:
+    image: nginx:1.29-alpine
+    ports:
+      - "8080:80"

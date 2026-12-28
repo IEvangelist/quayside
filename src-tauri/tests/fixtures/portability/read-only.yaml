@@ -1,0 +1,7 @@
+# read-only: wslc=blocker docker=works podman=works apple=works
+services:
+  web:
+    image: nginx:1.29-alpine
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx

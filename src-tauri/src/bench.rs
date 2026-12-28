@@ -43,6 +43,13 @@ pub fn free_subnet(used: &[(u32, u8)]) -> Option<String> {
     first_free(&POOLS_V4, 24, &used).map(|b| b.to_string())
 }
 
+/// Checks a compose project against every engine, as an app page's portability chips do once
+/// the file is read, and returns how many findings there are across the engines.
+pub fn portability_findings(project: &crate::engine::compose::Project) -> usize {
+    let report = crate::portability::project(project, &crate::portability::Context::here());
+    report.engines.iter().map(|e| e.findings.len()).sum()
+}
+
 /// The `n`th of a run of change timeline entries, as one line of its file: engine events on the
 /// shop app's containers, with an Apply Changes now and then. `at` is in milliseconds since 1970.
 pub fn timeline_line(at: i64, n: u64) -> Vec<u8> {
@@ -147,6 +154,19 @@ mod tests {
     fn finds_a_free_subnet() {
         let v4 = |a: u32, b: u32, c: u32| (a << 24) | (b << 16) | (c << 8);
         assert_eq!(free_subnet(&[(v4(172, 20, 0), 16)]).as_deref(), Some("172.21.0.0/24"));
+    }
+
+    #[test]
+    fn checks_an_apps_portability() {
+        let dir = Path::new("bench");
+        let (project, _) = crate::engine::compose::parse_lenient(
+            "services:\n  web:\n    image: nginx\n    privileged: true\n",
+            &dir.join("compose.yaml"),
+            dir,
+            &Default::default(),
+        )
+        .unwrap();
+        assert_eq!(portability_findings(&project), 2, "privileged blocks WSL Containers and Apple's");
     }
 
     #[test]

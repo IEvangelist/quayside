@@ -1,0 +1,11 @@
+# gpu-devices: wslc=blocker docker=unchecked podman=unchecked apple=blocker
+services:
+  trainer:
+    image: pytorch/pytorch:2.9.0-cuda12.8-cudnn9-runtime
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]

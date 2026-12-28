@@ -1,0 +1,6 @@
+# devices: wslc=blocker docker=note podman=note apple=blocker
+services:
+  printer:
+    image: alpine:3.21
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0

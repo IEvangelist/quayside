@@ -401,6 +401,37 @@ fn image_updates_list_each_tag_and_one_image_shows_its_digests_and_containers() 
     assert!(out.contains("updates"), "a bare group shows its commands: {out}");
 }
 
+#[test]
+fn check_reads_a_compose_file_without_quayside_and_fails_on_a_blocker() {
+    let dir = std::env::temp_dir().join(format!("quayside-cli-check-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("compose.yaml"), "name: vpn\nservices:\n  tunnel:\n    image: alpine:3.21\n    privileged: true\n").unwrap();
+    let path = dir.to_string_lossy().into_owned();
+    let away = nobody("check-away");
+    let (code, out, err) = run(&away, &format!("check {path}"), "");
+    assert_eq!(code, 0, "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines[0].starts_with("ENGINE") && lines[0].ends_with("VERDICT"), "{out}");
+    // "1 blocker", then "· not on this computer" anywhere but Windows.
+    assert!(lines.iter().any(|l| l.starts_with("WSL Containers") && l.contains("1 blocker")), "{out}");
+    assert!(lines.iter().any(|l| l.starts_with("Docker Engine") && l.ends_with("Ready")), "{out}");
+    let (code, out, _) = run(&away, &format!("check {path} --engine wslc"), "");
+    assert_eq!(code, 1, "a blocker on the engine asked about: {out}");
+    assert!(out.contains("Blocker: tunnel runs privileged") && out.contains("Remove privileged: true"), "{out}");
+    let (code, out, _) = run(&away, &format!("check {path} --engine docker --json"), "");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((code, answer["name"].as_str(), answer["engines"][0]["status"].as_str()), (0, Some("vpn"), Some("ready")));
+    assert!(away.methods().is_empty(), "a file needs no Quayside");
+
+    let file = dir.join("compose.yaml").to_string_lossy().into_owned();
+    let app = Fake::start("check-app", move |_, _, _| Ok(json!({ "app": "vpn", "file": file })));
+    let (code, _, _) = run(&app, "check vpn --engine podman", "");
+    assert_eq!((code, app.params("check.app")), (0, json!({ "name": "vpn" })));
+    let (code, _, err) = run(&app, "check vpn --engine dokcer", "");
+    assert_eq!(code, 2, "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn templates_app(tag: &str, licensed: bool) -> Fake {
     Fake::start(tag, move |method, params, notes| match method {
         "templates.plan" => Ok(json!({

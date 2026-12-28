@@ -1,0 +1,6 @@
+# extra-hosts: wslc=note docker=works podman=works apple=note
+services:
+  api:
+    image: node:22-alpine
+    extra_hosts:
+      - host.docker.internal:host-gateway

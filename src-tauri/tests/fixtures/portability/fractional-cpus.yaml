@@ -1,0 +1,5 @@
+# fractional-cpus: wslc=works docker=works podman=works apple=note
+services:
+  worker:
+    image: python:3.13-slim
+    cpus: 1.5

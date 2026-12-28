@@ -1,0 +1,8 @@
+# limits: wslc=works docker=works podman=unchecked apple=works
+services:
+  api:
+    image: node:22-alpine
+    deploy:
+      resources:
+        limits:
+          memory: 512M

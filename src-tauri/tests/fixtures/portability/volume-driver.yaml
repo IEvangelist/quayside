@@ -1,0 +1,13 @@
+# volume-driver: wslc=issue docker=issue podman=issue apple=issue
+services:
+  db:
+    image: postgres:17-alpine
+    volumes:
+      - data:/var/lib/postgresql/data
+volumes:
+  data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=10.0.0.5,rw
+      device: ":/exports/db"

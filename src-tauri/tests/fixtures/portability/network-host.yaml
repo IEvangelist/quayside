@@ -1,0 +1,5 @@
+# network-host: wslc=unchecked docker=issue podman=issue apple=blocker
+services:
+  agent:
+    image: alpine:3.21
+    network_mode: host

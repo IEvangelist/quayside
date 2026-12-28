@@ -1,0 +1,7 @@
+# privileged-hook: wslc=blocker docker=works podman=works apple=unchecked
+services:
+  db:
+    image: postgres:17-alpine
+    post_start:
+      - command: ["sh", "-c", "sysctl -w vm.overcommit_memory=1"]
+        privileged: true

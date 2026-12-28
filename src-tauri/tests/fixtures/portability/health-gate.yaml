@@ -1,0 +1,11 @@
+# health-gate: wslc=works docker=works podman=works apple=blocker
+services:
+  api:
+    image: node:22-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready"]

@@ -1,0 +1,5 @@
+# init: wslc=blocker docker=works podman=works apple=works
+services:
+  api:
+    image: node:22-alpine
+    init: true

@@ -1,0 +1,5 @@
+# gpus: wslc=unchecked docker=unchecked podman=unchecked apple=blocker
+services:
+  ollama:
+    image: ollama/ollama:0.13
+    gpus: all

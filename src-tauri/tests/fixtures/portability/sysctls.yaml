@@ -1,0 +1,6 @@
+# sysctls: wslc=blocker docker=works podman=works apple=blocker
+services:
+  proxy:
+    image: haproxy:3.2-alpine
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0

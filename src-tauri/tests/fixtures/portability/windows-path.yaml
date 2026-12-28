@@ -1,0 +1,6 @@
+# windows-path: wslc=works docker=works podman=works apple=blocker
+services:
+  web:
+    image: nginx:1.29-alpine
+    volumes:
+      - C:\shop\web\public:/usr/share/nginx/html:ro
