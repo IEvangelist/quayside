@@ -412,7 +412,9 @@ const opened = new Map<string, number>();
 const toHex = (text: string) => Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("");
 
 function uriOf(d: Dev) {
-  const path = d.workspace.split("/").map(encodeURIComponent).join("/");
+  // As the backend writes it: everything but unreserved characters and `/` percent-encoded.
+  const segment = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const path = d.workspace.split("/").map(segment).join("/");
   if (d.config.toLowerCase() === defaultConfig(d.folder).toLowerCase()) return `vscode-remote://dev-container+${toHex(d.folder)}${path}`;
   const json = JSON.stringify({ hostPath: d.folder, configFile: { scheme: "file", path: `/${d.config.replaceAll("\\", "/")}` } });
   return `vscode-remote://dev-container+${toHex(json)}${path}`;

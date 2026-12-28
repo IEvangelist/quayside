@@ -226,6 +226,10 @@ pub fn declared(project: &compose::Project, created: &[String]) -> Vec<Mounted> 
 pub(crate) fn may_touch(path: &str) -> bool {
     let sep = |c: u8| c == b'\\' || c == b'/';
     let bytes = path.as_bytes();
+    // `\??\…` is Windows' own namespace, where `\??\UNC\host\share` is a network path.
+    if bytes.len() >= 3 && sep(bytes[0]) && bytes[1] == b'?' && bytes[2] == b'?' {
+        return false;
+    }
     if !(bytes.len() >= 2 && sep(bytes[0]) && sep(bytes[1])) {
         return true;
     }
@@ -234,9 +238,16 @@ pub(crate) fn may_touch(path: &str) -> bool {
     if under("wsl$") || under("wsl.localhost") {
         return true;
     }
-    // `\\?\C:\…` and `\\.\C:\…`: a drive letter right after the prefix.
+    // `\\?\C:\…` and `\\.\C:\…`: a drive letter right after the prefix, with no `..` to climb out of
+    // it (Windows reads `\\.\C:\..\UNC\host\share` as a network path).
     let local = rest.as_bytes();
-    local.len() >= 5 && (local[0] == b'?' || local[0] == b'.') && sep(local[1]) && local[2].is_ascii_alphabetic() && local[3] == b':' && sep(local[4])
+    local.len() >= 5
+        && (local[0] == b'?' || local[0] == b'.')
+        && sep(local[1])
+        && local[2].is_ascii_alphabetic()
+        && local[3] == b':'
+        && sep(local[4])
+        && !rest.split(['\\', '/']).any(|part| part == "..")
 }
 
 fn host_facts(path: &str) -> Option<PathFacts> {
@@ -296,6 +307,12 @@ mod tests {
     #[test]
     fn network_paths_are_never_touched() {
         for path in [r"\\attacker\share\x.yml", "//attacker/share", r"\\?\UNC\attacker\share", r"\\.\UNC\host\s", r"\/host\s", r"\\wsl$evil\x"] {
+            assert!(!may_touch(path), "{path}");
+        }
+        // Ways round the `\\` check that Windows still sends to a share.
+        for path in
+            [r"\??\UNC\attacker\share\x", "/??/UNC/attacker/share", r"\\.\C:\..\UNC\attacker\share", "//./c:/../UNC/attacker/s", r"\\?\C:\x\..\..\UNC\h\s"]
+        {
             assert!(!may_touch(path), "{path}");
         }
         for path in [r"C:\shop\compose.yml", "/home/me/app", r"\\wsl$\Ubuntu\home", r"\\WSL.localhost\Ubuntu\x", r"\\?\C:\long\path", "relative/x"] {

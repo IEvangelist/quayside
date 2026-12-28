@@ -54,11 +54,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A path inside the container, as a URI path: what isn't safe in one is percent-encoded.
+/// A path inside the container, as a URI path. Everything but unreserved characters and `/` is
+/// percent-encoded, so the link is safe inside the double quotes of the command to copy: a
+/// devcontainer.json's `workspaceFolder` can't run `$(…)` in the terminal it's pasted into.
 fn uri_path(path: &str) -> String {
     let mut out = String::new();
     for b in path.trim().bytes() {
-        let keep = b.is_ascii_alphanumeric() || b"-._~/!$&'()*+,;=:@".contains(&b);
+        let keep = b.is_ascii_alphanumeric() || b"-._~/".contains(&b);
         if keep { out.push(b as char) } else { out.push_str(&format!("%{b:02X}")) }
     }
     if out.starts_with('/') { out } else { format!("/{out}") }
@@ -182,13 +184,22 @@ mod tests {
     fn the_folder_inside_is_a_safe_uri_path() {
         assert!(uri("/x", "/x/.devcontainer.json", "/workspaces/my app #2").ends_with("/workspaces/my%20app%20%232"));
         assert!(uri("/x", "/x/.devcontainer.json", "workspace").ends_with("/workspace"));
+        // Nothing a shell expands inside double quotes is left in the command to copy.
+        let plan = plan("/x", "/x/.devcontainer.json", "/workspaces/app$(calc)`id`\"!", None);
+        assert!(plan.uri.ends_with("/workspaces/app%24%28calc%29%60id%60%22%21"), "{}", plan.uri);
+        let link = plan.command.trim_start_matches("code --folder-uri ");
+        assert!(link.trim_matches('"').bytes().all(|b| b.is_ascii_alphanumeric() || b":/-._~+%".contains(&b)), "{}", plan.command);
     }
 
     #[test]
     fn the_command_it_runs() {
-        let launcher = Path::new(r"C:\Users\dev\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd");
+        let launcher = if cfg!(windows) {
+            Path::new(r"C:\Users\dev\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd")
+        } else {
+            Path::new("/usr/share/code/bin/code")
+        };
         let plan = plan(r"c:\src\shop", r"c:\src\shop\.devcontainer\devcontainer.json", "/workspaces/shop", Some(launcher));
-        assert_eq!(plan.program.as_deref(), Some(r"C:\Users\dev\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd"));
+        assert_eq!(plan.program.as_deref(), launcher.to_str());
         assert_eq!(plan.args, ["--folder-uri".to_string(), plan.uri.clone()]);
         assert_eq!(plan.command, format!("code --folder-uri \"{}\"", plan.uri));
         let without = super::plan("/x", "/x/.devcontainer.json", "/workspaces/x", None);

@@ -360,13 +360,21 @@ pub fn workspace_folder(config: Option<&DevConfig>, folder: &str) -> String {
     if config.is_some_and(|c| c.source.is_compose()) {
         return "/".into();
     }
-    match git_root(folder) {
-        Some(root) if !paths::same(&root, folder) => {
-            let inside = paths::tidy(folder)[paths::tidy(&root).len()..].trim_start_matches(['\\', '/']).replace('\\', "/");
-            format!("/workspaces/{}/{inside}", paths::basename(&root))
-        }
-        _ => format!("/workspaces/{}", paths::basename(folder)),
+    // `..` and doubled separators go first, so the folder and the repository it's in line up.
+    let folder = paths::tidy(folder);
+    match git_root(&folder).and_then(|root| inside(&root, &folder).map(|path| (root, path))) {
+        Some((root, path)) if !paths::basename(&root).is_empty() => format!("/workspaces/{}/{path}", paths::basename(&root)),
+        _ => format!("/workspaces/{}", paths::basename(&folder)),
     }
+}
+
+/// `folder`'s path below `root`, with `/` between its parts, or `None` when it isn't below it.
+fn inside(root: &str, folder: &str) -> Option<String> {
+    let head = folder.get(..root.len())?;
+    let rest = folder.get(root.len()..)?;
+    let boundary = root.ends_with(['\\', '/']) || rest.starts_with(['\\', '/']);
+    let path = rest.trim_start_matches(['\\', '/']);
+    (paths::same(head, root) && boundary && !path.is_empty()).then(|| path.replace('\\', "/"))
 }
 
 /// The nearest folder at or above `folder` with a `.git` in it.
@@ -548,7 +556,28 @@ mod tests {
         assert_eq!(workspace_folder(None, &root.to_string_lossy()), format!("/workspaces/{name}"));
         let set = DevConfig { workspace_folder: Some("/src".into()), ..DevConfig::default() };
         assert_eq!(workspace_folder(Some(&set), &folder), "/src");
+        // A label's `..` climbs out of the repository before anything is looked for.
+        let out = format!(
+            "{}{}..{}..{}..{}elsewhere",
+            app.display(),
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR
+        );
+        assert_eq!(workspace_folder(None, &out), "/workspaces/elsewhere");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_path_below_another_only_at_a_separator() {
+        assert_eq!(inside(r"c:\src\shop", r"C:\src\shop\apps\web").as_deref(), Some("apps/web"));
+        assert_eq!(inside(r"c:\", r"c:\src").as_deref(), Some("src"));
+        assert_eq!(inside("/opt/homebrew", "/opt/x"), None, "a longer root than the folder");
+        assert_eq!(inside("/src/shop", "/src/shopping"), None);
+        assert_eq!(inside("/src/shop", "/src/shop"), None);
+        assert_eq!(inside("/srv/é", "/srv/éa"), None);
+        assert_eq!(inside("/srv/e", "/srv/é"), None, "not a character boundary");
     }
 
     #[test]
