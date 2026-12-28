@@ -51,6 +51,7 @@ fn container(id: &str, name: &str, ports: &[(u16, u16)]) -> Container {
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     }
 }
 
