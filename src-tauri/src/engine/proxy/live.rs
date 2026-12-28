@@ -27,11 +27,11 @@ use crate::{
 };
 
 /// python:3.13-alpine, pinned: the test proxy, and the client that goes through it.
-const PYTHON: &str = "python@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e";
+const PYTHON: &str = "docker.io/library/python@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e";
 /// buildpack-deps:noble-curl, pinned: Ubuntu 24.04 with `update-ca-certificates`, as Docker Engine's distro has it.
-const UBUNTU: &str = "buildpack-deps@sha256:02a8f5c7f6c0ffcc3241a0eb1680adead4a96b9ddec0917a1b0ec0642333f8c7";
+const UBUNTU: &str = "docker.io/library/buildpack-deps@sha256:02a8f5c7f6c0ffcc3241a0eb1680adead4a96b9ddec0917a1b0ec0642333f8c7";
 /// fedora:43, pinned: `update-ca-trust`, as Podman machines and Fedora distros have it.
-const FEDORA: &str = "fedora@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5";
+const FEDORA: &str = "docker.io/library/fedora@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5";
 
 const PROXY_PY: &str = r#"import socket, sys, threading
 
@@ -98,7 +98,7 @@ crate::live::on_every_engine!(
     new_containers_get_the_proxy_and_the_bundle,
     a_container_reaches_https_through_the_proxy,
     apply_scripts_write_read_and_remove,
-    podman_on_linux_pulls_through_the_applied_proxy,
+    pulls_go_through_the_proxy_apply_writes,
 );
 
 /// Each engine's row, read from the engine the way Settings reads it: WSL Containers is Not
@@ -369,7 +369,7 @@ async fn apply_scripts_write_read_and_remove(b: Backend) {
 
 /// Podman on Linux pulls through the proxy Apply writes into its `containers.conf.d`. The proxy
 /// runs in Podman, published on 127.0.0.1, and logs the registry's tunnel.
-async fn podman_on_linux_pulls_through_the_applied_proxy(b: Backend) {
+async fn pulls_go_through_the_proxy_apply_writes(b: Backend) {
     if b.kind != EngineKind::Podman || !crate::engine::podman::NATIVE {
         eprintln!("skipped: Apply writes a pull proxy here only for Podman on Linux; this is {}", b.kind.display_name());
         return;
