@@ -220,8 +220,8 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 
 | Measure | Budget | Now |
 |---|---|---|
-| Recording one entry | Under 1 ms | 216 µs (181 to 260 µs), from the `timeline/append_one_entry` bench: open the file, append the line, close it, and compact it once it passes 5 MB |
-| Reading 1,000 entries | Under 50 ms | 1.54 ms (1.50 to 1.58 ms), from the `timeline/read_1000_entries` bench. The Timeline tab reads 200 at a time |
+| Recording one entry | Under 1 ms | 216 µs (181 to 260 µs), from the `timeline/append_one_entry` bench: open the file, append the line, close it, and compact it once it passes 5 MB. CI's Linux runner took 8.54 µs; on Windows, opening and closing the file costs most of the time |
+| Reading 1,000 entries | Under 50 ms | 1.54 ms (1.50 to 1.58 ms), from the `timeline/read_1000_entries` bench, and 984 µs on CI's Linux runner. The Timeline tab reads 200 at a time |
 | A file | 5 MB and 30 days | Compacted to 4 MB, oldest entries first, when an append takes it past 5 MB; entries past 30 days go when Quayside starts and once a day |
 | Idle engine calls | Unchanged | None more on any page: the polling budget test counts an app's and a container's Timeline tab, and `timeline_list` reads only Quayside's files |
 | Startup JavaScript | 900 KB | 853 KB, unchanged: the tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
@@ -284,5 +284,5 @@ The [Ports](../website/content/docs/ports.md) page builds its list from the cont
 | `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |
 | `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 1.49 to 2.01 ms | 269,000 lines/s |
 | `subnets/suggest_among_2000_used` | Suggest a Free Subnet's search for a free `/24` in Quayside's pools, past 2,000 subnets in use: `/24`s and `/16`s through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order | 85.7 µs |  | 23.3 million subnets/s |
-| `timeline/append_one_entry` | One entry appended to a change timeline file that starts with 1,000, as the recorder writes it: open, append a line, close, and compact past 5 MB | 216 µs | Not run yet | 4,600 entries/s |
-| `timeline/read_1000_entries` | The 1,000 newest entries of a change timeline file read and parsed, newest first | 1.54 ms | Not run yet | 651,000 entries/s |
+| `timeline/append_one_entry` | One entry appended to a change timeline file that starts with 1,000, as the recorder writes it: open, append a line, close, and compact past 5 MB | 216 µs | 8.54 µs (one run) | 4,600 entries/s |
+| `timeline/read_1000_entries` | The 1,000 newest entries of a change timeline file read and parsed, newest first | 1.54 ms | 984 µs (one run) | 651,000 entries/s |
