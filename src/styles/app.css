@@ -22695,3 +22695,255 @@ tr[data-expanded] .compat-chevron {
     background: Canvas;
   }
 }
+
+/* ───────────── Portability ───────────── */
+
+.portability-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+  margin-top: var(--s2);
+}
+
+.portability-chips-label {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.portability-chip,
+.portability-chip-skeleton {
+  min-height: 1.5rem;
+  border-radius: var(--r-pill);
+}
+
+.portability-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 var(--s2);
+  border: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.portability-chip > span,
+.portability-chip .lamp {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.portability-chip .lamp > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portability-chip[data-elsewhere] {
+  border-style: dashed;
+}
+
+.portability-chip[data-status="blockers"] {
+  border-color: color-mix(in oklab, var(--danger), transparent 55%);
+}
+
+.portability-chip[data-status="issues"] {
+  border-color: color-mix(in oklab, var(--warn), transparent 55%);
+}
+
+.portability-chip[data-hovered] {
+  border-color: var(--line-strong);
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+.portability-chip[data-focus-visible] {
+  outline: var(--ring) solid var(--accent);
+  outline-offset: var(--hairline);
+}
+
+.portability-chip-skeleton {
+  width: 7rem;
+}
+
+.portability-engines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--s2);
+}
+
+.portability-engine {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--s1);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.portability-engine[data-hovered] {
+  border-color: var(--line-strong);
+}
+
+.portability-engine[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}
+
+.portability-engine[data-focus-visible] {
+  outline: var(--ring) solid var(--accent);
+  outline-offset: var(--hairline);
+}
+
+.portability-engine-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portability-engine-note {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.portability-findings {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.portability-findings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.portability-findings-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.portability-caveat {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.portability-matrix-frame {
+  min-width: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.portability-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.portability-matrix th,
+.portability-matrix td {
+  padding: var(--s2) var(--s3);
+  text-align: start;
+  vertical-align: top;
+}
+
+.portability-matrix thead th {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.portability-matrix tbody tr {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.portability-matrix tbody th {
+  min-width: 8rem;
+  font-weight: var(--weight-regular);
+}
+
+/* In a small window a verdict wraps onto two lines, with its icon beside the first. */
+.portability-matrix td .lamp {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.portability-matrix td .lamp-icon {
+  height: 1lh;
+}
+
+.portability-setting {
+  display: block;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.portability-services {
+  display: block;
+  margin-top: var(--s0);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.portability-confirm {
+  display: grid;
+  gap: var(--s3);
+}
+
+.portability-confirm p {
+  margin: 0;
+}
+
+.portability-confirm .findings {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.move-verdict {
+  font-size: var(--text-xs);
+}
+
+.move-portability-item {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .portability-chip,
+  .portability-engine {
+    border-color: CanvasText;
+  }
+
+  .portability-engine[data-selected] {
+    outline: var(--ring) solid Highlight;
+  }
+}

@@ -24,6 +24,7 @@ import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
+import { useAskBeforeSwitch } from "../lib/portability";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -53,6 +54,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
   const { engines, active, activeInfo, select, remotes, selectRemote } = useEngine();
+  const askBeforeSwitch = useAskBeforeSwitch();
   const { update, managed } = usePreferences();
   const themeLocked = "theme" in managed.locked;
   const features = useFeatures().data;
@@ -130,7 +132,12 @@ export function PaletteBody({ close }: { close: () => void }) {
           id: `engine-${e.kind}`,
           label: `Switch to ${e.displayName}`,
           icon: Monitor,
-          run: () => void select(e.kind).catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
+          run: () =>
+            void askBeforeSwitch(e.kind)
+              .then(async (go) => {
+                if (go) await select(e.kind);
+              })
+              .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
         })),
       ...remotes
         .filter((r) => r.id !== active?.remote?.id)
@@ -232,7 +239,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

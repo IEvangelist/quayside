@@ -30,6 +30,7 @@ import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Menu, MenuIt
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ChecksPanel, preflightKey, PreflightProblems, problemsIn, usePreflight } from "../components/AppChecks";
+import { PortabilityChips, PortabilityPanel } from "../components/Portability";
 import { AppNotesPanel, useAppNoteCount } from "../components/AppNotes";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
@@ -806,6 +807,7 @@ export function AppDetailPage() {
             </>
           }
         />
+        <PortabilityChips name={name} file={app.missing ? null : app.file} />
         {explain.panel}
         {harden.panel}
         <AppSavePointDialog
@@ -899,6 +901,9 @@ export function AppDetailPage() {
                 </span>
               )}
             </Tab>
+            <Tab id="portability" className="tab">
+              Portability
+            </Tab>
             {p && (
               <Tab id="file" className="tab">
                 Compose File
@@ -937,6 +942,9 @@ export function AppDetailPage() {
         </TabPanel>
         <TabPanel id="checks" className="tab-panel">
           <ChecksPanel name={app.name} file={app.file} />
+        </TabPanel>
+        <TabPanel id="portability" className="tab-panel">
+          <PortabilityPanel name={app.name} file={app.missing ? null : app.file} />
         </TabPanel>
         {p && (
           <TabPanel id="file" className="tab-panel">

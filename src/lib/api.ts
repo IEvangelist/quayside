@@ -632,7 +632,8 @@ export type DataDisk = {
 export interface MovePlan {
   source: EngineKind;
   apps: { name: string; file: string | null; services: string[]; running: boolean; volumes: string[]; images: string[]; skip: string | null }[];
-  containers: { name: string; image: string; running: boolean; volumes: string[]; skip: string | null }[];
+  /** A container's report is for Move, which leaves some settings behind (`portability::container`). */
+  containers: { name: string; image: string; running: boolean; volumes: string[]; skip: string | null; portability?: import("./portability").PortabilityReport }[];
   volumes: { name: string; usedBy: string[] }[];
   images: { reference: string; sizeBytes: number | null; usedBy: string[] }[];
 }

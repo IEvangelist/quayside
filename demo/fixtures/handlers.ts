@@ -100,6 +100,7 @@ import {
 } from "./world";
 import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type Handler } from "./plumbing";
 import { BUILT_IN_SCENARIOS } from "./params";
+import { dashboardPortability } from "./features/w2-portability";
 export type { Args, Handler };
 
 let generation = 1;
@@ -676,7 +677,7 @@ export const handlers: Record<string, Handler> = {
     apps: [
       { name: "storefront", file: "C:\\src\\storefront\\compose.yaml", services: ["api", "cache", "db", "web", "worker"], running: true, volumes: ["storefront_db-data"], images: ["postgres:17-alpine", "redis:8-alpine"], skip: null },
     ],
-    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", running: true, volumes: [], skip: null }],
+    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", running: true, volumes: [], skip: null, portability: dashboardPortability() }],
     volumes: [
       { name: "storefront_db-data", usedBy: ["storefront-db-1"] },
       { name: "scratch", usedBy: [] },

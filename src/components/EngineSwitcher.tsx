@@ -13,6 +13,7 @@ import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
 import { AddRemoteButton, RemoteChip, RemoteEngineCards } from "./RemoteEngines";
 import { elsewhereLamp, engineLamp, Lamp } from "./status";
+import { useAskBeforeSwitch } from "../lib/portability";
 import { Button } from "./ui";
 
 const updateUrls: Record<EngineInfo["kind"], string> = {
@@ -59,6 +60,7 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
   const { select, refresh, replaceInfo } = useEngine();
   const { prepare, notify, installEngine, runTask, jobs } = useActivity();
   const { confirm } = useUi();
+  const askBeforeSwitch = useAskBeforeSwitch();
   const versions = useEngineVersions();
   const [running, setPending] = useState(false);
   // An engine job outlives this hook (the popover unmounts when it closes), so a start, set-up
@@ -145,11 +147,14 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
         label: `Use ${info.displayName}`,
         primary: true,
         pending,
-        run: run(() =>
-          select(info.kind).catch((e: { message: string; detail?: string | null }) =>
+        run: run(async () => {
+          // An app with something this engine refuses gets a say first, over a closed popover;
+          // otherwise this switches at once, as it always has.
+          if (!(await askBeforeSwitch(info.kind, onDone))) return;
+          await select(info.kind).catch((e: { message: string; detail?: string | null }) =>
             notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.detail ?? e.message }, "failure"),
-          ),
-        ),
+          );
+        }),
       };
     case "stopped":
     case "setupRequired": {

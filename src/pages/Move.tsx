@@ -10,7 +10,9 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
 import { moveSelection, setMoveState, useMoveState } from "../lib/move";
+import { blockersOn, namesList } from "../lib/portability";
 import { useUi } from "../lib/ui";
+import { MoveReport, MoveVerdict, PortabilityBlockers, useMovePortability } from "../components/Portability";
 
 const toggle = (set: Set<string>, key: string, on: boolean) => {
   const next = new Set(set);
@@ -19,7 +21,24 @@ const toggle = (set: Set<string>, key: string, on: boolean) => {
   return next;
 };
 
-function Pick({ name, detail, note, isSelected, isDisabled, onChange }: { name: string; detail?: ReactNode; note?: string | null; isSelected: boolean; isDisabled?: boolean; onChange: (on: boolean) => void }) {
+function Pick({
+  name,
+  detail,
+  note,
+  verdict,
+  isSelected,
+  isDisabled,
+  onChange,
+}: {
+  name: string;
+  detail?: ReactNode;
+  note?: string | null;
+  /** How it runs on the engine it's moving to. */
+  verdict?: ReactNode;
+  isSelected: boolean;
+  isDisabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <li className="move-pick">
       <Checkbox className="checkbox" isSelected={isSelected} isDisabled={isDisabled} onChange={onChange}>
@@ -32,6 +51,7 @@ function Pick({ name, detail, note, isSelected, isDisabled, onChange }: { name: 
               <span className="move-pick-name mono">{name}</span>
               {detail && <span className="move-pick-detail">{detail}</span>}
               {note && <span className="move-pick-note">{note}</span>}
+              {verdict}
             </span>
           </>
         )}
@@ -103,17 +123,32 @@ export function MovePage() {
 
   const selection = useMemo(() => (plan.data ? moveSelection(plan.data, apps, containers, volumes, images) : null), [plan.data, apps, containers, volumes, images]);
   const total = apps.size + containers.size + (selection?.volumes.size ?? 0) + (selection?.images.size ?? 0);
+  // Each app's and container's verdict on the target, from its compose file or what the plan read.
+  const reports = useMovePortability(plan.data);
+  const chosen = [...[...apps].map((name) => ({ kind: "app" as const, name })), ...[...containers].map((name) => ({ kind: "container" as const, name }))].flatMap((item) => {
+    const report = reports.get(`${item.kind}:${item.name}`);
+    return report ? [{ ...item, report }] : [];
+  });
 
   const start = async (data: MovePlan) => {
     if (!source || !target || !selection) return;
     const parts = [pluralize(apps.size, "app"), pluralize(containers.size, "container"), pluralize(selection.volumes.size, "volume"), pluralize(selection.images.size, "image")].filter(
       (p) => !p.startsWith("0 "),
     );
-    const ok = await confirm({
-      title: `Move ${parts.join(", ")} to ${nameOf(target)}?`,
-      body: `Quayside stops what moves on ${nameOf(source)} and starts it on ${nameOf(target)}. Nothing is deleted from ${nameOf(source)}: start it there again to go back.`,
-      confirmLabel: "Move",
-    });
+    const body = `Quayside stops what moves on ${nameOf(source)} and starts it on ${nameOf(target)}. Nothing is deleted from ${nameOf(source)}: start it there again to go back.`;
+    const blocked = blockersOn(
+      chosen.map((c) => ({ ...c.report, name: c.name })),
+      target,
+    );
+    const ok = await confirm(
+      blocked.length
+        ? {
+            title: `Move ${parts.join(", ")} to ${nameOf(target)}?`,
+            body: <PortabilityBlockers lead={`${namesList(blocked.map((b) => b.name))} won't start on ${nameOf(target)} as ${blocked.length === 1 ? "it's" : "they're"} written. ${body}`} apps={blocked} />,
+            confirmLabel: "Move Anyway",
+          }
+        : { title: `Move ${parts.join(", ")} to ${nameOf(target)}?`, body, confirmLabel: "Move" },
+    );
     if (!ok) return;
     const request: MoveRequest = { source, target, apps: [...apps], containers: [...containers], volumes: [...selection.volumes], images: [...selection.images] };
     setMoveState({ request, progress: null, running: true, error: null, jobId: null });
@@ -272,6 +307,7 @@ export function MovePage() {
                   name={a.name}
                   detail={`${pluralize(a.services.length, "service")}${a.running ? " · running" : ""}`}
                   note={a.skip}
+                  verdict={a.skip ? null : <MoveVerdict report={reports.get(`app:${a.name}`)} target={target} />}
                   isDisabled={!!a.skip}
                   isSelected={apps.has(a.name)}
                   onChange={(on) => setApps(toggle(apps, a.name, on))}
@@ -285,6 +321,7 @@ export function MovePage() {
                   name={c.name}
                   detail={`${c.image}${c.running ? " · running" : ""}`}
                   note={c.skip}
+                  verdict={c.skip ? null : <MoveVerdict report={reports.get(`container:${c.name}`)} target={target} />}
                   isDisabled={!!c.skip}
                   isSelected={containers.has(c.name)}
                   onChange={(on) => setContainers(toggle(containers, c.name, on))}
@@ -324,6 +361,7 @@ export function MovePage() {
               })}
             </Section>
           </div>
+          {target && <MoveReport items={chosen} target={target} />}
           <div className="move-footer">
             <span className="subtle">
               {total
