@@ -29,7 +29,7 @@
     "route": "?scenario=w1-registry-mirrors-set#/settings",
     "steps": [
       { "wait": 600 },
-      { "click": { "role": "button", "name": "Test", "exact": true, "within": "[data-mirror=\"https://harbor.contoso.com/dockerhub-proxy\"]" } },
+      { "click": { "role": "button", "name": "Test harbor.contoso.com/dockerhub-proxy" } },
       { "wait": 1400 },
       { "scroll": { "selector": "#main", "top": 1284 } }
     ],

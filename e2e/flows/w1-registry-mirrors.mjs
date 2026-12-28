@@ -25,7 +25,7 @@ export const a11y = [
   {
     id: "settings-mirrors-test",
     route: at("untrusted"),
-    steps: [{ wait: 600 }, { click: { role: "button", name: "Test", exact: true } }, { wait: 900 }],
+    steps: [{ wait: 600 }, { click: { role: "button", name: "Test registry.corp.contoso.com" } }, { wait: 900 }],
     probe: ".mirror-test",
   },
   { id: "settings-mirrors-down", route: at("down") },
@@ -42,7 +42,7 @@ export const flows = [
     steps: [
       { waitFor: { text: "No mirrors yet, so Docker Hub images come straight from Docker Hub." } },
       { fill: addHub, value: "mirror.gcr.io" },
-      { click: { role: "button", name: "Test", exact: true } },
+      { click: { role: "button", name: "Test the new mirror for Docker Hub" } },
       { expectIpc: { cmd: "registry_mirror_test", args: { upstream: "docker.io", url: "mirror.gcr.io" } } },
       { waitFor: { role: "group", name: "Test of mirror.gcr.io as a mirror of Docker Hub" } },
       { waitFor: { text: "Works: mirror.gcr.io works as a mirror of Docker Hub, 38 ms away." } },
@@ -181,7 +181,7 @@ export const flows = [
       { waitFor: { within: row("https://cache.contoso.com"), text: "Can't connect" } },
       { expect: { within: row("https://cache.contoso.com"), text: /Skipped until .+: Couldn't connect to cache\.contoso\.com\./ } },
       { expect: { within: row("https://mirror.gcr.io"), text: "Served 58 reads for Quayside" } },
-      { click: { role: "button", name: "Test", exact: true, within: row("https://cache.contoso.com") } },
+      { click: { role: "button", name: "Test cache.contoso.com" } },
       { waitFor: { text: "Doesn't work: Couldn't connect to cache.contoso.com." } },
       { expect: { text: "Check your connection." } },
       { expect: { role: "status", text: "Doesn't work" } },
@@ -196,7 +196,7 @@ export const flows = [
     route: REGISTRIES,
     scenario: "w1-registry-mirrors-untrusted",
     steps: [
-      { click: { role: "button", name: "Test", exact: true, within: row("https://registry.corp.contoso.com") } },
+      { click: { role: "button", name: "Test registry.corp.contoso.com" } },
       { waitFor: { text: "Doesn't work: registry.corp.contoso.com's certificate was signed by an authority this computer doesn't trust." } },
       { expect: { text: "Contoso Registry CA, SHA-256" } },
       { shot: "untrusted" },
@@ -213,7 +213,7 @@ export const flows = [
     scenario: "w1-registry-mirrors-pending",
     steps: [
       { fill: addHub, value: "https://artifactory.contoso.com/docker-remote" },
-      { click: { role: "button", name: "Test", exact: true, within: { css: ".mirror-add" } } },
+      { click: { role: "button", name: "Test the new mirror for Docker Hub" } },
       { waitFor: { text: "Works, with a warning: Asks for a sign-in to read library/alpine:latest." } },
       { click: { role: "button", name: "Sign In to artifactory.contoso.com…" } },
       { expect: { role: "dialog", name: "Sign In to a Registry" } },
@@ -233,7 +233,7 @@ export const flows = [
       { expect: { role: "button", name: "Remove mirror.contoso.com" }, count: 0 },
       { expect: { role: "button", name: "Move mirror.contoso.com down" }, count: 0 },
       { expect: addHub, count: 0 },
-      { expect: { role: "button", name: "Test", exact: true, within: hub } },
+      { expect: { role: "button", name: "Test mirror.contoso.com" } },
       // Other registries stay the person's own.
       { click: { role: "button", name: "Mirror Another Registry…" } },
       { fill: { label: "Registry", exact: true, within: { role: "dialog" } }, value: "quay.io" },
@@ -284,7 +284,7 @@ export const flows = [
     viewport: { width: 960, height: 640 },
     steps: [
       { waitFor: { within: hub, text: "Reachable" } },
-      { click: { role: "button", name: "Test", exact: true, within: row("https://harbor.contoso.com/dockerhub-proxy") } },
+      { click: { role: "button", name: "Test harbor.contoso.com/dockerhub-proxy" } },
       { waitFor: { text: "Works: harbor.contoso.com works as a mirror of Docker Hub, 38 ms away." } },
       { run: ({ page }) => page.getByRole("list", { name: "Docker Hub's mirrors, in the order Quayside tries them" }).scrollIntoViewIfNeeded(), title: "Scroll to the mirrors" },
       { shot: "small-dark" },

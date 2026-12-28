@@ -144,7 +144,7 @@ describe("Settings > Registries: mirrors", () => {
     expect(within(hub).getByText("Set by your organization")).toBeTruthy();
     expect(within(hub).queryByRole("button", { name: /^(Remove|Move) / })).toBeNull();
     expect(within(hub).queryByLabelText("Add a mirror for Docker Hub")).toBeNull();
-    expect(within(hub).getByRole("button", { name: "Test" })).toBeTruthy();
+    expect(within(hub).getByRole("button", { name: "Test mirror.contoso.com" })).toBeTruthy();
     const ghcr = section.getByRole("group", { name: "ghcr.io" });
     expect(within(ghcr).getByRole("button", { name: "Remove harbor.contoso.com/ghcr-proxy" })).toBeTruthy();
     expect(within(ghcr).getByLabelText("Add a mirror for ghcr.io")).toBeTruthy();
@@ -179,7 +179,7 @@ describe("Settings > Registries: mirrors", () => {
     await renderRegistries();
     const user = userEvent.setup({ delay: null });
     const row = await rowOf(url);
-    await user.click(row.getByRole("button", { name: "Test" }));
+    await user.click(row.getByRole("button", { name: "Test registry.corp.contoso.com" }));
     await row.findByText(/^Doesn't work: registry\.corp\.contoso\.com's certificate/);
     expect(row.getByRole("list", { name: "Steps of the test of registry.corp.contoso.com" })).toBeTruthy();
     expect(row.getByText(/Contoso Registry CA, SHA-256/)).toBeTruthy();
@@ -200,7 +200,7 @@ describe("Settings > Registries: mirrors", () => {
     await renderRegistries();
     const user = userEvent.setup({ delay: null });
     const row = await rowOf("https://cache.contoso.com");
-    await user.click(row.getByRole("button", { name: "Test" }));
+    await user.click(row.getByRole("button", { name: "Test cache.contoso.com" }));
     await row.findByRole("button", { name: "Cancel Test" });
     await user.click(row.getByRole("button", { name: "Remove cache.contoso.com" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ registries: [{ upstream: "docker.io", mirrors: ["https://mirror.gcr.io"] }] }));

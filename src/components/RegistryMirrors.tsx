@@ -287,7 +287,7 @@ function MirrorRow({
         )}
       </span>
       <span className="network-cert-actions">
-        <Button size="sm" icon={PlugZap} isDisabled={testing} onPress={() => setTesting(true)}>
+        <Button size="sm" icon={PlugZap} isDisabled={testing} aria-label={`Test ${name}`} onPress={() => setTesting(true)}>
           Test
         </Button>
         {!registry.locked && (
@@ -354,7 +354,7 @@ function AddMirror({ registry, view }: { registry: MirrorRegistry; view: Mirrors
         <Label className="field-label">Add a mirror for {registry.label}</Label>
         <div className="mirror-add-control">
           <Input className="input mono" placeholder={registry.upstream === "docker.io" ? "https://mirror.gcr.io" : "https://harbor.contoso.com/project"} spellCheck={false} autoComplete="off" />
-          <Button size="sm" icon={PlugZap} isDisabled={!text.trim() || busy} onPress={() => setTesting(text.trim())}>
+          <Button size="sm" icon={PlugZap} isDisabled={!text.trim() || busy} aria-label={`Test the new mirror for ${registry.label}`} onPress={() => setTesting(text.trim())}>
             Test
           </Button>
           <Button size="sm" variant="primary" icon={Plus} type="submit" isPending={busy} isDisabled={!text.trim()}>

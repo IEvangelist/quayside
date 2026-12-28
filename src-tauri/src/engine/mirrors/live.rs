@@ -32,8 +32,8 @@ crate::live::on_every_engine!(
     each_engine_says_where_it_pulls_from,
     quayside_reads_through_a_pull_through_mirror,
     daemon_json_apply_edits_checks_and_reloads,
-    docker_engine_pulls_through_the_mirror_apply_writes,
-    podman_pulls_through_the_mirror_apply_writes,
+    apply_has_docker_engine_pull_through_the_mirror,
+    apply_has_podman_pull_through_the_mirror,
 );
 
 /// A host port for this engine, so a container left behind on one engine doesn't block another.
@@ -238,7 +238,7 @@ async fn daemon_json_apply_edits_checks_and_reloads(b: Backend) {
 /// The real thing, where the engine can run Docker in Docker: dockerd starts without mirrors, Apply
 /// writes `daemon.json` and reloads it, `docker info` shows the mirror without a restart, and a pull
 /// goes through the mirror, which logs it.
-async fn docker_engine_pulls_through_the_mirror_apply_writes(b: Backend) {
+async fn apply_has_docker_engine_pull_through_the_mirror(b: Backend) {
     if b.kind != EngineKind::Docker {
         eprintln!("skipped: needs privileged Docker in Docker; this is {}", b.kind.display_name());
         return;
@@ -290,7 +290,7 @@ async fn docker_engine_pulls_through_the_mirror_apply_writes(b: Backend) {
 
 /// Podman on Linux pulls through the mirror Apply writes into its `registries.conf.d`. The mirror
 /// runs in Podman, published on 127.0.0.1, and logs the pull.
-async fn podman_pulls_through_the_mirror_apply_writes(b: Backend) {
+async fn apply_has_podman_pull_through_the_mirror(b: Backend) {
     if b.kind != EngineKind::Podman || !crate::engine::podman::NATIVE {
         eprintln!("skipped: Apply writes mirrors for a pull here only for Podman on Linux; this is {}", b.kind.display_name());
         return;
