@@ -52,7 +52,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
-| `network` | Networks and creating them, ports, network findings, request traces, the proxy and registry mirrors |
+| `network` | Networks and creating them, ports, network findings, request traces, Network Doctor, the proxy and registry mirrors |
 | `system` | Volumes and their save points, container stats, GPUs, running and removing containers, and commands in containers |
 | `containers` | Renaming a container, and committing one to an image |
 | `sandbox` | The sandboxes you made |
@@ -153,6 +153,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `take_save_point`, of one volume or every volume of an app, running, paused or stopped while it copies | `restore_save_point`, which names the volumes it replaces and the containers that stop, and keeps a save point of what's there first so the restore can be undone |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
+| `run_network_doctor`, which runs a short-lived helper container to check the way out to a host on the internet, as [Network Doctor](/docs/diagnostics#network-doctor) does, and returns the verdict, its fixes and each step's result | |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names), can't use the host's network, and gives the container every GPU only when asked (`gpus: "all"`) and the engine can | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |

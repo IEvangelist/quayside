@@ -1,0 +1,16 @@
+@@ nameserver=192.168.65.7
+@@ iface=eth0
+@@ mtu=1500
+@@ addr=192.168.65.3/24
+Server:		192.168.65.7
+Address:	192.168.65.7:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	example.com
+Address: 172.66.147.243
+Name:	example.com
+Address: 104.20.23.154
+
+@@ rc=0 cs=7

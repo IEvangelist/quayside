@@ -1,0 +1,7 @@
+@@ nameserver=10.255.255.254
+@@ iface=eth0
+@@ mtu=1500
+@@ addr=172.22.80.5/20
+;; connection timed out; no servers could be reached
+
+@@ rc=1 cs=400

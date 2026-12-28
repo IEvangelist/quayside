@@ -1,0 +1,25 @@
+@@ nameserver=192.168.65.7
+Server:		192.168.65.7
+Address:	192.168.65.7:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	registry-1.docker.io
+Address: 100.57.242.138
+Name:	registry-1.docker.io
+Address: 98.82.39.226
+Name:	registry-1.docker.io
+Address: 34.194.109.203
+Name:	registry-1.docker.io
+Address: 100.31.168.214
+Name:	registry-1.docker.io
+Address: 32.201.170.13
+Name:	registry-1.docker.io
+Address: 44.221.245.244
+Name:	registry-1.docker.io
+Address: 98.83.70.68
+Name:	registry-1.docker.io
+Address: 23.20.214.63
+
+@@ rc=0 cs=2

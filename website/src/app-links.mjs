@@ -22,6 +22,7 @@ export const APP_LINKS = {
   "Settings > Docker API > Get the docker CLI": "/settings?section=docker-api",
   "Settings > Command line": "/settings?section=command-line",
   "Settings > Network": "/settings?section=network",
+  "Diagnostics > Network Doctor": "/diagnostics?tab=network",
   "Settings > Kubernetes": "/settings?section=kubernetes",
   "Settings > Startup": "/settings?section=startup",
   "Settings > Notifications": "/settings?section=notifications",

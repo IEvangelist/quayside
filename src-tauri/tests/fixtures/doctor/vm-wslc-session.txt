@@ -1,0 +1,19 @@
+@@ nameserver=192.168.1.1
+@@ mirrored=1
+@@ iface=eth0
+@@ mtu=1500
+@@ addr=192.168.1.46/24
+Server:		192.168.1.1
+Address:	192.168.1.1#53
+
+Non-authoritative answer:
+Name:	example.com
+Address: 104.20.23.154
+Name:	example.com
+Address: 172.66.147.243
+Name:	example.com
+Address: 2606:4700:10::6814:179a
+Name:	example.com
+Address: 2606:4700:10::ac42:93f3
+
+@@ rc=0 cs=10

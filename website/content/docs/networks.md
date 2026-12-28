@@ -131,6 +131,10 @@ Port 53, or a container running a DNS server such as CoreDNS, dnsmasq or Pi-hole
 
 The first trace offers **Pull Helper and Trace**, which pulls a small `busybox` image. Because the helper does the probing, traces work with any image, distroless ones included. Quayside removes the helper when its trace finishes or is cancelled. A trace runs as a job in [Activity](/docs/activity), so it keeps going when you switch tabs or pages: come back to see it still running or finished, or select **View Trace** in Activity. You can also trace from a container's Network tab, where the source is that container, and between services on an app's Network tab.
 
+### Through the host
+
+**Through the Host**, beside **Between Containers** at the top of the trace, runs [Network Doctor](/docs/diagnostics#network-doctor) from the same source: on a container's Network tab, it checks the way out of that container to a host on the internet, through where the engine runs, this computer and the proxy. A trace to a host outside your containers that fails offers **Run Network Doctor**, which switches to Through the Host with that host filled in.
+
 ::engines Trace a request
 
 > [!NOTE]

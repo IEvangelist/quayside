@@ -391,6 +391,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     ];
     capabilities.extend(networks::create_support(kind));
     capabilities.extend(ops::capabilities(kind));
+    capabilities.push(Capability { feature: crate::netdiag::doctor::SOURCE_CAPABILITY, support: crate::netdiag::doctor::source_support(kind) });
     capabilities
 }
 

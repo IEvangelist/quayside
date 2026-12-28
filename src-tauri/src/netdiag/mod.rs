@@ -3,6 +3,7 @@
 
 pub mod caddy;
 pub mod compose;
+pub mod doctor;
 pub mod facts;
 pub mod findings;
 pub mod nginx;

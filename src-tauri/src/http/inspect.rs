@@ -93,12 +93,12 @@ pub fn remember(config: &Config, inspection: &Inspection, der: Option<Vec<u8>>) 
     *LAST.lock_safe() = Some(Last { at: Instant::now(), generation: config.generation, inspection: inspection.clone(), der });
 }
 
-fn provider() -> Arc<CryptoProvider> {
+pub(crate) fn provider() -> Arc<CryptoProvider> {
     CryptoProvider::get_default().cloned().unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
 }
 
 /// Mozilla's roots, as browsers and curl ship them.
-fn public_roots() -> Arc<RootCertStore> {
+pub(crate) fn public_roots() -> Arc<RootCertStore> {
     static ROOTS: OnceLock<Arc<RootCertStore>> = OnceLock::new();
     ROOTS
         .get_or_init(|| {

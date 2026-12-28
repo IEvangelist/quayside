@@ -26,6 +26,8 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { JsonView, type JsonLinker } from "../components/Inspect";
 import { Banner, Button, EmptyState, SkeletonRows } from "../components/ui";
+import { RunDoctorButton } from "../components/DoctorButton";
+import { imageTarget } from "../lib/doctorLinks";
 import { api, type OciEntry, type Referrer, type ReferrerCategory, type ReferrerFound, type RegistryManifest } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { type ColumnSpec, useColumnLayout } from "../lib/columns";
@@ -458,7 +460,12 @@ function ManifestPage({ reference }: { reference: string }) {
     return (
       <div className="page page-detail">
         <Crumbs repository={repository} current={crumb} />
-        <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${shortName(repository)}${tag ? `:${tag}` : ""} from the registry`}>
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title={`Couldn't read ${shortName(repository)}${tag ? `:${tag}` : ""} from the registry`}
+          actions={<RunDoctorButton target={imageTarget(repository)} message={manifest.error.message} />}
+        >
           {manifest.error.message}
         </Banner>
       </div>
