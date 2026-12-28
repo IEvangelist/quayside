@@ -111,11 +111,14 @@ async fn endpoint(backend: &Backend) -> (Arc<Saver>, String) {
     (saver, address)
 }
 
-/// A docker CLI: the one on the PATH, or the pinned one the Docker API's live tests download.
+/// A docker CLI: the one on the PATH, or on Windows the pinned one the Docker API's live tests download.
 async fn docker_cli() -> PathBuf {
     match cli::find_executable("docker", &[]) {
         Some(docker) => docker,
+        #[cfg(windows)]
         None => crate::dockerapi::live::tools().await.0,
+        #[cfg(not(windows))]
+        None => panic!("These tests run docker against Quayside's endpoint, and there's no docker on the PATH."),
     }
 }
 
