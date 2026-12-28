@@ -1,0 +1,758 @@
+//! Quayside's cluster on Docker Engine or Podman: k3s in containers, made and run by a pinned k3d
+//! (`dockertools`). It's the way to have Quayside's cluster on macOS and Linux, and on Windows for
+//! anyone who'd rather not have a WSL distro for it. WSL Containers and Apple's containers can't
+//! run the privileged containers k3s needs, and say so.
+//!
+//! k3d is given its settings as a config file rather than flags, so the cluster's join token never
+//! sits on a command line Diagnostics records. Every port it publishes binds 127.0.0.1. The data of
+//! each node lives in named volumes of Quayside's, so an upgrade can make the containers again on a
+//! newer k3s and keep what the cluster stores.
+
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio_util::sync::CancellationToken;
+
+use super::versions::{self, Release};
+use crate::{
+    dockertools::{self, Tool},
+    engine::{
+        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli,
+        error::{EngineError, EngineResult},
+        model::{ContainerState, EngineKind, Support},
+        strings,
+    },
+};
+
+/// The k3d cluster's name: its containers are `k3d-quayside-server-0` and so on.
+pub const NAME: &str = "quayside";
+
+/// The name Quayside's k3d cluster goes by: `quayside`, or the throwaway one a live test uses.
+pub fn name() -> String {
+    test_name().unwrap_or_else(|| NAME.to_string())
+}
+
+#[cfg(test)]
+static TEST_NAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+fn test_name() -> Option<String> {
+    TEST_NAME.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+#[cfg(not(test))]
+fn test_name() -> Option<String> {
+    None
+}
+
+/// Has the cluster code use `name` rather than `quayside`, so a live test never touches a real one.
+#[cfg(test)]
+pub fn use_name(name: Option<&str>) {
+    *TEST_NAME.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = name.map(str::to_string);
+}
+pub const MAX_AGENTS: u8 = 2;
+/// The most load balancer ports a cluster publishes.
+pub const MAX_PORTS: usize = 8;
+const CREATE_TIMEOUT: Duration = Duration::from_secs(600);
+/// k3d's own helper images, pinned to the digests of the release Quayside runs.
+const LOADBALANCER_IMAGE: &str = "ghcr.io/k3d-io/k3d-proxy:5.9.0@sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177";
+const TOOLS_IMAGE: &str = "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d";
+
+type Log<'a> = &'a mut (dyn FnMut(String) + Send);
+
+/// A port the cluster's load balancer publishes: `127.0.0.1:<host>` on this computer reaches
+/// `<cluster>` on the nodes, where Services of type LoadBalancer listen.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PortMap {
+    pub host: u16,
+    pub cluster: u16,
+}
+
+/// Whether an engine can run Quayside's cluster in containers, and why not when it can't.
+pub fn support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Wslc => Support::Unsupported {
+            reason: "WSL Containers can't run the privileged containers k3s needs. Quayside's cluster can run in a WSL distro of its own instead, or in containers on Docker Engine or Podman.".into(),
+        },
+        EngineKind::Apple => {
+            Support::Unsupported { reason: "Apple's containers can't run the privileged containers k3s needs. Choose Docker Engine or Podman to run Quayside's cluster.".into() }
+        }
+    }
+}
+
+// ───────────── Reaching the engine ─────────────
+
+/// How Quayside runs k3d against one engine's daemon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Runner {
+    /// k3d itself, or `wsl.exe` for Docker Engine in a WSL distro.
+    pub exe: PathBuf,
+    /// Before k3d's own arguments: `-d <distro> --exec env … <k3d>` for a distro.
+    pub prefix: Vec<String>,
+    /// `DOCKER_HOST` and the rest, for a k3d on this computer.
+    pub env: Vec<(String, String)>,
+    pub engine: EngineKind,
+    /// Podman without root: k3s's kubelet has to know it's in a user namespace.
+    pub rootless: bool,
+}
+
+/// The pinned helper images, as k3d reads them from its environment.
+fn image_env() -> Vec<(String, String)> {
+    vec![("K3D_IMAGE_LOADBALANCER".into(), LOADBALANCER_IMAGE.into()), ("K3D_IMAGE_TOOLS".into(), TOOLS_IMAGE.into())]
+}
+
+/// `unix:///…` for a socket path, `npipe:////./pipe/…` for a Windows pipe.
+pub fn host_for_socket(path: &str) -> String {
+    if let Some(pipe) = path.strip_prefix(r"\\.\pipe\") {
+        return format!("npipe:////./pipe/{pipe}");
+    }
+    if path.contains("://") { path.to_string() } else { format!("unix://{path}") }
+}
+
+/// Whether an engine at `host` publishes ports on this computer: a pipe, a socket, or TCP on
+/// loopback. A remote engine's ports would be on another machine, out of kubectl's reach.
+pub fn is_local(host: &str) -> bool {
+    if host.starts_with("unix://") || host.starts_with("npipe://") {
+        return true;
+    }
+    let Some(rest) = host.strip_prefix("tcp://") else { return false };
+    let at = rest.rsplit_once(':').map_or(rest, |(h, _)| h);
+    matches!(at.trim_matches(['[', ']']), "127.0.0.1" | "localhost" | "::1")
+}
+
+/// The Docker daemon a Docker Engine backend talks to: its `--host`, its `--context`'s endpoint,
+/// or the CLI's current one.
+async fn docker_host(backend: &Backend) -> EngineResult<String> {
+    if let Some(at) = backend.prefix.iter().position(|a| a == "--host" || a == "-H")
+        && let Some(host) = backend.prefix.get(at + 1)
+    {
+        return Ok(host.clone());
+    }
+    let mut args = strings(&["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]);
+    if let Some(at) = backend.prefix.iter().position(|a| a == "--context")
+        && let Some(name) = backend.prefix.get(at + 1)
+    {
+        args.push(name.clone());
+    } else if let Ok(host) = std::env::var("DOCKER_HOST")
+        && !host.trim().is_empty()
+    {
+        return Ok(host.trim().to_string());
+    }
+    let host = cli::run(&backend.exe, &args, QUERY_TIMEOUT).await?.trim().to_string();
+    if host.is_empty() || host == "<no value>" {
+        return Err(EngineError::Unsupported("Docker's CLI didn't say where its engine is, so k3d can't reach it.".into()));
+    }
+    Ok(host)
+}
+
+/// Podman's API socket and whether it runs rootless, from `podman info --format json`.
+pub fn podman_api(info: &Value) -> Option<(String, bool)> {
+    let path = info.pointer("/host/remoteSocket/path").and_then(Value::as_str)?;
+    let socket = crate::dockerapi::upstream::podman_socket(path)?;
+    let rootless = info.pointer("/host/security/rootless").and_then(Value::as_bool).unwrap_or(false);
+    Some((host_for_socket(&socket), rootless))
+}
+
+/// The distro a WSL Docker Engine backend runs in: `-d <distro> --exec docker`.
+fn wsl_distro(backend: &Backend) -> Option<&str> {
+    let is_wsl = backend.exe.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("wsl"));
+    match backend.prefix.as_slice() {
+        [d, distro, ..] if is_wsl && d == "-d" => Some(distro),
+        _ => None,
+    }
+}
+
+/// k3d, ready to run against `backend`'s daemon, downloading the pinned k3d first when it's
+/// missing.
+pub async fn runner(backend: &Backend, data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<Runner> {
+    if let Support::Unsupported { reason } = support(backend.kind) {
+        return Err(EngineError::Unsupported(reason));
+    }
+    if let Some(distro) = wsl_distro(backend) {
+        let k3d = dockertools::ensure_kube_tool(data_dir, Tool::K3d, true, token, log).await?;
+        let inside = cli::run(&backend.exe, &strings(&["-d", distro, "--exec", "wslpath", "-u", &k3d.display().to_string()]), QUERY_TIMEOUT).await?;
+        let mut prefix = strings(&["-d", distro, "--exec", "env"]);
+        prefix.extend(image_env().into_iter().map(|(k, v)| format!("{k}={v}")));
+        prefix.push(inside.trim().to_string());
+        return Ok(Runner { exe: backend.exe.clone(), prefix, env: Vec::new(), engine: backend.kind, rootless: false });
+    }
+    let (host, rootless) = match backend.kind {
+        EngineKind::Podman => {
+            let info: Value = serde_json::from_str(&backend.run(strings(&["info", "--format", "json"]), QUERY_TIMEOUT).await?).unwrap_or(Value::Null);
+            podman_api(&info).ok_or_else(|| {
+                EngineError::Unsupported(
+                    "Podman isn't serving its Docker-compatible API, which k3d needs. On Linux, run systemctl --user enable --now podman.socket.".into(),
+                )
+            })?
+        }
+        _ => (docker_host(backend).await?, false),
+    };
+    if !is_local(&host) {
+        return Err(EngineError::Unsupported(format!(
+            "Docker Engine is at {host}, on another computer, so the cluster's API server wouldn't be reachable here."
+        )));
+    }
+    let k3d = dockertools::ensure_kube_tool(data_dir, Tool::K3d, false, token, log).await?;
+    let mut env = vec![("DOCKER_HOST".to_string(), host.clone())];
+    if let Some(socket) = host.strip_prefix("unix://") {
+        env.push(("DOCKER_SOCK".into(), socket.to_string()));
+    }
+    env.extend(image_env());
+    Ok(Runner { exe: k3d, prefix: Vec::new(), env, engine: backend.kind, rootless })
+}
+
+impl Runner {
+    fn argv(&self, args: &[String]) -> Vec<String> {
+        let mut all = self.prefix.clone();
+        all.extend(args.iter().cloned());
+        all
+    }
+
+    fn command(&self, args: &[String]) -> tokio::process::Command {
+        let mut cmd = cli::command(&self.exe, &self.argv(args));
+        for (k, v) in &self.env {
+            cmd.env(k, v);
+        }
+        cmd
+    }
+
+    /// Runs k3d and returns what it printed, recorded like any engine call.
+    pub async fn run(&self, args: &[String], timeout: Duration) -> EngineResult<String> {
+        let argv = self.argv(args);
+        let started = crate::telemetry::start();
+        let kind = crate::telemetry::CallKind::Command;
+        let result = async { cli::finish(self.command(args).spawn()?, timeout, None).await }.await;
+        match result {
+            Ok(out) => {
+                let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned());
+                if out.status.success() {
+                    crate::telemetry::process(kind, &self.exe, &argv, started, Ok(out.status.code()));
+                    Ok(stdout)
+                } else {
+                    crate::telemetry::process_failed(kind, &self.exe, &argv, started, out.status.code(), &stderr, &stdout);
+                    Err(k3d_error(&stderr, &stdout))
+                }
+            }
+            Err(e) => {
+                crate::telemetry::process(kind, &self.exe, &argv, started, Err(&e));
+                Err(e)
+            }
+        }
+    }
+
+    /// Runs k3d, passing each line it prints to `log` as it comes. Cancelling stops it.
+    pub async fn stream(&self, args: &[String], timeout: Duration, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+        let argv = self.argv(args);
+        let started = crate::telemetry::start();
+        let result = self.stream_untimed(args, timeout, token, log).await;
+        crate::telemetry::process(crate::telemetry::CallKind::Command, &self.exe, &argv, started, result.as_ref().map(|_| None));
+        result
+    }
+
+    async fn stream_untimed(&self, args: &[String], timeout: Duration, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+        let mut cmd = self.command(args);
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn()?;
+        cli::contain(&child);
+        let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            let _ = child.kill().await;
+            return Err(EngineError::Io("Quayside couldn't read k3d's output.".into()));
+        };
+        let (mut out, mut err) = (BufReader::new(stdout).lines(), BufReader::new(stderr).lines());
+        let (mut out_done, mut err_done) = (false, false);
+        let mut tail: Vec<String> = Vec::new();
+        let deadline = tokio::time::sleep(timeout);
+        tokio::pin!(deadline);
+        while !(out_done && err_done) {
+            let line = tokio::select! {
+                () = token.cancelled() => {
+                    let _ = child.kill().await;
+                    return Err(EngineError::Cancelled);
+                }
+                () = &mut deadline => {
+                    let _ = child.kill().await;
+                    return Err(EngineError::Timeout(timeout.as_secs()));
+                }
+                line = out.next_line(), if !out_done => line.ok().flatten().or_else(|| { out_done = true; None }),
+                line = err.next_line(), if !err_done => line.ok().flatten().or_else(|| { err_done = true; None }),
+            };
+            if let Some(line) = line.map(|l| clean_line(&l)).filter(|l| !l.is_empty()) {
+                if tail.len() == 12 {
+                    tail.remove(0);
+                }
+                tail.push(line.clone());
+                log(line);
+            }
+        }
+        let status = child.wait().await?;
+        if status.success() { Ok(()) } else { Err(k3d_error(&tail.join("\n"), "")) }
+    }
+}
+
+/// k3d's log line without its level and time: `INFO[0002] Creating node 'k3d-quayside-server-0'`
+/// becomes `Creating node 'k3d-quayside-server-0'`.
+pub fn clean_line(line: &str) -> String {
+    let line = crate::engine::parse::strip_ansi(line.trim());
+    let rest = ["INFO", "WARN", "ERRO", "FATA", "DEBU"].iter().find_map(|level| line.strip_prefix(level)).map(|rest| {
+        let rest = rest.trim_start();
+        match rest.strip_prefix('[').and_then(|r| r.split_once(']')) {
+            Some((_, after)) => after.trim().to_string(),
+            None => rest.to_string(),
+        }
+    });
+    rest.unwrap_or(line).trim().to_string()
+}
+
+/// k3d's error: its last ERRO or FATA line, with the rest as detail.
+pub fn k3d_error(stderr: &str, stdout: &str) -> EngineError {
+    let lines: Vec<&str> = stderr.lines().chain(stdout.lines()).map(str::trim).filter(|l| !l.is_empty()).collect();
+    let worst = lines.iter().rev().find(|l| l.starts_with("FATA") || l.starts_with("ERRO")).or(lines.last());
+    match worst {
+        Some(line) => {
+            let message = clean_line(line);
+            let message = if message.is_empty() { "k3d stopped with an error.".into() } else { message };
+            EngineError::Command { message, detail: (lines.len() > 1).then(|| lines.join("\n")) }
+        }
+        None => EngineError::Command { message: "k3d stopped with an error and printed no reason.".into(), detail: None },
+    }
+}
+
+// ───────────── The cluster's settings ─────────────
+
+/// What a k3d cluster is made with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spec {
+    pub name: String,
+    pub release: &'static Release,
+    pub agents: u8,
+    /// The API server's port on 127.0.0.1.
+    pub api_port: u16,
+    pub ports: Vec<PortMap>,
+    pub rootless: bool,
+}
+
+impl Spec {
+    pub fn nodes(&self) -> Vec<String> {
+        let mut nodes = vec![format!("k3d-{}-server-0", self.name)];
+        nodes.extend((0..self.agents).map(|i| format!("k3d-{}-agent-{i}", self.name)));
+        nodes
+    }
+
+    /// The volumes that keep each node's data: k3s's state and the node's identity.
+    pub fn volumes(&self) -> Vec<(String, &'static str, String)> {
+        let mut out = Vec::new();
+        let mut add = |role: &str, filter: String| {
+            out.push((format!("k3d-{}-{role}-data", self.name), "/var/lib/rancher/k3s", filter.clone()));
+            out.push((format!("k3d-{}-{role}-node", self.name), "/etc/rancher/node", filter));
+        };
+        add("server-0", "server:0".into());
+        for i in 0..self.agents {
+            add(&format!("agent-{i}"), format!("agent:{i}"));
+        }
+        out
+    }
+
+    pub fn volume_names(&self) -> Vec<String> {
+        self.volumes().into_iter().map(|(name, ..)| name).collect()
+    }
+}
+
+/// The names checked before anything is made: k3d's own rules and Kubernetes'.
+pub fn check_name(name: &str) -> EngineResult<()> {
+    let ok = !name.is_empty()
+        && name.len() <= 32
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !name.ends_with('-');
+    if ok { Ok(()) } else { Err(EngineError::InvalidInput(format!("{name} can't name a cluster: use up to 32 lowercase letters, digits and hyphens."))) }
+}
+
+pub fn check_ports(api_port: u16, ports: &[PortMap]) -> EngineResult<()> {
+    if ports.len() > MAX_PORTS {
+        return Err(EngineError::InvalidInput(format!("A cluster publishes up to {MAX_PORTS} ports.")));
+    }
+    let mut seen = vec![api_port];
+    for p in ports {
+        if p.host == 0 || p.cluster == 0 {
+            return Err(EngineError::InvalidInput("Ports run from 1 to 65535.".into()));
+        }
+        if seen.contains(&p.host) {
+            return Err(EngineError::InvalidInput(format!("Port {} is used twice.", p.host)));
+        }
+        seen.push(p.host);
+    }
+    Ok(())
+}
+
+/// k3d's config file for `spec`: everything `k3d cluster create` takes, the join token included
+/// when the cluster is being made again on the same data.
+pub fn config(spec: &Spec, token: Option<&str>) -> EngineResult<String> {
+    let mut k3s_args =
+        vec![json!({ "arg": "--disable=traefik", "nodeFilters": ["server:*"] }), json!({ "arg": "--disable=metrics-server", "nodeFilters": ["server:*"] })];
+    if spec.rootless {
+        k3s_args.push(json!({ "arg": "--kubelet-arg=feature-gates=KubeletInUserNamespace=true", "nodeFilters": ["server:*", "agent:*"] }));
+    }
+    let mut config = json!({
+        "apiVersion": "k3d.io/v1alpha5",
+        "kind": "Simple",
+        "metadata": { "name": spec.name },
+        "servers": 1,
+        "agents": spec.agents,
+        "kubeAPI": { "hostIP": "127.0.0.1", "hostPort": spec.api_port.to_string() },
+        "image": versions::image(spec.release),
+        "volumes": spec.volumes().into_iter().map(|(name, path, filter)| json!({ "volume": format!("{name}:{path}"), "nodeFilters": [filter] })).collect::<Vec<_>>(),
+        "ports": spec.ports.iter().map(|p| json!({ "port": format!("127.0.0.1:{}:{}", p.host, p.cluster), "nodeFilters": ["loadbalancer"] })).collect::<Vec<_>>(),
+        "options": {
+            "k3d": { "wait": true, "timeout": "300s", "disableLoadbalancer": false },
+            "k3s": { "extraArgs": k3s_args },
+            "kubeconfig": { "updateDefaultKubeconfig": false, "switchCurrentContext": false },
+        },
+    });
+    if let Some(token) = token {
+        config["token"] = json!(token);
+    }
+    oneyaml::to_string(&config).map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// A config file only this run uses, deleted when it's dropped.
+struct ConfigFile(PathBuf);
+
+impl ConfigFile {
+    fn write(text: &str) -> EngineResult<ConfigFile> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let path = std::env::temp_dir().join(format!("quayside-k3d-{}-{nanos:x}-{}.yaml", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        crate::persist::write_atomic(&path, text.as_bytes())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(ConfigFile(path))
+    }
+}
+
+impl Drop for ConfigFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// The path k3d reads the config from: inside the distro for a WSL Docker Engine.
+async fn config_path(runner: &Runner, file: &ConfigFile) -> EngineResult<String> {
+    if runner.prefix.first().is_some_and(|a| a == "-d")
+        && let Some(distro) = runner.prefix.get(1)
+    {
+        let inside = cli::run(&runner.exe, &strings(&["-d", distro, "--exec", "wslpath", "-u", &file.0.display().to_string()]), QUERY_TIMEOUT).await?;
+        return Ok(inside.trim().to_string());
+    }
+    Ok(file.0.display().to_string())
+}
+
+// ───────────── Making, starting and stopping ─────────────
+
+/// Makes the volumes the nodes keep their data in, labeled as Quayside's.
+async fn make_volumes(backend: &Backend, spec: &Spec) -> EngineResult<()> {
+    for name in spec.volume_names() {
+        let label = format!("dev.quayside.cluster={}", spec.name);
+        backend.run(strings(&["volume", "create", "--label", &label, &name]), ACTION_TIMEOUT).await?;
+    }
+    Ok(())
+}
+
+/// Deletes the cluster's data volumes. Ones already gone are fine.
+pub async fn remove_volumes(backend: &Backend, name: &str, agents: u8) -> EngineResult<()> {
+    let spec_names =
+        Spec { name: name.into(), release: &versions::RELEASES[0], agents: agents.max(MAX_AGENTS), api_port: 0, ports: Vec::new(), rootless: false }
+            .volume_names();
+    for volume in spec_names {
+        let out = cli::capture(&backend.exe, &backend.argv(strings(&["volume", "rm", "-f", &volume])), ACTION_TIMEOUT).await?;
+        let said = format!("{}{}", out.stderr, out.stdout).to_lowercase();
+        if !out.success && !said.contains("no such volume") && !said.contains("no volume with name") {
+            return Err(cli::command_error(&out.stderr, &out.stdout));
+        }
+    }
+    Ok(())
+}
+
+/// Creates the cluster from `spec`, with `token` when it's made again on data that has one.
+pub async fn create(runner: &Runner, backend: &Backend, spec: &Spec, token: Option<&str>, cancel: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    check_name(&spec.name)?;
+    check_ports(spec.api_port, &spec.ports)?;
+    if spec.agents > MAX_AGENTS {
+        return Err(EngineError::InvalidInput(format!("A cluster has up to {MAX_AGENTS} agents.")));
+    }
+    make_volumes(backend, spec).await?;
+    let file = ConfigFile::write(&config(spec, token)?)?;
+    let path = config_path(runner, &file).await?;
+    runner.stream(&strings(&["cluster", "create", "--config", &path]), CREATE_TIMEOUT, cancel, log).await
+}
+
+/// A cluster as `k3d cluster list -o json` lists it.
+#[derive(Debug, PartialEq)]
+pub struct Listed {
+    pub token: Option<String>,
+    pub servers_running: u32,
+    pub agents: u32,
+    pub agents_running: u32,
+}
+
+pub fn parse_list(json: &str, name: &str) -> Option<Listed> {
+    let list: Value = serde_json::from_str(json).ok()?;
+    let c = list.as_array()?.iter().find(|c| c.get("name").and_then(Value::as_str) == Some(name))?;
+    let count = |key: &str| c.get(key).and_then(Value::as_u64).unwrap_or(0) as u32;
+    Some(Listed {
+        token: c.get("token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string),
+        servers_running: count("serversRunning"),
+        agents: count("agentsCount"),
+        agents_running: count("agentsRunning"),
+    })
+}
+
+pub async fn list(runner: &Runner, name: &str) -> EngineResult<Option<Listed>> {
+    let out = runner.run(&strings(&["cluster", "list", "-o", "json"]), QUERY_TIMEOUT).await?;
+    Ok(parse_list(&out, name))
+}
+
+pub async fn start(runner: &Runner, name: &str, cancel: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    runner.stream(&strings(&["cluster", "start", name, "--wait", "--timeout", "240s"]), Duration::from_secs(300), cancel, log).await
+}
+
+pub async fn stop(runner: &Runner, name: &str) -> EngineResult<()> {
+    runner.run(&strings(&["cluster", "stop", name]), ACTION_TIMEOUT).await.map(drop)
+}
+
+/// Deletes the cluster's containers and network. Its data volumes stay for `remove_volumes`.
+pub async fn delete(runner: &Runner, name: &str, cancel: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    runner.stream(&strings(&["cluster", "delete", name]), Duration::from_secs(300), cancel, log).await
+}
+
+/// The cluster's kubeconfig, as k3d writes it.
+pub async fn kubeconfig(runner: &Runner, name: &str) -> EngineResult<String> {
+    runner.run(&strings(&["kubeconfig", "get", name]), QUERY_TIMEOUT).await
+}
+
+/// The platform k3s's nodes run: the engine's, which is this computer's.
+pub fn node_platform() -> &'static str {
+    if std::env::consts::ARCH == "aarch64" { "linux/arm64" } else { "linux/amd64" }
+}
+
+/// `save`'s arguments for one image. Only the nodes' own platform is saved: an engine that stores
+/// images with containerd (Docker Desktop's image store) otherwise writes an index naming other
+/// platforms' content without including it, which ctr refuses.
+pub fn save_args(kind: EngineKind, image: &str, platform: Option<&str>) -> Vec<String> {
+    let mut args = strings(&["save"]);
+    if let (EngineKind::Docker, Some(platform)) = (kind, platform) {
+        args.extend(strings(&["--platform", platform]));
+    }
+    args.push(image.to_string());
+    args
+}
+
+/// Copies an image from the engine into every node's containerd, so pods use it without a
+/// registry (with `imagePullPolicy: IfNotPresent` or `Never`).
+pub async fn import_image(backend: &Backend, nodes: &[String], image: &str, cancel: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let image = cli::operand(image, "image")?;
+    for node in nodes {
+        log(format!("Importing {image} into {node}…"));
+        let into = strings(&["exec", "-i", node, "ctr", "-n", "k8s.io", "images", "import", "-"]);
+        let saved = crate::migrate::pipe(backend, save_args(backend.kind, &image, Some(node_platform())), backend, into.clone(), cancel).await;
+        match saved {
+            // Docker Engine before 28 can't save one platform; its images hold only their own.
+            Err(EngineError::Command { message, .. }) if message.contains("unknown flag") || message.contains("--platform") => {
+                crate::migrate::pipe(backend, save_args(backend.kind, &image, None), backend, into, cancel).await?;
+            }
+            other => other?,
+        }
+    }
+    Ok(())
+}
+
+// ───────────── What the engine shows ─────────────
+
+/// How the cluster's containers are, from the engine's container list.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Containers {
+    /// Its server isn't there.
+    Missing,
+    Stopped,
+    /// The server and load balancer run.
+    Running,
+    /// Some run and some don't.
+    Partial,
+}
+
+pub fn containers_state(list: &[(String, ContainerState)], name: &str) -> Containers {
+    let prefix = format!("k3d-{name}-");
+    let ours: Vec<&(String, ContainerState)> = list.iter().filter(|(n, _)| n.trim_start_matches('/').starts_with(&prefix)).collect();
+    let server = format!("{prefix}server-0");
+    if !ours.iter().any(|(n, _)| n.trim_start_matches('/') == server) {
+        return Containers::Missing;
+    }
+    let running = |state: &ContainerState| matches!(state, ContainerState::Running);
+    let up = ours.iter().filter(|(_, s)| running(s)).count();
+    if up == ours.len() {
+        Containers::Running
+    } else if up == 0 {
+        Containers::Stopped
+    } else {
+        Containers::Partial
+    }
+}
+
+pub async fn containers(backend: &Backend, name: &str) -> EngineResult<Containers> {
+    let list: Vec<(String, ContainerState)> = backend.containers().await?.into_iter().map(|c| (c.name, c.state)).collect();
+    Ok(containers_state(&list, name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(agents: u8) -> Spec {
+        Spec {
+            name: NAME.into(),
+            release: versions::find("v1.36.8+k3s1").unwrap(),
+            agents,
+            api_port: 16443,
+            ports: vec![PortMap { host: 8080, cluster: 80 }],
+            rootless: false,
+        }
+    }
+
+    #[test]
+    fn images_are_saved_for_the_nodes_platform_on_docker() {
+        assert_eq!(save_args(EngineKind::Docker, "web:dev", Some("linux/amd64")), strings(&["save", "--platform", "linux/amd64", "web:dev"]));
+        assert_eq!(save_args(EngineKind::Docker, "web:dev", None), strings(&["save", "web:dev"]), "an older Docker Engine");
+        assert_eq!(save_args(EngineKind::Podman, "web:dev", Some("linux/amd64")), strings(&["save", "web:dev"]), "Podman saves its own platform");
+        assert!(matches!(node_platform(), "linux/amd64" | "linux/arm64"));
+    }
+
+    #[test]
+    fn engines_that_cant_run_privileged_containers_say_so() {
+        assert_eq!(support(EngineKind::Docker), Support::Available);
+        assert_eq!(support(EngineKind::Podman), Support::Available);
+        for kind in [EngineKind::Wslc, EngineKind::Apple] {
+            let Support::Unsupported { reason } = support(kind) else { panic!("{kind:?} runs k3d") };
+            assert!(reason.contains("privileged containers"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn every_port_k3d_publishes_binds_loopback() {
+        let text = config(&spec(2), None).unwrap();
+        let v: Value = oneyaml::from_str(&text).unwrap();
+        assert_eq!(v["kubeAPI"]["hostIP"], "127.0.0.1");
+        assert_eq!(v["kubeAPI"]["hostPort"], "16443");
+        assert_eq!(v["ports"][0]["port"], "127.0.0.1:8080:80");
+        assert_eq!(v["ports"][0]["nodeFilters"][0], "loadbalancer");
+        assert!(!text.contains("0.0.0.0"), "{text}");
+        assert_eq!((v["servers"].as_u64(), v["agents"].as_u64()), (Some(1), Some(2)));
+        assert_eq!(v["image"], "docker.io/rancher/k3s:v1.36.8-k3s1@sha256:be6b5f16c4979560eb7a6450470bff646e84e7c1f00d6cfc473c6c0894b2a834");
+        let args: Vec<&str> = v["options"]["k3s"]["extraArgs"].as_array().unwrap().iter().map(|a| a["arg"].as_str().unwrap()).collect();
+        assert_eq!(args, ["--disable=traefik", "--disable=metrics-server"], "Quayside runs metrics-server itself when it's on");
+        assert_eq!(v["options"]["kubeconfig"]["updateDefaultKubeconfig"], false, "Quayside adds its own context");
+        assert!(v.get("token").is_none());
+    }
+
+    #[test]
+    fn each_node_keeps_its_data_and_identity_in_volumes() {
+        let s = spec(1);
+        assert_eq!(s.nodes(), ["k3d-quayside-server-0", "k3d-quayside-agent-0"]);
+        let v: Value = oneyaml::from_str(&config(&s, Some("K10secret::server:abc")).unwrap()).unwrap();
+        let volumes: Vec<(&str, &str)> =
+            v["volumes"].as_array().unwrap().iter().map(|x| (x["volume"].as_str().unwrap(), x["nodeFilters"][0].as_str().unwrap())).collect();
+        assert_eq!(
+            volumes,
+            [
+                ("k3d-quayside-server-0-data:/var/lib/rancher/k3s", "server:0"),
+                ("k3d-quayside-server-0-node:/etc/rancher/node", "server:0"),
+                ("k3d-quayside-agent-0-data:/var/lib/rancher/k3s", "agent:0"),
+                ("k3d-quayside-agent-0-node:/etc/rancher/node", "agent:0"),
+            ]
+        );
+        assert_eq!(v["token"], "K10secret::server:abc", "made again on the same data, with its token");
+    }
+
+    #[test]
+    fn rootless_podman_tells_the_kubelet_its_in_a_user_namespace() {
+        let v: Value = oneyaml::from_str(&config(&Spec { rootless: true, ..spec(0) }, None).unwrap()).unwrap();
+        let last = &v["options"]["k3s"]["extraArgs"][2];
+        assert_eq!(last["arg"], "--kubelet-arg=feature-gates=KubeletInUserNamespace=true");
+        assert_eq!(last["nodeFilters"], json!(["server:*", "agent:*"]));
+    }
+
+    #[test]
+    fn names_and_ports_are_checked_before_anything_is_made() {
+        assert!(check_name("quayside").is_ok() && check_name("quayside-live-42").is_ok());
+        for bad in ["", "Quayside", "-x", "x-", "a b", "--config", &"a".repeat(33)] {
+            assert!(check_name(bad).is_err(), "{bad}");
+        }
+        assert!(check_ports(6443, &[PortMap { host: 8080, cluster: 80 }]).is_ok());
+        assert!(check_ports(6443, &[PortMap { host: 6443, cluster: 80 }]).is_err(), "the API server's port");
+        assert!(check_ports(6443, &[PortMap { host: 8080, cluster: 80 }, PortMap { host: 8080, cluster: 443 }]).is_err());
+        assert!(check_ports(6443, &[PortMap { host: 0, cluster: 80 }]).is_err());
+        assert!(check_ports(6443, &[PortMap { host: 1, cluster: 1 }; MAX_PORTS + 1]).is_err());
+    }
+
+    #[test]
+    fn engines_are_reached_where_they_are() {
+        assert_eq!(host_for_socket(r"\\.\pipe\podman-machine-default"), "npipe:////./pipe/podman-machine-default");
+        assert_eq!(host_for_socket("/run/user/1000/podman/podman.sock"), "unix:///run/user/1000/podman/podman.sock");
+        assert_eq!(host_for_socket("npipe:////./pipe/dockerDesktopLinuxEngine"), "npipe:////./pipe/dockerDesktopLinuxEngine");
+        for local in
+            ["npipe:////./pipe/dockerDesktopLinuxEngine", "unix:///var/run/docker.sock", "tcp://127.0.0.1:2375", "tcp://localhost:2375", "tcp://[::1]:2375"]
+        {
+            assert!(is_local(local), "{local}");
+        }
+        for remote in ["ssh://me@build-box", "tcp://10.0.0.4:2376", "tcp://docker.internal:2375"] {
+            assert!(!is_local(remote), "{remote}");
+        }
+        let info = json!({ "host": { "remoteSocket": { "path": "unix:///run/user/1001/podman/podman.sock" }, "security": { "rootless": true } } });
+        assert_eq!(podman_api(&info), Some(("unix:///run/user/1001/podman/podman.sock".into(), true)));
+        let machine = json!({ "host": { "remoteSocket": { "path": "npipe:////./pipe/podman-machine-default" }, "security": { "rootless": false } } });
+        assert_eq!(podman_api(&machine), Some(("npipe:////./pipe/podman-machine-default".into(), false)));
+        assert_eq!(podman_api(&json!({})), None);
+        let distro = Backend { kind: EngineKind::Docker, exe: "C:\\Windows\\System32\\wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        assert_eq!(wsl_distro(&distro), Some("Ubuntu"));
+        assert_eq!(wsl_distro(&Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: strings(&["--context", "colima"]) }), None);
+    }
+
+    #[test]
+    fn k3d_lines_read_without_their_level_and_time() {
+        assert_eq!(clean_line("INFO[0002] Creating node 'k3d-quayside-server-0'"), "Creating node 'k3d-quayside-server-0'");
+        assert_eq!(clean_line("\u{1b}[36mINFO\u{1b}[0m[0012] Cluster 'quayside' created successfully!"), "Cluster 'quayside' created successfully!");
+        assert_eq!(clean_line("plain"), "plain");
+        let e = k3d_error("INFO[0000] Prep: Network\nERRO[0003] Failed Cluster Creation: port 6443 is already allocated\nINFO[0003] Deleting cluster", "");
+        assert_eq!(e.to_string(), "Failed Cluster Creation: port 6443 is already allocated");
+    }
+
+    #[test]
+    fn k3d_lists_the_token_and_what_runs() {
+        let out = r#"[{"name":"quayside","network":{"name":"k3d-quayside"},"token":"abc123","serversCount":1,"serversRunning":1,"agentsCount":2,"agentsRunning":1,"hasLoadbalancer":true},{"name":"other","token":"x"}]"#;
+        assert_eq!(parse_list(out, "quayside"), Some(Listed { token: Some("abc123".into()), servers_running: 1, agents: 2, agents_running: 1 }));
+        assert_eq!(parse_list(out, "missing"), None);
+        assert_eq!(parse_list("not json", "quayside"), None);
+    }
+
+    #[test]
+    fn the_engines_list_says_how_the_cluster_is() {
+        let c = |name: &str, state: ContainerState| (name.to_string(), state);
+        let up = [c("k3d-quayside-server-0", ContainerState::Running), c("k3d-quayside-serverlb", ContainerState::Running), c("web", ContainerState::Exited)];
+        assert_eq!(containers_state(&up, NAME), Containers::Running);
+        let down = [c("k3d-quayside-server-0", ContainerState::Exited), c("k3d-quayside-serverlb", ContainerState::Exited)];
+        assert_eq!(containers_state(&down, NAME), Containers::Stopped);
+        let half = [c("k3d-quayside-server-0", ContainerState::Running), c("k3d-quayside-agent-0", ContainerState::Exited)];
+        assert_eq!(containers_state(&half, NAME), Containers::Partial);
+        assert_eq!(containers_state(&[c("k3d-other-server-0", ContainerState::Running)], NAME), Containers::Missing);
+    }
+}

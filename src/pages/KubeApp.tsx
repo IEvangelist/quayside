@@ -29,12 +29,14 @@ import { Logs, type LogSource } from "../components/LogViewer";
 import { Lamp, openPort, portUrl, type LampSpec } from "../components/status";
 import { ContainerTerminal } from "../components/Terminal";
 import { Banner, Button, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
+import { Usage } from "../components/Usage";
 import type { AppContainer, AppModel, AppWorkload, KubeEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { canRestart, canScale, kubeApi, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
+import { formatCpu, formatMemory, sumSeries, usageKey, useKubeMetrics, useUsageVersion, workloadUsage, type KubeMetrics } from "../lib/kubeMetrics";
 import type { FeedSpec } from "../lib/logquery";
 import { useUi } from "../lib/ui";
 
@@ -152,6 +154,22 @@ function podPorts(w: AppWorkload): number[] {
   return [...new Set(w.containers.flatMap((c) => c.ports.filter((p) => p.hostPort == null && p.protocol === "tcp").map((p) => p.containerPort)))].sort((a, b) => a - b);
 }
 
+/** A workload's CPU and memory: its pods' summed, with how they moved while the page was open. */
+function WorkloadUsage({ context, namespace, w, metrics }: { context: string; namespace: string; w: AppWorkload; metrics: KubeMetrics | undefined }) {
+  const pods = (w.pods ?? []).map((p) => p.name);
+  const u = metrics?.available ? workloadUsage(metrics.pods, namespace, pods) : null;
+  if (!u) return null;
+  const keys = pods.map((p) => usageKey(context, "pod", namespace, p));
+  return (
+    <span className="kube-workload-usage">
+      <span className="kube-usage-label">CPU</span>
+      <Usage value={u.cpuMillis} series={sumSeries(keys, "cpu")} label={`CPU of ${w.name}`} format={formatCpu} />
+      <span className="kube-usage-label">Memory</span>
+      <Usage value={u.memoryBytes} series={sumSeries(keys, "memory")} label={`Memory of ${w.name}`} format={formatMemory} />
+    </span>
+  );
+}
+
 function WorkloadsPanel({
   app,
   allowed,
@@ -174,6 +192,8 @@ function WorkloadsPanel({
   const headingId = useId();
   const { forward, starting } = useForward(app);
   const forwardWhy = allowed("forward");
+  const metrics = useKubeMetrics(app.kube?.context, app.kube?.namespace ?? null, "pods");
+  useUsageVersion();
   return (
     <div className="kube-workloads">
       {app.workloads.map((w, i) => {
@@ -192,6 +212,7 @@ function WorkloadsPanel({
               </h3>
               <span className="app-role">{w.kind}</span>
               <span className="subtle num">{w.kind === "Job" ? `${w.ready ?? 0} of ${w.replicas} completed` : `${w.ready ?? 0} of ${w.replicas} ready`}</span>
+              {app.kube && <WorkloadUsage context={app.kube.context} namespace={app.kube.namespace} w={w} metrics={metrics.data} />}
               <span className="toolbar-spacer" />
               {canRestart(w) && (
                 <IconButton size="sm" icon={RotateCw} label={`Restart ${w.name}`} tooltip={restartWhy ?? "Restart (rolls out new pods)"} isDisabled={busy || !!restartWhy} onPress={() => onRestart(w)} />
@@ -405,7 +426,9 @@ function KubeApp() {
   const { jobs } = useActivity();
   const status = useKubeStatus();
   const context = status.data?.context ?? null;
-  const apps = useKubeApps(context, namespace, 5_000);
+  // The page sits at the polling budget, so while Workloads reads CPU and memory every 15 seconds,
+  // the app is read every 7.5 seconds instead of every 5 (docs/performance.md).
+  const apps = useKubeApps(context, namespace, params.get("tab") === "workloads" ? 7_500 : 5_000);
   const app = apps.data?.apps.find((a) => a.name === name);
   const allowed = useKubePermissions(app);
   const kubeJob = useKubeJob();

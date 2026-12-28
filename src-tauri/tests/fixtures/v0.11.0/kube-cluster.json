@@ -1,0 +1,6 @@
+{
+  "location": "D:\\Quayside\\kubernetes",
+  "port": 6443,
+  "addContext": true,
+  "startWithQuayside": false
+}

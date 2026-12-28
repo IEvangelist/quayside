@@ -1,7 +1,7 @@
 ---
 title: Kubernetes apps
-description: See the apps on a Kubernetes cluster beside your Compose apps, with the same graph, roles and logs, and restart, scale, delete, port-forward and open a shell from Quayside.
-share: Kubernetes apps beside Compose apps, with the same graph, roles and logs
+description: See the apps on a Kubernetes cluster beside your Compose apps, run a local k3s cluster on Windows, macOS or Linux, watch CPU and memory, and upgrade, roll back and install Helm releases.
+share: Kubernetes apps beside Compose apps, a local cluster on any OS, and Helm releases you can review before changing
 ---
 
 Apps running on a Kubernetes cluster (kind, k3d, minikube, Docker Desktop's or Rancher Desktop's cluster, or a remote one) show on the [Apps](/docs/apps) page beside your Compose apps, marked *Kubernetes*. Their pages have the same graph, roles and merged logs as a Compose app, plus their pods, Services, claims and the events Kubernetes reports.
@@ -16,23 +16,55 @@ On the Apps page, select **Kubernetes** in the header and choose a **Context** a
 
 ### Quayside's cluster
 
-Settings > Kubernetes runs a single-node k3s cluster for you. **Set Up…** asks for a folder for its disk, downloads Alpine Linux and k3s (about 85 MB, each checked against a pinned checksum), and creates a WSL distro named `quayside-k3s` there. It starts in a few seconds and listens on `https://127.0.0.1:6443`, or the next free port from 16443 when something else has 6443. It works with every engine, WSL Containers included.
+Settings > Kubernetes runs a local k3s cluster for you on Windows, macOS and Linux. **Set Up…** asks where it runs and how:
 
-::shot settings-kubernetes | Quayside's cluster, running with its disk on D:
+| Choice | What it sets |
+|---|---|
+| Where it runs | **In containers** on Docker Engine or Podman, made by k3d: a server, any agents, and a load balancer, each a container. On Windows, also **In a WSL distro of its own**: k3s in a distro named `quayside-k3s`, which works with every engine, WSL Containers included. WSL Containers and Apple's containers can't run the privileged containers k3s needs, and the dialog says so beside the choice |
+| k3s version | A release from the table Quayside ships with, each marked Supported, Support ends soon or End of life by the upstream Kubernetes dates |
+| Agents | Up to two more nodes, for trying how pods spread across nodes. Containers only |
+| Ports | Ports on 127.0.0.1 that Services of type LoadBalancer answer on. Containers only |
+| Disk folder | Where the distro's disk goes. WSL distro only |
+| Run metrics-server | On by default, for [CPU and memory](#cpu-and-memory) |
+| Add the quayside context to your kubeconfig | On by default |
+
+**What will change** lists each download, container, volume, port and file it would touch before anything happens, along with anything that stops it, such as a port another program has. **Set Up** then shows each step as it runs, with how long it took. **Run in Background** leaves it to [Activity](/docs/activity), and **Show Progress** in Settings opens it again.
+
+::shot kube-cluster-setup | Setting up Quayside's cluster in containers on Docker Engine
+
+::engines Quayside's cluster in containers
+
+Every port the cluster publishes binds 127.0.0.1, so nothing outside this computer reaches it. The API server listens on `https://127.0.0.1:6443`, or the next free port from 16443 when something else has 6443. k3d 5.9.0 downloads from GitHub, checked against its pinned checksum, and the engine pulls the k3s image and k3d's helper images by digest. The WSL distro downloads Alpine Linux and k3s (about 85 MB), each checked the same way.
 
 | Setting or action | What it does |
 |---|---|
-| Add the quayside context to your kubeconfig | On by default. Each start puts a `quayside` cluster, user and context in your kubeconfig, so kubectl, Helm and your editor reach the cluster. It goes into the first file `KUBECONFIG` lists, and kubectl's current context changes only when none of the files sets one. The first change keeps a copy of the file beside it as `config.quayside-backup`. A kubeconfig Quayside can't read, or that isn't UTF-8 or UTF-16 text, is left alone |
-| Start the cluster with Quayside | Starts it in the background when Quayside opens. It stops when Quayside quits either way |
-| **Stop** | Terminates the distro, with everything running in the cluster |
-| **Reset** | A menu with two choices. **Reset the System…** stops the quayside-k3s distro and starts k3s again, keeping workloads, volumes and loaded images. **Delete Everything…** deletes the cluster's workloads, volumes and loaded images, and starts it empty |
-| **Remove…** | Unregisters the distro, which deletes its disk, and takes the context out of your kubeconfig |
+| Add the quayside context to your kubeconfig | Each start puts a `quayside` cluster, user and context in your kubeconfig, so kubectl, Helm and your editor reach the cluster. It goes into the first file `KUBECONFIG` lists, and kubectl's current context changes only when none of the files sets one. The first change keeps a copy of the file beside it as `config.quayside-backup`. A kubeconfig Quayside can't read, or that isn't UTF-8 or UTF-16 text, is left alone |
+| Start the cluster with Quayside | Starts it when Quayside opens. The WSL distro stops when Quayside quits either way; containers keep running, like any others |
+| **Stop** | Stops the distro or the cluster's containers, with everything running in the cluster |
+| **Reset** | A menu with two choices. **Reset the System…** restarts the distro or the containers, keeping workloads, volumes and loaded images. **Delete Everything…** deletes all of those and starts the cluster empty on the same k3s version |
+| **Remove…** | Unregisters the distro, which deletes its disk, or deletes the containers and their volumes. Either way it takes the context out of your kubeconfig |
 
-To run an image you built without pushing it anywhere, choose **Load into Quayside's Cluster** from the image's actions. Pods find it when their `imagePullPolicy` is `IfNotPresent` or `Never`.
+::shot settings-kubernetes | Quayside's cluster in Settings, with its version, metrics-server and Helm
+
+To run an image you built without pushing it anywhere, choose **Load into Quayside's Cluster** from the image's actions. Quayside copies it into every node, and pods find it when their `imagePullPolicy` is `IfNotPresent` or `Never`.
+
+> [!NOTE]
+> With rootless Podman, k3s needs cgroup v2 with the cpu, cpuset and io controllers delegated to your user. [Troubleshooting](/docs/troubleshooting#quaysides-cluster-wont-start-on-rootless-podman) has the commands.
+
+### Versions and upgrades
+
+Settings > Kubernetes shows the cluster's k3s release and where upstream support for its Kubernetes version stands. **Upgrade…** offers the newer releases of the same minor version or the next, since Kubernetes moves one minor version at a time and can't go back. Workloads and data stay, and pods restart:
+
+| Cluster | How it upgrades |
+|---|---|
+| In containers | Quayside reads the cluster's join token, removes its containers and makes them again on the new k3s with the same volumes and token |
+| WSL distro | Quayside downloads the new k3s, checked against its pinned checksum, stops the distro, puts the new k3s in place and starts it again |
+
+Opening the version picker in **Set Up…** asks `update.k3s.io` whether k3s has releases newer than Quayside's table, and says so under the picker. Nothing else checks. Running a newer one takes a newer Quayside.
 
 ### Other local clusters
 
-kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine. kind, k3d and minikube's Docker driver need privileged containers, which WSL Containers can't run, so use Quayside's cluster there. On Linux, Quayside's Kubernetes tests pass on kind, with Docker Engine or rootless Podman, and on minikube's Docker driver.
+kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine. kind, k3d and minikube's Docker driver need privileged containers, which WSL Containers can't run, so use Quayside's cluster in its WSL distro there. On Linux, Quayside's Kubernetes tests pass on kind, with Docker Engine or rootless Podman, and on minikube's Docker driver.
 
 A cluster's node image takes 1 to 1.5 GB on the engine's disk. If that drive is nearly full, the engine's disk can't grow and its file system turns read-only, so move the engine's data to a roomier drive from [Storage](/docs/storage#move-data-to-another-drive) first.
 
@@ -41,7 +73,7 @@ Until kubectl and a context are both there, the **Kubernetes** button and the [c
 | Step | What Quayside offers |
 |---|---|
 | kubectl | **Get kubectl**, the same download as in Settings |
-| A cluster | On Windows, **Set Up Cluster** makes [Quayside's cluster](#quaysides-cluster) with its disk in Quayside's data folder, or **Choose Folder…** puts it elsewhere. A stopped one has **Start Cluster**. Elsewhere, the commands for a kind or minikube cluster, ready to copy |
+| A cluster | **Set Up Cluster…** opens the setup of [Quayside's cluster](#quaysides-cluster), and a stopped one has **Start Cluster**. When the engine can't run it, the reason, with the commands for a kind or minikube cluster, ready to copy |
 
 Once Quayside's cluster is running it's picked as the context, unless you'd picked one before. For a cluster you made yourself, select **Check Again** once it works in a terminal, then pick its context.
 
@@ -135,8 +167,45 @@ Choose a kind to see its objects with the status and detail `kubectl get` would 
 
 **Edit** turns the YAML into a text box. **Review Changes** sends it to the cluster as a server-side dry run, so the cluster's defaults, validation and admission all apply but nothing is stored, and shows what would change as a diff. **Apply** then replaces the object. If someone changed it since you opened it, the cluster refuses and nothing is overwritten. **Delete…** removes the object after you confirm; what owns it, like a Deployment for its pods, may create it again.
 
-Helm releases come from the Secrets Helm 3 keeps for each one, so Quayside needs no `helm` command: each release's chart and version, app version, revision, status and when it last changed.
+## CPU and memory
+
+With a metrics API in the cluster (`metrics.k8s.io`, which metrics-server serves), the cluster browser's Node and Pod lists add CPU and Memory columns: CPU in millicores, memory in MiB or GiB, a node's share of what it can allocate, and a line of each one's readings since the list opened. A Kubernetes app's Workloads tab shows each workload's CPU and memory, its pods' added together.
+
+::shot kube-metrics | Pods with their CPU and memory
+
+Quayside reads them every 15 seconds, as often as metrics-server does, and only while one of those views shows. A hidden window reads nothing. A cluster without the API says so and checks again once a minute.
+
+**Run metrics-server** in Settings > Kubernetes runs metrics-server v0.9.2 in the `kube-system` namespace of Quayside's cluster, pinned by digest, and asks for about 70 MB of memory. On Quayside's own cluster the Node and Pod lists offer **Turn On** as well. For another cluster, install metrics-server in it.
+
+## Helm
+
+**Releases**, under Helm in the cluster browser's kinds, lists the cluster's Helm releases from the Secrets Helm 3 and 4 keep for each one. Select a release to see it:
+
+| Tab | Shows |
+|---|---|
+| History | Every revision, newest first: its status, chart, app version, when it changed and what Helm said, with a Roll Back button on each earlier one |
+| Values | **Yours**, the values the release was given, or **Computed**, every value the chart rendered with |
+| Manifest | The objects the release made, with each Secret's values replaced by their size |
+| Notes | The chart's notes, when it has some |
+
+Reading releases needs no `helm`. Changing one does: Quayside uses Helm 4.3.3, which **Get Helm** downloads from get.helm.sh checked against its pinned checksum, or a `helm` 3.13 or newer on your PATH.
+
+| Action | What it does |
+|---|---|
+| **Upgrade…** | Choose the chart, a version and the values. Helm doesn't record which repository a release came from, so Quayside suggests the chart of that name in your repositories. Values are checked against the chart's `values.schema.json`, and rendered, as you type. **Review Changes** renders the upgrade with a server-side dry run, so the cluster's validation and admission apply, and shows each object it would change, add or remove as a diff. **Upgrade** then runs `helm upgrade` |
+| **Roll Back…** | Choose an earlier revision and see what going back changes. Helm then makes a new revision from it |
+| **Uninstall…** | Asks first, then deletes the objects the release made and its history. Claims a StatefulSet made stay, with their data |
+| **Install Chart…** | Search Artifact Hub, or type a chart from your repositories (`repo/chart`), an `oci://` reference or a URL. When Helm doesn't have the chart's repository, **Add Repository** adds it. Then choose a name, a namespace, a version and the values, and see what the chart makes before **Install** |
+| **Repositories…** | Adds and removes Helm's repositories, and **Update All** fetches their indexes again |
+
+::shot helm-upgrade-diff | Reviewing a Helm upgrade before it happens
+
+::engines Helm: history
+
+Each change runs as a job in [Activity](/docs/activity) with Helm's output. Searching Artifact Hub sends what you type to artifacthub.io; nothing else in Quayside contacts it.
 
 ## Agents
 
 The [MCP server](/docs/mcp-server) lists Kubernetes apps in `list_apps` with ids like `k8s/shop/web`, and `get_app`, `get_logs`, `restart_app`, `restart_service` and `remove_app` take them. `scale_workload` sets a Deployment's or StatefulSet's replicas, after asking you. They use the context and namespace chosen on the Apps page.
+
+Its `kubernetes` toolset adds `helm_list`, `helm_history` and `get_metrics` for the same context. `helm_upgrade` and `helm_rollback` show you the diff from a dry run and ask first, every time.

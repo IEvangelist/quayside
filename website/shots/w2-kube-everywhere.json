@@ -1,0 +1,37 @@
+[
+  {
+    "id": "kube-cluster-setup",
+    "alt": "Set up Quayside's cluster: In containers on Docker Engine chosen over a WSL distro of its own, k3s v1.37.4+k3s1 supported until Oct 28, 2027, one agent, port 8080 on 127.0.0.1 to port 80, metrics-server and the quayside context switched on, and What will change listing the downloads, the containers and their volumes, the ports published on 127.0.0.1 and the kubeconfig change.",
+    "route": "?scenario=w2-kube-everywhere-docker#/settings?section=kubernetes",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Set Up…", "exact": true } },
+      { "wait": 500 },
+      { "click": { "text": "1", "exact": true, "within": "[role=radiogroup][aria-label=Agents]" } },
+      { "click": { "role": "button", "name": "Add Port" } },
+      { "wait": 600 }
+    ],
+    "height": 1220,
+    "settle": 900
+  },
+  {
+    "id": "kube-metrics",
+    "alt": "The Kubernetes page on Pods: each pod's status beside its CPU in millicores and its memory in MiB, each with a line of the last few minutes of readings, and a note that they refresh every 15 seconds.",
+    "route": "#/kubernetes?kind=pods",
+    "settle": 1200
+  },
+  {
+    "id": "helm-upgrade-diff",
+    "alt": "Reviewing the upgrade of the redis Helm release from chart 21.2.0 to 21.2.3, checked by the API server with a dry run: 2 changed, 1 added and 4 unchanged, with the ConfigMap's diff open on its chart labels and maxmemory-policy, and Upgrade to 21.2.3 to go ahead.",
+    "route": "#/kubernetes?kind=helm-releases&ns=shop&name=redis",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Upgrade…" } },
+      { "wait": 2400 },
+      { "click": { "role": "button", "name": "Review Changes" } },
+      { "wait": 1600 }
+    ],
+    "height": 1000,
+    "settle": 900
+  }
+]

@@ -5,16 +5,19 @@ import { Cell, Header, ListBox, ListBoxItem, ListBoxSection, Row, Tab, Table, Ta
 import { useSearchParams } from "react-router";
 import { DiffView } from "../components/ai/DiffView";
 import { CodeView } from "../components/FilePreview";
+import { HelmReleases, HelmReleaseView } from "../components/HelmReleases";
 import { KubeControls } from "../components/Kube";
-import { KubeSetup } from "../components/KubeCluster";
+import { KubeSetup, MetricsOff } from "../components/KubeCluster";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp, type LampSpec } from "../components/status";
 import { Banner, Button, EmptyState, SearchFilter, SkeletonRows } from "../components/ui";
+import { Usage } from "../components/Usage";
 import type { DiffLine } from "../lib/ai";
-import type { HelmRelease, KubeObjectRow, KubeResourceKind } from "../lib/api";
+import type { KubeObjectRow, KubeResourceKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { pluralize } from "../lib/format";
 import { KUBE_STATUS_KEY, kubeApi, since, useKubeSelect, useKubeStatus } from "../lib/kube";
+import { formatCpu, formatMemory, useKubeMetrics, usageKey, usageSeries, useUsageVersion, type KubeMetrics, type MetricsScope } from "../lib/kubeMetrics";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { matches, SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -90,15 +93,30 @@ const OBJECT_COLUMNS: Col[] = [
   { id: "age", label: "Age", className: "", min: 72, max: 110, hide: 3 },
 ];
 
-const HELM_COLUMNS: Col[] = [
-  { id: "name", label: "Release", className: "", min: 140, max: 320, grow: 1 },
-  { id: "namespace", label: "Namespace", className: "", min: 96, max: 200, hide: 3 },
-  { id: "chart", label: "Chart", className: "", min: 140, max: 320, grow: 1, hide: 1 },
-  { id: "app", label: "App version", className: "", min: 96, max: 160, hide: 2 },
-  { id: "revision", label: "Revision", className: "", min: 80, max: 100, hide: 4 },
-  { id: "status", label: "Status", className: "col-status", min: 110, max: 200, keep: true },
-  { id: "updated", label: "Updated", className: "", min: 80, max: 120, hide: 5 },
+/** CPU and memory beside the status, for the kinds the metrics API reads; they hide after the detail. */
+const USAGE_COLUMNS: Col[] = [
+  { id: "cpu", label: "CPU", className: "col-usage", min: 132, max: 180, keep: true, hide: 0.5 },
+  { id: "memory", label: "Memory", className: "col-usage", min: 148, max: 200, keep: true, hide: 0.6 },
 ];
+
+const USAGE_SCOPE: Partial<Record<string, MetricsScope>> = { nodes: "nodes", pods: "pods" };
+
+interface RowUsage {
+  cpu: number;
+  memory: number;
+  cpuOf: number | null;
+  memoryOf: number | null;
+  key: string;
+}
+
+function rowUsage(context: string, metrics: KubeMetrics, scope: MetricsScope, r: KubeObjectRow): RowUsage | null {
+  if (scope === "nodes") {
+    const n = metrics.nodes.find((x) => x.name === r.name);
+    return n ? { cpu: n.cpuMillis, memory: n.memoryBytes, cpuOf: n.cpuAllocatableMillis, memoryOf: n.memoryAllocatableBytes, key: usageKey(context, "node", null, n.name) } : null;
+  }
+  const p = metrics.pods.find((x) => x.name === r.name && x.namespace === r.namespace);
+  return p ? { cpu: p.cpuMillis, memory: p.memoryBytes, cpuOf: null, memoryOf: null, key: usageKey(context, "pod", p.namespace, p.name) } : null;
+}
 
 function ObjectTable({ context, kind, namespace, onOpen }: { context: string; kind: KubeResourceKind; namespace: string | null; onOpen: (row: KubeObjectRow) => void }) {
   const [query, setQuery] = useState("");
@@ -108,8 +126,17 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
     refetchInterval: 15_000,
     retry: false,
   });
+  const scope = USAGE_SCOPE[kind.resource];
+  const metrics = useKubeMetrics(context, kind.namespaced ? namespace : null, scope ?? "nodes", !!scope);
+  useUsageVersion();
+  const usage = scope && metrics.data?.available ? metrics.data : null;
   const rows = (list.data?.rows ?? []).filter((r) => matches(query, r.name, r.namespace ?? "", r.status ?? "", r.detail ?? ""));
-  const specs = useMemo(() => OBJECT_COLUMNS.filter((c) => c.id !== "namespace" || kind.namespaced), [kind.namespaced]);
+  const specs = useMemo(() => {
+    const base = OBJECT_COLUMNS.filter((c) => c.id !== "namespace" || kind.namespaced);
+    if (!usage) return base;
+    const at = base.findIndex((c) => c.id === "status") + 1;
+    return [...base.slice(0, at), ...USAGE_COLUMNS, ...base.slice(at)];
+  }, [kind.namespaced, usage]);
   const layout = useColumnLayout("kube-objects", specs, rows);
   const columns = layout.columns;
   return (
@@ -117,7 +144,9 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
       <div className="toolbar" role="search">
         <SearchFilter label={`Filter ${kind.kind}`} value={query} onChange={setQuery} placeholder={`Filter ${kind.kind}…`} />
         {list.data && <span className="subtle">{pluralize(rows.length, "object")}</span>}
+        {usage && <span className="subtle kube-usage-note">CPU and memory every 15 seconds</span>}
       </div>
+      {scope && metrics.data && !metrics.data.available && <MetricsOff context={context} reason={metrics.data.reason} />}
       {list.data?.warnings.map((w) => (
         <Banner key={w} tone="warn" icon={TriangleExclamationPoint} title="Some objects aren't listed">
           {w}
@@ -162,6 +191,19 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
                         );
                       case "status":
                         return <Cell textValue={r.status ?? ""}>{r.status ? <Lamp spec={rowLamp(r)} /> : <span className="subtle">—</span>}</Cell>;
+                      case "cpu":
+                      case "memory": {
+                        const u = usage && scope ? rowUsage(context, usage, scope, r) : null;
+                        if (!u) return <Cell textValue="">{<span className="subtle">—</span>}</Cell>;
+                        const cpu = col.id === "cpu";
+                        const format = cpu ? formatCpu : formatMemory;
+                        const value = cpu ? u.cpu : u.memory;
+                        return (
+                          <Cell textValue={format(value)}>
+                            <Usage value={value} of={cpu ? u.cpuOf : u.memoryOf} series={usageSeries(u.key)?.[cpu ? "cpu" : "memory"] ?? []} label={`${cpu ? "CPU" : "Memory"} of ${r.name}`} format={format} />
+                          </Cell>
+                        );
+                      }
                       case "detail":
                         return (
                           <Cell textValue={r.detail ?? ""}>
@@ -185,81 +227,6 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
         </TableFrame>
       )}
     </section>
-  );
-}
-
-function HelmTable({ context, namespace }: { context: string; namespace: string | null }) {
-  const list = useQuery({ queryKey: ["kube", "helm", context, namespace], queryFn: () => kubeApi.helmReleases(context, namespace), retry: false });
-  const releases: HelmRelease[] = list.data ?? [];
-  const layout = useColumnLayout("kube-helm", HELM_COLUMNS, releases);
-  const columns = layout.columns;
-  if (list.isPending) return <SkeletonRows rows={3} label="Loading Helm releases" />;
-  if (list.error) return <Problem error={list.error} />;
-  if (releases.length === 0) return <EmptyState title="No Helm releases">Charts installed with Helm 3 show here, read from the Secrets Helm keeps for each release.</EmptyState>;
-  return (
-    <TableFrame ref={layout.ref} {...layout.containerProps}>
-      <Table aria-label="Helm releases" className="table">
-        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
-          {(col) => (
-            <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "name"}>
-              {col.label}
-            </SortableColumn>
-          )}
-        </TableHeader>
-        <TableBody items={releases.map((r) => ({ ...r, id: `${r.namespace}/${r.name}` }))} dependencies={[columns]}>
-          {(r) => (
-            <Row id={r.id} columns={columns} className="react-aria-Row">
-              {(col) => {
-                switch (col.id) {
-                  case "name":
-                    return (
-                      <Cell textValue={r.name}>
-                        <span className="cell-title mono truncate" translate="no">
-                          {r.name}
-                        </span>
-                      </Cell>
-                    );
-                  case "namespace":
-                    return (
-                      <Cell textValue={r.namespace}>
-                        <span className="mono subtle truncate">{r.namespace}</span>
-                      </Cell>
-                    );
-                  case "chart":
-                    return (
-                      <Cell textValue={r.chart ?? ""}>
-                        <span className="mono truncate" translate="no">
-                          {r.chart ? `${r.chart} ${r.chartVersion ?? ""}` : "—"}
-                        </span>
-                      </Cell>
-                    );
-                  case "app":
-                    return <Cell>{r.appVersion ?? "—"}</Cell>;
-                  case "revision":
-                    return (
-                      <Cell>
-                        <span className="num">{r.revision}</span>
-                      </Cell>
-                    );
-                  case "status":
-                    return (
-                      <Cell textValue={r.status}>
-                        <Lamp spec={rowLamp({ status: r.status, healthy: r.status === "deployed" ? true : r.status === "failed" ? false : null })} />
-                      </Cell>
-                    );
-                  default:
-                    return (
-                      <Cell>
-                        <span className="subtle">{r.updated ? since(r.updated) : ""}</span>
-                      </Cell>
-                    );
-                }
-              }}
-            </Row>
-          )}
-        </TableBody>
-      </Table>
-    </TableFrame>
   );
 }
 
@@ -519,7 +486,11 @@ export function KubeBrowserPage() {
           {kinds.data ? <KindList kinds={kinds.data} selected={selected} onSelect={(resource) => set({ kind: resource, name: null, ns: null })} /> : <SkeletonRows rows={8} label="Loading kinds" />}
           <div className="kube-browser-main">
             {selected === HELM ? (
-              <HelmTable context={context} namespace={namespace} />
+              objectName && objectNamespace ? (
+                <HelmReleaseView key={`${context}/${objectNamespace}/${objectName}`} context={context} namespace={objectNamespace} name={objectName} onBack={() => set({ name: null, ns: null })} />
+              ) : (
+                <HelmReleases context={context} namespace={namespace} onOpen={(r) => set({ name: r.name, ns: r.namespace })} />
+              )
             ) : !kind ? (
               kinds.data && <EmptyState title="That kind isn't on this cluster">Choose another kind.</EmptyState>
             ) : open ? (

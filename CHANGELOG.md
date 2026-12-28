@@ -171,6 +171,14 @@ A container's row menu, the **More** menu on its page and the command palette no
 - `quayside status` names a remote engine in use, and `quayside engines` lists it on a row of its own, with its host. `quayside engine use` switches to a remote engine by its name or ID.
 - With the change timeline on, a remote engine's apps and containers keep timelines apart from those on this computer's engine of the same kind.
 
+### Kubernetes on any OS
+
+- Quayside's cluster runs on macOS and Linux too: **Set Up…** in **Settings** > **Kubernetes** makes it in containers on Docker Engine or Podman, with k3d, and on Windows offers that or its own WSL distro. Choose its k3s version, up to two agents and ports for LoadBalancer Services. **What will change** lists every download, container, volume and port first, and each step shows as it runs. Every port it publishes is on 127.0.0.1 only. See [Kubernetes](https://ievangelist.github.io/quayside/docs/kubernetes#quaysides-cluster).
+- Each k3s version shows whether upstream still supports it, and **Upgrade…** moves the cluster to a newer one, keeping its workloads and data.
+- **Run metrics-server** gives the cluster browser's nodes and pods CPU and Memory columns, each with a line of its recent readings, and a Kubernetes app's workloads show their CPU and memory too. Quayside reads them every 15 seconds, and only while they're on screen.
+- Helm releases open to their history, values and manifest. **Upgrade…** checks your values against the chart's schema as you type and shows what changes, object by object, from a dry run on the cluster before anything happens. **Roll Back…** shows its diff the same way, **Uninstall…** asks first, and **Install Chart…** searches Artifact Hub and adds the chart's repository when Helm doesn't have it. Quayside gets a pinned Helm for you when you don't have one.
+- Agents can list Helm releases, read a release's history and the cluster's CPU and memory through the MCP server's new `kubernetes` toolset. Upgrading and rolling back a release show you the diff and ask every time.
+
 ### Fixes
 
 - On Windows, `quayside` and `quayside mcp` no longer talk to a pipe that a sandboxed program running as you made under Quayside's name while Quayside wasn't running. They already refused one owned by another account.

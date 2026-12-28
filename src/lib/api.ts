@@ -1085,6 +1085,12 @@ export interface KubeStatus {
 
 export type KubeClusterState = "notInstalled" | "stopped" | "starting" | "running" | "failed";
 
+/** One way Quayside's cluster could run here: in a WSL distro, or in containers on the active engine. */
+export type KubeClusterRuntime = ({ support: "available" } | { support: "unsupported"; reason: string }) & {
+  kind: "wsl" | "k3d";
+  engine: EngineKind | null;
+};
+
 /** A kind the API server serves, as the cluster browser lists it. */
 export interface KubeResourceKind {
   /** What kubectl takes: `deployments.apps`, or `pods`. */
@@ -1123,10 +1129,23 @@ export interface HelmRelease {
   updated: string | null;
 }
 
-/** Quayside's own cluster: k3s in its own WSL distro. */
+/** Quayside's own cluster: k3s in its own WSL distro, or in containers on Docker Engine or Podman. */
 export type KubeClusterStatus = ({ support: "available" } | { support: "unsupported"; reason: string }) & {
   state: KubeClusterState;
+  /** How it runs, once it's set up. */
+  kind: "wsl" | "k3d" | null;
+  /** The ways it could run here, for setting it up. */
+  runtimes: KubeClusterRuntime[];
+  /** The k3s release it runs, or would run. */
   version: string;
+  versionStatus: "supported" | "endsSoon" | "endOfLife";
+  /** Releases it can upgrade to, newest first. */
+  upgrades: string[];
+  metrics: boolean;
+  /** k3d: the engine its containers run on, its agents and the ports its load balancer publishes. */
+  engine: EngineKind | null;
+  agents: number;
+  ports: { host: number; cluster: number }[];
   location: string | null;
   /** Where setting up puts the disk when no folder is chosen. */
   defaultLocation: string;

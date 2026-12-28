@@ -61,6 +61,7 @@ const MAX_BUILDS: u32 = 50;
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod craft;
+mod kubernetes;
 mod remote;
 mod sandbox;
 mod savepoints;
@@ -495,6 +496,35 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Read,
         open_world: true,
     },
+    reader(
+        "helm_list",
+        "List Helm Releases",
+        "Helm releases in the Kubernetes context picked on Quayside's Apps page: chart and version, app version, revision, status and when each changed. Give namespace for one.",
+    ),
+    reader(
+        "helm_history",
+        "Get Helm History",
+        "One Helm release's revisions, newest first, with each one's status, chart and what Helm said; the values it was given (secrets masked); and the objects it made.",
+    ),
+    reader(
+        "get_metrics",
+        "Get Kubernetes Metrics",
+        "CPU and memory each node and pod uses now, from the cluster's metrics API, busiest pods first. Says so when the cluster has no metrics-server.",
+    ),
+    Spec {
+        name: "helm_upgrade",
+        title: "Upgrade Helm Release",
+        description: "Upgrades a Helm release. chart is repo/chart or oci://…, since Helm doesn't record where it came from. values replaces its values; leave it out to keep them. Shows the user the changes from a dry run and asks first.",
+        effect: Effect::Destroy,
+        open_world: true,
+    },
+    Spec {
+        name: "helm_rollback",
+        title: "Roll Back Helm Release",
+        description: "Rolls a Helm release back to an earlier revision, as helm_history lists them. Shows the user what changes and asks first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -598,6 +628,11 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
     Toolset { name: "remote", summary: "engines on other computers", tools: &["list_remote_engines", "test_remote_engine"] },
     Toolset { name: "logs", summary: "search logs with a query language, and log alert rules", tools: &["query_logs", "get_log_alerts"] },
+    Toolset {
+        name: "kubernetes",
+        summary: "Helm releases (list, history, upgrade, roll back) and CPU and memory from the metrics API",
+        tools: &["helm_list", "helm_history", "get_metrics", "helm_upgrade", "helm_rollback"],
+    },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -797,6 +832,29 @@ fn schema(name: &str) -> Value {
                 "labels": { "type": "object", "maxProperties": 64, "additionalProperties": { "type": "string" } }
             }),
             &["name"],
+        ),
+        "helm_list" => object(json!({ "namespace": { "type": "string", "description": "Default: every namespace." } }), &[]),
+        "helm_history" => object(json!({ "release": { "type": "string" }, "namespace": { "type": "string" } }), &["release", "namespace"]),
+        "get_metrics" => object(
+            json!({
+                "namespace": { "type": "string", "description": "Pods in this namespace only." },
+                "top": { "type": "integer", "minimum": 1, "maximum": 200, "description": "How many pods. Default 20." }
+            }),
+            &[],
+        ),
+        "helm_upgrade" => object(
+            json!({
+                "release": { "type": "string" },
+                "namespace": { "type": "string" },
+                "chart": { "type": "string", "description": "Like bitnami/redis or oci://registry-1.docker.io/bitnamicharts/redis." },
+                "version": { "type": "string", "description": "Default: the newest." },
+                "values": { "type": "object", "description": "All the release's values, as Helm's -f takes them." }
+            }),
+            &["release", "namespace", "chart"],
+        ),
+        "helm_rollback" => object(
+            json!({ "release": { "type": "string" }, "namespace": { "type": "string" }, "revision": { "type": "integer", "minimum": 1 } }),
+            &["release", "namespace", "revision"],
         ),
         "exec_in_sandbox" => object(
             json!({
@@ -1734,6 +1792,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             remote::list(ctx).await.map(render)
         }),
         "test_remote_engine" => boxed(move || async move { remote::test(ctx, parse(args)?).await.map(render) }),
+        "helm_list" => boxed(move || async move { kubernetes::helm_list(ctx, parse(args)?).await.map(render) }),
+        "helm_history" => boxed(move || async move { kubernetes::helm_history(ctx, parse(args)?).await.map(render) }),
+        "get_metrics" => boxed(move || async move { kubernetes::get_metrics(ctx, parse(args)?).await.map(render) }),
+        "helm_upgrade" => boxed(move || async move { kubernetes::helm_upgrade(ctx, spec, parse(args)?, consent).await }),
+        "helm_rollback" => boxed(move || async move { kubernetes::helm_rollback(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -4571,6 +4634,8 @@ mod tests {
                 "prune_build_cache",
                 "exec_in_container",
                 "restore_save_point",
+                "helm_upgrade",
+                "helm_rollback"
             ],
             "deleting, overwriting and scaling always ask"
         );

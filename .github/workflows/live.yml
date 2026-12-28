@@ -68,6 +68,16 @@ jobs:
         if: inputs.cluster == 'none'
         with:
           enable-cache: false
+      # k3s in rootless Podman (Quayside's k3d cluster) needs the cpu, cpuset and io cgroup
+      # controllers too, and a user's systemd only gets memory and pids by default.
+      - name: Delegate cgroup controllers to the runner's user
+        if: inputs.engine == 'podman'
+        run: |
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+          sudo systemctl daemon-reload
+          sudo systemctl restart "user@$(id -u).service"
+          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers" || echo "No systemd user manager for $(id -u)"
       # Ubuntu 24.04 has Podman 4.9; Quayside needs 5.0 or later, which Homebrew has. Ubuntu's AppArmor
       # only lets its own /usr/bin/podman make the user namespaces rootless Podman needs.
       - name: Podman 5

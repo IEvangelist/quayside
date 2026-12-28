@@ -621,6 +621,28 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             verb("Creating", "Created", &format!("the network {network}"))
         }
         "scan_image" => verb("Scanning", "Scanned", &image),
+        "helm_list" => match arg("namespace") {
+            Some(ns) => verb("Listing", "Listed", &format!("Helm releases in {ns}")),
+            None => verb("Listing", "Listed", "Helm releases"),
+        },
+        "helm_history" | "helm_upgrade" | "helm_rollback" => {
+            let release = arg("release").unwrap_or_else(|| "the release".into());
+            match name {
+                "helm_history" => verb("Reading", "Read", &format!("the history of {release}")),
+                "helm_upgrade" => {
+                    let to = arg("version").map(|v| format!(" to {v}")).unwrap_or_default();
+                    verb("Upgrading", "Upgraded", &format!("{release}{to}"))
+                }
+                _ => {
+                    let to = args.get("revision").and_then(Value::as_u64).map(|r| format!(" to revision {r}")).unwrap_or_default();
+                    verb("Rolling back", "Rolled back", &format!("{release}{to}"))
+                }
+            }
+        }
+        "get_metrics" => match arg("namespace") {
+            Some(ns) => verb("Measuring", "Measured", &format!("CPU and memory of pods in {ns}")),
+            None => verb("Measuring", "Measured", "CPU and memory of the cluster's nodes and pods"),
+        },
         other => pair(format!("Running {other}"), format!("Ran {other}")),
     }
 }
@@ -907,6 +929,7 @@ mod tests {
         assert_eq!(describe("launch_template", &json!({ "template": "postgres", "name": "orders-db" })).1, "Launched orders-db");
         assert_eq!(describe("propose_container_files", &json!({ "folder": "C:\\src\\shop\\" })).1, "Drafted container files for shop");
         assert_eq!(describe("create_network", &json!({ "name": "payments" })).0, "Creating the network payments");
+        assert_eq!(describe("helm_rollback", &json!({ "release": "redis", "namespace": "shop", "revision": 2 })).1, "Rolled back redis to revision 2");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

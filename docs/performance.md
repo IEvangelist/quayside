@@ -299,6 +299,18 @@ A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of 
 | Alert rules on | One follow per running container a rule names | `logs --follow` from that moment (`--since` now on WSL Containers, which refuses `--tail 0`), counted as the lines arrive; rules for no lines are checked every 15 seconds, only while one follows something. On the test PC a rule fired 69 to 147 ms after the third matching line on Docker Desktop 29.10.2 (`logalerts::runner::live`, on the engine's clock) |
 | Startup JavaScript | 900 KB | 882 KB, 502 bytes more than main's (`scripts/check-bundle.mjs`). The summary (9 KB) and the rules dialog (14 KB) load the first time they open, and the listener that turns a firing into a notification (1 KB) loads only while the flag is on |
 
+## Kubernetes on every OS
+
+[Quayside's cluster](../website/content/docs/kubernetes.md#quaysides-cluster) and Helm change nothing until asked, and read only while their views show. Measured with `kube::cluster::live::k3d_end_to_end::docker` in a debug build on a Windows 11 PC (build 26300) with Docker Desktop 29.10.2, while other builds kept its CPU busy:
+
+| Measure | Budget | Now |
+|---|---|---|
+| CPU and memory reads | Every 15 s while Nodes, Pods or an app's Workloads tab shows; none while the window is hidden | Held per page by the polling budget test, below |
+| Setting up in containers: k3d download, image pulls, a server and an agent, metrics-server | None | 52 to 70 s over three runs; 46 to 53 s on rootless Podman 5 on CI's Ubuntu runner |
+| Upgrading from k3s 1.36.8 to 1.37.4, keeping the data | None | 31 to 47 s over three runs; 50 s on rootless Podman |
+| A Helm preview's diff | Off the window's thread | Rendered manifests are compared in the backend (`kube::helm::diff_manifests` in `spawn_blocking`); the dialog draws an object's lines only once it's open, the first three to start with |
+| Version check | Only when the version picker opens | One request to `update.k3s.io`, kept an hour |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -313,13 +325,17 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Apps | 12 (`kube_apps` 6, `containers_list` 4, `apps_list` 2) | 0 | 0 |
 | An app's Graph, Logs, Timeline and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
 | A Kubernetes app | 16 (`kube_apps` 12, `containers_list` 4) | 0 | 0 |
+| A Kubernetes app's Workloads tab | 16 (`kube_apps` 8, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
 | Kubernetes | 8 (`kube_objects` 4, `containers_list` 4) | 0 | 0 |
+| Kubernetes, on Nodes or Pods | 12 (`kube_objects` 4, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
+| Kubernetes, on Helm releases | 8 (`kube_helm_releases` 4, `containers_list` 4) | 0 | 0 |
+| A Helm release | 4 (`containers_list`) | 0 | 0 |
 | Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
-A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.
+A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. Its Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does, so while that tab shows, the app is read every 7.5 seconds instead of every 5. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
 
 ## The Ports page
 

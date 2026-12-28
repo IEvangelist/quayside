@@ -53,8 +53,6 @@ export const kubeApi = {
     call<KubeForward>("kube_forward_start", { context, namespace, target, remotePort, localPort }),
   forwardStop: (id: string) => call<boolean>("kube_forward_stop", { id }),
   clusterStatus: () => call<KubeClusterStatus>("kube_cluster_status"),
-  clusterInstall: (location: string, addContext: boolean, jobId: string, onOutput: (line: string) => void) =>
-    call<KubeClusterStatus>("kube_cluster_install", { location, addContext, jobId, onOutput: lines(onOutput) }),
   clusterStart: (jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_start", { jobId, onOutput: lines(onOutput) }),
   clusterStop: () => call<KubeClusterStatus>("kube_cluster_stop"),
   clusterReset: (level: ResetLevel, jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_reset", { level, jobId, onOutput: lines(onOutput) }),

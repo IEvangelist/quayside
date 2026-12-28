@@ -381,7 +381,7 @@ pub fn token_url(challenge: &str) -> Option<String> {
     Some(if params.is_empty() { realm } else { format!("{realm}{}{}", if realm.contains('?') { '&' } else { '?' }, params.join("&")) })
 }
 
-async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
+pub(crate) async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
     use crate::layers::remote::{Registry, parse_reference};
     let mut registry = Registry::new(parse_reference(&format!("{host}/{path}"))?)?;
     // Signs in with Docker's saved sign-ins or the provider's CLI when the registry asks.

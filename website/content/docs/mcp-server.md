@@ -61,6 +61,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `timeline` | `get_timeline`: what changed on an app or a container and who did it, newest first, while the [change timeline](/docs/app-details#timeline) is on in [Labs](/docs/labs) |
 | `remote` | The [remote engines](/docs/engines#remote-engines) you added, with each one's state and round trip, and a connection test of one. Adding, trusting a host key, switching and removing stay with you |
 | `logs` | `query_logs`: a container's or an app's recent logs searched with the [Logs tab's query language](/docs/container-details#queries), newest matches first, with secrets masked. `get_log_alerts`: your [alert rules](/docs/container-details#alert-rules), what each follows and when it last fired, while they're on in Labs |
+| `kubernetes` | [Helm releases](/docs/kubernetes#helm), their history, upgrades and rollbacks, and CPU and memory from the cluster's metrics API, in the context the Apps page shows |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -101,6 +102,8 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_events` | What happened on the engine in the last hour: containers that started, died, were killed for memory or changed health, and images, volumes and networks that came or went |
 | `list_templates` | The [template](/docs/templates) catalog, with any that can't launch on this engine and why, and what's been launched from it with its ports and connection strings. Passwords stay masked |
 | `list_remote_engines`, `test_remote_engine` | The [remote engines](/docs/engines#remote-engines) you added, with each one's host, state and round trip, and which is in use. The test signs in over SSH and runs the same six steps as **Test Connection**, with the fix for the first that fails. A host key nobody has trusted yet stops it: only you trust one, in Quayside |
+| `helm_list`, `helm_history` | Helm releases in the Kubernetes context, and one release's revisions, the values it was given with secrets masked, and the objects it made |
+| `get_metrics` | CPU and memory each node and pod uses now, busiest pods first, or that the cluster has no metrics-server |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes
@@ -155,7 +158,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `take_save_point`, of one volume or every volume of an app, running, paused or stopped while it copies | `restore_save_point`, which names the volumes it replaces and the containers that stop, and keeps a save point of what's there first so the restore can be undone |
-| `run_network_trace`, `rebuild_image` | `scale_workload` |
+| `run_network_trace`, `rebuild_image` | `scale_workload`, and `helm_upgrade` and `helm_rollback`, which show the diff from a dry run |
 | `run_network_doctor`, which runs a short-lived helper container to check the way out to a host on the internet, as [Network Doctor](/docs/diagnostics#network-doctor) does, and returns the verdict, its fixes and each step's result | |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names), can't use the host's network, and gives the container every GPU only when asked (`gpus: "all"`) and the engine can | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
@@ -167,7 +170,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 
 Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 
-**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
+**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container, scaling a workload or changing a Helm release never offers it.
 
 ## Policies
 

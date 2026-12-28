@@ -243,7 +243,7 @@ pub fn run() {
             savepoints::init(data.clone(), app.handle().clone());
             // After every state the command line's methods read is managed.
             cli::server::setup(app.handle());
-            kube::cluster::setup(data);
+            kube::cluster::setup_at_start(data);
             tray::setup(app)?;
             links::setup(app);
             std::thread::spawn(commands::sweep_open_copies);
@@ -415,14 +415,39 @@ pub fn run() {
             kube::actions::kube_forward_start,
             kube::actions::kube_forward_stop,
             kube::cluster::kube_cluster_status,
-            kube::cluster::kube_cluster_install,
+            kube::cluster::kube_cluster_plan,
+            kube::cluster::kube_cluster_setup,
+            kube::cluster::kube_cluster_upgrade,
+            kube::cluster::kube_cluster_versions,
+            kube::cluster::kube_cluster_newer,
             kube::cluster::kube_cluster_start,
             kube::cluster::kube_cluster_stop,
             kube::cluster::kube_cluster_reset,
             kube::cluster::kube_cluster_remove,
             kube::cluster::kube_cluster_set,
+            kube::cluster::kube_cluster_metrics,
             kube::cluster::kube_cluster_load_image,
             kube::cluster::kubectl_install,
+            kube::metrics::kube_metrics,
+            kube::helm::helm_status,
+            kube::helm::helm_get,
+            kube::helm::kube_helm_release,
+            kube::helm::kube_helm_upgrade_preview,
+            kube::helm::kube_helm_upgrade,
+            kube::helm::kube_helm_rollback_preview,
+            kube::helm::kube_helm_rollback,
+            kube::helm::kube_helm_uninstall,
+            kube::helm::kube_helm_install_preview,
+            kube::helm::kube_helm_install,
+            kube::helm::helm_chart,
+            kube::helm::helm_check_values,
+            kube::helm::helm_chart_versions,
+            kube::helm::helm_charts_named,
+            kube::helm::helm_repos,
+            kube::helm::helm_repo_add,
+            kube::helm::helm_repo_remove,
+            kube::helm::helm_repo_update,
+            kube::helm::helm_hub_search,
             kube::browse::kube_kinds,
             kube::browse::kube_objects,
             kube::browse::kube_object_yaml,

@@ -1,0 +1,12 @@
+{
+  "location": null,
+  "port": 16443,
+  "addContext": true,
+  "startWithQuayside": false,
+  "kind": "k3d",
+  "version": "v1.36.8+k3s1",
+  "metrics": true,
+  "engine": "docker",
+  "agents": 2,
+  "ports": [{ "host": 8080, "cluster": 80 }]
+}

@@ -31,9 +31,14 @@ pub enum Tool {
     Cli,
     Compose,
     Buildx,
+    /// k3s in containers, for Quayside's cluster on Docker Engine and Podman (`kube::k3d`).
+    K3d,
+    /// Helm, for installing, upgrading and rolling back charts (`kube::helm`).
+    Helm,
 }
 
 impl Tool {
+    /// The docker CLI and its plugins, which Settings > Docker CLI installs together.
     const ALL: [Tool; 3] = [Tool::Cli, Tool::Compose, Tool::Buildx];
 
     fn name(self) -> &'static str {
@@ -41,6 +46,8 @@ impl Tool {
             Tool::Cli => "the docker CLI",
             Tool::Compose => "Docker Compose",
             Tool::Buildx => "Docker Buildx",
+            Tool::K3d => "k3d",
+            Tool::Helm => "Helm",
         }
     }
 
@@ -50,6 +57,8 @@ impl Tool {
             Tool::Cli => "docker",
             Tool::Compose => "docker-compose",
             Tool::Buildx => "docker-buildx",
+            Tool::K3d => "k3d",
+            Tool::Helm => "helm",
         })
     }
 }
@@ -74,10 +83,14 @@ pub struct Pinned {
 const CLI_VERSION: &str = "29.10.2";
 const COMPOSE_VERSION: &str = "5.8.1";
 const BUILDX_VERSION: &str = "0.39.1";
+pub const K3D_VERSION: &str = "5.9.0";
+pub const HELM_VERSION: &str = "4.3.3";
 
 /// `os` and `arch` are `std::env::consts::OS` and `ARCH`. Docker's static archives publish no
 /// checksums, so theirs were taken from the downloads when they were pinned; Compose's come from
-/// its `checksums.txt`, and Buildx's from its `checksums.txt` (Linux) or the downloads.
+/// its `checksums.txt`, and Buildx's from its `checksums.txt` (Linux) or the downloads. k3d's come
+/// from its release's `checksums.txt`, and Helm's from the `.sha256sum` beside each archive on
+/// get.helm.sh.
 pub fn pinned(tool: Tool, os: &str, arch: &str) -> Option<Pinned> {
     let arm = match arch {
         "x86_64" => false,
@@ -85,6 +98,50 @@ pub fn pinned(tool: Tool, os: &str, arch: &str) -> Option<Pinned> {
         _ => return None,
     };
     let pin = match (tool, os) {
+        // k3d has no Windows Arm build; Windows on Arm runs the x64 one.
+        (Tool::K3d, "windows") => Pinned {
+            version: K3D_VERSION,
+            url: format!("https://github.com/k3d-io/k3d/releases/download/v{K3D_VERSION}/k3d-windows-amd64.exe"),
+            sha256: "49d0b9c796f5b8ba6f58a1dd5469e8b7b34bf9b6ce9078633eedb2789680a034",
+            packaging: Packaging::Raw,
+        },
+        (Tool::K3d, "linux" | "macos") => {
+            let platform = if os == "linux" { "linux" } else { "darwin" };
+            let sha256 = match (os, arm) {
+                ("linux", false) => "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0",
+                ("linux", true) => "03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250",
+                (_, false) => "b4aabc37534f95b9c764e7823f2df923f50d57600837aa60a06266cce47db732",
+                (_, true) => "fe106541d5d0a3f18debcd4d432a16f8c0ce3e6ddc06f8fbb6f696a122313e00",
+            };
+            Pinned {
+                version: K3D_VERSION,
+                url: format!("https://github.com/k3d-io/k3d/releases/download/v{K3D_VERSION}/k3d-{platform}-{}", if arm { "arm64" } else { "amd64" }),
+                sha256,
+                packaging: Packaging::Raw,
+            }
+        }
+        (Tool::Helm, "windows" | "linux" | "macos") => {
+            let platform = match os {
+                "windows" => "windows",
+                "linux" => "linux",
+                _ => "darwin",
+            };
+            let (sha256, packaging) = match (os, arm) {
+                ("windows", false) => ("ba71dfd72058f833fdbda342c8679afe934e5685b453c8adb5eea32ed56b8d18", Packaging::Zip("windows-amd64/helm.exe")),
+                ("windows", true) => ("1ceedde39647d3ea2a06d1d2af3ef0e9133834400948339243c0032fb6b0a074", Packaging::Zip("windows-arm64/helm.exe")),
+                ("linux", false) => ("6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656", Packaging::Tgz("linux-amd64/helm")),
+                ("linux", true) => ("4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637", Packaging::Tgz("linux-arm64/helm")),
+                (_, false) => ("5507653dc84c6df03802241446486777b421737ea15cf16f5bc59db8b31244fe", Packaging::Tgz("darwin-amd64/helm")),
+                (_, true) => ("f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462", Packaging::Tgz("darwin-arm64/helm")),
+            };
+            let ext = if os == "windows" { "zip" } else { "tar.gz" };
+            Pinned {
+                version: HELM_VERSION,
+                url: format!("https://get.helm.sh/helm-v{HELM_VERSION}-{platform}-{}.{ext}", if arm { "arm64" } else { "amd64" }),
+                sha256,
+                packaging,
+            }
+        }
         (Tool::Cli, "windows") => Pinned {
             version: CLI_VERSION,
             url: format!("https://download.docker.com/win/static/stable/{}/docker-{CLI_VERSION}.zip", if arm { "aarch64" } else { "x86_64" }),
@@ -188,8 +245,8 @@ pub fn cli_with_compose(data_dir: &Path) -> Option<(PathBuf, PathBuf)> {
 
 fn path_of(data_dir: &Path, tool: Tool) -> PathBuf {
     match tool {
-        Tool::Cli => bin_dir(data_dir).join(tool.file()),
-        _ => plugins_dir(data_dir).join(tool.file()),
+        Tool::Cli | Tool::K3d | Tool::Helm => bin_dir(data_dir).join(tool.file()),
+        Tool::Compose | Tool::Buildx => plugins_dir(data_dir).join(tool.file()),
     }
 }
 
@@ -440,40 +497,96 @@ pub async fn download_cli(data_dir: &Path, token: &CancellationToken, log: &mut 
 
 async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     for &tool in tools {
-        let name = tool.name();
         let Some(pin) = this_pc(tool) else {
-            return Err(EngineError::Unsupported(format!("Quayside has no download of {name} for this PC. Install Docker's CLI with your package manager.")));
+            return Err(EngineError::Unsupported(format!(
+                "Quayside has no download of {} for this PC. Install Docker's CLI with your package manager.",
+                tool.name()
+            )));
         };
-        let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
-        log(format!("Downloading {name} {}…", pin.version));
-        let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
-        let mut last_tenth = 0;
-        let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
-            if let Some(total) = total.filter(|t| *t > 0) {
-                let tenth = received * 10 / total;
-                if tenth > last_tenth {
-                    last_tenth = tenth;
-                    log(format!("{name}: {}%", tenth * 10));
-                }
-            }
-        });
-        let bytes = tokio::select! {
-            bytes = download => bytes.map_err(|e| net(&e))?,
-            () = token.cancelled() => return Err(EngineError::Cancelled),
-        };
-        let version = pin.version;
-        let target = path_of(data_dir, tool);
-        // Checking and unpacking runs on the blocking pool, off the async workers the window uses.
-        tokio::task::spawn_blocking(move || -> EngineResult<()> {
-            let exe = unpack(tool, &pin, bytes)?;
-            write_executable(&target, &exe)?;
-            Ok(())
-        })
-        .await
-        .map_err(|e| EngineError::Io(e.to_string()))??;
-        log(format!("{name} {version} verified and installed"));
+        fetch_tool(tool, pin, path_of(data_dir, tool), token, log).await?;
     }
     Ok(())
+}
+
+/// Downloads one pinned tool to `target`, checked against its SHA-256 and unpacked off the async
+/// workers. A `.pin` file beside it records which download it came from.
+async fn fetch_tool(tool: Tool, pin: Pinned, target: PathBuf, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let name = tool.name();
+    let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
+    log(format!("Downloading {name} {}…", pin.version));
+    let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let mut last_tenth = 0;
+    let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
+        if let Some(total) = total.filter(|t| *t > 0) {
+            let tenth = received * 10 / total;
+            if tenth > last_tenth {
+                last_tenth = tenth;
+                log(format!("{name}: {}%", tenth * 10));
+            }
+        }
+    });
+    let bytes = tokio::select! {
+        bytes = download => bytes.map_err(|e| net(&e))?,
+        () = token.cancelled() => return Err(EngineError::Cancelled),
+    };
+    let version = pin.version;
+    // Checking and unpacking runs on the blocking pool, off the async workers the window uses.
+    tokio::task::spawn_blocking(move || -> EngineResult<()> {
+        let sha256 = pin.sha256;
+        let exe = unpack(tool, &pin, bytes)?;
+        write_executable(&target, &exe)?;
+        fs::write(pin_file(&target), sha256)?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))??;
+    log(format!("{name} {version} verified and installed"));
+    Ok(())
+}
+
+fn pin_file(exe: &Path) -> PathBuf {
+    exe.with_extension("pin")
+}
+
+/// Whether the copy at `exe` came from `pin`'s download.
+fn is_current(exe: &Path, pin: &Pinned) -> bool {
+    exe.is_file() && fs::read_to_string(pin_file(exe)).is_ok_and(|s| s.trim() == pin.sha256)
+}
+
+/// Where Quayside keeps its copy of k3d or Helm: beside the docker CLI and kubectl.
+pub fn kube_tool_path(data_dir: &Path, tool: Tool) -> PathBuf {
+    path_of(data_dir, tool)
+}
+
+/// The Linux k3d that runs inside a WSL distro, for Docker Engine there.
+pub fn linux_k3d_path(data_dir: &Path) -> PathBuf {
+    bin_dir(data_dir).join("linux").join("k3d")
+}
+
+/// Quayside's copy of k3d or Helm at the pinned version, downloading it first when it's missing or
+/// older. `linux` gets the Linux k3d for a WSL distro instead of this PC's own.
+pub async fn ensure_kube_tool(
+    data_dir: &Path,
+    tool: Tool,
+    linux: bool,
+    token: &CancellationToken,
+    log: &mut (dyn FnMut(String) + Send),
+) -> EngineResult<PathBuf> {
+    let (pin, target) =
+        if linux { (pinned(tool, "linux", std::env::consts::ARCH), linux_k3d_path(data_dir)) } else { (this_pc(tool), path_of(data_dir, tool)) };
+    let Some(pin) = pin else {
+        return Err(EngineError::Unsupported(format!("Quayside has no download of {} for this PC.", tool.name())));
+    };
+    if is_current(&target, &pin) {
+        return Ok(target);
+    }
+    fetch_tool(tool, pin, target.clone(), token, log).await?;
+    Ok(target)
+}
+
+/// Whether Quayside's copy of k3d or Helm is here at the pinned version.
+pub fn kube_tool_current(data_dir: &Path, tool: Tool) -> bool {
+    this_pc(tool).is_some_and(|pin| is_current(&path_of(data_dir, tool), &pin))
 }
 
 /// Removes Quayside's copies, the plugin link and the `PATH` entry.
@@ -601,6 +714,45 @@ mod tests {
         assert_eq!(pinned(Tool::Cli, "windows", "x86_64").unwrap().url, "https://download.docker.com/win/static/stable/x86_64/docker-29.10.2.zip");
         assert_eq!(pinned(Tool::Compose, "macos", "aarch64").unwrap().url, "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-darwin-aarch64");
         assert_eq!(pinned(Tool::Buildx, "windows", "aarch64").unwrap().url, "https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.windows-arm64.exe");
+    }
+
+    #[test]
+    fn k3d_and_helm_are_pinned_for_every_platform() {
+        for tool in [Tool::K3d, Tool::Helm] {
+            for os in ["windows", "linux", "macos"] {
+                for arch in ["x86_64", "aarch64"] {
+                    let pin = pinned(tool, os, arch).unwrap_or_else(|| panic!("{tool:?} {os} {arch}"));
+                    assert!(pin.url.starts_with("https://") && pin.url.contains(pin.version), "{}", pin.url);
+                    assert!(pin.sha256.len() == 64 && pin.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+                }
+            }
+        }
+        assert_eq!(
+            pinned(Tool::K3d, "windows", "aarch64").unwrap().url,
+            "https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-windows-amd64.exe",
+            "Windows on Arm runs the x64 k3d"
+        );
+        assert_eq!(pinned(Tool::K3d, "macos", "aarch64").unwrap().url, "https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-darwin-arm64");
+        let helm = pinned(Tool::Helm, "windows", "x86_64").unwrap();
+        assert_eq!((helm.url.as_str(), helm.packaging), ("https://get.helm.sh/helm-v4.3.3-windows-amd64.zip", Packaging::Zip("windows-amd64/helm.exe")));
+        assert_eq!(pinned(Tool::Helm, "linux", "aarch64").unwrap().packaging, Packaging::Tgz("linux-arm64/helm"));
+        assert!(!Tool::ALL.contains(&Tool::K3d) && !Tool::ALL.contains(&Tool::Helm), "the docker CLI's install leaves them to Kubernetes");
+    }
+
+    #[test]
+    fn a_copy_from_another_download_is_replaced() {
+        let dir = std::env::temp_dir().join(format!("quayside-pin-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let exe = dir.join(exe_name("helm"));
+        let pin = pinned(Tool::Helm, "linux", "x86_64").unwrap();
+        assert!(!is_current(&exe, &pin), "missing");
+        write_executable(&exe, b"helm").unwrap();
+        assert!(!is_current(&exe, &pin), "no record of where it came from");
+        fs::write(pin_file(&exe), "0000").unwrap();
+        assert!(!is_current(&exe, &pin), "an older pin");
+        fs::write(pin_file(&exe), pin.sha256).unwrap();
+        assert!(is_current(&exe, &pin));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

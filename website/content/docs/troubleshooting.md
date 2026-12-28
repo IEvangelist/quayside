@@ -258,6 +258,41 @@ A rule's query is checked as the Logs tab checks it: open the Logs tab, type the
 
 A webhook that didn't take a call says so under its rule. Quayside calls HTTPS addresses only, through your [proxy and certificate settings](/docs/network-settings), waits 10 seconds and doesn't follow redirects, so use the address the service gives for incoming webhooks rather than one that redirects. **Send Test** in the rule's editor tries it again.
 
+## Quayside's cluster won't set up
+
+[Quayside's cluster](/docs/kubernetes#quaysides-cluster) lists what stops it under **What will change** before it starts, and a setup that fails removes what it made. The dialog says what happened:
+
+| The dialog says | Do this |
+|---|---|
+| Port _n_ is in use on this computer | Choose another port for the load balancer, or stop the program that has it |
+| WSL Containers, or Apple's containers, can't run the privileged containers k3s needs | Switch Quayside's engine to Docker Engine or Podman. On Windows, set it up in a WSL distro of its own instead |
+| Docker Engine already has a k3d cluster named quayside | Delete that cluster with `k3d cluster delete quayside`, or keep it and pick its context on the Apps page |
+| k3d couldn't create the cluster, so Quayside removed what it had made | The step's message says why. Ports are not available means another program took a port while k3d started; set up again |
+| metrics-server started but the metrics API didn't answer within 3 minutes | The cluster runs without it. `kubectl -n kube-system describe deployment metrics-server` says why; turn **Run metrics-server** on again in Settings > Kubernetes once it's fixed |
+
+## Quayside's cluster won't start on rootless Podman
+
+k3s in rootless Podman needs cgroup v2 with the cpu, cpuset and io controllers delegated to your user, which most Linux distributions don't do by default. Delegate them, then sign out and in again:
+
+```sh
+sudo mkdir -p /etc/systemd/system/user@.service.d
+printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+sudo systemctl daemon-reload
+```
+
+`cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` lists `cpu cpuset io memory pids` once it's done. k3d reaches Podman through its socket, which `systemctl --user enable --now podman.socket` turns on. Podman's machine on Windows or macOS needs none of this after `podman machine set --rootful`.
+
+## A Helm change fails
+
+Quayside checks each change with a dry run before it makes it, so most failures show under **Review Changes** and nothing has changed:
+
+| The message says | Do this |
+|---|---|
+| Helm has no repository named _name_ | Add it in **Repositories…**, or use the chart's `oci://` reference |
+| A value doesn't meet the chart's schema | The message names the value and what the chart expects. Fix it in **Yours** |
+| cannot re-use a name that is still in use | Choose another release name, or upgrade that release |
+| An admission webhook denied the request | The cluster refused the change, and its message says why |
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

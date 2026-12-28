@@ -1,0 +1,307 @@
+//! Quayside's cluster in containers, live, through the same code Settings uses. Each engine gets a
+//! throwaway k3d cluster of its own name and its own kubeconfig, and everything it makes is
+//! removed when the test ends, passed or failed:
+//!
+//! ```text
+//! cargo test --lib -- --ignored kube::cluster::live --test-threads=1
+//! ```
+
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use serde_json::Value;
+use tokio_util::sync::CancellationToken;
+
+use super::*;
+use crate::{
+    dockertools::{self, Tool},
+    engine::ObjectType,
+    kube::{Kubectl, args, helm, metrics},
+};
+
+/// The engine the test drives, as the window would have it active.
+struct Active(Backend);
+
+impl Engines for Active {
+    fn active(&self) -> Option<EngineKind> {
+        Some(self.0.kind)
+    }
+
+    fn backend(&self, kind: EngineKind) -> Option<Backend> {
+        (kind == self.0.kind).then(|| self.0.clone())
+    }
+}
+
+/// Deletes the throwaway cluster and its volumes when the test ends, however it ends, and puts
+/// `KUBECONFIG` back.
+struct Cleanup {
+    runner: Option<k3d::Runner>,
+    engine: Backend,
+    name: String,
+    kubeconfig: Option<std::ffi::OsString>,
+}
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        if let Some(runner) = &self.runner {
+            let mut k3d = std::process::Command::new(&runner.exe);
+            k3d.args(&runner.prefix).args(["cluster", "delete", &self.name]).envs(runner.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+            let _ = k3d.output();
+        }
+        for role in ["server-0", "agent-0", "agent-1"] {
+            for what in ["data", "node"] {
+                let mut rm = std::process::Command::new(&self.engine.exe);
+                rm.args(&self.engine.prefix).args(["volume", "rm", "-f", &format!("k3d-{}-{role}-{what}", self.name)]);
+                let _ = rm.output();
+            }
+        }
+        k3d::use_name(None);
+        // SAFETY: the test is ending, and the live suite runs one test at a time.
+        match self.kubeconfig.take() {
+            Some(previous) => unsafe { std::env::set_var("KUBECONFIG", previous) },
+            None => unsafe { std::env::remove_var("KUBECONFIG") },
+        }
+    }
+}
+
+fn free(from: u16) -> u16 {
+    (from..from + 200).find(|p| port_free(*p)).expect("a free port")
+}
+
+async fn wait<F, Fut>(what: &str, limit: Duration, mut check: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let started = Instant::now();
+    while !check().await {
+        assert!(started.elapsed() < limit, "timed out after {limit:?} waiting for {what}");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+/// A small chart with a values schema: a ConfigMap greeting and a Secret holding a password.
+fn chart(dir: &Path) -> PathBuf {
+    let chart = dir.join("qs-demo");
+    std::fs::create_dir_all(chart.join("templates")).unwrap();
+    std::fs::write(chart.join("Chart.yaml"), "apiVersion: v2\nname: qs-demo\nversion: 0.1.0\nappVersion: \"1.0\"\n").unwrap();
+    std::fs::write(chart.join("values.yaml"), "greeting: hello\npassword: hunter2\n").unwrap();
+    std::fs::write(
+        chart.join("values.schema.json"),
+        r#"{"type":"object","properties":{"greeting":{"type":"string"},"password":{"type":"string"}},"required":["greeting"]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        chart.join("templates").join("configmap.yaml"),
+        "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-greeting\ndata:\n  greeting: {{ .Values.greeting | quote }}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        chart.join("templates").join("secret.yaml"),
+        "apiVersion: v1\nkind: Secret\nmetadata:\n  name: {{ .Release.Name }}-login\nstringData:\n  password: {{ .Values.password | quote }}\n",
+    )
+    .unwrap();
+    chart
+}
+
+async fn node_versions(k: &Kubectl) -> Vec<String> {
+    let out = k.run(args(["get", "nodes", "-o", "json"]), QUERY_TIMEOUT).await.unwrap_or_default();
+    let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
+    v.get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n.pointer("/status/nodeInfo/kubeletVersion").and_then(Value::as_str).map(str::to_string))
+        .collect()
+}
+
+/// Every port the load balancer publishes binds 127.0.0.1.
+async fn published_on_loopback_only(b: &Backend, name: &str) {
+    let lb = format!("k3d-{name}-serverlb");
+    let inspected = b.inspect(ObjectType::Container, &lb).await.unwrap();
+    let c = inspected.get(0).unwrap_or(&inspected);
+    let bindings = c.pointer("/HostConfig/PortBindings").and_then(Value::as_object).cloned().unwrap_or_default();
+    assert!(!bindings.is_empty(), "{lb} publishes nothing: {c}");
+    for (port, hosts) in bindings {
+        for host in hosts.as_array().into_iter().flatten() {
+            assert_eq!(host.get("HostIp").and_then(Value::as_str), Some("127.0.0.1"), "{lb} publishes {port} on {host}");
+        }
+    }
+}
+
+/// Runs the test on a thread of its own: in a debug build every await in it keeps its own copy of
+/// a future on the stack, more than a test thread's 2 MiB holds by the time it resets the cluster.
+async fn k3d_end_to_end(b: Backend) {
+    let run = std::thread::Builder::new()
+        .name("k3d-live".into())
+        .stack_size(16 << 20)
+        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(end_to_end(b)))
+        .unwrap();
+    if let Err(panic) = tokio::task::spawn_blocking(move || run.join()).await.unwrap() {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+async fn end_to_end(b: Backend) {
+    let request = SetupRequest {
+        kind: ClusterKind::K3d,
+        version: "v1.36.8+k3s1".into(),
+        metrics: true,
+        add_context: true,
+        location: None,
+        agents: 1,
+        ports: vec![PortMap { host: free(18_480), cluster: 80 }],
+    };
+    let data = crate::live::temp_dir(&format!("k3d-{}", b.kind.display_name().replace(' ', "")));
+    if let Support::Unsupported { reason } = k3d::support(b.kind) {
+        let p = plan(&data, &request, Some(b.kind), false);
+        assert!(p.problems.iter().any(|x| x.contains("privileged containers")), "{:?}", p.problems);
+        let refused = k3d::runner(&b, &data, &CancellationToken::new(), &mut |_| {}).await;
+        assert!(refused.is_err_and(|e| e.to_string() == reason));
+        return;
+    }
+    let name = format!("quayside-live-{}", std::process::id() % 100_000);
+    k3d::use_name(Some(&name));
+    let previous = std::env::var_os("KUBECONFIG");
+    // SAFETY: set before this test starts anything that reads the environment.
+    unsafe { std::env::set_var("KUBECONFIG", data.join("kubeconfig")) };
+    let token = CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), kubeconfig: previous };
+    if super::super::locate().is_none() {
+        install_kubectl(&data, &token, &mut log).await.unwrap();
+        super::super::set_tools_dir(tools_dir(&data));
+    }
+    let engines = Active(b.clone());
+
+    // Set up on k3s 1.36 with an agent, metrics-server, the context and a load balancer port.
+    let mut events = Vec::new();
+    let started = Instant::now();
+    {
+        let mut send = |e: SetupEvent| {
+            eprintln!("  {e:?}");
+            events.push(e);
+        };
+        let mut steps = Steps::new(&mut send);
+        let release = versions::find(&request.version).unwrap();
+        cleanup.runner = Some(k3d::runner(&b, &data, &token, &mut log).await.unwrap());
+        let kc = setup_k3d(&data, &b, &request, release, free_port(), &token, &mut steps).await.unwrap();
+        finish_setup(&data, &request, &kc, &token, &mut steps).await;
+    }
+    eprintln!("set up in {:.0?}", started.elapsed());
+    let done = |id: &str| events.iter().any(|e| matches!(e, SetupEvent::Step { id: i, status: StepStatus::Done, .. } if *i == id));
+    for step in ["tool", "create", "ready", "context", "metrics"] {
+        assert!(done(step), "{step} didn't finish: {events:?}");
+    }
+    let s = saved(&data);
+    assert_eq!((s.kind, s.engine, s.version(), s.agents, s.metrics), (ClusterKind::K3d, Some(b.kind), "v1.36.8+k3s1", 1, true));
+    let st = current(&data, &engines).await;
+    assert_eq!((st.state, st.kind, st.in_kubeconfig), (ClusterState::Running, Some(ClusterKind::K3d), true), "{st:?}");
+    assert_eq!(st.upgrades.first().map(String::as_str), Some("v1.37.4+k3s1"));
+    published_on_loopback_only(&b, &name).await;
+
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    let k = kc.kubectl().unwrap();
+    assert_eq!(node_versions(&k).await, ["v1.36.8+k3s1", "v1.36.8+k3s1"], "a server and an agent");
+    let m = metrics::read(&k, None, metrics::Scope::All).await.unwrap();
+    assert!(m.available && m.nodes.len() == 2 && m.nodes.iter().all(|n| n.cpu_millis > 0.0 && n.memory_bytes > 0), "{m:?}");
+    assert!(m.pods.iter().any(|p| p.namespace == "kube-system"), "{m:?}");
+
+    // An image from the engine runs in the cluster without a registry.
+    crate::live::ensure_image(&b, crate::live::ALPINE).await;
+    load_image_any(&data, &engines, &b, crate::live::ALPINE, &token, &mut log).await.unwrap();
+    let image = format!("--image={}", crate::live::ALPINE);
+    k.run(args(["run", "qs-loaded", &image, "--image-pull-policy=Never", "--restart=Never", "--", "sh", "-c", "echo loaded; sleep 600"]), ACTION_TIMEOUT)
+        .await
+        .unwrap();
+    wait("the loaded image's pod to run", Duration::from_secs(120), || async {
+        k.run(args(["get", "pod", "qs-loaded", "-o", "jsonpath={.status.phase}"]), QUERY_TIMEOUT).await.is_ok_and(|p| p == "Running")
+    })
+    .await;
+
+    // Helm: install, a values check against the schema, an upgrade, a rollback and an uninstall.
+    let helm_exe = dockertools::ensure_kube_tool(&data, Tool::Helm, false, &token, &mut log).await.unwrap();
+    let h = helm::Helm { exe: helm_exe, context: Some(CONTEXT.into()), global: vec!["--kubeconfig".into(), kc.path().display().to_string()] };
+    let chart = chart(&data).display().to_string();
+    let mut change = helm::ChangeRequest {
+        namespace: "qs-live".into(),
+        release: "demo".into(),
+        chart: chart.clone(),
+        version: None,
+        values: String::new(),
+        create_namespace: true,
+    };
+    let install = helm::preview_install(&h, &change, &token).await.unwrap();
+    assert_eq!(
+        install.objects.iter().map(|o| (o.object.kind.as_str(), o.change)).collect::<Vec<_>>(),
+        [("ConfigMap", helm::Change::Added), ("Secret", helm::Change::Added)]
+    );
+    assert!(install.objects.iter().all(|o| o.lines.iter().all(|l| !l.text.contains("hunter2"))), "a Secret's values stay hidden");
+    assert_eq!(helm::install(&h, &change, &token, &mut log).await.unwrap(), 1);
+    let refused = helm::check_values(&data, &h, &chart, None, "greeting: 5\n", &token).await.unwrap();
+    assert!(!refused.ok && refused.problems.iter().any(|p| p.contains("greeting")), "{refused:?}");
+    assert!(helm::check_values(&data, &h, &chart, None, "greeting: bonjour\n", &token).await.unwrap().ok);
+    change.values = "greeting: bonjour\n".into();
+    let up = helm::preview_upgrade(&h, &k, &change, &token).await.unwrap();
+    let changed: Vec<(&str, helm::Change)> = up.objects.iter().map(|o| (o.object.kind.as_str(), o.change)).collect();
+    assert_eq!(changed, [("ConfigMap", helm::Change::Changed), ("Secret", helm::Change::Unchanged)], "{up:?}");
+    assert!(up.objects[0].lines.iter().any(|l| l.kind == crate::ai::fix::DiffKind::Add && l.text.contains("bonjour")));
+    assert_eq!(helm::upgrade(&h, &change, &token, &mut log).await.unwrap(), 2);
+    let now = helm::release(&k, "qs-live", "demo", None).await.unwrap();
+    assert_eq!((now.revision.revision, now.history.len()), (2, 2));
+    assert!(now.values.contains("bonjour") && now.computed.contains("hunter2"), "{now:?}");
+    let back = helm::preview_rollback(&k, "qs-live", "demo", 1).await.unwrap();
+    assert!(back.objects.iter().any(|o| o.change == helm::Change::Changed && o.lines.iter().any(|l| l.text.contains("hello"))), "{back:?}");
+    assert_eq!(helm::rollback(&h, &k, "qs-live", "demo", 1, &token, &mut log).await.unwrap(), 3);
+    assert!(helm::release(&k, "qs-live", "demo", None).await.unwrap().manifest.contains("hello"));
+    helm::uninstall(&h, "qs-live", "demo", &token, &mut log).await.unwrap();
+    assert!(helm::release(&k, "qs-live", "demo", None).await.is_err(), "uninstalled");
+
+    // Upgrading to 1.37 keeps what the cluster stores.
+    k.run(args(["create", "configmap", "keep-me", "--from-literal=kept=yes"]), QUERY_TIMEOUT).await.unwrap();
+    let started = Instant::now();
+    {
+        let mut send = |e: SetupEvent| eprintln!("  {e:?}");
+        let mut steps = Steps::new(&mut send);
+        upgrade(&data, &engines, "v1.37.4+k3s1", &token, &mut steps).await.unwrap();
+    }
+    eprintln!("upgraded in {:.0?}", started.elapsed());
+    assert_eq!(saved(&data).version(), "v1.37.4+k3s1");
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    let k = kc.kubectl().unwrap();
+    assert_eq!(node_versions(&k).await, ["v1.37.4+k3s1", "v1.37.4+k3s1"]);
+    assert!(
+        k.run(args(["get", "configmap", "keep-me", "-o", "jsonpath={.data.kept}"]), QUERY_TIMEOUT).await.unwrap() == "yes",
+        "the data survived the upgrade"
+    );
+    wait("metrics after the upgrade", Duration::from_secs(180), || async {
+        metrics::read(&k, None, metrics::Scope::Nodes).await.is_ok_and(|m| m.available && m.nodes.len() == 2)
+    })
+    .await;
+
+    // Stop, start, and both resets.
+    stop_any(&data, &engines).await.unwrap();
+    assert_eq!(current(&data, &engines).await.state, ClusterState::Stopped);
+    start_any(&data, &engines, &token, &mut log).await.unwrap();
+    assert_eq!(current(&data, &engines).await.state, ClusterState::Running);
+    reset_any(&data, &engines, ResetLevel::System, &token, &mut log).await.unwrap();
+    assert!(k.run(args(["get", "configmap", "keep-me", "-o", "name"]), QUERY_TIMEOUT).await.is_ok(), "a system reset keeps workloads and data");
+    reset_any(&data, &engines, ResetLevel::Everything, &token, &mut log).await.unwrap();
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    let k = kc.kubectl().unwrap();
+    assert!(k.run(args(["get", "configmap", "keep-me", "-o", "name"]), QUERY_TIMEOUT).await.is_err(), "deleting everything deletes it");
+    assert_eq!(node_versions(&k).await.len(), 2);
+
+    // Removing takes the containers, the volumes and the context.
+    remove_any(&data, &engines).await.unwrap();
+    assert_eq!(k3d::containers(&b, &name).await.unwrap(), k3d::Containers::Missing);
+    let volumes = b.volumes().await.unwrap();
+    assert!(!volumes.iter().any(|v| v.name.starts_with(&format!("k3d-{name}-"))), "{volumes:?}");
+    assert!(!saved(&data).k3d_set_up());
+    assert!(!kubeconfig_path().and_then(|p| read_kubeconfig(&p).ok()).is_some_and(|t| has_context(&t)));
+    drop(cleanup);
+}
+
+crate::live::on_every_engine!(k3d_end_to_end);

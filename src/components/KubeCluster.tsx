@@ -1,32 +1,44 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { open } from "@tauri-apps/plugin-dialog";
-import { CircleCheck, Circle, Download, FolderOpen, Play, RefreshCw, Server, Square, Trash } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUpCircle, ChartLine, CircleCheck, Circle, Download, Play, RefreshCw, Server, Square, Trash } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { KubeClusterStatus, KubeStatus, ResetLevel } from "../lib/api";
+import { engineNames } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { clusterApi, nodesText, supportLine, useClusterVersions } from "../lib/clusterSetup";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
+import { HELM_STATUS_KEY, helmApi, useHelmStatus } from "../lib/helm";
 import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi, useKubeCluster } from "../lib/kube";
 import { useUi } from "../lib/ui";
-import type { ReactNode } from "react";
 import { CopyButton } from "./DetailLayout";
 import { ResetBody, ResetMenu } from "./EngineReset";
-import { Button, SwitchControl } from "./ui";
+import { ClusterSetupDialog, ClusterUpgradeDialog, showCluster, supportLamp } from "./KubeClusterSetup";
+import { Lamp } from "./status";
+import { Banner, Button, SwitchControl } from "./ui";
+
+/** Where the cluster runs, in a few words: "in containers on Docker Engine" or "in its WSL distro". */
+function where(s: KubeClusterStatus): string {
+  if (s.kind === "k3d") return `in containers on ${s.engine ? engineNames[s.engine] : "the engine"}`;
+  return "in its WSL distro";
+}
 
 /** One line on how Quayside's cluster is, for the setting's preview. */
 export function clusterLine(s: KubeClusterStatus | undefined): { tone?: string; text: string } | null {
   if (!s) return null;
-  if (s.support === "unsupported") return { text: s.reason };
+  if (s.support === "unsupported" && s.state === "notInstalled") return { text: s.reason };
+  const disk = s.kind === "wsl" && s.diskBytes ? `, ${formatBytes(s.diskBytes)} on disk` : "";
+  const nodes = s.kind === "k3d" ? `, ${nodesText(s.agents)}` : "";
   switch (s.state) {
     case "notInstalled":
       return null;
     case "starting":
-      return { tone: "info", text: "Starting…" };
+      return { tone: "info", text: s.kind ? "Starting…" : "Setting up…" };
     case "running":
-      return { tone: "ok", text: `Running on https://127.0.0.1:${s.port}${s.diskBytes ? `, ${formatBytes(s.diskBytes)} on disk` : ""}.` };
+      return { tone: "ok", text: `Running ${where(s)} on https://127.0.0.1:${s.port}${nodes}${disk}.` };
     case "failed":
       return { tone: "danger", text: s.error ?? "It stopped while starting." };
     default:
-      return { text: `Stopped${s.diskBytes ? `, ${formatBytes(s.diskBytes)} on disk` : ""}.` };
+      return { text: s.error ?? `Stopped${disk}.` };
   }
 }
 
@@ -41,9 +53,23 @@ export function KubeClusterLine() {
 }
 
 export function clusterHint(s: KubeClusterStatus | undefined): string {
-  const base = "A single-node k3s cluster in its own WSL distro, for trying manifests and Helm charts locally. It works with every engine, WSL Containers included, and loads images from the engine without a registry.";
-  if (!s || s.state === "notInstalled") return `${base} Setting it up downloads about 85 MB.`;
+  const base = "A local k3s cluster for trying manifests and Helm charts, with images loaded from the engine without a registry.";
+  if (!s || s.state === "notInstalled") {
+    const k3d = s?.runtimes.find((r) => r.kind === "k3d" && r.support === "available");
+    const wsl = s?.runtimes.some((r) => r.kind === "wsl" && r.support === "available");
+    if (k3d?.engine && wsl) return `${base} It runs in a WSL distro of its own or in containers on ${engineNames[k3d.engine]}.`;
+    if (k3d?.engine) return `${base} It runs in containers on ${engineNames[k3d.engine]}.`;
+    if (wsl) return `${base} It runs in a WSL distro of its own and works with every engine, WSL Containers included.`;
+    return base;
+  }
+  if (s.kind === "k3d") return `${base} It runs as containers named k3d-quayside-* on ${s.engine ? engineNames[s.engine] : "the engine"}, which keep running after Quayside quits.`;
   return `${base} Its disk is in ${s.location ?? "its folder"}.`;
+}
+
+/** What Start with Quayside does, which depends on where the cluster runs. */
+export function autostartHint(s: KubeClusterStatus | undefined): string {
+  if (s?.kind === "k3d") return "Its containers keep running after Quayside quits. With this on, Quayside starts them when it opens if they're stopped.";
+  return "It stops when Quayside quits either way.";
 }
 
 function useRun() {
@@ -57,8 +83,8 @@ function useRun() {
       title,
       (id, onOutput) =>
         start(id, onOutput)
-          .then((status) => {
-            client.setQueryData(KUBE_CLUSTER_KEY, status);
+          .then(async (status) => {
+            client.setQueryData(KUBE_CLUSTER_KEY, await showCluster(client, status));
             void client.invalidateQueries({ queryKey: KUBE_STATUS_KEY });
           })
           .catch((e) => {
@@ -70,54 +96,32 @@ function useRun() {
   };
 }
 
-/** Shows Quayside's cluster on the Apps and Kubernetes pages once it's up, unless a context is already picked. */
-async function showCluster(client: QueryClient, s: KubeClusterStatus): Promise<KubeClusterStatus> {
-  if (s.state === "running" && s.inKubeconfig && !client.getQueryData<KubeStatus>(KUBE_STATUS_KEY)?.context) {
-    await kubeApi.select(s.context, "default").catch(() => undefined);
-  }
-  return s;
-}
-
-/** Sets up Quayside's cluster with its disk in `folder` (or the default one), after asking. */
-export function useClusterSetUp() {
-  const { data } = useKubeCluster();
-  const { confirm } = useUi();
-  const client = useQueryClient();
-  const run = useRun();
-  return async (folder?: string) => {
-    if (!data) return;
-    const location = folder ?? data.defaultLocation;
-    const ok = await confirm({
-      title: "Set up Quayside's cluster?",
-      body: `Quayside downloads Alpine Linux and k3s ${data.version} (about 85 MB), checks each against a pinned checksum, and creates a WSL distro named quayside-k3s in ${location}. Its disk grows with the images and data you put in the cluster. ${data.addContext ? "A quayside context goes into your kubeconfig, so kubectl and other tools can use it." : ""}`,
-      confirmLabel: "Set Up",
-      tone: "primary",
-    });
-    if (!ok) return;
-    run("Set up Quayside's cluster", "Quayside's cluster is running", (id, out) => kubeApi.clusterInstall(location, data.addContext, id, out).then((s) => showCluster(client, s)));
-  };
-}
-
-/** Asks for a folder for the cluster's disk; null when the dialog is dismissed. */
-async function pickClusterFolder(): Promise<string | null> {
-  const folder = await open({ directory: true, title: "Choose a folder for the cluster's disk" });
-  return typeof folder === "string" ? folder : null;
-}
-
-/** Set Up, Start, Stop, Reset and Remove, as the cluster's state allows. */
+/** Set Up…, then Start, Stop, Reset and Remove, as the cluster's state allows. */
 export function KubeClusterActions() {
   const { data } = useKubeCluster();
   const { confirm } = useUi();
   const { notify } = useActivity();
   const client = useQueryClient();
   const run = useRun();
-  const clusterSetUp = useClusterSetUp();
-  if (!data || data.support === "unsupported") return null;
+  const [setUp, setSetUp] = useState(false);
+  if (!data) return null;
+  // The dialog stays in one place in the tree, so it stays open as the cluster goes from set up to running.
+  const dialog = setUp && <ClusterSetupDialog onClose={() => setSetUp(false)} />;
+  // A first setup in flight has no cluster to start or remove yet; its progress opens instead.
+  if (data.state === "notInstalled" || (data.state === "starting" && !data.kind)) {
+    const settingUp = data.state === "starting";
+    return (
+      <>
+        <Button size="sm" icon={Server} isDisabled={data.support === "unsupported" && !settingUp} onPress={() => setSetUp(true)}>
+          {settingUp ? "Show Progress" : "Set Up…"}
+        </Button>
+        {dialog}
+      </>
+    );
+  }
 
-  const setUp = async () => {
-    const folder = await pickClusterFolder();
-    if (folder) await clusterSetUp(folder);
-  };
+  const k3d = data.kind === "k3d";
+  const engine = data.engine ? engineNames[data.engine] : "the engine";
   const stop = async () => {
     try {
       client.setQueryData(KUBE_CLUSTER_KEY, await kubeApi.clusterStop());
@@ -131,14 +135,14 @@ export function KubeClusterActions() {
         <ResetBody
           name="Quayside's cluster"
           level="system"
-          restart="The quayside-k3s WSL distro stops, and k3s starts again in it."
+          restart={k3d ? `Its containers on ${engine} stop and start again.` : "The quayside-k3s WSL distro stops, and k3s starts again in it."}
           deleted={[]}
           keeps="Pods stop and start again with the cluster. Workloads, volumes and images loaded into the cluster stay."
         />
       ) : (
         <>
           <p>Quayside deletes everything in the cluster, and it can't be brought back: every workload, Service and other object, persistent volumes and their data, and images loaded into it.</p>
-          <p>k3s itself stays and starts again empty.</p>
+          <p>{k3d ? `It then makes the cluster again on k3s ${data.version}, empty${data.metrics ? ", with metrics-server" : ""}.` : "k3s itself stays and starts again empty."}</p>
         </>
       );
     const ok = await confirm(
@@ -151,7 +155,9 @@ export function KubeClusterActions() {
   const remove = async () => {
     const ok = await confirm({
       title: "Remove Quayside's cluster?",
-      body: `Quayside deletes the quayside-k3s distro and its disk${data.diskBytes ? ` (${formatBytes(data.diskBytes)})` : ""}, and takes the quayside context out of your kubeconfig.`,
+      body: k3d
+        ? `Quayside deletes the cluster's containers on ${engine} and their volumes, with everything the cluster stores, and takes the quayside context out of your kubeconfig.`
+        : `Quayside deletes the quayside-k3s distro and its disk${data.diskBytes ? ` (${formatBytes(data.diskBytes)})` : ""}, and takes the quayside context out of your kubeconfig.`,
       confirmLabel: "Remove",
       tone: "danger",
     });
@@ -167,30 +173,116 @@ export function KubeClusterActions() {
   const running = data.state === "running";
   const busy = data.state === "starting";
   return (
-    <span style={{ display: "inline-flex", gap: "var(--s2)", flexWrap: "wrap" }}>
-      {data.state === "notInstalled" ? (
-        <Button size="sm" icon={Server} onPress={() => void setUp()}>
-          Set Up…
-        </Button>
-      ) : (
-        <>
-          {running ? (
-            <Button size="sm" icon={Square} onPress={() => void stop()}>
-              Stop
-            </Button>
-          ) : (
-            <Button size="sm" icon={Play} isDisabled={busy} onPress={() => run("Start Quayside's cluster", "Quayside's cluster is running", kubeApi.clusterStart)}>
-              Start
-            </Button>
-          )}
-          <ResetMenu name="Quayside's cluster" isDisabled={busy} onReset={(level) => void reset(level)} />
-          <Button size="sm" variant="quiet" icon={Trash} isDisabled={busy} onPress={() => void remove()}>
-            Remove…
+    <>
+      <span style={{ display: "inline-flex", gap: "var(--s2)", flexWrap: "wrap" }}>
+        {running ? (
+          <Button size="sm" icon={Square} onPress={() => void stop()}>
+            Stop
           </Button>
-        </>
-      )}
+        ) : (
+          <Button size="sm" icon={Play} isDisabled={busy} onPress={() => run("Start Quayside's cluster", "Quayside's cluster is running", kubeApi.clusterStart)}>
+            Start
+          </Button>
+        )}
+        <ResetMenu name="Quayside's cluster" isDisabled={busy} onReset={(level) => void reset(level)} />
+        <Button size="sm" variant="quiet" icon={Trash} isDisabled={busy} onPress={() => void remove()}>
+          Remove…
+        </Button>
+      </span>
+      {dialog}
+    </>
+  );
+}
+
+/** The k3s release it runs and where support for it stands, with Upgrade… when there's somewhere to go. */
+export function KubeClusterVersion() {
+  const { data } = useKubeCluster();
+  const versions = useClusterVersions().data;
+  const [open, setOpen] = useState(false);
+  if (!data) return null;
+  const info = versions?.find((v) => v.version === data.version);
+  return (
+    <span className="kcs-version-row">
+      <Lamp spec={supportLamp(data.versionStatus, info ? supportLine(info) : undefined)} />
+      <Button size="sm" icon={ArrowUpCircle} isDisabled={data.upgrades.length === 0 || data.state === "starting"} onPress={() => setOpen(true)}>
+        Upgrade…
+      </Button>
+      {open && <ClusterUpgradeDialog onClose={() => setOpen(false)} />}
     </span>
   );
+}
+
+export function clusterVersionHint(s: KubeClusterStatus | undefined): string {
+  if (!s) return "";
+  const kube = s.version.replace(/^v/, "").split("+")[0];
+  const next = s.upgrades.length ? ` It can move to ${s.upgrades[0]}${s.upgrades.length > 1 ? " and others" : ""}.` : " It's on the newest version Quayside has.";
+  return `k3s ${s.version}, which is Kubernetes ${kube}.${next}`;
+}
+
+/** Turns Quayside's metrics-server on or off as a job with its output in Activity; `pending` is the state it's going to. */
+export function useMetricsSwitch() {
+  const { runTask } = useActivity();
+  const engine = useActiveKind();
+  const client = useQueryClient();
+  const [pending, setPending] = useState<boolean | null>(null);
+  const toggle = (on: boolean) => {
+    setPending(on);
+    runTask(
+      engine ?? "wslc",
+      on ? "Turn on metrics-server" : "Turn off metrics-server",
+      (id, onOutput) =>
+        clusterApi
+          .metrics(on, id, onOutput)
+          .then((status) => {
+            client.setQueryData(KUBE_CLUSTER_KEY, status);
+            void client.invalidateQueries({ queryKey: ["kube", "metrics"] });
+          })
+          .finally(() => setPending(null)),
+      { title: on ? "metrics-server is running" : "metrics-server is off", invalidate: [] },
+    );
+  };
+  return { pending, toggle };
+}
+
+export function KubeClusterMetrics() {
+  const { data } = useKubeCluster();
+  const { pending, toggle } = useMetricsSwitch();
+  if (!data) return null;
+  return <SwitchControl label="Run metrics-server" isSelected={pending ?? data.metrics} isDisabled={pending !== null || data.state !== "running"} onChange={toggle} />;
+}
+
+/** Where a cluster has no metrics API: a switch for Quayside's own, and what to do for any other. */
+export function MetricsOff({ context, reason }: { context: string; reason: string | null }) {
+  const cluster = useKubeCluster().data;
+  const { pending, toggle } = useMetricsSwitch();
+  const ours = !!cluster && cluster.state === "running" && cluster.context === context;
+  if (ours) {
+    return (
+      <Banner
+        tone="info"
+        icon={ChartLine}
+        title="Turn on metrics-server for CPU and memory"
+        actions={
+          <Button size="sm" icon={ChartLine} isPending={pending === true} onPress={() => toggle(true)}>
+            Turn On
+          </Button>
+        }
+      >
+        Quayside's cluster can run it. It reads every node and pod every 15 seconds and asks for about 70 MB of memory.
+      </Banner>
+    );
+  }
+  return (
+    <Banner tone="info" icon={ChartLine} title="This cluster doesn't report CPU and memory">
+      {reason ? `${reason} ` : ""}Install metrics-server in it, and they show here.
+    </Banner>
+  );
+}
+
+export function metricsHint(s: KubeClusterStatus | undefined): string {
+  const base = "CPU and memory for nodes and pods in the cluster browser and on Kubernetes apps. metrics-server asks for about 70 MB of memory.";
+  if (s && s.state !== "running") return `${base} Start the cluster to change it.`;
+  return base;
 }
 
 export function KubeClusterSwitch({ field, label }: { field: "addContext" | "startWithQuayside"; label: string }) {
@@ -229,6 +321,32 @@ export function KubectlActions() {
   );
 }
 
+export function helmHint(h: ReturnType<typeof useHelmStatus>["data"]): string {
+  if (!h) return "";
+  if (h.path && h.ours) return `Quayside's copy of Helm ${h.version}, in ${h.path}. It upgrades, rolls back, installs and uninstalls Helm releases.`;
+  if (h.path) return `Quayside uses the helm at ${h.path} (${h.version}) to change Helm releases.`;
+  return `${h.problem ? `${h.problem} ` : ""}Quayside reads Helm releases without it, and changes them with Helm. Get Helm ${h.pinned} from get.helm.sh, checked against a pinned checksum.`;
+}
+
+export function HelmActions() {
+  const { data } = useHelmStatus();
+  const engine = useActiveKind();
+  const { runTask } = useActivity();
+  const client = useQueryClient();
+  if (!data || (data.path && data.ours)) return null;
+  return (
+    <Button
+      size="sm"
+      icon={Download}
+      onPress={() =>
+        runTask(engine ?? "wslc", "Get Helm", (id, out) => helmApi.get(id, out).then((s) => void client.setQueryData(HELM_STATUS_KEY, s)), { title: "Helm is ready", invalidate: [] })
+      }
+    >
+      Get Helm
+    </Button>
+  );
+}
+
 /** How kube::status words a kubeconfig kubectl couldn't read; the steps explain every other problem. */
 const CONFIG_ERROR = "kubectl couldn't read its configuration";
 
@@ -254,20 +372,19 @@ function SetupStep({ done, title, children }: { done: boolean; title: string; ch
 /** Getting from nothing to a cluster to look at: kubectl, then a cluster, each a click where Quayside can do it. */
 export function KubeSetup({ status, checking, onRecheck }: { status: KubeStatus; checking: boolean; onRecheck: () => void }) {
   const cluster = useKubeCluster().data;
-  const client = useQueryClient();
   const run = useRun();
-  const setUp = useClusterSetUp();
+  const [setUp, setSetUp] = useState(false);
   const hasKubectl = !!(status.kubectl ?? cluster?.kubectl);
   const hasCluster = status.contexts.length > 0;
-  const start = () => run("Start Quayside's cluster", "Quayside's cluster is running", (id, out) => kubeApi.clusterStart(id, out).then((s) => showCluster(client, s)));
+  const start = () => run("Start Quayside's cluster", "Quayside's cluster is running", kubeApi.clusterStart);
 
   const clusterStep = () => {
     if (hasCluster) return <p className="subtle">{pluralize(status.contexts.length, "context")} in your kubeconfig.</p>;
     if (!cluster) return null;
-    if (cluster.support === "unsupported") {
+    if (cluster.support === "unsupported" && cluster.state === "notInstalled") {
       return (
         <>
-          <p className="subtle">{cluster.reason} Make one in a terminal, then check again:</p>
+          <p className="subtle">{cluster.reason} Or make one in a terminal, then check again:</p>
           <ul className="kube-commands">
             {OTHER_CLUSTERS.map((c) => (
               <li key={c}>
@@ -280,20 +397,23 @@ export function KubeSetup({ status, checking, onRecheck }: { status: KubeStatus;
       );
     }
     switch (cluster.state) {
-      case "notInstalled":
+      case "notInstalled": {
+        const k3d = cluster.runtimes.find((r) => r.kind === "k3d" && r.support === "available");
         return (
           <>
-            <p className="subtle">A single-node k3s cluster in its own WSL distro, about 85 MB to download. Its disk goes in {cluster.defaultLocation}.</p>
+            <p className="subtle">
+              {k3d?.engine
+                ? `A k3s cluster in containers on ${engineNames[k3d.engine]}${cluster.runtimes.some((r) => r.kind === "wsl" && r.support === "available") ? ", or in a WSL distro of its own" : ""}.`
+                : "A single-node k3s cluster in its own WSL distro, about 85 MB to download."}
+            </p>
             <div className="kube-actions">
-              <Button size="sm" variant="primary" icon={Server} onPress={() => void setUp()}>
-                Set Up Cluster
-              </Button>
-              <Button size="sm" variant="quiet" icon={FolderOpen} onPress={() => void pickClusterFolder().then((f) => (f ? setUp(f) : undefined))}>
-                Choose Folder…
+              <Button size="sm" variant="primary" icon={Server} onPress={() => setSetUp(true)}>
+                Set Up Cluster…
               </Button>
             </div>
           </>
         );
+      }
       case "starting":
         return <p className="subtle">Starting Quayside's cluster…</p>;
       case "running":
@@ -339,6 +459,7 @@ export function KubeSetup({ status, checking, onRecheck }: { status: KubeStatus;
           Check Again
         </Button>
       </div>
+      {setUp && <ClusterSetupDialog onClose={() => setSetUp(false)} />}
     </>
   );
 }

@@ -25,7 +25,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Parity | [The quayside command line](specs/w1-cli.md) |  | Done |
 | Parity | [Templates](specs/w1-templates.md) |  | Done |
 | Parity | [Containerize a folder](specs/w1-containerize.md) |  | Done |
-| Depth | [Kubernetes on every OS](specs/w2-kube-everywhere.md) |  | Planned |
+| Depth | [Kubernetes on every OS](specs/w2-kube-everywhere.md) |  | Done |
 | Depth | [A doctor for proxies, VPNs, DNS and certificates](specs/w2-network-doctor.md) |  | Done |
 | Depth | [WSL disk and memory](specs/w2-wsl-doctor.md) |  | Planned |
 | Depth | [Remote engines over SSH](specs/w2-remote-engines.md) |  | Done |

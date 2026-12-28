@@ -3,7 +3,7 @@
  * init container, a native sidecar and an exporter, a StatefulSet with its claim, and a seed Job)
  * and `payments`, whose worker runs out of memory, so Diagnose has something to explain.
  */
-import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, HelmRelease, KubeApps, KubeClusterStatus, KubeForward, KubeObjectList, KubeObjectRow, KubeResourceKind, KubeStatus, LogLine } from "../../src/lib/api";
+import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, KubeApps, KubeForward, KubeObjectList, KubeObjectRow, KubeResourceKind, KubeStatus, LogLine } from "../../src/lib/api";
 import { scenario } from "./world";
 
 const CONTEXT = "kind-quayside";
@@ -31,27 +31,6 @@ export function kubeStatus(): KubeStatus {
     context: selected.context,
     namespace: selected.namespace,
     problem: null,
-  };
-}
-
-/** Quayside's own cluster, running on D:. */
-export function kubeClusterStatus(): KubeClusterStatus {
-  return {
-    support: "available",
-    state: fresh ? "notInstalled" : "running",
-    version: "v1.37.4+k3s1",
-    location: "D:\\Quayside\\kubernetes",
-    defaultLocation: "C:\\Users\\demo\\.quayside\\k3s",
-    diskBytes: 612 * 1024 * 1024,
-    port: 6443,
-    context: "quayside",
-    inKubeconfig: true,
-    addContext: true,
-    startWithQuayside: false,
-    kubectl: fresh ? null : "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
-    kubectlDownloaded: false,
-    kubectlVersion: "v1.37.4",
-    error: null,
   };
 }
 
@@ -348,10 +327,18 @@ const row = (name: string, namespace: string | null, status: string | null, heal
 export function kubeObjects(resource: string, namespace: string | null): KubeObjectList {
   const rows: Record<string, KubeObjectRow[]> = {
     "deployments.apps": [row("web", "shop", "Ready", true, "2/2 ready", 26), row("api", "shop", "Ready", true, "1/1 ready", 26), row("worker", "payments", "Progressing", false, "0/1 ready", 3)],
-    pods: [row("web-7d9f8c6b5-x2k4q", "shop", "Running", true, "on kind-quayside-control-plane", 26), row("worker-5c6d7f8b9-qwert", "payments", "CrashLoopBackOff", false, "on kind-quayside-control-plane, 14 restarts", 3)],
+    pods: [
+      row("db-0", "shop", "Running", true, "on kind-quayside-control-plane", 26),
+      row("web-7d9f8c6b5-x2k4q", "shop", "Running", true, "on kind-quayside-control-plane", 26),
+      row("web-7d9f8c6b5-p9m3z", "shop", "Running", true, "on kind-quayside-worker, 1 restart", 26),
+      row("redis-master-0", "shop", "Running", true, "on kind-quayside-worker", 5),
+      row("api-5f6d7c8b9-q7w8e", "payments", "Running", true, "on kind-quayside-worker", 3),
+      row("worker-6c8d9e7f5-m4n5b", "payments", "CrashLoopBackOff", false, "on kind-quayside-control-plane, 14 restarts", 3),
+      row("cert-manager-7c9d8f6b5-k2j4l", "cert-manager", "Running", true, "on kind-quayside-control-plane", 30),
+    ],
     services: [row("web", "shop", null, null, "ClusterIP 10.96.14.2", 26), row("db", "shop", null, null, "ClusterIP None", 26)],
     configmaps: [row("web-config", "shop", null, null, null, 26), row("kube-root-ca.crt", "shop", null, null, null, 27)],
-    nodes: [row("kind-quayside-control-plane", null, "Ready", true, "v1.37.0", 30)],
+    nodes: [row("kind-quayside-control-plane", null, "Ready", true, "v1.37.0", 30), row("kind-quayside-worker", null, "Ready", true, "v1.37.0", 30)],
     namespaces: [row("shop", null, "Active", true, null, 27), row("payments", null, "Active", true, null, 4)],
   };
   const list = (rows[resource] ?? []).filter((r) => !namespace || !r.namespace || r.namespace === namespace);
@@ -400,9 +387,3 @@ Events:                 <none>
 `;
 }
 
-export function kubeHelmReleases(): HelmRelease[] {
-  return [
-    { name: "redis", namespace: "shop", revision: 3, status: "deployed", chart: "redis", chartVersion: "21.2.0", appVersion: "8.0.2", updated: ago(5 * 3_600_000) },
-    { name: "cert-manager", namespace: "cert-manager", revision: 1, status: "deployed", chart: "cert-manager", chartVersion: "v1.19.1", appVersion: "v1.19.1", updated: ago(30 * 3_600_000) },
-  ];
-}
