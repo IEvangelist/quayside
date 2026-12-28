@@ -15,7 +15,7 @@ use crate::locks::LockExt;
 pub const EVENT_LINK: &str = "quayside://link";
 const PREFIX: &str = "quayside://open/";
 /// The pages a link can open, as in the UI's routes (src/App.tsx).
-const PAGES: &[&str] = &[
+pub(crate) const PAGES: &[&str] = &[
     "containers",
     "images",
     "apps",
@@ -69,6 +69,13 @@ pub fn route(url: &str) -> Option<String> {
 /// Opens Quayside on the first link that names a page; anything else is ignored.
 pub fn open<R: Runtime>(app: &AppHandle<R>, urls: &[String]) {
     let Some(route) = urls.iter().find_map(|u| route(u)) else { return };
+    show(app, route);
+}
+
+/// Opens Quayside on a route that's already been checked: a link's page, or one item on a page
+/// that `quayside open` asked for. The UI takes it once its window is ready, so it also works
+/// when the window has only just started.
+pub fn show<R: Runtime>(app: &AppHandle<R>, route: String) {
     if let Some(links) = app.try_state::<Links>() {
         *links.0.lock_safe() = Some(route);
     }

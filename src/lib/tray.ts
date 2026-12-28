@@ -82,12 +82,13 @@ export function useTrayBridge() {
     [navigate],
   );
 
-  // A quayside://open/… link, from the docs site or anywhere else: the backend keeps the page until
-  // it's taken, so a link that launched Quayside is opened once the window is ready.
+  // A quayside://open/… link, from the docs site or anywhere else, or a page `quayside open` asked
+  // for: the backend keeps the page until it's taken, so one that launched Quayside opens once the
+  // window is ready.
   useEffect(() => {
     const take = () =>
       void invoke<string | null>("link_take").then((route) => {
-        if (route && isLinkRoute(route)) navigate(route);
+        if (route && (isLinkRoute(route) || isShowRoute(route))) navigate(route);
       });
     take();
     return bindListener(

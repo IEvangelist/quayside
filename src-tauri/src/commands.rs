@@ -17,8 +17,8 @@ use crate::{
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
-    engines: Vec<EngineInfo>,
-    active: Option<ActiveEngine>,
+    pub(crate) engines: Vec<EngineInfo>,
+    pub(crate) active: Option<ActiveEngine>,
 }
 
 async fn detect_all() -> Vec<engine::Detection> {

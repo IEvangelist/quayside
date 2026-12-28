@@ -19185,3 +19185,30 @@ tr[data-expanded] .compat-chevron {
 .netc-form .checkbox[data-disabled] .checkbox-box {
   border-style: dashed;
 }
+
+/* Settings > Command line: where quayside stands, and lines to copy. */
+.cli-path-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.cli-path-command,
+.cli-completion-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.cli-completion-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.cli-path-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

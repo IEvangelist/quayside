@@ -226,6 +226,24 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 | Idle engine calls | Unchanged | None more on any page: the polling budget test counts an app's and a container's Timeline tab, and `timeline_list` reads only Quayside's files |
 | Startup JavaScript | 900 KB | 861 KB, half a kilobyte more than without the timeline (its tab in the two pages, its Labs card and palette wiring). The tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
 
+## The command line
+
+[`quayside`](../website/content/docs/command-line.md) is the app's own binary: `main.rs` hands the arguments to `cli::run` before Tauri starts, so a command pays for a process start and one request over the control pipe, and nothing else. The app answers on a pipe it opens at startup and does nothing between requests. Measured with `node` timing 15 runs of each command against a debug build on a Windows 11 PC (build 26300), with WSL Containers 3.1.0 as the engine and other builds running:
+
+| Measure | Budget | Median | Range |
+|---|---|---|---|
+| `quayside --version`, which never reaches the app | 1.5 s in CI smoke | 32 ms | 27 to 37 ms |
+| `quayside --version` through `bin\quayside.cmd`, as a terminal runs it | None | 173 ms | 141 to 314 ms |
+| `quayside features list --json`: one round trip with no engine call | 5 s in CI smoke | 31 ms | 28 to 38 ms |
+| `quayside status --json`, which lists the engine's containers | 5 s in CI smoke | 165 ms | 147 to 241 ms |
+| `quayside ps --json` | None | 175 ms | 149 to 283 ms |
+| `quayside engines --json`, which looks for every engine | None | 423 ms | 280 to 605 ms |
+| `quayside status` with Quayside closed | None | 30 ms | 27 to 32 ms |
+| `quayside ps --json` with Quayside closed: starting it, then the list | 90 s, then it gives up | 1.8 s | 1.73 to 1.87 s |
+| A request and its answer over a real pipe, in process (`cli::tests::a_round_trip_takes_milliseconds`) | 25 ms median | under 1 ms | |
+
+Batch files cost Command Prompt about 140 ms to start, which is most of the shim's time. The CI smoke job runs `quayside status --json` against the release build it tests, with the exe and through the shim, and puts the medians of `--version`, `status --json` and `features list --json` in its summary; a median over budget fails the job.
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.

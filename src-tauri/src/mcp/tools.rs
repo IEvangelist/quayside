@@ -3568,7 +3568,7 @@ fn encode(segment: &str) -> String {
 }
 
 /// The window's route for a page, and one item on it when given.
-fn route(page: &str, id: Option<&str>) -> Result<String, String> {
+pub(crate) fn route(page: &str, id: Option<&str>) -> Result<String, String> {
     if !SHOW_PAGES.contains(&page) {
         return Err(format!("Quayside has no {page} page. Pick one of: {}.", SHOW_PAGES.join(", ")));
     }

@@ -108,6 +108,14 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - Docker Engine in a Swarm makes overlay networks, and **Attachable** lets containers started outside a Swarm service join them.
 - Agents can create a bridge network through the MCP server's new `create_network` tool, on a free subnet if they ask for one. Quayside asks you first.
 
+### The quayside command line
+
+- `quayside` checks on Quayside and its containers from a terminal: `quayside status`, `engines`, `engine use`, `ps`, `logs` (with `-f`), `open`, `diagnose`, `reset`, `sandbox list|start|stop|exec`, `update check` and `features list|on|off`. Every command takes `--json` and ends with a documented exit code, so scripts can check the result. See [Command line](https://ievangelist.github.io/quayside/docs/command-line) ([docker/for-win#5458](https://github.com/docker/for-win/issues/5458)).
+- It asks the Quayside that's running, through a pipe or socket only your account can open, and starts Quayside without its window when it isn't running. `--no-launch` fails instead, and `quayside status` never starts it.
+- `quayside reset`, `quayside sandbox start` and `quayside features on` say what they'll do and ask first, unless given `--yes`. In a script with no terminal to ask in, they do nothing without `--yes`.
+- The setup.exe puts `quayside` on your `PATH`, and uninstalling takes exactly that entry out. **Settings** > **Command line** says what a new terminal runs and adds it where an installer didn't: the MSI, a link in `/usr/local/bin` on macOS, or `~/.local/bin` for the AppImage. The `.deb` and `.rpm` install `/usr/bin/quayside`.
+- `quayside completions` sets up Tab completion in bash, zsh, fish and PowerShell, with your containers' and sandboxes' names while Quayside runs.
+
 ### Fixes
 
 - Docker API clients that create a network with an IPv4 and an IPv6 subnet on Apple's containers get both. Only the first was used, and a gateway or IP range Apple doesn't take was dropped without a word; the reply now warns about it.

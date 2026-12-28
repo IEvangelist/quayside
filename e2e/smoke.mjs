@@ -10,8 +10,10 @@
 // checked with those Labs flags on, and fails unless Quayside reports each of them on. Without it,
 // QUAYSIDE_FEATURES is left unset whatever the shell has.
 // --shots saves a screenshot of each page it checks. On CI, the results also go to the job summary.
+// Once the window is up, it runs `quayside status --json` against it, with the exe and through the
+// bin\quayside.cmd shim the installer puts on the PATH, and times the command line's round trips.
 import { chromium } from "playwright-core";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
@@ -56,6 +58,60 @@ function portInUse() {
   });
 }
 
+// --- The command line --------------------------------------------------------------------------
+
+const shim = join(dirname(exe), "bin", "quayside.cmd");
+const VERSION = /^\[package\][^[]*?^version\s*=\s*"([^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src-tauri/Cargo.toml"), "utf8"))[1];
+// Milliseconds for the median of five runs. Generous: a runner starts processes slowly, and status
+// waits on the app.
+const CLI_BUDGETS = { version: 1500, status: 5000, features: 5000 };
+
+/** Runs `quayside <args>` with the exe, or through the shim as a terminal would, and times it. */
+function cli(args, viaShim = false) {
+  const started = performance.now();
+  const r = viaShim
+    ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${shim}" ${args.join(" ")}"`], { encoding: "utf8", windowsHide: true, windowsVerbatimArguments: true, timeout: 60_000 })
+    : spawnSync(exe, args, { encoding: "utf8", windowsHide: true, timeout: 60_000 });
+  return { code: r.status, out: r.stdout ?? "", err: `${r.stderr ?? ""}${r.error?.message ?? ""}`, ms: performance.now() - started };
+}
+
+/** `quayside status --json` from the exe and the shim, then the median times of a few commands. */
+function checkCli() {
+  const times = {};
+  for (const [label, viaShim] of [
+    ["quayside.exe", false],
+    ["bin\\quayside.cmd", true],
+  ]) {
+    if (viaShim && !existsSync(shim)) {
+      fail(`[command line] ${shim} isn't there, so the build didn't copy the shim from src-tauri/windows`);
+      continue;
+    }
+    const r = cli(["status", "--json"], viaShim);
+    let status = null;
+    try {
+      status = JSON.parse(r.out);
+    } catch {
+      // Reported below with what it printed.
+    }
+    // 4: Quayside answers, but no engine is ready, as on a runner with Docker hidden.
+    if (![0, 4].includes(r.code) || status?.running !== true || status?.version !== VERSION) {
+      fail(`[command line] ${label} status --json exited with ${r.code} and printed ${(r.out || r.err).trim().slice(0, 300) || "nothing"}`);
+    } else log(`${label} status --json: running ${status.version}, exit ${r.code}, ${Math.round(r.ms)} ms`);
+  }
+  const median = (name, args, ok = [0]) => {
+    const runs = Array.from({ length: 5 }, () => cli(args));
+    const bad = runs.find((r) => !ok.includes(r.code));
+    if (bad) fail(`[command line] quayside ${args.join(" ")} exited with ${bad.code}: ${(bad.out || bad.err).trim().slice(0, 300)}`);
+    times[name] = Math.round(runs.map((r) => r.ms).sort((a, b) => a - b)[2]);
+    if (times[name] > CLI_BUDGETS[name]) fail(`[command line] quayside ${args.join(" ")} took ${times[name]} ms (median of 5), over its ${CLI_BUDGETS[name]} ms budget`);
+  };
+  median("version", ["--version"]);
+  median("status", ["status", "--json"], [0, 4]);
+  median("features", ["features", "list", "--json", "--no-launch"]);
+  log(`command line, median of 5: --version ${times.version} ms, status --json ${times.status} ms, features list --json ${times.features} ms`);
+  return times;
+}
+
 // Records CSP violations from the first script on, and, when asked, stands in an engine: an empty
 // bootstrap would leave the UI on the Welcome page. Tauri's IPC calls the global fetch on every call.
 function initScript(flag) {
@@ -93,6 +149,8 @@ const visited = [];
 let paint = null;
 /** The Labs flags on, with --features. */
 let labs = null;
+/** The command line's median times, once it's been checked. */
+let cliTimes = null;
 /** Stops before launching anything. */
 const bail = (message) => {
   console.error(`smoke: ${message}`);
@@ -210,6 +268,12 @@ try {
   await crashed();
   await violations();
 
+  // Once, without --features: the command line doesn't depend on Labs flags.
+  if (!features) {
+    where = "command line";
+    cliTimes = checkCli();
+  }
+
   if (features) {
     // QUAYSIDE_FEATURES turns on only shipped flags (and flags it names). This pass checks each one
     // it names is on, and the pages below then render with them on.
@@ -313,6 +377,9 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     `${visited.length} pages checked in ${Math.round((Date.now() - started) / 1000)} s` + (paint === null ? "" : `, first paint ${paint} ms`) + (shots ? ". Screenshots are in the run's artifacts." : "."),
     "",
     ...(labs ? [`Labs flags on: ${labs.length ? labs.join(", ") : "none"}.`, ""] : []),
+    ...(cliTimes
+      ? [`Command line, median of 5 runs: \`--version\` ${cliTimes.version} ms, \`status --json\` ${cliTimes.status} ms, \`features list --json\` ${cliTimes.features} ms.`, ""]
+      : []),
     ...(unique.length ? ["**Problems**", "", ...unique.map((p) => `- ${p.replaceAll("\n", " ")}`), ""] : []),
     ...(uniqueWarnings.length ? ["**Console errors** (not failures)", "", ...uniqueWarnings.map((w) => `- ${w.replaceAll("\n", " ")}`), ""] : []),
     "| Page | Result |",

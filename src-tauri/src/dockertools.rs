@@ -285,7 +285,7 @@ pub fn with_path_entry(path: &str, dir: &str, add: bool, separator: char) -> Opt
 }
 
 #[cfg(windows)]
-mod user_path {
+pub(crate) mod user_path {
     use windows_sys::Win32::{
         Foundation::ERROR_SUCCESS,
         System::Registry::{HKEY_CURRENT_USER, REG_EXPAND_SZ, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW, RegSetKeyValueW},
