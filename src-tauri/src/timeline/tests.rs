@@ -524,6 +524,10 @@ fn a_recreate_names_the_settings_it_changed_without_their_secrets() {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
     }
     assert!(changes::settings_changed(&previous, &previous).is_empty());
+
+    let gpus = |g| RunSpec { gpus: g, ..previous.clone() };
+    let gpu = changes::settings_changed(&gpus(crate::engine::gpus::Gpus::None), &gpus(crate::engine::gpus::Gpus::Devices(vec!["0".into(), "1".into()])));
+    assert_eq!((gpu[0].setting.as_str(), gpu[0].from.as_deref(), gpu[0].to.as_deref()), ("GPUs", None, Some("Devices 0, 1")));
 }
 
 #[test]
