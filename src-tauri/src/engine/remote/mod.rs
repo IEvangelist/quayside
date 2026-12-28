@@ -255,6 +255,12 @@ pub fn location_of(prefix: &[String]) -> Location {
     PLACES.lock_safe().iter().find(|(p, _)| p == prefix).map_or(Location::Here, |(_, r)| Location::Remote(r.clone()))
 }
 
+/// Whether two backends reach the same engine: the same kind, on the same computer. Docker Engine
+/// here and Docker Engine on another computer are two engines, with containers of their own.
+pub fn same_engine(a: &Backend, b: &Backend) -> bool {
+    a.kind == b.kind && a.remote().map(|r| r.id) == b.remote().map(|r| r.id)
+}
+
 /// Whether a backend runs its engine's commands on the host itself, through `ssh` (Podman).
 pub fn over_ssh(backend: &Backend) -> bool {
     backend.exe.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("ssh"))
