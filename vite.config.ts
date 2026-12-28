@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import optimizeLocales from "@react-aria/optimize-locales-plugin";
@@ -11,6 +12,12 @@ export default defineConfig(() => ({
   // Manual vendor chunks were tried and made startup larger: Rolldown then splits shared code into
   // 70-odd preloaded files instead of keeping it in the entry (docs/performance.md).
   plugins: [{ ...optimizeLocales.vite({ locales: ["en-US"] }), enforce: "pre" as const }, react()],
+
+  // On a PC that's busy building, DOM tests take several times as long as they do on CI, so vitest's
+  // 5 s default failed tests that were only slow. One that hangs still fails.
+  test: {
+    testTimeout: 20_000,
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

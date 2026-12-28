@@ -275,10 +275,10 @@ fn idle_comes_after_the_last_stream_and_never_once_the_link_dies() {
         thread::sleep(Duration::from_millis(5));
     }
     let waiting = link.clone();
-    let idle = thread::spawn(move || {
-        let started = Instant::now();
-        (waiting.wait_idle(Duration::from_millis(150)), started.elapsed())
-    });
+    // Timed from here, not from inside the thread: on a busy PC the thread can start late, which
+    // would make the wait look shorter than it was.
+    let started = Instant::now();
+    let idle = thread::spawn(move || (waiting.wait_idle(Duration::from_millis(150)), started.elapsed()));
     thread::sleep(Duration::from_millis(300));
     assert!(!idle.is_finished(), "a connection is open, so the link isn't idle");
     assert_eq!(round_trip(client, b"x".to_vec()), b"x");
