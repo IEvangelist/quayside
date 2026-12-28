@@ -32,7 +32,7 @@
 // It deletes Quayside's settings and data, so outside GitHub Actions it only runs with --on-this-machine.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, copyFileSync, cpSync, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, copyFileSync, cpSync, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -573,9 +573,11 @@ function newTerminalEnv() {
 function quaysideFor(kind, info) {
   const cmd = env.ComSpec ?? "cmd.exe";
   const shim = info.dir && join(info.dir, "bin", "quayside.cmd");
+  // What a terminal opened now gets, read once so the times below are quayside's own.
+  const terminal = kind === "nsis" ? newTerminalEnv() : null;
   return (args, { ok = [0], which = false } = {}) => {
     const line = args.join(" ");
-    if (kind === "nsis") return exec(cmd, ["/d", "/s", "/c", which ? `"where $Path:quayside"` : `"quayside ${line}"`], { env: newTerminalEnv(), verbatim: true, ok });
+    if (kind === "nsis") return exec(cmd, ["/d", "/s", "/c", which ? `"where $Path:quayside"` : `"quayside ${line}"`], { env: terminal, verbatim: true, ok });
     if (kind === "msi") return exec(cmd, ["/d", "/s", "/c", `""${shim}" ${line}"`], { verbatim: true, ok });
     if (kind === "deb" || kind === "rpm") return exec("sh", ["-c", which ? "command -v quayside" : `quayside ${line}`], { ok });
     return exec(info.exe, args, { ok });
@@ -920,7 +922,9 @@ async function check() {
     if (onPath) {
       const found = quayside([], { which: true }).split(/\r?\n/)[0].trim();
       const expected = kind === "nsis" ? join(info.dir, "bin", "quayside.cmd") : `/usr/bin/${BINARY}`;
-      if (found.toLowerCase() !== expected.toLowerCase()) throw new Error(`A new terminal finds ${found || "nothing"} for quayside, not ${expected}`);
+      // Fedora puts /usr/sbin, a link to /usr/bin, first on root's PATH: the same program either way.
+      const real = (p) => (existsSync(p) ? realpathSync(p) : p).toLowerCase();
+      if (!found || real(found) !== real(expected)) throw new Error(`A new terminal finds ${found || "nothing"} for quayside, not ${expected}`);
     }
     const started = performance.now();
     const printed = quayside(["--version"]).trim();
