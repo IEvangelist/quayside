@@ -1,0 +1,59 @@
+[
+  {
+    "id": "app-portability",
+    "alt": "The shop app's Portability tab. Under the header, chips read WSL Containers: 1 blocker, Docker: ready, Podman: 1 not checked and Apple: 1 blocker. WSL Containers is chosen among four engine cards, and its findings say worker asks for an init process, which WSL Containers can't run, with Remove init: true from worker, and that web and api publish ports without an address, with a button to publish them on 127.0.0.1.",
+    "route": "?scenario=w2-portability-blockers#/apps/shop?tab=portability",
+    "steps": [{ "waitFor": ".portability-findings .finding" }, { "wait": 400 }],
+    "height": 900
+  },
+  {
+    "id": "app-portability-table",
+    "alt": "Every engine on the shop app's Portability tab: a table of the settings shop uses that engines treat differently, such as init: true, restart, healthcheck and depends_on with condition: service_healthy, with a lamp and a word for each of WSL Containers, Docker, Podman and Apple, from Works to Blocker.",
+    "route": "?scenario=w2-portability-blockers#/apps/shop?tab=portability&engine=apple&expand=1",
+    "steps": [
+      { "waitFor": ".portability-matrix" },
+      { "wait": 300 },
+      { "scroll": { "selector": ".summary.portability", "top": 100000 } },
+      { "wait": 300 }
+    ],
+    "height": 900
+  },
+  {
+    "id": "app-portability-fix",
+    "alt": "Change compose.yaml? over the Portability tab: the diff takes init: true out of worker and leaves the lines around it as they were, with Cancel and Make Change.",
+    "route": "?scenario=w2-portability-blockers#/apps/shop?tab=portability",
+    "steps": [
+      { "waitFor": ".portability-findings .finding" },
+      { "click": { "role": "button", "name": "Remove init: true from worker…" } },
+      { "waitFor": "[role=dialog]" },
+      { "wait": 500 }
+    ]
+  },
+  {
+    "id": "move-portability",
+    "alt": "Move to Another Engine from Docker Engine to WSL Containers with the storefront app chosen: beside it, 1 blocker on WSL Containers, and beside aspire-dashboard, Ready on WSL Containers. Under the lists, On WSL Containers says worker asks for an init process, with the fix and Open Portability.",
+    "route": "?scenario=w2-portability-blockers#/move",
+    "steps": [
+      { "waitFor": ".move-pick" },
+      { "click": ".move-pick:has-text(\"storefront\") .checkbox-box" },
+      { "waitFor": ".move-portability-item" },
+      { "wait": 400 }
+    ],
+    "height": 1080
+  },
+  {
+    "id": "switch-ask",
+    "alt": "Switch to WSL Containers? asked before switching back from Docker Engine: shop won't start on WSL Containers as it's written, because worker asks for an init process, with the fix, and Cancel beside Switch Anyway.",
+    "route": "?scenario=w2-portability-blockers#/apps",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Change engine" } },
+      { "click": { "role": "button", "name": "Use Docker Engine" } },
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Change engine" } },
+      { "click": { "role": "button", "name": "Use WSL Containers" } },
+      { "waitFor": "[role=dialog], [role=alertdialog]" },
+      { "wait": 500 }
+    ]
+  }
+]

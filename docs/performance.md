@@ -429,6 +429,16 @@ The breakdown is two looks asked at once. The look from outside reads WSL's regi
 | The look inside the running distros | 2 s | 4.4 s and 7.1 s on the busy PC. `wsl --list --running` alone took 220 to 420 ms from a shell then, and each look inside 1.7 to 2.8 s. The live test holds 2 s only with `QUAYSIDE_LIVE_BUDGETS=1` and prints its time otherwise; it hasn't run on a quiet PC |
 | Compacting a data disk that 128 MB were written to and deleted from (2 GiB limit), with the administrator step left out | None | 23 s and 52 s on the busy PC |
 
+## Portability
+
+The [Portability tab](../website/content/docs/app-details.md#portability), the chips under an app's header, Move's verdicts and the question before switching engines all check an app's compose file in memory. None of them calls an engine, and nothing polls: a check runs when an app's page first shows, when its compose file changes, and when Move or the engine switcher needs one, and a report is reused for 30 seconds. Move's verdicts on containers read the `inspect` its plan already made, so Move makes the same engine calls as before. `quayside check` with a compose file runs the same check in its own process, so Quayside needn't be running. Measured in a release build on a Windows 11 PC while other builds kept its CPU busy:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Checking a 200-service compose file against all four engines | None | 2.29 ms (2.14 to 2.44 ms), from the `portability/check_200_services` bench, in a run where the compose bench took 30.3 ms, twice its baseline, and 1.20 ms on CI's Linux runner. The first version took 16.7 ms: it parsed the file a second time to find Windows paths as the file writes them, which now happens only when the text holds one, and it looked services up in lists rather than sets |
+| Idle engine calls | Unchanged | None more on any page: `app_portability` reads only the compose file, and nothing calls it on a timer |
+| Startup JavaScript | 900 KB | 888 KB, 2,443 bytes more than main's 885 KB: the question before switching engines, which the engine switcher and the command palette need at startup (`scripts/check-bundle.mjs`). The tab, the chips and Move's verdicts (15 KB) load with the app and Move pages |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
@@ -437,6 +447,7 @@ The breakdown is two looks asked at once. The look from outside reads WSL's regi
 |---|---|---|---|---|
 | `logs/parse_100k_lines` | 100,000 lines through the log reader in 1,000-line batches, as following a container does: plain text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go traces, ANSI colors, access logs and syslog | 67.9 ms | 37.2 to 48.2 ms | 1.47 million lines/s |
 | `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 6.29 to 8.56 ms | 11.6 MB/s |
+| `portability/check_200_services` | The same file's 201 services checked against every engine's facts, as an app's Portability tab does once the file is read | 2.29 ms | 1.20 ms (one run) | 87,900 services/s |
 | `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |
 | `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 1.49 to 2.01 ms | 269,000 lines/s |
 | `subnets/suggest_among_2000_used` | Suggest a Free Subnet's search for a free `/24` in Quayside's pools, past 2,000 subnets in use: `/24`s and `/16`s through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order | 85.7 µs |  | 23.3 million subnets/s |

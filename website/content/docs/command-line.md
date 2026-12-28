@@ -52,6 +52,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside timeline <name>` | What changed on an app or a container and who did it, newest first, as its **Timeline** tab shows. `-n <n>` shows that many (50 unless you say), and `--app` reads the name as an app's when a container has it too. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside volumes` | Each volume with how many [save points](/docs/volumes#save-points) it has and why the newest was taken. `list <volume>` lists one volume's save points, `save-point <volume>` takes one, `back-up <volume>` writes a [backup](/docs/volumes#backups) to a folder or a registry, and `restore <volume>` puts back a save point or a backup. [Volumes](/docs/volumes#from-a-terminal) has the options |
 | `quayside storage` | On Windows, each [WSL disk](/docs/storage#wsl-disks) with what it takes on the drive, what's used inside and about how much compacting frees, then the memory WSL's VMs hold |
+| `quayside check [<app>]` | How an app runs on each engine, as its [Portability tab](/docs/app-details#portability) shows. Give an app's name, its compose file or the folder it's in; the folder you're in unless you say. A file or folder is checked without Quayside running, so it fits a CI job. `--engine <engine>` lists what to change on that engine and exits with 1 when something stops the app there |
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
 | `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
@@ -130,7 +131,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | Code | Meaning |
 |---|---|
 | 0 | It worked |
-| 1 | It failed, a check in `quayside diagnose` failed, or `quayside images updates` couldn't check the image it was given |
+| 1 | It failed, a check in `quayside diagnose` failed, `quayside images updates` couldn't check the image it was given, or `quayside check --engine` found a blocker |
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |

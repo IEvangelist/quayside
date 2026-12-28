@@ -49,7 +49,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 
 | Toolset | Tools |
 |---|---|
-| `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
+| `apps` | App notes, preflight, how an app runs on each engine, compose files and edits, applying changes, services, scaling, opening and removing apps |
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, update checks and updates, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
 | `network` | Networks and creating them, ports, network findings, request traces, Network Doctor, the proxy and registry mirrors |
@@ -84,6 +84,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `list_apps`, `get_app` | Compose apps and [Kubernetes apps](/docs/kubernetes) (by ids like `k8s/shop/web`), and one app's services, roles, ports, mounts, networks and dependency graph |
 | `get_logs` | Recent log lines from a container or a whole app, with secrets masked |
 | `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
+| `get_portability` | How an app or a container runs on each engine, as an app's [Portability tab](/docs/app-details#portability) shows it: each setting an engine refuses, leaves off or treats differently, with what to change. `engine` narrows it to one. It reads the compose file or the container's settings and runs nothing |
 | `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |
 | `list_endpoints` | Every port published on your computer, as the [Ports](/docs/ports) page lists it: what it goes to, what answers there and the programs holding it. Given a port, whether it's free, what publishes it, which programs listen on it and the range Windows reserved it in |
 | `get_proxy_status` | The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get, from [Settings > Network](/docs/network-settings). Never the proxy's sign-in. It also has the [registry mirrors](/docs/settings#mirrors) Quayside tries for each registry, whether each answers and what it served, and whether the active engine pulls through them, for pulls that hit Docker Hub's limit |

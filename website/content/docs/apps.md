@@ -79,6 +79,12 @@ When a check finds a problem that will likely stop the app from starting, Quaysi
 > [!TIP]
 > The app's Checks tab runs the same checks without starting anything, with a fix to copy for each finding.
 
+## Running on another engine
+
+A compose file that runs on one engine can fail on another: WSL Containers refuses `privileged` and `init`, and Apple's containers run no health checks. The chips under an app's header say how it runs on each engine, such as *WSL Containers: 1 blocker* or *Docker: ready*, and its [Portability tab](/docs/app-details#portability) lists what to change, with the changes Quayside can make to the file for you.
+
+Switching engines asks first when an app on the engine in use has a blocker on the new one, and lists each blocker with its fix. **Switch Anyway** switches, and with nothing in the way the switch happens at once, as before. [Move to another engine](/docs/engines#move-to-another-engine) shows the same verdicts for what you move.
+
 ## Init and sidecar containers
 
 Quayside gives each service a role. An init container, such as a database migration, runs once before the services that wait on it. Its lamp reads *Completed*, or *Failed* with its exit code, where another container would read Exited. A sidecar shares another service's network (`network_mode: service:web`) and is listed right after that service. In the Services tab its Ports column reads *Uses web's*.

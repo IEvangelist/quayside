@@ -1,10 +1,10 @@
 ---
 title: App details
-description: The tabs of an app's page, with its dependency graph, merged logs, Watch rules, network findings, mounts, preflight checks and compose file.
+description: The tabs of an app's page, with its dependency graph, merged logs, Watch rules, network findings, mounts, preflight checks, how it runs on each engine and its compose file.
 share: An app's graph, logs and checks on one page
 ---
 
-Open an app from the [Apps](/docs/apps) list to see its page. The header shows the app's lamp, its **Start**, **Stop**, **Restart** and **Apply Changes** buttons, and facts about its compose file, services, networks and volumes. If Quayside can't read the compose file, or skips settings in it, a banner above the tabs says so. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window.
+Open an app from the [Apps](/docs/apps) list to see its page. The header shows the app's lamp, its **Start**, **Stop**, **Restart** and **Apply Changes** buttons, how it runs on each engine, and facts about its compose file, services, networks and volumes. If Quayside can't read the compose file, or skips settings in it, a banner above the tabs says so. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window.
 
 ## Graph
 
@@ -114,6 +114,29 @@ The Storage tab lists every source of data the app mounts: a folder on your PC, 
 ::shot app-checks | One warning found before starting, with the depends_on fix to copy
 
 The Checks tab runs the same checks as **Start**, without starting anything. Problems will likely stop the app from starting as written, and the tab shows how many there are, while warnings and notes don't stop it. A published port that another program on your computer holds, or that [Windows reserved](/docs/ports#ports-windows-reserves), is a problem, and the finding names the program or the range. Besides what stops an app from starting, the tab runs the [network findings](/docs/networks#network-findings) against the compose file, so a service that uses `localhost` to reach another, a name a service can't reach from its networks, a published port the image doesn't listen on, or a Traefik label that points at the wrong port shows up before the first Start. These are warnings: the app starts, but those requests fail. Each finding comes with a fix, and **Check Again** runs the checks again after you edit the file. With [AI](/docs/ai) on, **Suggest a Fix** proposes a change to the compose file as a diff and applies it only after you confirm.
+
+## Portability
+
+::shot app-portability | The shop app's Portability tab: WSL Containers refuses the worker's init: true, which Quayside can take out
+
+The Portability tab checks each setting in the app's compose file against what every engine does with it: WSL Containers, Docker Engine, Podman and Apple's containers, including engines this computer can't run. It reads the file and nothing else, so nothing starts and no engine is asked anything. The chips under the app's header give each engine's verdict, and each chip opens this tab on that engine.
+
+| Verdict | Means |
+|---|---|
+| Blocker | The engine or Quayside refuses the setting, so the app doesn't start there as written |
+| Issue | The app runs, but without the setting or with it applied another way, such as a restart policy Apple's containers leave off |
+| Not checked | Nobody has checked what the engine does with it, so Quayside says so instead of guessing |
+| Note | The app runs as written, with something worth knowing, such as ports that open on every address |
+
+It looks at privileged mode, `init`, `read_only`, security options, kernel parameters, devices, restart policies, health checks and the services that wait for them, network modes, host names, anonymous volumes, the Docker socket that Testcontainers mounts, Windows paths, ports without an address, `platform`, build secrets and platforms, volume drivers, GPUs and limits. For an engine Quayside has detected, what detection found settles some of these: a rootless Podman machine can't apply memory and CPU limits, so they're a blocker there.
+
+Some findings come with a change Quayside can make to the compose file: taking out a setting an engine refuses, writing a Windows path inside the app's folder as a relative one, or publishing ports on 127.0.0.1. The button shows the change as a diff, and **Make Change** writes only those lines, keeping the file's comments and quoting. Quayside reads the changed file back and writes nothing if anything else would change, or if the file changed since you saw the diff. **Undo** puts the file back as long as nothing else has changed it since, and with the [change timeline](#timeline) on, both land on the app's timeline.
+
+::shot app-portability-fix | Taking init: true out of the worker service, shown as a diff before anything is written
+
+::shot app-portability-table | Every setting the shop app uses that engines treat differently, with each engine's verdict
+
+**Every engine**, at the end of the tab, lists the settings the app uses that engines treat differently, with a verdict for each engine. Apple's containers can't start on GitHub's macOS runner, so their verdicts come from Quayside's own code rather than a Mac that boots VMs, and the tab says so on that engine.
 
 ## Compose file
 

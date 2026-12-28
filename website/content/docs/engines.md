@@ -125,6 +125,10 @@ Pick the engine to move from and the one to move to, then tick what to bring. Th
 
 Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. A volume whose copy fails is removed from the target, so moving again copies it afresh, and the apps and containers that use it aren't started there; the move says which volumes held them back. The move runs in [Activity](/docs/activity) and you can cancel it.
 
+Beside each app and container, Move says how it will run on the engine you're moving to, read from the app's compose file or from the settings Move carries for a container. A container's other settings, such as `init` or `cap_add`, are listed as left out. Once you tick something with a problem there, **On** *engine* under the lists names each one with its fix, and **Move** asks first when something would stop it from starting: **Move Anyway** moves it as it is. With nothing in the way, **Move** asks as before. The app's [Portability tab](/docs/app-details#portability) has the whole report.
+
+::shot move-portability | Moving storefront to WSL Containers, which refuses its worker's init: true
+
 ## Engine data on disk
 
 **Storage** > **Where data lives** lists the folder and drive Quayside and each installed engine keep their data on, how much each takes and how much room each drive has left. **Move…** moves one of them to a folder you choose, so a full system drive isn't the limit:
@@ -165,6 +169,10 @@ You can also switch from **Settings** > **Engines**, which has a row for each en
 Below the engines, **GPUs** lists this computer's GPUs and what each engine can give containers, with **Check GPU** to prove it. See [GPUs](/docs/gpus).
 
 Each engine keeps its own containers, images and volumes, so after a switch every page shows what the new engine has. A Compose app's Watch stops when you switch, because it follows one engine's containers. If a request was still running against the old engine, it stops with "The active engine changed before this request finished. Try again."
+
+Switching to another engine on this computer asks first when an app on the engine in use has something the new engine refuses, such as `init: true` on WSL Containers, and lists each blocker with its fix. Quayside reads the apps it already listed and their compose files for this, so the check asks no engine anything. **Switch Anyway** switches; the app's [Portability tab](/docs/app-details#portability) shows what to change.
+
+::shot switch-ask | Switching back to WSL Containers, which refuses the shop worker's init: true
 
 ## Remote engines
 

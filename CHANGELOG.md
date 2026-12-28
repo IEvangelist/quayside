@@ -14,6 +14,14 @@ On Windows, the Storage page shows how much WSL takes of your drive and your mem
 - **WSL memory** shows what each WSL VM holds of this PC's memory and how much of that is file cache, and **Reclaim Now** gives the cache back. **Settings** > **WSL memory** sets WSL's memory limit in `.wslconfig` and whether it gives memory back on its own, showing the change as a diff and keeping your comments.
 - The AI page says when a disk takes several times what it holds, or when WSL holds far more memory than its containers use. Agents can read the same through the MCP server's `get_wsl_storage` tool, in the new `wsl` toolset, and `quayside storage` prints it in a terminal.
 
+### Portability
+
+- An app's header says how it runs on each engine, such as *WSL Containers: 1 blocker* or *Docker: ready*, with Apple's containers and engines this computer can't run included. Each chip opens the app's new **Portability** tab on that engine.
+- The tab checks every setting in the compose file that engines treat differently, such as `privileged`, `init`, restart policies, health checks, network modes, the Docker socket Testcontainers mounts, Windows paths, ports without an address, build secrets, volume drivers and GPUs. Each finding is a blocker, an issue, a note or *Not checked*, with why and what to change. Reading the file is all it does: nothing starts and no engine is asked anything.
+- Some findings come with a change Quayside makes to the compose file, such as taking out `init: true` for WSL Containers or publishing ports on 127.0.0.1. You see the diff first, Quayside writes only those lines and keeps comments and quoting, and **Undo** puts the file back. The change timeline records both.
+- Switching to another engine on this computer asks first when an app on the engine in use has a blocker on the new one, and **Move** shows each app's and container's verdict on the target, with what's in the way, before anything moves. With nothing in the way, both work as before.
+- `quayside check` gives the same report in a terminal, for an app or a compose file, and works without Quayside running. With `--engine`, it exits with 1 when something stops the app there, so a CI job can fail on it. Agents read it with the MCP server's new `get_portability` tool in the `apps` toolset.
+
 ### Network Doctor
 
 - **Diagnostics** has a **Network Doctor** tab that follows the way out from a container to a host on the internet, one hop at a time: the container, where the engine runs, your computer, the proxy and the host. It compares the DNS answers and TLS certificate chains each side gets, measures the largest packet that gets through, checks your computer's routes against container networks with VPNs included, and on Windows reads WSL's network settings, the Hyper-V firewall in front of WSL and the ports Windows reserved.
