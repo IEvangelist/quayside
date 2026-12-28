@@ -1,0 +1,33 @@
+[
+  {
+    "id": "compose-to-k8s-preview",
+    "alt": "Preview for Kubernetes on the shop app, for the kind-quayside cluster: 17 objects in the shop namespace, with Images built on this PC to check first because that cluster has to pull them from a registry, then what works differently, such as start order becoming init containers that wait for api, db and cache, each item with its choice.",
+    "route": "#/apps/shop/kubernetes?context=kind-quayside",
+    "height": 1000,
+    "settle": 900
+  },
+  {
+    "id": "compose-to-k8s-services",
+    "alt": "The web service as compose.yaml writes it, beside the objects it becomes: its Deployment, with an init container that waits for api:3000, its Service, two ConfigMaps copied from ./web and its NetworkPolicy, and the report's notes about web above them.",
+    "route": "#/apps/shop/kubernetes",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Show web beside its objects" } },
+      { "wait": 500 }
+    ],
+    "height": 900,
+    "settle": 700
+  },
+  {
+    "id": "compose-to-k8s-deploy",
+    "alt": "Deploying shop to kind-quayside, which has an older shop: the API server's dry run found 1 changed and 1 removed with 16 unchanged, Images built on this PC to check first, the steps from applying 17 objects to deleting the Service the app no longer has, and the Deployment's diff from shop-api:0.9 to shop-api:latest.",
+    "route": "#/apps/shop/kubernetes?context=kind-quayside",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Deploy to kind-quayside…" } },
+      { "wait": 1600 }
+    ],
+    "height": 1000,
+    "settle": 900
+  }
+]

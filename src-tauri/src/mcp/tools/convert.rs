@@ -97,7 +97,13 @@ pub(super) async fn convert_app(ctx: &Ctx, a: ConvertArgs) -> Result<Value, Stop
         .objects
         .iter()
         .enumerate()
-        .map(|(n, o)| if with_yaml && n < MAX_YAML { json!({ "kind": o.kind, "name": o.name, "file": o.file, "yaml": o.yaml }) } else { json!({ "kind": o.kind, "name": o.name, "file": o.file }) })
+        .map(|(n, o)| {
+            if with_yaml && n < MAX_YAML {
+                json!({ "kind": o.kind, "name": o.name, "file": o.file, "yaml": o.yaml })
+            } else {
+                json!({ "kind": o.kind, "name": o.name, "file": o.file })
+            }
+        })
         .collect();
     Ok(json!({
         "app": c.app,
@@ -148,12 +154,6 @@ pub(super) async fn deploy(ctx: &Ctx, spec: &Spec, a: DeployArgs, consent: &mut 
     Ok(if d.ready {
         format!("Deployed {name} to {} in {}. get_app with {} shows its pods.", d.context, d.namespace, d.app_id)
     } else {
-        format!(
-            "Deployed {name} to {} in {}, but {} isn't ready yet. get_app with {} shows why.",
-            d.context,
-            d.namespace,
-            convert::and(&d.waiting),
-            d.app_id
-        )
+        format!("Deployed {name} to {} in {}, but {} isn't ready yet. get_app with {} shows why.", d.context, d.namespace, convert::and(&d.waiting), d.app_id)
     })
 }

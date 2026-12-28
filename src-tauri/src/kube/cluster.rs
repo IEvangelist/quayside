@@ -1478,6 +1478,25 @@ pub async fn setup(data_dir: &Path, engines: &dyn Engines, request: &SetupReques
     Ok(())
 }
 
+/// Sets up a k3d cluster for another module's live test, under the throwaway name `k3d::use_name`
+/// gave it and beside whatever cluster this computer has, which `setup` would refuse to replace.
+/// The cluster's own live test does the same from inside this module.
+#[cfg(test)]
+pub(crate) async fn setup_throwaway(
+    data_dir: &Path,
+    backend: &Backend,
+    request: &SetupRequest,
+    token: &CancellationToken,
+    steps: &mut Steps<'_>,
+) -> EngineResult<()> {
+    assert!(request.kind == ClusterKind::K3d && k3d::name() != k3d::NAME, "a live test sets up only a k3d cluster with a name of its own");
+    let release =
+        versions::find(&request.version).ok_or_else(|| EngineError::InvalidInput(format!("{} isn't a k3s version Quayside knows.", request.version)))?;
+    let kc = Box::pin(setup_k3d(data_dir, backend, request, release, free_port(), token, steps)).await?;
+    Box::pin(finish_setup(data_dir, request, &kc, token, steps)).await;
+    Ok(())
+}
+
 async fn setup_wsl(
     data_dir: &Path,
     request: &SetupRequest,

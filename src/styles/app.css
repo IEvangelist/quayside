@@ -18641,6 +18641,8 @@ a.btn {
 
 .helm-diff-list {
   display: grid;
+  /* A long line scrolls inside its diff instead of widening the list past the dialog. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
   margin: 0;
   padding: 0;
@@ -18784,6 +18786,543 @@ a.btn {
 @media (max-width: 40rem) {
   .helm-repo-add {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────────── Compose to Kubernetes ───────────── */
+
+.c2k-lamp {
+  display: inline-flex;
+}
+
+.c2k-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2) var(--s4);
+}
+
+.c2k-cluster {
+  width: min(18rem, 100%);
+}
+
+.c2k-namespace {
+  width: min(14rem, 100%);
+}
+
+.c2k-target-note {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  align-self: flex-end;
+  min-height: var(--control);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.c2k-error {
+  display: block;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.c2k-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap);
+  transition: opacity var(--dur-2);
+}
+
+.c2k-body[data-stale] {
+  opacity: var(--opacity-subdued);
+}
+
+.c2k-report {
+  display: grid;
+  gap: var(--s4);
+}
+
+.c2k-group {
+  display: grid;
+  gap: var(--s2);
+}
+
+.c2k-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.c2k-items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  list-style: none;
+  overflow: clip;
+}
+
+.c2k-item {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) minmax(11rem, 15rem);
+  align-items: start;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4);
+  outline: none;
+  scroll-margin-block: var(--s10);
+  transition: background-color var(--dur-3);
+}
+
+.c2k-item + .c2k-item {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.c2k-item:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.c2k-item[data-flash] {
+  background: var(--accent-soft);
+}
+
+.c2k-item-lamp {
+  padding-top: var(--s0-5);
+  font-size: var(--text-sm);
+}
+
+.c2k-item-text {
+  display: grid;
+  gap: var(--s1-5);
+  min-width: 0;
+}
+
+.c2k-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.c2k-item-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.c2k-item-detail {
+  max-width: 76ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.c2k-item-services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+}
+
+.c2k-chip {
+  padding: 0 var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-chip);
+  outline: none;
+}
+
+.c2k-chip[data-hovered] {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.c2k-chip[data-focus-visible],
+.c2k-note[data-focus-visible],
+.c2k-link[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+
+.c2k-item-choice {
+  min-width: 0;
+}
+
+.c2k-item-choice .select-trigger {
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+/* A long choice ellipsizes inside the trigger instead of pushing it past the column. */
+.c2k-cluster .react-aria-SelectValue,
+.c2k-item-choice .react-aria-SelectValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.c2k-registry {
+  max-width: 24rem;
+}
+
+.c2k-choice-popover {
+  max-width: min(26rem, 92vw);
+}
+
+.c2k-option {
+  min-height: 2.5rem;
+  padding-block: var(--s1);
+}
+
+.c2k-option-text {
+  display: grid;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+/* At the minimum window the choice moves under the text; narrower still, the lamp joins them. */
+@container page (max-width: 46rem) {
+  .c2k-item {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+
+  .c2k-item-choice {
+    grid-column: 2;
+    max-width: 20rem;
+  }
+}
+
+@container page (max-width: 30rem) {
+  .c2k-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c2k-item-choice {
+    grid-column: 1;
+  }
+}
+
+.c2k-services {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.c2k-service-tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.c2k-tab-mark {
+  margin-inline-start: var(--s1);
+  color: var(--ink-3);
+  vertical-align: middle;
+}
+
+.c2k-service-panel {
+  min-width: 0;
+  border-radius: var(--r2);
+  outline: none;
+}
+
+.c2k-service-panel[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+
+.c2k-service {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.c2k-service-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.c2k-service-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c2k-note {
+  display: inline-flex;
+  max-width: 100%;
+  padding: var(--s0-5) var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.c2k-note[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.c2k-note .lamp {
+  min-width: 0;
+  white-space: normal;
+}
+
+.c2k-crosswalk {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--s3) var(--s4);
+}
+
+.c2k-pane {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.c2k-pane-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.c2k-code {
+  max-height: 28rem;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  --scroll-bg: var(--surface-1);
+}
+
+.c2k-code:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(var(--ring) * -1);
+}
+
+/* A long line scrolls sideways inside the box, as in an editor, rather than spilling out of its own line. */
+.c2k-code .preview-code,
+.c2k-code .preview-shiki,
+.c2k-code pre,
+.c2k-code .line {
+  width: max-content;
+  min-width: 100%;
+}
+
+.c2k-objects {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.c2k-object-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.c2k-object-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-chip);
+  outline: none;
+}
+
+.c2k-object-tab[data-hovered] {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.c2k-object-tab[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.c2k-object-tab[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+
+.c2k-object-kind {
+  color: var(--ink-3);
+}
+
+.c2k-object-tab[data-selected] .c2k-object-kind {
+  color: var(--ink-2);
+}
+
+.c2k-object-panel {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+  outline: none;
+}
+
+.c2k-object-file {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.c2k-left-out {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.c2k-left-out svg {
+  flex: none;
+  margin-top: var(--s0-5);
+  color: var(--ink-3);
+}
+
+.c2k-folder {
+  display: grid;
+  gap: var(--s2);
+}
+
+.c2k-files {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  list-style: none;
+}
+
+.c2k-file {
+  display: grid;
+  grid-template-columns: auto minmax(9rem, 13rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 2.25rem;
+  padding: var(--s1) var(--s4);
+  font-size: var(--text-sm);
+}
+
+.c2k-file + .c2k-file {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.c2k-file-icon {
+  display: inline-flex;
+  color: var(--ink-3);
+}
+
+.c2k-file-name {
+  overflow-wrap: anywhere;
+}
+
+.c2k-file-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container page (max-width: 40rem) {
+  .c2k-file {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .c2k-file-what {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+}
+
+.c2k-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.c2k-held {
+  display: grid;
+  gap: var(--s0-5);
+  margin: var(--s2) 0 0;
+  padding-inline-start: var(--s5);
+  font-size: var(--text-sm);
+}
+
+.c2k-modal {
+  width: min(56rem, 100%);
+}
+
+.c2k-steps-wrap {
+  display: grid;
+  gap: var(--s2);
+}
+
+.c2k-steps .step-row {
+  min-height: 2.25rem;
+  padding-block: var(--s1);
+}
+
+.c2k-step-icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.c2k-checks {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s1) 0 0;
+  padding-inline-start: var(--s5);
+}
+
+.c2k-link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--accent-2);
+  font: inherit;
+  text-align: start;
+  outline: none;
+}
+
+.c2k-link[data-hovered] {
+  text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  .c2k-item[data-flash],
+  .c2k-object-tab[data-selected] {
+    outline: var(--ring) solid Highlight;
   }
 }
 

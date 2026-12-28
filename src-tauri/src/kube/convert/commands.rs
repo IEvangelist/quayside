@@ -106,7 +106,9 @@ impl Files for DiskFiles {
 pub fn source_facts(source: &str) -> (BTreeMap<String, String>, BTreeMap<String, Vec<String>>) {
     let mut written = BTreeMap::new();
     let mut profiles = BTreeMap::new();
-    let Ok(oneyaml::Value::Mapping(root)) = oneyaml::from_str_with::<oneyaml::Value>(source, &oneyaml::Compat::serde_yaml()) else { return (written, profiles) };
+    let Ok(oneyaml::Value::Mapping(root)) = oneyaml::from_str_with::<oneyaml::Value>(source, &oneyaml::Compat::serde_yaml()) else {
+        return (written, profiles);
+    };
     let Some(oneyaml::Value::Mapping(services)) = root.get(&oneyaml::Value::from("services")) else { return (written, profiles) };
     for (name, body) in services {
         let Some(name) = name.as_str() else { continue };
@@ -146,7 +148,8 @@ pub fn load(file: &str, choices: &Choices) -> EngineResult<(Project, Facts)> {
     let mut vars: HashMap<String, String> = compose::variables(&dir);
     let extra = included(choices);
     if !extra.is_empty() {
-        let mut on: Vec<String> = vars.get("COMPOSE_PROFILES").map(|p| p.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
+        let mut on: Vec<String> =
+            vars.get("COMPOSE_PROFILES").map(|p| p.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
         for p in &extra {
             if !on.contains(p) {
                 on.push(p.clone());
@@ -157,7 +160,12 @@ pub fn load(file: &str, choices: &Choices) -> EngineResult<(Project, Facts)> {
     let project = compose::parse(&text, &path, &dir, &vars)?;
     let (written, profiles) = source_facts(&text);
     let before: Vec<String> = compose::chosen_profiles(&path);
-    let facts = Facts { exposed: BTreeMap::new(), written, profiles, included: extra.into_iter().filter(|p| !before.contains(p) && project.active_profiles.contains(p)).collect() };
+    let facts = Facts {
+        exposed: BTreeMap::new(),
+        written,
+        profiles,
+        included: extra.into_iter().filter(|p| !before.contains(p) && project.active_profiles.contains(p)).collect(),
+    };
     Ok((project, facts))
 }
 
@@ -192,7 +200,12 @@ pub async fn image_facts(backend: &Backend, project: &Project) -> BTreeMap<Strin
         .take(MAX_INSPECTS)
         .collect();
     for image in wanted {
-        let cached = PORTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, i, at, _)| *k == backend.kind && *i == image && at.elapsed() < PORTS_TTL).map(|(_, _, _, p)| p.clone());
+        let cached = PORTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(k, i, at, _)| *k == backend.kind && *i == image && at.elapsed() < PORTS_TTL)
+            .map(|(_, _, _, p)| p.clone());
         let ports = match cached {
             Some(p) => p,
             None => {
@@ -241,7 +254,15 @@ fn backend_of(state: &AppState, engine: Option<EngineKind>) -> Option<Backend> {
 }
 
 /// Checks `c` against the cluster at `context`, keeping the plan for `deploy`.
-pub async fn plan_for(data_dir: &Path, engines: &dyn Engines, backend: Option<&Backend>, conversion: &Conversion, project: &Project, context: &str, token: &tokio_util::sync::CancellationToken) -> EngineResult<Plan> {
+pub async fn plan_for(
+    data_dir: &Path,
+    engines: &dyn Engines,
+    backend: Option<&Backend>,
+    conversion: &Conversion,
+    project: &Project,
+    context: &str,
+    token: &tokio_util::sync::CancellationToken,
+) -> EngineResult<Plan> {
     let own = context == cluster::CONTEXT;
     let (k, _kc) = plan::kubectl_for(context, own, data_dir, engines).await?;
     plan::plan(&k, conversion, own, backend, builds(project), token).await
@@ -260,7 +281,13 @@ pub async fn save_folder(conversion: Conversion, folder: &str, overwrite: bool) 
 
 /// An app as Kubernetes objects, with the parity report, for Preview for Kubernetes.
 #[crate::telemetry::command]
-pub async fn kube_convert_preview(state: State<'_, AppState>, engine: Option<EngineKind>, file: String, choices: Choices, context: Option<String>) -> EngineResult<Conversion> {
+pub async fn kube_convert_preview(
+    state: State<'_, AppState>,
+    engine: Option<EngineKind>,
+    file: String,
+    choices: Choices,
+    context: Option<String>,
+) -> EngineResult<Conversion> {
     let backend = backend_of(&state, engine);
     convert_file(backend.as_ref(), &file, &choices, context.as_deref()).await.map(|(c, _)| c)
 }
@@ -268,7 +295,14 @@ pub async fn kube_convert_preview(state: State<'_, AppState>, engine: Option<Eng
 /// What deploying would change on `context`, from a server-side dry run. Cancelling `job_id`
 /// stops it.
 #[crate::telemetry::command]
-pub async fn kube_convert_plan(state: State<'_, AppState>, engine: Option<EngineKind>, file: String, choices: Choices, context: String, job_id: String) -> EngineResult<Plan> {
+pub async fn kube_convert_plan(
+    state: State<'_, AppState>,
+    engine: Option<EngineKind>,
+    file: String,
+    choices: Choices,
+    context: String,
+    job_id: String,
+) -> EngineResult<Plan> {
     let backend = backend_of(&state, engine);
     let token = state.start_job(&job_id)?;
     let data_dir = state.data_dir();

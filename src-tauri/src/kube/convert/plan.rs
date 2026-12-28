@@ -160,7 +160,8 @@ fn yaml_docs(objects: &[Value]) -> String {
 
 /// What a plan does, in a sentence: creates…, changes…, deletes…
 pub fn summarize(objects: &[ObjectDiff]) -> String {
-    let named = |change: Change| -> Vec<String> { objects.iter().filter(|o| o.change == change).map(|o| format!("{} {}", o.object.kind, o.object.name)).collect() };
+    let named =
+        |change: Change| -> Vec<String> { objects.iter().filter(|o| o.change == change).map(|o| format!("{} {}", o.object.kind, o.object.name)).collect() };
     let mut parts = Vec::new();
     for (change, verb) in [(Change::Added, "creates"), (Change::Changed, "changes"), (Change::Removed, "deletes")] {
         let list = named(change);
@@ -207,14 +208,21 @@ pub async fn plan(
     let manifest = manifest(c);
     let work = async {
         let exists = k.capture(vec!["get".into(), "namespace".into(), ns.clone(), "-o".into(), "name".into()], QUERY_TIMEOUT).await?.success;
-        let before_out = cli::run_with_input(&k.exe, &k.argv(vec!["get".into(), "-f".into(), "-".into(), "-n".into(), ns.clone(), "-o".into(), "json".into(), "--ignore-not-found".into()]), manifest.as_bytes(), QUERY_TIMEOUT)
-            .await
-            .map_err(clean)?;
+        let before_out = cli::run_with_input(
+            &k.exe,
+            &k.argv(vec!["get".into(), "-f".into(), "-".into(), "-n".into(), ns.clone(), "-o".into(), "json".into(), "--ignore-not-found".into()]),
+            manifest.as_bytes(),
+            QUERY_TIMEOUT,
+        )
+        .await
+        .map_err(clean)?;
         let mut before = items(json(&before_out)?);
         let mut prune = Vec::new();
         if exists {
             let selector = format!("app.kubernetes.io/part-of={},app.kubernetes.io/managed-by=quayside", c.app);
-            let out = k.capture(vec!["get".into(), PRUNABLE.into(), "-n".into(), ns.clone(), "-l".into(), selector, "-o".into(), "json".into()], QUERY_TIMEOUT).await?;
+            let out = k
+                .capture(vec!["get".into(), PRUNABLE.into(), "-n".into(), ns.clone(), "-l".into(), selector, "-o".into(), "json".into()], QUERY_TIMEOUT)
+                .await?;
             if out.success {
                 let wanted: BTreeSet<(String, String)> = c.objects.iter().map(|o| (o.kind.clone(), o.name.clone())).collect();
                 for item in items(json(&out.stdout)?) {
@@ -420,11 +428,12 @@ pub async fn deploy(id: &str, data_dir: &Path, engines: &dyn Engines, token: &Ca
             }
             let local = &step.need.local;
             if backend.inspect(ObjectType::Image, local).await.is_err() {
-                let spec = builds
-                    .iter()
-                    .find(|(s, _)| *s == step.need.service)
-                    .map(|(_, b)| b.clone())
-                    .ok_or_else(|| EngineError::InvalidInput(format!("{local} isn't on {} and Quayside can't build it. Build or pull it, then deploy again.", backend.kind.display_name())))?;
+                let spec = builds.iter().find(|(s, _)| *s == step.need.service).map(|(_, b)| b.clone()).ok_or_else(|| {
+                    EngineError::InvalidInput(format!(
+                        "{local} isn't on {} and Quayside can't build it. Build or pull it, then deploy again.",
+                        backend.kind.display_name()
+                    ))
+                })?;
                 log(format!("{} | building {local}", step.need.service));
                 stream_engine(&backend, backend.args_build(&spec)?, &step.need.service, token, log).await?;
             }
@@ -450,11 +459,30 @@ pub async fn deploy(id: &str, data_dir: &Path, engines: &dyn Engines, token: &Ca
 
     for job in &plan.replaces {
         log(format!("Job {job} can't change, so Quayside deletes it and makes it again."));
-        stream(&k, vec!["delete".into(), format!("job/{}", operand(job, "name")?), "-n".into(), ns.clone(), "--wait=true".into(), "--timeout=60s".into()], token, log).await?;
+        stream(
+            &k,
+            vec!["delete".into(), format!("job/{}", operand(job, "name")?), "-n".into(), ns.clone(), "--wait=true".into(), "--timeout=60s".into()],
+            token,
+            log,
+        )
+        .await?;
     }
 
-    log(format!("Applying {} to {} in {ns}…", super::names::count(plan.objects.iter().filter(|o| o.change != Change::Removed).count(), "object", "objects"), plan.context));
-    let apply = k.argv(vec!["apply".into(), "--server-side".into(), FIELD_MANAGER.into(), "--force-conflicts".into(), "-n".into(), ns.clone(), "-f".into(), "-".into()]);
+    log(format!(
+        "Applying {} to {} in {ns}…",
+        super::names::count(plan.objects.iter().filter(|o| o.change != Change::Removed).count(), "object", "objects"),
+        plan.context
+    ));
+    let apply = k.argv(vec![
+        "apply".into(),
+        "--server-side".into(),
+        FIELD_MANAGER.into(),
+        "--force-conflicts".into(),
+        "-n".into(),
+        ns.clone(),
+        "-f".into(),
+        "-".into(),
+    ]);
     let applied = tokio::select! {
         r = cli::run_with_input(&k.exe, &apply, manifest.as_bytes(), ACTION_TIMEOUT * 2) => r.map_err(clean)?,
         () = token.cancelled() => return Err(EngineError::Cancelled),

@@ -45,7 +45,10 @@ fn run(yaml: &str, files: &[(&str, Read)], target: Target, picks: &[(&str, &str)
 }
 
 fn object<'a>(c: &'a Conversion, kind: &str, name: &str) -> &'a super::Object {
-    c.objects.iter().find(|o| o.kind == kind && o.name == name).unwrap_or_else(|| panic!("no {kind} {name} in {:?}", c.objects.iter().map(|o| format!("{} {}", o.kind, o.name)).collect::<Vec<_>>()))
+    c.objects
+        .iter()
+        .find(|o| o.kind == kind && o.name == name)
+        .unwrap_or_else(|| panic!("no {kind} {name} in {:?}", c.objects.iter().map(|o| format!("{} {}", o.kind, o.name)).collect::<Vec<_>>()))
 }
 
 fn json(o: &super::Object) -> serde_json::Value {
@@ -148,10 +151,24 @@ fn names_become_dns_labels() {
 
 #[test]
 fn credentials_are_told_by_name_and_by_a_password_in_a_url() {
-    for (k, v) in [("POSTGRES_PASSWORD", "x"), ("JWT_SECRET", "x"), ("STRIPE_API_KEY", "sk"), ("GITHUB_TOKEN", "t"), ("DATABASE_URL", "postgres://u:p@db/x"), ("DB_PWD", "x")] {
+    for (k, v) in [
+        ("POSTGRES_PASSWORD", "x"),
+        ("JWT_SECRET", "x"),
+        ("STRIPE_API_KEY", "sk"),
+        ("GITHUB_TOKEN", "t"),
+        ("DATABASE_URL", "postgres://u:p@db/x"),
+        ("DB_PWD", "x"),
+    ] {
         assert!(names::is_credential(k, v), "{k}");
     }
-    for (k, v) in [("POSTGRES_PASSWORD_FILE", "/run/secrets/x"), ("LOG_LEVEL", "info"), ("REDIS_URL", "redis://cache:6379"), ("PWD", "/app"), ("CACHE_KEY_PREFIX", "shop"), ("API_TOKEN", "")] {
+    for (k, v) in [
+        ("POSTGRES_PASSWORD_FILE", "/run/secrets/x"),
+        ("LOG_LEVEL", "info"),
+        ("REDIS_URL", "redis://cache:6379"),
+        ("PWD", "/app"),
+        ("CACHE_KEY_PREFIX", "shop"),
+        ("API_TOKEN", ""),
+    ] {
         assert!(!names::is_credential(k, v), "{k}");
     }
 }
@@ -170,13 +187,30 @@ fn limits_become_quantities() {
 #[test]
 fn health_checks_become_probes() {
     use probe::How;
-    assert_eq!(probe::how("curl -fsS http://localhost:3000/health || exit 1"), How::Http { url: "http://localhost:3000/health".into(), port: 3000, path: "/health".into(), https: false });
+    assert_eq!(
+        probe::how("curl -fsS http://localhost:3000/health || exit 1"),
+        How::Http { url: "http://localhost:3000/health".into(), port: 3000, path: "/health".into(), https: false }
+    );
     assert_eq!(probe::how("wget -qO- http://127.0.0.1/"), How::Http { url: "http://127.0.0.1/".into(), port: 80, path: "/".into(), https: false });
-    assert_eq!(probe::how("wget -q -O - http://localhost:8080/ready?deep=1"), How::Http { url: "http://localhost:8080/ready?deep=1".into(), port: 8080, path: "/ready?deep=1".into(), https: false });
+    assert_eq!(
+        probe::how("wget -q -O - http://localhost:8080/ready?deep=1"),
+        How::Http { url: "http://localhost:8080/ready?deep=1".into(), port: 8080, path: "/ready?deep=1".into(), https: false }
+    );
     assert_eq!(probe::how("pg_isready -U shop -d shop"), How::Exec(vec!["pg_isready".into(), "-U".into(), "shop".into(), "-d".into(), "shop".into()]));
-    assert_eq!(probe::how("curl http://example.com/"), How::Exec(vec!["curl".into(), "http://example.com/".into()]), "another host is the container's own business");
+    assert_eq!(
+        probe::how("curl http://example.com/"),
+        How::Exec(vec!["curl".into(), "http://example.com/".into()]),
+        "another host is the container's own business"
+    );
     assert!(matches!(probe::how("redis-cli ping | grep PONG"), How::Shell(_)));
-    let h = compose::Healthcheck { disable: false, test: Some("pg_isready".into()), interval: Some("5s".into()), timeout: None, retries: Some(10), start_period: Some("20s".into()) };
+    let h = compose::Healthcheck {
+        disable: false,
+        test: Some("pg_isready".into()),
+        interval: Some("5s".into()),
+        timeout: None,
+        retries: Some(10),
+        start_period: Some("20s".into()),
+    };
     let p = probe::probes(&h, true).unwrap();
     let r = serde_json::to_value(&p.readiness).unwrap();
     assert_eq!((r["periodSeconds"].as_u64(), r["timeoutSeconds"].as_u64(), r["failureThreshold"].as_u64()), (Some(5), Some(30), Some(10)));
@@ -227,7 +261,8 @@ fn services_become_workloads_with_init_containers_and_sidecars() {
 fn ports_services_and_probes() {
     let c = run(APP, &app_files(), Target::default(), &[]);
     let web = json(object(&c, "Service", "web"));
-    let ports: Vec<(u64, u64)> = web["spec"]["ports"].as_array().unwrap().iter().map(|p| (p["port"].as_u64().unwrap(), p["targetPort"].as_u64().unwrap())).collect();
+    let ports: Vec<(u64, u64)> =
+        web["spec"]["ports"].as_array().unwrap().iter().map(|p| (p["port"].as_u64().unwrap(), p["targetPort"].as_u64().unwrap())).collect();
     assert_eq!(ports, [(80, 80), (9901, 9901)], "in the cluster, the container's ports; the sidecar's too");
     assert!(!c.objects.iter().any(|o| o.name == "web-published"), "inside the cluster only, by default");
     // cache declares no ports; api's REDIS_URL says where it listens.
@@ -237,7 +272,10 @@ fn ports_services_and_probes() {
     assert_eq!(json(object(&c, "Service", "storefront"))["spec"]["selector"]["app.kubernetes.io/name"], "web");
     let api = json(object(&c, "Deployment", "api"));
     let probe = &api["spec"]["template"]["spec"]["containers"][0]["readinessProbe"];
-    assert_eq!((probe["httpGet"]["port"].as_u64(), probe["httpGet"]["path"].as_str(), probe["periodSeconds"].as_u64()), (Some(3000), Some("/health"), Some(10)));
+    assert_eq!(
+        (probe["httpGet"]["port"].as_u64(), probe["httpGet"]["path"].as_str(), probe["periodSeconds"].as_u64()),
+        (Some(3000), Some("/health"), Some(10))
+    );
     assert!(api["spec"]["template"]["spec"]["containers"][0]["startupProbe"].is_object(), "start_period");
     assert!(api["spec"]["template"]["spec"]["containers"][0]["livenessProbe"].is_null(), "readiness only, by default");
 
@@ -269,7 +307,10 @@ fn files_and_credentials_become_config_maps_and_secrets() {
     assert_eq!(by("TOKEN_FILE")["value"], "/run/secrets/token");
     assert_eq!(by("DATABASE_URL")["valueFrom"]["secretKeyRef"]["name"], "api-credentials");
     let from: Vec<String> = api["spec"]["template"]["spec"]["containers"][0]["envFrom"].as_array().unwrap().iter().map(|f| f.to_string()).collect();
-    assert!(from.iter().any(|f| f.contains("configMapRef") && f.contains("api-env")) && from.iter().any(|f| f.contains("secretRef") && f.contains("api-env")), "{from:?}");
+    assert!(
+        from.iter().any(|f| f.contains("configMapRef") && f.contains("api-env")) && from.iter().any(|f| f.contains("secretRef") && f.contains("api-env")),
+        "{from:?}"
+    );
     assert_eq!(json(object(&c, "ConfigMap", "api-env"))["data"]["FEATURE_FLAGS"], "checkout");
     assert_eq!(json(object(&c, "Secret", "api-env"))["stringData"]["STRIPE_API_KEY"], "sk_test_123");
     assert_eq!(json(object(&c, "Secret", "token"))["stringData"]["token"], "s3cr3t-token");
@@ -285,7 +326,12 @@ fn files_and_credentials_become_config_maps_and_secrets() {
 
 #[test]
 fn choices_change_the_objects() {
-    let c = run(APP, &app_files(), Target::default(), &[("networks", "flat"), ("init:migrate", "job"), ("privileged:db", "drop"), ("start-order", "none"), ("bind:web:/data", "host")]);
+    let c = run(
+        APP,
+        &app_files(),
+        Target::default(),
+        &[("networks", "flat"), ("init:migrate", "job"), ("privileged:db", "drop"), ("start-order", "none"), ("bind:web:/data", "host")],
+    );
     assert!(!c.objects.iter().any(|o| o.kind == "NetworkPolicy"));
     assert_eq!(item(&c, "networks").verdict, Verdict::Check);
     let web = json(object(&c, "Deployment", "web"));
@@ -322,7 +368,11 @@ fn networks_are_kept_apart_with_policies() {
     let api = json(object(&c, "Deployment", "api"));
     let labels = &api["spec"]["template"]["metadata"]["labels"];
     assert_eq!((labels["network.quayside.dev/front"].as_str(), labels["network.quayside.dev/back"].as_str()), (Some("true"), Some("true")));
-    assert!(item(&c, "networks").detail.contains("web and db share no network") || item(&c, "networks").detail.contains("share no network"), "{}", item(&c, "networks").detail);
+    assert!(
+        item(&c, "networks").detail.contains("web and db share no network") || item(&c, "networks").detail.contains("share no network"),
+        "{}",
+        item(&c, "networks").detail
+    );
 }
 
 #[test]
@@ -444,23 +494,53 @@ fn golden() -> PathBuf {
 /// Quayside drafts for each, and the Compose samples as they are.
 fn samples() -> Vec<(String, Project, String)> {
     let mut out = Vec::new();
-    let mut names: Vec<String> = fs::read_dir(repo("samples/containerize")).unwrap().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = fs::read_dir(repo("samples/containerize"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     names.sort();
     for name in names {
-        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/containerize").join(&name).join("compose.yaml")).unwrap().replace("\r\n", "\n");
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/containerize").join(&name).join("compose.yaml"))
+            .unwrap()
+            .replace("\r\n", "\n");
         let dir = repo("samples/containerize").join(&name);
         let p = compose::parse(&text, &dir.join("compose.yaml"), &dir, &HashMap::new()).unwrap_or_else(|e| panic!("{name}: {e}"));
         out.push((name, p, text));
     }
-    let shop = repo("samples/compose/shop");
-    let text = fs::read_to_string(shop.join("compose.yaml")).unwrap().replace("\r\n", "\n");
-    out.push(("shop".into(), compose::parse(&text, &shop.join("compose.yaml"), &shop, &HashMap::new()).unwrap(), text));
+    let mut apps: Vec<PathBuf> = fs::read_dir(repo("samples/compose")).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    apps.sort();
+    for dir in apps {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let file = compose::find_file(&dir).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let text = fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
+        out.push((name.clone(), compose::parse(&text, &file, &dir, &HashMap::new()).unwrap_or_else(|e| panic!("{name}: {e}")), text));
+    }
     out
 }
 
 fn convert_sample(p: &Project, text: &str, target: &Target, choices: &Choices) -> Conversion {
     let (written, profiles) = commands::source_facts(text);
-    convert(p, &commands::DiskFiles, &Facts { written, profiles, ..Facts::default() }, target, choices).unwrap()
+    convert(p, &CheckedIn, &Facts { written, profiles, ..Facts::default() }, target, choices).unwrap()
+}
+
+/// The sample files as git stores them. A Windows checkout turns their line endings into CRLF,
+/// which would change every ConfigMap made from them, and the goldens are the same on every OS.
+struct CheckedIn;
+
+impl Files for CheckedIn {
+    fn read(&self, path: &str) -> Read {
+        let lf = |bytes: Vec<u8>| match String::from_utf8(bytes) {
+            Ok(text) => text.replace("\r\n", "\n").into_bytes(),
+            Err(e) => e.into_bytes(),
+        };
+        match commands::DiskFiles.read(path) {
+            Read::File(bytes) => Read::File(lf(bytes)),
+            Read::Folder(files) => Read::Folder(files.into_iter().map(|(name, bytes)| (name, lf(bytes))).collect()),
+            other => other,
+        }
+    }
 }
 
 /// Stored without a leading dot, so git reads the expected `.gitignore` as a file, not as rules.
@@ -493,12 +573,18 @@ fn every_sample_matches_its_golden_folder() {
                 stale.push(format!("{name}/{}:\n{}", f.path, f.text));
             }
         }
-        let extra: Vec<String> = fs::read_dir(&at).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !expected.contains(n)).collect()).unwrap_or_default();
+        let extra: Vec<String> = fs::read_dir(&at)
+            .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !expected.contains(n)).collect())
+            .unwrap_or_default();
         if !extra.is_empty() {
             stale.push(format!("{name} has files the converter no longer writes: {extra:?}"));
         }
     }
-    assert!(stale.is_empty(), "the conversion differs from tests/golden/compose-to-k8s (QUAYSIDE_GOLDEN=update writes it; review the diff):\n\n{}", stale.join("\n\n"));
+    assert!(
+        stale.is_empty(),
+        "the conversion differs from tests/golden/compose-to-k8s (QUAYSIDE_GOLDEN=update writes it; review the diff):\n\n{}",
+        stale.join("\n\n")
+    );
 }
 
 /// Every sample's objects are ones Kubernetes would take: names, labels and selectors in order.
@@ -525,34 +611,60 @@ fn every_sample_converts_to_valid_looking_objects() {
 
 // ───────────── The demo ─────────────
 
-const DEMO_DIR: &str = r"C:\Users\dev\src\shop";
+/// Where the demo's apps live.
+const DEMO_HOME: &str = r"C:\Users\dev\src";
 
-/// What the demo's handlers serve for Preview for Kubernetes: the shop sample (the demo's own shop
-/// app) converted for each context the demo has, and the plans its flows show.
+/// The contexts each demo app is converted for, with the picks of each.
+type Variants<'a> = Vec<(Option<&'a str>, Vec<(&'a str, &'a str)>)>;
+
+/// What the demo's handlers serve for Preview for Kubernetes: the Compose samples the demo has as
+/// apps too (shop and blog), converted for each context the demo has, and the plans its flows show.
 fn demo_data() -> serde_json::Value {
-    let (_, p, text) = samples().into_iter().find(|(n, ..)| n == "shop").unwrap();
-    let real = repo("samples/compose/shop").display().to_string();
-    let variant = |context: Option<&str>, picks: &[(&str, &str)]| {
-        let target = Target { context: context.map(str::to_string), own: context == Some("quayside") };
-        let choices = Choices { picks: picks.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), ..Choices::default() };
-        let mut c = convert_sample(&p, &text, &target, &choices);
-        c.file = format!(r"{DEMO_DIR}\compose.yaml");
-        (c, choices)
-    };
-    let mut variants = Vec::new();
-    for (context, picks) in [(Some("quayside"), vec![]), (Some("quayside"), vec![("ports", "load-balancer")]), (Some("kind-quayside"), vec![])] {
-        let (c, choices) = variant(context, &picks);
-        variants.push(serde_json::json!({ "context": context, "picks": choices.picks, "conversion": c }));
+    let all = samples();
+    let mut apps = serde_json::Map::new();
+    let wanted: [(&str, Variants); 2] = [
+        ("shop", vec![(Some("quayside"), vec![]), (Some("quayside"), vec![("ports", "load-balancer")]), (Some("kind-quayside"), vec![])]),
+        ("blog", vec![(Some("quayside"), vec![]), (Some("kind-quayside"), vec![])]),
+    ];
+    for (name, variants) in wanted {
+        let (_, p, text) = all.iter().find(|(n, ..)| n == name).unwrap();
+        let file = format!(r"{DEMO_HOME}\{name}\{}", Path::new(&p.file).file_name().unwrap().to_string_lossy());
+        let variant = |context: Option<&str>, picks: &[(&str, &str)]| {
+            let target = Target { context: context.map(str::to_string), own: context == Some("quayside") };
+            let choices = Choices { picks: picks.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), ..Choices::default() };
+            let mut c = convert_sample(p, text, &target, &choices);
+            c.file = file.clone();
+            (c, choices)
+        };
+        let variants: Vec<serde_json::Value> = variants
+            .iter()
+            .map(|(context, picks)| {
+                let (c, choices) = variant(*context, picks);
+                serde_json::json!({ "context": context, "picks": choices.picks, "conversion": c })
+            })
+            .collect();
+        let (fresh, _) = variant(Some("quayside"), &[]);
+        let manifest = with_namespace(&plan::manifest(&fresh), &fresh.namespace);
+        let images: Vec<serde_json::Value> = fresh
+            .images
+            .iter()
+            .map(|i| serde_json::json!({ "service": i.service, "local": i.local, "image": i.image, "how": i.how, "buildFirst": i.service == "worker" }))
+            .collect();
+        let mut entry = serde_json::json!({ "variants": variants, "added": diff_manifests("", &manifest), "images": images });
+        if name == "shop" {
+            // A redeploy: api's image moved on, and a Service from an earlier deploy is gone from the app.
+            let before = with_namespace(&plan::manifest(&fresh).replace("image: shop-api:latest", "image: shop-api:0.9"), "shop")
+                + "---\napiVersion: v1\nkind: Service\nmetadata:\n  name: admin\n  namespace: shop\n  labels:\n    app.kubernetes.io/part-of: shop\n    app.kubernetes.io/managed-by: quayside\nspec:\n  ports:\n    - port: 8081\n";
+            entry["redeploy"] = serde_json::to_value(diff_manifests(&before, &manifest)).unwrap();
+        }
+        apps.insert(name.to_string(), entry);
     }
-    let (fresh, _) = variant(Some("quayside"), &[]);
-    let added = diff_manifests("", &with_namespace(&plan::manifest(&fresh), "shop"));
-    // A redeploy: api's image moved on, and a Service from an earlier deploy is gone from the app.
-    let before = with_namespace(&plan::manifest(&fresh).replace("image: shop-api:latest", "image: shop-api:0.9"), "shop")
-        + "---\napiVersion: v1\nkind: Service\nmetadata:\n  name: admin\n  namespace: shop\n  labels:\n    app.kubernetes.io/part-of: shop\n    app.kubernetes.io/managed-by: quayside\nspec:\n  ports:\n    - port: 8081\n";
-    let redeploy = diff_manifests(&before, &with_namespace(&plan::manifest(&fresh), "shop"));
-    let images: Vec<serde_json::Value> = fresh.images.iter().map(|i| serde_json::json!({ "service": i.service, "local": i.local, "image": i.image, "how": i.how, "buildFirst": i.service == "worker" })).collect();
-    let text = serde_json::to_string(&serde_json::json!({ "variants": variants, "added": added, "redeploy": redeploy, "images": images })).unwrap();
-    serde_json::from_str(&text.replace(&real.replace('\\', "\\\\"), &DEMO_DIR.replace('\\', "\\\\"))).unwrap()
+    let mut text = serde_json::to_string(&serde_json::json!({ "apps": apps })).unwrap();
+    for name in ["shop", "blog"] {
+        let real = repo(&format!("samples/compose/{name}")).display().to_string();
+        text = text.replace(&real.replace('\\', "\\\\"), &format!(r"{DEMO_HOME}\{name}").replace('\\', "\\\\"));
+    }
+    serde_json::from_str(&text).unwrap()
 }
 
 /// Puts every namespaced object in `ns`, as the cluster would show them.

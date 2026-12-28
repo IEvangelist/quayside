@@ -14,6 +14,13 @@ With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the 
 - Quayside reads every 10 seconds only on battery or while a Stats tab is open, adds no calls to the engine, and keeps the last hour in memory. While it's off, nothing is read.
 - Agents can read the same figures with `get_energy` in the MCP server's new `energy` toolset, and `quayside energy` prints them in a terminal.
 
+### Compose to Kubernetes
+
+- **Preview for Kubernetes…** on a Compose app turns it into the Kubernetes objects that would run it: Deployments, StatefulSets for services that keep data in a volume of their own, Services, claims, ConfigMaps, Secrets, init containers, sidecars, probes from health checks and NetworkPolicies for its networks. Open it from the ship wheel in an app's header, its row menu on the Apps page or the command palette.
+- A report lists each Compose feature whose meaning changes on the way, such as start order, bind mounts, images built on your computer, published ports, volumes and credentials, with a lamp, what Kubernetes does instead, and a choice. Each service sits beside the objects it becomes.
+- **Deploy to ‹cluster›…** shows a server-side dry run's diff, object by object, and the steps it would take before it changes anything. Images built on your computer go straight into Quayside's cluster with no registry, or are pushed to one you name. Deploying again deletes what the app no longer has and leaves claims and their data alone.
+- **Save as Kustomize Folder…** writes the objects with a README of what changes, keeps `secrets.yaml` out of git, and asks before replacing a file you changed.
+- `quayside convert` prints the report, saves the folder with `--out` and deploys with `--deploy`, and agents get `convert_to_kubernetes` and `deploy_to_kubernetes` in the MCP server's `convert` toolset. Deploying asks you every time.
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

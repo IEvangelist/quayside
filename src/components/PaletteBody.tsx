@@ -2,6 +2,7 @@ import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
+import { convertHref } from "../lib/convert";
 import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -110,6 +111,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(active && app && watchLabel
         ? [{ id: "watch-toggle", label: watchLabel, icon: watchOn ? Eye : EyeOff, run: () => void setWatching(active.kind, app, !!watchOn, { notify, queryClient }) }]
         : []),
+      ...(app?.provider === "compose" && app.file ? [{ id: "app-kubernetes", label: `Preview ${app.name} for Kubernetes…`, icon: ShipWheel, run: () => navigate(convertHref(app.name)) }] : []),
       ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),

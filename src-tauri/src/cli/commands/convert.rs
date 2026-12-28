@@ -37,7 +37,11 @@ pub const COMMAND: Command = Command {
         Arg::flag("yes", Some('y'), "Replace files in --out, or deploy, without asking"),
     ],
     run: Some(run),
-    methods: &[Method { name: "convert.find", handler: find }, Method { name: "convert.plan", handler: plan }, Method { name: "convert.deploy", handler: deploy }],
+    methods: &[
+        Method { name: "convert.find", handler: find },
+        Method { name: "convert.plan", handler: plan },
+        Method { name: "convert.deploy", handler: deploy },
+    ],
     examples: &[
         ("quayside convert", "What changes when the compose file in this folder becomes Kubernetes manifests"),
         ("quayside convert shop --out k8s", "Save the shop app's manifests in ./k8s, asking before replacing a file"),
@@ -85,7 +89,11 @@ fn lamp(v: Verdict) -> Tone {
 
 fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let file = source(ctx, parsed.positional("app"))?;
-    let choices = Choices { namespace: parsed.value("namespace").map(str::to_string), picks: picks(parsed.value("choose"))?, registry: parsed.value("registry").map(str::to_string) };
+    let choices = Choices {
+        namespace: parsed.value("namespace").map(str::to_string),
+        picks: picks(parsed.value("choose"))?,
+        registry: parsed.value("registry").map(str::to_string),
+    };
     let context = parsed.value("context").map(str::to_string);
     let deploying = parsed.flag("deploy");
     if deploying && context.is_none() {
@@ -116,7 +124,10 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         }
         let saved = folder::save(&at, &c.files, true).map_err(|e| Failure::failed(format!("Quayside couldn't write the folder: {e}")))?;
         if !ctx.json {
-            let line = ctx.out.lamp(Tone::Ok, &format!("Saved {} in {}.", if saved.written.is_empty() { "nothing new".into() } else { convert::and(&saved.written) }, saved.folder));
+            let line = ctx.out.lamp(
+                Tone::Ok,
+                &format!("Saved {} in {}.", if saved.written.is_empty() { "nothing new".into() } else { convert::and(&saved.written) }, saved.folder),
+            );
             ctx.out.say(line);
             ctx.out.tell(format!("Apply it with kubectl apply -k {}", saved.folder));
         }
@@ -132,7 +143,11 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         if !ctx.json {
             show_plan(ctx, &plan);
         }
-        let (app, on, ns) = (plan["app"].as_str().unwrap_or_default().to_string(), plan["context"].as_str().unwrap_or_default().to_string(), plan["namespace"].as_str().unwrap_or_default().to_string());
+        let (app, on, ns) = (
+            plan["app"].as_str().unwrap_or_default().to_string(),
+            plan["context"].as_str().unwrap_or_default().to_string(),
+            plan["namespace"].as_str().unwrap_or_default().to_string(),
+        );
         if !parsed.flag("yes") && !ctx.confirm(&format!("Deploy {app} to {on} in {ns}?"), "--yes")? {
             return Err(Failure::declined("Nothing was deployed."));
         }
@@ -240,8 +255,14 @@ fn find(req: Request) -> BoxFuture<Result<Value, Failure>> {
         let (kind, backend) = req.engine().await?;
         let containers = crate::apps::containers(&backend).await?;
         let apps = crate::apps::summarize(&containers, &req.state().data_dir(), kind);
-        let app = apps.into_iter().find(|a| a.name == params.name).ok_or_else(|| Failure::not_found(format!("There's no app named {} on {}.", convert::shown(&params.name), kind.display_name())))?;
-        let file = app.file.filter(|f| crate::mounts::may_touch(f)).ok_or_else(|| Failure::not_found(format!("Quayside doesn't know {}'s compose file. Name the file instead.", app.name)))?;
+        let app = apps
+            .into_iter()
+            .find(|a| a.name == params.name)
+            .ok_or_else(|| Failure::not_found(format!("There's no app named {} on {}.", convert::shown(&params.name), kind.display_name())))?;
+        let file = app
+            .file
+            .filter(|f| crate::mounts::may_touch(f))
+            .ok_or_else(|| Failure::not_found(format!("Quayside doesn't know {}'s compose file. Name the file instead.", app.name)))?;
         Ok(json!({ "file": file }))
     })
 }

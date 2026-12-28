@@ -26,6 +26,8 @@ pub const WAIT_IMAGE: &str = "busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c50
 const SIZES: &[(&str, &str)] = &[("1Gi", "1 GiB"), ("5Gi", "5 GiB"), ("20Gi", "20 GiB")];
 /// The biggest file or folder copied into a ConfigMap: Kubernetes keeps each object under 1 MiB.
 pub const MAX_COPY: usize = 900 << 10;
+/// Variables, as names and values.
+type Pairs = Vec<(String, String)>;
 
 /// Ports well-known images listen on, for services that declare none.
 const WELL_KNOWN: &[(&str, u16)] = &[
@@ -129,7 +131,9 @@ enum Kind {
     Deployment,
     StatefulSet,
     /// `never`: Compose's `restart: "no"`; otherwise it retries on failure.
-    Job { never: bool },
+    Job {
+        never: bool,
+    },
 }
 
 impl Kind {
@@ -202,14 +206,22 @@ struct Pod {
 impl Pod {
     fn volume(&mut self, name: &str, source: Value) {
         if self.volume_names.insert(name.to_string()) {
-            self.volumes.push(M::new().set("name", name).v().as_mapping().cloned().map(|mut m| {
-                if let Value::Mapping(src) = source {
-                    for (k, v) in src {
-                        m.insert(k, v);
-                    }
-                }
-                Value::Mapping(m)
-            }).unwrap_or(Value::Null));
+            self.volumes.push(
+                M::new()
+                    .set("name", name)
+                    .v()
+                    .as_mapping()
+                    .cloned()
+                    .map(|mut m| {
+                        if let Value::Mapping(src) = source {
+                            for (k, v) in src {
+                                m.insert(k, v);
+                            }
+                        }
+                        Value::Mapping(m)
+                    })
+                    .unwrap_or(Value::Null),
+            );
         }
     }
 }
@@ -324,7 +336,17 @@ impl<'a> Converter<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn item(&mut self, id: impl Into<String>, feature: &'static str, verdict: Verdict, title: String, detail: String, services: Vec<String>, options: Vec<Opt>, chosen: Option<String>) {
+    fn item(
+        &mut self,
+        id: impl Into<String>,
+        feature: &'static str,
+        verdict: Verdict,
+        title: String,
+        detail: String,
+        services: Vec<String>,
+        options: Vec<Opt>,
+        chosen: Option<String>,
+    ) {
         self.items.push(Item { id: id.into(), feature, verdict, title, detail, services, options, chosen });
     }
 
@@ -485,7 +507,9 @@ impl<'a> Converter<'a> {
     }
 
     fn task_like(s: &Service) -> bool {
-        matches!(s.restart.as_deref(), Some("no" | "on-failure")) && !s.ports.iter().any(|p| p.host.is_some()) && s.healthcheck.as_ref().is_none_or(|h| h.disable)
+        matches!(s.restart.as_deref(), Some("no" | "on-failure"))
+            && !s.ports.iter().any(|p| p.host.is_some())
+            && s.healthcheck.as_ref().is_none_or(|h| h.disable)
     }
 
     fn decide_kinds(&mut self) {
@@ -511,7 +535,16 @@ impl<'a> Converter<'a> {
                             if policy == "on-failure" { " cleanly" } else { "" }
                         )
                     };
-                    self.item(id, "Restart policies", Verdict::Changed, format!("{main} has restart: {policy}"), detail, vec![main.clone()], options, Some(chosen.clone()));
+                    self.item(
+                        id,
+                        "Restart policies",
+                        Verdict::Changed,
+                        format!("{main} has restart: {policy}"),
+                        detail,
+                        vec![main.clone()],
+                        options,
+                        Some(chosen.clone()),
+                    );
                     if chosen == "job" { Some(Kind::Job { never: policy == "no" }) } else { None }
                 }
                 _ => None,
@@ -586,7 +619,9 @@ impl<'a> Converter<'a> {
                         and(&named)
                     )
                 } else {
-                    format!("{owner} keeps its data in {key}, which becomes a claim of {size}. Kubernetes needs a size for each claim, which Compose volumes don't have.")
+                    format!(
+                        "{owner} keeps its data in {key}, which becomes a claim of {size}. Kubernetes needs a size for each claim, which Compose volumes don't have."
+                    )
                 };
                 let verdict = if named.len() > 1 { Verdict::Check } else { Verdict::Changed };
                 self.item(id, "Volumes", verdict, format!("The {key} volume"), detail, named.clone(), options, Some(size.clone()));
@@ -598,10 +633,21 @@ impl<'a> Converter<'a> {
                     .set("metadata", self.meta(&name, None).v())
                     .set(
                         "spec",
-                        M::new().set("accessModes", strs(["ReadWriteOnce"])).set("resources", M::new().set("requests", M::new().set("storage", size.as_str()).v()).v()).v(),
+                        M::new()
+                            .set("accessModes", strs(["ReadWriteOnce"]))
+                            .set("resources", M::new().set("requests", M::new().set("storage", size.as_str()).v()).v())
+                            .v(),
                     )
                     .v();
-                self.add(Draft { kind: "PersistentVolumeClaim", api: "v1", name: name.clone(), services: owners_set.clone(), owners: owners_set, value, digest: None });
+                self.add(Draft {
+                    kind: "PersistentVolumeClaim",
+                    api: "v1",
+                    name: name.clone(),
+                    services: owners_set.clone(),
+                    owners: owners_set,
+                    value,
+                    digest: None,
+                });
                 self.claims.insert(key, Claim::Shared { name });
             }
         }
@@ -614,7 +660,9 @@ impl<'a> Converter<'a> {
             .p
             .services
             .iter()
-            .flat_map(|s| std::iter::once((s.name.clone(), s.name.clone())).chain(s.networks.iter().flat_map(|n| n.aliases.iter().map(|a| (a.clone(), s.name.clone())))))
+            .flat_map(|s| {
+                std::iter::once((s.name.clone(), s.name.clone())).chain(s.networks.iter().flat_map(|n| n.aliases.iter().map(|a| (a.clone(), s.name.clone()))))
+            })
             .collect();
         for s in &self.p.services {
             for (key, value) in &s.environment {
@@ -666,7 +714,10 @@ impl<'a> Converter<'a> {
                 and(&listed)
             )
         } else {
-            format!("These look like credentials: {}. They stay in the manifests as plain values, which anyone who can read the workloads can see.", and(&listed))
+            format!(
+                "These look like credentials: {}. They stay in the manifests as plain values, which anyone who can read the workloads can see.",
+                and(&listed)
+            )
         };
         let verdict = if self.credentials { Verdict::Changed } else { Verdict::Check };
         self.item("credentials", "Credentials", verdict, "Credentials".into(), detail, by_service.keys().cloned().collect(), options, Some(chosen));
@@ -701,7 +752,9 @@ impl<'a> Converter<'a> {
                         Read::File(b) if b.len() > MAX_COPY => Some(format!("{} is too big for a ConfigMap", names::bytes_quantity(b.len() as u64))),
                         Read::File(_) => None,
                         Read::Folder(files) if files.is_empty() => Some("it's an empty folder".into()),
-                        Read::Folder(files) if files.iter().map(|(_, b)| b.len()).sum::<usize>() > MAX_COPY => Some("the folder is too big for a ConfigMap".into()),
+                        Read::Folder(files) if files.iter().map(|(_, b)| b.len()).sum::<usize>() > MAX_COPY => {
+                            Some("the folder is too big for a ConfigMap".into())
+                        }
                         Read::Folder(_) => None,
                         Read::Missing => Some("it isn't on this PC".into()),
                         Read::Refused(why) => Some(why.clone()),
@@ -744,10 +797,13 @@ impl<'a> Converter<'a> {
                         ),
                         Bind::Empty => (
                             Verdict::Changed,
-                            format!("A cluster can't see this PC's files, so {target} starts empty in each pod and is lost when the pod is replaced.{}", match &copy_problem {
-                                Some(why) if !socket => format!(" Copying {shown} isn't offered: {why}."),
-                                _ => String::new(),
-                            }),
+                            format!(
+                                "A cluster can't see this PC's files, so {target} starts empty in each pod and is lost when the pod is replaced.{}",
+                                match &copy_problem {
+                                    Some(why) if !socket => format!(" Copying {shown} isn't offered: {why}."),
+                                    _ => String::new(),
+                                }
+                            ),
                         ),
                         Bind::Host => (
                             Verdict::Check,
@@ -758,7 +814,9 @@ impl<'a> Converter<'a> {
                         Bind::Leave => (
                             Verdict::LeftOut,
                             if socket {
-                                format!("{shown} is the container engine's socket on this PC. A cluster's nodes run containerd, so there's no such socket to mount, and {target} is left out.")
+                                format!(
+                                    "{shown} is the container engine's socket on this PC. A cluster's nodes run containerd, so there's no such socket to mount, and {target} is left out."
+                                )
                             } else {
                                 format!("{target} isn't mounted, so the container sees what its image has there.")
                             },
@@ -801,8 +859,12 @@ impl<'a> Converter<'a> {
             if ports.is_empty() && !matches!(self.kinds.get(&owner), Some(Kind::Job { .. })) {
                 let s = self.service(&owner);
                 let image = self.p.image(s);
-                let linked: Vec<(u16, String)> =
-                    self.links.iter().filter(|(_, to, _, _)| *to == owner).map(|(from, _, port, var)| (*port, format!("{from}'s {var} connects to it there"))).collect();
+                let linked: Vec<(u16, String)> = self
+                    .links
+                    .iter()
+                    .filter(|(_, to, _, _)| *to == owner)
+                    .map(|(from, _, port, var)| (*port, format!("{from}'s {var} connects to it there")))
+                    .collect();
                 // What it found, why, and whether that's a guess.
                 let found: Option<(Vec<u16>, String, bool)> = if !linked.is_empty() {
                     let mut seen = Vec::new();
@@ -827,7 +889,8 @@ impl<'a> Converter<'a> {
                         inferred.push((owner.clone(), list, why, guess));
                     }
                     None => {
-                        let users: Vec<String> = self.p.services.iter().filter(|x| x.depends_on.iter().any(|d| d.service == owner)).map(|x| x.name.clone()).collect();
+                        let users: Vec<String> =
+                            self.p.services.iter().filter(|x| x.depends_on.iter().any(|d| d.service == owner)).map(|x| x.name.clone()).collect();
                         if !users.is_empty() {
                             silent.push((owner.clone(), users));
                         }
@@ -869,8 +932,12 @@ impl<'a> Converter<'a> {
             );
         }
 
-        let published: Vec<(String, Vec<Port>)> =
-            self.ports.iter().map(|(o, ps)| (o.clone(), ps.iter().filter(|p| p.host.is_some()).cloned().collect::<Vec<_>>())).filter(|(_, ps)| !ps.is_empty()).collect();
+        let published: Vec<(String, Vec<Port>)> = self
+            .ports
+            .iter()
+            .map(|(o, ps)| (o.clone(), ps.iter().filter(|p| p.host.is_some()).cloned().collect::<Vec<_>>()))
+            .filter(|(_, ps)| !ps.is_empty())
+            .collect();
         if !published.is_empty() {
             let options = vec![
                 opt("cluster-ip", "Inside the cluster only", Some("Forward a port to reach one from this PC")),
@@ -886,8 +953,12 @@ impl<'a> Converter<'a> {
             let on_pc: Vec<String> = published
                 .iter()
                 .map(|(o, ps)| {
-                    let list: Vec<String> =
-                        ps.iter().map(|p| if p.host == Some(p.container) { p.container.to_string() } else { format!("{} (port {})", p.host.unwrap_or_default(), p.container) }).collect();
+                    let list: Vec<String> = ps
+                        .iter()
+                        .map(|p| {
+                            if p.host == Some(p.container) { p.container.to_string() } else { format!("{} (port {})", p.host.unwrap_or_default(), p.container) }
+                        })
+                        .collect();
                     format!("{o} publishes {}", and(&list))
                 })
                 .collect();
@@ -898,7 +969,8 @@ impl<'a> Converter<'a> {
                     ps.iter().map(move |p| format!("{n}:{}", p.container)).collect::<Vec<_>>()
                 })
                 .collect();
-            let low: Vec<String> = published.iter().flat_map(|(_, ps)| ps.iter().filter_map(|p| p.host.filter(|h| !(30000..=32767).contains(h)).map(|h| h.to_string()))).collect();
+            let low: Vec<String> =
+                published.iter().flat_map(|(_, ps)| ps.iter().filter_map(|p| p.host.filter(|h| !(30000..=32767).contains(h)).map(|h| h.to_string()))).collect();
             let how = match self.publish {
                 "node-port" => format!(
                     "A NodePort Service publishes each one on every node, at a port from 30000 to 32767{}.",
@@ -935,7 +1007,10 @@ impl<'a> Converter<'a> {
             self.aliases = chosen == "services";
             let pairs: Vec<String> = aliased.iter().map(|(o, a)| format!("{o} also answers as {a}")).collect();
             let detail = if self.aliases {
-                format!("{}. Quayside adds a Service for each alias, so the names resolve in the namespace, on every network: Kubernetes has no networks to scope them to.", and(&pairs))
+                format!(
+                    "{}. Quayside adds a Service for each alias, so the names resolve in the namespace, on every network: Kubernetes has no networks to scope them to.",
+                    and(&pairs)
+                )
             } else {
                 format!("{}. Left out, the aliases don't resolve in the cluster: use the services' own names.", and(&pairs))
             };
@@ -993,7 +1068,9 @@ impl<'a> Converter<'a> {
         self.policies = chosen == "policies";
         let owners = self.owners();
         let joins = |o: &String| -> BTreeSet<String> { self.service(o).networks.iter().map(|n| n.key.clone()).collect() };
-        let apart = owners.iter().enumerate().find_map(|(i, a)| owners[i + 1..].iter().find(|b| joins(a).is_disjoint(&joins(b)) && !joins(a).is_empty() && !joins(b).is_empty()).map(|b| (a.clone(), b.clone())));
+        let apart = owners.iter().enumerate().find_map(|(i, a)| {
+            owners[i + 1..].iter().find(|b| joins(a).is_disjoint(&joins(b)) && !joins(a).is_empty() && !joins(b).is_empty()).map(|b| (a.clone(), b.clone()))
+        });
         let mut detail = format!("Compose keeps {} apart", and(&nets));
         if let Some((a, b)) = &apart {
             detail.push_str(&format!(": {a} and {b} share no network, so they can't reach each other"));
@@ -1006,18 +1083,27 @@ impl<'a> Converter<'a> {
         });
         let internal: Vec<String> = self.p.networks.iter().filter(|n| n.internal).map(|n| n.key.clone()).collect();
         if !internal.is_empty() {
-            detail.push_str(&format!(" {} {} internal, which keeps Compose containers off the internet; the manifests don't limit where pods connect to.", and(&internal), if internal.len() == 1 { "is" } else { "are" }));
+            detail.push_str(&format!(
+                " {} {} internal, which keeps Compose containers off the internet; the manifests don't limit where pods connect to.",
+                and(&internal),
+                if internal.len() == 1 { "is" } else { "are" }
+            ));
         }
         let verdict = if self.policies { Verdict::Changed } else { Verdict::Check };
         self.item("networks", "Networks", verdict, "Networks".into(), detail, Vec::new(), options, Some(chosen));
     }
 
     fn registry(&self) -> Option<String> {
-        self.choices.registry.as_deref().map(|r| r.trim().trim_end_matches('/').to_string()).filter(|r| !r.is_empty() && !r.contains(char::is_whitespace) && !r.contains("://"))
+        self.choices
+            .registry
+            .as_deref()
+            .map(|r| r.trim().trim_end_matches('/').to_string())
+            .filter(|r| !r.is_empty() && !r.contains(char::is_whitespace) && !r.contains("://"))
     }
 
     fn decide_builds(&mut self) {
-        let built: Vec<String> = self.owners().into_iter().flat_map(|o| self.in_pod(&o)).filter(|s| self.service(s).build.is_some()).collect::<BTreeSet<_>>().into_iter().collect();
+        let built: Vec<String> =
+            self.owners().into_iter().flat_map(|o| self.in_pod(&o)).filter(|s| self.service(s).build.is_some()).collect::<BTreeSet<_>>().into_iter().collect();
         if built.is_empty() {
             return;
         }
@@ -1038,7 +1124,12 @@ impl<'a> Converter<'a> {
             _ => ImageHow::AsIs,
         };
         let locals: Vec<String> = built.iter().map(|s| self.p.image(self.service(s))).collect();
-        let mut detail = format!("{} {} built from source here, as {}. A cluster pulls its images, so they have to reach it. ", and(&built), if built.len() == 1 { "is" } else { "are" }, and(&locals));
+        let mut detail = format!(
+            "{} {} built from source here, as {}. A cluster pulls its images, so they have to reach it. ",
+            and(&built),
+            if built.len() == 1 { "is" } else { "are" },
+            and(&locals)
+        );
         let verdict = match self.builds {
             ImageHow::Import => {
                 detail.push_str("Deploying copies them from the engine into Quayside's cluster, with no registry, and the pods use them with imagePullPolicy: IfNotPresent.");
@@ -1076,10 +1167,19 @@ impl<'a> Converter<'a> {
                         self.devices.insert(svc.clone());
                         (
                             Verdict::Check,
-                            format!("Compose passes {} into the container. Each is mounted from the node as a hostPath, which needs the container to be privileged and the device to be on the node that runs the pod.", and(&list)),
+                            format!(
+                                "Compose passes {} into the container. Each is mounted from the node as a hostPath, which needs the container to be privileged and the device to be on the node that runs the pod.",
+                                and(&list)
+                            ),
                         )
                     } else {
-                        (Verdict::LeftOut, format!("Compose passes {} into the container. Kubernetes passes devices through device plugins, so Quayside leaves them out.", and(&list)))
+                        (
+                            Verdict::LeftOut,
+                            format!(
+                                "Compose passes {} into the container. Kubernetes passes devices through device plugins, so Quayside leaves them out.",
+                                and(&list)
+                            ),
+                        )
                     };
                     self.item(id, "Devices", verdict, format!("{svc} uses devices"), detail, vec![svc.clone()], options, Some(chosen));
                 }
@@ -1092,9 +1192,17 @@ impl<'a> Converter<'a> {
                     let chosen = self.pick(&id, &options, "keep");
                     let (verdict, detail) = if chosen == "keep" {
                         self.privileged.insert(svc.clone());
-                        (Verdict::Check, "The container stays privileged. Clusters that enforce the baseline or restricted Pod Security standard refuse privileged pods.".to_string())
+                        (
+                            Verdict::Check,
+                            "The container stays privileged. Clusters that enforce the baseline or restricted Pod Security standard refuse privileged pods."
+                                .to_string(),
+                        )
                     } else {
-                        (Verdict::Changed, "The container runs without privileges. Anything that needs them, like mounting file systems or changing the network, fails.".to_string())
+                        (
+                            Verdict::Changed,
+                            "The container runs without privileges. Anything that needs them, like mounting file systems or changing the network, fails."
+                                .to_string(),
+                        )
                     };
                     self.item(id, "Privileged mode", verdict, format!("{svc} runs privileged"), detail, vec![svc.clone()], options, Some(chosen));
                 }
@@ -1138,7 +1246,11 @@ impl<'a> Converter<'a> {
     fn data_object(&mut self, secret: bool, wanted: &str, data: Vec<(String, Vec<u8>)>, service: &str, owner: &str, pod: &mut Pod) -> String {
         let kind = if secret { "Secret" } else { "ConfigMap" };
         let digest = digest_of(&data);
-        if let Some(d) = self.drafts.values_mut().find(|d| d.kind == kind && d.digest.as_deref() == Some(digest.as_str()) && d.services.iter().any(|_| true) && d.name.starts_with(wanted)) {
+        if let Some(d) = self
+            .drafts
+            .values_mut()
+            .find(|d| d.kind == kind && d.digest.as_deref() == Some(digest.as_str()) && d.services.iter().any(|_| true) && d.name.starts_with(wanted))
+        {
             d.owners.insert(owner.to_string());
             d.services.insert(service.to_string());
             pod.digests.insert(digest);
@@ -1174,7 +1286,11 @@ impl<'a> Converter<'a> {
     /// The image a service runs, as the manifests name it.
     fn image_of(&self, s: &Service) -> String {
         let local = self.p.image(s);
-        if s.build.is_some() && self.builds == ImageHow::Push && !has_registry(&local) && let Some(r) = self.registry() {
+        if s.build.is_some()
+            && self.builds == ImageHow::Push
+            && !has_registry(&local)
+            && let Some(r) = self.registry()
+        {
             return format!("{r}/{local}");
         }
         local
@@ -1220,13 +1336,15 @@ impl<'a> Converter<'a> {
                 Read::File(bytes) => {
                     let vars = parse_env_file(&String::from_utf8_lossy(&bytes));
                     let stem = env_stem(&f.path);
-                    let (secret, plain): (Vec<(String, String)>, Vec<(String, String)>) = vars.iter().cloned().partition(|(k, v)| self.credentials && names::is_credential(k, v));
+                    let (secret, plain): (Pairs, Pairs) = vars.iter().cloned().partition(|(k, v)| self.credentials && names::is_credential(k, v));
                     if !plain.is_empty() {
-                        let name = self.data_object(false, &stem, plain.iter().map(|(k, v)| (k.clone(), v.clone().into_bytes())).collect(), &s.name, owner, pod);
+                        let name =
+                            self.data_object(false, &stem, plain.iter().map(|(k, v)| (k.clone(), v.clone().into_bytes())).collect(), &s.name, owner, pod);
                         from.push(M::new().set("configMapRef", M::new().set("name", name.as_str()).v()).v());
                     }
                     if !secret.is_empty() {
-                        let name = self.data_object(true, &stem, secret.iter().map(|(k, v)| (k.clone(), v.clone().into_bytes())).collect(), &s.name, owner, pod);
+                        let name =
+                            self.data_object(true, &stem, secret.iter().map(|(k, v)| (k.clone(), v.clone().into_bytes())).collect(), &s.name, owner, pod);
                         from.push(M::new().set("secretRef", M::new().set("name", name.as_str()).v()).v());
                     }
                     for (k, v) in vars {
@@ -1450,7 +1568,13 @@ impl<'a> Converter<'a> {
             };
             let ports: Vec<Value> = own
                 .iter()
-                .map(|p| M::new().set("name", port_name(p.container, &p.protocol)).set("containerPort", u64::from(p.container)).set("protocol", p.protocol.to_ascii_uppercase()).v())
+                .map(|p| {
+                    M::new()
+                        .set("name", port_name(p.container, &p.protocol))
+                        .set("containerPort", u64::from(p.container))
+                        .set("protocol", p.protocol.to_ascii_uppercase())
+                        .v()
+                })
                 .collect();
             c = c.list("ports", ports);
             if let Some(h) = &s.healthcheck
@@ -1478,13 +1602,20 @@ impl<'a> Converter<'a> {
         let sc = self.security(s);
         c = c.map("securityContext", sc);
         if !init {
-            let hook = |hooks: &[crate::engine::compose::Hook]| hooks.first().map(|h| M::new().set("exec", M::new().set("command", strs(h.command.iter().map(|a| escape_refs(a)))).v()).v());
+            let hook = |hooks: &[crate::engine::compose::Hook]| {
+                hooks.first().map(|h| M::new().set("exec", M::new().set("command", strs(h.command.iter().map(|a| escape_refs(a)))).v()).v())
+            };
             let lifecycle = M::new().some("postStart", hook(&s.options.post_start)).some("preStop", hook(&s.options.pre_stop));
             c = c.map("lifecycle", lifecycle);
             if s.options.post_start.len() > 1 || s.options.pre_stop.len() > 1 {
                 self.unsupported(&s.name, "more than one post_start or pre_stop hook (Kubernetes runs one of each)".into());
             }
-            if s.options.post_start.iter().chain(&s.options.pre_stop).any(|h| h.user.is_some() || h.working_dir.is_some() || !h.environment.is_empty() || h.privileged) {
+            if s.options
+                .post_start
+                .iter()
+                .chain(&s.options.pre_stop)
+                .any(|h| h.user.is_some() || h.working_dir.is_some() || !h.environment.is_empty() || h.privileged)
+            {
                 self.unsupported(&s.name, "a hook's own user, working_dir, environment or privileged".into());
             }
         }
@@ -1584,13 +1715,8 @@ impl<'a> Converter<'a> {
                 let Some(port) = port else { continue };
                 let host = self.name(&dep);
                 let script = format!("until nc -z -w 2 {host} {port}; do echo waiting for {host}:{port}; sleep 2; done");
-                init_containers.push(
-                    M::new()
-                        .set("name", label_with("wait-for", &host))
-                        .set("image", WAIT_IMAGE)
-                        .set("command", strs(["sh", "-c", script.as_str()]))
-                        .v(),
-                );
+                init_containers
+                    .push(M::new().set("name", label_with("wait-for", &host)).set("image", WAIT_IMAGE).set("command", strs(["sh", "-c", script.as_str()])).v());
             }
         }
         for init in self.pod_inits(owner) {
@@ -1639,7 +1765,8 @@ impl<'a> Converter<'a> {
         if let Some(grace) = pod.grace {
             spec = spec.set("terminationGracePeriodSeconds", grace);
         }
-        let aliases: Vec<Value> = pod.host_aliases.iter().map(|(ip, hosts)| M::new().set("ip", ip.as_str()).set("hostnames", strs(hosts.clone())).v()).collect();
+        let aliases: Vec<Value> =
+            pod.host_aliases.iter().map(|(ip, hosts)| M::new().set("ip", ip.as_str()).set("hostnames", strs(hosts.clone())).v()).collect();
         spec = spec.list("hostAliases", aliases);
         let dns = M::new()
             .list("nameservers", pod.nameservers.iter().map(|n| Value::from(n.as_str())).collect())
@@ -1677,7 +1804,10 @@ impl<'a> Converter<'a> {
                 .set("apiVersion", "batch/v1")
                 .set("kind", "Job")
                 .set("metadata", self.meta(&name, Some(&name)).v())
-                .set("spec", M::new().set("backoffLimit", if matches!(kind, Kind::Job { never: true }) { 0u64 } else { 6u64 }).set("template", template.v()).v())
+                .set(
+                    "spec",
+                    M::new().set("backoffLimit", if matches!(kind, Kind::Job { never: true }) { 0u64 } else { 6u64 }).set("template", template.v()).v(),
+                )
                 .v(),
             Kind::StatefulSet => {
                 let claims: Vec<Value> = pod
@@ -1728,7 +1858,15 @@ impl<'a> Converter<'a> {
         };
         let api = if matches!(kind, Kind::Job { .. }) { "batch/v1" } else { "apps/v1" };
         self.taken.claim(kind.name(), &name);
-        self.add(Draft { kind: kind.name(), api, name: name.clone(), services: members.clone(), owners: BTreeSet::from([owner.to_string()]), value: workload, digest: None });
+        self.add(Draft {
+            kind: kind.name(),
+            api,
+            name: name.clone(),
+            services: members.clone(),
+            owners: BTreeSet::from([owner.to_string()]),
+            value: workload,
+            digest: None,
+        });
         if !matches!(kind, Kind::Job { .. }) {
             self.services_for(owner, &name, kind, &members);
         }
@@ -1767,7 +1905,15 @@ impl<'a> Converter<'a> {
         if !ports.is_empty() || headless {
             let svc_name = self.taken.claim("Service", name);
             let value = self.service_object(&svc_name, name, None, headless, port_values(&ports, false));
-            self.add(Draft { kind: "Service", api: "v1", name: svc_name, services: members.clone(), owners: BTreeSet::from([owner.to_string()]), value, digest: None });
+            self.add(Draft {
+                kind: "Service",
+                api: "v1",
+                name: svc_name,
+                services: members.clone(),
+                owners: BTreeSet::from([owner.to_string()]),
+                value,
+                digest: None,
+            });
         }
         if self.publish != "cluster-ip" && ports.iter().any(|p| p.host.is_some()) {
             let svc_name = self.taken.claim("Service", &label_with(name, "published"));
@@ -1783,7 +1929,15 @@ impl<'a> Converter<'a> {
                 }
             }
             let value = self.service_object(&svc_name, name, Some(if node_port { "NodePort" } else { "LoadBalancer" }), false, list);
-            self.add(Draft { kind: "Service", api: "v1", name: svc_name, services: members.clone(), owners: BTreeSet::from([owner.to_string()]), value, digest: None });
+            self.add(Draft {
+                kind: "Service",
+                api: "v1",
+                name: svc_name,
+                services: members.clone(),
+                owners: BTreeSet::from([owner.to_string()]),
+                value,
+                digest: None,
+            });
         }
         if self.aliases && !ports.is_empty() {
             let s = self.service(owner);
@@ -1795,7 +1949,15 @@ impl<'a> Converter<'a> {
                 }
                 let svc_name = self.taken.claim("Service", &wanted);
                 let value = self.service_object(&svc_name, name, None, false, port_values(&ports, false));
-                self.add(Draft { kind: "Service", api: "v1", name: svc_name, services: members.clone(), owners: BTreeSet::from([owner.to_string()]), value, digest: None });
+                self.add(Draft {
+                    kind: "Service",
+                    api: "v1",
+                    name: svc_name,
+                    services: members.clone(),
+                    owners: BTreeSet::from([owner.to_string()]),
+                    value,
+                    digest: None,
+                });
             }
         }
     }
@@ -1832,7 +1994,14 @@ impl<'a> Converter<'a> {
                                 M::new()
                                     .set(
                                         "from",
-                                        Value::from(vec![M::new().set("podSelector", M::new().set("matchLabels", M::new().set(&format!("network.quayside.dev/{net}"), "true").v()).v()).v()]),
+                                        Value::from(vec![
+                                            M::new()
+                                                .set(
+                                                    "podSelector",
+                                                    M::new().set("matchLabels", M::new().set(&format!("network.quayside.dev/{net}"), "true").v()).v(),
+                                                )
+                                                .v(),
+                                        ]),
                                     )
                                     .v(),
                             ]),
@@ -1852,7 +2021,8 @@ impl<'a> Converter<'a> {
             }
             let workload = self.name(o);
             let name = self.taken.claim("NetworkPolicy", &label_with(&workload, "published"));
-            let ports: Vec<Value> = published.iter().map(|p| M::new().set("protocol", p.protocol.to_ascii_uppercase()).set("port", u64::from(p.container)).v()).collect();
+            let ports: Vec<Value> =
+                published.iter().map(|p| M::new().set("protocol", p.protocol.to_ascii_uppercase()).set("port", u64::from(p.container)).v()).collect();
             let value = M::new()
                 .set("apiVersion", "networking.k8s.io/v1")
                 .set("kind", "NetworkPolicy")
@@ -1866,7 +2036,15 @@ impl<'a> Converter<'a> {
                         .v(),
                 )
                 .v();
-            self.add(Draft { kind: "NetworkPolicy", api: "networking.k8s.io/v1", name, services: BTreeSet::from([o.clone()]), owners: BTreeSet::from([o.clone()]), value, digest: None });
+            self.add(Draft {
+                kind: "NetworkPolicy",
+                api: "networking.k8s.io/v1",
+                name,
+                services: BTreeSet::from([o.clone()]),
+                owners: BTreeSet::from([o.clone()]),
+                value,
+                digest: None,
+            });
         }
     }
 
@@ -1972,16 +2150,30 @@ impl<'a> Converter<'a> {
             let skipped: Vec<String> = services.iter().filter(|s| self.p.skipped.contains(s)).cloned().collect();
             let included = self.facts.included.contains(&profile);
             if !skipped.is_empty() || included {
-                let options = vec![opt("leave", "Leave them out", None), opt("include", "Include them", Some("Kubernetes has no profiles, so they're always deployed"))];
+                let options =
+                    vec![opt("leave", "Leave them out", None), opt("include", "Include them", Some("Kubernetes has no profiles, so they're always deployed"))];
                 let chosen = if included { "include".to_string() } else { "leave".to_string() };
                 let list = if included { services.clone() } else { skipped.clone() };
                 let (verdict, detail) = if included {
                     (
                         Verdict::Changed,
-                        format!("{} {} to the {profile} profile, which is on for this conversion. Kubernetes has no profiles, so the manifests always include {}.", and(&list), belong(&list), them(&list)),
+                        format!(
+                            "{} {} to the {profile} profile, which is on for this conversion. Kubernetes has no profiles, so the manifests always include {}.",
+                            and(&list),
+                            belong(&list),
+                            them(&list)
+                        ),
                     )
                 } else {
-                    (Verdict::LeftOut, format!("{} {} to the {profile} profile, which is off for this app, so {} left out.", and(&list), belong(&list), if list.len() == 1 { "it's" } else { "they're" }))
+                    (
+                        Verdict::LeftOut,
+                        format!(
+                            "{} {} to the {profile} profile, which is off for this app, so {} left out.",
+                            and(&list),
+                            belong(&list),
+                            if list.len() == 1 { "it's" } else { "they're" }
+                        ),
+                    )
                 };
                 self.item(id, "Profiles", verdict, format!("The {profile} profile"), detail, list, options, Some(chosen));
             } else {
@@ -1990,7 +2182,12 @@ impl<'a> Converter<'a> {
                     "Profiles",
                     Verdict::Changed,
                     format!("The {profile} profile"),
-                    format!("{} {} to the {profile} profile, which is on for this app. Kubernetes has no profiles, so the manifests always include {}.", and(&services), belong(&services), them(&services)),
+                    format!(
+                        "{} {} to the {profile} profile, which is on for this app. Kubernetes has no profiles, so the manifests always include {}.",
+                        and(&services),
+                        belong(&services),
+                        them(&services)
+                    ),
                     services,
                     Vec::new(),
                     None,
@@ -2006,7 +2203,16 @@ impl<'a> Converter<'a> {
                     "{side} uses network_mode: service:{main}. It runs as another container in {}'s pods, which share one network, so it starts, scales and restarts with {main}.",
                     self.name(&main)
                 );
-                self.item(format!("sidecar:{side}"), "Sidecars", Verdict::Kept, format!("{side} shares {main}'s network"), detail, vec![side.clone(), main.clone()], Vec::new(), None);
+                self.item(
+                    format!("sidecar:{side}"),
+                    "Sidecars",
+                    Verdict::Kept,
+                    format!("{side} shares {main}'s network"),
+                    detail,
+                    vec![side.clone(), main.clone()],
+                    Vec::new(),
+                    None,
+                );
             }
         }
         for (side, main) in self.orphans.clone() {
@@ -2015,7 +2221,16 @@ impl<'a> Converter<'a> {
             } else {
                 format!("{side} shares {main}'s network, but {main} runs once before others start, so there's no pod for it to join. It's left out.")
             };
-            self.item(format!("sidecar:{side}"), "Sidecars", Verdict::LeftOut, format!("{side} shares {}'s network", if main.is_empty() { "another container" } else { &main }), detail, vec![side], Vec::new(), None);
+            self.item(
+                format!("sidecar:{side}"),
+                "Sidecars",
+                Verdict::LeftOut,
+                format!("{side} shares {}'s network", if main.is_empty() { "another container" } else { &main }),
+                detail,
+                vec![side],
+                Vec::new(),
+                None,
+            );
         }
         for init in self.inits.clone() {
             let options = vec![
@@ -2223,14 +2438,23 @@ impl<'a> Converter<'a> {
         let mut drafts: Vec<Draft> = std::mem::take(&mut self.drafts).into_values().collect();
         let first_owner = |d: &Draft| d.owners.iter().filter_map(|o| owners.iter().position(|x| x == o)).min().unwrap_or(usize::MAX);
         drafts.sort_by(|a, b| rank(a.kind).cmp(&rank(b.kind)).then(first_owner(a).cmp(&first_owner(b))).then(a.name.cmp(&b.name)));
-        let placed = folder::place(&drafts.iter().map(|d| (d.kind, d.name.as_str(), d.owners.iter().map(|o| self.name(o)).collect::<Vec<_>>())).collect::<Vec<_>>());
+        let placed =
+            folder::place(&drafts.iter().map(|d| (d.kind, d.name.as_str(), d.owners.iter().map(|o| self.name(o)).collect::<Vec<_>>())).collect::<Vec<_>>());
         let objects: Vec<Object> = drafts
             .iter()
             .zip(placed)
             .map(|(d, file)| {
                 let yaml = oneyaml::to_string(&d.value).unwrap_or_default();
                 let shown = if d.kind == "Secret" { crate::kube::helm::mask_secret_doc(&yaml) } else { yaml };
-                Object { kind: d.kind.into(), api_version: d.api.into(), name: d.name.clone(), file, services: d.services.iter().cloned().collect(), yaml: shown, value: d.value.clone() }
+                Object {
+                    kind: d.kind.into(),
+                    api_version: d.api.into(),
+                    name: d.name.clone(),
+                    file,
+                    services: d.services.iter().cloned().collect(),
+                    yaml: shown,
+                    value: d.value.clone(),
+                }
             })
             .collect();
 
@@ -2250,7 +2474,8 @@ impl<'a> Converter<'a> {
         for s in &self.p.services {
             let role = self.roles.get(&s.name).map(|r| r.0).unwrap_or(Role::Main);
             let runs_in: Vec<String> = self.runs_in(&s.name).iter().map(|o| self.name(o)).collect();
-            let mut refs: Vec<ObjectRef> = objects.iter().filter(|o| o.services.contains(&s.name)).map(|o| ObjectRef { kind: o.kind.clone(), name: o.name.clone() }).collect();
+            let mut refs: Vec<ObjectRef> =
+                objects.iter().filter(|o| o.services.contains(&s.name)).map(|o| ObjectRef { kind: o.kind.clone(), name: o.name.clone() }).collect();
             refs.sort_by_key(|r| (rank(&r.kind), r.name.clone()));
             let left_out = self.orphans.contains_key(&s.name).then(|| "It shares the network of something with no pod to join.".to_string());
             let items = self.items.iter().filter(|i| i.services.contains(&s.name)).map(|i| i.id.clone()).collect();
@@ -2287,11 +2512,28 @@ impl<'a> Converter<'a> {
         let feature_at = |f: &str| FEATURES.iter().position(|x| *x == f).unwrap_or(FEATURES.len());
         report.sort_by(|a, b| a.verdict.cmp(&b.verdict).then(feature_at(a.feature).cmp(&feature_at(b.feature))).then(a.id.cmp(&b.id)));
         let count_of = |v: Verdict| report.iter().filter(|i| i.verdict == v).count();
-        let summary = Summary { objects: objects.len(), check: count_of(Verdict::Check), changed: count_of(Verdict::Changed), left_out: count_of(Verdict::LeftOut), kept: count_of(Verdict::Kept) };
+        let summary = Summary {
+            objects: objects.len(),
+            check: count_of(Verdict::Check),
+            changed: count_of(Verdict::Changed),
+            left_out: count_of(Verdict::LeftOut),
+            kept: count_of(Verdict::Kept),
+        };
         let file = names::base_name(&self.p.file);
         let workloads: Vec<String> = self.p.services.iter().map(|s| self.name(&s.name)).collect();
         let files = folder::files(&self.app, &self.namespace, &file, &objects, &report, &workloads);
-        Conversion { app: self.app.clone(), namespace: self.namespace.clone(), file: self.p.file.clone(), context: self.target.context.clone(), services: views, report, objects, files, images, summary }
+        Conversion {
+            app: self.app.clone(),
+            namespace: self.namespace.clone(),
+            file: self.p.file.clone(),
+            context: self.target.context.clone(),
+            services: views,
+            report,
+            objects,
+            files,
+            images,
+            summary,
+        }
     }
 }
 

@@ -78,6 +78,8 @@ jobs:
               - "e2e/*.test.mjs"
               # The template catalog: its schema and pin tests, and the demo serves it.
               - "templates/**"
+              # src/test/convert.test.ts holds the demo's apps to the Compose samples.
+              - "samples/compose/**"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -97,6 +99,10 @@ jobs:
               - "templates/**"
               # Containerize's golden tests draft files for these sample projects.
               - "samples/containerize/**"
+              # Compose to Kubernetes converts these apps against its golden manifests, and writes
+              # the demo's data from them.
+              - "samples/compose/**"
+              - "demo/fixtures/features/w2-compose-to-k8s.json"
               - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"

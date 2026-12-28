@@ -4,7 +4,7 @@ description: See the apps on a Kubernetes cluster beside your Compose apps, run 
 share: Kubernetes apps beside Compose apps, a local cluster on any OS, and Helm releases you can review before changing
 ---
 
-Apps running on a Kubernetes cluster (kind, k3d, minikube, Docker Desktop's or Rancher Desktop's cluster, or a remote one) show on the [Apps](/docs/apps) page beside your Compose apps, marked *Kubernetes*. Their pages have the same graph, roles and merged logs as a Compose app, plus their pods, Services, claims and the events Kubernetes reports.
+Apps running on a Kubernetes cluster (kind, k3d, minikube, Docker Desktop's or Rancher Desktop's cluster, or a remote one) show on the [Apps](/docs/apps) page beside your Compose apps, marked *Kubernetes*. Their pages have the same graph, roles and merged logs as a Compose app, plus their pods, Services, claims and the events Kubernetes reports. A Compose app can go to a cluster too: [Compose to Kubernetes](/docs/compose-to-kubernetes) converts it and says what changes on the way.
 
 ## Setting it up
 

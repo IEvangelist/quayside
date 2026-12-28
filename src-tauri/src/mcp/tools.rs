@@ -737,7 +737,11 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "saver", summary: "rest the idle engine to free memory", tools: &["get_resource_saver", "rest_engine"] },
     Toolset { name: "energy", summary: "power engines and containers use, estimated", tools: &["get_energy"] },
     Toolset { name: "devcontainers", summary: "dev containers: list, rebuild", tools: &["list_dev_containers", "rebuild_dev_container"] },
-    Toolset { name: "convert", summary: "an app's compose file as Kubernetes manifests, what changes, and deploying them", tools: &["convert_to_kubernetes", "deploy_to_kubernetes"] },
+    Toolset {
+        name: "convert",
+        summary: "an app's compose file as Kubernetes manifests, what changes, and deploying them",
+        tools: &["convert_to_kubernetes", "deploy_to_kubernetes"],
+    },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {

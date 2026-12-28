@@ -97,7 +97,7 @@ An app counts as running once its other services are up and every init container
 
 ## Kubernetes apps
 
-Apps on a Kubernetes cluster show in the same list, marked *Kubernetes* with their namespace and context. Choose the context with the **Kubernetes** button in the page header. [Kubernetes apps](/docs/kubernetes) covers how Quayside finds them and what you can do with them.
+Apps on a Kubernetes cluster show in the same list, marked *Kubernetes* with their namespace and context. Choose the context with the **Kubernetes** button in the page header. [Kubernetes apps](/docs/kubernetes) covers how Quayside finds them and what you can do with them. To run a Compose app on a cluster, **Preview for Kubernetes…** turns it into Kubernetes objects and says what changes on the way: see [Compose to Kubernetes](/docs/compose-to-kubernetes).
 
 ## Dev containers
 

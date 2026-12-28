@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
-import { call, type EngineKind } from "./api";
+import { call, type EngineKind, type KubeClusterStatus, type KubeStatus } from "./api";
 import type { ObjectDiff } from "./helm";
 
 /**
@@ -145,11 +145,11 @@ export const convertApi = {
 };
 
 /** The conversion for these choices. It reads files and nothing changes, so it runs on demand and is never polled. */
-export function useConversion(engine: EngineKind | null, file: string | null | undefined, choices: ConvertChoices, context: string | null) {
+export function useConversion(engine: EngineKind | null, file: string | null | undefined, choices: ConvertChoices, context: string | null, enabled = true) {
   return useQuery({
     queryKey: ["convert", engine, file ?? null, choices, context],
     queryFn: () => convertApi.preview(engine, file!, choices, context),
-    enabled: !!file,
+    enabled: !!file && enabled,
     staleTime: 60_000,
     retry: false,
     placeholderData: (previous) => previous,
@@ -161,8 +161,11 @@ export function convertHref(app: string): string {
   return `/apps/${encodeURIComponent(app)}/kubernetes`;
 }
 
-/** The lamp's word for a verdict. */
-export const VERDICT_WORD: Record<Verdict, string> = { check: "Check", changed: "Changes", leftOut: "Left out", kept: "Kept" };
+/** "a, b and c". */
+export function listOf(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
 
 /** "3 to check, 8 that change": what the report says, most pressing first, leaving out what's zero. */
 export function reportSummary(s: Conversion["summary"]): string {
@@ -181,4 +184,49 @@ export function namespaceProblem(ns: string): string | null {
 /** The picks with one item's choice changed. */
 export function withPick(choices: ConvertChoices, item: string, option: string): ConvertChoices {
   return { ...choices, picks: { ...choices.picks, [item]: option } };
+}
+
+/** A cluster the app can go to: Quayside's own, or a context in your kubeconfig. */
+export interface DeployTarget {
+  /** The context, as the backend takes it: `quayside` for Quayside's cluster. */
+  id: string;
+  label: string;
+  hint: string;
+  own: boolean;
+  /** Why deploying there can't start now, when it can't. */
+  blocked: string | null;
+}
+
+const OWN_STATE: Record<KubeClusterStatus["state"], string> = { running: "Running", starting: "Starting", stopped: "Stopped", failed: "Didn't start", notInstalled: "Not set up" };
+
+/**
+ * Where the app can be deployed: Quayside's cluster once it's set up, then every kubeconfig
+ * context (Quayside's own context only once, as its cluster).
+ */
+export function deployTargets(status: KubeStatus | undefined, cluster: KubeClusterStatus | undefined): DeployTarget[] {
+  const list: DeployTarget[] = [];
+  const own = cluster && cluster.support === "available" && cluster.state !== "notInstalled" ? cluster : null;
+  if (own) {
+    const blocked =
+      own.state === "running"
+        ? !own.kubectl && !status?.kubectl
+          ? "Quayside needs kubectl to deploy. Get it in Settings > Kubernetes."
+          : null
+        : own.state === "starting"
+          ? "Quayside's cluster is starting."
+          : "Quayside's cluster isn't running. Start it first.";
+    list.push({ id: OWN_CONTEXT, label: "Quayside's cluster", hint: OWN_STATE[own.state], own: true, blocked });
+  }
+  for (const c of status?.contexts ?? []) {
+    if (own && c.name === OWN_CONTEXT) continue;
+    list.push({ id: c.name, label: c.name, hint: c.server ?? c.cluster ?? "", own: false, blocked: status?.kubectl ? null : (status?.problem ?? "Quayside works with Kubernetes through kubectl, and it isn't on PATH.") });
+  }
+  return list;
+}
+
+/** The cluster to start with: Quayside's while it runs, else the context the Apps page shows, else kubectl's current one. */
+export function defaultTarget(targets: DeployTarget[], status: KubeStatus | undefined): DeployTarget | null {
+  const own = targets.find((t) => t.own);
+  if (own && !own.blocked) return own;
+  return targets.find((t) => t.id === status?.context) ?? targets.find((t) => t.id === status?.current) ?? targets[0] ?? null;
 }

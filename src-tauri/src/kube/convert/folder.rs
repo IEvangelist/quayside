@@ -78,7 +78,10 @@ pub fn files(app: &str, namespace: &str, compose: &str, objects: &[Object], repo
         path: KUSTOMIZATION.into(),
         objects: Vec::new(),
         secret: false,
-        text: format!("# Quayside wrote this from {compose}. Apply it with kubectl apply -k <this folder>.\n{}", oneyaml::to_string(&kustomization).unwrap_or_default()),
+        text: format!(
+            "# Quayside wrote this from {compose}. Apply it with kubectl apply -k <this folder>.\n{}",
+            oneyaml::to_string(&kustomization).unwrap_or_default()
+        ),
     });
     for path in &order {
         let mine: Vec<&Object> = objects.iter().filter(|o| &o.file == path).collect();

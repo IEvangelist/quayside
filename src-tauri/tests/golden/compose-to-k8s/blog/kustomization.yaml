@@ -1,0 +1,9 @@
+# Quayside wrote this from docker-compose.yml. Apply it with kubectl apply -k <this folder>.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: blog
+resources:
+  - namespace.yaml
+  - ghost.yaml
+  - mysql.yaml
+  - secrets.yaml

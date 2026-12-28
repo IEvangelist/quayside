@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   BellRing,
   Building2,
   Cloud,
@@ -85,6 +86,7 @@ export const docsNav: NavGroup[] = [
       { slug: "app-details", title: "App details", icon: PanelsTopLeft, parent: "apps", label: "Details" },
       { slug: "kubernetes", title: "Kubernetes apps", icon: ShipWheel, parent: "apps", label: "Kubernetes" },
       { slug: "dev-containers", title: "Dev containers", icon: FolderCode, parent: "apps" },
+      { slug: "compose-to-kubernetes", title: "Compose to Kubernetes", icon: ArrowRightLeft, parent: "apps", label: "To Kubernetes" },
       { slug: "images", title: "Images", icon: Layers },
       { slug: "image-details", title: "Image details", icon: PanelsTopLeft, parent: "images", label: "Details" },
       { slug: "builds", title: "Builds", icon: Hammer },

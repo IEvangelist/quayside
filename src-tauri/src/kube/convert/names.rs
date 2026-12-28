@@ -78,7 +78,7 @@ pub fn cpu(raw: &str) -> Option<String> {
     if millis == 0 {
         return None;
     }
-    Some(if millis % 1000 == 0 { (millis / 1000).to_string() } else { format!("{millis}m") })
+    Some(if millis.is_multiple_of(1000) { (millis / 1000).to_string() } else { format!("{millis}m") })
 }
 
 /// Compose's `512M` or `1g` (binary units, as Docker reads them) as a quantity: `512Mi`, `1Gi`.
@@ -92,7 +92,7 @@ pub fn memory(raw: &str) -> Option<String> {
 
 pub fn bytes_quantity(bytes: u64) -> String {
     for (unit, size) in [("Gi", 1u64 << 30), ("Mi", 1 << 20), ("Ki", 1 << 10)] {
-        if bytes % size == 0 {
+        if bytes.is_multiple_of(size) {
             return format!("{}{unit}", bytes / size);
         }
     }

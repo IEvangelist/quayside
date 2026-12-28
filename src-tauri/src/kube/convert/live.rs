@@ -117,7 +117,14 @@ async fn end_to_end(b: Backend) {
     unsafe { std::env::set_var("KUBECONFIG", data.join("kubeconfig")) };
     let token = CancellationToken::new();
     let mut log = |line: String| eprintln!("  {line}");
-    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), images: vec!["shop-api:latest".into(), "shop-worker:latest".into()], kubeconfig: previous };
+    // Images the test builds and tags, and only those: one this engine had before stays.
+    let mut made = Vec::new();
+    for image in ["shop-api:latest", "shop-worker:latest", "docker.io/library/shop-api:latest", "docker.io/library/shop-worker:latest"] {
+        if b.inspect(crate::engine::ObjectType::Image, image).await.is_err() {
+            made.push(image.to_string());
+        }
+    }
+    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), images: made, kubeconfig: previous };
     if crate::kube::locate().is_none() {
         cluster::install_kubectl(&data, &token, &mut log).await.unwrap();
         crate::kube::set_tools_dir(crate::dockertools::bin_dir(&data));
@@ -139,9 +146,12 @@ async fn end_to_end(b: Backend) {
     {
         let mut send = |e: SetupEvent| eprintln!("  {e:?}");
         let mut steps = Steps::new(&mut send);
-        cluster::setup(&data, &engines, &request, &token, &mut steps).await.unwrap();
+        cluster::setup_throwaway(&data, &b, &request, &token, &mut steps).await.unwrap();
     }
     eprintln!("cluster set up in {:.0?}", started.elapsed());
+    // From here on the data folder records this k3d cluster, so Quayside's own cluster calls reach it.
+    let recorded = cluster::saved(&data);
+    assert!(recorded.kind == ClusterKind::K3d && recorded.engine == Some(b.kind), "the test's data folder records its own k3d cluster");
 
     // Convert it for Quayside's cluster: built images are copied in, with nothing to push.
     let file = sample().display().to_string();
@@ -160,7 +170,11 @@ async fn end_to_end(b: Backend) {
     // The plan for a namespace that isn't there yet: everything is added.
     let first = commands::plan_for(&data, &engines, Some(&b), &conversion, &project, cluster::CONTEXT, &token).await.unwrap();
     assert_eq!(first.checked, plan::Checked::Local);
-    assert!(first.objects.iter().all(|o| o.change == Change::Added), "{:?}", first.objects.iter().map(|o| (&o.object.kind, &o.object.name, o.change)).collect::<Vec<_>>());
+    assert!(
+        first.objects.iter().all(|o| o.change == Change::Added),
+        "{:?}",
+        first.objects.iter().map(|o| (&o.object.kind, &o.object.name, o.change)).collect::<Vec<_>>()
+    );
     assert!(!first.objects.iter().any(|o| o.lines.iter().any(|l| l.text.contains("dev-only-change-me"))), "a Secret's values stay hidden");
     let started = Instant::now();
     let deployed = plan::deploy(&first.id, &data, &engines, &token, &mut log).await.unwrap();
@@ -179,7 +193,8 @@ async fn end_to_end(b: Backend) {
     let claims = k.run(args(["get", "pvc", "-n", "shop", "-o", "json"]), QUERY_TIMEOUT).await.unwrap();
     let claims: Value = serde_json::from_str(&claims).unwrap();
     assert!(
-        plan::items(claims).iter().any(|c| c.pointer("/metadata/name").and_then(Value::as_str) == Some("pgdata-db-0") && c.pointer("/status/phase").and_then(Value::as_str) == Some("Bound")),
+        plan::items(claims).iter().any(|c| c.pointer("/metadata/name").and_then(Value::as_str) == Some("pgdata-db-0")
+            && c.pointer("/status/phase").and_then(Value::as_str) == Some("Bound")),
         "pgdata-db-0 is bound"
     );
     // The app shows on Quayside's Apps page as one Kubernetes app.
@@ -209,8 +224,8 @@ async fn end_to_end(b: Backend) {
     let services = k.run(args(["get", "services", "-n", "shop", "-o", "name"]), QUERY_TIMEOUT).await.unwrap();
     assert!(!services.contains("web-published"), "{services}");
 
+    // The cluster goes with `cleanup`, by its own name: k3d deletes it and its volumes.
     drop(kc);
-    cluster::remove_any(&data, &engines).await.unwrap();
     drop(cleanup);
 }
 
@@ -219,7 +234,10 @@ fn same_objects(rendered: &str, c: &super::Conversion) {
     let docs: Vec<Value> = rendered.split("\n---\n").filter_map(|d| oneyaml::from_str::<Value>(d).ok()).filter(|v| !v.is_null()).collect();
     for o in &c.objects {
         let mine = serde_json::to_value(&o.value).unwrap();
-        let theirs = docs.iter().find(|d| d["kind"] == o.kind.as_str() && d["metadata"]["name"] == o.name.as_str()).unwrap_or_else(|| panic!("kustomize left out {} {}", o.kind, o.name));
+        let theirs = docs
+            .iter()
+            .find(|d| d["kind"] == o.kind.as_str() && d["metadata"]["name"] == o.name.as_str())
+            .unwrap_or_else(|| panic!("kustomize left out {} {}", o.kind, o.name));
         let mut theirs = theirs.clone();
         if let Some(meta) = theirs.get_mut("metadata").and_then(Value::as_object_mut) {
             meta.remove("namespace");

@@ -21,11 +21,11 @@
 mod build;
 pub mod commands;
 pub mod folder;
+#[cfg(test)]
+mod live;
 mod names;
 pub mod plan;
 mod probe;
-#[cfg(test)]
-mod live;
 #[cfg(test)]
 mod tests;
 

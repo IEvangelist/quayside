@@ -54,6 +54,7 @@ import { useActiveKind } from "../lib/engine";
 import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
+import { convertHref } from "../lib/convert";
 import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -576,6 +577,7 @@ export function AppsPage() {
                                       { id: "restart", label: "Restart", icon: RotateCw, disabled: !created || !!working },
                                       { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file || !!working },
                                       ...(app.dir ? [{ id: "folder", label: "Show in Folder", icon: FolderOpen }] : []),
+                                      ...(app.file ? [{ id: "kubernetes", label: "Preview for Kubernetes…", icon: ShipWheel }] : []),
                                       ...(created
                                         ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
                                         : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: !!working }]),
@@ -585,6 +587,7 @@ export function AppsPage() {
                                       else if (id === "restart") actions.run(app, "restart");
                                       else if (id === "pull") actions.run(app, "pull");
                                       else if (id === "folder" && app.file) void revealItemInDir(app.file);
+                                      else if (id === "kubernetes") navigate(convertHref(app.name));
                                       else if (id === "remove") void actions.remove(app);
                                       else if (id === "forget") void actions.forget(app);
                                     }}
@@ -883,6 +886,7 @@ export function AppDetailPage() {
             <>
               {created && <IconButton icon={Trash} label={`Remove ${name}`} tooltip="Remove app" isDisabled={!!working} onPress={() => void actions.remove(app)} />}
               {created && appVolumes.length > 0 && <IconButton icon={Bookmark} label={`Take a save point of ${name}`} tooltip="Take save point" isDisabled={!!working} onPress={() => setSaving(true)} />}
+              {app.file && <IconButton icon={ShipWheel} label={`Preview ${name} for Kubernetes`} tooltip="Preview for Kubernetes" onPress={() => navigate(convertHref(name))} />}
               {hasWatchRules(app.watch) && <WatchToggle app={app} status={watchStatus} />}
               <ButtonGroup label="App lifecycle">
                 <Button icon={StopIcon} isDisabled={app.running === 0 || !!working} onPress={() => actions.run(app, "stop")}>

@@ -407,6 +407,19 @@ A rootless service that fails with `pasta`'s usage text found an older `pasta` t
 
 **Checkpoint…** and **Restore…** need rootful Podman on Linux with CRIU installed, and the menu says what's missing: *Needs rootful Podman*, *Needs CRIU*, or *Linux only* in a Podman machine, which has no CRIU. **Checkpoint…** is also off while the container isn't running.
 
+## Deploying a Compose app to Kubernetes fails
+
+[Deploy](/docs/compose-to-kubernetes#deploy) asks the cluster for a dry run before it changes anything, so most problems show in the dialog first. Some only show once the cluster runs the app:
+
+| What you see | Do this |
+|---|---|
+| ‹cluster› didn't answer the dry run | The message is kubectl's. You must be logged in to the server means the context's credentials ran out; sign in with your cluster's own tool, then **Try Again** |
+| That preview isn't here any more, or is more than 15 minutes old | Quayside keeps a dry run for 15 minutes, and not across a restart. Open **Deploy to ‹cluster›…** again |
+| The StatefulSet is invalid: updates to statefulset spec for fields other than … are forbidden | A claim's size changed, and Kubernetes can't change a StatefulSet's claims. `kubectl delete statefulset ‹name› -n ‹namespace› --cascade=orphan` keeps its pods and claims while the StatefulSet goes; deploying again makes it with the new spec. A claim that's already made keeps its size |
+| Pods wait in ImagePullBackOff or ErrImagePull | The cluster can't pull an image built on this computer. Choose **Push to a registry** for **Images built on this PC**, sign in to that registry, and deploy again, or deploy to Quayside's cluster, which takes images straight from the engine |
+| A workload isn't ready after 3 minutes | The app is on the cluster, but a workload is still starting. Its page on the Apps page shows its pods and events: a probe that fails, a claim the cluster has no storage class for, or a node short of CPU or memory for its limits |
+| A bind mount's item says copying it isn't offered | ConfigMaps hold files only up to 900 KiB in all, and no folders inside folders. Choose **Start empty (emptyDir)** or **Mount the node's path (hostPath)** for it, or build the files into the image |
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:
