@@ -388,11 +388,7 @@ fn parse_cyclonedx(doc: &serde_json::Value) -> Parsed {
 /// an in-toto statement's predicate (BuildKit's and cosign's attestations).
 pub fn parse_document(bytes: &[u8]) -> EngineResult<Parsed> {
     let doc = document_of(bytes)?;
-    if doc.get("spdxVersion").is_some() {
-        Ok(parse_spdx(&doc))
-    } else {
-        Ok(parse_cyclonedx(&doc))
-    }
+    if doc.get("spdxVersion").is_some() { Ok(parse_spdx(&doc)) } else { Ok(parse_cyclonedx(&doc)) }
 }
 
 /// The SPDX or CycloneDX document in an SBOM a registry holds, unwrapped from its DSSE envelope
