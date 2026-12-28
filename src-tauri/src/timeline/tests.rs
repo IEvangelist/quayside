@@ -555,6 +555,22 @@ fn logs_around_a_moment_keep_the_window_in_time_order() {
 // ───────────── Files as Quayside shipped them ─────────────
 
 #[test]
+fn a_timeline_file_with_windows_line_endings_reads_the_same() {
+    // A Windows checkout with core.autocrlf turns the shipped files' line endings into CRLF.
+    let text = fs::read_to_string(persist::fixtures::path("v0.12.0/timeline/apps-shop.jsonl")).unwrap().replace("\r\n", "\n");
+    let dir = temp("crlf");
+    fs::create_dir_all(&dir).unwrap();
+    let (lf, crlf) = (dir.join("lf.jsonl"), dir.join("crlf.jsonl"));
+    fs::write(&lf, &text).unwrap();
+    fs::write(&crlf, text.replace('\n', "\r\n")).unwrap();
+    let query = Query { before: None, after: None, limit: 50 };
+    let read = |path: &Path| store::read(path, &query, NOW).unwrap().entries;
+    assert_eq!(read(&crlf).len(), 9);
+    assert_eq!(read(&crlf), read(&lf));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_shipped_timeline_files_still_read() {
     let dir = persist::fixtures::state_dir(&[
         ("v0.12.0/timeline/apps-shop.jsonl", "docker/apps/shop.jsonl"),

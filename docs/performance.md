@@ -214,6 +214,18 @@ The [Templates page](../website/content/docs/templates.md) is a lazy chunk of 31
 | The same, in a debug build | 1.5 s | Held by `craft::scaffold::tests::detection_reads_a_10000_file_repository_within_its_budget` |
 | Idle engine calls | Unchanged | None |
 
+## The change timeline
+
+The [change timeline](../website/content/docs/app-details.md#timeline) does nothing while its Labs flag is off. While it's on, each container event the engine reports costs a lookup in memory and a line appended to one or two files, on a thread of its own that batches what arrives within 100 ms, so the event stream never waits on the disk. The window hears `timeline://changed` and reads a timeline again only when that names it. Measured in a release build on a Windows 11 PC while other builds kept its CPU at 80%:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Recording one entry | Under 1 ms | 216 µs (181 to 260 µs), from the `timeline/append_one_entry` bench: open the file, append the line, close it, and compact it once it passes 5 MB |
+| Reading 1,000 entries | Under 50 ms | 1.54 ms (1.50 to 1.58 ms), from the `timeline/read_1000_entries` bench. The Timeline tab reads 200 at a time |
+| A file | 5 MB and 30 days | Compacted to 4 MB, oldest entries first, when an append takes it past 5 MB; entries past 30 days go when Quayside starts and once a day |
+| Idle engine calls | Unchanged | None more on any page: the polling budget test counts an app's and a container's Timeline tab, and `timeline_list` reads only Quayside's files |
+| Startup JavaScript | 900 KB | 853 KB, unchanged: the tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -224,9 +236,9 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 |---|---|---|---|
 | Containers | 4 (`containers_list`) | 20 | 0 |
 | A container's Stats tab | 4 | 20 | 0 |
-| A container's Logs, Inspect and Storage tabs | 4 | 0 | 0 |
+| A container's Logs, Timeline, Inspect and Storage tabs | 4 | 0 | 0 |
 | Apps | 12 (`kube_apps` 6, `containers_list` 4, `apps_list` 2) | 0 | 0 |
-| An app's Graph, Logs and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
+| An app's Graph, Logs, Timeline and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
 | A Kubernetes app | 16 (`kube_apps` 12, `containers_list` 4) | 0 | 0 |
 | Kubernetes | 8 (`kube_objects` 4, `containers_list` 4) | 0 | 0 |
 | Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
@@ -272,3 +284,5 @@ The [Ports](../website/content/docs/ports.md) page builds its list from the cont
 | `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |
 | `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 1.49 to 2.01 ms | 269,000 lines/s |
 | `subnets/suggest_among_2000_used` | Suggest a Free Subnet's search for a free `/24` in Quayside's pools, past 2,000 subnets in use: `/24`s and `/16`s through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order | 85.7 µs |  | 23.3 million subnets/s |
+| `timeline/append_one_entry` | One entry appended to a change timeline file that starts with 1,000, as the recorder writes it: open, append a line, close, and compact past 5 MB | 216 µs | Not run yet | 4,600 entries/s |
+| `timeline/read_1000_entries` | The 1,000 newest entries of a change timeline file read and parsed, newest first | 1.54 ms | Not run yet | 651,000 entries/s |
