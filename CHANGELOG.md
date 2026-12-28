@@ -121,6 +121,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - The Terminal tab no longer prints Docker Desktop's "What's next" suggestions after a command fails.
 - A search in Settings that matches a word in a section's note, such as Labs' or Network's, marks the word inside its sentence. The rest of the note used to split around it.
 - On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
+- A row of tabs that doesn't fit, as at 200% text or in a narrow window, scrolls sideways. The last tabs used to run under the buttons beside them, such as **Focus on This Panel**.
 
 ### Other changes
 

@@ -4004,10 +4004,23 @@ button.files-crumb[data-focus-visible] {
   border-bottom: var(--hairline) solid var(--line);
 }
 
+/* Tabs that outgrow the bar, as at 200% text, scroll sideways without a scrollbar instead of running
+   under what sits beside them. The padding keeps each tab's focus ring and the selected tab's line
+   inside the scroller's clip, and the matching negative margin gives that room back, so the tabs
+   sit where they would without it. */
 .tabs-bar .tab-list {
   flex: 1;
   min-width: 0;
+  margin: calc(-1 * var(--s1));
+  padding: var(--s1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   border-bottom: 0;
+}
+
+.tabs-bar .tab-list::-webkit-scrollbar {
+  display: none;
 }
 
 /* ───────────── Inspect summary ───────────── */
@@ -9819,23 +9832,10 @@ button.step-row[data-focus-visible] {
   font-size: var(--text-xs);
 }
 
-/* Tabs keep their own width so + sits right after them; the sign-in takes the far right. */
-/* Scrolls sideways when the tabs outgrow the bar, without a scrollbar. The list overlaps the bar's
-   border so the selected tab's underline sits on it, inside the list's clipped box. */
+/* Tabs keep their own width so + sits right after them; the sign-in takes the far right. Like every
+   tab bar, the list scrolls sideways when the tabs outgrow it. */
 .explore-tabs-bar .tab-list {
   flex: 0 1 auto;
-  margin-bottom: calc(-1 * var(--hairline));
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.explore-tabs-bar .tab-list::-webkit-scrollbar {
-  display: none;
-}
-
-.explore-tabs-bar .tab::after {
-  bottom: 0;
 }
 
 .explore-account {
