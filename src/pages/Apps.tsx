@@ -7,12 +7,14 @@ import { Rocket,
   Blocks,
   Bookmark,
   Check,
+  Copy,
   Download,
   LoaderCircle,
   Ellipsis,
   ExternalLink,
   FileStack,
   FileText,
+  FolderCode,
   FolderOpen,
   Hammer,
   HardDrive,
@@ -22,6 +24,7 @@ import { Rocket,
   RefreshCw,
   RotateCw,
   ShipWheel,
+  SquareCode,
   Trash,
   TriangleExclamationPoint,
 } from "lucide-react";
@@ -63,6 +66,8 @@ import { KubeControls, KubeNotices } from "../components/Kube";
 import { AppSavePointDialog } from "../components/SavePoints";
 import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 import { useFeature } from "../lib/features";
+import { DevChip } from "../components/DevContainerParts";
+import { busyLamp, devHref, devLamp, isDevContainer, sourceSummary, useDevActions, useDevContainers, useDevRuns, type DevContainerApp } from "../lib/devcontainers";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
@@ -152,17 +157,21 @@ export function useAppActions() {
     return { title: job.title, step: last?.replace(" | ", ": ") ?? null };
   };
 
-  const openFile = async (path?: string) => {
+  /** Opens a compose file, or a folder with one. Returns why it couldn't, or null once it's open (or the picker was cancelled). */
+  const openFile = async (path?: string, quiet = false): Promise<string | null> => {
     const picked =
       path ??
       (await open({ title: "Open a compose file", filters: [{ name: "Compose file", extensions: ["yaml", "yml"] }] }).then((p) => (typeof p === "string" ? p : null)));
-    if (!picked) return;
+    if (!picked) return null;
     try {
       const project = await api.appOpen(engine, picked);
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
       navigate(`/apps/${encodeURIComponent(project.name)}`);
+      return null;
     } catch (e) {
-      notify({ tone: "danger", title: "Quayside can't open that as an app", description: (e as { message: string }).message }, "failure");
+      const why = (e as { message: string }).message;
+      if (!quiet) notify({ tone: "danger", title: "Quayside can't open that as an app", description: why }, "failure");
+      return why;
     }
   };
 
@@ -222,9 +231,12 @@ function ServiceDots({ services }: { services: AppContainer[] }) {
   );
 }
 
-/** Where an app's page is: by name for Compose, by namespace and name for Kubernetes. */
-const appHref = (app: Pick<AppModel, "name" | "kube">) => (app.kube ? kubeHref(app) : `/apps/${encodeURIComponent(app.name)}`);
-const appKey = (app: Pick<AppModel, "name" | "kube">) => app.kube?.id ?? app.name;
+/** Where an app's page is: by name for Compose, by namespace and name for Kubernetes, by key for a dev container. */
+const appHref = (app: AppModel) => (isDevContainer(app) ? devHref(app) : app.kube ? kubeHref(app) : `/apps/${encodeURIComponent(app.name)}`);
+const appKey = (app: AppModel) => (isDevContainer(app) ? `devcontainer:${app.devcontainer.key}` : (app.kube?.id ?? app.name));
+
+/** A dropped path that names a dev container rather than a compose file. */
+const DEV_PATH = /(?:^|[\\/])(?:\.?devcontainer\.json|\.devcontainer)[\\/]?$/i;
 
 /** Restart and Delete for a Kubernetes app in the list, as Activity jobs. */
 function useKubeListActions() {
@@ -254,18 +266,34 @@ export function AppsPage() {
   const { data, isPending, error, refetch, isRefetching } = useApps();
   const actions = useAppActions();
   const kubeActions = useKubeListActions();
+  const devActions = useDevActions();
+  const devRuns = useDevRuns();
+  const { notify } = useActivity();
   const kubeStatus = useKubeStatus();
   const kubeContext = kubeStatus.data?.problem ? null : (kubeStatus.data?.context ?? null);
   const kube = useKubeApps(kubeContext, kubeStatus.data?.namespace);
-  const all = useMemo(() => [...(data ?? []), ...(kube.data?.apps ?? [])], [data, kube.data]);
+  const devs = useDevContainers();
+  const all = useMemo(() => {
+    // A Compose dev container lists once, as the dev container, not again as its Compose project.
+    const claimed = new Set((devs.data ?? []).flatMap((d) => (d.devcontainer.composeProject ? [d.devcontainer.composeProject] : [])));
+    return [...(data ?? []).filter((a) => !claimed.has(a.name)), ...(devs.data ?? []), ...(kube.data?.apps ?? [])];
+  }, [data, devs.data, kube.data]);
   const list = useListState<"name" | "status" | "services">({ sort: "name" });
-  const dragging = useFileDrop((path) => void actions.openFile(path));
+  const openDropped = async (path: string) => {
+    if (DEV_PATH.test(path)) return void devActions.openFolder(path);
+    const why = await actions.openFile(path, true);
+    if (why === null) return;
+    // A folder without a compose file can still hold a dev container.
+    if (await devActions.openFolder(path, true)) return;
+    notify({ tone: "danger", title: "Quayside can't open that as an app", description: why }, "failure");
+  };
+  const dragging = useFileDrop((path) => void openDropped(path));
   const insights = useInsights().shown;
 
   const visible = useMemo(
     () =>
       sortBy(
-        all.filter((a) => matches(list.query, a.name, a.dir ?? "", a.kube?.namespace ?? "", ...a.workloads.map((w) => w.name))),
+        all.filter((a) => matches(list.query, a.name, a.dir ?? "", a.kube?.namespace ?? "", isDevContainer(a) ? "dev container" : "", ...a.workloads.map((w) => w.name))),
         list.sort,
         { name: (a) => a.name, status: (a) => a.running, services: (a) => a.workloads.length },
       ),
@@ -281,7 +309,7 @@ export function AppsPage() {
           <span className="drop-zone-card">
             <Blocks size={28} />
             <strong>Drop to open the app</strong>
-            <span>A compose.yaml, or a folder with one in it.</span>
+            <span>A compose.yaml or devcontainer.json, or a folder with one in it.</span>
           </span>
         </div>
       )}
@@ -295,6 +323,9 @@ export function AppsPage() {
           <KubeControls />
           <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
             Publish from Aspire…
+          </Button>
+          <Button variant="quiet" icon={FolderCode} onPress={() => void devActions.openFolder()}>
+            Open Dev Container…
           </Button>
           <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
             Open Compose File…
@@ -330,6 +361,9 @@ export function AppsPage() {
                   <Button icon={PackageOpen} onPress={() => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked)))}>
                     Containerize a Folder…
                   </Button>
+                  <Button icon={FolderCode} onPress={() => void devActions.openFolder()}>
+                    Open Dev Container…
+                  </Button>
                   <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
                     Open Compose File…
                   </Button>
@@ -337,8 +371,8 @@ export function AppsPage() {
               }
             >
               An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. No compose.yaml yet?
-              Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Apps on a Kubernetes cluster show here once you
-              pick its kubectl context.
+              Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Dev containers from VS Code show here on
+              their own, and Open Dev Container lists a folder's before it's built. Apps on a Kubernetes cluster show here once you pick its kubectl context.
             </EmptyState>
           }
         >
@@ -360,10 +394,17 @@ export function AppsPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights]}>
+              <TableBody items={visible.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns]}>
                 {(app) => {
-                  const working = actions.busy(app.name);
-                  const lamp: LampSpec = working ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true } : appLamp(app);
+                  const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
+                  const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
+                  const devBusy = devRun?.status === "running";
+                  const working = dev ? null : actions.busy(app.name);
+                  const lamp: LampSpec = dev
+                    ? (busyLamp(devRun) ?? devLamp(dev))
+                    : working
+                      ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true }
+                      : appLamp(app);
                   const services = appContainers(app);
                   const created = services.some((s) => s.containerId);
                   const allUp = allRunning(app);
@@ -386,6 +427,7 @@ export function AppsPage() {
                                         <ShipWheel size={11} aria-hidden="true" /> Kubernetes
                                       </span>
                                     )}
+                                    {dev && <DevChip />}
                                     {isAspireOutput(app.file) && (
                                       <span className="app-origin" title="Published by Aspire">
                                         <Rocket size={11} aria-hidden="true" /> Aspire
@@ -414,12 +456,71 @@ export function AppsPage() {
                               </Cell>
                             );
                           case "services":
+                            if (dev && !dev.devcontainer.composeProject) {
+                              // One container with a made-up name says less than what it's built from.
+                              const source = sourceSummary(dev);
+                              return (
+                                <Cell textValue={source}>
+                                  <span className={dev.devcontainer.config ? "code truncate devc-source" : "subtle truncate devc-source"} title={source} translate={dev.devcontainer.config ? "no" : undefined}>
+                                    {source}
+                                  </span>
+                                </Cell>
+                              );
+                            }
                             return (
                               <Cell textValue={services.map((s) => s.name).join(", ")}>
                                 <ServiceDots services={services} />
                               </Cell>
                             );
                           default:
+                            if (dev) {
+                              const info = dev.devcontainer;
+                              return (
+                                <Cell>
+                                  <span className="cell-actions">
+                                    <IconButton
+                                      size="sm"
+                                      icon={SquareCode}
+                                      label={`Open ${app.name} in VS Code`}
+                                      tooltip={info.configMissing ? "Its devcontainer.json is missing" : "Open in VS Code"}
+                                      isDisabled={info.configMissing || devBusy}
+                                      onPress={() => void devActions.openInVsCode(dev)}
+                                    />
+                                    <ActionMenu
+                                      label={`Actions for ${app.name}`}
+                                      actions={[
+                                        ...(created
+                                          ? [dev.running > 0 ? { id: "stop", label: "Stop", icon: StopIcon, disabled: devBusy } : { id: "start", label: "Start", icon: PlayIcon, disabled: devBusy }]
+                                          : []),
+                                        { id: "rebuild", label: "Rebuild…", icon: Hammer, disabled: devBusy || !info.config },
+                                        ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
+                                        { id: "copy", label: "Copy VS Code Command", icon: Copy, separatorBefore: true },
+                                        { id: "folder", label: "Show in Folder", icon: FolderOpen },
+                                        ...(created
+                                          ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: devBusy }]
+                                          : info.openedMs != null
+                                            ? [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: devBusy }]
+                                            : []),
+                                      ]}
+                                      onAction={(id) => {
+                                        if (id === "start" || id === "stop") devActions.run(dev, id);
+                                        else if (id === "rebuild") navigate(`${devHref(dev)}?rebuild=1`);
+                                        else if (id === "browse" && web) openPort(web);
+                                        else if (id === "copy") devActions.copyCommand(dev);
+                                        else if (id === "folder") void revealItemInDir(info.configFile);
+                                        else if (id === "remove") void devActions.remove(dev);
+                                        else if (id === "forget") void devActions.forget(dev);
+                                      }}
+                                      trigger={
+                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                          <Ellipsis size={16} aria-hidden="true" />
+                                        </AriaButton>
+                                      }
+                                    />
+                                  </span>
+                                </Cell>
+                              );
+                            }
                             if (kubeInfo) {
                               const restartable = app.workloads.some(canRestart);
                               return (
@@ -573,7 +674,7 @@ function AppLogs({ name, services }: { name: string; services: AppContainer[] })
 
 // ───────────── Detail ─────────────
 
-function ServicesTable({ app, services }: { app: AppModel; services: AppContainer[] }) {
+export function ServicesTable({ app, services }: { app: AppModel; services: AppContainer[] }) {
   const navigate = useNavigate();
   const layout = useColumnLayout("app-services", SERVICE_COLUMNS, services);
   const columns = layout.columns;

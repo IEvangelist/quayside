@@ -13,6 +13,7 @@ mod commands;
 mod craft;
 mod crash;
 mod dashboard;
+mod devcontainers;
 pub mod distros;
 mod dockerapi;
 mod dockertools;
@@ -734,6 +735,14 @@ pub fn run() {
             timeline::commands::timeline_status,
             timeline::commands::timeline_clear,
             timeline::commands::timeline_logs,
+            devcontainers::commands::devcontainers_list,
+            devcontainers::commands::devcontainer_open_folder,
+            devcontainers::commands::devcontainer_forget,
+            devcontainers::commands::devcontainer_tools,
+            devcontainers::commands::devcontainer_open_vscode,
+            devcontainers::commands::devcontainer_config_text,
+            devcontainers::commands::devcontainer_job,
+            devcontainers::commands::devcontainer_terminal_open,
             policy::policy_get,
             cli::onpath::cli_path_status,
             cli::onpath::cli_path_set,

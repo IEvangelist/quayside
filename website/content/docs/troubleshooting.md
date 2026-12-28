@@ -309,6 +309,21 @@ The Bake page shows what `docker buildx bake` said, with the file and line, such
 
 The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.
 
+## A dev container won't rebuild or open
+
+[Dev containers](/docs/dev-containers) say what stands in the way:
+
+| It says | Do this |
+|---|---|
+| Rebuild needs the Dev Container CLI | Install it with `npm install -g @devcontainers/cli`, which needs Node.js 22.12 or later, then **Check Again**. Open a new terminal first if npm isn't found |
+| Rebuild reaches WSL Containers through Quayside's Docker API, which is off | Turn the API on in **Settings** > **Docker API**. The same goes for Docker Engine in a WSL distro |
+| Rebuild reaches WSL Containers through Quayside's Docker API with the docker CLI, which isn't on this computer | Get the docker CLI in **Settings** > **Docker API** |
+| devcontainer.json has a mistake on line _n_ | Fix the line the page marks. Comments and a comma before a closing `}` or `]` are fine; a missing comma, quote or bracket isn't |
+| A lifecycle command failed, such as postCreateCommand | The dialog shows the command's output. The container is there, so **Open in VS Code** opens it to fix things; then **Rebuild…** again |
+| Quayside can't find VS Code | Install VS Code with the Dev Containers extension, or put its `code` command on your PATH from VS Code's command palette (**Shell Command: Install 'code' command in PATH** on a Mac). **Copy VS Code Command** in the dev container's menu copies the command to run |
+
+A dev container that VS Code made but Quayside doesn't list has no container on the active engine. Choose the engine VS Code uses, or **Open Dev Container…** and choose its folder.
+
 ## A terminal doesn't find quayside
 
 A terminal that was open before you installed Quayside keeps its old `PATH`, so open a new one. If that doesn't find `quayside` either, **Settings** > **Command line** says what a new terminal runs, and offers **Add to PATH** when Quayside isn't on it. [Command line](/docs/command-line#troubleshooting) covers the rest, such as another `quayside` coming first.

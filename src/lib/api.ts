@@ -1038,10 +1038,10 @@ export interface AppNote {
   createdMs: number;
 }
 
-/** An app in the provider-neutral model (docs/app-model.md): a Compose app, or a Kubernetes app with `kube` set. */
+/** An app in the provider-neutral model (docs/app-model.md): a Compose app, a Kubernetes app with `kube` set, or a dev container (src/lib/devcontainers.ts). */
 export interface AppModel {
   name: string;
-  provider: "compose" | "kubernetes";
+  provider: "compose" | "kubernetes" | "devcontainer";
   file: string | null;
   dir: string | null;
   workloads: AppWorkload[];

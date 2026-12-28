@@ -169,6 +169,28 @@ pub struct Container {
     /// Networks the container is attached to, by name.
     #[serde(default)]
     pub networks: Vec<String>,
+    /// What a dev container's labels say it's for (`crate::devcontainers`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub devcontainer: Option<DevLabels>,
+}
+
+/// A dev container's own labels, as VS Code and the Dev Container CLI write them.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DevLabels {
+    /// `devcontainer.local_folder`: the folder on the computer that opened it.
+    pub folder: String,
+    /// `devcontainer.config_file`: its devcontainer.json. Containers from before the CLI wrote it
+    /// have only the folder.
+    pub config: Option<String>,
+}
+
+impl DevLabels {
+    /// From the two labels; none without the folder.
+    pub fn from_labels(folder: Option<String>, config: Option<String>) -> Option<DevLabels> {
+        let folder = folder.map(|f| f.trim().to_string()).filter(|f| !f.is_empty())?;
+        Some(DevLabels { folder, config: config.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) })
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -254,6 +276,9 @@ pub struct EventDetails {
     pub old_name: Option<String>,
     /// When it happened, in milliseconds, where the engine gives more than whole seconds.
     pub time_ms: Option<i64>,
+    /// For a dev container outside a Compose project, the name its timeline keeps it under
+    /// (`crate::devcontainers::timeline_app`), so its history carries on across rebuilds.
+    pub devcontainer: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]

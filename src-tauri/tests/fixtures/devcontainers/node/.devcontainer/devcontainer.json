@@ -1,0 +1,36 @@
+// The Storefront's dev container: what VS Code's "Add Dev Container Configuration Files" writes
+// for Node.js and TypeScript, plus a few of our own settings. JSONC: comments and trailing commas.
+{
+  "name": "Storefront (Node.js)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22-bookworm",
+
+  // Features add tools to the image when it's built.
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": { "moby": false },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+  },
+
+  "forwardPorts": [3000, 9229],
+  "portsAttributes": {
+    "3000": { "label": "Storefront", "protocol": "http", "onAutoForward": "notify" },
+    "9229": { "label": "Node debugger" },
+  },
+
+  "initializeCommand": "git config --global --get user.email",
+  "postCreateCommand": {
+    "deps": "npm ci",
+    "playwright": "npx playwright install --with-deps chromium",
+  },
+  "postStartCommand": "npm run dev -- --host 0.0.0.0",
+
+  "remoteUser": "node",
+  "containerEnv": { "NODE_ENV": "development" },
+  "remoteEnv": { "NPM_TOKEN": "${localEnv:NPM_TOKEN}" },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" },
+
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode"],
+    },
+  },
+}

@@ -375,7 +375,66 @@ fn saver(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver);
+/// A devcontainer.json as busy as real ones get: comments, trailing commas, a Dockerfile with build
+/// arguments, `features` features with options, forwarded ports, lifecycle commands and VS Code's
+/// extensions and settings.
+fn devcontainer_json(features: usize) -> String {
+    let mut s = String::from(
+        "// For format details, see https://aka.ms/devcontainer.json.\n{\n  \"name\": \"Storefront\",\n  \"build\": {\n    \"dockerfile\": \"Dockerfile\",\n    \"context\": \"..\",\n    \"args\": { \"NODE_VERSION\": \"22\", \"VARIANT\": \"bookworm\", },\n  },\n  \"features\": {\n",
+    );
+    for n in 0..features {
+        s.push_str(&format!(
+            "    // Tool {n}, pinned.\n    \"ghcr.io/devcontainers/features/tool-{n}:1\": {{ \"version\": \"1.{n}\", \"installTools\": true, }},\n"
+        ));
+    }
+    s.push_str(concat!(
+        "  },\n",
+        "  \"forwardPorts\": [3000, 5173, \"db:5432\"],\n",
+        "  \"portsAttributes\": { \"3000\": { \"label\": \"Web\", \"onAutoForward\": \"notify\" }, \"5173\": { \"label\": \"Vite\" } },\n",
+        "  /* Lifecycle: each runs in the container once it exists. */\n",
+        "  \"onCreateCommand\": \"npm ci\",\n",
+        "  \"postCreateCommand\": [\"npm\", \"run\", \"db:migrate\"],\n",
+        "  \"postStartCommand\": { \"api\": \"npm run dev\", \"worker\": \"npm run worker\" },\n",
+        "  \"containerEnv\": { \"NODE_ENV\": \"development\", \"DATABASE_URL\": \"postgres://db:5432/shop\" },\n",
+        "  \"mounts\": [\"source=storefront-node-modules,target=/workspaces/storefront/node_modules,type=volume\"],\n",
+        "  \"customizations\": {\n",
+        "    \"vscode\": {\n",
+        "      \"extensions\": [\"dbaeumer.vscode-eslint\", \"esbenp.prettier-vscode\", \"ms-azuretools.vscode-docker\"],\n",
+        "      \"settings\": { \"editor.formatOnSave\": true, \"terminal.integrated.defaultProfile.linux\": \"zsh\", },\n",
+        "    },\n",
+        "  },\n",
+        "  \"remoteUser\": \"node\",\n",
+        "}\n",
+    ));
+    s
+}
+
+/// Dev containers: one devcontainer.json read and summarized, and the dev container list the Apps
+/// page asks for once a minute, which reads the file of each of 25 dev containers among 300 others.
+fn devcontainers(c: &mut Criterion) {
+    let text = devcontainer_json(12);
+    assert_eq!(bench::devcontainer_config(&text), Some(12));
+    let dir = std::env::temp_dir().join(format!("quayside-bench-devcontainers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let folders: Vec<_> = (0..25).map(|n| dir.join(format!("project-{n}"))).collect();
+    for folder in &folders {
+        let config = folder.join(".devcontainer");
+        std::fs::create_dir_all(&config).expect("a folder for the bench's dev container");
+        std::fs::write(config.join("devcontainer.json"), &text).expect("the bench's devcontainer.json");
+    }
+    let list = bench::DevContainerList::new(&folders, 300);
+    assert_eq!(list.discover(), 25);
+
+    let mut group = c.benchmark_group("devcontainers");
+    group.sample_size(50).throughput(Throughput::Bytes(text.len() as u64));
+    group.bench_function("read_one_config", |b| b.iter(|| bench::devcontainer_config(black_box(&text))));
+    group.throughput(Throughput::Elements(25));
+    group.bench_function("list_25_among_300_containers", |b| b.iter(|| black_box(&list).discover()));
+    group.finish();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers);
 criterion_main!(benches);
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,

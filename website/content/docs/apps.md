@@ -20,9 +20,9 @@ Apps you started with Compose outside Quayside appear too, found through their c
 
 | Column | Shows |
 |---|---|
-| App | The app's name and its folder (for a Kubernetes app, its namespace and context). Apps published from Aspire carry an *Aspire* mark, and apps on a cluster a *Kubernetes* one |
+| App | The app's name and its folder (for a Kubernetes app, its namespace and context). Apps published from Aspire carry an *Aspire* mark, apps on a cluster a *Kubernetes* one, and dev containers a *Dev Container* one |
 | Status | The app's lamp |
-| Services | Up to six services, each with a dot for its state, then a count of the rest |
+| Services | Up to six services, each with a dot for its state, then a count of the rest. For a dev container with one container, what it's built from |
 
 The filter box matches app names, folders, namespaces and service names. Each row has a start or stop button and a **More actions** menu with **Open in Browser** (when a running service publishes a web port), **Restart**, **Pull Images**, **Show in Folder** and **Remove…**. An app with no containers yet has **Forget** in place of **Remove…**, which takes it off the list.
 
@@ -98,3 +98,7 @@ An app counts as running once its other services are up and every init container
 ## Kubernetes apps
 
 Apps on a Kubernetes cluster show in the same list, marked *Kubernetes* with their namespace and context. Choose the context with the **Kubernetes** button in the page header. [Kubernetes apps](/docs/kubernetes) covers how Quayside finds them and what you can do with them.
+
+## Dev containers
+
+Dev containers that VS Code or the Dev Container CLI made show in the same list, marked *Dev Container*, with what each is built from. **Open Dev Container…** in the page header lists a project folder's dev containers before they're built, and dropping a `.devcontainer` folder or a devcontainer.json on the page does the same. [Dev containers](/docs/dev-containers) covers opening them in VS Code, Rebuild and the rest.

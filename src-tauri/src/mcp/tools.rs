@@ -62,6 +62,7 @@ const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod bake;
 mod craft;
+mod devcontainers;
 mod energy;
 mod kubernetes;
 mod podman;
@@ -125,6 +126,11 @@ pub trait Host: Send + Sync + 'static {
     /// call as use. The error says it didn't wake and why.
     fn engine_needed(&self, _client: &str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + '_>> {
         Box::pin(std::future::ready(Ok(())))
+    }
+    /// Quayside's Docker API while it listens, and a docker CLI: how the Dev Container CLI reaches
+    /// an engine that has no docker CLI of its own.
+    fn docker_reach(&self) -> crate::devcontainers::tool::Reach {
+        crate::devcontainers::tool::Reach { api: None, docker_cli: None }
     }
 }
 
@@ -588,6 +594,18 @@ pub const SPECS: &[Spec] = &[
         "Get Energy Estimates",
         "Estimated watts of each engine's processes and the busiest containers, flagging engines busy with no container running.",
     ),
+    reader(
+        "list_dev_containers",
+        "List Dev Containers",
+        "Dev containers from VS Code and folders opened in Quayside: folder, state, what each is built from, features, ports, lifecycle commands, and any mistake in devcontainer.json.",
+    ),
+    Spec {
+        name: "rebuild_dev_container",
+        title: "Rebuild Dev Container",
+        description: "Replaces a dev container with a new one the Dev Container CLI builds from its devcontainer.json. What changed inside the old one outside its workspace folder is lost. Asks the user first.",
+        effect: Effect::Destroy,
+        open_world: true,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -705,6 +723,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "podman", summary: "pods, Kubernetes YAML, secrets", tools: &["list_pods", "pod_action", "generate_kube", "play_kube", "list_secrets"] },
     Toolset { name: "saver", summary: "rest the idle engine to free memory", tools: &["get_resource_saver", "rest_engine"] },
     Toolset { name: "energy", summary: "power engines and containers use, estimated", tools: &["get_energy"] },
+    Toolset { name: "devcontainers", summary: "dev containers: list, rebuild", tools: &["list_dev_containers", "rebuild_dev_container"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -1163,6 +1182,13 @@ fn schema(name: &str) -> Value {
         "update_image" => {
             object(json!({ "image": tagged_image(), "recreate": { "type": "boolean", "description": "Recreate its containers. Default true." } }), &["image"])
         }
+        "rebuild_dev_container" => object(
+            json!({
+                "dev_container": { "type": "string", "description": "An id, name or folder from list_dev_containers." },
+                "no_cache": { "type": "boolean", "description": "Build without the cache. Default false." }
+            }),
+            &["dev_container"],
+        ),
         _ => object(json!({}), &[]),
     }
 }
@@ -1987,6 +2013,8 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             parse::<NoArgs>(args)?;
             energy::get(ctx).await.map(render)
         }),
+        "list_dev_containers" => boxed(move || async move { devcontainers::list(ctx, parse(args)?).await.map(render) }),
+        "rebuild_dev_container" => boxed(move || async move { devcontainers::rebuild(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -4918,6 +4946,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         }
     }
 
@@ -4969,7 +4998,8 @@ mod tests {
                 "exec_in_container",
                 "restore_save_point",
                 "helm_upgrade",
-                "helm_rollback"
+                "helm_rollback",
+                "rebuild_dev_container",
             ],
             "deleting, overwriting and scaling always ask"
         );

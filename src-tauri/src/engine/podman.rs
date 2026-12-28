@@ -221,6 +221,7 @@ pub fn containers(out: &str) -> Vec<Container> {
                 compose_dir: label(&r, "com.docker.compose.project.working_dir"),
                 compose_file: label(&r, "com.docker.compose.project.config_files"),
                 networks: strings_of(field_value(&r, "Networks")),
+                devcontainer: DevLabels::from_labels(label(&r, "devcontainer.local_folder"), label(&r, "devcontainer.config_file")),
             })
         })
         .collect()
@@ -350,6 +351,7 @@ pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
             .and_then(|t| t.parse::<i128>().ok())
             .and_then(|nanos| i64::try_from(nanos / 1_000_000).ok())
             .or_else(|| field(&r, "Time").and_then(|t| super::parse::parse_rfc3339(&t)).and_then(|t| i64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok())),
+        devcontainer: attr("devcontainer.local_folder").map(|folder| crate::devcontainers::timeline_app(&folder, attr("devcontainer.config_file").as_deref())),
     };
     Some(EngineEvent {
         engine: EngineKind::Podman,

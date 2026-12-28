@@ -64,7 +64,7 @@ pub fn on_engine_event(backend: &Backend, event: &EngineEvent) {
     let cached = attribution::known(event.engine, &event.id);
     let mut known = Known {
         name: event.name.clone().or_else(|| cached.as_ref().map(|k| k.name.clone())).unwrap_or_default(),
-        app: d.project.clone().or_else(|| cached.as_ref().and_then(|k| k.app.clone())),
+        app: d.project.clone().or_else(|| d.devcontainer.clone()).or_else(|| cached.as_ref().and_then(|k| k.app.clone())),
         service: d.service.clone().or_else(|| cached.as_ref().and_then(|k| k.service.clone())),
         image: d.image.clone().or_else(|| cached.as_ref().and_then(|k| k.image.clone())),
     };
@@ -101,9 +101,11 @@ pub(super) async fn look_up(backend: &Backend, event: &EngineEvent, known: Known
         other => other,
     };
     let label = |key: &str| raw.pointer("/Config/Labels").and_then(|l| l.get(key)).and_then(Value::as_str).map(str::to_string);
+    let devcontainer = label(crate::devcontainers::LABEL_FOLDER)
+        .map(|folder| crate::devcontainers::timeline_app(&folder, label(crate::devcontainers::LABEL_CONFIG).as_deref()));
     let found = Known {
         name: raw.get("Name").and_then(Value::as_str).map(|n| n.trim_start_matches('/').to_string()).filter(|n| !n.is_empty()).unwrap_or(known.name),
-        app: label("com.docker.compose.project").or(known.app),
+        app: label("com.docker.compose.project").or(devcontainer).or(known.app),
         service: label("com.docker.compose.service").or(known.service),
         image: raw.pointer("/Config/Image").and_then(Value::as_str).map(str::to_string).or(known.image),
     };

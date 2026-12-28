@@ -320,13 +320,15 @@ pub fn forget_all() {
 }
 
 /// Remembers the containers a list just showed: which app and service each belongs to, for engines
-/// whose events leave that out.
+/// whose events leave that out. A dev container outside a Compose project belongs to its own
+/// (`crate::devcontainers::timeline_app`).
 pub fn saw(engine: EngineKind, containers: &[Container]) {
     if !recording() {
         return;
     }
     for c in containers {
-        learn(engine, &c.id, Known { name: c.name.clone(), app: c.compose_project.clone(), service: c.compose_service.clone(), image: Some(c.image.clone()) });
+        let app = c.compose_project.clone().or_else(|| c.devcontainer.as_ref().map(|d| crate::devcontainers::timeline_app(&d.folder, d.config.as_deref())));
+        learn(engine, &c.id, Known { name: c.name.clone(), app, service: c.compose_service.clone(), image: Some(c.image.clone()) });
     }
 }
 

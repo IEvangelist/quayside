@@ -1,0 +1,129 @@
+{"type":"text","level":3,"timestamp":1798472237774,"text":"@devcontainers/cli 0.93.0. Node.js v26.13.0. win32 10.0.26300 x64."}
+{"type":"start","level":2,"timestamp":1798472237774,"text":"Run: docker -v"}
+{"type":"stop","level":2,"timestamp":1798472238052,"text":"Run: docker -v","startTimestamp":1798472237774}
+{"type":"start","level":2,"timestamp":1798472238052,"text":"Run: docker buildx version"}
+{"type":"stop","level":2,"timestamp":1798472238797,"text":"Run: docker buildx version","startTimestamp":1798472238052}
+{"type":"text","level":2,"timestamp":1798472238797,"text":"github.com/docker/buildx v0.39.0 360040a78d6113dc84e5d4dcdf0f438e1be7a41f\r\n"}
+{"type":"text","level":2,"timestamp":1798472238797,"text":"\u001b[1m\u001b[31m\u001b[39m\u001b[22m\r\n"}
+{"type":"start","level":2,"timestamp":1798472238798,"text":"Run: docker version --format {{.Server.Version}}"}
+{"type":"stop","level":2,"timestamp":1798472239116,"text":"Run: docker version --format {{.Server.Version}}","startTimestamp":1798472238798}
+{"type":"text","level":2,"timestamp":1798472239116,"text":"29.10.2\r\n"}
+{"type":"text","level":2,"timestamp":1798472239116,"text":"\u001b[1m\u001b[31m\u001b[39m\u001b[22m\r\n"}
+{"type":"start","level":2,"timestamp":1798472239116,"text":"Resolving Remote"}
+{"type":"start","level":2,"timestamp":1798472239120,"text":"Run: git rev-parse --show-cdup"}
+{"type":"stop","level":2,"timestamp":1798472239730,"text":"Run: git rev-parse --show-cdup","startTimestamp":1798472239120}
+{"type":"start","level":2,"timestamp":1798472239731,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json"}
+{"type":"stop","level":2,"timestamp":1798472240407,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json","startTimestamp":1798472239731}
+{"type":"start","level":2,"timestamp":1798472240407,"text":"Run: docker inspect --type container b2f1c4837292"}
+{"type":"stop","level":2,"timestamp":1798472240768,"text":"Run: docker inspect --type container b2f1c4837292","startTimestamp":1798472240407}
+{"type":"start","level":2,"timestamp":1798472240772,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json"}
+{"type":"stop","level":2,"timestamp":1798472241462,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json","startTimestamp":1798472240772}
+{"type":"start","level":2,"timestamp":1798472241463,"text":"Run: docker inspect --type container b2f1c4837292"}
+{"type":"stop","level":2,"timestamp":1798472242056,"text":"Run: docker inspect --type container b2f1c4837292","startTimestamp":1798472241463}
+{"type":"start","level":2,"timestamp":1798472242056,"text":"Removing Existing Container"}
+{"type":"start","level":2,"timestamp":1798472242057,"text":"Run: docker rm -f b2f1c48372925f48160db1be4954d50156b461b288233c22c01e81b7743e9a08"}
+{"type":"stop","level":2,"timestamp":1798472243349,"text":"Run: docker rm -f b2f1c48372925f48160db1be4954d50156b461b288233c22c01e81b7743e9a08","startTimestamp":1798472242057}
+{"type":"stop","level":2,"timestamp":1798472243349,"text":"Removing Existing Container","startTimestamp":1798472242056}
+{"type":"start","level":2,"timestamp":1798472243350,"text":"Run: docker inspect --type image docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"}
+{"type":"stop","level":2,"timestamp":1798472244261,"text":"Run: docker inspect --type image docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab","startTimestamp":1798472243350}
+{"type":"text","level":1,"timestamp":1798472244263,"text":"workspace root: C:\\Users\\dev\\src\\hello"}
+{"type":"text","level":1,"timestamp":1798472244263,"text":"No user features to update"}
+{"type":"start","level":2,"timestamp":1798472244265,"text":"Run: docker events --format {{json .}} --filter event=start"}
+{"type":"start","level":2,"timestamp":1798472244335,"text":"Starting container"}
+{"type":"start","level":3,"timestamp":1798472244336,"text":"Run: docker run --sig-proxy=false -a STDOUT -a STDERR --mount type=bind,source=C:\\Users\\dev\\src\\hello,target=/workspaces/hello,consistency=cached -l devcontainer.local_folder=c:\\Users\\dev\\src\\hello -l devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json --entrypoint /bin/sh -l devcontainer.metadata=[{\"onCreateCommand\":\"echo created > /tmp/quayside-created\",\"postCreateCommand\":{\"greet\":\"echo hello from $(hostname)\",\"marker\":[\"touch\",\"/tmp/quayside-post-create\"]},\"postStartCommand\":\"date > /tmp/quayside-started\",\"portsAttributes\":{\"8080\":{\"label\":\"Hello\"}},\"forwardPorts\":[8080]}] docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab -c echo Container started"}
+{"type":"raw","level":3,"timestamp":1798472245828,"text":"Container started\n"}
+{"type":"stop","level":2,"timestamp":1798472245864,"text":"Starting container","startTimestamp":1798472244335}
+{"type":"start","level":2,"timestamp":1798472245865,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json"}
+{"type":"stop","level":2,"timestamp":1798472245880,"text":"Run: docker events --format {{json .}} --filter event=start","startTimestamp":1798472244265}
+{"type":"stop","level":2,"timestamp":1798472246244,"text":"Run: docker ps -q -a --filter label=devcontainer.local_folder=c:\\Users\\dev\\src\\hello --filter label=devcontainer.config_file=c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json","startTimestamp":1798472245865}
+{"type":"start","level":2,"timestamp":1798472246244,"text":"Run: docker inspect --type container 3841572b9095"}
+{"type":"stop","level":2,"timestamp":1798472246542,"text":"Run: docker inspect --type container 3841572b9095","startTimestamp":1798472246244}
+{"type":"start","level":2,"timestamp":1798472246543,"text":"Inspecting container"}
+{"type":"start","level":2,"timestamp":1798472246543,"text":"Run: docker inspect --type container 3841572b9095441e568760ea2a8e4b4da4c11c8c30118eb0a00a293c2075293a"}
+{"type":"stop","level":2,"timestamp":1798472246823,"text":"Run: docker inspect --type container 3841572b9095441e568760ea2a8e4b4da4c11c8c30118eb0a00a293c2075293a","startTimestamp":1798472246543}
+{"type":"stop","level":2,"timestamp":1798472246823,"text":"Inspecting container","startTimestamp":1798472246543}
+{"type":"start","level":2,"timestamp":1798472246826,"text":"Run in container: /bin/sh"}
+{"type":"start","level":2,"timestamp":1798472246906,"text":"Run in container: uname -m"}
+{"type":"text","level":2,"timestamp":1798472247234,"text":"x86_64\n"}
+{"type":"text","level":2,"timestamp":1798472247234,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247234,"text":"Run in container: uname -m","startTimestamp":1798472246906}
+{"type":"start","level":2,"timestamp":1798472247234,"text":"Run in container: (cat /etc/os-release || cat /usr/lib/os-release) 2>/dev/null"}
+{"type":"text","level":2,"timestamp":1798472247243,"text":"NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.21.10\nPRETTY_NAME=\"Alpine Linux v3.21\"\nHOME_URL=\"https://alpinelinux.org/\"\nBUG_REPORT_URL=\"https://gitlab.alpinelinux.org/alpine/aports/-/issues\"\n"}
+{"type":"text","level":2,"timestamp":1798472247243,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247243,"text":"Run in container: (cat /etc/os-release || cat /usr/lib/os-release) 2>/dev/null","startTimestamp":1798472247234}
+{"type":"start","level":2,"timestamp":1798472247243,"text":"Run in container:  (command -v getent >/dev/null 2>&1 && getent passwd 'root' || grep -E '^root|^[^:]*:[^:]*:root:' /etc/passwd || true)"}
+{"type":"stop","level":2,"timestamp":1798472247251,"text":"Run in container:  (command -v getent >/dev/null 2>&1 && getent passwd 'root' || grep -E '^root|^[^:]*:[^:]*:root:' /etc/passwd || true)","startTimestamp":1798472247243}
+{"type":"start","level":2,"timestamp":1798472247252,"text":"Run in container: test -f '/var/devcontainer/.patchEtcEnvironmentMarker'"}
+{"type":"text","level":2,"timestamp":1798472247259,"text":""}
+{"type":"text","level":2,"timestamp":1798472247259,"text":""}
+{"type":"text","level":2,"timestamp":1798472247259,"text":"Exit code 1"}
+{"type":"stop","level":2,"timestamp":1798472247259,"text":"Run in container: test -f '/var/devcontainer/.patchEtcEnvironmentMarker'","startTimestamp":1798472247252}
+{"type":"start","level":2,"timestamp":1798472247259,"text":"Run in container: test ! -f '/var/devcontainer/.patchEtcEnvironmentMarker' && set -o noclobber && mkdir -p '/var/devcontainer' && { > '/var/devcontainer/.patchEtcEnvironmentMarker' ; } 2> /dev/null"}
+{"type":"text","level":2,"timestamp":1798472247267,"text":""}
+{"type":"text","level":2,"timestamp":1798472247267,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247267,"text":"Run in container: test ! -f '/var/devcontainer/.patchEtcEnvironmentMarker' && set -o noclobber && mkdir -p '/var/devcontainer' && { > '/var/devcontainer/.patchEtcEnvironmentMarker' ; } 2> /dev/null","startTimestamp":1798472247259}
+{"type":"start","level":2,"timestamp":1798472247268,"text":"Run in container: cat >> /etc/environment <<'etcEnvironmentEOF'"}
+{"type":"text","level":2,"timestamp":1798472247274,"text":""}
+{"type":"text","level":2,"timestamp":1798472247274,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247274,"text":"Run in container: cat >> /etc/environment <<'etcEnvironmentEOF'","startTimestamp":1798472247268}
+{"type":"start","level":2,"timestamp":1798472247275,"text":"Run in container: test -f '/var/devcontainer/.patchEtcProfileMarker'"}
+{"type":"text","level":2,"timestamp":1798472247280,"text":""}
+{"type":"text","level":2,"timestamp":1798472247280,"text":""}
+{"type":"text","level":2,"timestamp":1798472247281,"text":"Exit code 1"}
+{"type":"stop","level":2,"timestamp":1798472247281,"text":"Run in container: test -f '/var/devcontainer/.patchEtcProfileMarker'","startTimestamp":1798472247275}
+{"type":"start","level":2,"timestamp":1798472247281,"text":"Run in container: test ! -f '/var/devcontainer/.patchEtcProfileMarker' && set -o noclobber && mkdir -p '/var/devcontainer' && { > '/var/devcontainer/.patchEtcProfileMarker' ; } 2> /dev/null"}
+{"type":"text","level":2,"timestamp":1798472247287,"text":""}
+{"type":"text","level":2,"timestamp":1798472247287,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247287,"text":"Run in container: test ! -f '/var/devcontainer/.patchEtcProfileMarker' && set -o noclobber && mkdir -p '/var/devcontainer' && { > '/var/devcontainer/.patchEtcProfileMarker' ; } 2> /dev/null","startTimestamp":1798472247281}
+{"type":"start","level":2,"timestamp":1798472247288,"text":"Run in container: sed -i -E 's/((^|\\s)PATH=)([^\\$]*)$/\\1${PATH:-\\3}/g' /etc/profile || true"}
+{"type":"text","level":2,"timestamp":1798472247297,"text":""}
+{"type":"text","level":2,"timestamp":1798472247297,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247297,"text":"Run in container: sed -i -E 's/((^|\\s)PATH=)([^\\$]*)$/\\1${PATH:-\\3}/g' /etc/profile || true","startTimestamp":1798472247288}
+{"type":"text","level":2,"timestamp":1798472247297,"text":"userEnvProbe: loginInteractiveShell (default)"}
+{"type":"text","level":1,"timestamp":1798472247298,"text":"LifecycleCommandExecutionMap: {\n    \"onCreateCommand\": [\n        {\n            \"origin\": \"devcontainer.json\",\n            \"command\": \"echo created > /tmp/quayside-created\"\n        }\n    ],\n    \"updateContentCommand\": [],\n    \"postCreateCommand\": [\n        {\n            \"origin\": \"devcontainer.json\",\n            \"command\": {\n                \"greet\": \"echo hello from $(hostname)\",\n                \"marker\": [\n                    \"touch\",\n                    \"/tmp/quayside-post-create\"\n                ]\n            }\n        }\n    ],\n    \"postStartCommand\": [\n        {\n            \"origin\": \"devcontainer.json\",\n            \"command\": \"date > /tmp/quayside-started\"\n        }\n    ],\n    \"postAttachCommand\": [],\n    \"initializeCommand\": []\n}"}
+{"type":"text","level":2,"timestamp":1798472247298,"text":"userEnvProbe: not found in cache"}
+{"type":"text","level":2,"timestamp":1798472247298,"text":"userEnvProbe shell: /bin/sh"}
+{"type":"start","level":2,"timestamp":1798472247299,"text":"Run in container: /bin/sh -lic echo -n a044adb2-c0a5-48f3-a569-76d4c2ee876d; cat /proc/self/environ; echo -n a044adb2-c0a5-48f3-a569-76d4c2ee876d"}
+{"type":"start","level":2,"timestamp":1798472247300,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.onCreateCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.onCreateCommandMarker'"}
+{"type":"text","level":2,"timestamp":1798472247319,"text":""}
+{"type":"text","level":2,"timestamp":1798472247319,"text":""}
+{"type":"stop","level":2,"timestamp":1798472247319,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.onCreateCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.onCreateCommandMarker'","startTimestamp":1798472247300}
+{"type":"raw","level":3,"timestamp":1798472247320,"text":"\u001b[1mRunning the onCreateCommand from devcontainer.json...\u001b[0m\r\n\r\n","channel":"postCreate"}
+{"type":"progress","name":"Running onCreateCommand...","status":"running","stepDetail":"echo created > /tmp/quayside-created","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472247818,"text":"Run in container: /bin/sh -lic echo -n a044adb2-c0a5-48f3-a569-76d4c2ee876d; cat /proc/self/environ; echo -n a044adb2-c0a5-48f3-a569-76d4c2ee876d","startTimestamp":1798472247299}
+{"type":"text","level":1,"timestamp":1798472247819,"text":"a044adb2-c0a5-48f3-a569-76d4c2ee876dHOSTNAME=3841572b9095\u0000SHLVL=1\u0000HOME=/root\u0000PAGER=less\u0000LC_COLLATE=C\u0000PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\u0000LANG=C.UTF-8\u0000PWD=/\u0000CHARSET=UTF-8\u0000a044adb2-c0a5-48f3-a569-76d4c2ee876d"}
+{"type":"text","level":1,"timestamp":1798472247819,"text":"\u001b[1m\u001b[31m/bin/sh: can't access tty; job control turned off\u001b[39m\u001b[22m\r\n\u001b[1m\u001b[31m\u001b[39m\u001b[22m\r\n"}
+{"type":"text","level":1,"timestamp":1798472247819,"text":"userEnvProbe parsed: {\n  \"HOSTNAME\": \"3841572b9095\",\n  \"SHLVL\": \"1\",\n  \"HOME\": \"/root\",\n  \"PAGER\": \"less\",\n  \"LC_COLLATE\": \"C\",\n  \"PATH\": \"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\",\n  \"LANG\": \"C.UTF-8\",\n  \"PWD\": \"/\",\n  \"CHARSET\": \"UTF-8\"\n}"}
+{"type":"text","level":2,"timestamp":1798472247819,"text":"userEnvProbe PATHs:\nProbe:     '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'\nContainer: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'"}
+{"type":"start","level":2,"timestamp":1798472247820,"text":"Run in container: /bin/sh -c echo created > /tmp/quayside-created","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472248319,"text":"Run in container: /bin/sh -c echo created > /tmp/quayside-created","startTimestamp":1798472247820,"channel":"postCreate"}
+{"type":"progress","name":"Running onCreateCommand...","status":"succeeded","channel":"postCreate"}
+{"type":"start","level":2,"timestamp":1798472248320,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.updateContentCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.updateContentCommandMarker'"}
+{"type":"text","level":2,"timestamp":1798472248335,"text":""}
+{"type":"text","level":2,"timestamp":1798472248335,"text":""}
+{"type":"stop","level":2,"timestamp":1798472248335,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.updateContentCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.updateContentCommandMarker'","startTimestamp":1798472248320}
+{"type":"start","level":2,"timestamp":1798472248336,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.postCreateCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.postCreateCommandMarker'"}
+{"type":"text","level":2,"timestamp":1798472248344,"text":""}
+{"type":"text","level":2,"timestamp":1798472248344,"text":""}
+{"type":"stop","level":2,"timestamp":1798472248344,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.postCreateCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:24.714158383Z}\" != '2026-12-28T15:37:24.714158383Z' ] && echo '2026-12-28T15:37:24.714158383Z' > '/root/.devcontainer/.postCreateCommandMarker'","startTimestamp":1798472248336}
+{"type":"raw","level":3,"timestamp":1798472248345,"text":"\u001b[1mRunning the postCreateCommand from devcontainer.json...\u001b[0m\r\n\r\n","channel":"postCreate"}
+{"type":"progress","name":"Running postCreateCommand...","status":"running","stepDetail":"echo hello from $(hostname)","channel":"postCreate"}
+{"type":"progress","name":"Running postCreateCommand...","status":"running","stepDetail":"touch /tmp/quayside-post-create","channel":"postCreate"}
+{"type":"start","level":2,"timestamp":1798472248345,"text":"Run in container: /bin/sh -c echo hello from $(hostname)","channel":"postCreate"}
+{"type":"start","level":2,"timestamp":1798472248346,"text":"Run in container: touch /tmp/quayside-post-create","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472249019,"text":"Run in container: touch /tmp/quayside-post-create","startTimestamp":1798472248346,"channel":"postCreate"}
+{"type":"raw","level":3,"timestamp":1798472249020,"text":"\u001b[1mRunning marker of postCreateCommand from devcontainer.json...\u001b[0m\r\n\r\n","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472249032,"text":"Run in container: /bin/sh -c echo hello from $(hostname)","startTimestamp":1798472248345,"channel":"postCreate"}
+{"type":"raw","level":3,"timestamp":1798472249032,"text":"\u001b[1mRunning greet of postCreateCommand from devcontainer.json...\u001b[0m\r\nhello from 3841572b9095\n\r\n","channel":"postCreate"}
+{"type":"progress","name":"Running postCreateCommand...","status":"succeeded","channel":"postCreate"}
+{"type":"start","level":2,"timestamp":1798472249032,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.postStartCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:25.072927183Z}\" != '2026-12-28T15:37:25.072927183Z' ] && echo '2026-12-28T15:37:25.072927183Z' > '/root/.devcontainer/.postStartCommandMarker'"}
+{"type":"text","level":2,"timestamp":1798472249047,"text":""}
+{"type":"text","level":2,"timestamp":1798472249048,"text":""}
+{"type":"stop","level":2,"timestamp":1798472249048,"text":"Run in container: mkdir -p '/root/.devcontainer' && CONTENT=\"$(cat '/root/.devcontainer/.postStartCommandMarker' 2>/dev/null || echo ENOENT)\" && [ \"${CONTENT:-2026-12-28T15:37:25.072927183Z}\" != '2026-12-28T15:37:25.072927183Z' ] && echo '2026-12-28T15:37:25.072927183Z' > '/root/.devcontainer/.postStartCommandMarker'","startTimestamp":1798472249032}
+{"type":"raw","level":3,"timestamp":1798472249048,"text":"\u001b[1mRunning the postStartCommand from devcontainer.json...\u001b[0m\r\n\r\n","channel":"postCreate"}
+{"type":"progress","name":"Running postStartCommand...","status":"running","stepDetail":"date > /tmp/quayside-started","channel":"postCreate"}
+{"type":"start","level":2,"timestamp":1798472249048,"text":"Run in container: /bin/sh -c date > /tmp/quayside-started","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472250064,"text":"Run in container: /bin/sh -c date > /tmp/quayside-started","startTimestamp":1798472249048,"channel":"postCreate"}
+{"type":"progress","name":"Running postStartCommand...","status":"succeeded","channel":"postCreate"}
+{"type":"stop","level":2,"timestamp":1798472250065,"text":"Resolving Remote","startTimestamp":1798472239116}
+{"outcome":"success","containerId":"3841572b9095441e568760ea2a8e4b4da4c11c8c30118eb0a00a293c2075293a","remoteUser":"root","remoteWorkspaceFolder":"/workspaces/hello","ociAuthDiagnostics":{"authLookupWouldBeBlocked":false,"authLookupBlockedKinds":[],"authLookupBlockedReasons":[],"registryRedirectWouldPreventCredentialForwarding":false,"authServerRedirect":false}}

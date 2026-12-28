@@ -373,6 +373,24 @@ fn agents_go_by_their_client_name_and_the_assistant_by_its_own() {
     assert_eq!(Actor::Agent { name: "Copilot".into() }.by(), "by Copilot");
 }
 
+/// The container `devcontainer up --remove-existing-container` made: a new ID and a random name.
+const DOCKER_DEV_CREATE: &str = r#"{"status":"create","id":"3841572b9095441e568760ea2a8e4b4da4c11c8c30118eb0a00a293c2075293a","from":"alpine:3.21","Type":"container","Action":"create","Actor":{"ID":"3841572b9095441e568760ea2a8e4b4da4c11c8c30118eb0a00a293c2075293a","Attributes":{"devcontainer.config_file":"c:\\Users\\dev\\src\\hello\\.devcontainer\\devcontainer.json","devcontainer.local_folder":"c:\\Users\\dev\\src\\hello","image":"alpine:3.21","name":"unruffled_galileo"}},"scope":"local","time":1798472244,"timeNano":1798472244512000000}"#;
+
+#[test]
+fn a_dev_container_keeps_one_timeline_across_a_rebuild() {
+    let event = backend(EngineKind::Docker).parse_event(DOCKER_DEV_CREATE, 1).unwrap();
+    let app = crate::devcontainers::timeline_app(r"C:\Users\dev\src\hello", Some(r"C:/Users/dev/src/hello/.devcontainer/devcontainer.json"));
+    assert_eq!(event.details.devcontainer.as_deref(), Some(app.as_str()), "the same name however its paths are written");
+    assert_eq!(event.details.project, None);
+    attribution::push_for_test(EngineKind::Apple, Target::app(&app), Expect::Recreate, Actor::You, "rebuild-1", None);
+    assert_eq!(
+        attribute(EngineKind::Apple, Kind::Create, "3841572b9095", "unruffled_galileo", event.details.devcontainer.as_deref(), None),
+        Some((Actor::You, "rebuild-1".into())),
+        "the new container is the rebuild's, though its ID and name are new"
+    );
+    assert_eq!(attribute(EngineKind::Apple, Kind::Create, "9999aaaa0000", "other", None, None), None, "a container of no dev container isn't");
+}
+
 #[tokio::test]
 async fn a_scope_carries_the_actor_into_the_code_it_calls() {
     assert!(attribution::scope().is_none());

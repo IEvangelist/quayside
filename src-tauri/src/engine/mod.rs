@@ -570,11 +570,16 @@ impl Backend {
             }
         }
         if self.in_wsl() {
-            // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
+            // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths, and so does
+            // VS Code when it runs in the distro.
             for c in &mut list {
                 c.compose_dir = c.compose_dir.as_deref().map(windows_path);
                 c.compose_file =
                     c.compose_file.as_deref().map(|files| parse::compose_files(files).iter().map(|f| windows_path(f)).collect::<Vec<_>>().join(","));
+                if let Some(dev) = &mut c.devcontainer {
+                    dev.folder = windows_path(&dev.folder);
+                    dev.config = dev.config.as_deref().map(windows_path);
+                }
             }
         }
         for c in &mut list {
@@ -1312,6 +1317,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         }];
         let (removable, kept) = unpinned_unused(&images, &containers);
         assert_eq!(removable, ["shop-api:1.2", "shop-api:dev"]);

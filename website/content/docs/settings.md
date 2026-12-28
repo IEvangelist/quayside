@@ -187,6 +187,10 @@ Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script
 
 Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses whether its `quayside` context goes into your kubeconfig and whether it starts with Quayside, and downloads kubectl when it isn't on your PATH. See [Kubernetes apps](/docs/kubernetes#quaysides-cluster).
 
+## Dev containers
+
+A checklist of what [dev containers](/docs/dev-containers) use: the Dev Container CLI that Rebuild runs (with the command that installs it when it's missing), how Rebuild reaches the active engine, and VS Code for **Open in VS Code**. **Check Again** looks again after you install something.
+
 ## Startup
 
 **Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. It isn't available in the [Flatpak](/docs/install#flatpak), where your desktop's startup applications do the same. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.

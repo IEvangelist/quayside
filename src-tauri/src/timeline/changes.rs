@@ -584,6 +584,46 @@ pub fn rebuild_failed(engine: EngineKind, app: &str, service: &str, error: &str,
     writer::append(engine, vec![Subject::App(app.to_string())], entry);
 }
 
+/// An action on a dev container (`crate::devcontainers`), for [`dev_container_done`].
+pub struct DevAction<'a> {
+    /// The name its timeline keeps it under: its Compose project, or `devcontainers::timeline_app`.
+    pub app: &'a str,
+    /// [`Kind::Rebuild`] for a rebuild, [`Kind::Action`] for a stop, start or removal.
+    pub kind: Kind,
+    pub done: &'a str,
+    pub failed: &'a str,
+    /// The container it acted on, or the one a rebuild left.
+    pub container: Option<&'a str>,
+    /// The MCP tool an agent called.
+    pub tool: Option<&'a str>,
+}
+
+/// Records an action on a dev container under its timeline: a rebuild through the Dev Container CLI,
+/// or a stop, start or removal of its containers. It's credited to whoever `acting` is for, from
+/// when it began, and the engine events it set off fold under it, as Apply Changes' do.
+pub fn dev_container_done(engine: EngineKind, action: DevAction<'_>, acting: &Acting, error: Option<&EngineError>) {
+    if !recording() || matches!(error, Some(EngineError::Cancelled)) {
+        return;
+    }
+    let started = acting.started();
+    let entry = Entry {
+        at: started,
+        kind: action.kind,
+        by: acting.actor().clone(),
+        title: if error.is_some() { action.failed } else { action.done }.to_string(),
+        id: Some(acting.cause().to_string()),
+        app: Some(action.app.to_string()),
+        container: action.container.map(str::to_string),
+        outcome: Some(if error.is_some() { Outcome::Failed } else { Outcome::Ok }),
+        took_ms: Some((now_ms() - started).max(0) as u64),
+        detail: Detail { error: error.map(error_text), tool: action.tool.map(str::to_string), ..Detail::default() },
+        ..Entry::default()
+    };
+    let mut subjects = vec![Subject::App(action.app.to_string())];
+    subjects.extend(action.container.map(|c| Subject::Container(c.to_string())));
+    writer::append(engine, subjects, entry);
+}
+
 /// Records a file Quayside wrote for someone (an agent's edit, the assistant's fix, Add Watch Rules)
 /// with its diff, secrets masked. `before` is `None` for a new file and `after` `None` for a deleted
 /// one. A compose file's new text also becomes the last seen, so the next read doesn't record it

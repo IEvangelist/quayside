@@ -69,6 +69,8 @@ const ROUTES = [
   "/apps/shop?tab=watch",
   "/apps/k8s/shop/shop",
   "/apps/k8s/shop/shop?tab=workloads",
+  "/apps/devcontainer/98d2827c1e55",
+  "/apps/devcontainer/98d2827c1e55?tab=logs",
   "/kubernetes",
   "/kubernetes?kind=nodes",
   "/kubernetes?kind=pods",
@@ -171,6 +173,8 @@ beforeAll(async () => {
   window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
+  // Dev containers come with their own scenarios; the dev container page needs some to show.
+  (await import("../../../demo/fixtures/features/w2-devcontainers")).seedDevContainers();
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
   await Promise.all([
     import("../../pages/ContainerDetail"),
@@ -181,6 +185,7 @@ beforeAll(async () => {
     import("../../pages/Bake"),
     import("../../pages/DockerfileWorkbench"),
     import("../../pages/Apps"),
+    import("../../pages/DevContainer"),
     import("../../pages/KubeApp"),
     import("../../pages/KubeBrowser"),
     import("../../pages/Explore"),

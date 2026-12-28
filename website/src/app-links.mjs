@@ -26,6 +26,7 @@ export const APP_LINKS = {
   "Settings > Network": "/settings?section=network",
   "Diagnostics > Network Doctor": "/diagnostics?tab=network",
   "Settings > Kubernetes": "/settings?section=kubernetes",
+  "Settings > Dev containers": "/settings?section=dev-containers",
   "Settings > Startup": "/settings?section=startup",
   "Settings > Notifications": "/settings?section=notifications",
   "Settings > Logs": "/settings?section=logs",

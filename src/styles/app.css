@@ -14088,6 +14088,228 @@ a.graph-node[data-hovered] {
   line-height: var(--leading-chip-sm);
 }
 
+/* ───────────── Dev containers (docs/specs/w2-devcontainers.md) ───────────── */
+
+/* What a dev container is built from, in the Apps list's Services column. */
+.devc-source {
+  display: block;
+  max-width: 100%;
+}
+
+/* A devcontainer.json mistake: the lines around it, numbered, with a caret under the spot. */
+.devc-problem-message {
+  margin: 0 0 var(--s2);
+  color: var(--ink);
+}
+
+.devc-excerpt {
+  display: grid;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--s2) 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-x: auto;
+}
+
+.devc-excerpt-row {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr);
+  gap: var(--s3);
+  padding: 0 var(--s3);
+}
+
+.devc-excerpt-row[data-mark] {
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+
+.devc-excerpt-number {
+  color: var(--ink-3);
+  text-align: end;
+  user-select: none;
+}
+
+.devc-excerpt-text {
+  white-space: pre;
+}
+
+.devc-excerpt-caret {
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+
+/* Overview: features, lifecycle commands, ports and the rest of devcontainer.json, read for you. */
+.devc-feature-id {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.devc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+}
+
+.devc-hooks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: clip;
+}
+
+.devc-hook {
+  display: grid;
+  gap: var(--s1-5);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  font-size: var(--text-sm);
+}
+
+.devc-hook + .devc-hook {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.devc-hook-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+
+.devc-hook-head .tag {
+  gap: var(--s1);
+}
+
+.devc-hook-name {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.devc-hook-command {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.devc-hook-command code {
+  min-width: 0;
+  padding: var(--s0-5) var(--s2);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.devc-hook-label {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+/* Rebuild: what it does, then what it needs or how it's going. */
+.devc-plan {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.devc-plan-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.devc-plan-item svg {
+  flex: none;
+  margin-top: var(--s0-5);
+  color: var(--ink-3);
+}
+
+.devc-plan-item[data-tone="warn"] svg {
+  color: var(--warn);
+}
+
+.devc-plan-item[data-tone="ok"] svg {
+  color: var(--ok);
+}
+
+.devc-option {
+  display: grid;
+  gap: var(--s1);
+}
+
+.devc-option .field-description {
+  margin: 0;
+  padding-inline-start: var(--s6);
+}
+
+.devc-needs {
+  display: grid;
+  gap: var(--s2);
+}
+
+.devc-needs-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.devc-check-command {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: 0 var(--s4) var(--s2) calc(var(--s4) + var(--icon-sm) + var(--s3));
+}
+
+.devc-check-command code {
+  min-width: 0;
+  padding: var(--s0-5) var(--s2);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.devc-output {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.devc-output-lines {
+  width: 100%;
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.devc-settings {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--s2);
+}
+
 /* Top-level page titles carry their sidebar icon in a soft accent tile. */
 .page-heading {
   display: inline-flex;

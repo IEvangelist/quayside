@@ -104,6 +104,21 @@ trait AppProvider {
 
 - **Compose** wraps `compose.rs` and `apps.rs`. Its actions are up, down, start, stop, restart, pull, build and apply.
 - **Kubernetes** drives `kubectl` against a context the user picks. See below.
+- **Dev containers** (`devcontainers/`) are the third provider. They meet the others at the model too: `devcontainers_list` returns each one as an `AppModel` with `provider: "devcontainer"` plus what makes it a dev container, so the Apps page lists all three while `apps_list`, insights and the AI keep seeing Compose apps only. See below.
+
+## Dev containers
+
+`src-tauri/src/devcontainers/` finds dev containers the way VS Code's Dev Containers extension and the Dev Container CLI make them, and acts on them.
+
+- **Discovery** (`mod.rs`): the CLI labels each container with `devcontainer.local_folder` and `devcontainer.config_file` (Windows paths with a lower-case drive letter). Containers group by the pair, compared the way the CLI compares paths (`paths.rs`), so one key (`key()`, 12 hex digits of a SHA-256) covers every container one dev container ever had. A Compose dev container's labeled service claims its whole Compose project, and the Apps page hides that project's Compose entry. Folders opened with **Open Dev Container…** are remembered in `devcontainers.json` (newest first, 30 at most; a fixture of the first shape is in `tests/fixtures/v0.12.0`), so they list before they're built. Rebuild remembers its folder too, since the CLI removes the old container before it makes the new one.
+- **Reading devcontainer.json** (`jsonc.rs`, `config.rs`): comments and trailing commas become spaces byte for byte, so serde_json's line and column still point into the original. A mistake becomes a `Problem` (a sentence, the line and column in characters, the lines around it), and a missing comma at the end of a line points at that line rather than at the next value. `config.rs` keeps what the page shows: the image, Dockerfile or Compose files, features and options, forwarded ports with their labels, lifecycle commands in run order, users, the workspace folder (the CLI's rule: `/workspaces/<git root's name>/<path below it>`), and the names, never the values, of the environment variables it sets. Files over 1 MB, or on network shares, aren't read.
+- **Model**: one container (or a placeholder from the image before it's built) per workload; Compose dev containers are every service of the project. `provider` is `devcontainer`, `file` is empty (so Compose's preflight and actions don't apply) and `dir` is the folder. The change timeline keeps a non-Compose dev container under `dev-container-<key>` (`timeline_app`), so its history continues across the new containers rebuilds make.
+- **Actions** (`actions.rs`), each an Activity job credited on the change timeline: Start, Stop and Remove act on its containers, or through the Compose runner on its project; Rebuild runs `devcontainer up --remove-existing-container --log-format json` (`tool.rs`) and reads the CLI's JSON log into steps (remove, initialize, image, create, then each lifecycle command), batched every 100 ms. Cancel ends the CLI's whole process tree. The CLI drives the engine's own CLI with Quayside's context or host, or, for WSL Containers and Docker Engine in a WSL distro, the docker CLI through Quayside's Docker API.
+- **VS Code** (`vscode.rs`): **Open in VS Code** runs `code --folder-uri vscode-remote://dev-container+<hex>/<workspace>`, the hex being the folder for the default configuration, or a JSON object naming the folder and the devcontainer.json for another.
+- **Per container**: logs merge as an app's do; the terminal runs `exec -it --user <remoteUser>` with the last user the CLI's `devcontainer.metadata` label sets, in the workspace folder.
+- **Agents**: the `devcontainers` MCP toolset has `list_dev_containers` and `rebuild_dev_container`, which always asks.
+
+The live test `devcontainers::live::dev_container_lifecycle` builds `samples/devcontainers/hello` with the pinned CLI through `npx`, finds it by its labels, rebuilds, stops, starts and removes it, and cleans up after itself on every engine.
 
 ## Kubernetes
 

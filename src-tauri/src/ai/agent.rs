@@ -179,6 +179,10 @@ impl Host for AgentHost {
     fn show(&self, route: &str) {
         self.base.show(route);
     }
+
+    fn docker_reach(&self) -> crate::devcontainers::tool::Reach {
+        self.base.docker_reach()
+    }
 }
 
 /// Counts a tool call as running while it lives, so the answer's clocks wait for it.
@@ -593,6 +597,13 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             pair(format!("Taking a save point of {what}"), format!("Took a save point of {what}"))
         }
         "restore_save_point" => verb("Restoring", "Restored", "a save point"),
+        "list_dev_containers" => verb("Listing", "Listed", "dev containers"),
+        "rebuild_dev_container" => {
+            let what = arg("dev_container")
+                .map(|d| d.rsplit(['\\', '/']).find(|p| !p.is_empty()).unwrap_or(&d).to_string())
+                .unwrap_or_else(|| "the dev container".into());
+            verb("Rebuilding", "Rebuilt", &what)
+        }
         "prune_build_cache" => verb("Clearing", "Cleared", "the build cache"),
         "rebuild_image" => pair("Building the image again".into(), "Built the image again".into()),
         "list_bake_targets" => verb("Reading", "Read", "the Bake file's targets"),

@@ -35,7 +35,7 @@ use tauri::AppHandle;
 use crate::{ai::fix::DiffLine, features::FeatureId};
 
 pub use attribution::{Expect, Scope, Target, acting, by, same_id, saw, scope};
-pub use changes::{Converging, Report, action_failed, app_op, edited_title, file_edited, rebuild_failed, recreated, renamed};
+pub use changes::{Converging, DevAction, Report, action_failed, app_op, dev_container_done, edited_title, file_edited, rebuild_failed, recreated, renamed};
 pub use commands::logs_around;
 pub use events::on_engine_event;
 /// The store's own append and read, for the benches (`crate::bench`).

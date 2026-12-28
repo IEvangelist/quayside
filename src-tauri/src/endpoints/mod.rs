@@ -395,6 +395,7 @@ impl Listed {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         }
     }
 }

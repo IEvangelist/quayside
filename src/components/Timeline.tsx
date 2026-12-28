@@ -77,6 +77,8 @@ export interface LiveContainer {
 
 export interface TimelineProps {
   subject: TimelineSubject;
+  /** How the subject reads in sentences, when its name is an id (a dev container's). */
+  label?: string;
   /** The app's compose file, so an edit to it since Quayside last read it shows. */
   file?: string | null;
   /** The containers here now, by name. */
@@ -93,7 +95,7 @@ export function TimelinePanel(props: TimelineProps) {
   const { data } = useFeatures();
   const feature = data?.features.find((f) => f.id === "change-timeline");
   if (!data) return <SkeletonRows rows={4} label="Loading the timeline" />;
-  if (!feature?.active) return <TimelineOff feature={feature} name={props.subject.name} />;
+  if (!feature?.active) return <TimelineOff feature={feature} name={props.label ?? props.subject.name} />;
   return <TimelineOn {...props} />;
 }
 
@@ -177,7 +179,8 @@ const FILTERS: { id: TimelineFilter; label: string }[] = [
   { id: "problems", label: "Problems" },
 ];
 
-function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
+function TimelineOn({ subject, label, file, live, diagnose }: TimelineProps) {
+  const name = label ?? subject.name;
   const engine = useActiveKind();
   const query = useTimeline(engine, subject, file ?? null, true);
   const [filter, setFilter] = useState<TimelineFilter>("all");
@@ -222,8 +225,8 @@ function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
 
   const clearThis = async () => {
     const ok = await confirm({
-      title: `Clear ${subject.name}'s timeline?`,
-      body: `Quayside deletes what it recorded for ${subject.name} so far. It keeps recording from now on.`,
+      title: `Clear ${name}'s timeline?`,
+      body: `Quayside deletes what it recorded for ${name} so far. It keeps recording from now on.`,
       confirmLabel: "Clear Timeline",
     });
     if (!ok) return;
@@ -231,7 +234,7 @@ function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
       await timelineApi.clear({ engine, subject });
       void client.invalidateQueries({ queryKey: timelineKey(engine, subject) });
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't clear ${subject.name}'s timeline`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: `Couldn't clear ${name}'s timeline`, description: (e as EngineErrorPayload).message }, "failure");
     }
   };
 
@@ -351,8 +354,8 @@ function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
         {entries.length === 0 ? (
           <EmptyState art={<TimelineIcon size={22} aria-hidden="true" />} title="Nothing recorded yet">
             {recording
-              ? `Quayside has recorded since ${new Date(recording.from).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. When ${subject.name}'s containers start, stop or change, or someone applies changes, it shows here.`
-              : `When ${subject.name}'s containers start, stop or change, or someone applies changes, it shows here.`}
+              ? `Quayside has recorded since ${new Date(recording.from).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. When ${name}'s containers start, stop or change, or someone applies changes, it shows here.`
+              : `When ${name}'s containers start, stop or change, or someone applies changes, it shows here.`}
           </EmptyState>
         ) : rows.length === 0 ? (
           <NoResults
@@ -366,7 +369,7 @@ function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
             {filter !== "all" ? `Showing ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} only.` : undefined}
           </NoResults>
         ) : virtual ? (
-          <div className="timeline-virtual" role="list" aria-label={`What happened to ${subject.name}, newest first`} style={{ height: virtualizer.getTotalSize() }}>
+          <div className="timeline-virtual" role="list" aria-label={`What happened to ${name}, newest first`} style={{ height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((v) => {
               const item = flat[v.index];
               return (

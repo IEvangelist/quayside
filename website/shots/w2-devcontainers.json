@@ -1,0 +1,37 @@
+[
+  {
+    "id": "apps-dev-container",
+    "alt": "The Apps page with eight apps. Four carry a Dev Container chip: docs-site, Not started, built from devcontainers/javascript-node:1-22-bookworm; inventory, Running, with its app and db services; ml-lab (python), Stopped, built from .devcontainer\\python\\Dockerfile with 1 feature; and storefront, Running, built from devcontainers/typescript-node:1-22-bookworm with 2 features. Each dev container row has an Open in VS Code button. The header has Open Dev Container… beside Open Compose File….",
+    "route": "?scenario=w2-devcontainers#/apps",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  },
+  {
+    "id": "dev-container",
+    "alt": "The storefront dev container's page: Running, its Dev Container chip and the name Storefront (Node.js 22), with Remove, Stop, Rebuild… and Open in VS Code. Tiles give its folder C:\\Users\\dev\\src\\storefront, its configuration .devcontainer\\devcontainer.json, the image devcontainers/typescript-node:1-22-bookworm, the workspace /workspaces/storefront and the container vigorous_hopper. The Overview tab lists two features, docker-outside-of-docker and github-cli with version latest, then its lifecycle commands: postCreateCommand, once after it's created, runs npm ci, and postStartCommand, each time it starts, runs npm run db:migrate.",
+    "route": "?scenario=w2-devcontainers#/apps/devcontainer/98d2827c1e55",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  },
+  {
+    "id": "dev-container-rebuild",
+    "alt": "The Rebuild dialog after storefront is rebuilt. A green banner says storefront is ready. Five numbered steps are done, each with its time: Remove the old container in 640 ms, Build the image with its features in 21.4 s, Create and start the container in 1.9 s, Run postCreateCommand in 18.7 s and Run postStartCommand in 2.2 s. Show Output, Done and Open in VS Code are below.",
+    "route": "?scenario=w2-devcontainers#/apps/devcontainer/98d2827c1e55",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "Rebuild…" } }, { "wait": 400 }, { "click": { "role": "button", "name": "Rebuild", "exact": true, "within": "[role=dialog]" } }, { "wait": 5500 }],
+    "settle": 700
+  },
+  {
+    "id": "dev-container-no-cli",
+    "alt": "The Rebuild dialog for storefront when the Dev Container CLI isn't installed. It lists what Rebuild does, then a checklist: Dev Container CLI, failed, with the command npm install -g @devcontainers/cli and a copy button; Node.js version 22.21.1, so npm can install the CLI; and Reaching the engine, through Quayside's Docker API. Check Again and Cancel are enabled, and Rebuild is turned off.",
+    "route": "?scenario=w2-devcontainers-no-cli#/apps/devcontainer/98d2827c1e55?rebuild=1",
+    "steps": [{ "wait": 1200 }],
+    "settle": 700
+  },
+  {
+    "id": "dev-container-config-error",
+    "alt": "The docs-site dev container's page, which reads Config error. A red banner says devcontainer.json has a mistake on line 8: Line 8, column 38: A comma is missing at the end of this line. Below it, lines 6 to 9 of the file, with line 8, postCreateCommand set to pnpm install, marked and a caret just after its last character, then Show the File. Rebuild… is turned off.",
+    "route": "?scenario=w2-devcontainers-malformed#/apps/devcontainer/92253fcc44a3",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  }
+]

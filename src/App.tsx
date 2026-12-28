@@ -51,6 +51,7 @@ const pages = {
   dockerfile: () => import("./pages/DockerfileWorkbench"),
   containerize: () => import("./pages/Containerize"),
   apps: () => import("./pages/Apps"),
+  devContainer: () => import("./pages/DevContainer"),
   kubeApp: () => import("./pages/KubeApp"),
   explore: () => import("./pages/Explore"),
   extensions: () => import("./pages/Extensions"),
@@ -88,6 +89,7 @@ const DockerfileWorkbenchPage = page(pages.dockerfile, (m) => m.DockerfileWorkbe
 const ContainerizePage = page(pages.containerize, (m) => m.ContainerizePage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
+const DevContainerPage = page(pages.devContainer, (m) => m.DevContainerPage);
 const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
 const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeBrowserPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
@@ -471,6 +473,7 @@ function Workspace() {
               <Route path="/images/:ref" element={<ImageDetailPage />} />
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />
+              <Route path="/apps/devcontainer/:key" element={<DevContainerPage />} />
             <Route path="/apps/k8s/:namespace/:name" element={<KubeAppPage />} />
               <Route path="/kubernetes" element={<KubeBrowserPage />} />
               <Route path="/deploy" element={<DeployPage />} />

@@ -416,6 +416,7 @@ fn listed(name: &str, ports: &[(u16, &str)]) -> Container {
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     }
 }
 

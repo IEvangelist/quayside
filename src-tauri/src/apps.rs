@@ -969,6 +969,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         };
         let all = [container("aaa", "db", Some("blog")), container("bbb", "shop-db-1", None), container("ccc", "shop-api-1", Some("shop"))];
         let existing = project_containers(&all, "shop");

@@ -255,6 +255,18 @@ While Podman is your engine, the sidebar has **Pods**, with tabs for pods, secre
 - On Podman on a remote engine, pods, Kubernetes YAML and secrets work as they do here. **Run as systemd Service…** and **Checkpoint…** are off there, with the reason.
 - `quayside pods` lists pods from a terminal, and the MCP server's new `podman` toolset lists pods and secrets, starts and stops pods, and writes or plays Kubernetes YAML. Pod actions and playing ask you first, and agents can't make secrets.
 
+### Dev containers
+
+Dev containers from VS Code and the Dev Container CLI now show on the Apps page with your Compose and Kubernetes apps, marked **Dev Container**. See [Dev containers](https://ievangelist.github.io/quayside/docs/dev-containers) ([docker/desktop-feedback#227](https://github.com/docker/desktop-feedback/issues/227)).
+
+- Quayside finds them from the labels the Dev Container CLI puts on their containers, so the ones VS Code made are there without doing anything. **Open Dev Container…** lists a project folder's dev containers before they're built, including folders with more than one configuration, and dropping a `.devcontainer` folder or a devcontainer.json on the page does the same. A dev container on Compose lists once, with all its services.
+- **Open in VS Code** opens one in a new VS Code window, built first when its container isn't there yet. **Copy VS Code Command** copies the command to run from a terminal.
+- **Rebuild…** says what it's about to do, then runs the Dev Container CLI against the engine you use and shows each step with how long it took: removing the old container, building the image with its features, creating the new one and each lifecycle command. **Build without the cache** builds every layer again. When the CLI isn't installed, the dialog gives the command that installs it. On WSL Containers, Rebuild goes through Quayside's Docker API.
+- A dev container's page reads its devcontainer.json for you: its features and their options, its lifecycle commands in the order they run, the ports VS Code forwards, its extensions and who it works as. **Terminal** opens as its remote user in its workspace folder.
+- A devcontainer.json with a mistake no longer stops the list. Its page shows the line and column, the lines around it with a caret under the spot, and what's wrong, such as a comma missing at the end of a line. Comments and trailing commas are fine, as in VS Code.
+- Stop, Start and Remove act on a dev container's container, or on its whole Compose project. Rebuild, Stop and Remove are credited on the change timeline, and a rebuild's new container continues the same history.
+- Agents can list dev containers and rebuild one through the MCP server's new `devcontainers` toolset. Rebuilding always asks you first.
+
 ### Fixes
 
 - Lists read themselves again when you come back to Quayside from another window, so an image you pull or load in a terminal shows up without switching pages. The Images, Containers, Apps, Pods, Volumes, Networks and Security pages have a refresh button that says when the list was last read and spins while it reads again, the same as <kbd>F5</kbd> ([#98](https://github.com/IEvangelist/quayside/issues/98)).

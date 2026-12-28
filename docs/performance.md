@@ -323,8 +323,9 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Containers | 4 (`containers_list`) | 20 | 0 |
 | A container's Stats tab | 4 | 20 | 0 |
 | A container's Logs, Timeline, Inspect and Storage tabs | 4 | 0 | 0 |
-| Apps | 12 (`kube_apps` 6, `containers_list` 4, `apps_list` 2) | 0 | 0 |
+| Apps | 13 (`kube_apps` 6, `containers_list` 4, `apps_list` 2, `devcontainers_list` 1) | 0 | 0 |
 | An app's Graph, Logs, Timeline and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
+| A dev container and its tabs | 5 (`containers_list` 4, `devcontainers_list` 1) | 0 | 0 |
 | A Kubernetes app | 16 (`kube_apps` 12, `containers_list` 4) | 0 | 0 |
 | A Kubernetes app's Workloads tab | 16 (`kube_apps` 8, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
 | Kubernetes | 8 (`kube_objects` 4, `containers_list` 4) | 0 | 0 |

@@ -1,0 +1,18 @@
+// A small dev container: Alpine, with a lifecycle command at each step and a forwarded port.
+// Quayside's live tests build it with the Dev Container CLI (src-tauri/src/devcontainers/live.rs),
+// and the docs use it to show Rebuild.
+{
+  "name": "Hello (Alpine)",
+  "image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+  // Run in the container, in this order, once it's created.
+  "onCreateCommand": "echo created > /tmp/quayside-created",
+  "postCreateCommand": {
+    "greet": "echo hello from $(hostname)",
+    "marker": ["touch", "/tmp/quayside-post-create"],
+  },
+  "postStartCommand": "date > /tmp/quayside-started",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Hello" },
+  },
+}

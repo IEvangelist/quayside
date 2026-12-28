@@ -82,6 +82,7 @@ pub fn containers(out: &str) -> Vec<Container> {
                 compose_dir: label_value(&labels, "com.docker.compose.project.working_dir"),
                 compose_file: label_value(&labels, "com.docker.compose.project.config_files"),
                 networks: field(&r, "Networks").map(|n| n.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
+                devcontainer: DevLabels::from_labels(label_value(&labels, "devcontainer.local_folder"), label_value(&labels, "devcontainer.config_file")),
             })
         })
         .collect()
@@ -257,6 +258,7 @@ pub fn event(engine: EngineKind, line: &str, generation: u64) -> Option<EngineEv
         health: action.strip_prefix("health_status:").map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).or_else(|| attr("healthStatus")),
         old_name: attr("oldName").map(|n| n.trim_start_matches('/').to_string()),
         time_ms: field(&r, "timeNano").and_then(|t| t.parse::<i128>().ok()).and_then(|nanos| i64::try_from(nanos / 1_000_000).ok()),
+        devcontainer: attr("devcontainer.local_folder").map(|folder| crate::devcontainers::timeline_app(&folder, attr("devcontainer.config_file").as_deref())),
     };
     Some(EngineEvent {
         engine,

@@ -67,6 +67,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `podman` | [Podman](/docs/podman)'s pods and starting or stopping them, Kubernetes YAML made from containers and playing it, and secrets by name, never their values |
 | `saver` | `get_resource_saver`: whether the engine in use rests when idle, when it rests next, and its last rest and wake. `rest_engine` rests it now, after asking you. Both are there while [Resource saver](/docs/engines#resource-saver) is on in [Labs](/docs/labs). A tool that needs a resting engine wakes it, so there's no tool to wake one |
 | `energy` | `get_energy`: about how many watts each engine's processes and the busiest containers use, and which engines keep a CPU busy with no container running, while [energy estimates](/docs/container-details#energy) are on in Labs |
+| `devcontainers` | [Dev containers](/docs/dev-containers#agents): `list_dev_containers`, with what each is built from, its features, ports and lifecycle commands, and any mistake in its devcontainer.json; and `rebuild_dev_container`, which always asks you first |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 

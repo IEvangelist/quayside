@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::craft::{context::ContextFacts, dockerfile, rules, scaffold};
+use crate::devcontainers;
 use crate::engine::logs::LogStream;
 use crate::layers::index::{self, Compression};
 use crate::logquery::{eval, summary, views::View};
@@ -146,6 +147,46 @@ pub fn log_summary(view: &LogView, query: &str, now: i64) -> usize {
     summary::summarize(&view.0, compiled.as_ref(), false, None, None).entries as usize
 }
 
+/// Reads a devcontainer.json's text as JSONC and summarizes it for the page, and returns how many
+/// features it adds, or `None` when the file has a mistake.
+pub fn devcontainer_config(text: &str) -> Option<usize> {
+    match devcontainers::config::parse(text, "/src/app/.devcontainer/devcontainer.json", "/src/app") {
+        devcontainers::config::Read::Config(c) => Some(c.features.len()),
+        _ => None,
+    }
+}
+
+/// An engine's containers with dev containers among them, for [`DevContainerList::discover`].
+pub struct DevContainerList {
+    containers: Vec<crate::engine::model::Container>,
+}
+
+impl DevContainerList {
+    /// One labeled container for each of `folders`, each a folder with a `.devcontainer/devcontainer.json`,
+    /// among `others` containers that aren't dev containers.
+    pub fn new(folders: &[std::path::PathBuf], others: usize) -> Self {
+        use crate::engine::model::ContainerState::{Exited, Running};
+        let mut containers: Vec<_> = (0..others)
+            .map(|n| {
+                devcontainers::container_for_test(&format!("{n:064x}"), &format!("shop-web-{n}"), if n % 3 == 0 { Exited } else { Running }, None, None, None)
+            })
+            .collect();
+        for (n, folder) in folders.iter().enumerate() {
+            let folder = folder.to_string_lossy();
+            let config = devcontainers::default_config(&folder);
+            let id = format!("dev{n:061x}");
+            containers.push(devcontainers::container_for_test(&id, &format!("dev_{n}"), Running, Some(&folder), Some(&config), None));
+        }
+        Self { containers }
+    }
+
+    /// Finds the dev containers and reads each one's devcontainer.json, as the Apps page's list does
+    /// once a minute, and returns how many it found.
+    pub fn discover(&self) -> usize {
+        devcontainers::discover(&self.containers, &[]).len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,5 +253,16 @@ mod tests {
         assert_eq!(log_query(&mut view, "level>=warn OR Api.java", now), 2);
         assert_eq!(log_query(&mut view, "duration_ms>100", now), 1);
         assert_eq!(log_summary(&view, "", now), 3);
+    }
+
+    #[test]
+    fn reads_a_devcontainer_json_and_lists_its_dev_container() {
+        assert_eq!(devcontainer_config("// A comment.\n{ \"image\": \"node:22\", \"features\": { \"ghcr.io/devcontainers/features/git:1\": {}, }, }"), Some(1));
+        assert_eq!(devcontainer_config("{ \"image\": \"node:22\" \"features\": {} }"), None);
+        let folder = std::env::temp_dir().join(format!("quayside-bench-devcontainer-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join(".devcontainer")).unwrap();
+        std::fs::write(folder.join(".devcontainer").join("devcontainer.json"), "{ \"image\": \"node:22\" }").unwrap();
+        assert_eq!(DevContainerList::new(std::slice::from_ref(&folder), 3).discover(), 1);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

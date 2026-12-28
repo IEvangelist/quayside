@@ -132,6 +132,7 @@ pub fn container(app: &str, service: &str, id: &str, state: ContainerState) -> C
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     }
 }
 

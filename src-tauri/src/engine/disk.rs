@@ -318,6 +318,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         };
         let images = [
             image("sha256:aaaaaaaaaaaa1111", Some("nginx"), Some("latest"), 200),

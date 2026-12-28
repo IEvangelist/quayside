@@ -461,6 +461,9 @@ impl tools::Host for AppHost {
         let waker = crate::saver::Waker::Agent(client.to_string());
         Box::pin(crate::saver::wake_for(waker, std::time::Duration::from_secs(60)))
     }
+    fn docker_reach(&self) -> crate::devcontainers::tool::Reach {
+        crate::devcontainers::commands::reach(&self.app, &self.app.state::<AppState>().data_dir())
+    }
 }
 
 #[crate::telemetry::command]

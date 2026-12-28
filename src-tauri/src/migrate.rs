@@ -810,6 +810,7 @@ mod tests {
             compose_dir: None,
             compose_file: file.map(str::to_string),
             networks: Vec::new(),
+            devcontainer: None,
         }
     }
 

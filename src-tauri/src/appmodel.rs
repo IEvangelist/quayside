@@ -21,6 +21,8 @@ use crate::engine::{
 pub enum ProviderKind {
     Compose,
     Kubernetes,
+    /// A dev container (`crate::devcontainers`): VS Code's and the Dev Container CLI's.
+    Devcontainer,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -619,6 +621,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         }
     }
 
