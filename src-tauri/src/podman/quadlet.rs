@@ -280,9 +280,16 @@ fn cache_key(b: &Backend) -> String {
 
 impl Backend {
     /// Where Podman keeps its containers: this computer for rootless Podman on Linux, or the
-    /// running machine, rootful or not. Fails with the reason when units can't go there.
+    /// running machine, rootful or not. Fails with the reason when units can't go there, as on a
+    /// remote engine, whose units belong to its host.
     async fn quadlet_host(&self) -> EngineResult<Result<Host, String>> {
         require(quadlet_support(self.kind))?;
+        if self.remote().is_some() {
+            return Ok(Err(match crate::engine::remote::refusal(self, super::QUADLET) {
+                Some(EngineError::Unsupported(reason)) => reason,
+                _ => "Quayside writes systemd units only for Podman on this computer or in its machine.".into(),
+            }));
+        }
         let info = self.run(strings(&["info", "--format", "json"]), QUERY_TIMEOUT).await?;
         let info: Value = serde_json::from_str(info.trim()).unwrap_or_default();
         let rootless = info.pointer("/host/security/rootless").and_then(Value::as_bool).unwrap_or(true);

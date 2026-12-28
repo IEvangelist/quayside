@@ -84,9 +84,13 @@ Without systemd, such as in a Podman machine that runs without it, the tab says 
 
 Rootful Podman on Linux with the `criu` package installed can save a running container's memory and processes to disk. **Checkpoint…** in its **More** menu stops it once it's saved, unless you choose **Leave it running**, and **Also save it to a file** writes a `.tar.gz` to restore on another computer. **Restore…** starts it again from its last checkpoint, or makes a new container from a file.
 
-Elsewhere both menu items are off and say why: rootless Podman can't checkpoint, since CRIU needs root, CRIU isn't installed, or Podman runs in a machine, as it does on Windows and macOS, which has no CRIU.
+Elsewhere both menu items are off and say why: Podman is rootless (CRIU needs root), CRIU isn't installed, or Podman runs in a machine, as on Windows and macOS, where there's no CRIU.
 
 ::engines Checkpoint and restore with CRIU
+
+## Remote engines
+
+Pods, Kubernetes YAML and secrets work the same with Podman on a [remote engine](/docs/engines#remote-engines). YAML you play goes to its host over the SSH connection, never as a file. **Run as systemd Service…** and **Checkpoint…** are off there and say why: Quayside writes units and checkpoints only for Podman on this computer or in its machine, so do those on the host itself.
 
 ## Agents and the command line
 

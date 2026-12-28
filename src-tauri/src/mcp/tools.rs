@@ -1074,7 +1074,9 @@ fn schema(name: &str) -> Value {
         ),
         "start_container" | "stop_container" | "restart_container" => object(json!({ "container": container() }), &["container"]),
         "rename_container" => object(json!({ "container": container(), "name": { "type": "string" } }), &["container", "name"]),
-        "pod_action" => object(json!({ "pod": { "type": "string" }, "action": { "type": "string", "enum": ["start", "stop", "restart"] } }), &["pod", "action"]),
+        "pod_action" => {
+            object(json!({ "pod": { "type": "string" }, "action": { "type": "string", "enum": ["start", "stop", "restart"] } }), &["pod", "action"])
+        }
         "generate_kube" => object(
             json!({ "names": { "type": "array", "items": { "type": "string" }, "maxItems": 16, "description": "Containers or pods." }, "service": { "type": "boolean" } }),
             &["names"],

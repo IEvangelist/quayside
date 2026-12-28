@@ -151,6 +151,10 @@ describe("what Podman can do here", () => {
     expect(
       shortReason(podman, "Podman runs as root here, and Quayside writes rootful Quadlet units only when it runs as root too. Use rootless Podman, or write the unit in /etc/containers/systemd yourself."),
     ).toBe("Needs Quayside as root");
+    expect(
+      shortReason(podman, "Quayside writes systemd units only for Podman on this computer or in its machine. On build-01, put the unit in ~/.config/containers/systemd yourself."),
+    ).toBe("Not on a remote engine");
+    expect(shortReason(podman, "Quayside checkpoints containers only with Podman on this computer. On build-01, run podman container checkpoint yourself.")).toBe("Not on a remote engine");
     expect(shortReason(info("docker", []), "anything")).toBe("Not on Docker Engine");
     expect(podmanSupport(info("docker", []), "pods").ok).toBe(false);
   });

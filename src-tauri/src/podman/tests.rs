@@ -245,7 +245,8 @@ fn a_kube_plan_says_what_playing_makes() {
     let secrets: HashSet<String> = ["shop-db".to_string()].into();
     let containers = [container("id-web", "web", &[(8080, 80)])];
     let images: HashSet<String> = ["nginx:1.29-alpine".to_string()].into();
-    let existing = Existing { pods: &pods, volumes: &volumes, secrets: &secrets, containers: &containers, images: &images };
+    let existing =
+        Existing { pods: &pods, volumes: &volumes, secrets: &secrets, containers: &containers, images: &images, elsewhere: Some("inside the Podman machine") };
     let plan = kube::plan(&objects, false, &existing);
     assert_eq!(plan.documents, 7, "the comment-only document is left out");
     let made: Vec<_> = plan.pods.iter().map(|p| (p.name.as_str(), p.kind.as_str(), p.exists)).collect();
@@ -260,7 +261,11 @@ fn a_kube_plan_says_what_playing_makes() {
     assert_eq!(plan.pulls, ["shop-api:latest", "ghcr.io/example/worker:2.1"], "nginx is on the engine already");
     assert_eq!(plan.skipped.len(), 2, "the Service and the Ingress: {:?}", plan.skipped);
     assert!(plan.warnings.iter().any(|w| w.contains("asks for 3 replicas")));
-    assert_eq!(plan.warnings.iter().any(|w| w.contains("/srv/site")), !NATIVE, "a hostPath is inside a Podman machine");
+    assert!(plan.warnings.iter().any(|w| w.contains("mounts /srv/site, a folder inside the Podman machine, not on this computer")), "{:?}", plan.warnings);
+    let here = kube::plan(&objects, false, &Existing { elsewhere: None, ..existing });
+    assert!(!here.warnings.iter().any(|w| w.contains("/srv/site")), "a hostPath on this computer is where it says");
+    let remote = kube::plan(&objects, false, &Existing { elsewhere: Some("on build-01.lab"), ..existing });
+    assert!(remote.warnings.iter().any(|w| w.contains("a folder on build-01.lab")), "{:?}", remote.warnings);
     let problem = |text: &str| plan.problems.iter().any(|p| p.contains(text));
     assert!(problem("A pod named shop already exists"), "{:?}", plan.problems);
     assert!(problem("A secret named shop-db already exists"));
@@ -273,7 +278,7 @@ fn a_kube_plan_says_what_playing_makes() {
     assert_eq!(replaced.pods[0].ports[0].taken_by, None);
 
     let (none, no_names) = (HashSet::new(), HashSet::new());
-    let empty = Existing { pods: &[], volumes: &none, secrets: &no_names, containers: &[], images: &none };
+    let empty = Existing { pods: &[], volumes: &none, secrets: &no_names, containers: &[], images: &none, elsewhere: None };
     let nothing = kube::plan(&kube::objects("kind: Service\nmetadata: {name: a}\n").unwrap(), false, &empty);
     assert!(nothing.problems.iter().any(|p| p.contains("has no Pod, Deployment")));
     let unnamed = kube::plan(&kube::objects("kind: Pod\nspec: {}\n").unwrap(), false, &empty);
@@ -292,6 +297,7 @@ fn kube_arguments_and_paths() {
     expected.push(file.display().to_string());
     assert_eq!(kube::args_play(&file, true, false), expected);
     assert_eq!(kube::args_play(&file, false, true).len(), 3);
+    assert_eq!(kube::args_play(std::path::Path::new("-"), false, true), strings(&["kube", "play", "-"]), "Podman over SSH reads the YAML on stdin");
 
     let dir = std::env::temp_dir();
     assert!(kube::yaml_path("shop.yaml", false).is_err(), "a relative path");
@@ -395,6 +401,26 @@ async fn a_secrets_value_goes_to_stdin_and_nowhere_else() {
     let log = serde_json::to_string(&crate::telemetry::since(before)).unwrap();
     assert!(log.contains("secret create shop-db"), "both calls are in the call log: {log}");
     assert!(!log.contains(value), "{log}");
+}
+
+/// Podman over SSH reads the YAML to play on stdin: a streamed command gets all of it, and the
+/// call log has the command without the YAML.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_streamed_command_reads_the_yaml_on_stdin() {
+    let yaml = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: shop-from-stdin\n";
+    let before = crate::telemetry::since(0).last().map_or(0, |c| c.id);
+    let b = echoing(0);
+    let mut lines = Vec::new();
+    crate::streams::stream_lines_fed(&b.exe, &b.argv(Vec::new()), Some(yaml.as_bytes().to_vec()), CancellationToken::new(), |signal| {
+        if let crate::streams::Signal::Line { stderr: false, text } = signal {
+            lines.push(text);
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(lines.join("\n").trim_end(), yaml.trim_end(), "every line arrives");
+    let log = serde_json::to_string(&crate::telemetry::since(before)).unwrap();
+    assert!(!log.contains("shop-from-stdin"), "{log}");
 }
 
 #[test]

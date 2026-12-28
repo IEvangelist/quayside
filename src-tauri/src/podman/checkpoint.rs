@@ -99,9 +99,14 @@ pub fn args_restore(id: &str, request: &RestoreRequest) -> EngineResult<Vec<Stri
 }
 
 impl Backend {
-    /// Refuses before CRIU is asked, with the reason detection would give: rootless Podman, or no CRIU.
+    /// Refuses before CRIU is asked, with the reason detection would give: rootless Podman, no
+    /// CRIU, or Podman on another computer, where a checkpoint's file would land on its host.
     async fn checkpoint_ready(&self) -> EngineResult<()> {
         require(checkpoint_support(self.kind))?;
+        if self.remote().is_some() {
+            return Err(crate::engine::remote::refusal(self, CHECKPOINT)
+                .unwrap_or_else(|| EngineError::Unsupported("Quayside checkpoints containers only with Podman on this computer.".into())));
+        }
         let info = self.run(strings(&["info", "--format", "json"]), QUERY_TIMEOUT).await?;
         let info: Value = serde_json::from_str(info.trim()).unwrap_or_default();
         for note in notes(&info) {

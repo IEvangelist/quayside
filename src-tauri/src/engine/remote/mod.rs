@@ -291,6 +291,14 @@ pub fn notes(engine: &RemoteEngine) -> Vec<Capability> {
         notes.push(no("builds.context", format!("{why} Build there, or use Docker Engine on {host}.")));
         notes.push(no("files.local", format!("{why} Copy files with Docker Engine on {host}, or with scp.")));
         notes.push(no("containers.debug.copy", why));
+        notes.push(no(
+            crate::podman::QUADLET,
+            format!("Quayside writes systemd units only for Podman on this computer or in its machine. On {host}, put the unit in ~/.config/containers/systemd yourself."),
+        ));
+        notes.push(no(
+            crate::podman::CHECKPOINT,
+            format!("Quayside checkpoints containers only with Podman on this computer. On {host}, run podman container checkpoint yourself."),
+        ));
     }
     notes
 }

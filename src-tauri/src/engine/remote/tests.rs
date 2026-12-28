@@ -167,7 +167,17 @@ fn remote_engines_say_what_they_cant_do_from_here() {
     };
     let notes = notes(&engine);
     let unsupported = |feature: &str| notes.iter().any(|c| c.feature == feature && matches!(c.support, Support::Unsupported { .. }));
-    for feature in ["mounts.local", "engine.data", "engine.resources", "engine.restart", "builds.context", "files.local", "containers.debug.copy"] {
+    for feature in [
+        "mounts.local",
+        "engine.data",
+        "engine.resources",
+        "engine.restart",
+        "builds.context",
+        "files.local",
+        "containers.debug.copy",
+        "quadlet",
+        "containers.checkpoint",
+    ] {
         assert!(unsupported(feature), "{feature}");
     }
     let docker = notes_for(RemoteKind::Docker);

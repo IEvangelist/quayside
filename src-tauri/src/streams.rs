@@ -1,12 +1,13 @@
 use std::{
     collections::VecDeque,
     path::Path,
+    process::Stdio,
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{
@@ -103,9 +104,18 @@ pub async fn stream_lines<F>(exe: &Path, args: &[String], cancel: CancellationTo
 where
     F: FnMut(Signal),
 {
+    stream_lines_fed(exe, args, None, cancel, on_signal).await
+}
+
+/// `stream_lines` with `input` written to the command's stdin, for content that can't go in a
+/// file the command reads, such as YAML for an engine on another computer.
+pub async fn stream_lines_fed<F>(exe: &Path, args: &[String], input: Option<Vec<u8>>, cancel: CancellationToken, on_signal: F) -> EngineResult<()>
+where
+    F: FnMut(Signal),
+{
     let _live = live();
     let started = crate::telemetry::start();
-    let result = stream_lines_untimed(exe, args, None, cancel, on_signal).await;
+    let result = stream_lines_untimed(exe, args, None, input, cancel, on_signal).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }
@@ -117,12 +127,19 @@ where
 {
     let _live = live();
     let started = crate::telemetry::start();
-    let result = stream_lines_untimed(exe, args, Some(cwd), cancel, on_signal).await;
+    let result = stream_lines_untimed(exe, args, Some(cwd), None, cancel, on_signal).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }
 
-async fn stream_lines_untimed<F>(exe: &Path, args: &[String], cwd: Option<&Path>, cancel: CancellationToken, mut on_signal: F) -> EngineResult<()>
+async fn stream_lines_untimed<F>(
+    exe: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    input: Option<Vec<u8>>,
+    cancel: CancellationToken,
+    mut on_signal: F,
+) -> EngineResult<()>
 where
     F: FnMut(Signal),
 {
@@ -130,8 +147,18 @@ where
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
     let mut child = command.spawn()?;
     cli::contain(&child);
+    if let (Some(mut pipe), Some(bytes)) = (child.stdin.take(), input) {
+        // Written beside the reads, so a command that prints before it has read everything can't
+        // stall on a full pipe. One that exits without reading says so through its exit code.
+        tokio::spawn(async move {
+            let _ = pipe.write_all(&bytes).await;
+        });
+    }
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill().await;
         return Err(EngineError::Io("Quayside couldn't read the command's output.".into()));

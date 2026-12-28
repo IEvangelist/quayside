@@ -308,6 +308,7 @@ export function podmanSupport(info: EngineInfo | undefined, feature: PodmanFeatu
 /** A few words for a menu item's hint, from the reason a feature is missing. */
 export function shortReason(info: EngineInfo | undefined, reason: string): string {
   if (info?.kind !== "podman") return `Not on ${info?.displayName ?? "this engine"}`;
+  if (/only (for|with) Podman on this computer/i.test(reason)) return "Not on a remote engine";
   if (/runs as root here/i.test(reason)) return "Needs Quayside as root";
   if (/rootless/i.test(reason)) return "Needs rootful Podman";
   if (/CRIU, which isn't installed/i.test(reason)) return "Needs CRIU";

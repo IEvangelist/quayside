@@ -235,6 +235,7 @@ While Podman is your engine, the sidebar has **Pods**, with tabs for pods, secre
 - A secret's value goes to Podman once, on its standard input, from **New Secret…**. Quayside doesn't keep, log or show it again. The Run dialog gives a container secrets as files in `/run/secrets` or as environment variables.
 - On rootful Podman on Linux with CRIU, **Checkpoint…** saves a running container's memory to disk and **Restore…** picks up where it left off. Everywhere else they say why not.
 - The [Ports](https://ievangelist.github.io/quayside/docs/ports) page shows a pod's ports as the pod's, and on rootless Podman, where the port forwarder answers for a port with nothing behind it, says *Nothing listens inside the container* instead of *TCP open*.
+- On Podman on a remote engine, pods, Kubernetes YAML and secrets work as they do here. **Run as systemd Service…** and **Checkpoint…** are off there, with the reason.
 - `quayside pods` lists pods from a terminal, and the MCP server's new `podman` toolset lists pods and secrets, starts and stops pods, and writes or plays Kubernetes YAML. Pod actions and playing ask you first, and agents can't make secrets.
 
 ### Fixes

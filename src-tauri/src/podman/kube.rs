@@ -25,9 +25,9 @@ use crate::{
         error::{EngineError, EngineResult},
         model::*,
         parse::{image_key, strip_ansi},
-        strings,
+        remote, strings,
     },
-    streams::{Signal, stream_lines},
+    streams::{Signal, stream_lines_fed},
     timeline::{self, Actor, Expect, Target},
 };
 
@@ -35,6 +35,15 @@ use crate::{
 pub const MAX_YAML: usize = 1 << 20;
 /// Kinds `podman kube play` runs as pods.
 const WORKLOADS: [&str; 4] = ["Pod", "Deployment", "DaemonSet", "Job"];
+
+/// Where a hostPath's folder is when Podman doesn't run on this computer: on a remote engine's
+/// host, or inside the Podman machine.
+fn elsewhere(b: &Backend) -> Option<String> {
+    match b.remote() {
+        Some(place) => Some(format!("on {}", place.host)),
+        None => (!NATIVE).then(|| "inside the Podman machine".to_string()),
+    }
+}
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +117,9 @@ pub struct Existing<'a> {
     pub containers: &'a [Container],
     /// Every local image, by `image_key`.
     pub images: &'a HashSet<String>,
+    /// Where a hostPath's folder is when Podman doesn't run on this computer, such as "inside the
+    /// Podman machine". None when it does.
+    pub elsewhere: Option<&'a str>,
 }
 
 /// The YAML's documents, split at `---` lines. A document of comments alone is left out.
@@ -167,7 +179,7 @@ fn items<'a>(v: &'a Value, pointer: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 /// The containers, ports and volumes of one pod spec.
-fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, plan: &mut KubePlan) -> KubePod {
+fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, elsewhere: Option<&str>, plan: &mut KubePlan) -> KubePod {
     let mut pod = KubePod { name: name.to_string(), kind: kind.to_string(), source: source.to_string(), ..KubePod::default() };
     for (pointer, init) in [("/initContainers", true), ("/containers", false)] {
         for c in items(spec, pointer) {
@@ -203,9 +215,9 @@ fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, plan: &mut KubePla
             plan.volumes.push(KubeObject { name: claim.to_string(), exists: false });
         }
         if let Some(path) = text(v, "/hostPath/path")
-            && !NATIVE
+            && let Some(place) = elsewhere
         {
-            plan.warnings.push(format!("{kind} {source} mounts {path}, a folder inside the Podman machine, not on this computer."));
+            plan.warnings.push(format!("{kind} {source} mounts {path}, a folder {place}, not on this computer."));
         }
     }
     pod
@@ -223,12 +235,12 @@ pub fn plan(objects: &[Value], replace: bool, existing: &Existing) -> KubePlan {
         match kind {
             "Pod" => {
                 let spec = o.get("spec").cloned().unwrap_or_default();
-                let pod = pod_of(name, kind, name, &spec, &mut plan);
+                let pod = pod_of(name, kind, name, &spec, existing.elsewhere, &mut plan);
                 plan.pods.push(pod);
             }
             _ if WORKLOADS.contains(&kind) => {
                 let spec = o.pointer("/spec/template/spec").cloned().unwrap_or_default();
-                let pod = pod_of(&format!("{name}-pod"), kind, name, &spec, &mut plan);
+                let pod = pod_of(&format!("{name}-pod"), kind, name, &spec, existing.elsewhere, &mut plan);
                 plan.pods.push(pod);
                 if let Some(replicas) = o.pointer("/spec/replicas").and_then(Value::as_u64).filter(|r| *r > 1) {
                     plan.warnings.push(format!("{kind} {name} asks for {replicas} replicas. Podman runs one."));
@@ -453,12 +465,18 @@ impl Backend {
                 }))
             })
             .collect();
-        Ok(plan(&found, replace, &Existing { pods: &pods, volumes: &volumes, secrets: &secrets, containers: &containers, images: &images }))
+        let elsewhere = elsewhere(self);
+        Ok(plan(
+            &found,
+            replace,
+            &Existing { pods: &pods, volumes: &volumes, secrets: &secrets, containers: &containers, images: &images, elsewhere: elsewhere.as_deref() },
+        ))
     }
 
     /// Plays the YAML as `actor` asked, sending what Podman prints (its pulls) through `log`.
     /// Returns the pods it made, by name. The YAML goes to Podman in a file only this user can
-    /// read, in `scratch`, removed once Podman has read it.
+    /// read, in `scratch`, removed once Podman has read it. Podman on another computer, which runs
+    /// its commands there over SSH, reads it on stdin instead.
     pub async fn kube_play_as(
         &self,
         request: &PlayRequest,
@@ -471,9 +489,14 @@ impl Backend {
         if !plan.problems.is_empty() {
             return Err(EngineError::InvalidInput(plan.problems.join(" ")));
         }
-        tokio::fs::create_dir_all(scratch).await?;
-        let file = scratch.join(format!("quayside-kube-{:016x}.yaml", crate::telemetry::random_u64()));
-        write_private(&file, &request.yaml).await?;
+        let file = if remote::over_ssh(self) {
+            None
+        } else {
+            tokio::fs::create_dir_all(scratch).await?;
+            let file = scratch.join(format!("quayside-kube-{:016x}.yaml", crate::telemetry::random_u64()));
+            write_private(&file, &request.yaml).await?;
+            Some(file)
+        };
         let expect = if request.replace { Expect::Recreate } else { Expect::Create };
         let acting: Vec<_> = plan
             .pods
@@ -481,8 +504,9 @@ impl Backend {
             .flat_map(|p| p.containers.iter())
             .map(|c| timeline::acting(self.kind, Target::container("", Some(&c.name)), expect, actor.clone()))
             .collect();
-        let args = self.argv(args_play(&file, request.replace, request.start));
-        let result = stream_lines(&self.exe, &args, token, |signal| {
+        let args = self.argv(args_play(file.as_deref().unwrap_or(Path::new("-")), request.replace, request.start));
+        let input = file.is_none().then(|| request.yaml.as_bytes().to_vec());
+        let result = stream_lines_fed(&self.exe, &args, input, token, |signal| {
             if let Signal::Line { text, .. } = signal {
                 let line = strip_ansi(&text).trim().to_string();
                 if !line.is_empty() && !just_ids(&line) {
@@ -491,7 +515,9 @@ impl Backend {
             }
         })
         .await;
-        let _ = tokio::fs::remove_file(&file).await;
+        if let Some(file) = &file {
+            let _ = tokio::fs::remove_file(file).await;
+        }
         drop(acting);
         result?;
         Ok(plan.pods.into_iter().map(|p| p.name).collect())
