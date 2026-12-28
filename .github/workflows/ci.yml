@@ -2,13 +2,19 @@ name: CI
 
 # Pull requests only run the jobs their changes need; pushes to main run everything, which keeps
 # the caches PRs restore from warm. A manual run (gh workflow run ci.yml --ref <branch>) also runs
-# everything, so a branch can be checked in full before it lands. Require the "CI passed" check in
-# branch protection: it reports on every run, and skipped jobs count as passing.
+# everything but the benches, which take about 20 minutes of a runner (add -f perf=true for them),
+# so a branch can be checked in full before it lands. Require the "CI passed" check in branch
+# protection: it reports on every run, and skipped jobs count as passing.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      perf:
+        description: Run the benches too (about 20 minutes; every push to main runs them)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +37,7 @@ jobs:
       smoke: ${{ github.event_name != 'pull_request' || steps.filter.outputs.smoke == 'true' }}
       a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
       flows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flows == 'true' }}
-      perf: ${{ github.event_name != 'pull_request' || steps.filter.outputs.perf == 'true' }}
+      perf: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.perf) || steps.filter.outputs.perf == 'true' }}
       wsl_relay: ${{ github.event_name != 'pull_request' || steps.filter.outputs.wsl_relay == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}

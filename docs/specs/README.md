@@ -92,7 +92,7 @@ The automatic image update check is a setting, off by default, rather than a fla
 | Docs | `pnpm site:build`, `pnpm site:shots --only <ids>`, then look at every captured image |
 | Workflows | `actionlint`, `zizmor .` |
 
-A branch can run the full CI suite before it lands with `gh workflow run ci.yml --ref <branch>`.
+A branch can run the full CI suite before it lands with `gh workflow run ci.yml --ref <branch>`; add `-f perf=true` to run the benches too, which a change to a hot path should.
 
 ## Docs and screenshots
 
