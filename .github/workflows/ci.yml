@@ -95,6 +95,8 @@ jobs:
               - "src-tauri/**"
               # Built into the app: the template catalog and its Compose files.
               - "templates/**"
+              # Containerize's golden tests draft files for these sample projects.
+              - "samples/containerize/**"
               - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"
