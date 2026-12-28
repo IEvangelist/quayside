@@ -2103,6 +2103,8 @@ html:has(.lightbox[open]) {
   font-family: var(--font-ui);
   font-size: var(--type-xs);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 
 .docs-nav ul {
@@ -2133,6 +2135,8 @@ html:has(.lightbox[open]) {
   background: none;
   color: inherit;
   font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
   text-align: left;
   cursor: pointer;
 }

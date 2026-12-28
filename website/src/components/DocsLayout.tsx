@@ -26,15 +26,17 @@ export function useActiveHeading(headings: Heading[]) {
 }
 
 export function DocsSidebar({ slug }: { slug?: string }) {
-  const [open, setOpen] = useState(() => new Set(openFor(slug)));
+  // Every section and sub-list starts open, so the whole set of pages can be scanned; readers can
+  // fold what they don't need, and the page they're on always shows.
+  const [closed, setClosed] = useState(() => new Set<string>());
   const [shownSlug, setShownSlug] = useState(slug);
   if (shownSlug !== slug) {
     setShownSlug(slug);
-    setOpen((o) => new Set([...o, ...openFor(slug)]));
+    setClosed((c) => new Set([...c].filter((key) => !openFor(slug).includes(key))));
   }
   const toggle = (key: string) =>
-    setOpen((o) => {
-      const next = new Set(o);
+    setClosed((c) => {
+      const next = new Set(c);
       if (!next.delete(key)) next.add(key);
       return next;
     });
@@ -62,7 +64,7 @@ export function DocsSidebar({ slug }: { slug?: string }) {
         </ul>
       </div>
       {publishedNav.map((group, g) => {
-        const groupOpen = open.has(`group:${group.title}`);
+        const groupOpen = !closed.has(`group:${group.title}`);
         return (
           <div key={group.title} className="docs-nav-group">
             <h2>
@@ -89,7 +91,7 @@ export function DocsSidebar({ slug }: { slug?: string }) {
                       </li>
                     );
                   }
-                  const itemOpen = open.has(`item:${item.slug}`);
+                  const itemOpen = !closed.has(`item:${item.slug}`);
                   const name = `${item.label ?? item.title} pages`;
                   return (
                     <li key={item.slug}>
@@ -125,7 +127,7 @@ export function DocsSidebar({ slug }: { slug?: string }) {
   );
 }
 
-/** The sections and parent pages that hold `slug`, so the current page is never hidden when it loads. */
+/** The sections and parent pages that hold `slug`, so the current page is never hidden. */
 function openFor(slug: string | undefined): string[] {
   const group = publishedNav.find((g) => g.items.some((i) => i.slug === slug));
   const item = group?.items.find((i) => i.slug === slug);
