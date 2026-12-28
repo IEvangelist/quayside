@@ -532,6 +532,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             pair(format!("Searching logs from {from}{query}"), format!("Searched logs from {from}{query}"))
         }
         "get_log_alerts" => verb("Reading", "Read", "the log alert rules"),
+        "get_wsl_storage" => verb("Measuring", "Measured", "WSL's disks and memory"),
         "list_apps" => verb("Listing", "Listed", "apps"),
         "get_app" => pair(format!("Looking at {app}"), format!("Looked at {app}'s services and how they connect")),
         "get_app_notes" => verb("Reading", "Read", &format!("the notes saved about {app}")),

@@ -55,11 +55,11 @@ On Windows, **WSL disks** lists every virtual disk WSL keeps on this PC: WSL Con
 
 ::shot storage-wsl-doctor | WSL disks: WSL Containers' session disk takes 18.6 GB on the drive for 4.6 GB used inside, with Compact, and your own distros with Shrink It Yourself
 
-A WSL disk grows as files are written and keeps its size after they're deleted. The sizes on the drive show at once, and what's used inside fills in from a look into each running distro with `df`, which can take a few seconds. A stopped distro shows what was used when Quayside last looked, or nothing until you start it. Quayside measures when the page opens and on **Refresh**, never on a timer, and never looks inside Docker Desktop's distros.
+A WSL disk grows as files are written and keeps its size after they're deleted. The sizes on the drive show at once, and what's used inside fills in from a look into each running distro with `df`, which can take a few seconds. A stopped distro shows what was used when Quayside last looked, or nothing until you start it. Quayside measures when the page opens and on **Refresh**, not on a timer. It never looks inside Docker Desktop's distros.
 
 ### Compact
 
-**Compact…** shows the plan before anything stops: about how much it frees, what stops while it runs, and each step with its command.
+**Compact…** shows the plan before anything stops, with about how much it frees and each step's command.
 
 ::shot storage-wsl-compact | Compact WSL Containers' session disk: Frees about 13.5 GB. WSL Containers stops while it runs. A note says it needs administrator rights, then the steps with their commands
 
@@ -94,7 +94,7 @@ Below the VMs are the memory settings in `.wslconfig`, which **Settings** > **WS
 | Memory for WSL | `memory` under `[wsl2]`. WSL's default is half this PC's memory |
 | Give memory back to Windows | `autoMemoryReclaim` under `[experimental]`: `gradual`, `dropCache`, or `disabled` when it's off. WSL's default is `dropCache`, all at once when WSL has been idle a while |
 
-**Review and Save…** shows the change as a diff before it's written. Quayside changes only those lines, keeps your comments and every setting it doesn't know, and creates `.wslconfig` in your user folder if there isn't one. WSL reads the file when it starts, so a change applies after WSL restarts: **Restart WSL…** names every distro that stops, runs `wsl --shutdown`, then starts Quayside's own engines again. WSL Containers has settings of its own, in **Settings** > **Engine resources**, and keeps running.
+**Review and Save…** shows the change as a diff before it's written. Quayside changes only those lines and keeps your comments and every setting it doesn't know; without a `.wslconfig`, it creates one in your user folder. WSL reads the file when it starts, so a change applies after WSL restarts: **Restart WSL…** names every distro that stops before it runs `wsl --shutdown`, and starts Quayside's own engines again after. WSL Containers has settings of its own, in **Settings** > **Engine resources**, and keeps running.
 
 ## Move data to another drive
 
