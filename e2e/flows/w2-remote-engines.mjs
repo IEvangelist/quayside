@@ -244,7 +244,8 @@ export const flows = [
       { waitFor: { css: ".statusbar .remote-chip" } },
       { press: "Control+K" },
       { type: "Build an Image" },
-      { press: "Enter" },
+      // Clicking waits for the palette to show the match; Enter could land before it updates.
+      { click: { role: "menuitem", name: /^Build an Image/ } },
       { waitFor: { text: "gpu-lab can't build from this computer" } },
       { expect: { role: "button", name: "Build", exact: true, state: "disabled" } },
       { press: "Escape" },
