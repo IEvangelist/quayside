@@ -1,0 +1,32 @@
+# The Azure Service Bus emulator with SQL Server behind it, from Quayside's Templates page. Quayside
+# copies this file into its data folder for each launch and fills the QS_ variables (templates/README.md).
+# QS_ACCEPT is set only after you accept both licenses in Quayside.
+services:
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1@sha256:5a96d893b245031740f7d46e0fe5ff282d24b78c4b7d761dd57590f3f010a9b3
+    environment:
+      SQL_SERVER: sqlserver
+      MSSQL_SA_PASSWORD: ${QS_SQL_PASSWORD:?isn't in the credential store}
+      ACCEPT_EULA: ${QS_ACCEPT:?needs its licenses accepted in Quayside}
+    ports:
+      - "${QS_BIND}:${QS_AMQP_PORT}:5672"
+      - "${QS_BIND}:${QS_HTTP_PORT}:5300"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901
+    environment:
+      ACCEPT_EULA: ${QS_ACCEPT:?needs its licenses accepted in Quayside}
+      MSSQL_SA_PASSWORD: ${QS_SQL_PASSWORD:?isn't in the credential store}
+      MSSQL_PID: Developer
+    volumes:
+      - sql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 5s
+      timeout: 10s
+      start_period: 180s
+      retries: 10
+volumes:
+  sql:

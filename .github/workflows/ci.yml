@@ -76,6 +76,8 @@ jobs:
               - "demo/**"
               - "e2e/lib/**"
               - "e2e/*.test.mjs"
+              # The template catalog: its schema and pin tests, and the demo serves it.
+              - "templates/**"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -87,9 +89,12 @@ jobs:
               - "docs/**"
               - "CHANGELOG.md"
               - "src-tauri/tauri.conf.json"
+              - "templates/**"
               - ".github/skills/writing-whip/**"
             native:
               - "src-tauri/**"
+              # Built into the app: the template catalog and its Compose files.
+              - "templates/**"
               - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"
@@ -101,6 +106,7 @@ jobs:
               - "index.html"
               - "vite.config.ts"
               - "src-tauri/**"
+              - "templates/**"
               - "e2e/smoke.mjs"
             # The demo app the accessibility audit drives: the app's UI over mocked IPC. Features add
             # audit routes in e2e/flows/<id>.mjs.
@@ -110,6 +116,7 @@ jobs:
               - "public/**"
               - "demo/**"
               - "e2e/a11y-demo.mjs"
+              - "templates/**"
               - "e2e/lib/**"
               - "e2e/flows/**"
             # Journeys through the demo app (e2e/flows.mjs) and the runner that drives them.
@@ -120,6 +127,7 @@ jobs:
               - "demo/**"
               - "e2e/flows.mjs"
               - "e2e/flows-selftest.mjs"
+              - "templates/**"
               - "e2e/flows/**"
               - "e2e/lib/**"
             # The benches and the code they measure.

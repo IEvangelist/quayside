@@ -23,7 +23,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Parity | [Rename, duplicate, commit and export](specs/w1-container-ops.md) |  | Planned |
 | Parity | [More choices when creating a network](specs/w1-network-options.md) |  | Planned |
 | Parity | [The quayside command line](specs/w1-cli.md) |  | Planned |
-| Parity | [Templates](specs/w1-templates.md) |  | Planned |
+| Parity | [Templates](specs/w1-templates.md) |  | Done |
 | Parity | [Containerize a folder](specs/w1-containerize.md) |  | Planned |
 | Depth | [Kubernetes on every OS](specs/w2-kube-everywhere.md) |  | Planned |
 | Depth | [A doctor for proxies, VPNs, DNS and certificates](specs/w2-network-doctor.md) |  | Planned |

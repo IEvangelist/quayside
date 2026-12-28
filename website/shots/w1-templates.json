@@ -1,0 +1,30 @@
+[
+  {
+    "id": "templates",
+    "alt": "The Templates page. Under Launched, three rows: postgres from PostgreSQL on localhost:5432, Healthy; aspire-dashboard from the Aspire dashboard on ports 18888, 4317 and 4318, Running; and kafka-ui from Kafka with a UI, Healthy. Each has Connect, and the two with a web page have Open. Below, a filter box and the Databases section: PostgreSQL, tagged 1 launched, MySQL and MariaDB, each with its image, x64 and Arm, Runs on WSL Containers, its download size and Launch.",
+    "route": "?scenario=w1-templates-launched#/templates",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  },
+  {
+    "id": "template-launch",
+    "alt": "The Launch dialog for PostgreSQL while it launches. Four numbered steps: Download postgres:18.7-alpine, running, with a bar for each image layer as it downloads; Create the volume postgres-data; Start postgres; and Wait until postgres is ready, still waiting. Cancel and Run in Background are at the bottom.",
+    "route": "?scenario=w1-templates-slow#/templates?template=postgres",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "Launch", "exact": true, "within": "[role=dialog]" } }, { "wait": 1600 }],
+    "settle": 500
+  },
+  {
+    "id": "template-license",
+    "alt": "The Launch dialog for SQL Server. It names the image and its 478 MB download, then the name sqlserver, port 1433, Keep data in a volume turned on, the user sa with a password made when it launches, and Reachable from other devices turned off. A note says to give WSL Containers at least 2 GB of memory. At the bottom, an unticked box reads I accept the SQL Server 2025 Developer license, with a link to it, and Launch is turned off until it's ticked.",
+    "route": "#/templates?template=sqlserver",
+    "steps": [{ "wait": 900 }],
+    "settle": 500
+  },
+  {
+    "id": "template-connection",
+    "alt": "The postgres row under Launched, opened to Connect to postgres. Its URL, .NET and JDBC connection strings show the password as dots, each with a copy button, and Show Passwords sits at the top. Below them, the user postgres, the masked password and the database app, the port localhost:5432 to 5432/tcp, and a line saying only this computer can connect and its passwords stay in Windows Credential Manager.",
+    "route": "?scenario=w1-templates-launched#/templates?launch=postgres",
+    "steps": [{ "wait": 900 }, { "scroll": { "selector": "#main", "top": 0 } }],
+    "settle": 700
+  }
+]

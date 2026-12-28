@@ -1,12 +1,12 @@
 import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AppModel, type Container, type EngineErrorPayload, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
@@ -19,6 +19,7 @@ import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand
 import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
+import { catalogKey, templatesApi } from "../lib/templates";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -50,6 +51,8 @@ export function PaletteBody({ close }: { close: () => void }) {
   const app = active && appName ? queryClient.getQueryData<AppModel[]>([active.kind, "apps"])?.find((a) => a.name === appName) : undefined;
   const watch = watchCommand(app, active && app ? queryClient.getQueryData<WatchStatus[]>([active.kind, "watch"])?.find((s) => s.app === app.name) : null);
   const [watchOn, watchLabel] = [watch?.on, watch?.label];
+  // Quayside's own list, read once per engine; it never reaches the engine.
+  const templates = useQuery({ queryKey: catalogKey(active?.kind ?? "docker"), queryFn: () => templatesApi.catalog(active!.kind), enabled: !!active, staleTime: Infinity }).data;
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
@@ -57,6 +60,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
       { id: "go-apps", label: "Go to Apps", icon: Blocks, run: () => navigate("/apps") },
       { id: "go-explore", label: "Explore Registries", icon: Telescope, run: () => navigate("/explore") },
+      { id: "go-templates", label: "Go to Templates", icon: LayoutTemplate, run: () => navigate("/templates") },
       { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
       { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
       { id: "go-kubernetes", label: "Browse Kubernetes", icon: ShipWheel, run: () => navigate("/kubernetes") },
@@ -168,14 +172,26 @@ export function PaletteBody({ close }: { close: () => void }) {
       })
       .slice(0, 8)
       .map((r, i) => ({ id: `explain-${i}`, label: `${r.label}: ${r.subject}`, icon: Sparkles, run: () => openAssist(r) }));
+    const templateCommands: Command[] = active
+      ? (templates?.templates ?? [])
+          .filter((t) => t.support === "available")
+          .map((t) => ({
+            id: `template-${t.id}`,
+            label: `Launch ${t.name}…`,
+            icon: LayoutTemplate,
+            hint: templates?.categories.find((c) => c.id === t.category)?.name,
+            run: () => navigate(`/templates?template=${encodeURIComponent(t.id)}`),
+          }))
+      : [];
     return [
       ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
       { id: "go", title: "Go to", items: go },
       { id: "actions", title: "Actions", items: actions },
       ...(labs.length ? [{ id: "labs", title: "Labs", items: labs }] : []),
+      ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   const shown = useMemo(
     () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),

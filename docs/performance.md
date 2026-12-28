@@ -187,6 +187,15 @@ Before it copies, Copy In inspects the container and its image again, in case ei
 
 While measuring, the console host of Windows 11 build 26300 held a pseudo-console's output for about 3 seconds until something answered its request for the terminal's attributes. The Terminal tab's xterm.js answers it. Pulls, pushes and builds read the console themselves and didn't, so each one showed nothing for its first 3 seconds; they answer it now. `cmd /c echo` through `pty::stream_pty` takes 0.27 s, against 3.09 s without the answer (`pty::tests::conpty_output_isnt_held_back`).
 
+## Templates
+
+The [Templates page](../website/content/docs/templates.md) is a lazy chunk of 31.6 KB (9.9 KB gzipped), plus 4.3 KB it shares with the command palette, loaded once Quayside is idle or when the page first opens. It reads the catalog, which is built into Quayside and parsed once, and the launches from Quayside's own `templates.json`; neither reaches the engine, and nothing on the page polls. The Launched list's lamps read the container list the sidebar already keeps, and only while something has been launched. Nothing downloads until a launch, and during one, download progress reaches the window at most every 100 ms. Measured with `templates::live::launches_valkey` (Valkey 9.2.2, 22 MB) in a debug build on a Windows 11 PC (build 26300) while other builds kept its CPU busy:
+
+| Measure | Budget | Docker Desktop 29.10.2 | WSL Containers 3.1.0 |
+|---|---|---|---|
+| Launch Valkey with its download: pull, volume, start and ready | None | 37.8 s | 17.3 s |
+| Launch Valkey with its image already there | None | 8.4 s | 4.9 s |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -205,7 +214,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
-| Builds, Volumes, Networks, Ports, Storage, Security, Explore, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+| Builds, Volumes, Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.
 

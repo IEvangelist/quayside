@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -60,6 +60,7 @@ const pages = {
   networkDetail: () => import("./pages/NetworkDetail"),
   ports: () => import("./pages/Ports"),
   sandboxes: () => import("./pages/Sandboxes"),
+  templates: () => import("./pages/Templates"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -98,6 +99,7 @@ const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 const PortsPage = page(pages.ports, (m) => m.PortsPage);
 const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
+const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -193,6 +195,7 @@ const titles: [RegExp, string][] = [
   [/^\/ports/, "Ports"],
   [/^\/storage/, "Storage"],
   [/^\/sandboxes/, "Sandboxes"],
+  [/^\/templates/, "Templates"],
   [/^\/extensions\/.+/, "Extension"],
   [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
@@ -273,6 +276,7 @@ function Sidebar() {
         </span>
         <ul className="nav" aria-labelledby="nav-workflows">
           <NavItem to="/explore" icon={Telescope} label="Explore" />
+          <NavItem to="/templates" icon={LayoutTemplate} label="Templates" />
           <NavItem to="/deploy" icon={Rocket} label="Deploy" />
           <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
           <NavItem to="/sandboxes" icon={Box} label="Sandboxes" />
@@ -448,6 +452,7 @@ function Workspace() {
               <Route path="/ports" element={<PortsPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
+              <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/move" element={<MovePage />} />
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />

@@ -1,0 +1,22 @@
+# The Azure Event Hubs emulator with Azurite for its checkpoints, from Quayside's Templates page.
+# Quayside copies this file into its data folder for each launch and fills the QS_ variables
+# (templates/README.md). QS_ACCEPT is set only after you accept the license in Quayside.
+services:
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1@sha256:be413f0d59541621879e6d197d73f64f3b3ac5fa45861641fdc1430252b8b44b
+    environment:
+      BLOB_SERVER: azurite
+      METADATA_SERVER: azurite
+      ACCEPT_EULA: ${QS_ACCEPT:?needs its license accepted in Quayside}
+    ports:
+      - "${QS_BIND}:${QS_AMQP_PORT}:5672"
+      - "${QS_BIND}:${QS_HTTP_PORT}:5300"
+    depends_on:
+      - azurite
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+    command: ["azurite", "--location", "/data", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0", "--skipApiVersionCheck"]
+    volumes:
+      - storage:/data
+volumes:
+  storage:

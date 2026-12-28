@@ -1451,9 +1451,11 @@ fn expose(v: Option<&Yaml>) -> Vec<(u16, String)> {
 }
 
 /// Variables for interpolation: `.env` beside the compose file, overridden by the environment.
+/// A stack launched from Templates also gets its passwords from the credential store.
 pub fn variables(dir: &Path) -> HashMap<String, String> {
     let mut vars: HashMap<String, String> = std::fs::read_to_string(dir.join(".env")).map(|t| parse_env_file(&t).into_iter().collect()).unwrap_or_default();
     vars.extend(std::env::vars());
+    vars.extend(crate::templates::stack_variables(dir));
     vars
 }
 

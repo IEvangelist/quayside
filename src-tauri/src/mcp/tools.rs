@@ -58,6 +58,7 @@ const MAX_BUILDS: u32 = 50;
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod sandbox;
+mod templates;
 
 // ───────────── What the server needs from the app ─────────────
 
@@ -236,7 +237,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "image_efficiency",
         "Get Image Efficiency",
-        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files that belong in .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, which takes a while for a large image.",
+        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted later), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files for .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, slow for a large image.",
     ),
     reader(
         "check_dockerfile",
@@ -263,7 +264,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "compare_images",
         "Compare Images",
-        "Compares two images on the active engine, such as two builds or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, ports and volumes that differ; packages added, removed or at another version (when both images' packages were listed in Quayside); shared, changed, added and removed layers with their steps; and files added, removed and changed, largest first. Reads each image's layers the first time, which takes a while for a large image.",
+        "Compares two images on the active engine, such as two builds: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, ports and volumes that differ; packages added, removed or at another version (when both were listed in Quayside); layers with their steps; and files added, removed and changed, largest first. Reads each image's layers the first time, slow for a large image.",
     ),
     changer("start_container", "Start Container", "Starts a stopped container. Asks the user first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Asks the user first.", false),
@@ -378,7 +379,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "show_in_quayside",
         "Show in Quayside",
-        "Opens a page in Quayside's window so the user can see what you're talking about: a list (containers, apps, images, builds, volumes, networks, storage, security, ai, diagnostics) or one item on it.",
+        "Opens a page in Quayside's window so the user can see what you're talking about: a list (containers, apps, images, builds, volumes, networks, ports, storage, security, templates, ai, diagnostics) or one item on it.",
     ),
     Spec {
         name: "exec_in_container",
@@ -417,6 +418,17 @@ pub const SPECS: &[Spec] = &[
         "Run Command in Sandbox",
         "Runs one command in a running sandbox and returns its exit code and output. For a pipeline, use [\"sh\", \"-c\", \"...\"]. Files stay on its disk between calls. Asks the user first unless they allowed changes in this sandbox.",
         false,
+    ),
+    reader(
+        "list_templates",
+        "List Templates",
+        "Databases, brokers, emulators and tracing tools Quayside launches in one step, whether each runs here, and those launched.",
+    ),
+    changer(
+        "launch_template",
+        "Launch Template",
+        "Launches a template on the active engine with free ports on 127.0.0.1 and passwords Quayside keeps. Asks the user first.",
+        true,
     ),
 ];
 
@@ -504,6 +516,7 @@ pub const TOOLSETS: &[Toolset] = &[
         summary: "sandboxes the user made",
         tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"],
     },
+    Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -667,6 +680,14 @@ fn schema(name: &str) -> Value {
             &["container", "command"],
         ),
         "get_sandbox" | "start_sandbox" | "stop_sandbox" => object(json!({ "sandbox": sandbox() }), &["sandbox"]),
+        "launch_template" => object(
+            json!({
+                "template": { "type": "string", "description": "An id from list_templates." },
+                "name": { "type": "string", "description": "Default: the next free one." },
+                "keep_data": { "type": "boolean", "description": "Default true." }
+            }),
+            &["template"],
+        ),
         "exec_in_sandbox" => object(
             json!({
                 "sandbox": sandbox(),
@@ -1486,6 +1507,11 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "start_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, true, consent)).await,
         "stop_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, false, consent)).await,
         "exec_in_sandbox" => Box::pin(sandbox::exec(ctx, spec, parse(args)?, consent)).await,
+        "list_templates" => {
+            parse::<NoArgs>(args)?;
+            templates::list(ctx).await.map(render)
+        }
+        "launch_template" => Box::pin(templates::launch_template(ctx, spec, parse(args)?, consent)).await,
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -3291,7 +3317,7 @@ async fn rebuild_image(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mut Opt
 
 // ───────────── Events, the window, and running things ─────────────
 
-const SHOW_PAGES: [&str; 11] = ["containers", "apps", "images", "builds", "volumes", "networks", "ports", "storage", "security", "ai", "diagnostics"];
+const SHOW_PAGES: [&str; 12] = ["containers", "apps", "images", "builds", "volumes", "networks", "ports", "storage", "security", "templates", "ai", "diagnostics"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3330,11 +3356,15 @@ fn route(page: &str, id: Option<&str>) -> Result<String, String> {
         return Err(format!("Quayside has no {page} page. Pick one of: {}.", SHOW_PAGES.join(", ")));
     }
     let Some(id) = id.map(str::trim).filter(|i| !i.is_empty()) else { return Ok(format!("/{page}")) };
-    if !matches!(page, "containers" | "apps" | "images" | "builds" | "volumes" | "networks") {
+    if !matches!(page, "containers" | "apps" | "images" | "builds" | "volumes" | "networks" | "templates") {
         return Err(format!("The {page} page doesn't show one item; leave id out."));
     }
     if id.chars().any(|c| c.is_control() || spoofs(c)) || id.len() > 512 || id.split('/').any(|s| s == "." || s == "..") {
         return Err("That id has characters Quayside won't put in a link.".into());
+    }
+    // A launch opens with its connection panel showing.
+    if page == "templates" {
+        return Ok(format!("/templates?launch={}", encode(id)));
     }
     if page == "apps"
         && let Some(rest) = id.strip_prefix("k8s/")
@@ -4070,6 +4100,7 @@ mod run_tests {
         assert!(route("settings", None).is_err(), "settings isn't an agent's to open");
         assert!(route("containers", Some("web\u{202e}")).is_err());
         assert!(route("containers", Some("..")).is_err() && route("apps", Some("k8s/../x")).is_err());
+        assert_eq!(route("templates", Some("postgres 2")).unwrap(), "/templates?launch=postgres%202", "a launch opens with its connection panel");
     }
 
     #[test]
