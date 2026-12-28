@@ -393,7 +393,7 @@ export function ContainerDetailPage() {
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
         <TabPanel id="logs" className="tab-panel">
-          <LogViewer containerId={container.id} containerName={container.name} state={container.state} />
+          <LogViewer containerId={container.id} containerName={container.name} state={container.state} app={container.composeProject} />
         </TabPanel>
         {timeline && (
           <TabPanel id="timeline" className="tab-panel">

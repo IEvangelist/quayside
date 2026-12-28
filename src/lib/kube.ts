@@ -23,6 +23,7 @@ import {
 import type { DiffLine } from "./ai";
 import { useActivity } from "./activity";
 import { useActiveKind } from "./engine";
+import type { FeedSpec } from "./logquery";
 
 /** Kubernetes apps on the Apps page (docs/app-model.md#kubernetes): the context, discovery, actions and permissions. */
 
@@ -38,10 +39,10 @@ export const kubeApi = {
     return call<void>("kube_job", { context, op, jobId, onOutput: channel });
   },
   canI: (context: string, namespace: string, checks: CanI[]) => call<CanIAnswer[]>("kube_can_i", { context, namespace, checks }),
-  followLogs: (context: string, namespace: string, pod: string, container: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => {
+  followLogs: (context: string, namespace: string, pod: string, container: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void, view?: FeedSpec) => {
     const channel = new Channel<LogLine[]>();
     channel.onmessage = onLines;
-    return call<void>("kube_logs_follow", { context, namespace, pod, container, tail, jobId, onLines: channel });
+    return call<void>("kube_logs_follow", { context, namespace, pod, container, tail, jobId, onLines: channel, view: view ?? null });
   },
   terminalOpen: (context: string, namespace: string, pod: string, container: string, sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => {
     const channel = new Channel<TerminalEvent>();

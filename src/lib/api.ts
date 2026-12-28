@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { newSpan, recordIpc, traceparent, type Call, type DashboardStatus, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 import type { CloudLink, CloudNetworks, ConnectOutcome, LinkDraft, MemberResult } from "./cloudnet";
+import type { FeedSpec } from "./logquery";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
@@ -172,6 +173,10 @@ export interface LogLine {
   styles?: LogStyle[];
   /** Continues the previous entry on the same stream (a stack frame, an indented body line). */
   cont?: boolean;
+  /** Its place in the Logs tab's view in the backend, which the view's query results name. */
+  seq?: number;
+  /** While the view has a query: whether the entry this line starts or continues matches it. */
+  q?: boolean;
 }
 
 export type ObjectType = "container" | "image" | "volume" | "network";
@@ -350,10 +355,10 @@ export const api = {
     channel.onmessage = onOutput;
     return call<void>("image_file_job", { engine, op, jobId, onOutput: channel });
   },
-  followLogs: (engine: EngineKind, id: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => {
+  followLogs: (engine: EngineKind, id: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void, view?: FeedSpec) => {
     const channel = new Channel<LogLine[]>();
     channel.onmessage = onLines;
-    return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
+    return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel, view: view ?? null });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),

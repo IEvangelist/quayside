@@ -34,6 +34,7 @@ import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/di
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers, setPin } from "./images";
 import { logSource } from "./logs";
+import { feedLogView } from "./features/w2-log-queries";
 import { registryBlob, registryManifest, registryReferrers, registryTagDetails } from "./registry";
 import {
   APP_VERSION,
@@ -171,7 +172,9 @@ function pullLike(args: Args) {
 }
 
 function followLogs(args: Args) {
-  const send = sender<LogLine[]>(args.onLines);
+  const out = sender<LogLine[]>(args.onLines);
+  // Through the Logs tab's view, numbered and marked as the backend's are (features/w2-log-queries.ts).
+  const send = (batch: LogLine[]) => out(feedLogView(args.view, batch));
   const source = logSource(args.id);
   return job<void>(args.jobId, (resolve) => {
     const timers: number[] = [];
@@ -1251,7 +1254,8 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 400, lines(send, out), () => null);
   },
   kube_logs_follow: (a) => {
-    const send = sender<LogLine[]>(a.onLines);
+    const out = sender<LogLine[]>(a.onLines);
+    const send = (batch: LogLine[]) => out(feedLogView(a.view, batch));
     const container = String(a.container);
     return job<void>(a.jobId, (resolve) => {
       const first = 40 - Math.min(40, Number(a.tail ?? 40));

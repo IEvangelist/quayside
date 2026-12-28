@@ -16,7 +16,7 @@ import { Toasts } from "./components/Toasts";
 import { McpConfirm } from "./components/McpConfirm";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
-import { useFeatures } from "./lib/features";
+import { isOn, useFeatures } from "./lib/features";
 import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
@@ -108,6 +108,8 @@ const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
+/** Alert rules' notifications load only while the `log-alerts` flag is on. */
+const LogAlertsListener = lazy(() => import("./components/logs/LogAlertsListener"));
 /** Ask Quayside's dock loads the first time it opens. */
 const AskDock = lazy(() => import("./components/ai/AskDock").then((m) => ({ default: m.AskDock })));
 
@@ -396,7 +398,8 @@ function Workspace() {
   useSavePointBridge();
   usePreloadPages();
   // Labs flags, read once and kept fresh by their event, so nothing gated waits on them later.
-  useFeatures();
+  const features = useFeatures();
+  const alertsOn = isOn(features.data, "log-alerts");
   useShortcuts({
     palette: () => setPaletteOpen(true),
     back: () => canGoBack() && navigate(-1),
@@ -426,6 +429,7 @@ function Workspace() {
       <Suspense fallback={null}>
         <InsightsRunner />
         <BackgroundDiagnosis />
+        {alertsOn && <LogAlertsListener />}
       </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />

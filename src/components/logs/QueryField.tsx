@@ -1,0 +1,291 @@
+import { useQuery } from "@tanstack/react-query";
+import { CircleHelp, Search, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
+import { formatCount } from "../../lib/format";
+import { applySuggestion, lex, logQueryApi, suggest, suggestContext, type QueryError, type Suggestion, type Token } from "../../lib/logquery";
+
+/** Examples in the help, each with what it finds. Choosing one puts it in the field. */
+const EXAMPLES: [string, string][] = [
+  ["timeout", "Entries with the word anywhere, in any case: the line, its message, fields and stack trace"],
+  ['"connection refused"', "The phrase"],
+  ["-health", "Entries without the word"],
+  ["level>=warn", "Warnings, errors and fatal entries"],
+  ["service:api", "One service's entries in an app's logs"],
+  ["req.url:/checkout", "A field that holds the value; a number matches the whole number"],
+  ["status=500", "A field that is exactly the value; * matches anything"],
+  ["msg~^time(d)?out", "A field that matches a regular expression"],
+  ["responseTime>500", "A numeric field above a value: > >= < <="],
+  ["@-15m", "Written in the last 15 minutes; @-1h..-30m for a window"],
+  ["timeout OR refused", "Either; group terms with ( )"],
+];
+
+const KIND_CLASS: Record<Token["kind"], string> = {
+  word: "q-word",
+  phrase: "q-phrase",
+  field: "q-field",
+  op: "q-op",
+  value: "q-value",
+  not: "q-not",
+  or: "q-keyword",
+  and: "q-keyword",
+  open: "q-paren",
+  close: "q-paren",
+  time: "q-time",
+};
+
+/** The query, colored by token, with the error's span underlined. Sits behind the input. */
+function Highlight({ query, error }: { query: string; error: QueryError | null }) {
+  const parts = useMemo(() => {
+    const tokens = lex(query);
+    const out: { text: string; className?: string; error?: boolean }[] = [];
+    let at = 0;
+    const errorFrom = error ? error.at : -1;
+    const errorTo = error ? error.at + Math.max(1, error.len) : -1;
+    const push = (from: number, to: number, className?: string) => {
+      // Split at the error's edges, so its span reads as one underline.
+      const cuts = [from, to, errorFrom, errorTo].filter((c) => c > from && c < to);
+      const points = [from, ...cuts.sort((a, b) => a - b), to];
+      for (let i = 0; i < points.length - 1; i++) {
+        const [a, b] = [points[i], points[i + 1]];
+        if (a === b) continue;
+        out.push({ text: query.slice(a, b), className, error: error !== null && a >= errorFrom && b <= errorTo });
+      }
+    };
+    for (const t of tokens) {
+      if (t.at > at) push(at, t.at);
+      push(t.at, t.at + t.len, KIND_CLASS[t.kind]);
+      at = t.at + t.len;
+    }
+    if (at < query.length) push(at, query.length);
+    // An error at the very end (something missing) marks a space after the text.
+    if (error && error.at >= query.length) out.push({ text: " ", error: true });
+    return out;
+  }, [query, error]);
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i} className={p.className} data-error={p.error || undefined}>
+          {p.text}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * The Logs tab's query field. It reads as a search box: type words to find them, and fields,
+ * levels and time ranges as the query language has them, with suggestions from the fields the
+ * view's entries have. The query runs in the backend; this only edits it.
+ */
+export function QueryField({
+  label,
+  value,
+  onChange,
+  error,
+  errorId,
+  view,
+  inputRef,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: QueryError | null;
+  /** The element that says what's wrong, while something is. */
+  errorId: string;
+  /** The view whose fields and values to suggest. */
+  view: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const ownRef = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownRef;
+  const layer = useRef<HTMLSpanElement>(null);
+  const [caret, setCaret] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const uid = useId();
+  const listId = `${uid}-suggestions`;
+
+  const ctx = useMemo(() => suggestContext(value, caret), [value, caret]);
+  const field = ctx?.kind === "value" ? ctx.field : null;
+  const catalog = useQuery({
+    queryKey: ["log-fields", view, field],
+    queryFn: () => logQueryApi.fields(view, field),
+    enabled: focused && open,
+    staleTime: 5_000,
+  });
+  const suggestions = useMemo(() => (open ? suggest(ctx, catalog.data, formatCount) : []), [open, ctx, catalog.data]);
+  const showing = open && suggestions.length > 0;
+  const activeIndex = Math.min(active, suggestions.length - 1);
+
+  // The colored copy scrolls with the text when the query is longer than the field.
+  const sync = () => {
+    const el = input.current;
+    if (el && layer.current) layer.current.style.transform = `translateX(${-el.scrollLeft}px)`;
+  };
+  useLayoutEffect(sync);
+
+  useEffect(() => setActive(0), [ctx?.kind, ctx?.from]);
+
+  const take = (s: Suggestion) => {
+    const next = applySuggestion(value, s);
+    onChange(next.query);
+    // A value ends the term; a field goes on to its values.
+    setOpen(s.kind !== "value" && s.kind !== "time");
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+      setCaret(next.caret);
+      sync();
+    });
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      if (showing) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      } else if (value) {
+        e.preventDefault();
+        onChange("");
+      }
+      return;
+    }
+    if (e.key === "ArrowDown" && !showing) {
+      e.preventDefault();
+      setOpen(true);
+      return;
+    }
+    if (!showing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((a) => (a + step + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+      e.preventDefault();
+      take(suggestions[activeIndex]);
+    }
+  };
+
+  const track = () => {
+    const el = input.current;
+    if (el) setCaret(el.selectionStart ?? el.value.length);
+    sync();
+  };
+
+  return (
+    <div className="search query-field" data-invalid={error ? true : undefined} data-empty={value === "" || undefined}>
+      <Search className="search-icon" size={14} aria-hidden="true" />
+      <span className="query-box">
+        <span className="query-layer" aria-hidden="true">
+          <span ref={layer} className="query-layer-text">
+            <Highlight query={value} error={error} />
+          </span>
+        </span>
+        <input
+          ref={input}
+          className="input query-input"
+          type="text"
+          role="combobox"
+          aria-label={label}
+          aria-autocomplete="list"
+          aria-expanded={showing}
+          aria-controls={showing ? listId : undefined}
+          aria-activedescendant={showing ? `${listId}-${activeIndex}` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          placeholder="Search or query logs: level>=warn timeout"
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setCaret(e.target.selectionStart ?? e.target.value.length);
+            setOpen(true);
+          }}
+          onKeyDown={onKeyDown}
+          onKeyUp={track}
+          onClick={track}
+          onSelect={track}
+          onScroll={sync}
+          onFocus={() => {
+            setFocused(true);
+            track();
+          }}
+          onBlur={() => {
+            setFocused(false);
+            setOpen(false);
+          }}
+        />
+        {value !== "" && (
+          <AriaButton className="btn btn-icon btn-quiet btn-sm query-clear" aria-label="Clear query" onPress={() => onChange("")}>
+            <X size={14} aria-hidden="true" />
+          </AriaButton>
+        )}
+        <DialogTrigger>
+          <AriaButton className="btn btn-icon btn-quiet btn-sm query-help-button" aria-label="Query help">
+            <CircleHelp size={14} aria-hidden="true" />
+          </AriaButton>
+          <Popover className="popover query-help" placement="bottom end" offset={6}>
+            <Dialog className="query-help-dialog" aria-label="Query help">
+              {({ close }) => (
+                <>
+                  <Heading slot="title" className="query-help-title">
+                    Query logs
+                  </Heading>
+                  <p className="query-help-lead">Terms that all have to match, separated by spaces. Choose one to try it.</p>
+                  <ul className="query-help-list">
+                    {EXAMPLES.map(([example, what]) => (
+                      <li key={example}>
+                        <AriaButton
+                          className="query-help-example"
+                          onPress={() => {
+                            onChange(example);
+                            close();
+                            requestAnimationFrame(() => input.current?.focus());
+                          }}
+                        >
+                          <code translate="no">{example}</code>
+                          <span>{what}</span>
+                        </AriaButton>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Dialog>
+          </Popover>
+        </DialogTrigger>
+      </span>
+      {showing && (
+        <div className="query-suggestions" role="listbox" id={listId} aria-label="Suggestions" data-overlay>
+          {suggestions.map((s, i) => (
+            <div
+              key={`${s.kind}:${s.label}`}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === activeIndex}
+              className="query-suggestion"
+              data-kind={s.kind}
+              // The field keeps focus while a suggestion is chosen with the mouse.
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => take(s)}
+            >
+              <span className="query-suggestion-label" translate="no">
+                {s.label}
+              </span>
+              {s.detail && <span className="query-suggestion-detail">{s.detail}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

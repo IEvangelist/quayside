@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toEngineError, type AppModel, type Container, type DiskUsage, type EngineKind, type EngineResources, type Image, type KubeApps, type Preflight } from "./api";
 import { recordIpc } from "./diagnostics";
 import { useActiveKind } from "./engine";
-import { setInsights } from "./insights";
+import { onInsightsRequest, setInsights } from "./insights";
 import type { NetOverview } from "./netdiag";
 import { statsSnapshot, useContainers, useImages, usePageVisible, useStatsTrendVersion } from "./queries";
 
@@ -121,6 +121,16 @@ export function useInsightsRunner() {
         if (WATCHED.has(String(key[1])) && (key[0] === engine || key[2] === engine)) setCached((n) => n + 1);
       }),
     [queryClient, engine],
+  );
+
+  // An alert rule firing is news the lists don't carry.
+  useEffect(
+    () =>
+      onInsightsRequest(() => {
+        last.current = "";
+        setCached((n) => n + 1);
+      }),
+    [],
   );
 
   useEffect(() => {

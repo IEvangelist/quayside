@@ -35,6 +35,7 @@ import { appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../li
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { canRestart, canScale, kubeApi, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
+import type { FeedSpec } from "../lib/logquery";
 import { useUi } from "../lib/ui";
 
 /** A container in one pod, for logs and shells. */
@@ -420,6 +421,8 @@ function KubeApp() {
 
   const href = `/apps/k8s/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const busyJob = jobs.find((j) => j.kind === "task" && j.status === "running" && (j.title.endsWith(` ${name}`) || j.title.endsWith(` in ${name}`)));
+  const logScope = useMemo(() => ({ kind: "app" as const, name: id }), [id]);
+  const logRules = useMemo(() => ({ kind: "kube" as const, name }), [name]);
 
   const logSources = useMemo<LogSource[]>(() => {
     if (!app?.kube) return [];
@@ -436,7 +439,8 @@ function KubeApp() {
             name: pods.length > 1 ? `${c.name} · ${p.pod.slice(-5)}` : c.name,
             state: c.state,
             color: tone,
-            follow: (tail: number, jobId: string, on: Parameters<NonNullable<LogSource["follow"]>>[2]) => kubeApi.followLogs(ctx, ns, p.pod, p.container, tail, jobId, on),
+            follow: (tail: number, jobId: string, on: Parameters<NonNullable<LogSource["follow"]>>[2], view?: FeedSpec) =>
+              kubeApi.followLogs(ctx, ns, p.pod, p.container, tail, jobId, on, view),
           }));
         }),
     );
@@ -657,7 +661,7 @@ function KubeApp() {
           ) : logSources.length === 0 ? (
             <EmptyState title="Nothing to show yet">Once the app has pods, every container's output streams here together.</EmptyState>
           ) : (
-            <Logs sources={logSources} label={name} initialTail={300} emptyText="Waiting for output…" />
+            <Logs sources={logSources} label={name} initialTail={300} emptyText="Waiting for output…" saved={logScope} alerts={logRules} />
           )}
         </TabPanel>
         <TabPanel id="events" className="tab-panel">

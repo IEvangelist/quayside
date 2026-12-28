@@ -13,7 +13,8 @@ import type { Handler } from "../../../demo/fixtures/handlers";
 import type { Container, ContainerStats, LogLine } from "../../lib/api";
 
 let handlers: Record<string, Handler>;
-let Providers: (props: { children: ReactNode }) => ReactNode;
+let Providers: (props: { children: ReactNode; entry?: string }) => ReactNode;
+let feedLogView: (spec: unknown, batch: LogLine[]) => LogLine[];
 
 /** Runs the app for `ms` of simulated time, a step at a time, so each step's renders and effects land before the next. */
 async function run(ms: number, step = 100) {
@@ -43,6 +44,7 @@ beforeAll(async () => {
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   handlers = (await import("../../../demo/fixtures/handlers")).handlers;
+  feedLogView = (await import("../../../demo/fixtures/features/w2-log-queries")).feedLogView;
   const { ActivityProvider } = await import("../../lib/activity");
   const { EngineProvider, useEngine } = await import("../../lib/engine");
   const { PreferencesProvider } = await import("../../lib/preferences");
@@ -54,10 +56,10 @@ beforeAll(async () => {
     const { phase, active } = useEngine();
     return phase === "ready" && active ? children : null;
   }
-  Providers = ({ children }) => (
+  Providers = ({ children, entry = "/containers" }) => (
     <PreferencesProvider>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/containers"]}>
+        <MemoryRouter initialEntries={[entry]}>
           <ActivityProvider>
             <EngineProvider>
               <UiProvider>
@@ -122,7 +124,12 @@ describe("render budgets", () => {
     expect(committed, "The Containers page should show every sample").toBeGreaterThanOrEqual(samples);
   }, 60_000);
 
-  it("commits the log viewer at most once per batch at 1,000 lines a second", async () => {
+  // With a query, every line also comes marked with whether it matches, as the backend's view sends
+  // it, and the query itself runs once when the tab opens: the budget is the same.
+  it.each([
+    ["no query", null],
+    ["a query", "(timeout OR level>=warn) -health"],
+  ])("commits the log viewer at most once per batch at 1,000 lines a second, with %s", async (_, query) => {
     const { Logs } = await import("../../components/LogViewer");
     const BATCH_MS = 100;
     const PER_BATCH = 100;
@@ -141,28 +148,34 @@ describe("render budgets", () => {
         name: "flood",
         state: "running" as const,
         // A live stream: it stays open after the last batch, as a quiet container's does.
-        follow: (_tail: number, _job: string, onLines: (lines: LogLine[]) => void) =>
+        follow: (_tail: number, _job: string, onLines: (lines: LogLine[]) => void, view?: unknown) =>
           new Promise<void>(() => {
             const timer = setInterval(() => {
-              onLines(Array.from({ length: PER_BATCH }, (_, i) => line(batches * PER_BATCH + i)));
+              onLines(feedLogView(view, Array.from({ length: PER_BATCH }, (_, i) => line(batches * PER_BATCH + i))));
               if (++batches === BATCHES) clearInterval(timer);
             }, BATCH_MS);
           }),
       },
     ];
     let commits = 0;
+    const from = last();
     render(
-      <Providers>
+      <Providers entry={query ? `/containers/flood?tab=logs&q=${encodeURIComponent(query)}` : "/containers"}>
         <Profiler id="logs" onRender={() => void commits++}>
-          <Logs sources={sources} label="flood" initialTail={1_000} emptyText="No logs yet." />
+          <Logs sources={sources} label="flood" initialTail={1_000} emptyText="No logs yet." saved={{ kind: "container", name: "flood" }} />
         </Profiler>
       </Providers>,
     );
     await run(BATCHES * BATCH_MS + 2_000, 50);
     expect(batches).toBe(BATCHES);
+    const queries = calls().filter((c) => c.seq > from && c.cmd === "logs_query").length;
+    expect(queries, "the query runs when the tab opens, not per batch").toBe(query ? 1 : 0);
+    if (query) expect(document.body.textContent, "the footer counts the lines that match").toMatch(/of [\d,]+ lines/);
     // Batches are rendered on the next frame, so at most one commit for the lines and one for the list
-    // following them to the newest; a commit per line would be a hundred times that.
-    expect(commits, `${commits} commits for ${BATCHES} batches of ${PER_BATCH} lines`).toBeLessThanOrEqual(2 * BATCHES);
+    // following them to the newest, plus the query's answer arriving; a commit per line would be a
+    // hundred times that.
+    const allowed = 2 * BATCHES + (query ? 2 : 0);
+    expect(commits, `${commits} commits for ${BATCHES} batches of ${PER_BATCH} lines`).toBeLessThanOrEqual(allowed);
     expect(commits, "The log viewer should show the stream as it arrives").toBeGreaterThanOrEqual(BATCHES / 2);
   }, 60_000);
 });

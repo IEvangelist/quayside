@@ -33,7 +33,8 @@ export type InsightKind =
   | "unschedulable"
   | "lowDisk"
   | "dataDiskFull"
-  | "pullNetwork";
+  | "pullNetwork"
+  | "logAlert";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -76,6 +77,7 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   lowDisk: "Drive almost full",
   dataDiskFull: "Data disk almost full",
   pullNetwork: "Pulls failing",
+  logAlert: "Alert rule fired",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };
@@ -113,6 +115,15 @@ export function setInsights(engine: EngineKind, list: unknown) {
 const subscribe = (l: Listener) => (listeners.add(l), () => void listeners.delete(l));
 const snapshot = () => current;
 export const insightsNow = snapshot;
+
+const rerun = new Set<Listener>();
+
+/** Asks the detectors to run again though nothing they're sent changed, as when an alert rule fires. */
+export function requestInsights() {
+  rerun.forEach((l) => l());
+}
+
+export const onInsightsRequest = (l: Listener) => (rerun.add(l), () => void rerun.delete(l));
 
 // ───────────── Dismissed and snoozed ─────────────
 

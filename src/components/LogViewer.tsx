@@ -1,7 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
+  BellRing,
   Braces,
+  ChartColumn,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -15,22 +17,26 @@ import {
   OctagonX,
   TriangleExclamationPoint,
   WrapText,
-  X,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button as AriaButton, Switch, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { useSearchParams } from "react-router";
 import { api, type ContainerState, type LogLevel, type LogLine, type LogStyle } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
 import { useAiOn, type AssistInput } from "../lib/ai";
 import { useAssist } from "./ai/Assist";
+import { useFeature } from "../lib/features";
 import { formatCount } from "../lib/format";
+import { ruleState, rulesFor, useAlerts } from "../lib/logalerts";
+import { addTerm, fieldTerm, lex, logQueryApi, matchSet, wantedText, type FeedSpec, type MatchSet, type QueryError, type QueryMatches, type QueryScope } from "../lib/logquery";
 import {
   ansiProps,
   capEntries,
   entryJson,
+  entryMatcher,
   entryText,
   formatSummary,
   isExpandable,
@@ -44,11 +50,25 @@ import {
   type LogEntry,
 } from "../lib/logs";
 import { usePreferences } from "../lib/preferences";
+import type { AlertTarget } from "./logs/AlertRules";
+import { QueryField } from "./logs/QueryField";
+import { SavedQueries } from "./logs/SavedQueries";
 import { NoResults } from "./NoResults";
 import { Lamp, type LampSpec, type Tone } from "./status";
-import { Button, ButtonGroup, IconButton, SearchFilter } from "./ui";
+import { Button, ButtonGroup, IconButton } from "./ui";
+
+/** The summary and the rules load the first time they open. */
+const LogSummary = lazy(() => import("./logs/LogSummary"));
+const AlertRules = lazy(() => import("./logs/AlertRules"));
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
+
+/** A query's time: "0.4 ms", "12 ms", "1.2 s". */
+function formatMs(ms: number): string {
+  if (ms < 1) return `${(Math.round(ms * 10) / 10).toLocaleString()} ms`;
+  if (ms < 1_000) return `${Math.round(ms).toLocaleString()} ms`;
+  return `${(Math.round(ms / 100) / 10).toLocaleString()} s`;
+}
 
 function formatLogTime(ts: string | null) {
   if (!ts) return "";
@@ -91,13 +111,16 @@ export interface LogSource {
   /** One of the eight service colors. */
   color?: number;
   /** Follows a source the active engine doesn't run, such as a Kubernetes pod's container. */
-  follow?: (tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => Promise<void>;
+  follow?: (tail: number, jobId: string, onLines: (lines: LogLine[]) => void, view?: FeedSpec) => Promise<void>;
 }
 
 const isRunning = (state: ContainerState | null) => state === "running" || state === "restarting";
 
-/** Follows every source's logs into one time-ordered list of entries, capped at `maxLines`. */
-function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number) {
+/**
+ * Follows every source's logs into one time-ordered list of entries, capped at `maxLines`. Each
+ * follow also feeds the backend's view `viewId`, where queries run.
+ */
+function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number, viewId: string) {
   const engine = useActiveKind();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [trimmed, setTrimmed] = useState(0);
@@ -107,10 +130,14 @@ function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number)
   const ids = useRef(0);
   const maxRef = useRef(maxLines);
   maxRef.current = maxLines;
+  const viewRef = useRef(viewId);
+  viewRef.current = viewId;
   const stops = useRef(new Map<string, () => void>());
   const frame = useRef(0);
   const followers = useRef(new Map<string, LogSource["follow"]>());
   followers.current = new Map(sources.map((s) => [s.id, s.follow]));
+  const names = useRef(new Map<string, string>());
+  names.current = new Map(sources.map((s) => [s.id, s.name]));
 
   // Batches from several sources land in the same frame; render them once.
   const publish = useCallback(() => {
@@ -141,15 +168,22 @@ function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number)
       setSource(id, { state: "connecting" });
       // Streams only deliver batches when there's output, so a quiet container would look stuck.
       const settle = window.setTimeout(() => !disposed && goLive(), 1500);
-      const follow = followers.current.get(id) ?? ((t: number, job: string, on: (lines: LogLine[]) => void) => api.followLogs(engine, id, t, job, on));
-      follow(tail, jobId, (batch) => {
-        if (disposed) return;
-        goLive();
-        const merged = mergeEntries(buffer.current, batch, id, maxRef.current, () => ++ids.current);
-        buffer.current = merged.entries;
-        trimmedRef.current += merged.trimmed;
-        publish();
-      })
+      const spec: FeedSpec = { id: viewRef.current, source: id, name: names.current.get(id) ?? id, keep: maxRef.current };
+      const follow =
+        followers.current.get(id) ?? ((t: number, job: string, on: (lines: LogLine[]) => void, view?: FeedSpec) => api.followLogs(engine, id, t, job, on, view));
+      follow(
+        tail,
+        jobId,
+        (batch) => {
+          if (disposed) return;
+          goLive();
+          const merged = mergeEntries(buffer.current, batch, id, maxRef.current, () => ++ids.current);
+          buffer.current = merged.entries;
+          trimmedRef.current += merged.trimmed;
+          publish();
+        },
+        spec,
+      )
         .then(() => !disposed && setSource(id, { state: "ended" }))
         .catch((e: { message: string }) => !disposed && setSource(id, { state: "error", error: e.message }));
       stops.current.set(id, () => {
@@ -205,12 +239,12 @@ function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number)
   return { entries, trimmed, status, clear };
 }
 
-/** Text with its ANSI styles, and search matches marked. */
-function Styled({ text, styles, query }: { text: string; styles?: LogStyle[]; query: string }) {
-  if (!styles?.length && !query) return <>{text}</>;
+/** Text with its ANSI styles, and the query's words marked. */
+function Styled({ text, styles, needles }: { text: string; styles?: LogStyle[]; needles: readonly string[] }) {
+  if (!styles?.length && !needles.length) return <>{text}</>;
   return (
     <>
-      {segments(text, styles, query).map((seg, i) => {
+      {segments(text, styles, needles).map((seg, i) => {
         const node = seg.style ? <span {...ansiProps(seg.style)}>{seg.text}</span> : seg.text;
         return seg.match ? (
           <mark key={i} className="log-match">
@@ -277,17 +311,17 @@ function LevelFilterControl({
   );
 }
 
-/** An open entry: its stack trace, its fields (each value filters the view), the raw line and copy actions. */
+/** An open entry: its stack trace, its fields (each value narrows the query), the raw line and copy actions. */
 function LogDetail({
   entry,
-  query,
+  needles,
   onFilter,
   onCopy,
   explainInput,
   subject,
 }: {
   entry: LogEntry;
-  query: string;
+  needles: readonly string[];
   onFilter: (key: string, value: string) => void;
   onCopy: (what: "json" | "entry") => void;
   /** Error entries can be explained when AI is on. */
@@ -304,7 +338,7 @@ function LogDetail({
         <div className="log-trace">
           {more.map((m, i) => (
             <div key={i} className="log-trace-line" translate="no">
-              <Styled text={m.text} styles={m.styles} query={query} />
+              <Styled text={m.text} styles={m.styles} needles={needles} />
             </div>
           ))}
         </div>
@@ -315,8 +349,8 @@ function LogDetail({
             <div key={i} className="log-field">
               <dt translate="no">{key}</dt>
               <dd>
-                <button type="button" className="log-field-value" translate="no" title={`Show only entries where ${key} is ${value}`} onClick={() => onFilter(key, value)}>
-                  <Styled text={value} query={query} />
+                <button type="button" className="log-field-value" translate="no" title={`Add ${fieldTerm(key, value)} to the query`} onClick={() => onFilter(key, value)}>
+                  <Styled text={value} needles={needles} />
                 </button>
               </dd>
             </div>
@@ -328,7 +362,7 @@ function LogDetail({
         <p className="log-raw">
           <span className="log-detail-note">Raw</span>
           <code translate="no">
-            <Styled text={line.text} styles={line.styles} query={query} />
+            <Styled text={line.text} styles={line.styles} needles={needles} />
           </code>
         </p>
       )}
@@ -348,27 +382,135 @@ function LogDetail({
   );
 }
 
-/** A container's logs: the Logs tab on a container. */
-export function LogViewer({ containerId, containerName, state }: { containerId: string; containerName: string; state: ContainerState }) {
+/** A container's logs: the Logs tab on a container. Its saved queries are its app's, when it's in one. */
+export function LogViewer({ containerId, containerName, state, app = null }: { containerId: string; containerName: string; state: ContainerState; app?: string | null }) {
   const sources = useMemo(() => [{ id: containerId, name: containerName, state }], [containerId, containerName, state]);
-  return <Logs sources={sources} label={containerName} initialTail={1_000} emptyText="This container hasn't written any logs yet." />;
+  const saved = useMemo<QueryScope>(() => (app ? { kind: "app", name: app } : { kind: "container", name: containerName }), [app, containerName]);
+  const alerts = useMemo<AlertTarget>(() => ({ kind: "container", name: containerName, app }), [containerName, app]);
+  return <Logs sources={sources} label={containerName} initialTail={1_000} emptyText="This container hasn't written any logs yet." saved={saved} alerts={alerts} />;
 }
+
+/** How long typing settles before the query runs. */
+const QUERY_DEBOUNCE_MS = 200;
+/** A query with a time range runs again this often, so "the last 15 minutes" stays that. */
+const SLIDE_MS = 30_000;
+
+interface Applied {
+  /** The query the view runs now, trimmed. */
+  text: string;
+  set: MatchSet | null;
+  stats: QueryMatches | null;
+}
+
+const NOTHING_APPLIED: Applied = { text: "", set: null, stats: null };
 
 /**
  * Logs that read themselves: levels, messages and fields from structured lines, ANSI colors, and
  * stack traces folded into the entry they belong to. Follows one container, or several merged
- * in time order (an app's services).
+ * in time order (an app's services). The query field's query runs in the backend's view of the
+ * same lines (src-tauri/src/logquery), over what's held and every line that arrives after.
  */
-export function Logs({ sources, label, initialTail, emptyText }: { sources: LogSource[]; label: string; initialTail: number; emptyText: string }) {
+export function Logs({
+  sources,
+  label,
+  initialTail,
+  emptyText,
+  saved,
+  alerts,
+}: {
+  sources: LogSource[];
+  label: string;
+  initialTail: number;
+  emptyText: string;
+  /** Whose saved queries the Saved menu lists. */
+  saved: QueryScope;
+  /** What the Rules button's alert rules are about (Labs flag `log-alerts`). */
+  alerts?: AlertTarget;
+}) {
   const { preferences, update, managed } = usePreferences();
   const { notify } = useActivity();
   const maxLines = preferences.logMaxLines;
   const wrap = preferences.logWrap;
   const showTime = preferences.logTimestamps;
-  const { entries, trimmed, status, clear } = useLogFeed(sources, initialTail, maxLines);
-  const [query, setQuery] = useState("");
+  const signature = sources.map((s) => s.id).join("\n");
+  // A view per set of sources: changing them starts fresh lines in a fresh view.
+  const viewId = useMemo(() => crypto.randomUUID(), [signature, initialTail]);
+  useEffect(() => () => void logQueryApi.close(viewId).catch(() => undefined), [viewId]);
+  const { entries, trimmed, status, clear } = useLogFeed(sources, initialTail, maxLines, viewId);
+
+  const [params, setParams] = useSearchParams();
+  // Writes from timers use the newest setter, which knows every param set since (the Summary toggle, the tab).
+  const setParamsRef = useRef(setParams);
+  setParamsRef.current = setParams;
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
+  const [applied, setApplied] = useState<Applied>(NOTHING_APPLIED);
+  const [queryError, setQueryError] = useState<QueryError | null>(null);
+  const written = useRef(query);
+  const asked = useRef(0);
+  const summaryOpen = params.get("summary") === "1";
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const queryInput = useRef<HTMLInputElement>(null);
+  const uid = useId();
+  const queryErrorId = `${uid}-query-error`;
+
+  // A link that changes `q` while the tab is open (a saved query, an insight's View Logs) runs it.
+  const urlQuery = params.get("q") ?? "";
+  useEffect(() => {
+    if (urlQuery === written.current) return;
+    written.current = urlQuery;
+    setQuery(urlQuery);
+  }, [urlQuery]);
+
+  // Typing settles, then the backend runs the query; a slower answer to an older query is dropped.
+  const appliedText = applied.text;
+  const hasError = queryError !== null;
+  useEffect(() => {
+    const text = query.trim();
+    // Nothing to run and nothing to undo: no call at all.
+    if (!text && !appliedText && !hasError && !written.current) return;
+    const run = () => {
+      const ticket = ++asked.current;
+      logQueryApi.query(viewId, text).then(
+        (m) => {
+          if (ticket !== asked.current) return;
+          if (m.error) return setQueryError(m.error);
+          setQueryError(null);
+          setApplied(m.cleared ? NOTHING_APPLIED : { text, set: matchSet(m), stats: m });
+        },
+        (e: { message?: string }) => ticket === asked.current && setQueryError({ message: e.message ?? "The query didn't run.", at: 0, len: 0 }),
+      );
+      if (text !== written.current) {
+        written.current = text;
+        setParamsRef.current(
+          (p) => {
+            if (text) p.set("q", text);
+            else p.delete("q");
+            return p;
+          },
+          { replace: true },
+        );
+      }
+    };
+    const timer = window.setTimeout(run, text === appliedText ? 0 : QUERY_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+    // `appliedText` and `hasError` only decide whether and when; a new answer mustn't run the query again.
+  }, [query, viewId]);
+
+  // "The last 15 minutes" moves with the clock: a query with a time range runs again now and then.
+  const sliding = useMemo(() => lex(appliedText).some((t) => t.kind === "time"), [appliedText]);
+  useEffect(() => {
+    if (!sliding) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      const ticket = ++asked.current;
+      void logQueryApi.query(viewId, appliedText).then((m) => {
+        if (ticket === asked.current && !m.error && !m.cleared) setApplied({ text: appliedText, set: matchSet(m), stats: m });
+      });
+    }, SLIDE_MS);
+    return () => window.clearInterval(timer);
+  }, [sliding, appliedText, viewId]);
+
   const [levels, setLevels] = useState<ReadonlySet<LevelFilter>>(NO_LEVELS);
-  const [fieldFilters, setFieldFilters] = useState<[string, string][]>([]);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_SOURCES);
   const [follow, setFollow] = useState(true);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -378,8 +520,16 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
   const multi = sources.length > 1;
   const sourceInfo = useMemo(() => new Map(sources.map((s, i) => [s.id, { name: s.name, color: s.color ?? i % 8 }])), [sources]);
 
-  const view = useMemo(() => viewEntries(entries, { query, levels, fields: fieldFilters, hidden }), [entries, query, levels, fieldFilters, hidden]);
+  const match = useMemo(() => (applied.set ? entryMatcher(applied.set) : null), [applied.set]);
+  const needles = useMemo(() => wantedText(appliedText), [appliedText]);
+  const view = useMemo(() => viewEntries(entries, { match, levels, hidden }), [entries, match, levels, hidden]);
   const { shown } = view;
+
+  const alertsOn = useFeature("log-alerts");
+  const alertsList = useAlerts(alertsOn && !!alerts);
+  const rules = alerts && alerts.kind !== "kube" ? rulesFor(alertsList.data, alerts.kind === "container" ? alerts.name : null, alerts.kind === "container" ? alerts.app : alerts.name) : [];
+  const now = Date.now();
+  const firedRules = rules.filter((r) => ruleState(r, true, now) === "fired").length;
   // With AI on, error and warning entries open too, so they can be explained.
   const aiOn = useAiOn();
   const engine = useActiveKind();
@@ -407,8 +557,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
       },
     };
   };
-  const filtered = query.trim() !== "" || levels.size > 0 || fieldFilters.length > 0 || hidden.size > 0;
-  const summary = formatSummary(view.formats, formatCount);
+  const filtered = applied.set !== null || levels.size > 0 || hidden.size > 0;
+  const formats = formatSummary(view.formats, formatCount);
   const errorIndexes = view.errors;
   const currentIndex = current === null ? -1 : shown.findIndex((e) => e.id === current);
 
@@ -431,7 +581,6 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
   const markIntent = () => {
     intent.current = performance.now();
   };
-  const uid = useId();
 
   /** ↑ and ↓ move between entries; each entry's details button (or the entry itself) takes focus. */
   const onScrollerKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -475,17 +624,31 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
     setFollow(false);
   }, []);
 
-  const addField = useCallback((key: string, value: string) => setFieldFilters((f) => (f.some(([k, v]) => k === key && v === value) ? f : [...f, [key, value]])), []);
+  /** A field value adds `key=value` to the query, which runs at once. */
+  const addField = useCallback((key: string, value: string) => setQuery((q) => addTerm(q, fieldTerm(key, value))), []);
+
+  const setSummary = (on: boolean) =>
+    setParams(
+      (p) => {
+        if (on) p.set("summary", "1");
+        else p.delete("summary");
+        return p;
+      },
+      { replace: true },
+    );
+
+  /** A query from the summary or a saved query: it runs, and focus stays where it was. */
+  const runQuery = useCallback((next: string) => setQuery(next), []);
 
   const showEverything = () => {
     setQuery("");
     setLevels(NO_LEVELS);
-    setFieldFilters([]);
     setHidden(NO_SOURCES);
   };
 
   const clearAll = () => {
     clear();
+    void logQueryApi.clear(viewId).catch(() => undefined);
     setOpen(new Set());
     setCurrent(null);
   };
@@ -583,83 +746,95 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
             : `Following ${live} of ${sources.length} services`;
   }
   const errorPosition = currentIndex >= 0 ? errorIndexes.indexOf(currentIndex) : -1;
+  const kubeRules = alerts?.kind === "kube";
 
   return (
     <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown}>
+      <div className="logs-querybar">
+        <QueryField label={`Query logs for ${label}`} value={query} onChange={setQuery} error={queryError} errorId={queryErrorId} view={viewId} inputRef={queryInput} />
+        <span className="logs-querybar-actions">
+          <SavedQueries scope={saved} query={query} valid={!queryError} onPick={runQuery} />
+          <ToggleButton className="btn btn-sm btn-quiet" isSelected={summaryOpen} onChange={setSummary}>
+            <ChartColumn size={14} aria-hidden="true" />
+            <span className="btn-label">Summary</span>
+          </ToggleButton>
+          {alertsOn && alerts && (
+            <AriaButton className="btn btn-sm btn-quiet logs-rules" data-fired={firedRules > 0 || undefined} onPress={() => setRulesOpen(true)}>
+              <BellRing size={14} aria-hidden="true" />
+              <span className="btn-label">Rules</span>
+              {!kubeRules && rules.length > 0 && (
+                <span className="segment-count num">
+                  {formatCount(rules.length)}
+                  {firedRules > 0 && <span className="visually-hidden">, {formatCount(firedRules)} fired in the last hour</span>}
+                </span>
+              )}
+            </AriaButton>
+          )}
+          <IconButton size="sm" icon={Copy} label={copyAllLabel} isDisabled={shown.length === 0} onPress={() => copyEntries(shown, `${formatCount(view.lines)} log lines`)} />
+          <IconButton size="sm" icon={Eraser} label="Clear" tooltip="Clear the lines shown so far. The engine keeps the whole log." isDisabled={entries.length === 0} onPress={clearAll} />
+        </span>
+      </div>
+      {queryError && (
+        <p className="logs-query-error" id={queryErrorId}>
+          <CircleX size={14} aria-hidden="true" />
+          {queryError.message}
+          {applied.text && <span className="logs-query-kept"> Showing the last query that read.</span>}
+        </p>
+      )}
       <div className="logs-toolbar">
-        <SearchFilter label={`Search logs for ${label}`} value={query} onChange={setQuery} placeholder="Search logs…" />
         <LevelFilterControl levels={levels} counts={view.counts} onChange={setLevels} />
-        {summary && (
-          <span className="tag log-format" title={summary.detail}>
+        {formats && (
+          <span className="tag log-format" title={formats.detail}>
             <span className="visually-hidden">Format: </span>
-            {summary.label}
+            {formats.label}
           </span>
         )}
         <InlineSwitch label="Timestamps" isSelected={showTime} isDisabled={"logTimestamps" in managed.locked} onChange={(v) => update({ logTimestamps: v })} />
         <InlineSwitch label="Wrap Lines" isSelected={wrap} isDisabled={"logWrap" in managed.locked} onChange={(v) => update({ logWrap: v })} />
-        <span className="toolbar-spacer" />
-        <ButtonGroup label="Errors">
-          <IconButton size="sm" variant="default" icon={ChevronUp} label="Previous Error" tooltip="Previous Error (Shift+F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(-1)} />
-          <IconButton size="sm" variant="default" icon={ChevronDown} label="Next Error" tooltip="Next Error (F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(1)} />
-        </ButtonGroup>
-        <ToggleButton className="btn btn-sm" isSelected={follow} onChange={setFollow}>
-          Follow
-        </ToggleButton>
-        <Button size="sm" variant="quiet" icon={Copy} isDisabled={shown.length === 0} onPress={() => copyEntries(shown, `${formatCount(view.lines)} log lines`)}>
-          Copy
-        </Button>
-        <Button size="sm" variant="quiet" icon={Eraser} isDisabled={entries.length === 0} onPress={clearAll}>
-          Clear
-        </Button>
+        <span className="logs-toolbar-end">
+          <ButtonGroup label="Errors">
+            <IconButton size="sm" variant="default" icon={ChevronUp} label="Previous Error" tooltip="Previous Error (Shift+F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(-1)} />
+            <IconButton size="sm" variant="default" icon={ChevronDown} label="Next Error" tooltip="Next Error (F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(1)} />
+          </ButtonGroup>
+          <ToggleButton className="btn btn-sm" isSelected={follow} onChange={setFollow}>
+            Follow
+          </ToggleButton>
+        </span>
       </div>
-      {(multi || fieldFilters.length > 0) && (
+      {multi && (
         <div className="logs-filters">
-          {multi && (
-            <span className="suggest-row" role="group" aria-label="Services to show">
-              {sources.map((s) => (
-                <AriaButton
-                  key={s.id}
-                  className="suggest-chip app-log-chip"
-                  data-color={sourceInfo.get(s.id)?.color}
-                  aria-pressed={!hidden.has(s.id)}
-                  onPress={() =>
-                    setHidden((h) => {
-                      const next = new Set(h);
-                      if (next.has(s.id)) next.delete(s.id);
-                      else next.add(s.id);
-                      return next;
-                    })
-                  }
-                >
-                  <span className="app-dot" aria-hidden="true" />
-                  {s.name}
-                </AriaButton>
-              ))}
-            </span>
-          )}
-          {fieldFilters.length > 0 && (
-            <span className="suggest-row" role="group" aria-label="Field filters">
-              {fieldFilters.map(([key, value]) => (
-                <AriaButton
-                  key={`${key}\n${value}`}
-                  className="suggest-chip log-field-chip"
-                  aria-label={`Remove the filter ${key}: ${value}`}
-                  onPress={() => setFieldFilters((f) => f.filter(([k, v]) => k !== key || v !== value))}
-                >
-                  <span className="log-field-chip-text" translate="no">
-                    {key}: {value}
-                  </span>
-                  <X size={12} aria-hidden="true" />
-                </AriaButton>
-              ))}
-              {fieldFilters.length > 1 && (
-                <Button size="sm" variant="quiet" onPress={() => setFieldFilters([])}>
-                  Clear Fields
-                </Button>
-              )}
-            </span>
-          )}
+          <span className="suggest-row" role="group" aria-label="Services to show">
+            {sources.map((s) => (
+              <AriaButton
+                key={s.id}
+                className="suggest-chip app-log-chip"
+                data-color={sourceInfo.get(s.id)?.color}
+                aria-pressed={!hidden.has(s.id)}
+                onPress={() =>
+                  setHidden((h) => {
+                    const next = new Set(h);
+                    if (next.has(s.id)) next.delete(s.id);
+                    else next.add(s.id);
+                    return next;
+                  })
+                }
+              >
+                <span className="app-dot" aria-hidden="true" />
+                {s.name}
+              </AriaButton>
+            ))}
+          </span>
         </div>
+      )}
+      {summaryOpen && (
+        <Suspense fallback={<div className="log-summary" aria-busy="true" />}>
+          <LogSummary view={viewId} query={appliedText} draft={query} version={`${trimmed}:${view.total}`} onQuery={runQuery} onClose={() => setSummary(false)} />
+        </Suspense>
+      )}
+      {rulesOpen && alerts && (
+        <Suspense fallback={null}>
+          <AlertRules target={alerts} view={viewId} query={query} onClose={() => setRulesOpen(false)} />
+        </Suspense>
       )}
       <div className="logs-body">
         <div
@@ -687,9 +862,9 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
               <div className="logs-no-results">
                 <NoResults
                   what="lines"
-                  query={query}
+                  query={appliedText || undefined}
                   onClear={showEverything}
-                  clearLabel={levels.size || fieldFilters.length || hidden.size ? "Show Everything" : "Clear Search"}
+                  clearLabel={levels.size || hidden.size ? "Show Everything" : "Clear Query"}
                 />
               </div>
             ) : (
@@ -766,7 +941,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                         </span>
                       )}
                       <span className="log-text" id={`${uid}-${entry.id}`} translate="no">
-                        {line.message !== undefined ? <Styled text={line.message} query={query} /> : <Styled text={line.text} styles={line.styles} query={query} />}
+                        {line.message !== undefined ? <Styled text={line.message} needles={needles} /> : <Styled text={line.text} styles={line.styles} needles={needles} />}
                         {more.length > 0 && !isOpen && <span className="log-more">+{formatCount(more.length)} {more.length === 1 ? "line" : "lines"}</span>}
                       </span>
                     </div>
@@ -774,7 +949,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                       <div role="gridcell">
                         <LogDetail
                           entry={entry}
-                          query={query}
+                          needles={needles}
                           onFilter={addField}
                           explainInput={explainable(entry) ? explainInput(entry) : undefined}
                           subject={`${sourceName(entry)}: ${line.message ?? line.text}`.slice(0, 160)}
@@ -805,6 +980,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
       <div className="logs-foot">
         <span className="num">
           {filtered ? `${formatCount(view.lines)} of ${formatCount(view.total)} lines` : `${formatCount(view.total)} lines`}
+          {applied.stats && <span title="How long the query took over the lines held when it ran"> · queried in {formatMs(applied.stats.tookMs)}</span>}
           {trimmed > 0 && ` · ${formatCount(trimmed)} earlier trimmed`}
           {errorPosition >= 0 && " · "}
           <span role="status">

@@ -2413,19 +2413,987 @@ input[type="search"]::-webkit-search-cancel-button {
   margin-top: 0;
 }
 
-.log-field-chip {
-  border-style: solid;
+/* ───────────── Log queries ───────────── */
+
+/* The query bar sits over the toolbar: the field takes the room, Saved, Summary, Rules, Copy and
+   Clear follow it, and move under it when the window is too narrow for both. */
+.logs-querybar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) 0;
+  background: var(--surface-1);
+}
+
+.logs-querybar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: auto;
+}
+
+/* Error arrows and Follow stay together at the end of the toolbar, and wrap together. */
+.logs-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-left: auto;
+}
+
+.query-field.search {
+  flex: 1;
+  width: auto;
+  min-width: min(16rem, 100%);
+}
+
+.query-field .search-icon {
+  z-index: var(--z-raised);
+}
+
+.query-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--r2);
+  background: var(--surface-2);
+}
+
+/* The input's own text is transparent; the colored copy under it shows through, caret and all. */
+.query-field .query-input {
+  position: relative;
+  z-index: var(--z-raised);
+  padding-right: var(--s16);
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-ligatures: none;
+}
+
+.query-field .query-input::selection {
+  background: color-mix(in oklab, var(--accent), transparent 65%);
+  color: transparent;
+}
+
+.query-field .query-input:focus {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  outline: var(--hairline) solid var(--accent);
+  outline-offset: calc(-1 * var(--hairline));
+}
+
+.query-field .query-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.query-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s16) 0 calc(var(--s8) + var(--hairline));
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-ligatures: none;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.query-layer-text {
   color: var(--ink);
 }
 
-.log-field-chip-text {
-  max-width: 40ch;
-  overflow: clip;
+.q-field {
+  color: var(--info);
+}
+
+.q-op,
+.q-paren {
+  color: var(--ink-3);
+}
+
+.q-value,
+.q-phrase {
+  color: var(--ok);
+}
+
+.q-not {
+  color: var(--danger);
+}
+
+.q-keyword {
+  color: var(--syntax-keyword);
+  font-weight: var(--weight-semibold);
+}
+
+.q-time {
+  color: var(--tone-data);
+}
+
+.query-layer [data-error] {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-skip-ink: none;
+  text-underline-offset: var(--s0-5);
+}
+
+.query-clear {
+  position: absolute;
+  right: var(--s8);
+  z-index: var(--z-raised);
+  align-self: center;
+}
+
+.query-help-button {
+  position: absolute;
+  right: var(--s0);
+  z-index: var(--z-raised);
+  align-self: center;
+}
+
+.query-field[data-empty] .query-clear {
+  display: none;
+}
+
+.query-suggestions {
+  position: absolute;
+  top: calc(100% + var(--s1));
+  left: 0;
+  z-index: var(--z-float);
+  display: grid;
+  width: min(30rem, 100%);
+  max-height: 14rem;
+  padding: var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.query-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r1);
+  cursor: pointer;
+}
+
+.query-suggestion[aria-selected="true"] {
+  background: var(--surface-hover);
+}
+
+.query-suggestion-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
   font-family: var(--font-mono);
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.query-suggestion[data-kind="field"] .query-suggestion-label {
+  color: var(--info);
+}
+
+.query-suggestion[data-kind="time"] .query-suggestion-label {
+  color: var(--tone-data);
+}
+
+.query-suggestion-detail {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.query-help {
+  width: min(32rem, 92vw);
+}
+
+.query-help-dialog {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  outline: none;
+}
+
+.query-help-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.query-help-lead {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.query-help-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.query-help-example {
+  display: grid;
+  grid-template-columns: minmax(10rem, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s3);
+  width: 100%;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.query-help-example[data-hovered],
+.query-help-example[data-focus-visible] {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.query-help-example code {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.logs-query-error {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1-5);
+  padding: var(--s1) var(--s3) 0;
+  background: var(--surface-1);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.logs-query-error svg {
+  flex: none;
+}
+
+.logs-query-kept {
+  color: var(--ink-3);
+}
+
+.logs-rules[data-fired] svg {
+  color: var(--danger);
+}
+
+.logs-rules[data-fired] .segment-count {
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+
+@media (forced-colors: active) {
+  /* System colors replace the token colors; the input shows its own text. */
+  .query-layer {
+    display: none;
+  }
+
+  .query-field .query-input {
+    color: FieldText;
+  }
+}
+
+/* The Summary panel: levels over time, top values and a numeric field's spread. It takes up to
+   half the Logs box and gives way first when the box is short, so the lines keep about five rows
+   under it. The shade on its bottom edge shows while there's more to scroll: the solid strip
+   scrolls with the content and covers the shade once the end is in view. */
+.log-summary {
+  container-type: inline-size;
+  display: grid;
+  flex: 0 1 auto;
+  gap: var(--s2);
+  min-height: 3rem;
+  max-height: min(45%, 17rem);
+  padding: var(--s2) var(--s3) var(--s3);
+  overflow-y: auto;
+  border-bottom: var(--hairline) solid var(--line);
+  background:
+    linear-gradient(var(--surface-1), var(--surface-1)) bottom / 100% var(--s3) no-repeat local,
+    linear-gradient(transparent, color-mix(in oklab, var(--ink-3), transparent 65%)) bottom / 100% var(--s3) no-repeat scroll,
+    var(--surface-1);
+  font-size: var(--text-sm);
+}
+
+.log-summary + .logs-body {
+  min-height: 6rem;
+}
+
+/* On a detail page the Logs box fills what the header leaves, with the tabs kept at least 16rem
+   tall. The query bar and the summary add rows to the box, so the tabs' floor grows by the same
+   amount and the lines keep their room; in a short window the page scrolls instead. */
+.page-detail .tabs:has(.logs-querybar) {
+  min-height: 18.5rem;
+}
+
+.page-detail .tabs:has(.log-summary) {
+  min-height: 30rem;
+}
+
+.log-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-width: 0;
+}
+
+.log-summary-title {
+  font-weight: var(--weight-semibold);
+}
+
+.log-summary-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.log-summary-head > .btn {
+  margin-left: auto;
+}
+
+.log-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s5);
+}
+
+@container (max-width: 52rem) {
+  .log-summary-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .log-summary-pane:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 30rem) {
+  .log-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.log-summary-pane {
+  display: grid;
+  align-content: start;
+  gap: var(--s1-5);
+  min-width: 0;
+}
+
+.log-summary-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  min-height: 1.5rem;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.log-summary-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-summary-picker-button {
+  max-width: 11rem;
+  min-height: 1.5rem;
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+
+.log-summary-note,
+.log-summary-empty {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.log-summary-empty {
+  font-size: var(--text-sm);
+}
+
+.log-hist {
+  display: grid;
+  gap: var(--s1);
+}
+
+.log-hist-bars {
+  display: flex;
+  align-items: stretch;
+  gap: var(--hairline);
+  height: 4rem;
+  border-bottom: var(--hairline) solid var(--line-strong);
+}
+
+.log-hist-bar {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-width: 0.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r0) var(--r0) 0 0;
+  background: transparent;
+}
+
+.log-hist-bar:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.log-hist-bar:disabled {
+  cursor: default;
+}
+
+.log-hist-bar:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+.log-hist-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  min-height: var(--hairline);
+}
+
+.log-hist-part {
+  flex-basis: 0;
+  min-height: var(--hairline);
+}
+
+.log-hist-part[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.log-hist-part[data-tone="warn"] {
+  background: var(--warn);
+}
+
+.log-hist-part[data-tone="info"] {
+  background: var(--info);
+}
+
+.log-hist-part[data-tone="idle"] {
+  background: var(--ink-3);
+}
+
+.log-hist-part[data-tone="none"] {
+  background: var(--line-strong);
+}
+
+.log-hist-axis,
+.log-spread-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.log-top-list {
+  display: grid;
+  gap: var(--hairline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--s2);
+  row-gap: var(--s0-5);
+  width: 100%;
+  padding: var(--s0-5) var(--s1);
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+}
+
+.log-top-row:hover,
+.log-top-row:focus-visible {
+  background: var(--surface-hover);
+}
+
+.log-top-value {
+  font-size: var(--text-xs);
+}
+
+.log-top-count {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.log-top-meter {
+  grid-column: 1 / -1;
+  height: 0.1875rem;
+  border-radius: var(--r0);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.log-top-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.log-spread {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--hairline);
+  height: 2.5rem;
+  border-bottom: var(--hairline) solid var(--line-strong);
+}
+
+.log-spread > span {
+  flex: 1;
+  min-height: var(--hairline);
+  border-radius: var(--r0) var(--r0) 0 0;
+  background: var(--tone-data);
+}
+
+.log-percentiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s1);
+  margin: 0;
+}
+
+.log-percentiles > div {
+  display: grid;
+  min-width: 0;
+}
+
+.log-percentiles dt {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.log-percentiles dd {
+  margin: 0;
+}
+
+.log-percentile {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  text-decoration: underline dotted var(--ink-3);
+  text-overflow: ellipsis;
+  text-underline-offset: var(--s0-5);
+  white-space: nowrap;
+}
+
+.log-percentile:hover {
+  text-decoration-color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .log-hist-part,
+  .log-spread > span,
+  .log-top-meter > span {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .log-hist-part + .log-hist-part {
+    border-bottom: var(--hairline) solid Canvas;
+  }
+
+  /* Hover backgrounds don't survive forced colors, so each bar marks its own stretch of the axis. */
+  .log-hist-bar {
+    border-bottom: var(--hairline) solid CanvasText;
+  }
+}
+
+/* Saved queries: the Saved popover. */
+.saved-queries {
+  width: min(26rem, 92vw);
+}
+
+.saved-queries-dialog {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  outline: none;
+}
+
+.saved-queries-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.saved-queries-empty {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.saved-queries-list {
+  display: grid;
+  gap: var(--hairline);
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.saved-query {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  border-radius: var(--r1);
+}
+
+.saved-query[data-current] {
+  background: var(--accent-soft);
+}
+
+.saved-query-run {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+}
+
+.saved-query-run[data-hovered],
+.saved-query-run[data-focus-visible] {
+  background: var(--surface-hover);
+}
+
+.saved-query-name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.saved-query-text {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.saved-queries-form {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.saved-queries-row {
+  display: flex;
+  gap: var(--s2);
+}
+
+/* Alert rules: the Rules dialog. */
+.alert-rules-lead {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.alert-rules-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: var(--hairline) dashed var(--line-strong);
+  border-radius: var(--r2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.alert-rules-empty svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.alert-rule-list {
+  display: grid;
+  max-height: min(24rem, 50vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  list-style: none;
+}
+
+.alert-rule {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+}
+
+.alert-rule + .alert-rule {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.alert-rule[data-state="fired"] {
+  background: linear-gradient(90deg, var(--danger) 0 var(--ring), color-mix(in oklab, var(--danger-soft), transparent 40%) var(--ring));
+}
+
+.alert-rule-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.alert-rule-name {
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.alert-rule-head .lamp {
+  flex: none;
+  font-size: var(--text-xs);
+}
+
+.alert-rule-when {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.alert-rule-when code {
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.alert-rule-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.alert-rule-meta svg {
+  vertical-align: middle;
+}
+
+.alert-delivery[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.alert-delivery[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.alert-firings {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.alert-firings li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.alert-firing-time {
+  flex: none;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.alert-firing-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.alert-firings .link {
+  flex: none;
+}
+
+.alert-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2);
+  border-radius: var(--r1);
+  background: var(--danger-soft);
+  font-size: var(--text-sm);
+}
+
+.alert-confirm > span {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.alert-editor {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+/* The editor runs longer than a short window, so its buttons stay pinned to the dialog's bottom
+   edge while the fields scroll under them. */
+.alert-editor-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5));
+  padding: var(--s3) var(--s5) var(--s5);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+}
+
+.alert-editor .query-field.search {
+  width: 100%;
+}
+
+.alert-when,
+.alert-webhook {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.alert-when > legend,
+.alert-webhook > legend {
+  margin-bottom: var(--s1);
+  padding: 0;
+}
+
+.alert-webhook > .field {
+  justify-self: stretch;
+}
+
+.alert-when-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.alert-number {
+  width: 5rem;
+}
+
+.alert-preview {
+  min-height: 1lh;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.alert-webhook-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.alert-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--text-sm);
+}
+
+@media (forced-colors: active) {
+  .alert-rule[data-state="fired"] {
+    border-left: var(--ring) solid Highlight;
+    background: none;
+  }
+}
+
+/* Settings > Alert rules: every rule, each with Open Logs and its switch. */
+.settings-alert-rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-alert-rule {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s2) 0;
+}
+
+.settings-alert-rule + .settings-alert-rule {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.settings-alert-rule-text {
+  display: grid;
+  flex: 1;
+  gap: var(--s0-5);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.settings-alert-rule-text code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.settings-alert-rule-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.settings-alert-rule-name .lamp {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .log-levels .segment {

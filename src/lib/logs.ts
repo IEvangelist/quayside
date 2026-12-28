@@ -1,9 +1,11 @@
 import type { LogFormat, LogLevel, LogLine, LogStyle } from "./api";
+import { inSet, type MatchSet } from "./logquery";
 
 /**
  * Log entries for the log viewer: a line plus the continuation lines (stack frames, indented
- * bodies) folded into it. Quayside's engine side recognizes formats and marks continuations;
- * this side groups, filters and renders. Everything here is a pure function so it can be tested.
+ * bodies) folded into it. Quayside's engine side recognizes formats, marks continuations and runs
+ * queries; this side groups, filters and renders. Everything here is a pure function so it can be
+ * tested.
  */
 export interface LogEntry {
   /** Stable for the life of the view: React keys, expanded state, the current error. */
@@ -19,8 +21,8 @@ export interface LogEntry {
   bucket: LevelFilter | null;
   label: string | null;
   structured: boolean;
-  /** Lower-cased search text, built the first time a search needs it. */
-  hay?: string;
+  /** The newest continuation line that said whether the entry matches the query, and what it said. */
+  flip?: { seq: number; q: boolean };
 }
 
 export type LevelFilter = "errors" | "warnings" | "info" | "debug";
@@ -83,7 +85,7 @@ export function mergeEntries(
             out = out.slice();
             copied = true;
           }
-          target = { ...e, more: e.more.slice(), hay: undefined };
+          target = { ...e, more: e.more.slice() };
           out[i] = target;
           latest.set(line.stream, target);
           break;
@@ -92,7 +94,8 @@ export function mergeEntries(
       if (target) {
         if (target.more === NONE) target.more = [line];
         else target.more.push(line);
-        target.hay = undefined;
+        // A trace line can change whether its entry matches the view's query.
+        if (line.q !== undefined) target.flip = { seq: line.seq ?? 0, q: line.q };
         continue;
       }
     }
@@ -142,24 +145,24 @@ export function capEntries(entries: LogEntry[], max: number): { entries: LogEntr
   return { entries: entries.slice(drop), trimmed };
 }
 
-function haystack(entry: LogEntry): string {
-  if (entry.hay === undefined) {
-    const { line, more } = entry;
-    let text = line.text;
-    if (line.message) text += `\n${line.message}`;
-    if (line.fields) for (const [k, v] of line.fields) text += `\n${k}\n${v}`;
-    for (const m of more) text += `\n${m.text}`;
-    entry.hay = text.toLowerCase();
-  }
-  return entry.hay;
+/**
+ * Whether an entry matches the query the view had when `set` came back: the bitmap for lines it
+ * held then, and each later line's own mark. A trace line that arrived later has the last word.
+ */
+export function entryMatcher(set: MatchSet): (entry: LogEntry) => boolean {
+  return (entry) => {
+    if (entry.flip && entry.flip.seq > set.through) return entry.flip.q;
+    const seq = entry.line.seq;
+    if (seq === undefined) return false;
+    return seq <= set.through ? inSet(set, seq) : entry.line.q === true;
+  };
 }
 
 export interface LogFilters {
-  query: string;
+  /** The query's matches; null shows every entry. */
+  match: ((entry: LogEntry) => boolean) | null;
   /** Empty shows every level, including lines without one. */
   levels: ReadonlySet<LevelFilter>;
-  /** Field filters (`key: value`); an entry must have all of them. */
-  fields: readonly (readonly [string, string])[];
   /** Sources to leave out. */
   hidden: ReadonlySet<string>;
 }
@@ -208,12 +211,11 @@ export function formatSummary(formats: Map<string, number>, count: (n: number) =
 }
 
 export function viewEntries(entries: readonly LogEntry[], filters: LogFilters): LogView {
-  const q = filters.query.trim().toLowerCase();
   const counts: Record<LevelFilter, number> = { errors: 0, warnings: 0, info: 0, debug: 0 };
   const formats = new Map<string, number>();
   const shown: LogEntry[] = [];
   const errors: number[] = [];
-  const { hidden, fields, levels } = filters;
+  const { hidden, match, levels } = filters;
   let lines = 0;
   let total = 0;
   let anyLevel = false;
@@ -227,8 +229,7 @@ export function viewEntries(entries: readonly LogEntry[], filters: LogFilters): 
     if (label) formats.set(label, (formats.get(label) ?? 0) + 1);
 
     if (hidden.size && hidden.has(entry.source)) continue;
-    if (fields.length && !fields.every(([k, v]) => entry.line.fields?.some(([fk, fv]) => fk === k && fv === v))) continue;
-    if (q && !haystack(entry).includes(q)) continue;
+    if (match && !match(entry)) continue;
     if (bucket) counts[bucket]++;
     if (levels.size && (!bucket || !levels.has(bucket))) continue;
     if (bucket === "errors") errors.push(shown.length);
@@ -248,18 +249,22 @@ export function nextError(shown: readonly LogEntry[], from: number, direction: 1
   return -1;
 }
 
-/** Where `query` occurs in `text`, case-insensitively, as [start, end) pairs (at most 50). */
-export function matchRanges(text: string, query: string): [number, number][] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
+/** Where any of `needles` occurs in `text`, case-insensitively, as [start, end) pairs (at most 50). */
+export function matchRanges(text: string, needles: readonly string[]): [number, number][] {
+  const wanted = needles.map((n) => n.trim().toLowerCase()).filter(Boolean);
+  if (!wanted.length) return [];
   const lower = text.toLowerCase();
+  // Lowercasing can change a string's length; marks are only placed when it doesn't.
+  if (lower.length !== text.length) return [];
   const out: [number, number][] = [];
-  let at = lower.indexOf(q);
-  while (at !== -1 && out.length < 50) {
-    out.push([at, at + q.length]);
-    at = lower.indexOf(q, at + q.length);
+  for (const q of wanted) {
+    let at = lower.indexOf(q);
+    while (at !== -1 && out.length < 50) {
+      out.push([at, at + q.length]);
+      at = lower.indexOf(q, at + q.length);
+    }
   }
-  return out;
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 export interface Segment {
@@ -268,9 +273,9 @@ export interface Segment {
   match: boolean;
 }
 
-/** Splits text where ANSI styles or search matches start and end, so each piece renders once. */
-export function segments(text: string, styles: readonly LogStyle[] | undefined, query: string): Segment[] {
-  const matches = matchRanges(text, query);
+/** Splits text where ANSI styles or query matches start and end, so each piece renders once. */
+export function segments(text: string, styles: readonly LogStyle[] | undefined, needles: readonly string[]): Segment[] {
+  const matches = matchRanges(text, needles);
   if (!styles?.length && !matches.length) return [{ text, match: false }];
   const cuts = new Set([0, text.length]);
   for (const s of styles ?? []) cuts.add(Math.min(s.s, text.length)).add(Math.min(s.e, text.length));

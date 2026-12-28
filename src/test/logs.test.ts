@@ -5,6 +5,7 @@ import {
   ansiProps,
   contrastRatio,
   entryJson,
+  entryMatcher,
   entryText,
   formatSummary,
   mergeEntries,
@@ -85,7 +86,7 @@ describe("viewEntries", () => {
     100,
     next,
   );
-  const filters = (f: Partial<LogFilters>): LogFilters => ({ query: "", levels: new Set(), fields: [], hidden: new Set(), ...f });
+  const filters = (f: Partial<LogFilters>): LogFilters => ({ match: null, levels: new Set(), hidden: new Set(), ...f });
   const shownTexts = (f: Partial<LogFilters>) => viewEntries(entries, filters(f)).shown.map((e) => e.line.message ?? e.line.text);
 
   it("counts levels and shows everything, unleveled lines included, with no level picked", () => {
@@ -101,15 +102,14 @@ describe("viewEntries", () => {
     expect(shownTexts({ levels: new Set<LevelFilter>(["warnings", "debug"]) })).toEqual(["WARN low disk", "debug detail"]);
   });
 
-  it("searches messages and field values, and counts within the search", () => {
-    expect(shownTexts({ query: "ORDER" })).toEqual(["payment failed", "ok"]);
-    expect(shownTexts({ query: "8" })).toEqual(["ok"]);
-    expect(viewEntries(entries, filters({ query: "disk" })).counts).toEqual({ errors: 0, warnings: 1, info: 0, debug: 0 });
+  it("shows what the query matched, and counts levels within it", () => {
+    const disk = (e: LogEntry) => e.line.text.includes("disk") || e.line.text.includes("crash");
+    expect(shownTexts({ match: disk })).toEqual(["WARN low disk", "fatal crash"]);
+    expect(viewEntries(entries, filters({ match: disk })).counts).toEqual({ errors: 1, warnings: 1, info: 0, debug: 0 });
+    expect(shownTexts({ match: disk, levels: new Set<LevelFilter>(["warnings"]) })).toEqual(["WARN low disk"]);
   });
 
-  it("filters by field values and hidden sources", () => {
-    expect(shownTexts({ fields: [["order", "7"]] })).toEqual(["payment failed"]);
-    expect(shownTexts({ fields: [["order", "7"], ["order", "8"]] })).toEqual([]);
+  it("hides sources", () => {
     expect(shownTexts({ hidden: new Set(["c1"]) })).toEqual([]);
   });
 
@@ -121,6 +121,41 @@ describe("viewEntries", () => {
     expect(nextError(shown, shown.length, -1)).toBe(3);
     expect(nextError(shown, 0, -1)).toBe(3);
     expect(nextError(viewEntries(entries, filters({ levels: new Set<LevelFilter>(["info"]) })).shown, -1, 1)).toBe(-1);
+  });
+});
+
+describe("entryMatcher", () => {
+  // The backend numbers each line (`seq`) and answers a query with a bitmap of the lines it held.
+  const set = (base: number, through: number, matching: number[]) => {
+    const bits = new Uint8Array(Math.ceil((through - base + 1) / 8));
+    for (const s of matching) bits[(s - base) >> 3] |= 1 << ((s - base) & 7);
+    return { base, through, bits };
+  };
+
+  it("reads held lines from the bitmap and later lines from their own mark", () => {
+    const next = ids();
+    const { entries } = mergeEntries(
+      [],
+      [line(ts(1), "a", { seq: 3 }), line(ts(2), "b", { seq: 4 }), line(ts(3), "c", { seq: 10, q: true }), line(ts(4), "d", { seq: 11, q: false }), line(ts(5), "e")],
+      "c1",
+      100,
+      next,
+    );
+    const matches = entryMatcher(set(3, 9, [4]));
+    expect(entries.map(matches)).toEqual([false, true, true, false, false]);
+  });
+
+  it("lets a later stack trace line change whether its entry matches", () => {
+    const next = ids();
+    let { entries } = mergeEntries([], [line(ts(1), "Unhandled exception", { seq: 20, q: false })], "c1", 100, next);
+    const matches = entryMatcher(set(1, 19, []));
+    expect(matches(entries[0])).toBe(false);
+    // `timeout` was only in the trace: the line that completed it says the entry matches now.
+    ({ entries } = mergeEntries(entries, [line(ts(1), "  at Timeout.check()", { seq: 21, cont: true, q: true })], "c1", 100, next));
+    expect(entries[0].flip).toEqual({ seq: 21, q: true });
+    expect(matches(entries[0])).toBe(true);
+    // A query set after the trace arrived answers from its bitmap, which covers the trace line.
+    expect(entryMatcher(set(20, 21, []))(entries[0])).toBe(false);
   });
 });
 
@@ -153,21 +188,23 @@ describe("log formats", () => {
 });
 
 describe("ANSI rendering", () => {
-  it("splits text at style edges and search matches", () => {
+  it("splits text at style edges and the query's words", () => {
     const red = { s: 0, e: 5, fg: 1 };
-    expect(segments("error: disk full", [red], "DISK")).toEqual([
+    expect(segments("error: disk full", [red], ["DISK"])).toEqual([
       { text: "error", style: red, match: false },
       { text: ": ", style: undefined, match: false },
       { text: "disk", style: undefined, match: true },
       { text: " full", style: undefined, match: false },
     ]);
-    expect(segments("plain", undefined, "")).toEqual([{ text: "plain", match: false }]);
+    expect(segments("plain", undefined, [])).toEqual([{ text: "plain", match: false }]);
     // A match inside a styled run keeps the style on both halves.
-    expect(segments("abcdef", [{ s: 0, e: 6, a: 1 }], "cd").map((s) => [s.text, !!s.style, s.match])).toEqual([
+    expect(segments("abcdef", [{ s: 0, e: 6, a: 1 }], ["cd"]).map((s) => [s.text, !!s.style, s.match])).toEqual([
       ["ab", true, false],
       ["cd", true, true],
       ["ef", true, false],
     ]);
+    // Every word the query looks for is marked.
+    expect(segments("timeout after retry", undefined, ["retry", "timeout"]).filter((s) => s.match).map((s) => s.text)).toEqual(["timeout", "retry"]);
   });
 
   it("maps the 16 colors to theme tokens and keeps the rest readable in both themes", () => {

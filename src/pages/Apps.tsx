@@ -563,8 +563,9 @@ function AppLogs({ name, services }: { name: string; services: AppContainer[] })
     () => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.name, state: s.state, color: i % 8 }] : [])),
     [services],
   );
+  const scope = useMemo(() => ({ kind: "app" as const, name }), [name]);
   if (sources.length === 0) return <EmptyState title="Nothing to show yet">Start the app, and every service's output streams here together.</EmptyState>;
-  return <Logs sources={sources} label={name} initialTail={300} emptyText="Waiting for output…" />;
+  return <Logs sources={sources} label={name} initialTail={300} emptyText="Waiting for output…" saved={scope} alerts={scope} />;
 }
 
 // ───────────── Detail ─────────────
