@@ -384,7 +384,7 @@ function runOrder(asked: string[]): TargetSpec[] {
 
 const TICK = 600;
 
-function bakeRun(engine: EngineKind, request: BakeRequest, jobId: string, onProgress: unknown): Promise<RunReport> {
+function bakeRun(request: BakeRequest, jobId: string, onProgress: unknown): Promise<RunReport> {
   const send = sender<RunReport>(onProgress);
   const folder = request.source.folder;
   const files = request.source.files;
@@ -879,7 +879,7 @@ export const handlers: Record<string, Handler> = {
       return definition(source.folder, source.files);
     });
   },
-  bake_run: (a) => bakeRun(a.engine as EngineKind, a.request as BakeRequest, String(a.jobId), a.onProgress),
+  bake_run: (a) => bakeRun(a.request as BakeRequest, String(a.jobId), a.onProgress),
   builder_plan: (a) => plan(a.spec as NewBuilder),
   builder_create: (a) => createBuilder(a.spec as NewBuilder, String(a.jobId), a.onReport),
   builder_start: (a) => {

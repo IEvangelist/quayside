@@ -168,6 +168,9 @@ jobs:
       - name: Type check and build
         id: build
         run: pnpm build
+      # The demo's fixtures are type-checked nowhere else: its vite build only strips the types.
+      - name: Type check the demo
+        run: pnpm exec tsc -p demo/tsconfig.json
       # The size main had, from its last CI run, so the summary can show what this change adds.
       - name: Startup bundle size on main
         if: github.event_name != 'push'

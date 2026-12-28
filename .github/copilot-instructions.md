@@ -22,6 +22,7 @@ Install with `pnpm install --frozen-lockfile`.
 |---|---|---|
 | Unit and DOM tests, design tokens, polling and render budgets | `pnpm test` | yes |
 | Type check and bundle | `pnpm build` | yes |
+| Type check the demo's fixtures | `pnpm exec tsc -p demo/tsconfig.json` | yes |
 | Rust lint | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | yes |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
 | Docs site, including the prose lint | `pnpm demo:build && pnpm site:build` | yes |
