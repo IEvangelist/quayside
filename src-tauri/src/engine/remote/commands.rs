@@ -413,7 +413,12 @@ async fn close_shared(target: &Target) {
 #[crate::telemetry::command]
 pub async fn remote_engine_select(app: AppHandle, state: State<'_, AppState>, id: String) -> EngineResult<ActiveEngine> {
     let engine = super::get(&id).ok_or_else(|| EngineError::InvalidInput("That remote engine is gone.".into()))?;
-    let result = select(&app, &state, &engine).await;
+    select_recorded(&app, &state, &engine).await
+}
+
+/// Switches to `engine` and records the outcome, for the window and for `quayside engine use`.
+pub async fn select_recorded(app: &AppHandle, state: &AppState, engine: &RemoteEngine) -> EngineResult<ActiveEngine> {
+    let result = select(app, state, engine).await;
     crate::telemetry::outcome("engine.selected", format_args!("Use {}", engine.name), &[("quayside.engine", engine.kind.display_name().into())], &result);
     result
 }
