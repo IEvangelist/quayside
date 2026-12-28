@@ -55,7 +55,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Planned |
 | Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Planned |
 | Release engineering | [More ways to install](specs/w4-packaging.md) |  | Done |
-| Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Planned |
+| Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |

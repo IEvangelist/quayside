@@ -327,7 +327,8 @@ export function BuildsPage() {
                   const steps = stepSummary(b.progress);
                   const running = b.status === "running";
                   return (
-                    <Row id={b.id} columns={columns} className="react-aria-Row row-enter">
+                    // React Aria keeps a row's cells until its build or the clock changes, and running builds count up.
+                    <Row id={b.id} columns={columns} className="react-aria-Row row-enter" dependencies={[now]}>
                       {(col) => {
                         switch (col.id) {
                           case "name":
