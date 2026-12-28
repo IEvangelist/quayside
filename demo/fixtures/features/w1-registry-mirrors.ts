@@ -164,7 +164,7 @@ function test(args: Record<string, unknown>) {
   };
   const dead = url === DEAD;
   const untrusted = url === PRIVATE && !caTrusted;
-  const missing = url.includes("pages.contoso.com");
+  const missing = host === "pages.contoso.com";
   const signIn = host.startsWith("artifactory.");
   return job<MirrorReport>(args.jobId as string | undefined, (resolve) => {
     const finish = () => {

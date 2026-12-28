@@ -1,0 +1,19 @@
+# OSV-Scanner, and OpenSSF Scorecard's Vulnerabilities check, read this file next to Cargo.lock.
+# These advisories say a crate is unmaintained; none reports a flaw. Each entry names why it stays
+# and when it comes out. Real vulnerabilities are fixed by updating, not listed here.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+reason = "zvariant merged into zbus 6. tauri-plugin-notification 2.8.1, -opener 2.7.3 and -single-instance 2.5.5 (the newest) still require zbus 5. Remove once they move to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+reason = "zbus_names merged into zbus 6. Same Tauri plugins as RUSTSEC-2026-0370; remove with it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+reason = "zvariant_derive merged into zbus 6. Same Tauri plugins as RUSTSEC-2026-0370; remove with it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0374"
+reason = "basic-toml is archived. Only i18n-config uses it, inside the i18n-embed proc macros age 0.13 (the newest) pulls in, so it runs at compile time. Remove once age drops it."
