@@ -2585,7 +2585,7 @@ async fn rename_container(ctx: &Ctx, spec: &Spec, a: RenameArgs, consent: &mut O
     ask(ctx, spec, engine, format!("Rename {} to {name}?", c.name), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Rename {} to {name}", c.name), format!("Renamed {} to {name}", c.name))?;
-    let result = backend.rename(&c.id, &name).await;
+    let result = backend.rename_as(&c.id, &name, crate::timeline::Actor::from_client(&ctx.client)).await;
     job.finish(&result);
     result?;
     Ok(format!("Renamed {} to {name} on {on}.", c.name))
@@ -2609,7 +2609,7 @@ async fn commit_container(ctx: &Ctx, spec: &Spec, a: CommitArgs, consent: &mut O
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Commit {} to {reference}", c.name), format!("Committed {} to {reference}", c.name))?;
     let mut log = job.logger();
-    let result = backend.commit(&c.id, &commit, job.token.clone(), &mut log).await;
+    let result = backend.commit_as(&c.id, &commit, job.token.clone(), &mut log, crate::timeline::Actor::from_client(&ctx.client)).await;
     job.finish(&result);
     let id = result?;
     let short = id.trim_start_matches("sha256:").chars().take(12).collect::<String>();

@@ -96,6 +96,10 @@ pub enum Expect {
     /// One container replaced: the old one stops, is renamed or removed, the new one is created and started.
     Recreate,
     Update,
+    /// A container renamed in place.
+    Rename,
+    /// A commit pauses the container while its files are written, then resumes it.
+    Commit,
 }
 
 impl Expect {
@@ -129,6 +133,8 @@ impl Expect {
             Expect::Create => matches!(kind, Kind::Create | Kind::Start | Kind::Rename),
             Expect::Recreate => matches!(kind, Kind::Create | Kind::Start | Kind::Die | Kind::Destroy | Kind::Rename),
             Expect::Update => matches!(kind, Kind::Update),
+            Expect::Rename => matches!(kind, Kind::Rename),
+            Expect::Commit => matches!(kind, Kind::Pause | Kind::Unpause),
         }
     }
 }

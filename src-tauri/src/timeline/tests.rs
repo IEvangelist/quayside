@@ -322,6 +322,28 @@ fn an_action_claims_the_events_it_expects_and_no_others() {
 }
 
 #[test]
+fn a_rename_and_a_commit_claim_only_their_own_events() {
+    let you = Actor::You;
+    attribution::push_for_test(EngineKind::Podman, Target::container("ffffffffffff1111", None), Expect::Rename, you.clone(), "rename-1", None);
+    assert_eq!(attribute(EngineKind::Podman, Kind::Rename, "ffffffffffff1111", "web", None, None).map(|a| a.1), Some("rename-1".into()));
+    assert_eq!(attribute(EngineKind::Podman, Kind::Die, "ffffffffffff1111", "web", None, None), None, "a rename doesn't stop it");
+    attribution::push_for_test(EngineKind::Podman, Target::container("eeeeeeeeeeee2222", None), Expect::Commit, you.clone(), "commit-2", None);
+    for kind in [Kind::Pause, Kind::Unpause] {
+        assert_eq!(attribute(EngineKind::Podman, kind, "eeeeeeeeeeee2222", "db", None, None).map(|a| a.1), Some("commit-2".into()), "{kind:?}");
+    }
+    assert_eq!(attribute(EngineKind::Podman, Kind::Die, "eeeeeeeeeeee2222", "db", None, None), None, "a commit doesn't stop it");
+
+    // WSL Containers' events leave a rename out, so Quayside writes the entry its event would have.
+    let known = known("web-old", Some("shop"), Some("web"));
+    let entry = changes::rename_entry("ffffffffffff1111", Some("web-old"), "web", Some(&known), you.clone(), NOW);
+    assert_eq!(
+        (entry.kind, entry.title.as_str(), entry.container.as_deref(), entry.app.as_deref(), entry.detail.old_name.as_deref()),
+        (Kind::Rename, "Renamed from web-old", Some("web"), Some("shop"), Some("web-old"))
+    );
+    assert_eq!(changes::rename_entry("ffffffffffff1111", None, "web", None, you, NOW).title, "Renamed");
+}
+
+#[test]
 fn agents_go_by_their_client_name_and_the_assistant_by_its_own() {
     assert_eq!(Actor::from_client("Claude Code"), Actor::Agent { name: "Claude Code".into() });
     assert_eq!(Actor::from_client(crate::ai::AGENT_CLIENT), Actor::Assistant);

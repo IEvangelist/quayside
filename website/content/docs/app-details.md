@@ -44,7 +44,7 @@ The Timeline tab shows what happened to the app and its containers, when, and wh
 - engine events for the app's containers: created, started, exited with an exit code, killed, out of memory, healthy or unhealthy, renamed, updated and removed
 - Apply Changes, with the containers it created, recreated and started, why it recreated each one, and the compose file's diff since the last Apply Changes
 - a container moving to a new image, with the old and new image IDs
-- stops, starts and restarts from Quayside, Watch rebuilds, and edits to the compose file from Quayside, Watch or the [AI assistant](/docs/ai)
+- stops, starts, restarts, renames, duplicates and commits from Quayside, Watch rebuilds, and edits to the compose file from Quayside, Watch or the [AI assistant](/docs/ai)
 - changes agents made through the [MCP server](/docs/mcp-server), under the name the agent gave
 - edits to the compose file from an editor, Git or another program, noticed the next time Quayside reads the file
 

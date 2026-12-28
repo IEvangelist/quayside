@@ -384,6 +384,39 @@ pub fn action_failed(engine: EngineKind, id: &str, name: Option<&str>, verb: &st
     writer::append(engine, subjects(&name, app.as_deref()), entry);
 }
 
+/// Records a rename as `actor`'s where the engine's events leave it out: WSL Containers renames
+/// through its session's daemon, whose events its own stream doesn't carry. Elsewhere the engine's
+/// rename event is recorded, credited by `acting`. What Quayside knows of the container goes by its
+/// new name from then on, on every engine.
+pub fn renamed(engine: EngineKind, id: &str, name: &str, actor: Actor) {
+    let known = attribution::known(engine, id);
+    if let Some(k) = &known {
+        attribution::learn(engine, id, Known { name: name.to_string(), ..k.clone() });
+    }
+    if engine != EngineKind::Wslc || !recording() {
+        return;
+    }
+    let entry = rename_entry(id, known.as_ref().map(|k| k.name.as_str()), name, known.as_ref(), actor, now_ms());
+    writer::append(engine, subjects(name, entry.app.as_deref()), entry);
+}
+
+/// A rename as the engine's own event reads: "Renamed from web".
+pub(super) fn rename_entry(id: &str, old_name: Option<&str>, name: &str, known: Option<&Known>, actor: Actor, at: i64) -> Entry {
+    let old_name = old_name.filter(|old| !old.is_empty() && *old != name);
+    Entry {
+        at,
+        kind: Kind::Rename,
+        by: actor,
+        title: old_name.map_or_else(|| "Renamed".into(), |old| format!("Renamed from {old}")),
+        app: known.and_then(|k| k.app.clone()),
+        service: known.and_then(|k| k.service.clone()),
+        container: Some(name.to_string()),
+        container_id: Some(short(id).to_string()).filter(|i| !i.is_empty()),
+        detail: Detail { old_name: old_name.map(str::to_string), ..Detail::default() },
+        ..Entry::default()
+    }
+}
+
 fn subjects(container: &str, app: Option<&str>) -> Vec<Subject> {
     let mut out = vec![Subject::Container(container.to_string())];
     if let Some(app) = app {

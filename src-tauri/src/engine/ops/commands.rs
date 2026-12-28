@@ -8,11 +8,12 @@ use crate::{
     engine::{error::EngineResult, model::EngineKind},
     state::AppState,
     telemetry,
+    timeline::{self, Actor, Expect, Target},
 };
 
 #[crate::telemetry::command]
 pub async fn container_rename(state: State<'_, AppState>, engine: EngineKind, id: String, name: String) -> EngineResult<()> {
-    let result = state.backend_for(engine)?.rename(&id, &name).await;
+    let result = state.backend_for(engine)?.rename_as(&id, &name, Actor::You).await;
     telemetry::outcome("container.renamed", format_args!("Rename {id} to {name}"), &[("container.id", id.clone()), ("container.name", name.clone())], &result);
     result
 }
@@ -35,7 +36,13 @@ pub async fn container_duplicate(
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| drop(on_output.send(line));
+    // The copy's create and start are yours on the change timeline.
+    let acting = timeline::acting(engine, Target::container("", Some(&request.name)), Expect::Create, Actor::You);
     let result = backend.duplicate(&id, &request, &token, &mut log).await;
+    if let Err(e) = &result {
+        timeline::action_failed(engine, &id, None, "duplicate", e, Actor::You);
+    }
+    drop(acting);
     state.finish_job(&job_id);
     telemetry::outcome(
         "container.duplicated",
@@ -59,7 +66,7 @@ pub async fn container_commit(
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| drop(on_output.send(line));
-    let result = backend.commit(&id, &spec, token, &mut log).await;
+    let result = backend.commit_as(&id, &spec, token, &mut log, Actor::You).await;
     state.finish_job(&job_id);
     telemetry::outcome(
         "container.committed",

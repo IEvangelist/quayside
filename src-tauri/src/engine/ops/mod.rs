@@ -34,6 +34,7 @@ use super::{
     parse::strip_ansi,
 };
 use crate::streams::{Signal, stream_lines};
+use crate::timeline::{self, Actor, Expect, Target};
 
 pub const RENAME: &str = "containers.rename";
 pub const DUPLICATE: &str = "containers.duplicate";
@@ -235,6 +236,39 @@ impl Backend {
         .await
         .map_err(|e| commit_error(e, spec.pause))?;
         Ok(image_id(&last))
+    }
+
+    /// [`rename`](Self::rename) as `actor` asked for it, on the change timeline: the engine's rename
+    /// event is theirs, and a rename that fails says why. WSL Containers' events leave a rename out,
+    /// so the timeline gets an entry of its own there.
+    pub async fn rename_as(&self, id: &str, name: &str, actor: Actor) -> EngineResult<()> {
+        let acting = timeline::acting(self.kind, Target::container(id, None), Expect::Rename, actor.clone());
+        let result = self.rename(id, name).await;
+        match &result {
+            Ok(()) => timeline::renamed(self.kind, id, name, actor),
+            Err(e) => timeline::action_failed(self.kind, id, None, "rename", e, actor),
+        }
+        drop(acting);
+        result
+    }
+
+    /// [`commit`](Self::commit) as `actor` asked for it: the pause and resume it sets off are theirs on
+    /// the change timeline, and a commit that fails says why.
+    pub async fn commit_as(
+        &self,
+        id: &str,
+        spec: &CommitSpec,
+        token: CancellationToken,
+        log: &mut (dyn FnMut(String) + Send),
+        actor: Actor,
+    ) -> EngineResult<String> {
+        let acting = timeline::acting(self.kind, Target::container(id, None), Expect::Commit, actor.clone());
+        let result = self.commit(id, spec, token, log).await;
+        if let Err(e) = &result {
+            timeline::action_failed(self.kind, id, None, "commit", e, actor);
+        }
+        drop(acting);
+        result
     }
 }
 
