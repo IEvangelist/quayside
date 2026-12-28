@@ -1,0 +1,4 @@
+{
+  "wslc:wslc-cli-you": { "engine": "wslc", "name": "WSL Containers' session disk", "scheduledAt": 1798454400000 },
+  "docker:data": { "engine": "docker", "name": "Docker Engine's data disk", "scheduledAt": 1798458000000 }
+}

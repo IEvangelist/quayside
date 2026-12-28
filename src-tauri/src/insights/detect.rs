@@ -558,6 +558,26 @@ fn data_disk_full(g: &Gathered, out: &mut Vec<Insight>) {
 pub const WSL_BLOAT_TIMES: u64 = 3;
 pub const WSL_BLOAT_MIN: u64 = 5 * GB;
 
+/// A size on the drive as the Storage page writes it, in decimal units as container CLIs do, so the
+/// insight and the Compact preview it opens give the same number.
+fn drive_bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
+    let mut value = n as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        return format!("{n} B");
+    }
+    if value >= 100.0 {
+        return format!("{value:.0} {}", UNITS[unit]);
+    }
+    let text = format!("{value:.1}");
+    format!("{} {}", text.strip_suffix(".0").unwrap_or(&text), UNITS[unit])
+}
+
 /// One of Quayside's engines' WSL disks taking several times what it holds, from what the Storage
 /// page last measured. Compact Now gives the rest back.
 fn wsl_disk_bloat(g: &Gathered, out: &mut Vec<Insight>) {
@@ -567,21 +587,18 @@ fn wsl_disk_bloat(g: &Gathered, out: &mut Vec<Insight>) {
             continue;
         }
         let severity = if d.reclaimable_bytes >= 20 * GB { Severity::Warning } else { Severity::Info };
+        let (on_disk, used, free) = (drive_bytes(d.on_disk_bytes), drive_bytes(d.used_bytes), drive_bytes(d.reclaimable_bytes));
         let mut i = insight(
             InsightKind::WslDiskBloat,
             &d.id,
             severity,
             Subject { kind: SubjectKind::Engine, id: String::new(), name: d.name.clone() },
-            format!("{} takes {} for {} of data", d.name, bytes(d.on_disk_bytes), bytes(d.used_bytes)),
-            format!(
-                "Its file takes {} on the drive while {} is used inside. Deleting files inside a WSL disk never shrinks its file, so it stays as large as it ever got.",
-                bytes(d.on_disk_bytes),
-                bytes(d.used_bytes)
-            ),
-            &format!("Compact it on the Storage page to free about {}. Windows asks for administrator approval first.", bytes(d.reclaimable_bytes)),
+            format!("{} takes {on_disk} for {used} of data", d.name),
+            format!("Its file takes {on_disk} on the drive while {used} is used inside. Deleting files inside a WSL disk never shrinks its file, so it stays as large as it ever got."),
+            &format!("Compact it on the Storage page to free about {free}. Windows asks for administrator approval first."),
         );
-        i.evidence.push(format!("{}: {} on the drive, {} used inside", d.path, bytes(d.on_disk_bytes), bytes(d.used_bytes)));
-        i.evidence.push(format!("About {} reclaimable", bytes(d.reclaimable_bytes)));
+        i.evidence.push(format!("{}: {on_disk} on the drive, {used} used inside", d.path));
+        i.evidence.push(format!("About {free} reclaimable"));
         i.action = open(format!("/storage?wsl=compact&disk={}", encode(&d.id)), "Compact…");
         out.push(i);
     }

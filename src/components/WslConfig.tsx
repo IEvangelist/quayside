@@ -5,34 +5,13 @@ import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { toEngineError } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { formatBytes } from "../lib/format";
-import { BREAKDOWN_KEY, CONFIG_KEY, listText, onWindows, useWslConfig, wsl, type ConfigChange, type Reclaim, type WslConfig } from "../lib/wsldoctor";
+import { BREAKDOWN_KEY, CONFIG_KEY, changeOf, draftOf, listText, memoryText, onWindows, useWslConfig, wsl, type ConfigChange, type ConfigDraft, type Reclaim, type WslConfig } from "../lib/wsldoctor";
 import { Choice, NumberChoice } from "../settings/controls";
 import type { SettingRow } from "../settings/types";
 import { DiffView } from "./ai/DiffView";
 import { Button, SkeletonRows, SwitchControl } from "./ui";
 
 const GIB = 2 ** 30;
-
-/** What `.wslconfig` asks for, as the rows show it. */
-interface Draft {
-  /** GB, or 0 for WSL's default. */
-  memoryGb: number;
-  /** null leaves it to WSL. */
-  reclaim: Reclaim | null;
-}
-
-function fromConfig(c: WslConfig): Draft {
-  return { memoryGb: c.memoryBytes ? Math.round(c.memoryBytes / GIB) : 0, reclaim: c.reclaimSet ? c.reclaim : null };
-}
-
-/** The change between what's saved and what the rows show; empty when they agree. */
-export function changeOf(was: Draft, now: Draft): ConfigChange {
-  const change: ConfigChange = {};
-  if (was.memoryGb !== now.memoryGb) change.memoryBytes = now.memoryGb * GIB;
-  if (was.reclaim !== now.reclaim) change.reclaim = now.reclaim ?? "default";
-  return change;
-}
 
 /**
  * `.wslconfig`'s memory settings as Settings rows, for Settings > WSL memory and Storage's WSL
@@ -43,7 +22,7 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
   const config = useWslConfig();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [review, setReview] = useState<ConfigChange | null>(null);
   const [restart, setRestart] = useState(false);
   const c = config.data;
@@ -51,7 +30,7 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
   if (config.isPending) return { rows: [], message: null, pending: true };
   if (!c) return { rows: [], message: `Couldn't read .wslconfig: ${config.error ? toEngineError(config.error).message : "it isn't there"}`, pending: false };
 
-  const saved = fromConfig(c);
+  const saved = draftOf(c);
   const shown = draft ?? saved;
   const change = changeOf(saved, shown);
   const dirty = Object.keys(change).length > 0;
@@ -59,16 +38,17 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
   const presets = [{ value: 0, label: "WSL's default" }, ...[4, 8, 16, 32].filter((g) => g < hostGb).map((g) => ({ value: g, label: `${g} GB` }))];
   const effective: Reclaim = shown.reclaim ?? "dropCache";
   const on = effective !== "disabled";
-  const set = (next: Partial<Draft>) => setDraft({ ...shown, ...next });
+  const set = (next: Partial<ConfigDraft>) => setDraft({ ...shown, ...next });
   const locked = !!c.problem;
 
   const rows: SettingRow[] = [
     {
       id: "wsl-memory-limit",
       label: "Memory for WSL",
-      hint: `The most every WSL distro together can use. WSL's default is half this PC's memory${c.hostMemoryBytes ? `, ${formatBytes(c.hostMemoryBytes / 2)}` : ""}.`,
+      hint: `The most every WSL distro together can use. WSL's default is half this PC's memory${c.hostMemoryBytes ? `, ${memoryText(c.hostMemoryBytes / 2)}` : ""}.`,
       keywords: "wsl wslconfig .wslconfig memory limit vmmem ram",
-      render: () => <NumberChoice label="Memory for WSL" value={shown.memoryGb} presets={presets} min={1} max={hostGb} unit="GB" onChange={(memoryGb) => set({ memoryGb })} />,
+      wide: true,
+      render: () => <NumberChoice label="Up to" value={shown.memoryGb} presets={presets} min={1} max={hostGb} unit="GB" onChange={(memoryGb) => set({ memoryGb })} />,
     },
     {
       id: "wsl-reclaim",

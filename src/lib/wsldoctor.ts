@@ -164,6 +164,26 @@ export interface ConfigChange {
   reclaim?: ReclaimChoice;
 }
 
+/** What `.wslconfig` asks for, as Settings' rows show it. */
+export interface ConfigDraft {
+  /** Whole GB, as WSL counts them, or 0 for WSL's default. */
+  memoryGb: number;
+  /** null leaves it to WSL. */
+  reclaim: Reclaim | null;
+}
+
+export function draftOf(c: Pick<WslConfig, "memoryBytes" | "reclaim" | "reclaimSet">): ConfigDraft {
+  return { memoryGb: c.memoryBytes ? Math.round(c.memoryBytes / 2 ** 30) : 0, reclaim: c.reclaimSet ? c.reclaim : null };
+}
+
+/** The change between what's saved and what the rows show; empty when they agree. */
+export function changeOf(was: ConfigDraft, now: ConfigDraft): ConfigChange {
+  const change: ConfigChange = {};
+  if (was.memoryGb !== now.memoryGb) change.memoryBytes = now.memoryGb * 2 ** 30;
+  if (was.reclaim !== now.reclaim) change.reclaim = now.reclaim ?? "default";
+  return change;
+}
+
 export interface ConfigPreview {
   path: string;
   creates: boolean;
@@ -199,11 +219,13 @@ export const onWindows = platform === "windows";
 /**
  * The breakdown, in two looks asked at once: from outside, which answers in a fraction of a second,
  * then with a look inside each running distro, which takes as long as WSL does. The page shows the
- * first and fills in from the second. Each is kept a minute.
+ * first and fills in from the second. Each is kept a minute, and taken again only when Storage
+ * opens after that or on Refresh: never on a timer, nor each time the window comes back.
  */
 export function useWslBreakdown() {
-  const quick = useQuery({ queryKey: [...BREAKDOWN_KEY, "outside"], queryFn: () => wsl.breakdown(false), enabled: onWindows, staleTime: 60_000, retry: false });
-  const full = useQuery({ queryKey: [...BREAKDOWN_KEY, "inside"], queryFn: () => wsl.breakdown(true), enabled: onWindows, staleTime: 60_000, retry: false });
+  const options = { enabled: onWindows, staleTime: 60_000, retry: false, refetchOnWindowFocus: false } as const;
+  const quick = useQuery({ queryKey: [...BREAKDOWN_KEY, "outside"], queryFn: () => wsl.breakdown(false), ...options });
+  const full = useQuery({ queryKey: [...BREAKDOWN_KEY, "inside"], queryFn: () => wsl.breakdown(true), ...options });
   const data = full.data ?? quick.data;
   return {
     data,
@@ -222,6 +244,19 @@ export function useWslConfig() {
 // ───────────── Words ─────────────
 
 const GB = 1_000_000_000;
+const GIB = 2 ** 30;
+
+/**
+ * Memory as Windows and `.wslconfig` write it: binary units labelled GB and MB, so a 16GB limit
+ * reads 16 GB here too. Disk sizes stay in the Storage page's units.
+ */
+export function memoryText(bytes: number): string {
+  if (bytes >= GIB) {
+    const g = bytes / GIB;
+    return `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} GB`;
+  }
+  return `${Math.max(0, Math.round(bytes / 2 ** 20))} MB`;
+}
 
 /** What kind of disk it is, as its row says. */
 export function roleText(d: Pick<WslDisk, "role" | "owner">): string {
@@ -230,11 +265,18 @@ export function roleText(d: Pick<WslDisk, "role" | "owner">): string {
   return d.owner === "distro" ? "Distro disk" : "System disk";
 }
 
-/** "Docker Engine's data disk", for sentences. */
+/** "Docker Engine's", "WSL Containers'". */
+export function possessive(name: string): string {
+  return name.endsWith("s") ? `${name}'` : `${name}'s`;
+}
+
+/** "Docker Engine's data disk", "WSL Containers' session disk", for sentences. */
 export function diskName(d: Pick<WslDisk, "role" | "owner" | "label">): string {
-  if (d.role === "data") return `${d.label}'s data disk`;
-  if (d.role === "system" && d.owner !== "distro") return `${d.label}'s system disk`;
-  return `${d.label}'s disk`;
+  const whose = possessive(d.label);
+  if (d.role === "data") return `${whose} data disk`;
+  if (d.role === "system" && d.owner !== "distro") return `${whose} system disk`;
+  if (d.role === "session" && !d.label.includes("session")) return `${whose} session disk`;
+  return `${whose} disk`;
 }
 
 /** Worth compacting: at least 1 GB to free, and over a quarter of the file. */
@@ -243,17 +285,15 @@ export function worthCompacting(d: Pick<WslDisk, "reclaimableBytes" | "onDiskByt
   return r >= GB && r * 4 >= d.onDiskBytes;
 }
 
-/** The facts after the disk's name: what it takes, what it holds, what it would free. */
+/** What's used inside and what compacting would free; the row's size column says what it takes on the drive. */
 export function diskFacts(d: WslDisk, now = Date.now()): string[] {
-  const facts = [`${formatBytes(d.onDiskBytes)} on the drive`];
   if (d.usedBytes == null) {
-    facts.push(d.running ? "couldn't read what's used inside" : `start ${d.owner === "distro" || d.owner === "dockerDesktop" ? "it" : d.label} to see what's used inside`);
-    return facts;
+    if (d.owner === "dockerDesktop") return ["Quayside doesn't look inside Docker Desktop's disks"];
+    return [d.running ? "Couldn't read what's used inside" : `Start ${d.owner === "distro" ? "it" : d.label} to see what's used inside`];
   }
-  facts.push(d.usedAtMs == null ? `${formatBytes(d.usedBytes)} used inside` : `${formatBytes(d.usedBytes)} used inside when last read, ${formatRelative(Math.round(d.usedAtMs / 1000), now)}`);
+  const used = formatBytes(d.usedBytes);
   const r = d.reclaimableBytes ?? 0;
-  facts.push(r >= GB ? `about ${formatBytes(r)} to free` : "little to free");
-  return facts;
+  return [d.usedAtMs == null ? `${used} used inside` : `${used} used inside when last read, ${formatRelative(Math.round(d.usedAtMs / 1000), now)}`, r >= GB ? `about ${formatBytes(r)} to free` : "little to free"];
 }
 
 /** The preview's first line: "Frees about 18 GB. Docker Engine stops while it runs." */
@@ -279,8 +319,8 @@ export function listText(names: string[]): string {
 export function reclaimedText(r: Reclaimed): string {
   if (r.beforeBytes == null || r.afterBytes == null) return "WSL gives the memory back over the next few seconds.";
   const given = r.beforeBytes - r.afterBytes;
-  if (given < 100_000_000) return `It held ${formatBytes(r.afterBytes)}, as little as it could already.`;
-  return `It held ${formatBytes(r.beforeBytes)} and holds ${formatBytes(r.afterBytes)} now.`;
+  if (given < 100 * 2 ** 20) return `It held ${memoryText(r.afterBytes)}, as little as it could already.`;
+  return `It held ${memoryText(r.beforeBytes)} and holds ${memoryText(r.afterBytes)} now.`;
 }
 
 /** What `.wslconfig`'s autoMemoryReclaim does, as Settings rows say it. */

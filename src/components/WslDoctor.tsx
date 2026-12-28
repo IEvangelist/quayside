@@ -31,6 +31,7 @@ import {
   diskFacts,
   diskName,
   listText,
+  memoryText,
   planSentence,
   reclaimedText,
   roleText,
@@ -116,15 +117,16 @@ function ManualSteps({ disk }: { disk: WslDisk }) {
   );
 }
 
-function DiskRow({ disk, reading, onPlan }: { disk: WslDisk; reading: boolean; onPlan: (disk: WslDisk, action: DiskAction) => void }) {
+function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: boolean; settled: boolean; onPlan: (disk: WslDisk, action: DiskAction) => void }) {
   const Icon = roleIcon[disk.role];
   const schedule = useSchedule();
   const scheduled = schedule[disk.id];
   const worth = worthCompacting(disk);
   const facts = diskFacts(disk);
-  const unknownInside = disk.usedBytes == null && disk.running && reading;
+  // The quick look doesn't know which distros run yet, so any disk without a reading waits for the full one.
+  const unknownInside = reading && disk.usedBytes == null && disk.owner !== "dockerDesktop" && (disk.running || !settled);
   return (
-    <li className="storage-row wsl-disk" data-worth={worth || undefined}>
+    <li className="storage-row wsl-disk">
       <span className="fact-icon" aria-hidden="true">
         <Icon size={16} />
       </span>
@@ -140,7 +142,7 @@ function DiskRow({ disk, reading, onPlan }: { disk: WslDisk; reading: boolean; o
           {disk.sparse && <span className="tag">Sparse</span>}
         </span>
         {unknownInside ? <span className="skeleton wsl-reading" aria-hidden="true" /> : <DiskBar disk={disk} />}
-        <span className="subtle">{unknownInside ? `${facts[0]} · reading what's used inside…` : facts.join(" · ")}</span>
+        <span className="subtle">{unknownInside ? "Reading what's used inside…" : facts.join(" · ")}</span>
         <span className="mono subtle data-location-path" translate="no">
           {disk.path}
         </span>
@@ -153,24 +155,26 @@ function DiskRow({ disk, reading, onPlan }: { disk: WslDisk; reading: boolean; o
           </span>
         )}
         {disk.managed && !disk.compact.available && disk.compact.reason && <span className="subtle">{disk.compact.reason}</span>}
+        {disk.managed && disk.role === "system" && !disk.sparse && (
+          <span className="wsl-row-action">
+            <Button size="sm" variant="quiet" icon={WandSparkles} isDisabled={!disk.makeSparse.available} onPress={() => onPlan(disk, "sparse")}>
+              Make Sparse…
+            </Button>
+          </span>
+        )}
         {!disk.managed && disk.manual.length > 0 && <ManualSteps disk={disk} />}
       </span>
       <span className="storage-row-size num">
         {formatBytes(disk.onDiskBytes)}
-        {(disk.reclaimableBytes ?? 0) >= GB && <span className="storage-row-reclaim">about {formatBytes(disk.reclaimableBytes)} to free</span>}
+        <span className="storage-row-reclaim">on the drive</span>
       </span>
-      {disk.managed && (
-        <span className="data-location-actions">
-          {disk.role === "system" && !disk.sparse && (
-            <Button size="sm" variant="quiet" icon={WandSparkles} isDisabled={!disk.makeSparse.available} onPress={() => onPlan(disk, "sparse")}>
-              Make Sparse…
-            </Button>
-          )}
+      <span className="data-location-actions wsl-actions">
+        {disk.managed && (
           <Button size="sm" variant={worth ? "default" : "quiet"} icon={Shrink} isDisabled={!disk.compact.available} onPress={() => onPlan(disk, "compact")}>
             Compact…
           </Button>
-        </span>
-      )}
+        )}
+      </span>
     </li>
   );
 }
@@ -289,6 +293,18 @@ function PlanBody({ plan }: { plan: DiskPlan }) {
           </span>
         </div>
       )}
+      {plan.shutsDown && plan.shutdown.length > 0 && (
+        <div className="engine-restart wsl-shutdown" role="note">
+          <Power className="engine-restart-icon" size={16} aria-hidden="true" />
+          <span className="engine-restart-text">
+            <span className="engine-restart-title">Every WSL distro stops</span>
+            <span className="subtle">
+              {restarting.length > 0 && `Quayside starts ${listText(restarting)} again after. `}
+              {stopping.length > 0 && `${listText(stopping)} ${stopping.length === 1 ? "stays" : "stay"} stopped until you start ${stopping.length === 1 ? "it" : "them"}.`}
+            </span>
+          </span>
+        </div>
+      )}
       <ol className="engine-changes" aria-label="What will change">
         {plan.items.map((item, i) => {
           const Icon = itemLook[item.kind];
@@ -308,18 +324,6 @@ function PlanBody({ plan }: { plan: DiskPlan }) {
           );
         })}
       </ol>
-      {plan.shutsDown && plan.shutdown.length > 0 && (
-        <div className="engine-restart wsl-shutdown" role="note">
-          <Power className="engine-restart-icon" size={16} aria-hidden="true" />
-          <span className="engine-restart-text">
-            <span className="engine-restart-title">Every WSL distro stops</span>
-            <span className="subtle">
-              {restarting.length > 0 && `Quayside starts ${listText(restarting)} again after. `}
-              {stopping.length > 0 && `${listText(stopping)} ${stopping.length === 1 ? "stays" : "stay"} stopped until you start ${stopping.length === 1 ? "it" : "them"}.`}
-            </span>
-          </span>
-        </div>
-      )}
       {plan.note && (
         <p className="subtle wsl-plan-note">
           <Info className="ports-inline-icon" size={14} aria-hidden="true" /> {plan.note}
@@ -346,12 +350,12 @@ function MemoryBar({ vm }: { vm: WslVm }) {
 
 function memoryFacts(vm: WslVm): string {
   const parts: string[] = [];
-  if (vm.inside) parts.push(`${formatBytes(vm.inside.cacheBytes)} of it file cache`);
-  if (vm.limitBytes) parts.push(vm.limitSet ? `up to ${formatBytes(vm.limitBytes)}` : `up to ${formatBytes(vm.limitBytes)}, ${vm.kind === "wsl" ? "WSL's default" : "WSL Containers' default"}`);
+  if (vm.inside) parts.push(`${memoryText(vm.inside.cacheBytes)} of it file cache`);
+  if (vm.limitBytes) parts.push(vm.limitSet ? `up to ${memoryText(vm.limitBytes)}` : `up to ${memoryText(vm.limitBytes)}, ${vm.kind === "wsl" ? "WSL's default" : "WSL Containers' default"}`);
   return parts.join(" · ");
 }
 
-function VmRow({ vm, reading }: { vm: WslVm; reading: boolean }) {
+function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled: boolean }) {
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const reclaim = useMutation({
@@ -384,18 +388,18 @@ function VmRow({ vm, reading }: { vm: WslVm; reading: boolean }) {
                 <span className="mono" translate="no">
                   {d.name}
                 </span>{" "}
-                <span className="subtle num">{d.usedBytes != null ? formatBytes(d.usedBytes) : d.owner === "dockerDesktop" ? "Docker Desktop's" : reading ? "reading…" : "not read"}</span>
+                <span className="subtle num">{d.usedBytes != null ? memoryText(d.usedBytes) : d.owner === "dockerDesktop" ? "Docker Desktop's" : reading ? "reading…" : "not read"}</span>
               </li>
             ))}
           </ul>
         )}
-        {!vm.reclaim.available && vm.reclaim.reason && vm.heldBytes != null && <span className="subtle">{vm.reclaim.reason}</span>}
+        {!vm.reclaim.available && vm.reclaim.reason && vm.heldBytes != null && (settled || !reading) && <span className="subtle">{vm.reclaim.reason}</span>}
       </span>
       <span className="storage-row-size num">
-        {vm.heldBytes == null ? "—" : formatBytes(vm.heldBytes)}
+        {vm.heldBytes == null ? "—" : memoryText(vm.heldBytes)}
         <span className="storage-row-reclaim">of this PC's memory</span>
       </span>
-      <span className="data-location-actions">
+      <span className="data-location-actions wsl-actions">
         <Button size="sm" variant={cache >= GB ? "default" : "quiet"} icon={RefreshCcw} isDisabled={!vm.reclaim.available || vm.heldBytes == null} isPending={reclaim.isPending} onPress={() => reclaim.mutate()}>
           Reclaim Now
         </Button>
@@ -412,12 +416,15 @@ export default function WslDoctor() {
   const { active } = useEngine();
   const [params, setParams] = useSearchParams();
   const [target, setTarget] = useState<{ disk: WslDisk; action: DiskAction } | null>(null);
+  const disksRef = useRef<HTMLDivElement>(null);
   const memoryRef = useRef<HTMLDivElement>(null);
   const data = breakdown.data;
   const disks = data?.disks ?? [];
   const reading = breakdown.reading;
+  const settled = data?.inside ?? false;
 
-  // Insights link here: ?wsl=compact&disk=<id> opens that disk's preview, ?wsl=memory goes to memory.
+  // Insights and `quayside storage` link here: ?wsl=compact&disk=<id> opens that disk's preview,
+  // ?wsl=disks and ?wsl=memory go to their section.
   const wanted = params.get("wsl");
   const wantedDisk = params.get("disk");
   useEffect(() => {
@@ -425,9 +432,10 @@ export default function WslDoctor() {
     if (wanted === "compact") {
       const disk = data.disks.find((d) => d.id === wantedDisk);
       if (disk?.managed) setTarget({ disk, action: "compact" });
-    } else if (wanted === "memory") {
-      memoryRef.current?.scrollIntoView({ block: "start" });
-      memoryRef.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    } else if (wanted === "memory" || wanted === "disks") {
+      const section = (wanted === "memory" ? memoryRef : disksRef).current;
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>(".storage-rows button:not([disabled])")?.focus({ preventScroll: true });
     }
     setParams(
       (p) => {
@@ -447,6 +455,7 @@ export default function WslDoctor() {
 
   return (
     <>
+      <div ref={disksRef} className="wsl-anchor">
       <Section
         id="wsl-disks"
         elementId="wsl-disks"
@@ -469,7 +478,7 @@ export default function WslDoctor() {
             </p>
             <ul className="storage-rows wsl-disks" aria-label="WSL disks">
               {disks.map((d) => (
-                <DiskRow key={d.id} disk={d} reading={reading} onPlan={(disk, action) => setTarget({ disk, action })} />
+                <DiskRow key={d.id} disk={d} reading={reading} settled={settled} onPlan={(disk, action) => setTarget({ disk, action })} />
               ))}
             </ul>
           </>
@@ -480,12 +489,13 @@ export default function WslDoctor() {
           </p>
         )}
       </Section>
-      <div ref={memoryRef} className="wsl-memory-anchor">
+      </div>
+      <div ref={memoryRef} className="wsl-anchor">
         <Section id="wsl-memory" elementId="wsl-memory" title="WSL memory" className="summary-section wsl-section">
           {data && data.vms.length > 0 ? (
             <ul className="storage-rows wsl-vms" aria-label="WSL's memory">
               {data.vms.map((vm) => (
-                <VmRow key={vm.id} vm={vm} reading={reading} />
+                <VmRow key={vm.id} vm={vm} reading={reading} settled={settled} />
               ))}
             </ul>
           ) : data ? (

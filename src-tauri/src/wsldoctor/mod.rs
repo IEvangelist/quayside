@@ -256,13 +256,20 @@ pub fn last(max_age: Duration) -> Option<Breakdown> {
     LAST.lock_safe().as_ref().filter(|(at, _)| at.elapsed() <= max_age).map(|(_, b)| b.clone())
 }
 
-/// A disk as a sentence names it: "Docker Engine's data disk".
+/// A disk as a sentence names it: "Docker Engine's data disk", "WSL Containers' session disk".
 pub fn disk_name(d: &Disk) -> String {
+    let whose = possessive(&d.label);
     match d.role {
-        Role::Data => format!("{}'s data disk", d.label),
-        Role::System if d.owner != Owner::Distro => format!("{}'s system disk", d.label),
-        _ => format!("{}'s disk", d.label),
+        Role::Data => format!("{whose} data disk"),
+        Role::System if d.owner != Owner::Distro => format!("{whose} system disk"),
+        Role::Session if !d.label.contains("session") => format!("{whose} session disk"),
+        _ => format!("{whose} disk"),
     }
+}
+
+/// "Docker Engine's", "WSL Containers'".
+pub fn possessive(name: &str) -> String {
+    if name.ends_with('s') { format!("{name}'") } else { format!("{name}'s") }
 }
 
 /// What insights know of WSL for `engine`: the last look's disks of Quayside's engines whose use
@@ -556,7 +563,8 @@ fn vms(
             held_bytes: Some(process.working_set),
             inside: probe(&measure::Target::Session(session.clone())).and_then(|p| p.memory),
             distros: Vec::new(),
-            limit_bytes: if managed { wslc_limit } else { None },
+            // WSL Containers takes half this PC's memory unless its settings say otherwise, as WSL does.
+            limit_bytes: if managed { wslc_limit.or(config.host_memory_bytes.map(|h| h / 2)) } else { None },
             limit_set: managed && wslc_limit.is_some(),
             reclaim: if managed { Ability::yes() } else { Ability::no("It's another program's session, so Quayside leaves it alone.") },
         });

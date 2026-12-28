@@ -538,9 +538,10 @@ fn wsl(disks: Vec<crate::insights::WslDisk>, vm: Option<crate::insights::WslVm>)
 
 #[test]
 fn a_wsl_disk_several_times_its_data_offers_compact() {
-    let found = run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(46 * GB, 12 * GB)], None));
+    let found = run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(46_000_000_000, 12_000_000_000)], None));
     assert_eq!(kinds(&found), [InsightKind::WslDiskBloat]);
-    assert_eq!(found[0].title, "Docker Engine's data disk takes 46 GB for 12 GB of data");
+    assert_eq!(found[0].title, "Docker Engine's data disk takes 46 GB for 12 GB of data", "in the Storage page's units");
+    assert!(found[0].recommendation.contains("to free about 33.1 GB"), "{}", found[0].recommendation);
     assert_eq!(found[0].severity, Severity::Warning, "over 20 GB to free");
     assert!(found[0].recommendation.contains("administrator approval"));
     assert_eq!(found[0].action, Some(Action::Open { href: "/storage?wsl=compact&disk=docker%3Adata".into(), label: "Compact…".into() }));

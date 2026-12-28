@@ -6905,7 +6905,10 @@ button.files-crumb[data-focus-visible] {
 }
 
 /* The dialog scrolls under its buttons, which stay in view at the smallest window. */
-.ops-duplicate > .dialog-actions {
+.ops-duplicate > .dialog-actions,
+.wsl-plan > .dialog-actions,
+.wsl-config-review > .dialog-actions,
+.wsl-restart > .dialog-actions {
   position: sticky;
   bottom: 0;
   z-index: var(--z-raised);
@@ -22510,6 +22513,11 @@ tr[data-expanded] .compat-chevron {
   margin-top: var(--s6);
 }
 
+/* ?wsl=disks and ?wsl=memory land here. */
+.wsl-anchor {
+  scroll-margin-top: var(--s4);
+}
+
 .wsl-lede {
   max-width: 72ch;
   margin: 0;
@@ -22558,11 +22566,6 @@ tr[data-expanded] .compat-chevron {
   margin-block: var(--s1);
 }
 
-.wsl-disk[data-worth] .storage-row-reclaim {
-  color: var(--ink-2);
-  font-weight: var(--weight-semibold);
-}
-
 .wsl-scheduled {
   display: flex;
   flex-wrap: wrap;
@@ -22577,8 +22580,19 @@ tr[data-expanded] .compat-chevron {
   min-width: 0;
 }
 
-.wsl-manual > .btn {
+.wsl-manual > .btn,
+.wsl-row-action > .btn {
   justify-self: start;
+}
+
+.wsl-row-action {
+  display: grid;
+}
+
+/* Every row keeps the same action column, so the sizes line up whether a row has a button or not. */
+.storage-row > .wsl-actions {
+  flex: none;
+  min-width: 9.5rem;
 }
 
 .wsl-disclosure svg {

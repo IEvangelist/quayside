@@ -3,6 +3,7 @@ import type { EngineKind } from "../../src/lib/api";
 import type { Insight } from "../../src/lib/insights";
 import { pullInsight } from "./features/w1-proxy-engines";
 import { logAlertInsights } from "./features/w2-log-queries";
+import { wslInsights } from "./features/w2-wsl-doctor";
 
 type Observed = {
   containers?: { id: string; name: string; image: string; state: string; status: string }[];
@@ -61,6 +62,7 @@ export function demoInsights(engine: EngineKind, observed: Observed | undefined)
   const pull = pullInsight(engine);
   if (pull) out.push(pull);
   out.push(...logAlertInsights(engine));
+  out.push(...wslInsights(engine));
   const rank = { problem: 2, warning: 1, info: 0 };
   return out.sort((a, b) => rank[b.severity] - rank[a.severity]);
 }

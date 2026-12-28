@@ -31,6 +31,14 @@ const SETTLE_MS = 5_000;
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
 
+/**
+ * Measurements only the Storage page makes, once as it opens and never on a timer: WSL's breakdown
+ * looks inside every running distro (docs/specs/w2-wsl-doctor.md), so it's held to Storage, at its
+ * two looks (from outside, then inside).
+ */
+const STORAGE_ONLY = new Set(["wsl_breakdown"]);
+const STORAGE_LOOKS = 2;
+
 /** Whether a call reaches an engine (a CLI process or an API request) or a Kubernetes cluster. */
 function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
   if (LOCAL.has(cmd)) return false;
@@ -127,6 +135,8 @@ const breakdown = (counts: Map<string, number>) =>
     .join(", ");
 
 beforeAll(async () => {
+  // The Windows app, as the demo shows it, so Windows-only sections (WSL's on Storage and Settings) count too.
+  document.documentElement.dataset.platform = "windows";
   class Inert {
     observe() {}
     unobserve() {}
@@ -175,6 +185,8 @@ beforeAll(async () => {
     import("../../pages/Compatibility"),
     import("../../pages/Settings"),
     import("../../pages/Storage"),
+    import("../../components/WslDoctor"),
+    import("../../lib/wslCompactWatcher"),
     import("../../pages/Move"),
     import("../../pages/VolumeDetail"),
     import("../../pages/NetworkDetail"),
@@ -231,8 +243,9 @@ describe("the polling budget", () => {
     const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
     const maxSamples = 60_000 / STATS_INTERVAL;
     const maxGpuSamples = 60_000 / GPU_SAMPLE_INTERVAL;
-    const results: { route: string; polls: number; samples: number; gpu: number; hidden: number; hiddenGpu: number; showing: string; whileHidden: string }[] = [];
+    const results: { route: string; polls: number; samples: number; gpu: number; hidden: number; hiddenGpu: number; measured: number; showing: string; whileHidden: string }[] = [];
     for (const route of ROUTES) {
+      const entered = last();
       await act(async () => navigate(route));
       await run(SETTLE_MS);
       const shown = document.querySelector("main h1, main [role=heading]")?.textContent ?? null;
@@ -247,9 +260,10 @@ describe("the polling budget", () => {
       from = last();
       await run(60_000);
       const hidden = engineCallsSince(from);
+      const measured = calls().filter((c) => c.seq > entered && STORAGE_ONLY.has(c.cmd)).length;
       show("visible");
 
-      results.push({ route, polls: visible.polls, samples: visible.samples, gpu: visible.gpu, hidden: hidden.all, hiddenGpu: hidden.gpu, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
+      results.push({ route, polls: visible.polls, samples: visible.samples, gpu: visible.gpu, hidden: hidden.all, hiddenGpu: hidden.gpu, measured, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
     }
 
     // QUAYSIDE_POLLING_REPORT=1 prints every route's counts, for docs/performance.md.
@@ -262,6 +276,8 @@ describe("the polling budget", () => {
       ...(r.gpu > (r.route === GPU_ROUTE ? maxGpuSamples : 0) ? [`${r.route}: ${r.gpu} GPU samples a minute; only a GPU container's Stats tab reads them, one every ${GPU_SAMPLE_INTERVAL / 1000} s`] : []),
       ...(r.hiddenGpu > 0 ? [`${r.route}: ${r.hiddenGpu} GPU samples a minute while hidden`] : []),
       ...(r.route === GPU_ROUTE && r.gpu === 0 ? [`${r.route}: no GPU samples while showing`] : []),
+      ...(r.measured > (r.route === "/storage" ? STORAGE_LOOKS : 0) ? [`${r.route}: ${r.measured} WSL breakdowns over two minutes; only Storage measures WSL, ${STORAGE_LOOKS} looks as it opens`] : []),
+      ...(r.route === "/storage" && r.measured === 0 ? [`${r.route}: no WSL breakdown, so the WSL sections didn't load`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);

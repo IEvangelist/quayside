@@ -1,20 +1,31 @@
+import { Ban } from "lucide-react";
 import { Link } from "react-aria-components";
+import { Lamp } from "../../components/status";
 import { useWslConfigRows } from "../../components/WslConfig";
 import { onWindows } from "../../lib/wsldoctor";
-import type { SettingsSection } from "../types";
+import type { SettingRow, SettingsSection } from "../types";
 
 export const id = "wsl-memory";
+// After WSL distros: what WSL's VM may take of this PC's memory.
 export const order = 58;
 
+const KEYWORDS = "wsl memory wslconfig .wslconfig vmmem vmmemwsl ram limit reclaim cache automemoryreclaim";
+
 /** `.wslconfig`'s memory settings (docs/specs/w2-wsl-doctor.md). What WSL holds now is on Storage. */
-export function useSection(): SettingsSection | null {
+export function useSection(): SettingsSection {
   const { rows, message, pending } = useWslConfigRows();
-  if (!onWindows) return null;
-  const now = {
+  if (!onWindows) {
+    return {
+      id,
+      title: "WSL memory",
+      rows: [{ id: "wsl-memory-unavailable", label: "Memory for WSL", hint: "WSL runs only on Windows.", keywords: KEYWORDS, render: () => <Lamp spec={{ tone: "idle", label: "Not available", icon: Ban }} /> }],
+    };
+  }
+  const now: SettingRow = {
     id: "wsl-memory-now",
     label: "What WSL holds now",
-    hint: "Storage shows the memory each WSL VM holds and the distros in it, and gives the cache back with Reclaim Now.",
-    keywords: "wsl memory vmmem vmmemwsl reclaim cache storage",
+    hint: "Storage shows the memory each WSL VM holds and the distros running in it, and Reclaim Now gives its cache back.",
+    keywords: KEYWORDS,
     render: () => (
       <Link className="link" href="/storage?wsl=memory">
         Open Storage
@@ -22,7 +33,7 @@ export function useSection(): SettingsSection | null {
     ),
   };
   if (pending || message) {
-    return { id, title: "WSL memory", rows: [{ id: "wsl-memory-reading", label: "WSL memory", hint: message ?? "Reading .wslconfig…", note: true, render: () => null }, now] };
+    return { id, title: "WSL memory", rows: [{ id: "wsl-memory-reading", label: "Memory for WSL", hint: message ?? "Reading .wslconfig…", keywords: KEYWORDS, render: () => null }, now] };
   }
   return { id, title: "WSL memory", rows: [...rows, now] };
 }

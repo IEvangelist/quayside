@@ -346,11 +346,7 @@ fn item(step: &Step, disk: &Disk, at: &Situation) -> Item {
         _ => shown(p, &args),
     });
     let (kind, title, detail) = match step {
-        Step::Approve(_) => (
-            ItemKind::Approve,
-            "Ask Windows for administrator approval".to_string(),
-            format!("{} needs an administrator. Windows asks first, so nothing stops until you approve.", at.tool),
-        ),
+        Step::Approve(_) => (ItemKind::Approve, "Ask Windows for administrator approval".to_string(), "Decline Windows' prompt and nothing changes.".to_string()),
         Step::StopDocker(d) => (ItemKind::Stop, format!("Stop Docker Engine in {d}"), "Its running containers stop; ones with a restart policy start again after.".into()),
         Step::StopCluster => (ItemKind::Stop, "Stop Kubernetes".into(), "Everything the cluster runs stops.".into()),
         Step::StopMachine(m) => (ItemKind::Stop, format!("Stop the {m} machine"), "Its running containers stop.".into()),
