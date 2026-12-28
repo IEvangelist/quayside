@@ -83,7 +83,6 @@ function debugShell(id: string, strategy: DebugStrategy, toolbox: DebugToolbox, 
   const def = defOf(id);
   const name = def?.name ?? id;
   const inToolbox = strategy === "toolbox";
-  const root = inToolbox ? "/target" : "";
   let cwd = inToolbox ? "/target" : (def?.workdir ?? "/");
   let line = "";
   const out = (data: string) => send({ kind: "data", data });

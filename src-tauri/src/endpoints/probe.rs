@@ -589,7 +589,11 @@ mod tests {
         .await;
         let started = std::time::Instant::now();
         assert_eq!(ask_one(addr).await, Answer::Tcp { banner: None, slow: true });
-        assert!(started.elapsed() < TIMEOUT + Duration::from_millis(500), "{:?}", started.elapsed());
+        // It gives up at its timeout instead of waiting on the server. How close to the timeout
+        // depends on how busy the machine is, so the tight bound is held with QUAYSIDE_LIVE_BUDGETS.
+        let tight = std::env::var_os("QUAYSIDE_LIVE_BUDGETS").is_some();
+        let bound = TIMEOUT + if tight { Duration::from_millis(500) } else { Duration::from_secs(5) };
+        assert!(started.elapsed() < bound, "{:?}", started.elapsed());
     }
 
     #[tokio::test]

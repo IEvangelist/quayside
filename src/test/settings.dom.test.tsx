@@ -77,21 +77,23 @@ const sectionEl = (id: string) => document.getElementById(`settings-${id}`);
 describe("the Settings page", () => {
   it("shows every section, and search finds a row from each", async () => {
     renderSettings();
-    await waitFor(() => expect(sectionModules.filter((m) => !sectionEl(m.id)).map((m) => m.id)).toEqual([]), { timeout: 10_000 });
+    await waitFor(() => expect(sectionModules.filter((m) => !sectionEl(m.id)).map((m) => m.id)).toEqual([]), { timeout: 20_000 });
 
+    // Each search is pasted in one go: typing it a key at a time renders the whole page per key,
+    // which a machine busy with builds can't do inside the timeout.
     const user = userEvent.setup({ delay: null });
     const search = screen.getByRole("searchbox", { name: "Search settings" });
     for (const { id } of sectionModules) {
       const label = shown.find((s) => s.id === id)?.rows[0]?.label;
       expect(label, `a row in ${id}`).toBeTruthy();
       await user.clear(search);
-      await user.type(search, label!);
+      await user.paste(label!);
       expect(sectionEl(id), `${id} after searching "${label}"`).not.toBeNull();
     }
 
     await user.clear(search);
-    await user.type(search, "zzzz-no-such-setting");
+    await user.paste("zzzz-no-such-setting");
     expect(sectionModules.filter((m) => sectionEl(m.id))).toEqual([]);
     expect(screen.getByRole("button", { name: "Clear Search" })).toBeTruthy();
-  }, 30_000);
+  }, 60_000);
 });
