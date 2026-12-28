@@ -114,6 +114,8 @@ windows = { version = "0.62", features = ["Foundation", "Foundation_Collections"
 # WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.
 webview2-com = "0.39"
 windows-core = "0.62"
+# Reads which program opens quayside:// links (links.rs). Same version tauri-plugin-deep-link uses.
+windows-registry = "0.6"
 
 [target.'cfg(unix)'.dependencies]
 # Unix system calls: the MCP socket's peer check, free disk space and total memory.

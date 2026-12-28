@@ -85,6 +85,7 @@ pub fn setup(app: &tauri::App) {
     #[cfg(any(windows, target_os = "linux"))]
     if !crate::flatpak::active()
         && !app.deep_link().is_registered("quayside").unwrap_or(false)
+        && !handled_here("quayside")
         && let Err(e) = app.deep_link().register_all()
     {
         crate::telemetry::warn("register links", "quayside://", &e.to_string());
@@ -93,6 +94,36 @@ pub fn setup(app: &tauri::App) {
     app.deep_link().on_open_url(move |event| open(&handle, &event.urls().iter().map(|u| u.to_string()).collect::<Vec<_>>()));
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         open(app.handle(), &urls.iter().map(|u| u.to_string()).collect::<Vec<_>>());
+    }
+}
+
+/// Whether Windows already opens `scheme` links with this copy. The deep-link plugin compares the
+/// registered command with this copy's path as text, but the MSI writes the path's short 8.3 form
+/// (`C:\PROGRA~1\...`). A copy the MSI installed then registered itself again under HKCU, where
+/// the MSI's uninstall never looks, and links went to a program that was gone.
+#[cfg(windows)]
+fn handled_here(scheme: &str) -> bool {
+    let command = windows_registry::CLASSES_ROOT.open(format!(r"{scheme}\shell\open\command")).and_then(|key| key.get_string(""));
+    match (command, std::env::current_exe()) {
+        (Ok(command), Ok(exe)) => starts(&command, &exe),
+        _ => false,
+    }
+}
+
+/// On Linux the plugin's check is the only one: it asks xdg-mime which desktop file opens links.
+#[cfg(target_os = "linux")]
+fn handled_here(_scheme: &str) -> bool {
+    false
+}
+
+/// Whether `command`, an open command such as `"C:\Program Files\Quayside\quayside.exe" "%1"`,
+/// starts `exe`. The two are compared as files, so a short path matches its long form.
+#[cfg(windows)]
+fn starts(command: &str, exe: &std::path::Path) -> bool {
+    let program = command.trim().strip_prefix('"').and_then(|quoted| quoted.split('"').next());
+    match (program.map(std::fs::canonicalize), std::fs::canonicalize(exe)) {
+        (Some(Ok(registered)), Ok(this)) => registered == this,
+        _ => false,
     }
 }
 
@@ -132,5 +163,26 @@ mod tests {
         ] {
             assert_eq!(route(url), None, "{url}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_registered_program_matches_this_copy_however_its_path_is_spelled() {
+        let dir = std::env::temp_dir().join(format!("quayside-links-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("quayside.exe");
+        std::fs::write(&exe, b"").unwrap();
+        let command = |path: &str| format!(r#""{path}" "%1""#);
+        // The long form of a temp folder that Windows hands out short, as on GitHub's runners.
+        let canonical = std::fs::canonicalize(&exe).unwrap();
+        let long = canonical.to_string_lossy();
+        let long = long.trim_start_matches(r"\\?\");
+        let spelled = exe.to_string_lossy();
+        assert!(super::starts(&command(&spelled), &exe));
+        assert!(super::starts(&command(long), &exe), "{long} against {spelled}");
+        assert!(super::starts(&command(&spelled.to_uppercase()), &exe));
+        assert!(!super::starts(&command(&dir.join("other.exe").to_string_lossy()), &exe));
+        assert!(!super::starts("", &exe));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
