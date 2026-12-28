@@ -462,7 +462,7 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Waking a Podman machine or Apple's services | Under 15 s | Not measured: the test PC has no Podman, and GitHub's macOS runners can't run Apple's VMs. Diagnostics flags a wake over its budget |
 | Memory a rest gave back | | 150 MB for that distro with no containers: what its processes held just before it stopped (`/proc/*/statm`) |
 | Idle engine calls | Unchanged | None more on any page: the polling budget test runs with the flag on. While the engine rests, `src/test/perf/resting.dom.test.tsx` opens every page that test does, sits on each for 30 s and none reaches the engine |
-| The idle clock | Under 1 µs an event | 82 ns an event with its request: 822 µs (799 to 850 µs) for 10,000, from the `saver/track_10k_events_and_requests` bench |
+| The idle clock | Under 1 µs an event | 82 ns an event with its request: 822 µs (799 to 850 µs) for 10,000, from the `saver/track_10k_events_and_requests` bench, and 397 µs on CI's Linux runner |
 | Startup JavaScript | 900 KB, as for every page | 893 KB, 7 KB more than main's 886 KB (`scripts/check-bundle.mjs`): the gate every call passes and the banner. Its Settings section loads with Settings |
 
 ## Benches
@@ -484,4 +484,4 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | `log_queries/summary_100k_lines` | The Summary panel's sums for `level>=info` on the same view: levels over time, top values and percentiles | 17.5 ms |  | 5.72 million lines/s |
 | `bake/route_100k_lines` | 101,060 lines of a Bake run's plain output followed to their targets: 20 targets of 25 steps running side by side, 200 lines a step, then each export | 49.0 ms |  | 2.06 million lines/s |
 | `bake/read_print_50_targets` | `bake --print` for 50 targets, each with tags, platforms, arguments, a registry cache and a `target:` context, read into targets | 378 µs |  | 132,000 targets/s |
-| `saver/track_10k_events_and_requests` | 10,000 container events across 50 containers through Resource saver's idle clock, each with a Docker API request begun and ended and the deadline asked | 822 µs |  | 12.2 million events/s |
+| `saver/track_10k_events_and_requests` | 10,000 container events across 50 containers through Resource saver's idle clock, each with a Docker API request begun and ended and the deadline asked | 822 µs | 397 µs (one run) | 12.2 million events/s |
