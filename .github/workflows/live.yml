@@ -44,7 +44,7 @@ jobs:
       - name: Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gnome-keyring
       # Tauri embeds the built frontend at compile time, so it has to exist first.
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -88,13 +88,22 @@ jobs:
           docker version
           docker compose version
           podman version
+      # Keys Quayside keeps, such as the Aspire dashboard's, go to the Secret Service, as on a Linux
+      # desktop: here an unlocked GNOME Keyring on the runner's own session bus. Not a bus of its own:
+      # rootless Podman asks systemd for each container's cgroup over that bus.
       - name: Live suite
         if: inputs.cluster == 'none'
         env:
           ENGINE: ${{ inputs.engine }}
           QUAYSIDE_LIVE_STRICT: "1"
         shell: bash
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::$ENGINE" --test-threads=1 2>&1 | tee live.log
+        run: |
+          if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          fi
+          echo "Session bus: ${DBUS_SESSION_BUS_ADDRESS:-none}"
+          printf quayside | gnome-keyring-daemon --unlock --components=secrets > /dev/null || echo "::warning::GNOME Keyring didn't start, so tests that keep keys fail"
+          cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::$ENGINE" --test-threads=1 2>&1 | tee live.log
       # kind and minikube come with the runner image.
       - name: Make the cluster
         if: inputs.cluster != 'none'
