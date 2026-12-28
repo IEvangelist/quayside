@@ -152,6 +152,7 @@ type Connector = Arc<dyn Fn() -> io::Result<Box<dyn Connection>> + Send + Sync>;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ending {
     /// A zero-byte message, on a pipe in message mode as Quayside's Docker API pipes are.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Message,
     /// Shutting down the writing half, on anything that has one: the tests' stand-ins.
     Shutdown,
