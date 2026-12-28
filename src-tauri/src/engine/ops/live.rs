@@ -99,8 +99,12 @@ async fn rename_commit_and_export(b: Backend) {
     let names: Vec<String> = archive.entries().unwrap().filter_map(|e| e.ok()?.path().ok().map(|p| p.display().to_string())).collect();
     assert!(names.iter().any(|n| n.trim_start_matches("./") == "hello.txt"), "{} entries, no hello.txt", names.len());
     assert!(bytes > 64 << 20, "the 64 MB file is in it: {bytes} bytes");
-    if b.kind != EngineKind::Apple {
-        let total = seen.iter().find_map(|p| p.total).expect("the engine reported the container's size");
+    if let Some(size) = b.args_export_size(&id).unwrap() {
+        // An export that ends before the engine reports the size doesn't wait for it, so ask here too.
+        let asked = Instant::now();
+        let out = b.run(size, ACTION_TIMEOUT).await.unwrap();
+        let total: u64 = out.trim().parse().unwrap_or_else(|_| panic!("the engine reported the container's size: {out:?}"));
+        eprintln!("  measured {total} bytes in {:?}", asked.elapsed());
         assert!(bytes as f64 > total as f64 * 0.8 && (bytes as f64) < total as f64 * 1.3, "{bytes} bytes against an estimate of {total}");
     }
 
