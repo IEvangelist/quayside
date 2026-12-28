@@ -216,12 +216,14 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
             let args = backend.args_events();
             let result = stream_lines(&backend.exe, &args, cancel.clone(), |signal| match signal {
                 Signal::Started => {
+                    crate::engine::debug::on_connected(&app, &backend);
                     let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: true, reason: None, code: None });
                 }
                 Signal::Line { stderr: false, text } => {
                     if let Some(event) = backend.parse_event(&text, generation) {
                         crate::watch::on_engine_event(&app, &event);
                         crate::cloudnet::on_engine_event(&app, &event);
+                        crate::engine::debug::on_engine_event(&app, &event);
                         crate::insights::record(&event);
                         crate::mcp::events::publish(&event);
                         let _ = app.emit(EVENT_ENGINE, event);

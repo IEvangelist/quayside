@@ -652,7 +652,8 @@ fn schema(name: &str) -> Value {
                 "command": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string" }, "description": "Like [\"cat\", \"/etc/hosts\"]." },
                 "workdir": { "type": "string", "description": "Default: the container's." },
                 "user": { "type": "string", "description": "Default: the container's." },
-                "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Default 30." }
+                "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Default 30." },
+                "debug": { "type": "boolean", "description": "Run it with BusyBox's tools, for a container without a shell or the program. The result's debug.filesAt says where the container's files are." }
             }),
             &["container", "command"],
         ),
@@ -3301,6 +3302,8 @@ struct ExecArgs {
     workdir: Option<String>,
     user: Option<String>,
     timeout_seconds: Option<u64>,
+    /// Runs it with BusyBox, in a toolbox beside the container or copied in, for images without a shell.
+    debug: Option<bool>,
 }
 
 /// The most of each stream exec_in_container returns; the end is kept.
@@ -3352,6 +3355,10 @@ async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Op
     let command = command_args(&a.command, "command")?;
     let workdir = a.workdir.as_deref().map(|w| operand(w, "folder")).transpose()?;
     let user = a.user.as_deref().map(|u| operand(u, "user")).transpose()?;
+    let debug = a.debug.unwrap_or(false);
+    if debug && user.is_some() {
+        return Err(Stop::Invalid("A debug command runs as root, so leave out user.".into()));
+    }
     let timeout = Duration::from_secs(a.timeout_seconds.unwrap_or(30).clamp(1, 300));
     let backend = ctx.host.backend()?;
     let c = find_container(&backend, &a.container).await?;
@@ -3360,31 +3367,43 @@ async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Op
     }
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let shown = command.iter().map(|arg| shell_word(arg)).collect::<Vec<_>>().join(" ");
+    let plan = if debug { Some(crate::engine::debug::plan_command(&backend, &c.id).await?) } else { None };
     let mut detail = format!("Runs this command in {} ({}) on {on}", c.name, c.image);
+    if plan.is_some() {
+        detail.push_str(" with BusyBox's tools");
+    }
     if let Some(u) = &user {
         detail.push_str(&format!(" as {u}"));
     }
     if let Some(w) = &workdir {
         detail.push_str(&format!(" in {w}"));
     }
+    detail.push_str(&format!(":\n\n{shown}\n\n"));
+    if let Some(plan) = &plan {
+        detail.push_str(&format!("{} ", plan.description));
+    }
     detail.push_str(&format!(
-        ":\n\n{shown}\n\nIt can read, change or delete anything the container can reach, including its volumes. Quayside stops waiting for it after {} seconds, but it may keep running in the container.",
+        "It can read, change or delete anything the container can reach, including its volumes. Quayside stops waiting for it after {} seconds, but it may keep running in the container.",
         timeout.as_secs()
     ));
     ask(ctx, spec, engine, format!("Run a command in {}?", c.name), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
-    let mut args = vec!["exec".to_string()];
-    if let Some(w) = workdir {
-        args.extend(["-w".into(), w]);
-    }
-    if let Some(u) = user {
-        args.extend(["-u".into(), u]);
-    }
-    args.push(c.id.clone());
-    args.extend(command);
-    let argv = backend.argv(args);
     let job = Job::start(ctx, engine, "task", format!("Run a command in {}", c.name), format!("Ran a command in {}", c.name))?;
-    let result = crate::engine::cli::capture_with_code(&backend.exe, &argv, timeout).await;
+    let result = match &plan {
+        Some(plan) => crate::engine::debug::run_command(&backend, &ctx.host.data_dir(), plan, &command, workdir.as_deref(), timeout, &job.token).await,
+        None => {
+            let mut args = vec!["exec".to_string()];
+            if let Some(w) = workdir {
+                args.extend(["-w".into(), w]);
+            }
+            if let Some(u) = user {
+                args.extend(["-u".into(), u]);
+            }
+            args.push(c.id.clone());
+            args.extend(command.iter().cloned());
+            crate::engine::cli::capture_with_code(&backend.exe, &backend.argv(args), timeout).await
+        }
+    };
     job.finish(&result);
     let (out, code) = match result {
         Err(EngineError::Timeout(secs)) => {
@@ -3392,11 +3411,15 @@ async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Op
         }
         other => other?,
     };
-    let (stdout, cut_out) = exec_output(&out.stdout);
-    let (stderr, cut_err) = exec_output(&out.stderr);
-    let mut value = json!({ "container": c.name, "exitCode": code, "stdout": stdout, "stderr": stderr });
-    if cut_out || cut_err {
+    let (stdout, stderr) = (exec_output(&out.stdout), exec_output(&out.stderr));
+    let mut value = json!({ "container": c.name, "exitCode": code, "stdout": stdout.0, "stderr": stderr.0 });
+    if let Some(plan) = &plan {
+        value["debug"] = json!({ "way": plan.strategy, "filesAt": plan.files_at });
+    }
+    if stdout.1 || stderr.1 {
         value["note"] = json!(format!("Only the last {} KB of each stream is shown.", MAX_EXEC_OUTPUT >> 10));
+    } else if plan.is_none() && matches!(code, Some(126 | 127)) && out.stderr.contains("executable file not found") {
+        value["note"] = json!(format!("{} doesn't have {}. Run it again with debug: true to use BusyBox's tools.", c.name, command[0]));
     }
     Ok(render(value))
 }

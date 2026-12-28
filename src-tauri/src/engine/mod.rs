@@ -5,6 +5,7 @@ pub mod cli;
 pub mod compose;
 pub mod compose_merge;
 pub mod datadisk;
+pub mod debug;
 pub mod disk;
 pub mod docker;
 pub mod error;
@@ -371,6 +372,8 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "builds.secrets", support: build::secrets_support(kind) },
         Capability { feature: "builds.platforms", support: build::platforms_support(kind) },
         Capability { feature: "builds.cache", support: builders::cache_support(kind) },
+        Capability { feature: "containers.debug.toolbox", support: debug::toolbox_support(kind) },
+        Capability { feature: "containers.debug.copy", support: debug::copy_support(kind) },
     ]
 }
 

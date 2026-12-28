@@ -18,6 +18,8 @@ Keys you give Quayside, such as an AI provider's API key or a proxy's password, 
 
 [Network settings](/docs/network-settings) keep the proxy mode, proxy addresses and the proxy's user name in `network.json` in Quayside's data folder, and certificates you add as files beside it. Certificates are public, so they aren't in the credential store.
 
+A [debug shell](/docs/container-details#debug-shells) that copies BusyBox into a container keeps the BusyBox it downloaded in Quayside's tools folder, and notes what it has to remove later in `debug-shells.json` in the data folder: the engine, the container's ID and the folder, until they're gone.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
@@ -32,6 +34,7 @@ Quayside connects to these services only to do something you turned on or asked 
 |---|---|---|
 | GitHub (`github.com`, `api.github.com`) | Checking for and downloading [updates](/docs/updates); downloading Trivy, Grype, Syft, the AI runtime or the dictation model; checking engine versions | Standard HTTPS requests. With a GitHub sign-in, your token for that request |
 | Container registries (Docker Hub, `ghcr.io`, `mcr.microsoft.com`, `quay.io` and any you add) | Browsing, pulling or pushing images and reading manifests in [Explore](/docs/explore) | Your sign-in for that registry, if you have one |
+| Docker Hub's registry (`registry-1.docker.io`) | Opening a [debug shell](/docs/container-details#debug-shells): your engine pulls the toolbox image, or Quayside downloads BusyBox for Copy In, once | Standard HTTPS requests for the pinned image or file |
 | Docker Hub (`hub.docker.com`) | Searching images and the [extensions](/docs/extensions) catalog | Your search terms |
 | Kubernetes (`dl.k8s.io`) | Downloading `kubectl` for [Kubernetes apps](/docs/kubernetes) | Standard HTTPS requests |
 | The AI provider you choose | Asking the assistant something, once you've turned [AI](/docs/ai) on | Your question and the details of what's on screen. With **Preview requests before sending** on, you see each request first |

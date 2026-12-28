@@ -438,6 +438,8 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            engine::debug::container_debug_options,
+            engine::debug::container_debug_shell,
             explorers::explorers_list,
             explorers::explorer_install,
             explorers::explorer_uninstall,

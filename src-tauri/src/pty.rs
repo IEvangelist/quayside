@@ -66,6 +66,10 @@ impl TerminalLines {
 
 const DSR_REQUEST: &[u8] = b"\x1b[6n";
 const DSR_REPLY: &[u8] = b"\x1b[1;1R";
+/// ConPTY also asks for the terminal's attributes (DA1) as it starts, and holds every byte of output
+/// for about three seconds unless something answers, as xterm.js does in the Terminal tab.
+const DA1_REQUEST: &[u8] = b"\x1b[c";
+const DA1_REPLY: &[u8] = b"\x1b[?1;2c";
 
 /// Runs a command in a pseudo-console, delivering logical lines as they render.
 pub async fn stream_pty<F>(exe: &Path, args: &[String], cancel: CancellationToken, on_line: F) -> EngineResult<()>
@@ -107,6 +111,9 @@ where
             // ConPTY asks for the cursor position before it renders anything and waits for a reply.
             if buf[..n].windows(DSR_REQUEST.len()).any(|w| w == DSR_REQUEST) {
                 let _ = writer.write_all(DSR_REPLY);
+            }
+            if buf[..n].windows(DA1_REQUEST.len()).any(|w| w == DA1_REQUEST) {
+                let _ = writer.write_all(DA1_REPLY);
             }
             lines.push(&String::from_utf8_lossy(&buf[..n]), &mut batch);
             for line in batch.drain(..) {

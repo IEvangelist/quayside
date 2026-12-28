@@ -61,7 +61,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
         if (event.kind === "data") {
           t.write(event.data);
           setState((s) => (s.kind === "starting" || s.kind === "preparing" ? { kind: "open" } : s));
-        } else {
+        } else if (event.kind === "exit") {
           session.current = null;
           setState({ kind: "closed", code: event.code });
         }

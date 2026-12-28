@@ -62,7 +62,7 @@ import {
   watchProposal,
   watchStatus,
 } from "./more";
-import { openTerminal } from "./terminal";
+import { openTerminal, terminals } from "./terminal";
 import { kubeApps, kubeCanI, kubeClusterStatus, kubeDescribe, kubeForwardStart, kubeForwardStop, kubeHelmReleases, kubeKinds, kubeLogLines, kubeNamespaces, kubeObjects, kubeObjectYaml, kubeRunning, kubeSelect, kubeStatus } from "./kube";
 import { catalog as extensionCatalog, frame as extensionFrame, icons as extensionIcons, installed as demoExtensions, prepared as preparedExtension } from "./extensions";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
@@ -102,7 +102,7 @@ export type { Args, Handler };
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" || scenario === "long" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" || scenario === "long" || scenario === "w1-debug-shell-toolbox" || scenario === "w1-debug-shell-readonly" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
 // Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
@@ -194,8 +194,6 @@ function followLogs(args: Args) {
     return () => timers.forEach((t) => window.clearTimeout(t));
   });
 }
-
-const terminals = new Map<string, ReturnType<typeof openTerminal>>();
 
 /** Saved app notes by `engine/app` (or a Kubernetes app's id), newest first. */
 const appNotes = new Map<string, AppNote[]>([

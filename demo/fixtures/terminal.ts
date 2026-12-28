@@ -7,8 +7,16 @@ import { findImage } from "./images";
 const ESC = "\x1b[";
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** Open terminal sessions by id, so `terminal_write` and `terminal_close` reach any fixture's shell. */
+export const terminals = new Map<string, { write(data: string): void; close(): void }>();
+
 export function openTerminal(id: string, send: (event: TerminalEvent) => void) {
   const def = defOf(id);
+  // A shell-less image (distroless): exec can't find sh, as the engine reports.
+  if (def?.noShell) {
+    const timer = window.setTimeout(() => send({ kind: "exit", code: 127 }), 80);
+    return { write() {}, close: () => window.clearTimeout(timer) };
+  }
   const user = def?.user && !/^\d+$/.test(def.user) ? def.user : "root";
   const host = containerId(def?.name ?? id).slice(0, 12);
   let cwd = def?.workdir ?? "/";

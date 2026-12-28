@@ -1,7 +1,7 @@
 import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -145,6 +145,7 @@ export function PaletteBody({ close }: { close: () => void }) {
               .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't ${running ? "stop" : "start"} ${c.name}`, description: err.message }, "failure"));
           },
         },
+        ...(running ? [{ id: `debug-${c.id}`, label: `Open Debug Shell in ${c.name}`, icon: Bug, run: () => navigate(`/containers/${encodeURIComponent(c.id)}?tab=terminal&debug=1`) }] : []),
       ];
     });
     // What AI can look into right now: assists on screen, then the latest failed jobs.

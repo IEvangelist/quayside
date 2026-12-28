@@ -1,0 +1,15 @@
+[
+  {
+    "kind": "copy",
+    "engine": "wslc",
+    "container": "8e77698402caad6ad77a7cb346922726e83e1d761dc6b61b74e0b4fed1390298",
+    "dir": "/.quayside-debug",
+    "sinceMs": 1798416000000
+  },
+  {
+    "kind": "toolbox",
+    "engine": "docker",
+    "helper": "quayside-helper-debug-3a1c9f04e2",
+    "sinceMs": 1798416060000
+  }
+]

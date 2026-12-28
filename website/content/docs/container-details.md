@@ -45,13 +45,39 @@ Press <kbd>F8</kbd> to jump to the next error and <kbd>Shift</kbd> <kbd>F8</kbd>
 
 ## Terminal
 
-The Terminal tab opens a shell inside the container. It runs in a pseudo-console, so colors, resizing and exit codes all work. Quayside uses `bash` when the image has it and `sh` when it doesn't, and tells you when an image (a distroless one, say) has no shell at all.
+The Terminal tab opens a shell inside the container. It runs in a pseudo-console, so colors, resizing and exit codes all work. Quayside uses `bash` when the image has it and `sh` when it doesn't. When an image has no shell at all, the tab offers a debug shell instead.
 
 ::shot container-terminal | A shell in the api container
 
 Copy with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> and paste with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>. <kbd>F6</kbd> moves focus out of the terminal and back to the rest of the page.
 
 ::engines Interactive exec terminal
+
+### Debug shells
+
+Distroless and hardened images ship without a shell. When the Terminal tab finds none, it says **This image has no shell** and offers **Open Debug Shell**, with a choice of how BusyBox's tools reach the container:
+
+| Way | What it does | Engines |
+|---|---|---|
+| Toolbox | Runs BusyBox in a container beside this one, sharing its processes and network. The container's files are at `/target`, and nothing is written into the container. | Docker Engine, Podman |
+| Copy In | Copies BusyBox (1.2 MB) into the container at `/.quayside-debug` while the shell is open, and removes it when the shell closes. | Every engine |
+
+::shot container-debug-shell-choose | rates-api has no shell, and on WSL Containers, which can't run a toolbox, Copy In is chosen
+
+Quayside picks Toolbox wherever the engine can run one. A way that can't work for a container stays in the list, turned off, with the reason. WSL Containers has no `--pid` that would let a toolbox join another container's processes. Docker Engine's copy can't write into a container whose root folder is read-only, so only the toolbox works there. On Podman, Copy In uses an in-memory folder mounted with `exec` (such as `--tmpfs /debug:exec`) when the root is read-only.
+
+A debug shell's toolbar carries a **DEBUG** chip and says where the container's files are. **Tools** lists what BusyBox has, grouped by what each tool is for, and `busybox --list` prints the rest. The shell runs as root.
+
+::shot container-debug-shell | A toolbox shell in rates-api, listing the container's files at /target, its processes and the port it listens on
+
+For network work, pick **netshoot** as the toolbox image instead of BusyBox. It's about 160 MB, with `curl`, `dig`, `tcpdump`, `nmap`, `iperf3` and more.
+
+A container that has a shell can still get a debug shell, for tools its image leaves out: **Debug Shell…** in the terminal's toolbar, **Debug Shell** in the container's row menu on the Containers page, or **Open Debug Shell in** and the container's name in the command palette.
+
+Nothing is downloaded until you open a debug shell. Toolbox images are pulled the first time, pinned by digest (`busybox:1.37` and `nicolaka/netshoot:v0.17`), and the pull's progress shows under the terminal. Copy In's BusyBox comes from the official `busybox:1.37-musl` image on Docker Hub, through your [network settings](/docs/network-settings), and is checked against its SHA-256 before Quayside keeps it. If Quayside quits, or the container stops, before BusyBox is removed, Quayside removes it the next time it connects to the engine or the container starts.
+
+::engines Debug shell through a toolbox
+::engines Debug shell by copying BusyBox in
 
 ## Files
 

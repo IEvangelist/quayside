@@ -364,6 +364,8 @@ export function ContainerDetailPage() {
             containerName={container.name}
             state={container.state}
             isVisible={tab === "terminal"}
+            debug={params.get("debug") === "1"}
+            onDebugSeen={() => setParams((p) => (p.delete("debug"), p), { replace: true })}
             onStart={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
           />
         </TabPanel>

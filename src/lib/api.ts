@@ -1515,7 +1515,8 @@ export interface TagDetails {
   platforms: string[];
 }
 
-export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
+/** A terminal's output, its end, or (before a debug shell starts) what Quayside is doing to get it ready. */
+export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null } | { kind: "status"; text: string };
 
 /** One image in a comparison: its layers, every one read, and the engine a local one is on. */
 export interface CompareSide {

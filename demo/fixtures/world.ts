@@ -145,6 +145,8 @@ interface ContainerDef {
   healthcheck?: string[];
   user?: string;
   workdir?: string;
+  /** The image ships without a shell, as distroless and hardened images do. */
+  noShell?: boolean;
   /** Typical load, for stats. */
   cpu: number;
   mem: number;
@@ -347,6 +349,34 @@ if (LONG) {
 }
 
 export const containerId = (name: string) => hex(`container:${name}`);
+
+/** ?scenario=w1-debug-shell…: a Go service on a distroless image, with no shell (docs/specs/w1-debug-shell.md). */
+if (scenario.startsWith("w1-debug-shell")) {
+  DEFS.push({
+    name: "rates-api",
+    image: "ghcr.io/contoso/rates-api:2.3",
+    command: "/rates-api --listen :8080",
+    state: "running",
+    health: null,
+    upFor: 26 * HOUR,
+    createdAgo: 2 * DAY,
+    ports: [port(8090, 8080)],
+    project: null,
+    service: null,
+    networks: ["bridge"],
+    ips: { bridge: "172.17.0.3" },
+    env: ["RATES_SOURCE=https://rates.contoso.example/v2", "CACHE_TTL=5m"],
+    mounts: [],
+    restart: "unless-stopped",
+    user: "65532",
+    workdir: "/",
+    noShell: true,
+    cpu: 0.6,
+    mem: 18_400_000,
+    limit: 8_250_000_000,
+    pids: 7,
+  });
+}
 
 /** Live state, so start/stop in the demo sticks. */
 const live = new Map<string, { state: ContainerState; health: Health | null; since: number }>();

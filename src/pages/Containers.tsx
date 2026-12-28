@@ -1,5 +1,5 @@
 import { NoResults } from "../components/NoResults";
-import { ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
+import { Bug, ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
 import { containerTrouble, openAssist, TROUBLE_LABEL, useAiOn } from "../lib/ai";
 import { useCallback, useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
@@ -61,6 +61,7 @@ function useContainerCommands() {
     const trouble = aiOn ? containerTrouble(c) : null;
     return [
     { id: "logs", label: "View Logs", icon: ScrollText },
+    { id: "debug", label: "Debug Shell", icon: Bug, disabled: c.state !== "running" },
     ...(trouble ? [{ id: "explain", label: TROUBLE_LABEL[trouble], icon: Sparkles }] : []),
     { id: "restart", label: "Restart", icon: RotateCw, disabled: !isActive(c) },
     ...(c.state === "paused"
@@ -90,6 +91,9 @@ function useContainerCommands() {
       }
       case "logs":
         navigate(`/containers/${encodeURIComponent(c.id)}?tab=logs`);
+        return;
+      case "debug":
+        navigate(`/containers/${encodeURIComponent(c.id)}?tab=terminal&debug=1`);
         return;
       case "copy":
         await navigator.clipboard.writeText(c.id);

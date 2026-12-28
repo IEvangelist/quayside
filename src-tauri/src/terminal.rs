@@ -67,11 +67,14 @@ impl Terminals {
 /// Inputs queued for a session before it counts as not accepting input.
 const INPUT_QUEUE: usize = 256;
 
+/// A terminal session's output. `Status` says what the session is doing before its shell starts,
+/// such as pulling a debug toolbox.
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TerminalEvent {
     Data { data: String },
     Exit { code: Option<u32> },
+    Status { text: String },
 }
 
 /// Decodes UTF-8 across chunk boundaries so multi-byte characters are never split.
@@ -144,6 +147,9 @@ pub(crate) fn open_session(
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
     let mut command = CommandBuilder::new(exe);
     command.args(args);
+    // Docker Desktop's CLI prints "What's next" suggestions after a command fails; in a terminal
+    // they'd read as the shell's own output.
+    command.env("DOCKER_CLI_HINTS", "false");
     // In a Flatpak the program runs on the host (crate::flatpak), and it can only take this terminal
     // as its own, which carries Ctrl+C and size changes to it, if nothing in the sandbox has.
     command.set_controlling_tty(!crate::flatpak::active());

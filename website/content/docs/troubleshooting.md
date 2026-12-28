@@ -105,6 +105,20 @@ The test checks Quayside's own connections, and an engine pulls with settings of
 
 An [insight](/docs/ai#insights) on the AI page names a pull that failed this way and opens Settings > Network. A container that fails to reach the internet itself needs **Pass the proxy to new containers**, and one that fails on a certificate needs **Trust added certificates in new containers**. Both apply to containers made after you turn them on, so recreate the container.
 
+## A debug shell won't open
+
+The Terminal tab's choice between Toolbox and Copy In says why a way can't work for a container. The usual reasons:
+
+| The choice or the terminal says | Do this |
+|---|---|
+| WSL Containers can't start a container inside another one's processes | Use Copy In, or switch to Docker Engine or Podman for a toolbox |
+| The container's root folder is read-only | Use Toolbox. On Podman, a container started with `--tmpfs /debug:exec` can use Copy In too |
+| Quayside has no BusyBox for this container's platform | Copy In has BusyBox for `linux/amd64` and `linux/arm64` only. Use Toolbox |
+| Couldn't open a debug shell: Couldn't reach docker.io | Quayside downloads BusyBox, and your engine pulls the toolbox, from Docker Hub. Check **Settings** > **Network** with **Test**, as above |
+| BusyBox didn't match its pinned checksum | Something changed the download on its way, often a proxy that rewrites files. Quayside discarded it; try again on another network |
+
+If Quayside quits while a Copy In shell is open, `/.quayside-debug` stays in the container until Quayside next connects to the engine, or until the container next starts, and then Quayside removes it.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:
