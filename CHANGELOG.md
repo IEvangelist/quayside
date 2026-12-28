@@ -96,6 +96,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
 - Typing quickly in a list's filter, on Containers, Images, Volumes, Networks or any other list, no longer drops letters. The filter is still kept in the page's address, so Back and links bring it back.
+- The Containers list's CPU and Memory columns update with each reading, and a container's insight mark appears as soon as the insight is found. Both used to keep what they showed when the page opened, often no readings at all.
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.

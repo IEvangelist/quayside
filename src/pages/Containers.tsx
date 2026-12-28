@@ -124,7 +124,10 @@ function useContainerCommands() {
     return what === "remove" ? "Removing…" : (pendingLabels[what] ?? null);
   };
 
-  return { menuFor, run, pendingFor, toggle: (c: Container) => action.mutate({ id: c.id, name: c.name, action: isActive(c) ? "stop" : "start" }) };
+  const commands = { menuFor, run, pendingFor, toggle: (c: Container) => action.mutate({ id: c.id, name: c.name, action: isActive(c) ? "stop" : "start" }) };
+  // Table rows keep their cells until the commands change, so they change only when what they read does.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `mutate` never changes, and the map is new each render.
+  return useMemo(() => commands, [action.mutate, remove.mutate, confirm, activeInfo, navigate, aiOn, [...pending].join()]);
 }
 
 function ContainerTable({
@@ -190,9 +193,10 @@ function ContainerTable({
             const s = c.state === "running" ? stats(c.id) : undefined;
             const active = isActive(c);
             const gpus = gpusOf(c.id);
+            const mark = markFor(c.id);
             return (
-              // A row's cells are cached until its dependencies change; GPUs arrive after the list.
-              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[gpus]}>
+              // React Aria keeps a row's cells until its container or one of these changes, so list everything they show.
+              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[s, pending, mark, gpus, engine, commands]}>
                 {(col) => {
                   switch (col.id) {
                     case "select":
@@ -221,7 +225,7 @@ function ContainerTable({
                               {c.composeService ? `${c.composeService} · ` : ""}
                               <IdCode id={c.id} length={8} />
                               <GpuChip gpus={gpus} engine={engine} />
-                              <InsightMark insight={markFor(c.id)} />
+                              <InsightMark insight={mark} />
                             </span>
                           </span>
                         </Cell>
