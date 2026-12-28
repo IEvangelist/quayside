@@ -50,6 +50,7 @@ import {
   type LogEntry,
 } from "../lib/logs";
 import { usePreferences } from "../lib/preferences";
+import { useParamWriter } from "../lib/searchParams";
 import type { AlertTarget } from "./logs/AlertRules";
 import { QueryField } from "./logs/QueryField";
 import { SavedQueries } from "./logs/SavedQueries";
@@ -438,10 +439,9 @@ export function Logs({
   useEffect(() => () => void logQueryApi.close(viewId).catch(() => undefined), [viewId]);
   const { entries, trimmed, status, clear } = useLogFeed(sources, initialTail, maxLines, viewId);
 
-  const [params, setParams] = useSearchParams();
-  // Writes from timers use the newest setter, which knows every param set since (the Summary toggle, the tab).
-  const setParamsRef = useRef(setParams);
-  setParamsRef.current = setParams;
+  const [params] = useSearchParams();
+  // Both writes below build on each other, so a debounced query can't undo the Summary toggle.
+  const writeParams = useParamWriter();
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [applied, setApplied] = useState<Applied>(NOTHING_APPLIED);
   const [queryError, setQueryError] = useState<QueryError | null>(null);
@@ -481,14 +481,7 @@ export function Logs({
       );
       if (text !== written.current) {
         written.current = text;
-        setParamsRef.current(
-          (p) => {
-            if (text) p.set("q", text);
-            else p.delete("q");
-            return p;
-          },
-          { replace: true },
-        );
+        writeParams((p) => (text ? p.set("q", text) : p.delete("q")));
       }
     };
     const timer = window.setTimeout(run, text === appliedText ? 0 : QUERY_DEBOUNCE_MS);
@@ -627,15 +620,7 @@ export function Logs({
   /** A field value adds `key=value` to the query, which runs at once. */
   const addField = useCallback((key: string, value: string) => setQuery((q) => addTerm(q, fieldTerm(key, value))), []);
 
-  const setSummary = (on: boolean) =>
-    setParams(
-      (p) => {
-        if (on) p.set("summary", "1");
-        else p.delete("summary");
-        return p;
-      },
-      { replace: true },
-    );
+  const setSummary = (on: boolean) => writeParams((p) => (on ? p.set("summary", "1") : p.delete("summary")));
 
   /** A query from the summary or a saved query: it runs, and focus stays where it was. */
   const runQuery = useCallback((next: string) => setQuery(next), []);
