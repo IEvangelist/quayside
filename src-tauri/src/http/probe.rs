@@ -397,7 +397,7 @@ pub async fn run(config: Arc<Config>, draft: bool, send: &(dyn Fn(&TestReport) +
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::{
         net::SocketAddr,
         sync::{

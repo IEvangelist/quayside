@@ -1,0 +1,292 @@
+// Network Doctor (docs/specs/w2-network-doctor.md): flows over the demo, and the states the
+// accessibility audit visits. Scenarios come from demo/fixtures/features/w2-network-doctor.ts.
+
+const DOCTOR = "#/diagnostics?tab=network";
+const at = (scenario, route = DOCTOR) => `?scenario=w2-network-doctor-${scenario}${route}`;
+const run = { role: "button", name: "Run Network Doctor" };
+const path = { role: "list", name: "The way out" };
+const fixes = { role: "list", name: "Fixes" };
+const verdict = (text) => ({ waitFor: { css: ".doctor-result .banner-title", text }, timeout: 10_000 });
+const request = (check) => ({ request: (r) => !!r && check(r) });
+
+/** Extra routes for e2e/a11y-demo.mjs. `--only diagnostics-network-doctor` runs them all. */
+export const a11y = [
+  { id: "diagnostics-network-doctor", route: DOCTOR },
+  {
+    id: "diagnostics-network-doctor-result",
+    route: DOCTOR,
+    steps: [{ wait: 600 }, { click: run }, { wait: 2600 }],
+    probe: ".doctor-result",
+  },
+  {
+    id: "diagnostics-network-doctor-interception",
+    route: at("interception"),
+    steps: [{ wait: 600 }, { click: run }, { wait: 2600 }],
+    probe: ".doctor-fixes",
+  },
+  {
+    id: "diagnostics-network-doctor-trust",
+    route: at("interception"),
+    steps: [{ wait: 600 }, { click: run }, { wait: 2600 }, { click: { role: "button", name: "Trust…" } }, { wait: 300 }],
+    probe: ".engine-apply",
+  },
+  {
+    id: "diagnostics-network-doctor-vpn",
+    route: at("vpn-overlap"),
+    steps: [{ wait: 600 }, { click: run }, { wait: 2600 }],
+    probe: ".doctor-fixes",
+  },
+  { id: "diagnostics-network-doctor-helper", route: at("helper") },
+  { id: "container-network-through-the-host", route: "#/containers/shop-api-1?tab=network&trace=host" },
+];
+
+export const flows = [
+  {
+    id: "network-doctor-healthy",
+    title: "Run Network Doctor from a new container and follow the way out, hop by hop",
+    route: DOCTOR,
+    steps: [
+      { expect: { role: "tab", name: "Network Doctor" }, state: "selected" },
+      { expect: { text: "Left empty, it checks registry-1.docker.io" } },
+      { click: run },
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => r.source === null && r.target === "registry-1.docker.io" && r.allowPull === false) } },
+      // The stations show up at once and settle as their steps finish.
+      { expect: { role: "listitem", within: path }, count: 5 },
+      verdict("The way out works: A new container reaches registry-1.docker.io. Its certificate comes from Amazon Root CA 1."),
+      { expect: { role: "listitem", within: path, hasText: "WSL Containers" }, text: "Passed" },
+      { expect: { role: "listitem", within: path, hasText: "No proxy" }, text: "Skipped" },
+      { expect: { role: "heading", name: /Where WSL Containers runs/ } },
+      { expect: { role: "list", name: "Steps for This PC" } },
+      { expect: { text: "doesn't answer ping, but full-size packets got through" } },
+      { shot: "healthy" },
+      // A station jumps to its steps.
+      { click: { role: "button", name: /Where WSL Containers runs/, within: path } },
+      { expect: { role: "heading", name: /Where WSL Containers runs/ }, state: "focused" },
+      // Each step opens to what it means and the command to check it yourself.
+      { click: { role: "button", name: /Look up registry-1\.docker\.io on this PC/ } },
+      { expect: { text: "Resolve-DnsName registry-1.docker.io" } },
+      { expect: { role: "button", name: "Copy Report" } },
+      { expect: fixes, count: 0 },
+      { axe: true },
+    ],
+  },
+  {
+    id: "network-doctor-interception",
+    title: "A network that re-signs HTTPS: trust its authority in engines and containers, after seeing what changes",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-interception",
+    steps: [
+      { click: run },
+      verdict("The way out is broken: Your network signs HTTPS for registry-1.docker.io as Contoso TLS Inspection Root, which isn't a public authority."),
+      { expect: { role: "listitem", within: path, hasText: "New container" }, text: "Breaks here" },
+      { expect: { text: "Nothing on a new container trusts it" } },
+      { expect: { role: "listitem", within: fixes, hasText: "Trust Contoso TLS Inspection Root in engines and containers" } },
+      { shot: "interception" },
+      { click: { role: "button", name: "Trust…" } },
+      { expect: { role: "dialog", name: "Trust Contoso TLS Inspection Root?" } },
+      { expect: { role: "listitem", within: { role: "list", name: "What will change" } }, count: 3 },
+      { expect: { text: "Trust added certificates in new containers" } },
+      // WSL Containers has no certificate setting, so the dialog says so rather than promising Apply.
+      { expect: { text: "Leaves WSL Containers" } },
+      { expect: { role: "button", name: "Cancel" }, state: "focused" },
+      { expectIpc: { cmd: "netdiag_doctor_trust", count: 0 } },
+      { shot: "trust-preview" },
+      { axe: { include: "[role=dialog]" } },
+      { click: { role: "button", name: "Trust", exact: true } },
+      { expectIpc: { cmd: "netdiag_doctor_trust", args: { fingerprint: /^[0-9a-f]{64}$/ } } },
+      { expectIpc: { cmd: "network_containers_save", args: { proxy: null, certificates: true } } },
+      { waitFor: { text: "Trusted Contoso TLS Inspection Root" } },
+      { expect: { role: "dialog", name: "Trust Contoso TLS Inspection Root?" }, count: 0 },
+      // Run again: the authority is trusted now, so it's a warning with nothing left to fix.
+      { click: { role: "button", name: "Run Again" } },
+      verdict("The way out works, with a warning"),
+      { expect: { role: "button", name: "Trust…" }, count: 0 },
+    ],
+  },
+  {
+    id: "network-doctor-vpn-overlap",
+    title: "A VPN's route overlaps container networks: move one to the subnet Suggest a Free Subnet picks",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-vpn-overlap",
+    steps: [
+      { click: run },
+      verdict("Cisco AnyConnect sends 172.16.0.0/12 through Ethernet 4, which overlaps shop_backend (172.21.0.0/16) and 2 more subnets."),
+      { expect: { role: "listitem", within: path, hasText: "This PC" }, text: "Warning" },
+      { expect: { text: "Cisco AnyConnect's route 172.16.0.0/12 goes through Ethernet 4" } },
+      { expect: { role: "listitem", within: fixes }, count: 2 },
+      { expect: { role: "listitem", within: fixes, hasText: "Move shop_backend to a free subnet" }, text: "10.100.0.0/16" },
+      { shot: "vpn-overlap" },
+      { click: { role: "button", name: "Create a Network…", within: { role: "listitem", within: fixes, hasText: "Move shop_backend" } } },
+      { expectUrl: "#/networks" },
+      { expect: { role: "dialog", name: "Create a Network" } },
+    ],
+  },
+  {
+    id: "network-doctor-dns-mismatch",
+    title: "A name only this PC resolves, through the VPN's DNS: containers get DNS servers that answer",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-dns-mismatch",
+    steps: [
+      { fill: { role: "combobox", name: "To" }, value: "artifacts.contoso.com" },
+      { press: "Escape" },
+      { click: run },
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => r.target === "artifacts.contoso.com") } },
+      verdict("This PC resolves artifacts.contoso.com, but where WSL Containers runs it doesn't, so containers can't either."),
+      { expect: { role: "listitem", within: path, hasText: "WSL Containers" }, text: "Breaks here" },
+      { expect: { role: "listitem", within: fixes, hasText: "Give containers DNS servers that answer" }, text: "wslc run --dns 10.40.0.53 <image>" },
+      { expect: { text: "artifacts.contoso.com doesn't resolve from where WSL Containers runs" } },
+      { shot: "dns-mismatch" },
+    ],
+  },
+  {
+    id: "network-doctor-proxy",
+    title: "A network that only lets connections out through its proxy: pass the proxy to new containers",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-proxy",
+    steps: [
+      { click: run },
+      verdict("A new container connects to registry-1.docker.io directly and got no answer, but this network needs the proxy at proxy.contoso.com:8080."),
+      { expect: { role: "listitem", within: path, hasText: "proxy.contoso.com:8080" }, text: "Passed" },
+      { expect: { text: "This PC can't connect directly, which is usual on a network that sends everything through its proxy." } },
+      { click: { role: "button", name: "Turn On…" } },
+      { expect: { role: "dialog", name: "Pass the proxy to new containers?" } },
+      { expect: { text: "New containers get HTTP_PROXY, HTTPS_PROXY and NO_PROXY for proxy.contoso.com:8080." } },
+      { expectIpc: { cmd: "network_containers_save", count: 0 } },
+      { click: { role: "button", name: "Turn On", exact: true } },
+      { expectIpc: { cmd: "network_containers_save", args: { proxy: true, certificates: null } } },
+      { waitFor: { text: "New containers get the proxy" } },
+    ],
+  },
+  {
+    id: "network-doctor-mtu",
+    title: "A VPN with a smaller MTU: the handshake stalls, and the fix is a smaller MTU for containers",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-mtu",
+    steps: [
+      { click: run },
+      verdict("Packets over 1400 bytes don't get from a new container to registry-1.docker.io, but its network sends 1500."),
+      { expect: { text: "The TLS handshake stalled" } },
+      { expect: { role: "listitem", within: fixes, hasText: "Lower the MTU to 1400" }, text: "com.docker.network.driver.mtu=1400" },
+    ],
+  },
+  {
+    id: "network-doctor-helper",
+    title: "The first run pulls the helper image, after saying so",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-helper",
+    steps: [
+      { expect: { text: "The first run pulls busybox:1.37 (about 2 MB)" } },
+      { click: { role: "button", name: "Pull Helper and Run" } },
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => r.allowPull === true) } },
+      verdict("The way out works"),
+      { expect: { role: "button", name: "Run Again" } },
+      { expect: { role: "button", name: "Run Network Doctor" }, state: "enabled" },
+    ],
+  },
+  {
+    id: "network-doctor-error",
+    title: "The engine stops answering: the run says so, and nothing is left behind",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-error",
+    steps: [
+      { click: run },
+      { waitFor: { role: "alert", text: "WSL Containers stopped answering." } },
+      { expect: { text: "Couldn't run Network Doctor" } },
+      { expect: run, state: "enabled" },
+    ],
+  },
+  {
+    id: "network-doctor-cancel",
+    title: "Cancel a run: it stops and removes its helpers",
+    route: DOCTOR,
+    steps: [
+      { click: run },
+      { click: { role: "button", name: "Cancel", exact: true, within: { role: "form", name: "Run Network Doctor" } } },
+      { expectIpc: { cmd: "job_cancel" } },
+      { waitFor: { text: "Network Doctor stopped. Its helpers were removed." } },
+      // Cancel's click doesn't fall through to the Run button that takes its place.
+      { expectIpc: { cmd: "netdiag_doctor", count: 0 } },
+      { expect: run, state: "enabled" },
+    ],
+  },
+  {
+    id: "network-doctor-from-a-container",
+    title: "Run it from inside a running container's network",
+    route: DOCTOR,
+    steps: [
+      { click: { role: "button", name: /A new container/ } },
+      { click: { role: "option", name: /shop-api-1/ } },
+      { expect: { text: "The checks run inside shop-api-1's network" } },
+      { click: run },
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => typeof r.source === "string" && r.source.length > 0) } },
+      verdict("The way out works: shop-api-1 reaches registry-1.docker.io."),
+      { expect: { role: "heading", name: /shop-api-1/ } },
+    ],
+  },
+  {
+    id: "network-doctor-through-the-host",
+    title: "Trace a Request's Through the Host mode runs Network Doctor from the container whose tab it is",
+    route: "#/containers/shop-api-1?tab=network",
+    steps: [
+      { click: { role: "radio", name: "Through the Host" } },
+      { expect: { role: "button", name: /A new container/ }, count: 0 },
+      { click: run },
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => typeof r.source === "string" && r.source.length > 0) } },
+      verdict("shop-api-1 reaches registry-1.docker.io"),
+      { click: { role: "radio", name: "Between Containers" } },
+      { expect: { role: "button", name: /Trace$/ } },
+    ],
+  },
+  {
+    id: "network-doctor-from-a-link",
+    title: "Run Network Doctor from elsewhere starts at once with its target",
+    route: "#/diagnostics?tab=network&target=ghcr.io&run=1",
+    steps: [
+      { expectIpc: { cmd: "netdiag_doctor", args: request((r) => r.target === "ghcr.io") } },
+      verdict("A new container reaches ghcr.io."),
+      { expect: { role: "combobox", name: "To" }, value: "ghcr.io" },
+    ],
+  },
+  {
+    id: "network-doctor-palette",
+    title: "Find Network Doctor in the command palette",
+    route: "#/images",
+    steps: [
+      { press: "Control+K" },
+      { type: "Network Doctor", into: { role: "searchbox", name: "Search commands" } },
+      { click: { role: "menuitem", name: "Run Network Doctor…" } },
+      { expectUrl: "#/diagnostics" },
+      { expect: { role: "tab", name: "Network Doctor" }, state: "selected" },
+    ],
+  },
+  {
+    id: "network-doctor-apple",
+    title: "On a Mac with Apple's containers, it starts from a new container and says why",
+    route: DOCTOR,
+    os: "mac",
+    steps: [
+      { expect: { text: "Each of Apple's containers runs in a VM of its own, so Network Doctor starts a new container instead." } },
+      { click: run },
+      verdict("A new container reaches registry-1.docker.io."),
+      { expect: { role: "listitem", within: path, hasText: "Apple Containers" } },
+      { expect: { role: "heading", name: /This Mac/ } },
+    ],
+  },
+  {
+    id: "network-doctor-small-window-dark",
+    title: "The path, the fixes and the steps fit the smallest window in dark mode",
+    route: DOCTOR,
+    scenario: "w2-network-doctor-interception",
+    theme: "dark",
+    viewport: { width: 960, height: 640 },
+    steps: [
+      { click: run },
+      verdict("The way out is broken"),
+      { run: ({ page }) => page.getByRole("list", { name: "The way out" }).scrollIntoViewIfNeeded(), title: "Scroll to the path" },
+      { shot: "small-dark" },
+      { run: ({ page }) => page.getByRole("list", { name: "Fixes" }).scrollIntoViewIfNeeded(), title: "Scroll to the fixes" },
+      { shot: "small-dark-fixes" },
+      { axe: true },
+    ],
+  },
+];

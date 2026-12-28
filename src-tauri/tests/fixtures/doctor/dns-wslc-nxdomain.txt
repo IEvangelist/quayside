@@ -1,0 +1,9 @@
+@@ nameserver=192.168.1.1
+Server:		192.168.1.1
+Address:	192.168.1.1:53
+
+** server can't find nothing.invalid.: NXDOMAIN
+
+** server can't find nothing.invalid.: NXDOMAIN
+
+@@ rc=1 cs=25

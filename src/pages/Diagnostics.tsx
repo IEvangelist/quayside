@@ -21,11 +21,11 @@ import {
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Cell, Column, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
-import { Banner, Button, SearchFilter, Segmented, SwitchControl } from "../components/ui";
+import { Banner, Button, SearchFilter, Segmented, SkeletonRows, SwitchControl } from "../components/ui";
 import { api } from "../lib/api";
 import { callFacts, callIssue, formatDuration, operationKey, operationStats, operationTrends, traceFamily, useCalls, waterfall, type Call, type Trend, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { OtelSection } from "../components/OtelSection";
@@ -71,12 +71,15 @@ const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp", "
 
 const time = callTime;
 
-type DiagTab = "overview" | "calls" | "performance" | "opentelemetry";
-const TABS: DiagTab[] = ["overview", "calls", "performance", "opentelemetry"];
+type DiagTab = "overview" | "calls" | "performance" | "network" | "opentelemetry";
+const TABS: DiagTab[] = ["overview", "calls", "performance", "network", "opentelemetry"];
+
+const NetworkDoctorPanel = lazy(() => import("../components/NetworkDoctor"));
 
 /**
- * Diagnostics, one view at a time: health and troubleshooting, the call log, performance, and
- * OpenTelemetry. `?tab=` picks the view; older links with `?calls=` or `?call=` open the call log.
+ * Diagnostics, one view at a time: health and troubleshooting, the call log, performance, Network
+ * Doctor and OpenTelemetry. `?tab=` picks the view; older links with `?calls=` or `?call=` open the
+ * call log. Network Doctor reads `target`, `from` and `run=1` (Run Network Doctor elsewhere).
  */
 export function DiagnosticsPage() {
   const { activeInfo } = useEngine();
@@ -144,6 +147,9 @@ export function DiagnosticsPage() {
             <Tab id="performance" className="tab">
               Performance
             </Tab>
+            <Tab id="network" className="tab">
+              Network Doctor
+            </Tab>
             <Tab id="opentelemetry" className="tab">
               OpenTelemetry
               {sending && (
@@ -196,6 +202,32 @@ export function DiagnosticsPage() {
         </TabPanel>
         <TabPanel id="performance" className="tab-panel diag-panel">
           <Performance calls={calls} />
+        </TabPanel>
+        <TabPanel id="network" className="tab-panel diag-panel">
+          <Section className="diag-section" id="network-doctor" titleId="diag-network-doctor" title="Network Doctor">
+            <p className="diag-intro">
+              Follows the way out from a container to a host on the internet: the container, where the engine runs, this computer, the proxy and the host. Each step shows what it found and how
+              to check it yourself, and the verdict says what to fix.
+            </p>
+            <Suspense fallback={<SkeletonRows rows={3} label="Loading Network Doctor" />}>
+              <NetworkDoctorPanel
+                panelKey="diagnostics"
+                href="/diagnostics?tab=network"
+                initialTarget={params.get("target")}
+                initialSource={params.get("from")}
+                autoRun={params.get("run") === "1"}
+                onAutoRun={() =>
+                  setParams(
+                    (p) => {
+                      p.delete("run");
+                      return p;
+                    },
+                    { replace: true },
+                  )
+                }
+              />
+            </Suspense>
+          </Section>
         </TabPanel>
         <TabPanel id="opentelemetry" className="tab-panel diag-panel">
           <OtelSection />

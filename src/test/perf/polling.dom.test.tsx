@@ -73,6 +73,8 @@ const ROUTES = [
   "/extensions",
   "/ai",
   "/diagnostics",
+  "/diagnostics?tab=network",
+  "/containers/shop-api-1?tab=network&trace=host",
   "/settings",
 ];
 

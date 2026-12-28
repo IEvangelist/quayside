@@ -12,9 +12,10 @@ import {
   Network as NetworkIcon,
   RotateCw,
   Route,
+  Stethoscope,
   TriangleExclamationPoint,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button as AriaButton,
   ComboBox,
@@ -34,6 +35,7 @@ import {
   TextField,
   type Key,
 } from "react-aria-components";
+import { useSearchParams } from "react-router";
 import { useActivity } from "../lib/activity";
 import { pluralize } from "../lib/format";
 import {
@@ -59,7 +61,7 @@ import { CopyButton } from "./DetailLayout";
 import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, SkeletonRows } from "./ui";
+import { Banner, Button, Segmented, SkeletonRows } from "./ui";
 import { useAssist } from "./ai/Assist";
 import { traceFacts } from "../lib/ai";
 
@@ -219,7 +221,7 @@ const verdictBanner = {
 } as const;
 
 /** The live step list, then the verdict and a concrete fix. */
-function TraceResult({ report, running }: { report: TraceReport; running: boolean }) {
+function TraceResult({ report, running, onDoctor }: { report: TraceReport; running: boolean; onDoctor?: (target: string) => void }) {
   const { notify } = useActivity();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   useEffect(() => setToggled({}), [report.startedMs]);
@@ -229,6 +231,8 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
   const copy = () => void navigator.clipboard.writeText(traceMarkdown(report)).then(() => notify({ tone: "ok", title: "Copied the trace report" }, "info"));
   const why = useAssist({ label: "Diagnose", subject: `${report.source} to ${report.target}`, enabled: !!report.verdict && report.verdict.status !== "pass", input: () => ({ assist: "trace", engine: report.engine, trace: traceFacts(report) }) });
   const explainable = !!verdict && verdict.status !== "pass";
+  // A host outside the engine that can't be reached: the way out is what to check next.
+  const outside = verdict?.status === "fail" && report.protocol === "tcp" && !report.targetContainer && /\.|:/.test(report.host);
   return (
     <div className="trace-result">
       <p className="visually-hidden" role="status">
@@ -243,6 +247,11 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
           actions={
             <>
               {explainable && why.button}
+              {outside && onDoctor && (
+                <Button size="sm" icon={Stethoscope} onPress={() => onDoctor(report.url ?? `${report.host}${report.port != null ? `:${report.port}` : ""}`)}>
+                  Run Network Doctor
+                </Button>
+              )}
               <Button size="sm" icon={Copy} onPress={copy}>
                 Copy Report
               </Button>
@@ -275,19 +284,79 @@ const PORT_RANGE = /^\d{1,5}$/;
 
 const sourceLabel = (e: NetEndpoint) => (e.service && e.project ? `${e.project} / ${e.service}` : e.name);
 
+const NetworkDoctorPanel = lazy(() => import("./NetworkDoctor"));
+
+type TraceMode = "between" | "host";
+
+/**
+ * Trace a Request, in two modes: Between Containers (the trace below), and Through the Host,
+ * which is Network Doctor from the same source. `?trace=host` opens the second, as a Network
+ * Doctor result's link does.
+ */
+export function TracePanel(props: {
+  overview: NetOverview;
+  traceKey: string;
+  href?: string;
+  sourceId?: string;
+  sources?: NetEndpoint[];
+  initialTarget?: string;
+}) {
+  const { overview, traceKey, href, sourceId, sources } = props;
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<TraceMode>(params.get("trace") === "host" ? "host" : "between");
+  const [doctorTarget, setDoctorTarget] = useState<string | null>(null);
+  const fixed = sourceId ? overview.endpoints.find((e) => e.id === sourceId) : undefined;
+  const choices = (sources ?? overview.endpoints).map((e) => ({ id: e.id, name: sourceLabel(e), running: e.running, hint: e.running ? e.networks.join(", ") : "Stopped" }));
+  return (
+    <div className="trace-modes">
+      <Segmented
+        label="Where the request goes"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { id: "between", label: "Between Containers" },
+          { id: "host", label: "Through the Host" },
+        ]}
+      />
+      {mode === "between" ? (
+        <BetweenContainers
+          {...props}
+          onDoctor={(target) => {
+            setDoctorTarget(target);
+            setMode("host");
+          }}
+        />
+      ) : (
+        <Suspense fallback={<SkeletonRows rows={2} label="Loading Network Doctor" />}>
+          <NetworkDoctorPanel
+            key={doctorTarget ?? ""}
+            panelKey={href ? `trace:${traceKey}` : "diagnostics"}
+            href={href ? `${href}${href.includes("?") ? "&" : "?"}trace=host` : "/diagnostics?tab=network"}
+            source={sourceId ? { id: sourceId, name: fixed?.name ?? sourceId } : undefined}
+            sources={sourceId ? undefined : choices}
+            initialTarget={doctorTarget}
+            autoRun={!!doctorTarget}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
 /**
  * Pick a source and a target, then trace. The source is fixed on a container's own page; on the
  * Networks page and in apps it's chosen from running containers. Traces run as Activity jobs keyed
  * by `traceKey`, so switching tabs doesn't stop them and the panel shows the latest one when you
  * come back.
  */
-export function TracePanel({
+function BetweenContainers({
   overview,
   traceKey,
   href,
   sourceId,
   sources,
   initialTarget = "",
+  onDoctor,
 }: {
   overview: NetOverview;
   traceKey: string;
@@ -295,6 +364,7 @@ export function TracePanel({
   sourceId?: string;
   sources?: NetEndpoint[];
   initialTarget?: string;
+  onDoctor: (target: string) => void;
 }) {
   const idBase = useId();
   const { state, start, cancel } = useTrace(traceKey, href);
@@ -406,9 +476,11 @@ export function TracePanel({
         </TextField>
         <div className="trace-buttons">
           {running ? (
-            <Button onPress={cancel}>Cancel</Button>
+            <Button key="cancel" onPress={cancel}>
+              Cancel
+            </Button>
           ) : (
-            <Button type="submit" variant="primary" icon={Route}>
+            <Button key="trace" type="submit" variant="primary" icon={Route}>
               {helper.installed ? "Trace" : "Pull Helper and Trace"}
             </Button>
           )}
@@ -438,8 +510,11 @@ export function TracePanel({
 
       {!helper.installed && state.phase === "idle" && (
         <p className="trace-note">
-          <Info size={14} aria-hidden="true" /> Traces run from a small helper container that joins the source's network, so they work with any image. The first trace pulls{" "}
-          <span className="mono">{helper.image}</span> (about 2 MB); each helper is removed when its trace ends.
+          <Info size={14} aria-hidden="true" />
+          <span>
+            Traces run from a small helper container that joins the source's network, so they work with any image. The first trace pulls <span className="mono">{helper.image}</span> (about 2
+            MB); each helper is removed when its trace ends.
+          </span>
         </p>
       )}
       {overview.support.note && <p className="trace-note subtle">{overview.support.note}</p>}
@@ -451,7 +526,7 @@ export function TracePanel({
       )}
       {state.phase === "cancelled" && <p className="trace-note subtle">Trace cancelled. Its helper was removed.</p>}
       {running && !report && <SkeletonRows rows={2} label="Starting the trace" />}
-      {report && <TraceResult report={report} running={running} />}
+      {report && <TraceResult report={report} running={running} onDoctor={onDoctor} />}
     </div>
   );
 }

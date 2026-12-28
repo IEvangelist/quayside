@@ -600,6 +600,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let (from, to) = (arg("from").unwrap_or_else(|| "a container".into()), arg("to").unwrap_or_else(|| "its target".into()));
             pair(format!("Tracing a request from {from} to {to}"), format!("Ran a trace from {from} to {to}"))
         }
+        "run_network_doctor" => {
+            let from = arg("from").unwrap_or_else(|| "a new container".into());
+            let to = arg("to").unwrap_or_else(|| crate::netdiag::doctor::checks::DEFAULT_TARGET.into());
+            pair(format!("Checking the way out from {from} to {to}"), format!("Checked the way out from {from} to {to}"))
+        }
         "create_network" => {
             let network = arg("name").unwrap_or_else(|| "a network".into());
             verb("Creating", "Created", &format!("the network {network}"))

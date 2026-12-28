@@ -20,6 +20,7 @@ import {
 } from "./api";
 import { bindListener } from "./listen";
 import type { TraceReport, TraceRequest } from "./netdiag";
+import { doctorHref, imageTarget, isNetworkError } from "./doctorLinks";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -234,6 +235,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
           finish(id, "failed", error);
           const auth = isAuthError(error.message);
+          const target = !auth && isNetworkError(error.message) ? imageTarget(reference) : null;
           notify(
             {
               tone: "danger",
@@ -243,7 +245,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
                   ? `${registryOf(reference)} turned the request down. Sign in if the image is private, and check the name and tag.`
                   : `${registryOf(reference)} turned the push down. Sign in with an account that can write to this repository.`
                 : error.message,
-              action: auth ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) } : undefined,
+              action: auth
+                ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) }
+                : target
+                  ? { label: "Run Network Doctor", href: doctorHref({ target, run: true }) }
+                  : undefined,
             },
             "failure",
           );

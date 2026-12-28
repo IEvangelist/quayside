@@ -1,0 +1,5 @@
+@@ iface=eth0
+@@ mtu=1500
+@@ base=1
+--- registry-1.docker.io ping statistics ---
+1 packets transmitted, 0 packets received, 100% packet loss

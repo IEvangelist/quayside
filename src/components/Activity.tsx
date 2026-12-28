@@ -2,6 +2,7 @@ import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Uplo
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, traceSummary, transferFraction, transferSummary, useActivity, type Job } from "../lib/activity";
+import { doctorHref, imageTarget, isNetworkError, transferReference } from "../lib/doctorLinks";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
@@ -235,6 +236,10 @@ function JobRow({ job, now }: { job: Job; now: number }) {
   const running = job.status === "running";
   const explain = useAssist({ label: "Diagnose", subject: job.title, enabled: job.status === "failed", input: () => ({ assist: "failure", engine: job.engine, job: jobFacts(job) }) });
   const failed = job.status === "failed";
+  // A pull or push that failed on the way to its registry: Network Doctor checks that way.
+  const reference = failed && (job.kind === "pull" || job.kind === "push") && isNetworkError(job.error?.message) ? transferReference(job.title) : null;
+  const target = reference ? imageTarget(reference) : null;
+  const doctor = target ? doctorHref({ target, run: true }) : null;
   return (
     <li className="job">
       <JobIcon job={job} />
@@ -254,6 +259,14 @@ function JobRow({ job, now }: { job: Job; now: number }) {
             {" "}
             <Link className="link" href={job.trace.href}>
               View Trace
+            </Link>
+          </>
+        )}
+        {doctor && (
+          <>
+            {" "}
+            <Link className="link" href={doctor}>
+              Run Network Doctor
             </Link>
           </>
         )}

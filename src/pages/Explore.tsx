@@ -9,6 +9,8 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { DetailHeader, MetaItem } from "../components/DetailLayout";
 import { MarkdownView } from "../components/FilePreview";
 import { RunDialog } from "../components/RunDialog";
+import { RunDoctorButton } from "../components/DoctorButton";
+import { registryTarget } from "../lib/doctorLinks";
 import { ProviderPicker, REGISTRY_PROVIDERS, RegistryAccount, registryHost, useRegistries, type RegistryProviderId } from "../components/Registries";
 import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
@@ -38,6 +40,9 @@ const REGISTRIES: { id: Registry; label: string; host: string; placeholder: stri
   { id: "mcr", label: "Microsoft", host: "mcr.microsoft.com", placeholder: "Search Microsoft's registry, like dotnet or mssql…" },
   { id: "ghcr", label: "GitHub", host: "ghcr.io", placeholder: "A GitHub user or organization, like dotnet…" },
 ];
+
+/** Where each registry's search goes, for Network Doctor when it can't be reached. */
+const SEARCH_HOSTS: Record<Registry, string> = { hub: "hub.docker.com", quay: "quay.io", mcr: "mcr.microsoft.com", ghcr: "api.github.com" };
 
 /** A few well-known repositories per registry, so the page is useful before you type anything. */
 const POPULAR: Record<Registry, { name: string; description: string }[]> = {
@@ -229,7 +234,7 @@ export function ExplorePage() {
             </div>
 
             {failure ? (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't reach ${r.label}`}>
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't reach ${r.label}`} actions={<RunDoctorButton target={SEARCH_HOSTS[r.id]} message={failure.message} />}>
                 {failure.message}
               </Banner>
             ) : r.id === "ghcr" && ghcr.data?.unavailable ? (
@@ -385,7 +390,12 @@ function CustomRegistryPanel({
           Type a repository above, like team/app, then choose Open.
         </Banner>
       ) : error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title={isAuthError(error.message) ? "Your sign-in can't list repositories here" : `Couldn't reach ${server}`}>
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title={isAuthError(error.message) ? "Your sign-in can't list repositories here" : `Couldn't reach ${server}`}
+          actions={<RunDoctorButton target={registryTarget(server)} message={error.message} />}
+        >
           {error.message}
         </Banner>
       ) : !catalog.data?.length ? (
@@ -522,10 +532,12 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
         icon={TriangleExclamationPoint}
         title="Couldn't load tags"
         actions={
-          isAuthError(tags.error.message) && (
+          isAuthError(tags.error.message) ? (
             <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(hostOf(name))}>
               Sign In…
             </Button>
+          ) : (
+            <RunDoctorButton target={hostOf(name) === "docker.io" ? "hub.docker.com" : registryTarget(hostOf(name))} message={tags.error.message} />
           )
         }
       >

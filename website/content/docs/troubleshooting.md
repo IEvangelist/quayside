@@ -55,6 +55,20 @@ On Windows, an engine can refuse a port with an error such as `bind: An attempt 
 
 *No reply* on the [Ports](/docs/ports) page means the engine accepted the connection but nothing in the container listens on that port. Check that the program in the container listens on the port you published, and on `0.0.0.0` rather than `127.0.0.1`: a server that listens only on the container's own loopback address can't be reached from outside the container. [Tracing a request](/docs/networks#tracing-a-request) to the container from another one shows which ports it listens on, and on which addresses.
 
+## Corporate networks and VPNs
+
+When containers can't reach something your computer can, run [Network Doctor](/docs/diagnostics#network-doctor) from **Diagnostics** > **Network Doctor**, or select **Run Network Doctor** on the pull or Explore error. It follows the way out from a container to the host and stops at the hop that breaks:
+
+| Network Doctor says | Do this |
+|---|---|
+| Your network signs HTTPS as an authority that isn't public | **Trust…** adds it to Quayside's certificates, passes it to new containers and opens the engine's **Apply…**, after listing each change. Trust it only if it's your organization's |
+| Your computer resolves a name, but where the engine runs it doesn't | Give the engine DNS servers that answer: `dnsTunneling=true` in `.wslconfig` for Docker Engine or Podman in WSL, `"dns"` in `daemon.json` for Docker Engine, `dns_servers` in `containers.conf` for Podman, or `--dns` on each WSL Containers container. The fix has the setting to copy |
+| A container connects directly, but the network needs the proxy | **Turn On…** passes the proxy to new containers. Recreate containers that already exist |
+| Packets over a size go missing on the way | A VPN carries smaller packets than containers send, and TLS handshakes stall. Give the containers' network the MTU the doctor found, with the snippet it shows |
+| A VPN's route overlaps a container subnet | **Create a Network…** opens Create a Network with the subnet **Suggest a Free Subnet** found clear of the VPN. For the engine's default network, the fix shows the engine's setting |
+| Windows reserved a published port | **Open Ports** shows the reserved ranges and how to free one |
+| The Hyper-V firewall blocks WSL's outgoing connections | Ask whoever manages your PC. The step shows the setting and the command an administrator runs; Quayside doesn't ask for administrator rights |
+
 ## Containers can't reach addresses behind a VPN
 
 A network whose subnet overlaps a route on your computer takes those addresses for itself: containers on it send traffic for them to each other, not to the VPN or the network the route leads to. Networks the engine picks on its own often land in `172.16.0.0/12`, which corporate VPNs use too. Create the network again on a free subnet: **Suggest a Free Subnet** in [Create a Network](/docs/networks#picking-a-subnet) picks one no network or route here uses, VPN routes included. For a Compose app, set the subnet of its network in the compose file. A VPN you connect after creating the network can take the same addresses, so open the dialog again to see what's in use now.

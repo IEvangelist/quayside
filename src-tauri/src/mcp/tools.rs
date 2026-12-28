@@ -373,6 +373,12 @@ pub const SPECS: &[Spec] = &[
         false,
     ),
     changer(
+        "run_network_doctor",
+        "Run Network Doctor",
+        "Checks the way out from a container to an internet host, hop by hop: DNS, proxy, TLS chains, packet size, VPN routes. Says what breaks and the fix. Runs a brief helper container. Asks the user first.",
+        true,
+    ),
+    changer(
         "create_network",
         "Create Network",
         "Creates a bridge network on the active engine. Give subnet \"free\" for one no other network or route here uses, VPNs included. Asks the user first.",
@@ -540,8 +546,8 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "network",
-        summary: "networks and creating them, ports, network findings, request traces, the proxy and mirrors",
-        tools: &["list_networks", "create_network", "list_endpoints", "get_network_findings", "run_network_trace", "get_proxy_status"],
+        summary: "networks and creating them, ports, network findings, request traces, Network Doctor, the proxy and mirrors",
+        tools: &["list_networks", "create_network", "list_endpoints", "get_network_findings", "run_network_trace", "run_network_doctor", "get_proxy_status"],
     },
     Toolset {
         name: "system",
@@ -926,6 +932,14 @@ fn schema(name: &str) -> Value {
                 "allow_helper_pull": { "type": "boolean", "description": "Pull Quayside's small helper image if the engine doesn't have it. Default false." }
             }),
             &["from", "to"],
+        ),
+        "run_network_doctor" => object(
+            json!({
+                "to": { "type": "string", "description": "A host, host:port or URL on the internet. Default registry-1.docker.io." },
+                "from": { "type": "string", "description": "A running container to start in. Default: a new container." },
+                "allow_helper_pull": { "type": "boolean", "description": "Pull the helper image if the engine lacks it. Default false." }
+            }),
+            &[],
         ),
         "scan_image" => object(
             json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "scanner": { "type": "string", "enum": ["trivy", "grype"], "description": "One scanner only; every installed one when left out." } }),
@@ -1360,6 +1374,15 @@ struct TraceArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct DoctorArgs {
+    to: Option<String>,
+    from: Option<String>,
+    #[serde(default)]
+    allow_helper_pull: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ScanArgs {
     image: String,
     scanner: Option<ScannerKind>,
@@ -1616,6 +1639,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             app_action(ctx, spec, &a.app, a.remove_volumes, consent).await
         }
         "run_network_trace" => network_trace(ctx, spec, parse(args)?, consent).await,
+        "run_network_doctor" => network_doctor(ctx, spec, parse(args)?, consent).await,
         "scan_image" => scan_image(ctx, spec, parse(args)?, consent).await,
         "get_events" => recent_events(ctx, parse(args)?).map(render),
         "get_timeline" => timeline(ctx, parse(args)?).await.map(render),
@@ -2825,6 +2849,45 @@ async fn network_trace(ctx: &Ctx, spec: &Spec, a: TraceArgs, consent: &mut Optio
     }
     job.finish(&result);
     Ok(render(json!(result?)))
+}
+
+async fn network_doctor(ctx: &Ctx, spec: &Spec, a: DoctorArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    use netdiag::doctor::{self, checks::DoctorRequest};
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let target = doctor::checks::target(a.to.as_deref())?;
+    let source = match a.from.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(from) => {
+            let found = find_container(&backend, from).await?;
+            if found.state != ContainerState::Running {
+                return Err(Stop::Invalid(format!("Start {} first: a stopped container has no network to check from.", found.name)));
+            }
+            Some(found)
+        }
+        None => None,
+    };
+    let from = source.as_ref().map_or_else(|| "a new container".to_string(), |s| s.name.clone());
+    let detail = format!(
+        "Runs a short-lived helper container in {}'s network on {on} to look up {}, connect, check TLS and packet sizes, and checks the same from this PC, its proxy and routes. Helpers are removed when it ends.{}",
+        source.as_ref().map_or("a new container", |s| s.name.as_str()),
+        target.host,
+        if a.allow_helper_pull { " If the engine doesn't have Quayside's helper image yet, it's pulled first." } else { "" }
+    );
+    ask(ctx, spec, engine, format!("Run Network Doctor from {from} to {}?", target.host), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Check the way from {from} to {}", target.host), format!("Checked the way from {from} to {}", target.host))?;
+    let request = DoctorRequest { source: source.map(|s| s.id), target: a.to, allow_pull: a.allow_helper_pull };
+    let result = doctor::run(&backend, request, job.token.clone(), &|_| {}).await;
+    if let Ok(report) = &result
+        && let Some(verdict) = &report.verdict
+    {
+        (job.logger())(verdict.summary.clone());
+    }
+    job.finish(&result);
+    let report = result?;
+    // The steps without their raw evidence: the verdict and each step's sentence carry it.
+    let steps: Vec<Value> = report.steps.iter().map(|s| json!({ "step": s.title, "status": s.status, "summary": s.summary, "explanation": s.explanation })).collect();
+    Ok(render(json!({ "verdict": report.verdict, "steps": steps, "elapsedMs": report.elapsed_ms })))
 }
 
 async fn scan_image(ctx: &Ctx, spec: &Spec, a: ScanArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {

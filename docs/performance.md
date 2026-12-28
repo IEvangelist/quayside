@@ -262,6 +262,28 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 
 Batch files cost Command Prompt about 140 ms to start, which is most of the shim's time. `quayside ports` waits on the [Ports](../website/content/docs/ports.md) probes, which give each port up to a second: here WSL Containers' relay took 2.9 s to pass nginx's page to curl. The CI smoke job runs `quayside status --json` against the release build it tests, with the exe and through the shim, and puts the medians of `--version`, `status --json` and `features list --json` in its summary; a median over budget fails the job. On GitHub's Windows runner, with no engine, the release build answered `status --json` in 18 ms, or 43 ms through the shim, and the medians were 16 ms for `--version`, 18 ms for `status --json` and 17 ms for `features list --json`.
 
+## Network Doctor
+
+[Network Doctor](../website/content/docs/diagnostics.md#network-doctor) does its work when someone runs it, and nothing polls. Its tab, and Trace a Request's Through the Host mode, ask once as they open whether BusyBox is already there (one `image inspect`). A run checks three sides at once. In the container, the probe starts, then its lookup, its connection (with TLS after it) and its largest packet run side by side. Where the engine runs, the lookup runs beside the read of this computer's routes and the engine's subnets. On this computer, the lookup, connection, TLS, proxy, the target's answer, reserved ports, adapters and WSL's settings all run at once. Each step stops at 5 seconds and says so. The slow one is Windows' Hyper-V firewall, 1.6 to 10 s to read the first time, so its read starts with the run and is kept for 10 minutes. The verdict shows when the last step ends, and the probe is removed as soon as its own steps finish, beside the rest. The window gets the report at most every 100 ms.
+
+Measured with `netdiag::doctor::live` in a debug build on a Windows 11 PC (build 26300) while other builds kept its CPU busy:
+
+| Measure | Budget | Docker Desktop 29.10.2 | WSL Containers 3.1.0 |
+|---|---|---|---|
+| example.com from a new container, to the verdict | 15 s | 6.8 s; 8.7 s the first time that day | 3.9 s; 12.4 s the first time that day |
+| The same, with its helpers removed | 15 s | 6.9 s; 9.9 s the first time | 4.8 s; 14.4 s the first time |
+| example.com from a running container, with clean-up | 15 s | 10.3 s, 3.6 s of it `docker run` reading where the engine runs | 4.2 s |
+| `10.255.255.1:443`, which never answers, to the verdict | 15 s | 9.6 s; 10.2 s with clean-up | 8.8 s; 11.0 s with clean-up |
+| A name that doesn't exist, with clean-up | 15 s | 5.8 s | 5.9 s |
+| The slowest step | 5 s | 5.0 s, at its limit: WSL's settings waiting on the first firewall read, and the connection to `10.255.255.1` | 5.0 s, at its limit: TLS from this PC to `10.255.255.1` |
+
+Set `QUAYSIDE_LIVE_BUDGETS=1` to make the live test fail over budget; otherwise it prints its times. On GitHub's Ubuntu runner, rootless Podman 6.2.1 ran the whole test, all five runs with BusyBox's first download, in 65.5 s (`live.yml`, which doesn't show a passing test's output).
+
+| Measure | Budget | Now |
+|---|---|---|
+| Idle engine calls | Unchanged | None more on any page: the polling budget test counts Diagnostics' Network Doctor tab and a container's Network tab in Through the Host |
+| Startup JavaScript | 900 KB | 873 KB, 1,533 bytes more than main's: Run Network Doctor on Activity's failed pulls and pushes and their toasts, and the links into the tab (`scripts/check-bundle.mjs`). The panel (21 KB) loads when the tab or Through the Host first shows |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.

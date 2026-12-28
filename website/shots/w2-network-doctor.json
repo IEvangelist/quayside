@@ -1,0 +1,29 @@
+[
+  {
+    "id": "network-doctor",
+    "alt": "Diagnostics > Network Doctor on WSL Containers after a run from a new container to registry-1.docker.io. The path across the top has five stations, each Passed except No proxy, which is Skipped: New container, WSL Containers, This PC, No proxy and registry-1.docker.io. The green verdict reads The way out works: A new container reaches registry-1.docker.io. Its certificate comes from Amazon Root CA 1. Under it, the first steps for A new container: Start a probe in a new container, Read the proxy variables new containers get, Look up registry-1.docker.io from a new container and Connect to registry-1.docker.io:443, each passed with its time.",
+    "route": "#/diagnostics?tab=network",
+    "steps": [{ "wait": 800 }, { "click": { "role": "button", "name": "Run Network Doctor" } }, { "wait": 2800 }],
+    "height": 1000,
+    "settle": 600,
+    "mac": {
+      "alt": "Diagnostics > Network Doctor on a Mac with Apple Containers, after a run from a new container to registry-1.docker.io. A note says each of Apple's containers runs in a VM of its own, so Network Doctor starts a new container instead. The path's stations are New container, Apple Containers, This Mac, No proxy and registry-1.docker.io, all Passed except No proxy, which is Skipped, and the green verdict reads The way out works."
+    },
+    "linux": {
+      "alt": "Diagnostics > Network Doctor on Linux with Docker Engine, after a run from a new container to registry-1.docker.io. The path's stations are New container, Docker Engine, This computer, No proxy and registry-1.docker.io, all Passed except No proxy, which is Skipped, and the green verdict reads The way out works."
+    }
+  },
+  {
+    "id": "network-doctor-interception",
+    "alt": "Network Doctor on a network that re-signs HTTPS. The path's New container station shows Warning and Breaks here, and the stations past it are dashed. The red verdict reads The way out is broken: Your network signs HTTPS for registry-1.docker.io as Contoso TLS Inspection Root, which isn't a public authority. The fix under it, Trust Contoso TLS Inspection Root in engines and containers, says it adds the certificate to Quayside's and turns on Trust added certificates in new containers, and that Quayside can't add certificates to WSL Containers itself, with a Trust button. Below, Check TLS from a new container is open with the chain: registry-1.docker.io issued by Contoso TLS Inspection CA 2, issued by Contoso TLS Inspection Root.",
+    "route": "?scenario=w2-network-doctor-interception#/diagnostics?tab=network",
+    "steps": [
+      { "wait": 800 },
+      { "click": { "role": "button", "name": "Run Network Doctor" } },
+      { "wait": 2800 },
+      { "scroll": { "selector": "main", "top": 330 } }
+    ],
+    "height": 1000,
+    "settle": 600
+  }
+]

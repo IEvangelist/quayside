@@ -6,7 +6,7 @@ share: See every command Quayside runs, and how long it took
 
 The Diagnostics page shows every engine command, registry request and app call Quayside makes, how long each took and how it ended. It also runs health checks and has the tools for reporting a bug. Open it from **Diagnostics** in the sidebar, from **Open Diagnostics** in the command palette or the status bar's recent log, or from **Diagnostics** in Settings > About. Nothing on this page leaves your PC unless you turn on [OpenTelemetry](/docs/opentelemetry) export.
 
-The page has four tabs: **Overview** with health checks and troubleshooting tools, **Calls** with the call log, **Performance** with timings per operation, and **OpenTelemetry**. Links from elsewhere in the app, such as a failed call in the status bar's recent log, open the tab they're about.
+The page has five tabs: **Overview** with health checks and troubleshooting tools, **Calls** with the call log, **Performance** with timings per operation, **Network Doctor**, which checks the way out from a container to the internet, and **OpenTelemetry**. Links from elsewhere in the app, such as a failed call in the status bar's recent log, open the tab they're about.
 
 ::shot diagnostics | Health checks for the engine, four registries, the data folder, disk space and logs, with one registry slow
 
@@ -46,6 +46,43 @@ When a registry can't be reached, its tile says why in words, such as a proxy th
 | **Reset…** | After you confirm, puts appearance, notifications, startup and remembered choices back to their defaults, and forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched. Quayside reloads afterward |
 
 ::engines Troubleshooting: diagnostics bundle
+
+## Network Doctor
+
+**Network Doctor** checks the way out from a container to a host on the internet, one hop at a time: the container, where the engine runs, this computer, the proxy and the host. Open the **Network Doctor** tab, or **Run Network Doctor…** in the command palette. **Run Network Doctor** also appears on a pull that failed on the network in [Activity](/docs/activity), where [Explore](/docs/explore) couldn't reach a registry, and on a failed [trace](/docs/networks#through-the-host) to a host outside your containers; those fill in the host and start at once.
+
+::shot network-doctor | A new container reaches registry-1.docker.io: each hop passed, with its steps under it
+
+**From** is a new container on the engine's default network, which is how most pulls and new containers reach out, or a running container, to check from inside its network. **To** takes a host, `host:port` or URL, and checks `registry-1.docker.io` when left empty. Select **Run Network Doctor**.
+
+| Hop | Steps |
+|---|---|
+| The container | Start a probe in its network, read its proxy variables, look up the host, connect, check TLS and its certificate chain, and measure the largest packet that gets through (the path MTU) |
+| Where the engine runs | Look up the host from the engine's VM or WSL session, with the DNS servers it asks and whether WSL's DNS tunnel answers, and read the proxy the engine pulls through |
+| This computer | Look up the host, connect and check TLS. On Windows, read WSL's networking mode, DNS tunneling and the Hyper-V firewall in front of WSL's VMs, and check published ports against the ranges Windows reserved. Everywhere, check this computer's routes, VPNs included, against the engine's networks |
+| The proxy | Whether this computer and the container reach the proxy Quayside uses for the host |
+| The host | Request the address, from Quayside and from the container |
+
+The path across the top has a station for each hop with its lamp, and the first hop where the way out breaks says **Breaks here**. Selecting a station moves to its steps. Each step opens to what it found and the command to check it yourself, and failed steps open on their own. Steps that don't depend on each other run at the same time, and none waits more than 5 seconds for an answer.
+
+The verdict reads *The way out works*, *The way out works, with a warning* or *The way out is broken*, with one sentence about why, then the fixes:
+
+| Fix | What it does |
+|---|---|
+| **Trust…** | For a network that re-signs HTTPS with its own authority: adds the certificate the run found to Quayside's, turns on **Trust added certificates in new containers**, then opens the engine's **Apply…**. Trust it only if it's your organization's |
+| **Apply…** | Gives the engine Quayside's proxy, as **Settings** > **Network** does |
+| **Turn On…** | Passes the proxy to new containers |
+| **Create a Network…** | For a subnet a VPN route overlaps: opens [Create a Network](/docs/networks#picking-a-subnet), and the fix names the subnet **Suggest a Free Subnet** found |
+| **Open Ports** | For a published port inside a range Windows reserved |
+| A setting to copy | DNS servers that answer, WSL's DNS tunneling, a smaller MTU, or what to ask whoever runs the firewall |
+
+Each fix that changes something first lists what will change, and nothing changes until you approve. Quayside never asks for administrator rights: where Windows won't show a setting without them, the step says so and gives the command to run yourself.
+
+::shot network-doctor-interception | A network that re-signs HTTPS with Contoso TLS Inspection Root breaks the way out at the container, with Trust… as the fix
+
+The container's checks run in a helper container from the pinned `busybox:1.37` image, about 2 MB, which the first run pulls after saying so. Helpers are removed when the run ends or you cancel it. A run is a job in [Activity](/docs/activity), so it keeps going when you leave the page, and **Copy Report** copies it as Markdown. On Apple's containers, each container runs in a VM of its own, so the doctor starts from a new container.
+
+::engines Network Doctor
 
 ## OpenTelemetry
 

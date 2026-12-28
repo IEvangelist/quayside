@@ -347,6 +347,21 @@ async fn other_agents_name_a_sandbox_and_ask_under_its_scope() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn network_doctor_checks_its_target_and_asks_before_it_runs() {
+    let docker = Backend { kind: EngineKind::Docker, exe: std::env::temp_dir().join("quayside-no-such-engine").join("docker.exe"), prefix: Vec::new() };
+    let host = host(Some(docker));
+    let (client, stop) = connect(host.clone(), "doctor").await;
+    let (failed, text) = call(&client, "run_network_doctor", json!({ "to": "localhost:8080" })).await;
+    assert!(failed && text.contains("the way out of this computer"), "{text}");
+    let (failed, text) = call(&client, "run_network_doctor", json!({ "to": "example.com" })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    let prompts = host.prompts.lock_safe().clone();
+    assert_eq!(prompts.len(), 1, "a target it refuses never reaches the user");
+    assert_eq!(prompts[0].title, "Run Network Doctor from a new container to example.com?");
+    stop.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn actions_wait_for_the_user_and_remember_session_grants() {
     let host = host(Some(missing_engine()));
     let (client, stop) = connect(host.clone(), "actions").await;

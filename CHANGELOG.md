@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Network Doctor
+
+- **Diagnostics** has a **Network Doctor** tab that follows the way out from a container to a host on the internet, one hop at a time: the container, where the engine runs, your computer, the proxy and the host. It compares the DNS answers and TLS certificate chains each side gets, measures the largest packet that gets through, checks your computer's routes against container networks with VPNs included, and on Windows reads WSL's network settings, the Hyper-V firewall in front of WSL and the ports Windows reserved.
+- The verdict names the hop where the way out breaks and offers fixes: trust the authority a company network signs HTTPS with, apply the proxy to the engine or pass it to new containers, move a network off a VPN's route with Suggest a Free Subnet, or copy the setting for DNS servers or a smaller MTU. Fixes list what will change before anything does, and nothing asks for administrator rights.
+- Trace a Request has a **Through the Host** mode that runs Network Doctor from the container you're on. **Run Network Doctor** also appears on pulls that fail on the network, on Explore's errors and on failed traces to hosts outside your containers, with the host filled in.
+- Agents can run it through the MCP server's new `run_network_doctor` tool, in the `network` toolset, and Ask turns to it when a container or a pull can't reach a host on the internet.
+
 ### A Flatpak for Linux
 
 Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppImage, `.deb` and `.rpm`. Install it with `flatpak install --user` and the bundle's file name ([#55](https://github.com/IEvangelist/quayside/issues/55)).
