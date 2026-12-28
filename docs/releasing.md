@@ -224,7 +224,7 @@ The hardened runtime refuses some things unless the app is entitled to them. Qua
 | Entitlement | Why |
 |---|---|
 | `com.apple.security.device.audio-input` | [Dictation](../website/content/docs/ai.md#dictation) records from the microphone |
-| `com.apple.security.cs.disable-library-validation` | Dictation's on-device model loads sherpa-onnx and ONNX Runtime, which Quayside downloads on first use and checks against pinned SHA-256s. They aren't signed with Quayside's team ID, so library validation would refuse them |
+| `com.apple.security.cs.disable-library-validation` | Dictation's on-device model loads sherpa-onnx and ONNX Runtime, which Quayside downloads on first use and checks against pinned SHA-256s. They're ad-hoc signed, with no team ID, and [library validation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation) only loads libraries signed by Apple or with the app's own team ID |
 
 WebKit runs JavaScript in its own process, so the app needs no JIT entitlement.
 
