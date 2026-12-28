@@ -149,7 +149,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_insights",
         "Get Insights",
-        "What Quayside's own checks notice on the active engine, most serious first: restart loops, crashes, out-of-memory kills, failing health checks, memory or CPU near limits, fixable vulnerabilities, failing app checks, port conflicts, unpinned images and space to reclaim. Each has an id, what Quayside saw, the evidence and a recommendation; no AI is involved in finding them. A good first call when asked what's wrong.",
+        "What Quayside's own checks notice on the active engine, most serious first: restart loops, crashes, out-of-memory kills, failing health checks, memory or CPU near limits, fixable vulnerabilities, failing app checks, port conflicts, unpinned images and space to reclaim. Each has an id, what Quayside saw, the evidence and a recommendation; no AI finds them. A good first call when asked what's wrong.",
     ),
     reader("list_containers", "List Containers", "Containers on the active engine with their state, health, image, ports and Compose app. Filter to one app or to running containers."),
     reader("list_images", "List Images", "Images on the active engine with their tags, sizes and how many containers use them."),
@@ -195,7 +195,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_network_findings",
         "Get Network Findings",
-        "Network problems Quayside detects between containers: names that don't resolve, ports nothing listens on, containers on different networks, proxy settings that point nowhere. Scope to a container or an app, or leave both out for everything.",
+        "Network problems Quayside detects between containers: names that don't resolve, ports nothing listens on, containers on different networks, proxy settings that point nowhere. Scope to a container or an app, or neither for everything.",
     ),
     reader(
         "get_proxy_status",
@@ -233,7 +233,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_image_history",
         "Get Image Layers",
-        "An image's size, platform, base image and user, and the layers it's built from, newest first, each with the instruction that made it and its size, so you can see where the size comes from.",
+        "An image's size, platform, base image and user, and the layers it's built from, newest first, each with the instruction that made it and its size.",
     ),
     reader(
         "image_efficiency",
@@ -260,7 +260,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_image_packages",
         "Get Image Packages",
-        "What's installed in an image, as Syft listed it on the image's Packages tab: the OS release, counts by package type, and each OS package (apk, dpkg, rpm) and language package (npm, pip, NuGet, Go, Cargo, Maven...) with its version, licenses and the file and layer it was found in. Filter by type or name.",
+        "What's installed in an image, as Syft listed it on the image's Packages tab: the OS release, counts by package type, and each OS package (apk, dpkg, rpm) and language package (npm, pip, NuGet...) with its version, licenses and the file and layer it was found in. Filter by type or name.",
     ),
     reader(
         "compare_images",
@@ -367,7 +367,7 @@ pub const SPECS: &[Spec] = &[
     changer(
         "run_network_trace",
         "Trace a Request",
-        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP, or a DNS query for UDP port 53. Runs a short-lived helper container in the source's network. Asks the user first.",
+        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP, or a DNS query for UDP port 53. Runs a brief helper container in the source's network. Asks the user first.",
         false,
     ),
     changer(
@@ -434,7 +434,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "propose_container_files",
         "Propose Container Files",
-        "Drafts a Dockerfile, .dockerignore and compose.yaml for a project folder, with what Quayside found there and its checks. Writes nothing.",
+        "Drafts a Dockerfile, .dockerignore and compose.yaml for a project folder, with what Quayside found and checked. Writes nothing.",
     ),
     changer(
         "write_container_files",
