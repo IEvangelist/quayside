@@ -910,7 +910,15 @@ async fn update<H: Host>(env: &Env<H>, backend: &H::Engine, rules: &[Compiled], 
     if restart {
         env.update(WatchState::Working, Some(format!("Restarting {service}")));
         let started = Instant::now();
-        match backend.container_action(&container.id, ContainerAction::Restart).await {
+        let acting = crate::timeline::acting(
+            env.engine,
+            crate::timeline::Target::container(&container.id, Some(&container.name)),
+            crate::timeline::Expect::Restart,
+            crate::timeline::Actor::Watch,
+        );
+        let restarted = backend.container_action(&container.id, ContainerAction::Restart).await;
+        drop(acting);
+        match restarted {
             Ok(()) => {
                 let took = started.elapsed();
                 env.emit(EventKind::Restarted, Some(service), format!("Restarted {service}"), |ev| {
@@ -1008,6 +1016,13 @@ async fn rebuild(env: &Env, backend: &Backend, service: &str, reason: &str, toke
         }
         Err(e) => {
             state.finish_job(&job_id);
+            crate::timeline::rebuild_failed(
+                env.engine,
+                &env.project.name,
+                service,
+                &e.to_string(),
+                crate::timeline::Scope::new(crate::timeline::Actor::Watch).files(vec![reason.to_string()]),
+            );
             env.emit(EventKind::Failed, Some(service), format!("Couldn't rebuild {service}"), |ev| {
                 ev.detail = Some(e.to_string());
                 ev.job_id = Some(job_id.clone());
@@ -1019,7 +1034,8 @@ async fn rebuild(env: &Env, backend: &Backend, service: &str, reason: &str, toke
     let _ = done.send(Done::Committed(service.to_string()));
     env.update(WatchState::Working, Some(format!("Recreating {service}")));
     // Replacing containers runs to the end even if the job is cancelled now, so the app isn't left half done.
-    let result = crate::apps::recreate(backend, &env.project, &[service.to_string()], &CancellationToken::new(), &mut |_| {}).await;
+    let scope = crate::timeline::Scope::new(crate::timeline::Actor::Watch).kind(crate::timeline::Kind::Rebuild).files(vec![reason.to_string()]);
+    let result = crate::timeline::by(scope, crate::apps::recreate(backend, &env.project, &[service.to_string()], &CancellationToken::new(), &mut |_| {})).await;
     state.finish_job(&job_id);
     let took = Some(started.elapsed().as_millis() as u64);
     match result {
@@ -1218,7 +1234,18 @@ pub fn watch_proposal(file: String) -> EngineResult<propose::Proposal> {
 /// Adds the suggested rules to the compose file, if it hasn't changed since they were suggested.
 #[crate::telemetry::command]
 pub fn watch_apply(file: String, hash: String) -> EngineResult<()> {
-    propose::apply(Path::new(&file), &hash)
+    let path = Path::new(&file);
+    let engine = crate::timeline::followed().filter(|_| crate::timeline::recording());
+    let before = engine.and_then(|_| compose::find_file(path).ok()).and_then(|f| std::fs::read_to_string(f).ok());
+    propose::apply(path, &hash)?;
+    if let (Some(engine), Some(before)) = (engine, before)
+        && let Ok(project) = compose::load(path)
+    {
+        let file = Path::new(&project.file);
+        let title = crate::timeline::edited_title(file, "Added watch rules to");
+        crate::timeline::file_edited(engine, &project.name, file, Some(&before), Some(&project.source), &title, crate::timeline::Actor::You, None);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

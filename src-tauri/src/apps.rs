@@ -466,6 +466,25 @@ pub async fn recreate(backend: &Backend, project: &Project, services: &[String],
 }
 
 async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<String>> {
+    let run = crate::timeline::Converging::start(backend.kind, project, only);
+    let mut report = crate::timeline::Report::default();
+    let result = Box::pin(converge_into(backend, project, only, force_build, token, log, &run, &mut report)).await;
+    run.finish(project, only, report, result.as_ref().err());
+    result
+}
+
+/// `converge`, saying what it does to each service as it goes, for the change timeline.
+#[allow(clippy::too_many_arguments)]
+async fn converge_into(
+    backend: &Backend,
+    project: &Project,
+    only: Option<&[String]>,
+    force_build: bool,
+    token: &CancellationToken,
+    log: Log<'_>,
+    run: &crate::timeline::Converging,
+    report: &mut crate::timeline::Report,
+) -> EngineResult<Vec<String>> {
     if only.is_none() {
         for w in &project.warnings {
             log(format!("Note | {w}"));
@@ -522,30 +541,65 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
         }
         // The image ID is part of the fingerprint, so a rebuilt or newly pulled image recreates the container.
         let image_id = backend.inspect(ObjectType::Image, &project.image(service)).await.ok().and_then(|i| i.get("Id").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
-        let hash = format!("{}-{}", project.config_hash(service), image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
+        let config = project.config_hash(service);
+        let hash = format!("{}-{}", config, image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
         let files = file_archive(project, service)?;
         let keep: Vec<String> = (1..=replicas).map(|n| project.replica_name(service, n)).collect();
+        let had = existing.iter().filter(|c| c.compose_service.as_deref() == Some(service.name.as_str())).count();
+        if only.is_none() && had > 0 && had != replicas as usize {
+            report.scaled(&service.name, had, replicas as usize);
+        }
         for (n, name) in (1..=replicas).zip(&keep) {
             check(token)?;
             let label = if replicas > 1 { format!("{}-{n}", service.name) } else { service.name.clone() };
             let current = claimed(&existing, &all, name)?;
             if let Some(c) = current {
                 let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
-                let same = info.as_ref().and_then(|i| self::label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
+                let old_hash = info.as_ref().and_then(|i| self::label(i, LABEL_CONFIG_HASH));
+                let same = old_hash.as_deref() == Some(hash.as_str());
                 if same && !follows {
                     if c.state != ContainerState::Running {
                         backend.container_action(&c.id, crate::engine::ContainerAction::Start).await?;
                         run_hooks(backend, &c.id, &service.name, &service.options.post_start, "post_start", log).await?;
                         log(format!("{label} | started"));
+                        report.started(&service.name, name);
                     } else {
                         log(format!("{label} | running, unchanged"));
+                        report.kept();
                     }
                     continue;
                 }
                 let why = if !same { "settings changed" } else if service.network_service().is_some_and(|m| fresh.contains(m)) { "its network's container was recreated" } else { "a service it restarts with was recreated" };
                 log(format!("{label} | {why}, recreating"));
+                let old_image = info.as_ref().and_then(|i| i.get("Image")).and_then(Value::as_str).unwrap_or_default();
+                let digest = |s: &str| {
+                    let hex = s.trim_start_matches("sha256:");
+                    hex.len() >= 12 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+                };
+                let moved = digest(old_image) && digest(&image_id) && !crate::timeline::same_id(old_image, &image_id);
+                let settings_same = old_hash.as_deref().and_then(|h| h.rsplit_once('-')).map(|(c, _)| c) == Some(config.as_str());
+                let reason = match (same, moved, settings_same) {
+                    (false, true, true) => "its image changed",
+                    (false, true, false) => "its settings and image changed",
+                    (false, _, _) => "its settings changed",
+                    _ => why,
+                };
+                if moved {
+                    report.image(crate::timeline::ImageChange {
+                        app: Some(project.name.clone()),
+                        service: Some(service.name.clone()),
+                        container: Some(name.clone()),
+                        reference: project.image(service),
+                        from: old_image.to_string(),
+                        to: image_id.clone(),
+                    });
+                }
+                report.recreated(&service.name, name, reason);
                 stop_hooks(backend, Some(project), c, log).await;
+                run.replacing(&c.id, &c.name);
                 backend.remove(ObjectType::Container, &c.id, true).await?;
+            } else {
+                report.created(&service.name, name);
             }
             fresh.insert(service.name.as_str());
             let mut spec = replica_spec(project, service, n)?;
@@ -560,6 +614,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
                 EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {label} failed: {message}"), detail },
                 other => other,
             })?;
+            run.created(&id, name, &service.name, &project.image(service));
             // Further networks are joined after the container exists, each with the service's name.
             for extra in service.networks.iter().skip(1) {
                 let Some(net) = project.network(&extra.key) else { continue };
@@ -577,7 +632,9 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
         // Replicas past the count, from a larger `scale` before.
         for c in existing.iter().filter(|c| c.compose_service.as_deref() == Some(service.name.as_str()) && !keep.contains(&c.name)) {
             stop_hooks(backend, Some(project), c, log).await;
+            run.replacing(&c.id, &c.name);
             backend.remove(ObjectType::Container, &c.id, true).await?;
+            report.removed(&service.name, &c.name, &format!("scaled to {replicas}"));
             log(format!("{} | removed {}, scaled to {replicas}", service.name, c.name));
         }
     }

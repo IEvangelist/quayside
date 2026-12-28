@@ -45,6 +45,8 @@ use secrets::Secret;
 
 /// The runtime stops after this long without a request, giving its memory back.
 const IDLE: Duration = Duration::from_secs(300);
+/// The name the assistant's tool calls go by, so the change timeline credits them to it.
+pub(crate) const AGENT_CLIENT: &str = agent::CLIENT;
 const START_TIMEOUT: Duration = Duration::from_secs(45);
 /// The longest the model may work on one question (time spent in tools and waiting on the user
 /// aside), and the longest silence while it works.
@@ -706,8 +708,10 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             fix_source = Some(FixSource { file: path, source, finding: finding.id.clone() });
             built
         }
-        AssistInput::Container { id, trouble, .. } => container_built(engine, &state.backend_for(engine)?, &state.data_dir(), id, Some(*trouble)).await?,
-        AssistInput::App { name, .. } => app_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
+        AssistInput::Container { id, trouble, at, .. } => {
+            container_built(engine, &state.backend_for(engine)?, &state.data_dir(), id, Some(*trouble), *at).await?
+        }
+        AssistInput::App { name, at, .. } => app_built(engine, &state.backend_for(engine)?, &state.data_dir(), name, *at).await?,
         AssistInput::KubeApp { id, .. } => kube_app_built(&state.data_dir(), id).await?,
         AssistInput::Vulnerability { image, vulnerability, .. } => {
             let backend = state.backend_for(engine)?;
@@ -795,13 +799,27 @@ pub(crate) fn trouble_of(c: &context::ContainerFacts) -> ContainerTrouble {
     if c.health_status.as_deref() == Some("unhealthy") { ContainerTrouble::Unhealthy } else { ContainerTrouble::Stopped }
 }
 
-/// A container's state and last lines. Without `trouble`, what the container is doing now decides it.
-pub(crate) async fn container_built(engine: EngineKind, backend: &Backend, data_dir: &Path, id: &str, trouble: Option<ContainerTrouble>) -> EngineResult<Built> {
+/// A container's state and last lines, and what the change timeline recorded about it: the latest
+/// changes, or those around `at` with its logs from then. Without `trouble`, what the container is
+/// doing now decides it.
+pub(crate) async fn container_built(
+    engine: EngineKind,
+    backend: &Backend,
+    data_dir: &Path,
+    id: &str,
+    trouble: Option<ContainerTrouble>,
+    at: Option<i64>,
+) -> EngineResult<Built> {
     let raw = backend.inspect(ObjectType::Container, id).await?;
     let facts = context::container_facts(&raw);
     let logs = recent_logs(backend, id, 40).await;
     let notes = notes_of(data_dir, engine, facts.app.as_deref());
-    Ok(context::container(engine, trouble.unwrap_or_else(|| trouble_of(&facts)), &facts, &logs, &notes))
+    let mut recorded =
+        context::Changes { lines: crate::timeline::evidence(engine, &crate::timeline::Subject::Container(facts.name.clone()), at, 20), at, logs: Vec::new() };
+    if let Some(at) = at {
+        recorded.logs = crate::timeline::logs_around(backend, id, at, 60).await;
+    }
+    Ok(context::container(engine, trouble.unwrap_or_else(|| trouble_of(&facts)), &facts, &logs, &notes, &recorded))
 }
 
 /// The notes saved about an app (a Compose app's name or a Kubernetes app's id), newest first.
@@ -817,8 +835,9 @@ async fn compose_app(engine: EngineKind, backend: &Backend, data_dir: &Path, nam
         .ok_or_else(|| EngineError::InvalidInput(format!("Quayside can't find the app {name} any more.")))
 }
 
-/// A Compose app's model, the last lines of up to three struggling containers, and its checks.
-pub(crate) async fn app_built(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str) -> EngineResult<Built> {
+/// A Compose app's model, the last lines of up to three struggling containers, its checks, and what
+/// the change timeline recorded: the latest changes, or those around `at`.
+pub(crate) async fn app_built(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str, at: Option<i64>) -> EngineResult<Built> {
     let model = compose_app(engine, backend, data_dir, name).await?;
     let mut logs = Vec::new();
     for c in model.workloads.iter().flat_map(|w| &w.containers).filter(|c| struggling(c)).take(3) {
@@ -830,7 +849,9 @@ pub(crate) async fn app_built(engine: EngineKind, backend: &Backend, data_dir: &
         Some(file) => crate::preflight::run(backend, Path::new(file)).await.findings,
         None => Vec::new(),
     };
-    Ok(context::app(engine, &model, &logs, &findings, &notes_of(data_dir, engine, Some(name))))
+    let recorded =
+        context::Changes { lines: crate::timeline::evidence(engine, &crate::timeline::Subject::App(name.to_string()), at, 30), at, logs: Vec::new() };
+    Ok(context::app(engine, &model, &logs, &findings, &notes_of(data_dir, engine, Some(name)), &recorded))
 }
 
 /// A Kubernetes app's model and the last lines of up to three troubled containers.
@@ -1599,9 +1620,14 @@ pub fn ai_fix_apply(file: String, hash: String, patched: String) -> EngineResult
         return Err(EngineError::InvalidInput("The compose file changed since this fix was suggested. Ask again.".into()));
     }
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    compose::parse_lenient(&patched, &path, &dir, &compose::variables(&dir))
+    let (project, _) = compose::parse_lenient(&patched, &path, &dir, &compose::variables(&dir))
         .map_err(|e| EngineError::InvalidInput(format!("With this change the file no longer reads as a compose file: {e}")))?;
-    persist::write_atomic(&path, patched.as_bytes()).map_err(|e| EngineError::Io(format!("Quayside couldn't save the compose file: {e}")))
+    persist::write_atomic(&path, patched.as_bytes()).map_err(|e| EngineError::Io(format!("Quayside couldn't save the compose file: {e}")))?;
+    if let Some(engine) = crate::timeline::followed() {
+        let title = crate::timeline::edited_title(&path, "Applied a fix to");
+        crate::timeline::file_edited(engine, &project.name, &path, Some(&current), Some(&patched), &title, crate::timeline::Actor::Assistant, None);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

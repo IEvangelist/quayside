@@ -57,6 +57,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
+| `timeline` | `get_timeline`: what changed on an app or a container and who did it, newest first, while the [change timeline](/docs/app-details#timeline) is on in [Labs](/docs/labs) |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -182,3 +183,5 @@ Before an agent changes or creates an app's compose file, Dockerfile or `.docker
 ## Seeing what agents did
 
 **Recent activity** in the Agents section lists each call with the agent, the tool and how it ended: Answered, Allowed by you, Allowed by your policy, Refused by your policy or Denied by you. **Open Call Log** shows every call in Diagnostics under Agents, with secrets masked. While the server is on, a small sparkle in the status bar shows where it stands and opens the AI page.
+
+With the [change timeline](/docs/app-details#timeline) on, what an agent changes also shows on the Timeline tab of the app or container it changed, under the name the agent gave: a container it stopped, an app it applied, a compose file it edited.

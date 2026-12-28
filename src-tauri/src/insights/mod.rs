@@ -773,7 +773,16 @@ mod tests {
     use super::*;
 
     fn event(engine: EngineKind, action: &str, id: &str) -> EngineEvent {
-        EngineEvent { engine, generation: 1, object_type: "container".into(), action: action.into(), id: id.into(), name: Some("web".into()), time: None }
+        EngineEvent {
+            engine,
+            generation: 1,
+            object_type: "container".into(),
+            action: action.into(),
+            id: id.into(),
+            name: Some("web".into()),
+            time: None,
+            details: Default::default(),
+        }
     }
 
     #[test]

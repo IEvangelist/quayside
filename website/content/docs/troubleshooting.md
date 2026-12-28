@@ -184,6 +184,10 @@ When NVIDIA's container toolkit stops a container from starting, Quayside says w
 
 A service whose compose file asks for an NVIDIA GPU on a computer without one is caught by the app's [checks before starting](/docs/apps#checks-before-starting), which offer DirectX 12 instead where the engine has it.
 
+## The change timeline credits the engine for something you did
+
+The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

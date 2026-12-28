@@ -6,15 +6,23 @@ share: Features you turn on yourself
 
 Some features change your system, need administrator rights, open a listener or run in the background. Quayside ships each one off, in **Settings** > **Labs**, and turns it on only when you do. Every feature says what it changes before it changes anything.
 
-::shot settings-labs | Labs before any feature has arrived: what it holds, and a link to this page
+::shot settings-labs | Labs with the change timeline in it: what it does, what changes, its docs and its switch
 
 ## Turn a feature on
 
 Open **Settings** > **Labs**, or type "Turn On" and the feature's name in the [command palette](/docs/command-palette). Each feature shows its name with a **PREVIEW** chip, a sentence on what it does, and **What changes**, which lists each change with an icon, such as "Listens on 127.0.0.1 ports 80 and 443" or "Asks for administrator rights once". **Docs** opens its own page on this site.
 
+::shot settings-labs-confirm | Turning on the change timeline the first time: what it changes, with Cancel and Turn On
+
 The first time you turn a feature on, a card under it repeats what changes, with **Cancel** and **Turn On**. **Cancel** has focus, so <kbd>Enter</kbd> and <kbd>Esc</kbd> both leave the feature off. After that first time, the switch turns it on and off without asking, and so does the palette.
 
 A feature that needs a restart says "Restart Quayside to finish turning it on" until you do, and keeps working the way it did when Quayside started.
+
+## Turn a feature off
+
+Turning a feature off stops it at once. A feature that records something, such as the change timeline, keeps what it recorded and asks whether to delete it, with **Keep It** focused and **Delete Recorded Changes**. Turning it off from the palette offers **Review What It Kept**, which opens the same card.
+
+::shot settings-labs-kept | The change timeline just turned off: how much it still keeps, with Keep It and Delete Recorded Changes
 
 ## A switch that won't move
 
@@ -43,4 +51,6 @@ The variable never overrides managed settings. While it's set, Labs names the fe
 
 ## Features in Labs
 
-No features are in Labs yet. Each arrives here with what it does, what it changes and a link to its own page.
+| Feature | Id | What it does |
+|---|---|---|
+| [Change timeline](/docs/app-details#timeline) | `change-timeline` | Records engine events and Quayside's own actions, so the Timeline tab of each app and container shows what changed, when and who did it. Keeps up to 5 MB per app or container in Quayside's data folder, for 30 days |

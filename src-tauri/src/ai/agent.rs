@@ -472,6 +472,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "get_engines" => verb("Checking", "Checked", "the engines"),
         "get_insights" => verb("Reading", "Read", "what Quayside noticed"),
         "get_events" => verb("Reading", "Read", "what happened lately"),
+        "get_timeline" => verb("Reading", "Read", &scope.as_deref().map_or("what changed lately".into(), |s| format!("what changed on {s}"))),
         "show_in_quayside" => pair("Opening a page".into(), "Opened a page in Quayside".into()),
         "exec_in_container" => pair(format!("Starting a command in {container}"), format!("Ran a command in {container}")),
         "run_container" => pair(format!("Starting a container from {image}"), format!("Started a container from {image}")),
@@ -674,8 +675,10 @@ mod tests {
     fn every_quayside_tool_is_offered_with_its_handler_and_schema() {
         let (runner, _, _) = runner();
         let offered = runner.tools();
-        assert_eq!(offered.len(), tools::SPECS.len());
-        for (tool, spec) in offered.iter().zip(tools::SPECS) {
+        // A Labs feature's tools are offered only while it's on, so this counts what's open now.
+        let open: Vec<_> = tools::SPECS.iter().filter(|s| tools::open(s.name)).collect();
+        assert_eq!(offered.len(), open.len());
+        for (tool, spec) in offered.iter().zip(&open) {
             assert_eq!(tool.name, spec.name);
             assert!(tool.handler().is_some(), "{} runs in Quayside", spec.name);
             assert!(tool.skip_permission, "{} asks the user itself", spec.name);
@@ -685,14 +688,14 @@ mod tests {
         }
         let plan = super::super::provider::plan(&super::super::AiSettings { provider: super::super::ProviderKind::Copilot, ..Default::default() }, None, None).unwrap();
         let o = super::super::provider::session_options(&plan, "sys", std::path::PathBuf::from("home"), offered);
-        let mut names: Vec<&str> = tools::SPECS.iter().map(|s| s.name).collect();
+        let mut names: Vec<&str> = open.iter().map(|s| s.name).collect();
         names.push("tool_search_tool");
         assert_eq!(
             o.tools.available_tools.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>()),
             Some(names),
             "only Quayside's tools and tool search"
         );
-        assert_eq!(o.tools.definitions.as_ref().map(Vec::len), Some(tools::SPECS.len()));
+        assert_eq!(o.tools.definitions.as_ref().map(Vec::len), Some(open.len()));
         assert_eq!(o.tools.search.as_ref().and_then(|s| s.enabled), Some(true), "Copilot defers all but the core tools");
 
         let local = super::super::AiSettings { provider: super::super::ProviderKind::Local, local_model: "m".into(), ..Default::default() };
@@ -710,7 +713,9 @@ mod tests {
             // A fresh budget each time; unknown arguments stop every real tool before it does anything.
             runner.begin_turn(Arc::new(|_: AssistEvent| {}));
             let (text, ok) = runner.call(spec.name, json!({ "not_an_argument": true })).await;
-            assert!(!ok && text.contains("aren't valid"), "{}: {text}", spec.name);
+            // A Labs feature that's off refuses first, whatever the arguments.
+            let expected = if tools::open(spec.name) { "aren't valid" } else { "Settings > Labs" };
+            assert!(!ok && text.contains(expected), "{}: {text}", spec.name);
         }
     }
 

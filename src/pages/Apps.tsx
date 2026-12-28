@@ -24,7 +24,7 @@ import { Rocket,
   Trash,
   TriangleExclamationPoint,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, lazy, Suspense } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Menu, MenuItem, MenuTrigger, Popover, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -58,6 +58,10 @@ import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights } from "../lib/insights";
 import { KubeControls, KubeNotices } from "../components/Kube";
 import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
+import { useFeature } from "../lib/features";
+
+// Loaded on first open, so the startup bundle pays nothing for the change timeline.
+const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
 
 const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
@@ -674,6 +678,9 @@ export function AppDetailPage() {
   const explain = useAssist({ label: "Diagnose", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
   const harden = useAssist({ label: "Harden This App", subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
   const noteCount = useAppNoteCount(name);
+  // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
+  const timeline = useFeature("change-timeline") || tab === "timeline";
+  const live = useMemo(() => services.flatMap((s) => (s.containerId && s.containerName ? [{ name: s.containerName, id: s.containerId }] : [])), [services]);
 
   if (missing === "checking") {
     return (
@@ -855,6 +862,11 @@ export function AppDetailPage() {
             <Tab id="logs" className="tab">
               Logs
             </Tab>
+            {timeline && (
+              <Tab id="timeline" className="tab">
+                Timeline
+              </Tab>
+            )}
             <Tab id="watch" className="tab">
               Watch
             </Tab>
@@ -894,6 +906,13 @@ export function AppDetailPage() {
         <TabPanel id="logs" className="tab-panel">
           <AppLogs name={app.name} services={services} />
         </TabPanel>
+        {timeline && (
+          <TabPanel id="timeline" className="tab-panel">
+            <Suspense fallback={<SkeletonRows rows={4} label="Loading the timeline" />}>
+              <TimelinePanel subject={{ kind: "app", name: app.name }} file={app.file} live={live} diagnose={(e) => ({ assist: "app", engine, name: app.name, at: e.at })} />
+            </Suspense>
+          </TabPanel>
+        )}
         <TabPanel id="watch" className="tab-panel">
           <WatchPanel app={app} status={watchStatus} />
         </TabPanel>

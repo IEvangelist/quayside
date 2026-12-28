@@ -1,0 +1,14 @@
+{
+  "seen": {
+    "hash": "3e7a5c9b1d2f4a68",
+    "at": 1797757500000,
+    "file": "C:\\Users\\dev\\src\\shop\\compose.yaml",
+    "text": "name: shop\nservices:\n  web:\n    image: nginx:1.29-alpine\n    environment:\n      - API_KEY=[redacted]\n"
+  },
+  "applied": {
+    "hash": "3e7a5c9b1d2f4a68",
+    "at": 1797757560000,
+    "file": "C:\\Users\\dev\\src\\shop\\compose.yaml",
+    "text": "name: shop\nservices:\n  web:\n    image: nginx:1.29-alpine\n    environment:\n      - API_KEY=[redacted]\n"
+  }
+}

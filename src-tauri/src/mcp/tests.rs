@@ -692,7 +692,15 @@ async fn load_toolset_lists_a_group_and_says_the_list_changed() {
         assert!(!call_any(&client, "load_toolset", json!({ "toolsets": [set] })).await.0);
     }
     let listed = names(client.list_all_tools().await.unwrap());
-    assert_eq!(listed.len(), super::tools::SPECS.len(), "every toolset loaded lists every tool, and load_toolset goes away");
+    let open = super::tools::SPECS.iter().filter(|s| super::tools::open(s.name)).count();
+    assert_eq!(listed.len(), open, "every toolset loaded lists every tool its Labs flag allows, and load_toolset goes away");
+    if !crate::features::enabled(crate::features::FeatureId::ChangeTimeline) {
+        assert!(!listed.contains(&"get_timeline".to_string()), "a Labs feature's tools stay out while it's off");
+        let (failed, text) = call_any(&client, "load_toolset", json!({ "toolsets": ["timeline"] })).await;
+        assert!(failed && text.contains("Change timeline is off"), "{text}");
+        let (failed, text) = call_any(&client, "get_timeline", json!({ "app": "shop" })).await;
+        assert!(failed && text.contains("Settings > Labs"), "and refuse a call that names one anyway: {text}");
+    }
     stop.cancel();
 }
 

@@ -121,3 +121,6 @@ export function featureCommands(view: FeaturesView | undefined): { id: FeatureId
     .filter(changeable)
     .map((f) => ({ id: f.id, title: f.title, label: `${f.on ? "Turn Off" : "Turn On"} ${f.title}`, on: !f.on, asks: !f.on && !f.confirmed }));
 }
+
+/** Flags that keep what they recorded after going off. Labs offers to delete it (`?kept=<id>`). */
+export const KEEPS_AFTER_OFF: readonly FeatureId[] = ["change-timeline"];

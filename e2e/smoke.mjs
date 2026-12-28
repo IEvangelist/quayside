@@ -211,8 +211,8 @@ try {
   await violations();
 
   if (features) {
-    // QUAYSIDE_FEATURES turns on only shipped flags (and flags it names), so with none shipped yet
-    // this pass covers no flag's work; it still has to show that Quayside read the variable.
+    // QUAYSIDE_FEATURES turns on only shipped flags (and flags it names). This pass checks each one
+    // it names is on, and the pages below then render with them on.
     where = "Labs";
     const view = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("features_list").catch((e) => ({ error: String(e?.message ?? e) })));
     if (view.error) fail(`[Labs] features_list failed: ${view.error}`);
@@ -223,7 +223,7 @@ try {
       const due = view.features.filter((f) => f.available && f.lock?.by !== "policy" && (wanted.includes("all") ? f.shipped : wanted.includes(f.id)));
       for (const f of due.filter((f) => !f.on)) fail(`[Labs] ${f.title} is off, though QUAYSIDE_FEATURES=${features} turns it on`);
       labs = view.features.filter((f) => f.on).map((f) => f.title);
-      log(`QUAYSIDE_FEATURES=${features} turns on ${labs.length ? labs.join(", ") : "no Labs feature: none has shipped yet"}`);
+      log(`QUAYSIDE_FEATURES=${features} turns on ${labs.length ? labs.join(", ") : "no Labs feature"}`);
     }
   }
 
@@ -312,7 +312,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "",
     `${visited.length} pages checked in ${Math.round((Date.now() - started) / 1000)} s` + (paint === null ? "" : `, first paint ${paint} ms`) + (shots ? ". Screenshots are in the run's artifacts." : "."),
     "",
-    ...(labs ? [`Labs flags on: ${labs.length ? labs.join(", ") : "none, since no Labs feature has shipped yet"}.`, ""] : []),
+    ...(labs ? [`Labs flags on: ${labs.length ? labs.join(", ") : "none"}.`, ""] : []),
     ...(unique.length ? ["**Problems**", "", ...unique.map((p) => `- ${p.replaceAll("\n", " ")}`), ""] : []),
     ...(uniqueWarnings.length ? ["**Console errors** (not failures)", "", ...uniqueWarnings.map((w) => `- ${w.replaceAll("\n", " ")}`), ""] : []),
     "| Page | Result |",

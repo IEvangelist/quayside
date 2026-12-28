@@ -44,6 +44,12 @@ Press <kbd>F8</kbd> to jump to the next error and <kbd>Shift</kbd> <kbd>F8</kbd>
 
 ::engines Follow logs with timestamps
 
+## Timeline
+
+::shot container-timeline-logs | Logs Around This for the api container: its logs a minute either side of when it became healthy
+
+The Timeline tab shows what happened to the container and who did it: what the engine reported, such as a crash with its exit code or a health check turning unhealthy, and changes made through Quayside or an agent, such as Apply Changes recreating it with a new image. It appears once the change timeline is on in [Labs](/docs/labs). Quayside keeps a container's timeline under its name, so it carries on after Apply Changes or Watch replaces the container. [App details](/docs/app-details#timeline) describes the entries, **Logs Around This**, **Diagnose From Here** and how long Quayside keeps them.
+
 ## Terminal
 
 The Terminal tab opens a shell inside the container. It runs in a pseudo-console, so colors, resizing and exit codes all work. Quayside uses `bash` when the image has it and `sh` when it doesn't. When an image has no shell at all, the tab offers a debug shell instead.

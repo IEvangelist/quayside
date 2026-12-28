@@ -278,14 +278,17 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::ChangeTimeline,
         title: "Change timeline",
-        summary: "Records engine events and Quayside's own actions, so apps and containers show what changed and when.",
-        effects: &[fx(Writes, "Records events in Quayside's data folder"), fx(Background, "Follows engine events in the background")],
+        summary: "Records engine events and Quayside's own actions, so apps and containers show what changed, when and who did it.",
+        effects: &[
+            fx(Writes, "Keeps up to 5 MB per app or container in Quayside's data folder, for 30 days"),
+            fx(Background, "Follows engine events in the background"),
+        ],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "app-details#timeline",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::LogAlerts,
@@ -736,7 +739,7 @@ mod tests {
     const WINDOWS: Here = Here { os: Os::Windows, engines: &[EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman] };
     const MAC: Here = Here { os: Os::Macos, engines: &[EngineKind::Docker, EngineKind::Podman, EngineKind::Apple] };
 
-    /// A shipped copy of a flag, since none has shipped yet.
+    /// A shipped copy of a flag, for flags that haven't shipped yet.
     fn shipped(id: FeatureId) -> Meta {
         Meta { shipped: true, ..*meta(id) }
     }

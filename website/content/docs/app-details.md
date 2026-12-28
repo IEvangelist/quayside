@@ -35,6 +35,50 @@ The Services tab lists the graph's services as a table: each service's name, lam
 
 The Logs tab follows every service at once, in time order, with each line tagged by its service in that service's color. Select a service's chip above the logs to hide or show its lines. The tab starts with the last 300 lines. Parsing, **Levels to show**, search and <kbd>F8</kbd> work the same as on a [container's Logs tab](/docs/container-details).
 
+## Timeline
+
+::shot app-timeline | What happened to the shop app this morning, newest first, with who did each thing
+
+The Timeline tab shows what happened to the app and its containers, when, and who did it. It belongs to the change timeline, a [Labs](/docs/labs) feature: the tab appears once you turn it on in **Settings** > **Labs**, and Quayside records nothing before then. The timeline holds:
+
+- engine events for the app's containers: created, started, exited with an exit code, killed, out of memory, healthy or unhealthy, renamed, updated and removed
+- Apply Changes, with the containers it created, recreated and started, why it recreated each one, and the compose file's diff since the last Apply Changes
+- a container moving to a new image, with the old and new image IDs
+- stops, starts and restarts from Quayside, Watch rebuilds, and edits to the compose file from Quayside, Watch or the [AI assistant](/docs/ai)
+- changes agents made through the [MCP server](/docs/mcp-server), under the name the agent gave
+- edits to the compose file from an editor, Git or another program, noticed the next time Quayside reads the file
+
+Entries are grouped by day, newest first, each with its time, a lamp, a title, who did it and the kind of change. **You**, **Watch**, an agent's name and **Assistant** mark changes made through Quayside. **Engine** marks what the engine did on its own: a restart policy, a crash, or a command run outside Quayside. **Outside Quayside** marks a compose file edited elsewhere. The engine events an action set off fold under it, so one Apply Changes entry says "7 engine events" instead of filling the list. A container that keeps crashing and restarting folds into one row, such as "Crashed and restarted 4 times".
+
+A crash, a kill, an unhealthy health check or a failed action names the last change anyone made in the two hours before it, such as "2 min after recreated worker · You". Select it to go to that change.
+
+**All**, **Changes** and **Problems** narrow the list, and **Filter** finds entries by title, service, who did it, file or image. A line marks each stretch when recording was off. **Show Older** reads 200 more entries.
+
+### Entry details
+
+::shot app-timeline-entry | An Apply Changes entry: what it recreated and why, the new image and the compose diff
+
+Select an entry's title, or press <kbd>Enter</kbd> on it, to open it. It says when it happened, who did it, how long an action took and what changed:
+
+| Entry | Shows |
+|---|---|
+| Apply Changes | The containers it created, recreated and started, why it recreated each one, how many it left alone, and the compose file's diff |
+| An image change | The old and new image IDs. **Compare** opens the two in [Compare](/docs/image-details#compare-with-another-image) |
+| A recreated container | Each setting that changed, before and after |
+| A compose file edit | The diff |
+| A failure | The error Quayside got |
+| An engine event | The exit code, health status or old name the engine reported |
+
+Diffs mask environment values the same way the AI assistant does, so a password in the compose file stays out of the timeline. When only masked values changed, the entry says so.
+
+**Logs Around This** opens the container's logs from a minute before the entry to a minute after, with the moment marked. A container's logs go with it when Apply Changes or Watch replaces it, so an entry from before then says so. With [AI](/docs/ai) on, **Diagnose From Here** asks the assistant about that moment, with the timeline and the logs around it as evidence. **Diagnose** on an app or container in trouble reads its recent timeline as well. The **…** menu on each entry also has **Copy Entry**.
+
+### Keeping and clearing
+
+Each app and each container has its own timeline in Quayside's data folder, up to 5 MB, and each entry stays 30 days. Past 5 MB, Quayside drops the oldest entries. **Clear…** deletes the timeline you're looking at, and recording goes on. Turning the change timeline off in Labs stops recording and offers to delete everything it kept. Nothing leaves your computer; [Privacy](/docs/privacy#data-on-your-pc) lists what's stored.
+
+::engines Change timeline
+
 ## Watch
 
 ::shot app-watch | The shop app's watch rules and a timeline of recent syncs, restarts and rebuilds

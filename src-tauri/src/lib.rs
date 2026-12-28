@@ -52,6 +52,7 @@ mod subnets;
 mod telemetry;
 mod templates;
 mod terminal;
+mod timeline;
 mod tray;
 mod updates;
 mod watch;
@@ -194,6 +195,8 @@ pub fn run() {
             engine::proxy::containers::init(&data);
             otel::init(&data);
             features::init(&data);
+            // After Labs: the change timeline records only while its flag is on.
+            timeline::init(app.handle(), &data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -555,6 +558,10 @@ pub fn run() {
             engine::mirrors::commands::registry_mirrors_engine_apply,
             features::features_list,
             features::features_set,
+            timeline::commands::timeline_list,
+            timeline::commands::timeline_status,
+            timeline::commands::timeline_clear,
+            timeline::commands::timeline_logs,
             policy::policy_get,
         ])
         .build(context)

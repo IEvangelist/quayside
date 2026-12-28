@@ -1,15 +1,23 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { Activity, Ban, BookOpen, ChevronRight, Download, FlaskConical, HardDrive, PackagePlus, RadioTower, RotateCw, Send, ShieldAlert, Wrench, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentType, type LazyExoticComponent } from "react";
 import { Button as AriaButton, Link, Switch } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { useActivity } from "../lib/activity";
 import { DOCS_URL } from "../lib/docs";
-import { changeable, featuresApi, FEATURES_KEY, lockLabel, type EffectKind, type Feature, type FeatureEffect } from "../lib/features";
+import { changeable, featuresApi, FEATURES_KEY, lockLabel, type EffectKind, type Feature, type FeatureEffect, type FeatureId } from "../lib/features";
 import type { EngineErrorPayload } from "../lib/api";
 import { LockTag } from "./LockTag";
 import { Button } from "./ui";
+
+/**
+ * What a flag in KEEPS_AFTER_OFF shows once it goes off: what it still keeps, with a way to delete
+ * it. Each feature adds its own, loaded only when it shows.
+ */
+const KEPT: Partial<Record<FeatureId, LazyExoticComponent<ComponentType<{ onDone: () => void }>>>> = {
+  "change-timeline": lazy(() => import("./TimelineKept").then((m) => ({ default: m.TimelineKept }))),
+};
 
 /** The icon for each kind of change, beside its few words. */
 export const EFFECT_ICONS: Record<EffectKind, LucideIcon> = {
@@ -84,6 +92,8 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const Kept = KEPT[f.id];
+  const [kept, setKept] = useState(false);
   const toggle = useRef<HTMLLabelElement>(null);
   const nameId = useId();
   const summaryId = `${nameId}-summary`;
@@ -104,19 +114,39 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
     );
   }, [asked, canChange, f.on, setParams]);
 
+  // The palette's Turn Off sends a flag that keeps what it recorded here, to offer deleting it.
+  const askedKept = params.get("kept") === f.id;
+  useEffect(() => {
+    if (!askedKept) return;
+    if (!f.on && Kept) setKept(true);
+    setParams(
+      (p) => {
+        p.delete("kept");
+        return p;
+      },
+      { replace: true },
+    );
+  }, [askedKept, f.on, Kept, setParams]);
+
   const set = async (on: boolean) => {
     setBusy(true);
     try {
       client.setQueryData(FEATURES_KEY, await featuresApi.set(f.id, on));
       setConfirming(false);
+      setKept(!on && !!Kept);
     } catch (e) {
       notify({ tone: "danger", title: `Couldn't turn ${on ? "on" : "off"} ${f.title}`, description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setBusy(false);
+      // The switch is disabled while it saves, which drops focus; give it back unless a card took it.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) toggle.current?.querySelector("input")?.focus();
+      });
     }
   };
   const closeCard = () => {
     setConfirming(false);
+    setKept(false);
     // Back to the switch the card came from.
     requestAnimationFrame(() => toggle.current?.querySelector("input")?.focus());
   };
@@ -176,6 +206,11 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
       </div>
       {open && <EffectList id={changesId} effects={f.effects} />}
       {confirming && <ConfirmCard feature={f} busy={busy} onCancel={closeCard} onConfirm={() => void set(true).then(closeCard)} />}
+      {kept && Kept && !f.on && (
+        <Suspense fallback={null}>
+          <Kept onDone={closeCard} />
+        </Suspense>
+      )}
     </div>
   );
 }

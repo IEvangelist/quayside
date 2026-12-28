@@ -1,5 +1,5 @@
 import { Boxes, Gauge, Gpu as GpuIcon, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, lazy, Suspense } from "react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -27,6 +27,10 @@ import { useUi } from "../lib/ui";
 import { useEngine } from "../lib/engine";
 import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
 import { useAssist } from "../components/ai/Assist";
+import { useFeature } from "../lib/features";
+
+// Loaded on first open, so the startup bundle pays nothing for the change timeline.
+const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
 
 const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
 
@@ -149,6 +153,8 @@ export function ContainerDetailPage() {
     input: () => ({ assist: "container", engine: engine!, id: container!.id, trouble: trouble! }),
   });
   const canEdit = !!container && !!inspect.data && !!container.name;
+  // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
+  const timeline = useFeature("change-timeline") || tab === "timeline";
   const openEditor = (focus?: EditTarget["focus"]) => {
     if (!container || !inspect.data) return;
     const spec = specFromContainer(inspect.data, imageInspect.data, container.ports);
@@ -345,6 +351,11 @@ export function ContainerDetailPage() {
           <Tab id="logs" className="tab">
             Logs
           </Tab>
+          {timeline && (
+            <Tab id="timeline" className="tab">
+              Timeline
+            </Tab>
+          )}
           <Tab id="terminal" className="tab">
             Terminal
           </Tab>
@@ -369,6 +380,17 @@ export function ContainerDetailPage() {
         <TabPanel id="logs" className="tab-panel">
           <LogViewer containerId={container.id} containerName={container.name} state={container.state} />
         </TabPanel>
+        {timeline && (
+          <TabPanel id="timeline" className="tab-panel">
+            <Suspense fallback={<SkeletonRows rows={4} label="Loading the timeline" />}>
+              <TimelinePanel
+                subject={{ kind: "container", name: container.name }}
+                live={[{ name: container.name, id: container.id }]}
+                diagnose={(e) => (engine ? { assist: "container", engine, id: container.id, trouble: e.kind === "health" ? "unhealthy" : "stopped", at: e.at } : null)}
+              />
+            </Suspense>
+          </TabPanel>
+        )}
         <TabPanel id="terminal" className="tab-panel" shouldForceMount>
           <ContainerTerminal
             containerId={container.id}

@@ -45,9 +45,17 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 
 ### Labs and managed settings
 
-- A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. Labs stays empty until the first of these features ships. See [Labs](https://ievangelist.github.io/quayside/docs/labs).
+- A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. See [Labs](https://ievangelist.github.io/quayside/docs/labs).
 - Organizations can preset or lock Quayside's settings, turn Labs features on or off or hide them, lock the update channel and how updates install, set the proxy and add certificates Quayside and its tools trust, limit the AI providers people can pick, and turn the MCP server on or off. Quayside reads the policy from `HKLM\SOFTWARE\Policies\Quayside` and `HKCU\SOFTWARE\Policies\Quayside` (Group Policy or Intune), a macOS configuration profile, or `/etc/quayside/policy.json`. A locked setting shows a lock, and Reset leaves it alone. Settings > About lists the whole policy under View Policy with secrets masked, and Diagnostics names any key Quayside skipped. See [Managed settings](https://ievangelist.github.io/quayside/docs/managed-settings).
 - Test runs can start Quayside with Labs features on through `QUAYSIDE_FEATURES` (`all`, or a list of ids). Diagnostics says when it's set.
+
+### Change timeline
+
+- Apps and containers get a Timeline tab once you turn on **Change timeline** in **Settings** > **Labs**. From then on Quayside records what the engine reports about each container, what Quayside did (Apply Changes with what it recreated and why, image changes with the old and new image IDs, Watch rebuilds and compose file edits) and what agents did through the MCP server, each with who did it. Edits to a compose file made outside Quayside show up too. See [App details](https://ievangelist.github.io/quayside/docs/app-details#timeline).
+- A crash or an unhealthy check names the last change anyone made before it, such as "2 min after recreated worker · You", and a container that keeps crashing folds into one row.
+- **Logs Around This** opens a container's logs from a minute before an entry to a minute after it. With AI on, **Diagnose From Here** asks the assistant about that moment, and **Diagnose** reads the recent timeline too.
+- Agents can read a timeline with `get_timeline`, in the new `timeline` toolset, while the change timeline is on.
+- Each app and container keeps up to 5 MB, for 30 days, in Quayside's data folder, and compose diffs mask environment values. Turning the change timeline off stops recording and offers to delete what it kept.
 
 ### Debug shells
 

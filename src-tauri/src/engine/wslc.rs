@@ -191,15 +191,27 @@ pub fn event(engine: EngineKind, line: &str, generation: u64) -> Option<EngineEv
     let r = json_records(line).into_iter().next()?;
     let actor = r.get("Actor").and_then(|a| a.as_object());
     let id = actor.and_then(|a| field(a, "ID")).or_else(|| field(&r, "id"))?;
-    let name = actor.and_then(|a| a.get("Attributes")).and_then(|a| a.as_object()).and_then(|a| field(a, "name"));
+    let attributes = actor.and_then(|a| a.get("Attributes")).and_then(|a| a.as_object());
+    let attr = |key: &str| attributes.and_then(|a| field(a, key));
+    let action = field(&r, "Action").or_else(|| field(&r, "status")).unwrap_or_default();
+    let details = EventDetails {
+        project: attr("com.docker.compose.project").or_else(|| attr("io.podman.compose.project")),
+        service: attr("com.docker.compose.service").or_else(|| attr("io.podman.compose.service")),
+        image: attr("image").or_else(|| field(&r, "from")),
+        exit_code: attr("exitCode").and_then(|c| c.trim().parse().ok()),
+        health: action.strip_prefix("health_status:").map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).or_else(|| attr("healthStatus")),
+        old_name: attr("oldName").map(|n| n.trim_start_matches('/').to_string()),
+        time_ms: field(&r, "timeNano").and_then(|t| t.parse::<i128>().ok()).and_then(|nanos| i64::try_from(nanos / 1_000_000).ok()),
+    };
     Some(EngineEvent {
         engine,
         generation,
         object_type: field(&r, "Type").unwrap_or_default(),
-        action: field(&r, "Action").or_else(|| field(&r, "status")).unwrap_or_default(),
+        action,
         id,
-        name,
+        name: attr("name"),
         time: field(&r, "time").and_then(|t| t.parse().ok()),
+        details,
     })
 }
 

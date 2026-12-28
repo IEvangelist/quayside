@@ -96,7 +96,7 @@ mod tests {
     use super::*;
 
     fn event(kind: &str, action: &str, id: &str, name: &str) -> EngineEvent {
-        EngineEvent { engine: EngineKind::Docker, generation: 1, object_type: kind.into(), action: action.into(), id: id.into(), name: Some(name.into()), time: None }
+        EngineEvent { engine: EngineKind::Docker, generation: 1, object_type: kind.into(), action: action.into(), id: id.into(), name: Some(name.into()), time: None, details: Default::default() }
     }
 
     #[test]

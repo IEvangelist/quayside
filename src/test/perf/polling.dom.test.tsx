@@ -28,8 +28,8 @@ const GPU_ROUTE = "/containers/ollama?tab=stats";
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
 
-/** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has. */
-const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches"]);
+/** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
+const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list"]);
 
 /** Whether a call reaches an engine (a CLI process or an API request) or a Kubernetes cluster. */
 function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
@@ -41,6 +41,7 @@ function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
 const ROUTES = [
   "/containers",
   "/containers/shop-api-1?tab=logs",
+  "/containers/shop-api-1?tab=timeline",
   "/containers/shop-api-1?tab=stats",
   GPU_ROUTE,
   "/containers/shop-api-1?tab=inspect",
@@ -48,6 +49,7 @@ const ROUTES = [
   "/apps",
   "/apps/shop?tab=graph",
   "/apps/shop?tab=logs",
+  "/apps/shop?tab=timeline",
   "/apps/shop?tab=watch",
   "/apps/k8s/shop/shop",
   "/kubernetes",
@@ -133,8 +135,9 @@ beforeAll(async () => {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => visibility === "hidden" });
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
-  // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia");
+  // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
+  // and Labs features with tabs or polling of their own on, so their routes count too.
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
@@ -169,6 +172,7 @@ beforeAll(async () => {
     import("../../lib/backgroundDiagnosis"),
     import("../../components/ai/AskDock"),
     import("../../components/PaletteBody"),
+    import("../../components/Timeline"),
   ]);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
 }, 60_000);

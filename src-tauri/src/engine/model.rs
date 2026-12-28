@@ -232,6 +232,25 @@ pub struct EngineEvent {
     pub id: String,
     pub name: Option<String>,
     pub time: Option<i64>,
+    /// What the change timeline reads; the window doesn't need it.
+    #[serde(skip)]
+    pub details: EventDetails,
+}
+
+/// What a container event says beyond its action, from the actor's attributes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EventDetails {
+    /// The Compose app and service, from the container's labels. WSL Containers leaves labels out.
+    pub project: Option<String>,
+    pub service: Option<String>,
+    pub image: Option<String>,
+    pub exit_code: Option<i64>,
+    /// `healthy` or `unhealthy`, for a health_status event.
+    pub health: Option<String>,
+    /// The name before a rename.
+    pub old_name: Option<String>,
+    /// When it happened, in milliseconds, where the engine gives more than whole seconds.
+    pub time_ms: Option<i64>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
