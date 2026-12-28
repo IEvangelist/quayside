@@ -149,6 +149,11 @@ impl ServerCertVerifier for Capture {
 /// Connects to `host` (at `resolve` instead of its DNS address, for tests) under `config`, and
 /// reads the chain it presents. Returns the answer and the offered certificate's DER.
 pub async fn check(config: &Arc<Config>, host: &str, resolve: Option<std::net::SocketAddr>) -> (Inspection, Option<Vec<u8>>) {
+    check_at(config, host, resolve.map_or(443, |a| a.port()), resolve).await
+}
+
+/// `check` for a registry on another port, such as a registry mirror at `harbor.contoso.com:8443`.
+pub async fn check_at(config: &Arc<Config>, host: &str, port: u16, resolve: Option<std::net::SocketAddr>) -> (Inspection, Option<Vec<u8>>) {
     let checked_ms = crate::engine::build::now_ms();
     let failed = |detail: String| {
         (Inspection { host: host.to_string(), state: State::Failed, issuer: None, certificate: None, added: false, detail: Some(detail), checked_ms }, None)
@@ -181,7 +186,6 @@ pub async fn check(config: &Arc<Config>, host: &str, resolve: Option<std::net::S
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),
     };
-    let port = resolve.map_or(443, |a| a.port());
     let sent = client.get(format!("https://{host}:{port}/v2/")).send().await;
     let seen = capture.seen.lock_safe().take();
     let Some((chain, error)) = seen else {

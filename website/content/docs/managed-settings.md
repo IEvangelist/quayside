@@ -1,10 +1,10 @@
 ---
 title: Managed settings
-description: Lock or preset Quayside's settings, Labs features, updates, proxy, certificates, AI providers and MCP server for everyone in your organization, with Group Policy, Intune, a macOS configuration profile or a file on Linux.
+description: Lock or preset Quayside's settings, Labs features, updates, proxy, certificates, registry mirrors, AI providers and MCP server for everyone in your organization, with Group Policy, Intune, a macOS configuration profile or a file on Linux.
 share: Quayside settings your organization sets
 ---
 
-An organization can set parts of Quayside on every computer it manages: lock a setting such as the update channel, start new installs from a value people can still change, turn [Labs](/docs/labs) features on or off, set the proxy and the certificates Quayside trusts, limit the AI providers people can choose, and turn the MCP server on or off. Quayside reads the policy when it starts. The policy never leaves the computer.
+An organization can set parts of Quayside on every computer it manages: lock a setting such as the update channel, start new installs from a value people can still change, turn [Labs](/docs/labs) features on or off, set the proxy, the certificates Quayside trusts and the registry mirrors it uses, limit the AI providers people can choose, and turn the MCP server on or off. Quayside reads the policy when it starts. The policy never leaves the computer.
 
 ::shot settings-managed | Updates settings with Install updates and the channel locked by the organization, each marked Set by your organization
 
@@ -25,7 +25,7 @@ Every place holds the same keys. Quayside reads them again each time it starts, 
 
 ## Locked settings and View Policy
 
-A setting the policy locks shows a lock and "Set by your organization", and its control is unavailable. Hovering the lock shows where the policy sets it, and **Reset** leaves it alone. A Labs feature the policy turns on or off shows the same lock, and one it hides leaves Labs. In **Settings** > **Network**, each proxy setting the policy locks is read-only with the same note.
+A setting the policy locks shows a lock and "Set by your organization", and its control is unavailable. Hovering the lock shows where the policy sets it, and **Reset** leaves it alone. A Labs feature the policy turns on or off shows the same lock, and one it hides leaves Labs. In **Settings** > **Network**, each proxy setting the policy locks is read-only with the same note. In **Settings** > **Registries**, a registry whose mirrors the policy sets has the note too, and its mirrors can be tested but not changed.
 
 **Settings** > **About** starts with **Managed by your organization** and **View Policy**, which lists each key with its value and where it's set. Secret values, such as reporting headers and passwords in URLs, stay masked there and in support bundles.
 
@@ -55,15 +55,17 @@ The policy is schema version 1. Keys are written as JSON names; the registry and
 | `network.certificates` | A list of full paths to PEM or DER files, or PEM certificates | Certificates Quayside and the tools it runs trust beside the system's, such as the root of a proxy that inspects HTTPS |
 | `network.containerProxy` | `true` or `false` | **Pass the proxy to new containers** |
 | `network.containerCertificates` | `true` or `false` | **Trust added certificates in new containers** |
+| `registries.mirrors` | Each registry, such as `docker.io`, with a list of mirrors in the order to try them | The [mirrors](/docs/settings#mirrors) Quayside and its engines use for each registry it names |
 
 Each `network` key but `certificates` locks its value. Give it as `{ "value": ..., "locked": false }` to set where Quayside starts until someone saves their own network settings. Quayside always trusts the policy's certificates: Settings > Network lists each one with "Added by your organization", and it can't be removed there. A certificate file that can't be read is skipped and logged, and the rest still apply. The two container switches pass the proxy and the trusted certificates to containers made after they turn on; [New containers](/docs/network-settings#new-containers) says what containers get.
+
+`registries.mirrors` locks the mirrors of each registry it names, in its order, and leaves other registries to the person. Give it as `{ "value": { ... }, "locked": false }` to set where Quayside starts until someone saves their own mirrors. Quayside's own registry reads use the mirrors at once, and engines get them from **Apply…** under **Mirrors in engines** in Settings > Registries. A mirror's address can't hold a sign-in, since engines refuse one there: sign in to the mirror as to any registry.
 
 Quayside also reads these keys and shows them in **View Policy**, but doesn't act on them yet:
 
 | Key | Value |
 |---|---|
 | `registries.allow` | A list of registries, such as `mcr.microsoft.com`, `*.azurecr.io` or `ghcr.io/contoso` |
-| `registries.mirrors` | Each registry, such as `docker.io`, with a list of mirrors |
 | `registries.requireSigned` | `true`, or a list of signer identities |
 | `tools.mirror` | An `https://` URL to download tools from |
 | `reporting.endpoint` | An `https://` URL of your organization's collector |
@@ -138,6 +140,15 @@ Set-ItemProperty -Path "$policy\Network" -Name ContainerCertificates -Value 1 -T
 
 The last line has new containers trust those certificates too.
 
+To have Docker Hub pulls try your Harbor's pull-through project, then Google's mirror, before Docker Hub itself:
+
+```powershell
+New-Item -Path "$policy\Registries\Mirrors" -Force | Out-Null
+New-ItemProperty -Path "$policy\Registries\Mirrors" -Name "docker.io" -Value @("https://harbor.contoso.com/dockerhub-proxy", "https://mirror.gcr.io") -PropertyType MultiString -Force | Out-Null
+```
+
+Each value under `Registries\Mirrors` is named for a registry and lists its mirrors in the order to try them.
+
 ## macOS: a configuration profile
 
 Quayside reads the managed preferences for the `dev.quayside.app` domain. A profile your MDM installs puts the keys in place; a device profile applies to every user, and a user profile to one:
@@ -208,6 +219,9 @@ Put the policy in `/etc/quayside/policy.json`, owned by root and readable by eve
     "bypass": [".contoso.com", "10.0.0.0/8", "<local>"],
     "certificates": ["/usr/local/share/ca-certificates/contoso-inspection-root.crt"],
     "containerCertificates": true
+  },
+  "registries": {
+    "mirrors": { "docker.io": ["https://harbor.contoso.com/dockerhub-proxy"] }
   }
 }
 ```

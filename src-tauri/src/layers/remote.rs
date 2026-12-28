@@ -3,7 +3,7 @@
 //! response is size-capped and every blob is checked against its digest.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     io::Write,
     path::PathBuf,
     process::Stdio,
@@ -25,6 +25,7 @@ use crate::{
     engine::{
         cli,
         error::{EngineError, EngineResult},
+        mirrors::{self, Mirror},
         registry::normalize_server,
     },
     http::read_capped,
@@ -38,7 +39,7 @@ const MAX_TOKEN: u64 = 1 << 20;
 /// Registry tokens usually last five minutes; reusing one for a little less saves a round trip
 /// per request when a page reads many tags.
 const TOKEN_TTL: Duration = Duration::from_secs(240);
-pub(super) const ACCEPT_MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
+pub(crate) const ACCEPT_MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 
 /// A reference split into what the registry API needs.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +112,13 @@ pub struct Registry {
     credentials: Option<Credentials>,
     credentials_tried: bool,
     challenge: Option<String>,
+    /// The registry's mirrors still to try, in order (`engine::mirrors`). The first is the one
+    /// being asked; one that can't be reached or doesn't have what's asked for is dropped, and
+    /// with none left, the registry itself answers.
+    mirrors: VecDeque<Mirror>,
+    mirror_http: Option<reqwest::Client>,
+    /// Whether the registry answers when its mirrors don't. Settings' Test asks one mirror alone.
+    fallback: bool,
 }
 
 pub(super) fn unreachable(registry: &str, e: impl std::fmt::Display) -> EngineError {
@@ -131,18 +139,86 @@ fn client() -> EngineResult<reqwest::Client> {
 }
 
 impl Registry {
+    /// Reads `image` from its registry's mirrors first, when it has any, then from the registry.
     pub fn new(image: ImageRef) -> EngineResult<Self> {
-        let key = format!("{}/{}", image.api, image.repository);
-        let token = TOKENS.lock_safe().as_ref().and_then(|t| t.get(&key)).filter(|(at, _)| at.elapsed() < TOKEN_TTL).map(|(_, t)| t.clone());
-        Ok(Self { http: client()?, image, token, basic: None, credentials: None, credentials_tried: false, challenge: None })
+        // A registry-wide read (its catalog) is about the registry itself, not what mirrors hold.
+        let mirrors = if image.repository.is_empty() { Vec::new() } else { mirrors::for_upstream(&image.registry) };
+        Self::with_mirrors(image, mirrors)
+    }
+
+    /// Reads `image` from `mirrors` in order, then from its registry.
+    pub(crate) fn with_mirrors(image: ImageRef, mirrors: Vec<Mirror>) -> EngineResult<Self> {
+        let mirror_http =
+            if mirrors.is_empty() { None } else { Some(crate::http::client(crate::http::Purpose::Mirror).map_err(|e| EngineError::Io(e.to_string()))?) };
+        let mut registry = Self {
+            http: client()?,
+            image,
+            token: None,
+            basic: None,
+            credentials: None,
+            credentials_tried: false,
+            challenge: None,
+            mirrors: mirrors.into(),
+            mirror_http,
+            fallback: true,
+        };
+        registry.token = registry.kept_token();
+        Ok(registry)
+    }
+
+    /// Reads `image` from `mirror` alone, never from its registry, to check the mirror.
+    pub(crate) fn mirror_only(image: ImageRef, mirror: Mirror) -> EngineResult<Self> {
+        let mut registry = Self::with_mirrors(image, vec![mirror])?;
+        registry.fallback = false;
+        Ok(registry)
     }
 
     pub fn image(&self) -> &ImageRef {
         &self.image
     }
 
+    /// The mirror that answered the last request, when one did rather than the registry.
+    #[cfg(test)]
+    pub fn via(&self) -> Option<&Mirror> {
+        self.mirrors.front()
+    }
+
+    fn http(&self) -> &reqwest::Client {
+        match (self.mirrors.front(), &self.mirror_http) {
+            (Some(_), Some(client)) => client,
+            _ => &self.http,
+        }
+    }
+
+    /// Who's being asked now: the mirror's host, or the registry as people name it.
+    fn asked(&self) -> &str {
+        self.mirrors.front().map_or(self.image.registry.as_str(), |m| m.host.as_str())
+    }
+
+    fn token_key(&self) -> String {
+        match self.mirrors.front() {
+            Some(m) => format!("{}/{}", m.location(), self.image.repository),
+            None => format!("{}/{}", self.image.api, self.image.repository),
+        }
+    }
+
+    fn kept_token(&self) -> Option<String> {
+        let key = self.token_key();
+        TOKENS.lock_safe().as_ref().and_then(|t| t.get(&key)).filter(|(at, _)| at.elapsed() < TOKEN_TTL).map(|(_, t)| t.clone())
+    }
+
+    /// Leaves the mirror being asked for the next one, or the registry, with a sign-in of its own.
+    fn next_mirror(&mut self) {
+        self.mirrors.pop_front();
+        self.basic = None;
+        self.credentials = None;
+        self.credentials_tried = false;
+        self.challenge = None;
+        self.token = self.kept_token();
+    }
+
     async fn send(&self, method: Method, url: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
-        let mut request = self.http.request(method, url);
+        let mut request = self.http().request(method, url);
         if let Some(accept) = accept {
             request = request.header(header::ACCEPT, accept);
         }
@@ -151,7 +227,7 @@ impl Registry {
             (None, Some((user, pass))) => request.basic_auth(user, Some(pass)),
             _ => request,
         };
-        request.send_timed().await.map_err(|e| unreachable(&self.image.registry, e))
+        request.send_timed().await.map_err(|e| unreachable(self.asked(), e))
     }
 
     /// GETs a path under the repository, signing in as the registry asks: anonymously first,
@@ -161,14 +237,47 @@ impl Registry {
     }
 
     /// Like `get`, with any method (HEAD reads a manifest's digest without counting as a pull).
+    /// Each of the registry's mirrors is asked first, in order; the registry answers when none
+    /// has it. When the registry can't be reached, a mirror's answer (such as "not found") stands.
     pub(crate) async fn request(&mut self, method: Method, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
-        // A registry on this computer speaks plain HTTP, as the engines assume.
-        let scheme = if crate::engine::parse::is_loopback_registry(&self.image.api) { "http" } else { "https" };
-        // No repository means a registry-wide path, like `_catalog`.
-        let url = if self.image.repository.is_empty() {
-            format!("{scheme}://{}/v2/{path}", self.image.api)
-        } else {
-            format!("{scheme}://{}/v2/{}/{path}", self.image.api, self.image.repository)
+        if !self.fallback {
+            return self.attempt(method, path, accept).await;
+        }
+        let mut answer = None;
+        while let Some(mirror) = self.mirrors.front().cloned() {
+            match self.attempt(method.clone(), path, accept).await {
+                Ok(response) if response.status().is_success() => {
+                    mirrors::served(&mirror);
+                    return Ok(response);
+                }
+                Ok(response) => {
+                    mirrors::passed(&mirror, response.status());
+                    answer = Some(response);
+                }
+                Err(e) => mirrors::unreachable(&mirror, &e.to_string()),
+            }
+            self.next_mirror();
+        }
+        match (self.attempt(method, path, accept).await, answer) {
+            (Err(_), Some(answer)) => Ok(answer),
+            (result, _) => result,
+        }
+    }
+
+    /// One request to whoever is being asked now, with its sign-in dance.
+    async fn attempt(&mut self, method: Method, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+        let url = match self.mirrors.front() {
+            Some(mirror) => mirror.api(&self.image.repository, path),
+            None => {
+                // A registry on this computer speaks plain HTTP, as the engines assume.
+                let scheme = if crate::engine::parse::is_loopback_registry(&self.image.api) { "http" } else { "https" };
+                // No repository means a registry-wide path, like `_catalog`.
+                if self.image.repository.is_empty() {
+                    format!("{scheme}://{}/v2/{path}", self.image.api)
+                } else {
+                    format!("{scheme}://{}/v2/{}/{path}", self.image.api, self.image.repository)
+                }
+            }
         };
         let mut response = self.send(method.clone(), &url, accept).await?;
         let mut attempts = 0;
@@ -180,7 +289,9 @@ impl Registry {
             let with_credentials = attempts == 2 || response.status() == StatusCode::FORBIDDEN || self.credentials.is_some();
             if with_credentials && self.credentials.is_none() && !self.credentials_tried {
                 self.credentials_tried = true;
-                self.credentials = credentials(&self.image.registry).await;
+                // A mirror has sign-ins of its own, under its host.
+                let server = self.mirrors.front().map_or_else(|| self.image.registry.clone(), |m| m.host.clone());
+                self.credentials = credentials(&server).await;
             }
             if with_credentials && self.credentials.is_none() {
                 break;
@@ -203,19 +314,21 @@ impl Registry {
             return Ok(self.basic.is_some());
         }
         let Some(url) = crate::hub::token_url(&challenge) else { return Ok(false) };
-        let mut request = self.http.get(&url);
+        let mut request = self.http().get(&url);
         if let Some((user, pass)) = &credentials {
             request = request.basic_auth(user, Some(pass));
         }
-        let reply = request.send_timed().await.map_err(|e| unreachable(&self.image.registry, e))?;
+        let reply = request.send_timed().await.map_err(|e| unreachable(self.asked(), e))?;
         if !reply.status().is_success() {
             return Ok(false);
         }
-        let token: Token = serde_json::from_slice(&read_capped(reply, MAX_TOKEN).await.map_err(|e| unreachable(&self.image.registry, e))?).map_err(|e| unreachable(&self.image.registry, e))?;
+        let asked = self.asked().to_string();
+        let token: Token =
+            serde_json::from_slice(&read_capped(reply, MAX_TOKEN).await.map_err(|e| unreachable(&asked, e))?).map_err(|e| unreachable(&asked, e))?;
         self.token = token.token.or(token.access_token);
         self.basic = None;
         if let Some(token) = &self.token {
-            let key = format!("{}/{}", self.image.api, self.image.repository);
+            let key = self.token_key();
             let mut tokens = TOKENS.lock_safe();
             let tokens = tokens.get_or_insert_with(HashMap::new);
             tokens.retain(|_, (at, _)| at.elapsed() < TOKEN_TTL);

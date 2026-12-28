@@ -34,7 +34,7 @@ type Detected = HashMap<EngineKind, (Instant, Result<Backend, String>)>;
 static DETECTED: Mutex<Option<Detected>> = Mutex::new(None);
 
 /// The engine's backend: the active one, or another that's ready now. `Err` has the reason it isn't.
-async fn backend(state: &AppState, engine: EngineKind, refresh: bool) -> Result<Backend, String> {
+pub(crate) async fn backend(state: &AppState, engine: EngineKind, refresh: bool) -> Result<Backend, String> {
     if let Ok(backend) = state.backend_for(engine) {
         return Ok(backend);
     }

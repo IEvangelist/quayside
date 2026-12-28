@@ -47,6 +47,43 @@ Other registries, and anyone who prefers to paste a token, use **Use an access t
 
 ::engines Registry sign-in
 
+### Mirrors
+
+A mirror is a registry that serves another registry's images, such as `mirror.gcr.io`, Google's copy of popular Docker Hub images, or a pull-through project in your company's Harbor, Artifactory or Nexus. Reads from a mirror don't count against Docker Hub's pull limits, and a mirror on your network answers sooner.
+
+Under **Mirrors**, each registry lists its mirrors in the order Quayside tries them. Docker Hub is always there, and **Mirror Another Registry…** adds another registry, such as `ghcr.io`. Type an address in **Add a mirror for Docker Hub** and press **Add**, or **Test** it first. An address with a path, such as `https://harbor.contoso.com/dockerhub-proxy`, holds the registry's images under that path, as Harbor and Artifactory projects do. The arrow buttons move a mirror up or down the list, and the trash button removes it.
+
+::shot settings-mirrors | Mirrors for Docker Hub and GitHub Container Registry with their lamps and what Quayside's reads found, then each engine's row
+
+Quayside's own registry reads use the mirrors as soon as you add them: [Explore](/docs/explore)'s tags, manifests and signatures, and the files of an image you haven't pulled, come from each mirror in order, then from the registry itself. A mirror that doesn't have an image passes the read on. One that can't be reached is skipped for 10 minutes, so a mirror that's down costs one failed connection, and its row says until when.
+
+Each mirror's lamp says how it answered: **Reachable**, **Plain HTTP** for a mirror without TLS, **Warning**, **Can't connect** or **Not working**. Under it, the row counts the reads it served for Quayside. Quayside checks the lamps when Settings opens and keeps them for 10 minutes. Nothing checks in the background.
+
+**Test** connects to the mirror, checks that it answers the registry API at `/v2/`, then asks it for a small image the registry has, such as `library/alpine:latest` for Docker Hub. When the mirror's certificate comes from an authority this computer doesn't trust, **Add This Certificate** adds it to [Network settings](/docs/network-settings) and tests again. When the mirror asks for a sign-in, **Sign In to** its host opens the sign-in for it.
+
+::shot settings-mirrors-test | A test of a Harbor mirror of Docker Hub: it connects, answers the registry API and has library/alpine:latest
+
+### Mirrors in engines
+
+An engine pulls with its own settings, so `docker pull` and `podman pull` use a mirror once the engine has it. Under **Mirrors in engines**, each engine has a row with the same lamps as [Engines](/docs/network-settings#engines) in Network settings, and **Apply…** where Quayside runs the engine. **Apply…** shows each file it writes, with the change to it, and each command it runs, before anything changes.
+
+::shot settings-mirrors-apply | Apply for Docker Engine in a WSL distro: the change to daemon.json, then the reload
+
+| Engine | What Apply does |
+|---|---|
+| Docker Engine in a WSL distro | Sets `registry-mirrors` in `/etc/docker/daemon.json` and keeps the rest of the file. `dockerd --validate` checks the file first, and the one it replaces stays in `/etc/quayside/daemon.json.before-mirrors`. Then `systemctl reload docker`, or a SIGHUP without systemd, has dockerd read it again. Running containers keep running |
+| A Podman machine | Writes `/etc/containers/registries.conf.d/quayside-mirrors.conf` through `podman machine ssh`, then restarts Podman's API service in the machine. Containers keep running |
+| Podman on Linux | Writes `~/.config/containers/registries.conf.d/quayside-mirrors.conf`, which the next pull reads |
+| Docker Desktop, Colima, Docker Engine on Linux and other Docker hosts | Nothing. The row shows the `registry-mirrors` setting with **Copy**, and where it goes, such as Docker Desktop's **Settings** > **Docker Engine** |
+| WSL Containers | Nothing. Its `settings.yaml` has no mirror setting, so it pulls from each registry directly |
+| Apple's containers | Nothing. The `container` tool has a default registry and no mirrors |
+
+Docker Engine takes mirrors for Docker Hub only, at a registry's root, so it leaves out a mirror with a path and the mirrors of other registries; its row says which. Podman takes mirrors for any registry, paths included. A mirror at an `http://` address has no TLS: Podman's file marks it `insecure`, and Docker Engine talks plain HTTP to it.
+
+Your organization can set the mirrors and lock them. A locked registry shows "Set by your organization", and its mirrors can be tested but not changed. See [Managed settings](/docs/managed-settings).
+
+::engines Registry mirrors
+
 ## Updates
 
 | Setting | What it does |

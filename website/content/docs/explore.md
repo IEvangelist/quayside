@@ -32,6 +32,8 @@ A registry's own tab lists its repositories when it shares them (the `/v2/_catal
 
 Reading tags, manifests and files from a registry uses the engine's saved sign-in from Docker's config or credential helper, then the provider's CLI (`gh`, `az`, `aws` or `gcloud`) for registries that have one. Quayside borrows the token for the request and doesn't store it.
 
+With [mirrors](/docs/settings#mirrors) for a registry, Explore reads its tags, manifests and files from the first mirror that has them, then from the registry itself. Search, READMEs and stars come from Docker Hub's website, which mirrors don't copy. When that website can't list a repository's tags, such as while it limits requests, the Tags tab lists them through the mirrors instead.
+
 ## A repository
 
 Open a card to see the repository. The header shows the publisher, stars, pulls and last update when the registry shares them, and whether you've already pulled it, with a link to the local image. Its actions are **View on Docker Hub** (or whichever registry it's on), **Browse Files**, **Run…** and **Pull**. **Browse Files** and **Run…** use the `latest` tag; for another tag, use the Tags tab.

@@ -1,0 +1,17 @@
+{
+  "registries": [
+    {
+      "upstream": "docker.io",
+      "mirrors": [
+        "https://mirror.gcr.io",
+        "https://harbor.contoso.com/dockerhub-proxy"
+      ]
+    },
+    {
+      "upstream": "ghcr.io",
+      "mirrors": [
+        "https://harbor.contoso.com/ghcr-proxy"
+      ]
+    }
+  ]
+}

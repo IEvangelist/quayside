@@ -50,6 +50,9 @@ pub enum Purpose {
     /// Registry reads that move manifests and layers: 15 seconds to connect and 60 between
     /// reads, with no limit on the whole, since a layer can take minutes.
     Registry,
+    /// Registry reads through a mirror (`engine::mirrors`): as `Registry`, but 4 seconds to
+    /// connect, so a mirror that's down hands the read to the registry quickly.
+    Mirror,
     /// A download: 20 seconds to connect, and a limit on the whole when there is one.
     Download(Option<Duration>),
     /// The OpenTelemetry exporter.
@@ -62,7 +65,7 @@ impl Purpose {
         match self {
             Purpose::Loopback(_) | Purpose::Export(_) => 1 << 20,
             Purpose::Api(_) => 4 << 20,
-            Purpose::Registry => 64 << 20,
+            Purpose::Registry | Purpose::Mirror => 64 << 20,
             Purpose::Download(_) => 1 << 30,
         }
     }
@@ -73,6 +76,7 @@ impl Purpose {
             Purpose::Loopback(limit) => builder.timeout(limit).redirect(reqwest::redirect::Policy::none()).no_proxy(),
             Purpose::Api(limit) | Purpose::Export(limit) => builder.timeout(limit),
             Purpose::Registry => builder.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)),
+            Purpose::Mirror => builder.connect_timeout(Duration::from_secs(4)).read_timeout(Duration::from_secs(60)),
             Purpose::Download(limit) => {
                 let builder = builder.connect_timeout(Duration::from_secs(20));
                 match limit {

@@ -1,8 +1,11 @@
 import { KeyRound, Telescope } from "lucide-react";
 import { useNavigate } from "react-router";
+import { EngineRows } from "../../components/EngineNetwork";
 import { describeSignIn, SignInAgainButton, signInExpires, SignOutButton, useRegistries } from "../../components/Registries";
+import { RegistryMirrors } from "../../components/RegistryMirrors";
 import { Button } from "../../components/ui";
 import { useEngine } from "../../lib/engine";
+import { mirrorsTopic } from "../../lib/mirrors";
 import { exploreHref } from "../../lib/registry";
 import { useUi } from "../../lib/ui";
 import type { SettingRow, SettingsSection } from "../types";
@@ -10,9 +13,11 @@ import type { SettingRow, SettingsSection } from "../types";
 export const id = "registries";
 export const order = 20;
 
+const MIRROR_WORDS = "mirror mirrors registry-mirrors pull-through cache artifactory harbor nexus mirror.gcr.io docker hub rate limit toomanyrequests slow pulls";
+
 export function useSection(): SettingsSection {
   const registries = useRegistries();
-  const { active } = useEngine();
+  const { active, engines } = useEngine();
   const { openSignIn } = useUi();
   const navigate = useNavigate();
   return {
@@ -50,6 +55,22 @@ export function useSection(): SettingsSection {
             Sign In…
           </Button>
         ),
+      },
+      {
+        id: "registry-mirrors",
+        label: "Mirrors",
+        hint: "Images come from the first mirror that has them, then from the registry itself. Quayside's own registry reads, such as Explore's, use them at once; engines get them when you apply them below.",
+        keywords: MIRROR_WORDS,
+        wide: true,
+        render: () => <RegistryMirrors />,
+      },
+      {
+        id: "registry-mirror-engines",
+        label: "Mirrors in engines",
+        hint: "Engines pull through mirrors from their own settings. Apply writes Quayside's mirrors where Quayside runs the engine, without stopping containers; the others say where to add them.",
+        keywords: `${MIRROR_WORDS} engine engines docker podman wsl daemon.json registries.conf apply reload`,
+        wide: true,
+        render: () => <EngineRows engines={engines} topic={mirrorsTopic} />,
       },
     ],
   };

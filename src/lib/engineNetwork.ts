@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import type { DiffLine } from "./ai";
 import { call, type EngineKind } from "./api";
 import { useNetwork } from "./network";
 
 /**
  * Proxies and certificates inside engines and the containers they run (`src-tauri/src/engine/proxy`):
  * each engine's row in Settings > Network, with Apply where Quayside runs the engine, and the two
- * switches that pass the proxy and the added certificates to new containers.
+ * switches that pass the proxy and the added certificates to new containers. Registry mirrors
+ * (`lib/mirrors.ts`) show and apply their engine rows the same way, through an `EngineTopic`.
  */
 
 export type ApplyState = "applied" | "needsRestart" | "notApplied" | "readOnly" | "unsupported" | "stopped" | "failed";
@@ -20,16 +22,13 @@ export interface EngineChange {
   detail: string;
 }
 
-export interface EngineNetwork {
+/** An engine's row of settings Quayside can apply: its proxy, or its registry mirrors. */
+export interface ApplyRow {
   engine: EngineKind;
   /** "Docker Engine in Ubuntu-24.04", "Docker Desktop", "Podman machine podman-machine-default". */
   name: string;
   state: ApplyState;
   summary: string;
-  /** What the engine pulls through now, `proxy.contoso.com:8080`, or null for directly or unknown. */
-  proxy: string | null;
-  /** How many of the added certificates it trusts, when Quayside can tell. */
-  certificates: number | null;
   /** Whether what it uses matches Quayside's settings, when Quayside can tell. */
   matches: boolean | null;
   /** What Apply does. Empty when it has nothing to do. */
@@ -39,6 +38,32 @@ export interface EngineNetwork {
   /** Where to change it, for an engine Quayside only reads. */
   elsewhere: string | null;
   notes: string[];
+  /** The setting to paste there. */
+  snippet?: string | null;
+  /** The file Apply edits, before and after, for its preview. */
+  diff?: { path: string; lines: DiffLine[] } | null;
+}
+
+export interface EngineNetwork extends ApplyRow {
+  /** What the engine pulls through now, `proxy.contoso.com:8080`, or null for directly or unknown. */
+  proxy: string | null;
+  /** How many of the added certificates it trusts, when Quayside can tell. */
+  certificates: number | null;
+}
+
+/** One kind of settings each engine has a row for in Settings, read and applied the same way. */
+export interface EngineTopic<R extends ApplyRow = ApplyRow> {
+  /** The list's accessible name. */
+  label: string;
+  key: (engine: EngineKind) => unknown[];
+  status: (engine: EngineKind, refresh: boolean) => Promise<R>;
+  apply: (engine: EngineKind, restart: boolean) => Promise<R>;
+  /** What an engine reads when it restarts, for the confirmation: "Quayside's proxy and certificates". */
+  reads: string;
+  /** What the list says before any engine is installed. */
+  empty: string;
+  /** The row's button when the engine has to read the settings again, without stopping anything. */
+  reloadLabel(row: R): string;
 }
 
 export interface ContainerVariable {
@@ -79,6 +104,17 @@ export const CONTAINERS_NETWORK_KEY = ["network", "containers"];
 
 export const engineNetworkKey = (engine: EngineKind) => [...ENGINE_NETWORK_KEY, engine];
 
+/** Settings > Network's Engines rows: each engine's proxy and certificates. */
+export const proxyTopic: EngineTopic<EngineNetwork> = {
+  label: "Engines",
+  key: engineNetworkKey,
+  status: (engine, refresh) => engineNetworkApi.status(engine, refresh),
+  apply: (engine, restart) => engineNetworkApi.apply(engine, restart),
+  reads: "Quayside's proxy and certificates",
+  empty: "No engine is installed here yet. Once one is, its proxy and certificates show here.",
+  reloadLabel: (row) => `Restart ${shortName(row)}`,
+};
+
 /** One engine's row. Read when Settings shows it, kept a minute by the backend; nothing polls. */
 export function useEngineNetwork(engine: EngineKind, enabled = true) {
   return useQuery({ queryKey: engineNetworkKey(engine), queryFn: () => engineNetworkApi.status(engine, false), enabled, staleTime: 60_000, refetchOnWindowFocus: false });
@@ -101,7 +137,7 @@ export function useFollowNetwork() {
 }
 
 /** The word an engine's lamp shows. */
-export function stateWord(row: Pick<EngineNetwork, "state" | "matches">): string {
+export function stateWord(row: Pick<ApplyRow, "state" | "matches">): string {
   switch (row.state) {
     case "applied":
       return "Applied";
@@ -121,14 +157,14 @@ export function stateWord(row: Pick<EngineNetwork, "state" | "matches">): string
 }
 
 /** What the row's button does, if it has one. */
-export function rowAction(row: Pick<EngineNetwork, "state" | "changes">): "apply" | "restart" | null {
+export function rowAction(row: Pick<ApplyRow, "state" | "changes">): "apply" | "restart" | null {
   if (row.state === "notApplied" && row.changes.length > 0) return "apply";
   if (row.state === "needsRestart") return "restart";
   return null;
 }
 
 /** "Docker Engine" from "Docker Engine in Ubuntu-24.04", for button labels. */
-export function shortName(row: Pick<EngineNetwork, "engine" | "name">): string {
+export function shortName(row: Pick<ApplyRow, "engine" | "name">): string {
   if (row.engine === "docker" && row.name.startsWith("Docker Engine")) return "Docker Engine";
   if (row.engine === "podman") return "Podman";
   return row.name;

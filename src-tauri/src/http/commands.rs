@@ -258,7 +258,7 @@ pub async fn network_cert_trust(state: State<'_, AppState>, fingerprint: String)
     add(&state.data_dir(), der, "inspection").await
 }
 
-async fn add(data_dir: &Path, bytes: Vec<u8>, from: &'static str) -> EngineResult<NetworkStatus> {
+pub(crate) async fn add(data_dir: &Path, bytes: Vec<u8>, from: &'static str) -> EngineResult<NetworkStatus> {
     let dir = data_dir.to_path_buf();
     let result = blocking(move || {
         let policy = super::policy_certs();

@@ -694,6 +694,26 @@ pub async fn image_search(source: SearchSource, query: String) -> EngineResult<V
     Ok(rank(list, query))
 }
 
+/// Recent tags for a Docker Hub repository from Docker Hub's own API, with dates and sizes.
+async fn hub_tags(path: &str) -> EngineResult<Vec<HubTag>> {
+    let source = SearchSource::Hub;
+    let response = client()?
+        .get(format!("{HUB}/repositories/{path}/tags"))
+        .query(&[("page_size", "100"), ("ordering", "last_updated")])
+        .send()
+        .await
+        .map_err(|e| offline(source, e))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Vec::new());
+    }
+    let list = tags(&text_capped(response.error_for_status().map_err(|e| offline(source, e))?, MAX_BODY).await.map_err(|e| offline(source, e))?);
+    let lookup = async {
+        let body = fetch_text(format!("{HUB}/repositories/{path}/tags/latest"), &[]).await?;
+        tags(&format!("{{\"results\":[{body}]}}")).into_iter().next()
+    };
+    Ok(with_latest(list, lookup).await)
+}
+
 /// Recent tags for a repository on any registry, newest first when the registry says.
 #[crate::telemetry::command]
 pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
@@ -708,22 +728,11 @@ pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
     match host {
         "docker.io" | "index.docker.io" | "registry-1.docker.io" => {
             let path = if path.contains('/') { path } else { format!("library/{path}") };
-            let source = SearchSource::Hub;
-            let response = client()?
-                .get(format!("{HUB}/repositories/{path}/tags"))
-                .query(&[("page_size", "100"), ("ordering", "last_updated")])
-                .send()
-                .await
-                .map_err(|e| offline(source, e))?;
-            if response.status() == reqwest::StatusCode::NOT_FOUND {
-                return Ok(Vec::new());
+            match hub_tags(&path).await {
+                // When Docker Hub's site can't be reached, its mirrors still list tags.
+                Err(e) if crate::engine::mirrors::has_mirrors(crate::engine::registry::DOCKER_HUB) => registry_tags("docker.io", &path).await.map_err(|_| e),
+                result => result,
             }
-            let list = tags(&text_capped(response.error_for_status().map_err(|e| offline(source, e))?, MAX_BODY).await.map_err(|e| offline(source, e))?);
-            let lookup = async {
-                let body = fetch_text(format!("{HUB}/repositories/{path}/tags/latest"), &[]).await?;
-                tags(&format!("{{\"results\":[{body}]}}")).into_iter().next()
-            };
-            Ok(with_latest(list, lookup).await)
         }
         "quay.io" => {
             let source = SearchSource::Quay;

@@ -186,6 +186,8 @@ pub fn run() {
             policy::init();
             // Before anything connects: every HTTP client follows the network settings.
             http::init(&data);
+            // And registry reads try the mirrors in Settings > Registries first.
+            engine::mirrors::init(&data);
             // And new containers get the proxy and certificates the switches in Settings > Network ask for.
             engine::proxy::containers::init(&data);
             otel::init(&data);
@@ -525,6 +527,13 @@ pub fn run() {
             engine::proxy::commands::network_engine_apply,
             engine::proxy::commands::network_containers_status,
             engine::proxy::commands::network_containers_save,
+            engine::mirrors::commands::registry_mirrors_get,
+            engine::mirrors::commands::registry_mirrors_save,
+            engine::mirrors::commands::registry_mirrors_health,
+            engine::mirrors::commands::registry_mirror_test,
+            engine::mirrors::commands::registry_mirror_trust,
+            engine::mirrors::commands::registry_mirrors_engine_status,
+            engine::mirrors::commands::registry_mirrors_engine_apply,
             features::features_list,
             features::features_set,
             policy::policy_get,

@@ -143,6 +143,12 @@ If Quayside quits while a Copy In shell is open, `/.quayside-debug` stays in the
 
 WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 distro on WSL's default NAT networking can't reach, so Testcontainers in the distro times out waiting for Ryuk or for your container's port. Turn on mirrored networking: add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`. Docker Desktop publishes ports inside WSL's VM, where every distro reaches them.
 
+## Docker Hub limits pulls
+
+Docker Hub limits how many images an address or an account can pull in a given time, and a pull over the limit fails with `toomanyrequests`. Signing in to Docker Hub in **Settings** > **Registries** raises the limit. A [mirror](/docs/settings#mirrors), such as `mirror.gcr.io` or a pull-through project in your company's Harbor, takes those pulls instead: add it under **Mirrors** in **Settings** > **Registries**, then use **Apply…** on the engine's row under **Mirrors in engines**, so `docker pull` goes through it too. Quayside's own reads, such as Explore's, use the mirror as soon as you add it.
+
+For Docker Desktop, paste the setting its row shows into Docker Desktop's **Settings** > **Docker Engine**. WSL Containers has no mirror setting, so its pulls still go to Docker Hub.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

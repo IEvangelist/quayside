@@ -25,6 +25,13 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Two new switches, off until you turn them on, pass the proxy and the added certificates to new containers, whether you run them, start an app, or an agent or Docker API client makes them: **Pass the proxy to new containers** sets `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` without your proxy sign-in, and **Trust added certificates in new containers** mounts one bundle at `/etc/ssl/quayside/ca-bundle.crt` with `SSL_CERT_FILE` and the variables Python, curl, git and Node.js read. A container's own values win. The Run dialog says when they're passed in, and organizations can set and lock both.
 - When a pull fails at the proxy or on a certificate the engine doesn't trust, an insight says so and opens Settings > Network, where the engine's row is. Agents can read the same through the MCP server's new `get_proxy_status` tool.
 
+### Registry mirrors
+
+- **Settings** > **Registries** has **Mirrors**: for Docker Hub and any other registry, a list of mirrors to try first, such as `mirror.gcr.io` or a pull-through project in your company's Harbor or Artifactory. Each mirror's lamp says whether it answers, and its row counts the reads it served. **Test** checks that a mirror connects, answers the registry API and has a small image, and offers **Add This Certificate** or a sign-in when one of those stands in the way.
+- Quayside's own registry reads, such as Explore's tags, manifests and files, try each mirror in order and then the registry. A mirror that's down is skipped for 10 minutes, and when Docker Hub's website limits requests, the Tags tab lists Docker Hub tags through the mirrors.
+- Under **Mirrors in engines**, **Apply…** writes the mirrors into `daemon.json` for Docker Engine in a WSL distro, which reads them again without stopping containers, and into `registries.conf.d` for Podman on Linux and in a Podman machine. Docker Desktop's row has the setting to paste into its settings. WSL Containers and Apple's containers have no mirror setting, and their rows say so.
+- Organizations can set and lock each registry's mirrors with `registries.mirrors`, or only set where Quayside starts. Agents read the mirrors, and whether the engine uses them, in the MCP server's `get_proxy_status`.
+
 ### Labs and managed settings
 
 - A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. Labs stays empty until the first of these features ships. See [Labs](https://ievangelist.github.io/quayside/docs/labs).

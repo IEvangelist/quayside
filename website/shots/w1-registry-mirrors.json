@@ -1,0 +1,39 @@
+[
+  {
+    "id": "settings-mirrors",
+    "alt": "Registries settings, Mirrors. Docker Hub has two mirrors in the order Quayside tries them: https://mirror.gcr.io, Reachable, answers in 38 ms and served 214 reads for Quayside; then https://harbor.contoso.com/dockerhub-proxy, Reachable, with a note that Docker Engine takes a mirror only at a registry's root, so it skips this one. Each has Test, Move up, Move down and Remove. GitHub Container Registry has one mirror, https://harbor.contoso.com/ghcr-proxy. Below, Mirrors in engines: WSL Containers is Not supported, since its settings.yaml has no mirror setting; Docker Engine in Ubuntu-24.04 is Applied and pulls Docker Hub images through mirror.gcr.io; Podman is Not running.",
+    "route": "?scenario=w1-registry-mirrors-set#/settings",
+    "steps": [{ "wait": 600 }, { "scroll": { "selector": "#main", "top": 1284 } }],
+    "height": 1185,
+    "settle": 900,
+    "mac": {
+      "height": 1215,
+      "alt": "Registries settings on a Mac, Mirrors. Docker Hub has two mirrors, https://mirror.gcr.io and https://harbor.contoso.com/dockerhub-proxy, both Reachable, and GitHub Container Registry has one. Below, Mirrors in engines: Apple Containers is Not supported, since it has only a default registry; Colima Differs: it pulls from Docker Hub directly, and its row has the registry-mirrors setting to paste into colima start --edit, with Copy; Podman is Not running."
+    },
+    "linux": {
+      "height": 1130,
+      "alt": "Registries settings on Linux, Mirrors. Docker Hub has two mirrors, https://mirror.gcr.io and https://harbor.contoso.com/dockerhub-proxy, both Reachable, and GitHub Container Registry has one. Below, Mirrors in engines: Docker Engine Differs: it pulls from Docker Hub directly, and its row has the registry-mirrors setting for /etc/docker/daemon.json, with Copy; Podman is Applied and pulls Docker Hub and GitHub Container Registry images through Quayside's mirrors first."
+    }
+  },
+  {
+    "id": "settings-mirrors-apply",
+    "alt": "The Apply to Docker Engine in Ubuntu-24.04? dialog. It writes /etc/docker/daemon.json, setting registry-mirrors to https://mirror.gcr.io and keeping the rest of the file, and runs dockerd --validate first. A diff of daemon.json adds the registry-mirrors list after the existing log-driver and features settings. Then it runs systemctl reload docker: Docker Engine reads its mirrors again, and running containers keep running. The buttons are Cancel and Apply.",
+    "route": "?scenario=w1-registry-mirrors-pending#/settings?section=registries",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Apply…" } }, { "wait": 400 }],
+    "height": 900,
+    "settle": 600
+  },
+  {
+    "id": "settings-mirrors-test",
+    "alt": "A test of https://harbor.contoso.com/dockerhub-proxy as a Docker Hub mirror, opened under its row. The verdict reads Works: harbor.contoso.com works as a mirror of Docker Hub, 38 ms away. Three steps passed: Connect to harbor.contoso.com, over HTTPS with a certificate that checks out; Answer the registry API at /v2/; and Serve Docker Hub's images, since it has library/alpine:latest. The buttons are Test Again and Close Test.",
+    "route": "?scenario=w1-registry-mirrors-set#/settings",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "Test", "exact": true, "within": "[data-mirror=\"https://harbor.contoso.com/dockerhub-proxy\"]" } },
+      { "wait": 1400 },
+      { "scroll": { "selector": "#main", "top": 1284 } }
+    ],
+    "height": 830,
+    "settle": 700
+  }
+]

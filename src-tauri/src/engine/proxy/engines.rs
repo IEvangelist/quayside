@@ -380,7 +380,7 @@ systemctl try-restart podman.socket podman.service >/dev/null 2>&1 || true
 
 /// `wsl` arguments that run one of this module's scripts as root in `distro`; values go in as
 /// positional arguments, never into the script.
-fn as_root(distro: &str, script: &str, args: &[&str]) -> Vec<String> {
+pub(crate) fn as_root(distro: &str, script: &str, args: &[&str]) -> Vec<String> {
     let mut all = strings(&["-d", distro, "-u", "root", "--exec", "sh", "-c", script, "quayside"]);
     all.extend(args.iter().map(|a| a.to_string()));
     all
@@ -393,7 +393,7 @@ pub fn podman_apply_command(digest: &str) -> String {
 }
 
 /// `podman machine ssh` arguments that run `command` in `machine`.
-fn machine_ssh(machine: &str, command: String) -> Vec<String> {
+pub(crate) fn machine_ssh(machine: &str, command: String) -> Vec<String> {
     vec!["machine".into(), "ssh".into(), machine.into(), command]
 }
 
@@ -896,7 +896,7 @@ async fn read(backend: &Backend, config: &Config, wanted: &Wanted) -> EngineNetw
 }
 
 /// The running Podman machine's name, as `podman machine ssh` takes it.
-async fn running_machine(backend: &Backend) -> EngineResult<String> {
+pub(crate) async fn running_machine(backend: &Backend) -> EngineResult<String> {
     let out = backend.run(strings(&["machine", "list", "--format", "json"]), QUERY_TIMEOUT).await?;
     let machines = podman::machines(&out).map_err(EngineError::Io)?;
     let machine = machines

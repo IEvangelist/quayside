@@ -14,6 +14,7 @@ pub mod hosts;
 pub mod images;
 pub mod install;
 pub mod logs;
+pub mod mirrors;
 pub mod model;
 pub mod networks;
 pub mod packages;

@@ -198,7 +198,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_proxy_status",
         "Get Proxy Status",
-        "The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get. For pulls or downloads failing behind a company proxy.",
+        "The proxy, added certificates and registry mirrors Quayside uses, whether the active engine pulls with them, and what new containers get. For pulls or downloads failing behind a company proxy or at Docker Hub's limit.",
     ),
     reader("list_scan_reports", "List Scan Reports", "Saved vulnerability scan summaries for images on the active engine."),
     reader("get_scan_report", "Get Scan Report", "The saved vulnerability scan for one image: counts by severity and the most severe findings first, with fixed versions."),
@@ -491,7 +491,7 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "network",
-        summary: "networks, ports, network findings, request traces and the proxy",
+        summary: "networks, ports, network findings, request traces, the proxy and mirrors",
         tools: &["list_networks", "list_endpoints", "get_network_findings", "run_network_trace", "get_proxy_status"],
     },
     Toolset {
@@ -1519,7 +1519,7 @@ async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
 }
 
 /// Settings > Network for agents: Quayside's proxy and certificates, the active engine's row and
-/// what new containers get. Proxy sign-ins never appear.
+/// what new containers get, with the registry mirrors. Proxy sign-ins never appear.
 async fn proxy_status(ctx: &Ctx) -> Result<Value, Stop> {
     use crate::engine::proxy::{containers, engines};
     let backend = ctx.host.backend()?;
@@ -1549,8 +1549,35 @@ async fn proxy_status(ctx: &Ctx) -> Result<Value, Stop> {
             "variables": view.variables.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
             "bundle": view.bundle.as_ref().map(|_| containers::BUNDLE_PATH),
         },
+        "mirrors": registry_mirrors(&backend).await,
         "fix": "The user changes these in Quayside's Settings > Network, which can apply the proxy and certificates to the engine.",
     }))
+}
+
+/// Settings > Registries > Mirrors for agents, inside the proxy's status so the catalog stays
+/// small: the list, each mirror's health (checked unless a check from the last ten minutes is
+/// kept) and use, and the active engine's row without the steps only Quayside's Apply shows.
+async fn registry_mirrors(backend: &crate::engine::Backend) -> Value {
+    use crate::engine::mirrors::{self, commands, engines, probe};
+    let row = match backend.kind {
+        EngineKind::Wslc => engines::wslc_state(),
+        EngineKind::Apple => engines::apple_state(),
+        EngineKind::Docker | EngineKind::Podman => engines::status(backend, false).await,
+    };
+    let health = probe::health(&mirrors::effective(), false).await;
+    let mut engine = json!(row);
+    if let Some(o) = engine.as_object_mut() {
+        o.remove("changes");
+        o.remove("diff");
+    }
+    let view = commands::view();
+    json!({
+        "registries": view.registries,
+        "policy": view.policy,
+        "health": health,
+        "engine": engine,
+        "fix": "The user changes mirrors in Quayside's Settings > Registries > Mirrors, which can apply them to the engine.",
+    })
 }
 
 /// The AI page's insights, without the app's one-click steps (they're buttons in Quayside).

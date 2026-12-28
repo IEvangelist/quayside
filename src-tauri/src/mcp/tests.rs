@@ -215,7 +215,7 @@ async fn hosts_that_show_views_get_them_and_others_do_not() {
 }
 
 /// Agents read Settings > Network: the active engine's row and what new containers get, without
-/// the steps only Quayside's Apply shows.
+/// the steps only Quayside's Apply shows, and the registry mirrors without Apply's file preview.
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_read_the_proxy_status() {
     let (client, stop) = connect(host(Some(missing_engine())), "proxy-status").await;
@@ -226,6 +226,11 @@ async fn agents_read_the_proxy_status() {
     assert!(status["engine"].get("changes").is_none(), "{text}");
     assert_eq!(status["newContainers"]["proxy"], false, "the switches start off");
     assert!(status["fix"].as_str().is_some_and(|f| f.contains("Settings > Network")));
+    let mirrors = &status["mirrors"];
+    assert_eq!((mirrors["engine"]["engine"].as_str(), mirrors["engine"]["state"].as_str()), (Some("wslc"), Some("unsupported")), "{text}");
+    assert!(mirrors["engine"].get("changes").is_none() && mirrors["engine"].get("diff").is_none(), "{text}");
+    assert!(mirrors["registries"].is_array() && mirrors["health"].is_array(), "{text}");
+    assert!(mirrors["fix"].as_str().is_some_and(|f| f.contains("Settings > Registries > Mirrors")));
     stop.cancel();
 }
 

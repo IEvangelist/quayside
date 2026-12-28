@@ -16576,6 +16576,117 @@ tr[data-expanded] .compat-chevron {
   font-weight: var(--weight-semibold);
 }
 
+/* A read-only engine's row: the setting to paste where it's changed, with Copy. */
+.engine-snippet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  margin-block: var(--s1);
+}
+
+.engine-snippet-code {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  white-space: pre;
+}
+
+/* Registry mirrors: a group per registry, its mirrors numbered in the order reads try them. */
+.mirrors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.mirror-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  max-width: 60rem;
+  min-width: 0;
+}
+
+.mirror-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.mirror-group-name {
+  font-weight: var(--weight-semibold);
+}
+
+.mirror-row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.mirror-row .network-cert-actions {
+  align-items: center;
+}
+
+.mirror-order {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: var(--s5);
+  height: var(--s5);
+  margin-top: var(--s0);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.mirror-row-test {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.mirror-test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+  padding-top: var(--s2);
+}
+
+.mirror-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.mirror-add-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.mirror-add-control .input {
+  flex: 1 1 16rem;
+  width: auto;
+  min-width: 0;
+  max-width: 40rem;
+}
+
 /* What new containers get: a manifest of each variable and the mount. */
 .container-manifest-frame {
   display: grid;

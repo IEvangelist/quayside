@@ -171,6 +171,11 @@ impl Policy {
         self.keys.contains_key(key)
     }
 
+    /// A key's value as checked, whatever its shape, and where it's set.
+    pub fn value(&self, key: &str) -> Option<(&Value, &str)> {
+        self.entry(key)
+    }
+
     /// What the policy says about a Labs feature, by its id, and where it says it.
     pub fn rule(&self, feature: &str) -> Option<(Rule, &str)> {
         let (value, source) = self.entry(&format!("features.{feature}"))?;
@@ -343,27 +348,6 @@ fn shown(key: &str, value: &Value) -> (Value, bool) {
                 })
                 .collect();
             (Value::Array(shown), false)
-        }
-        ("registries.mirrors", Value::Object(map)) => {
-            let mut secret = false;
-            let shown = map
-                .iter()
-                .map(|(upstream, mirrors)| {
-                    let list = mirrors
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(|m| {
-                            let (url, masked) = masked_url(m);
-                            secret |= masked;
-                            Value::String(url)
-                        })
-                        .collect();
-                    (upstream.clone(), Value::Array(list))
-                })
-                .collect();
-            (Value::Object(shown), secret)
         }
         _ => (value.clone(), false),
     }
@@ -725,21 +709,39 @@ fn registry_list(value: &Value) -> Result<Value, String> {
     }
 }
 
+/// `registries.mirrors`: each registry with its mirrors in the order to try them. Given as
+/// `{ "docker.io": [...] }`, which locks them, or `{ "value": { ... }, "locked": false }`, and
+/// kept as `{ "value": ..., "locked": ... }` with each registry and mirror normalized.
 fn mirrors(value: &Value) -> Result<Value, String> {
-    let Some(map) = value.as_object() else { return Err("Expected an object of registries, each with a list of mirrors.".into()) };
+    use crate::engine::mirrors::{MAX_MIRRORS, MAX_REGISTRIES, parse_mirror, parse_upstream};
+    let Some(object) = value.as_object() else { return Err("Expected an object of registries, each with a list of mirrors.".into()) };
+    let pinned = object.keys().any(|k| k.eq_ignore_ascii_case("value"))
+        && object.iter().all(|(k, v)| (k.eq_ignore_ascii_case("value") && v.is_object()) || k.eq_ignore_ascii_case("locked"));
+    let (map, locked) = if pinned {
+        let (inner, locked) = unpin(value)?;
+        (inner.as_object().ok_or("Expected \"value\" to be an object of registries, each with a list of mirrors.")?, locked)
+    } else {
+        (object, true)
+    };
+    if map.len() > MAX_REGISTRIES {
+        return Err(format!("Expected mirrors for at most {MAX_REGISTRIES} registries."));
+    }
     let mut out = Map::new();
     for (upstream, mirrors) in map {
-        let upstream = upstream.trim().to_ascii_lowercase();
-        if !registry_pattern(&upstream) {
-            return Err(format!("{upstream} isn't a registry such as docker.io."));
+        let upstream = parse_upstream(upstream).map_err(|_| format!("{} isn't a registry such as docker.io or ghcr.io.", upstream.trim()))?;
+        let mut urls: Vec<String> = Vec::new();
+        for item in list(mirrors)? {
+            let mirror = parse_mirror(&item)?;
+            if !urls.contains(&mirror.url) {
+                urls.push(mirror.url);
+            }
         }
-        let list = list(mirrors)?;
-        if let Some(bad) = list.iter().find(|m| !registry_pattern(m) && https_url(&json!(m)).is_err()) {
-            return Err(format!("{bad} isn't a registry host or an https:// URL."));
+        if urls.len() > MAX_MIRRORS {
+            return Err(format!("Expected at most {MAX_MIRRORS} mirrors for {upstream}."));
         }
-        out.insert(upstream, json!(list));
+        out.insert(upstream, json!(urls));
     }
-    Ok(Value::Object(out))
+    Ok(json!({ "value": out, "locked": locked }))
 }
 
 fn require_signed(value: &Value) -> Result<Value, String> {
@@ -1555,10 +1557,47 @@ mod tests {
         assert_eq!(entry("reporting.endpoint").value, json!("https://quayside:••••@collector.contoso.com/v1?token=••••&team=web"));
         assert_eq!(entry("tools.mirror").value, json!("https://tools.contoso.com/quayside"));
         assert!(!entry("tools.mirror").secret);
-        assert_eq!(entry("registries.mirrors").value, json!({ "docker.io": ["https://user:••••@mirror.contoso.com/"] }));
+        // Engines refuse a sign-in in a mirror's address, so the key is skipped, without the password.
+        assert!(!view.entries.iter().any(|e| e.key == "registries.mirrors"));
+        let problem = &view.issues.iter().find(|i| i.key == "registries.mirrors").unwrap().problem;
+        assert!(problem.contains("can't hold a sign-in") && problem.contains("mirror.contoso.com"), "{problem}");
         let text = serde_json::to_string(&view).unwrap();
         for secret in ["hunter2", "Bearer xyz", "abc&", ":pw@"] {
             assert!(!text.contains(secret), "{secret} leaked into {text}");
+        }
+    }
+
+    #[test]
+    fn registry_mirrors_lock_unless_the_policy_says_otherwise() {
+        let read = |value: Value| merge(vec![found("policy.json", Scope::Machine, json!({ "registries": { "mirrors": value } }))]);
+        let locked = read(
+            json!({ "Docker.io": ["mirror.contoso.com", "https://mirror.contoso.com/", "http://10.0.0.5:5000"], "ghcr.io": "harbor.contoso.com/ghcr-proxy" }),
+        );
+        assert!(locked.issues.is_empty(), "{:?}", locked.issues);
+        assert_eq!(
+            locked.value("registries.mirrors").unwrap().0,
+            &json!({ "value": { "docker.io": ["https://mirror.contoso.com", "http://10.0.0.5:5000"], "ghcr.io": ["https://harbor.contoso.com/ghcr-proxy"] }, "locked": true }),
+            "normalized, repeats dropped, order kept, and locked"
+        );
+        // As a registry subkey writes it: Value under its own key and Locked as a DWORD.
+        let unlocked = read(json!({ "Value": { "docker.io": ["https://mirror.contoso.com"] }, "Locked": 0 }));
+        assert_eq!(unlocked.value("registries.mirrors").unwrap().0["locked"], json!(false));
+        assert_eq!(
+            unlocked.view().entries[0].value["value"]["docker.io"],
+            json!(["https://mirror.contoso.com"]),
+            "View Policy shows them as Quayside keeps them"
+        );
+
+        for (bad, says) in [
+            (json!({ "docker.io": ["ftp://mirror.contoso.com"] }), "ftp://"),
+            (json!({ "*.azurecr.io": ["mirror.contoso.com"] }), "isn't a registry"),
+            (json!({ "ghcr.io/contoso": ["mirror.contoso.com"] }), "isn't a registry"),
+            (json!({ "docker.io": ["https://mirror.contoso.com/v2/"] }), "/v2"),
+            (json!({ "docker.io": 5 }), "list of strings"),
+        ] {
+            let policy = read(bad.clone());
+            let issue = policy.issues.iter().find(|i| i.key == "registries.mirrors").unwrap_or_else(|| panic!("{bad} was accepted"));
+            assert!(issue.problem.contains(says), "{bad}: {}", issue.problem);
         }
     }
 
