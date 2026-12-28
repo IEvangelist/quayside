@@ -117,7 +117,7 @@ describe("the Bake page", () => {
     expect(read).toHaveBeenCalledWith(expect.objectContaining({ engine: "docker", source: { folder: SHOP, files: [] } }));
     expect(screen.getByRole("status").textContent).toBe("Builds node-base, api, worker and web, with what they build on first.");
 
-    await user.click(screen.getByRole("button", { name: "ci: api, worker, web, api-test" }));
+    await user.click(screen.getByRole("button", { name: "ci · 4: api, worker, web, api-test" }));
     expect(screen.getByRole("status").textContent).toBe("Builds node-base, api, worker, web and api-test, with what they build on first.");
     await user.click(screen.getByRole("button", { name: "Bake ci" }));
     await waitFor(() => expect(ran).toHaveBeenCalledTimes(1));

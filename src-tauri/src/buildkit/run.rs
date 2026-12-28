@@ -27,10 +27,12 @@ const READ_TIMEOUT: Duration = Duration::from_secs(90);
 /// A docker CLI without Buildx says so in its own words; this says what to do.
 fn explain(e: EngineError) -> EngineError {
     match e {
-        EngineError::Command { message, detail } if message.contains("is not a docker command") || message.contains("unknown command") => EngineError::Command {
-            message: "Bake needs Buildx, the docker CLI's build plugin. Install Buildx where Docker Engine runs, then read the file again.".into(),
-            detail: detail.or(Some(message)),
-        },
+        EngineError::Command { message, detail } if message.contains("is not a docker command") || message.contains("unknown command") => {
+            EngineError::Command {
+                message: "Bake needs Buildx, the docker CLI's build plugin. Install Buildx where Docker Engine runs, then read the file again.".into(),
+                detail: detail.or(Some(message)),
+            }
+        }
         other => other,
     }
 }
@@ -50,7 +52,8 @@ pub async fn read(backend: &Backend, source: &BakeSource) -> EngineResult<BakeDe
     };
     // Naming targets makes `--print` print the names asked for as its `default` group, so the
     // real one comes from a `--print` of nothing, read alongside the list.
-    let (listed, variables, default) = tokio::join!(run(backend.args_bake_list(&files)?), run(backend.args_bake_variables(&files)?), run(backend.args_bake_print(&files, &[])?));
+    let (listed, variables, default) =
+        tokio::join!(run(backend.args_bake_list(&files)?), run(backend.args_bake_variables(&files)?), run(backend.args_bake_print(&files, &[])?));
     let mut notes = Vec::new();
     let listed = match listed {
         Ok(out) => bake::parse_list(&out)?,
@@ -67,7 +70,11 @@ pub async fn read(backend: &Backend, source: &BakeSource) -> EngineResult<BakeDe
         Err(_) => None,
     };
     let names: Vec<String> = listed.iter().filter(|l| l.name != "default").map(|l| l.name.clone()).collect();
-    let named = if names.is_empty() { bake::Printed::default() } else { bake::parse_print(&run(backend.args_bake_print(&files, &names)?).await.map_err(explain)?, &folder)? };
+    let named = if names.is_empty() {
+        bake::Printed::default()
+    } else {
+        bake::parse_print(&run(backend.args_bake_print(&files, &names)?).await.map_err(explain)?, &folder)?
+    };
     let variables = variables.map(|out| bake::parse_variables(&out)).unwrap_or_default();
     let mut def = bake::definition(&folder, &files, &listed, named, default, variables);
     def.notes = notes;
@@ -161,7 +168,15 @@ fn finished_cleanly(p: &BuildProgress) -> bool {
 /// Runs a plan, recording target `plan.targets[i]` as build `ids[i]`. Progress goes to
 /// `on_progress` in batches; each target's log takes the lines about it and the lines about the
 /// whole run.
-pub async fn execute(backend: &Backend, data_dir: &Path, run_id: &str, plan: &Plan, ids: &[String], token: CancellationToken, mut on_progress: impl FnMut(&RunReport)) -> EngineResult<RunReport> {
+pub async fn execute(
+    backend: &Backend,
+    data_dir: &Path,
+    run_id: &str,
+    plan: &Plan,
+    ids: &[String],
+    token: CancellationToken,
+    mut on_progress: impl FnMut(&RunReport),
+) -> EngineResult<RunReport> {
     let names: Vec<String> = plan.targets.iter().map(|t| t.name.clone()).collect();
     let load = crate::engine::builders::keeps_images(backend, plan.options.builder.as_deref()).await;
     let metadata = std::env::temp_dir().join(format!("quayside-bake-{run_id}.json"));
@@ -187,7 +202,11 @@ pub async fn execute(backend: &Backend, data_dir: &Path, run_id: &str, plan: &Pl
     let mut dirty = vec![false; names.len()];
     let mut report = RunReport {
         run: run_id.to_string(),
-        targets: names.iter().zip(ids).map(|(name, id)| TargetRun { name: name.clone(), build: id.clone(), status: BuildStatus::Running, progress: BuildProgress::default() }).collect(),
+        targets: names
+            .iter()
+            .zip(ids)
+            .map(|(name, id)| TargetRun { name: name.clone(), build: id.clone(), status: BuildStatus::Running, progress: BuildProgress::default() })
+            .collect(),
         error: None,
         finished: false,
     };
@@ -233,11 +252,15 @@ pub async fn execute(backend: &Backend, data_dir: &Path, run_id: &str, plan: &Pl
             match &result {
                 Ok(()) => Ok(()),
                 Err(EngineError::Cancelled) => Err(EngineError::Cancelled),
-                Err(e) if progress.failed.contains(&i) || p.error.is_some() => Err(EngineError::Command { message: p.error.clone().unwrap_or_else(|| e.to_string()), detail: None }),
+                Err(e) if progress.failed.contains(&i) || p.error.is_some() => {
+                    Err(EngineError::Command { message: p.error.clone().unwrap_or_else(|| e.to_string()), detail: None })
+                }
                 // It finished before another target failed.
                 Err(_) if results.contains_key(name) || progress.exported(i) || finished_cleanly(p) => Ok(()),
                 // Nothing names a target: the run itself failed.
-                Err(e) if progress.failed.is_empty() => Err(EngineError::Command { message: progress.error.clone().unwrap_or_else(|| e.to_string()), detail: None }),
+                Err(e) if progress.failed.is_empty() => {
+                    Err(EngineError::Command { message: progress.error.clone().unwrap_or_else(|| e.to_string()), detail: None })
+                }
                 // Bake stopped it when another target failed.
                 Err(_) => Err(EngineError::Cancelled),
             }

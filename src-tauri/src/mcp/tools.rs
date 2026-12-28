@@ -60,6 +60,7 @@ const MAX_BUILDS: u32 = 50;
 /// The end of a build's log that get_build includes.
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
+mod bake;
 mod craft;
 mod kubernetes;
 mod remote;
@@ -473,6 +474,13 @@ pub const SPECS: &[Spec] = &[
         "List Templates",
         "Databases, brokers, emulators and tracing tools Quayside launches in one step, whether each runs here, and those launched.",
     ),
+    reader("list_bake_targets", "List Bake Targets", "The targets, groups and variables in a docker-bake.hcl, docker-bake.json or Compose file, as Bake reads them."),
+    changer(
+        "bake_targets",
+        "Bake Targets",
+        "Builds Bake targets or groups (none: the default group) on the active engine; each joins the build history. Asks the user first.",
+        true,
+    ),
     changer(
         "launch_template",
         "Launch Template",
@@ -646,6 +654,7 @@ pub const TOOLSETS: &[Toolset] = &[
         tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"],
     },
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
+    Toolset { name: "bake", summary: "Bake files' targets, and baking them", tools: &["list_bake_targets", "bake_targets"] },
     Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
     Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
@@ -792,6 +801,7 @@ fn schema(name: &str) -> Value {
     let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, or a Kubernetes workload's name, as get_app shows it." });
     let path = || json!({ "type": "string", "description": "As list_app_files shows it." });
     let build = || json!({ "type": "string", "description": "An id from list_builds." });
+    let bake_path = || json!({ "type": "string", "description": "A Bake or Compose file's full path, or its folder's." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     let tagged_image = || json!({ "type": "string", "description": "A tagged image, such as postgres:17." });
     match name {
@@ -932,6 +942,15 @@ fn schema(name: &str) -> Value {
         "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
         "get_build" => object(json!({ "id": build() }), &["id"]),
         "rebuild_image" => object(json!({ "build": build() }), &["build"]),
+        "list_bake_targets" => object(json!({ "path": bake_path() }), &["path"]),
+        "bake_targets" => object(
+            json!({
+                "path": bake_path(),
+                "targets": { "type": "array", "items": { "type": "string" }, "description": "Targets or groups from list_bake_targets." },
+                "no_cache": { "type": "boolean", "description": "Run every step again. Default false." }
+            }),
+            &["path"],
+        ),
         "get_image_history" | "image_efficiency" | "get_image_readiness" | "remove_image" => object(json!({ "image": image() }), &["image"]),
         "get_registry_manifest" => object(
             json!({
@@ -1762,6 +1781,8 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             prune_build_cache(ctx, spec, consent).await
         }),
         "rebuild_image" => boxed(move || async move { rebuild_image(ctx, spec, parse(args)?, consent).await }),
+        "list_bake_targets" => boxed(move || async move { bake::list_targets(ctx, parse(args)?).await.map(render) }),
+        "bake_targets" => boxed(move || async move { bake::bake_targets(ctx, spec, parse(args)?, consent).await }),
         "edit_app_file" => boxed(move || async move { edit_app_file(ctx, spec, parse(args)?, consent).await }),
         "undo_app_file_edit" => boxed(move || async move { undo_app_file_edit(ctx, spec, parse(args)?, consent).await }),
         "restart_service" => boxed(move || async move {

@@ -40,6 +40,8 @@ Your containers, images, volumes and networks belong to your container engine. Q
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
 
+The Builds page remembers the Dockerfiles and the [Bake](/docs/builds#bake) files you opened, by their paths, with how many findings, targets and groups each had, in the same window storage. **Remove from list** forgets one.
+
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
 
 [OpenTelemetry](/docs/opentelemetry) export is off until you turn it on. Then Quayside sends its call log, masked the same way, to the Aspire dashboard it runs on your PC or to the collector you name, and nowhere else.

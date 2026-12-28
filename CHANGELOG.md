@@ -196,6 +196,16 @@ A container's row menu, the **More** menu on its page and the command palette no
 - Agents can list Helm releases, read a release's history and the cluster's CPU and memory through the MCP server's new `kubernetes` toolset. Upgrading and rolling back a release show you the diff and ask every time.
 - `quayside cluster` does the same from a terminal: `setup`, `start`, `stop`, `upgrade`, `reset`, `remove` and `load <image>`, each with `--json`, and `versions` lists the k3s releases without Quayside running. Setting up, upgrading, resetting and removing say what happens and ask first, unless given `--yes`.
 
+### Bake, builders and build caches
+
+- A new Bake page builds every image a `docker-bake.hcl`, `docker-bake.json` or Compose file defines, in one run. Open a Bake file or a folder from **Bake** on the Builds page, or drop one on the page. The targets sit in a graph by what they build on, with a table and the variables beside it; choose a group, every target or single ones, and the page says what the run builds first. See [Bake](https://ievangelist.github.io/quayside/docs/builds#bake).
+- Each target's steps fill a track on its node as Bake runs, and each target joins the build history as a build of its own, with its steps, its log and a *Bake* tag. When one fails, the page says which and what built before it, and **Bake Again** on a target's build runs just that target.
+- **Create Builder…** under **Builders** makes a BuildKit builder: a container on the engine, a remote BuildKit over TCP (with TLS) or SSH, or a Kubernetes deployment. The dialog lists every command before it runs any, then shows each step with its result and time. Over SSH it checks first that a key answers, so nothing asks for a password. Each builder's menu has **Use for Builds**, **Start**, **Stop**, **Inspect…** and **Remove…**.
+- The Build dialog's new **Advanced** section builds on another builder and reads or saves a build cache in a folder, a registry or the image itself, with earlier stages' steps too when you tick **Every stage**. An option the engine can't use stays in view, turned off, with the reason.
+- **BuildKit history** on the Builds page lists the builds BuildKit recorded, from Quayside, a terminal or an editor. Open one to see what it started from, what it made and where it failed, export it to a `.dockerbuild` file, or remove it from the history.
+- Bake, builders, cache options and BuildKit history need Docker Engine. On WSL Containers, Podman and Apple's containers, each says why it isn't there, and Podman reads and saves a registry cache.
+- Agents can read a Bake file's targets and bake them through the MCP server's new `bake` toolset. Quayside asks you first.
+
 ### Fixes
 
 - On Windows, `quayside` and `quayside mcp` no longer talk to a pipe that a sandboxed program running as you made under Quayside's name while Quayside wasn't running. They already refused one owned by another account.

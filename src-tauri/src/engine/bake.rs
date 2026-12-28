@@ -18,8 +18,16 @@ use super::{
 };
 
 /// The files Bake reads from a folder when it isn't given any, in the order it reads them.
-pub const DEFAULT_FILES: [&str; 8] =
-    ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml", "docker-bake.json", "docker-bake.hcl", "docker-bake.override.json", "docker-bake.override.hcl"];
+pub const DEFAULT_FILES: [&str; 8] = [
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "docker-bake.json",
+    "docker-bake.hcl",
+    "docker-bake.override.json",
+    "docker-bake.override.hcl",
+];
 
 /// The most definition files one read takes.
 const MAX_FILES: usize = 8;
@@ -297,7 +305,11 @@ fn secret_id(v: &Value) -> Option<String> {
 /// A context that's a folder on this PC rather than a Git, HTTP or image source.
 fn local_context(context: &str) -> Option<&str> {
     let context = context.strip_prefix("cwd://").unwrap_or(context);
-    let remote = context.contains("://") || context.starts_with("git@") || context.starts_with("target:") || context.starts_with("docker-image:") || context.starts_with("oci-layout:");
+    let remote = context.contains("://")
+        || context.starts_with("git@")
+        || context.starts_with("target:")
+        || context.starts_with("docker-image:")
+        || context.starts_with("oci-layout:");
     (!remote && context != "-").then_some(context)
 }
 
@@ -429,7 +441,14 @@ fn expand(name: &str, groups: &HashMap<String, Vec<String>>, seen: &mut Vec<Stri
 /// Puts a definition together: the targets and groups `--print` gave for every name but
 /// `default`, and the `default` group from a `--print` of nothing, since naming targets makes
 /// Bake print the names asked for as `default`.
-pub fn definition(folder: &Path, files: &[PathBuf], listed: &[Listed], named: Printed, default: Option<Printed>, variables: Vec<BakeVariable>) -> BakeDefinition {
+pub fn definition(
+    folder: &Path,
+    files: &[PathBuf],
+    listed: &[Listed],
+    named: Printed,
+    default: Option<Printed>,
+    variables: Vec<BakeVariable>,
+) -> BakeDefinition {
     let mut targets = named.targets;
     let mut groups: Vec<(String, Option<String>, Vec<String>)> = named.groups.into_iter().filter(|(name, ..)| name != "default").collect();
     let mut default_targets: Vec<String> = Vec::new();
@@ -624,7 +643,8 @@ pub fn parse_metadata(json: &str) -> HashMap<String, TargetResult> {
     map.iter()
         .filter_map(|(name, v)| {
             let o = v.as_object()?;
-            let r = TargetResult { buildkit_ref: text(o.get("buildx.build.ref")), image: text(o.get("image.name")), digest: text(o.get("containerimage.digest")) };
+            let r =
+                TargetResult { buildkit_ref: text(o.get("buildx.build.ref")), image: text(o.get("image.name")), digest: text(o.get("containerimage.digest")) };
             (r != TargetResult::default()).then(|| (name.clone(), r))
         })
         .collect()
@@ -846,7 +866,10 @@ mod tests {
     fn reads_targets_groups_and_variables() {
         let def = probe();
         assert_eq!(def.targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["api", "base", "web"]);
-        assert_eq!(def.groups.iter().map(|g| (g.name.as_str(), g.targets.join(","))).collect::<Vec<_>>(), [("default", "api,web".into()), ("all", "api,web,base".into())]);
+        assert_eq!(
+            def.groups.iter().map(|g| (g.name.as_str(), g.targets.join(","))).collect::<Vec<_>>(),
+            [("default", "api,web".into()), ("all", "api,web,base".into())]
+        );
         assert_eq!(def.groups[1].members, ["default", "base"], "a group's own members, with groups unexpanded");
         assert_eq!(def.default_targets, ["api", "web"], "not the names --print was asked for");
         assert_eq!(def.variables, [BakeVariable { name: "TAG".into(), value: Some("dev".into()), description: None }]);
@@ -864,7 +887,11 @@ mod tests {
         let api = def.targets.iter().find(|t| t.name == "api").unwrap();
         assert_eq!(api.stage, None, "an empty target is no stage");
         assert_eq!(api.context_path.as_deref().map(Path::new), Some(Path::new(&def.folder).join("api").as_path()));
-        assert_eq!(api.dockerfile_path.as_deref().map(Path::new), Some(Path::new(&def.folder).join("api").join("Dockerfile").as_path()), "relative to the context");
+        assert_eq!(
+            api.dockerfile_path.as_deref().map(Path::new),
+            Some(Path::new(&def.folder).join("api").join("Dockerfile").as_path()),
+            "relative to the context"
+        );
 
         let base = def.targets.iter().find(|t| t.name == "base").unwrap();
         assert_eq!(base.dockerfile_inline.as_deref(), Some("FROM alpine:3.21\nRUN echo base > /base"));
@@ -908,7 +935,11 @@ mod tests {
         std::fs::write(dir.join("compose.yaml"), "services: {}").unwrap();
         std::fs::write(dir.join("notes.txt"), "").unwrap();
         let found = find_files(&dir);
-        assert_eq!(found.iter().map(|f| (f.name.as_str(), f.kind)).collect::<Vec<_>>(), [("compose.yaml", FileKind::Compose), ("docker-bake.hcl", FileKind::Hcl)], "Bake's order");
+        assert_eq!(
+            found.iter().map(|f| (f.name.as_str(), f.kind)).collect::<Vec<_>>(),
+            [("compose.yaml", FileKind::Compose), ("docker-bake.hcl", FileKind::Hcl)],
+            "Bake's order"
+        );
         assert_eq!(source(&[]).checked().unwrap().1.len(), 2);
         assert_eq!(source(&["docker-bake.hcl"]).checked().unwrap().1, [dir.join("docker-bake.hcl")]);
         assert!(source(&["notes.txt"]).checked().is_err());
@@ -928,7 +959,22 @@ mod tests {
         let meta = std::env::temp_dir().join("meta.json");
         let options = RunOptions { builder: Some("multiarch".into()), no_cache: true, pull: true };
         let args = docker.args_bake_run(std::slice::from_ref(&file), &["release".into()], &options, true, &meta).unwrap();
-        assert_eq!(args[4..], ["--progress", "plain", "--metadata-file", &meta.display().to_string(), "--builder", "multiarch", "--load", "--no-cache", "--pull", "--", "release"]);
+        assert_eq!(
+            args[4..],
+            [
+                "--progress",
+                "plain",
+                "--metadata-file",
+                &meta.display().to_string(),
+                "--builder",
+                "multiarch",
+                "--load",
+                "--no-cache",
+                "--pull",
+                "--",
+                "release"
+            ]
+        );
         assert!(docker.args_bake_run(std::slice::from_ref(&file), &["--push".into()], &RunOptions::default(), false, &meta).is_err());
         assert!(docker.args_bake_print(std::slice::from_ref(&file), &["a b".into()]).is_err());
         for kind in [EngineKind::Wslc, EngineKind::Podman, EngineKind::Apple] {
@@ -995,7 +1041,10 @@ mod tests {
         assert!(p.error.as_deref().is_some_and(|e| e.contains("Missing key/value separator")), "{p:?}");
         assert!(routed.iter().all(|(r, _)| *r == Route::All));
         // One target whose step failed: its failure needn't name it.
-        let (one, _) = replay("#5 [web 1/1] RUN exit 2\n#5 ERROR: process \"/bin/sh -c exit 2\" did not complete successfully: exit code: 2\nERROR: failed to build: failed to solve: process \"/bin/sh -c exit 2\" did not complete successfully: exit code: 2", &["web"]);
+        let (one, _) = replay(
+            "#5 [web 1/1] RUN exit 2\n#5 ERROR: process \"/bin/sh -c exit 2\" did not complete successfully: exit code: 2\nERROR: failed to build: failed to solve: process \"/bin/sh -c exit 2\" did not complete successfully: exit code: 2",
+            &["web"],
+        );
         assert_eq!(one.failed, [0]);
         assert_eq!(one.targets[0].error.as_deref(), Some("The command \"exit 2\" failed with exit code 2."));
     }
@@ -1013,7 +1062,11 @@ mod tests {
             "a step that starts beside another leaves it running"
         );
         assert_eq!(p.targets[0].steps[1].output, ["compiling", "linking"]);
-        assert_eq!(statuses(&p.targets[1]), [(None, 1, StepStatus::Cached), (None, 2, StepStatus::Cancelled)], "#4 belongs to tools once its header names tools");
+        assert_eq!(
+            statuses(&p.targets[1]),
+            [(None, 1, StepStatus::Cached), (None, 2, StepStatus::Cancelled)],
+            "#4 belongs to tools once its header names tools"
+        );
     }
 
     #[test]

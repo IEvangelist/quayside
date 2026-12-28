@@ -240,9 +240,17 @@ pub fn parse_builders(out: &str) -> Vec<Builder> {
 /// Where a remote builder's BuildKit daemon answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Endpoint {
-    Tcp { host: String, port: u16 },
+    Tcp {
+        host: String,
+        port: u16,
+    },
     /// BuildKit's SSH helper runs `buildctl dial-stdio` on the host, through `socket` when given.
-    Ssh { user: Option<String>, host: String, port: Option<u16>, socket: Option<String> },
+    Ssh {
+        user: Option<String>,
+        host: String,
+        port: Option<u16>,
+        socket: Option<String>,
+    },
 }
 
 impl Endpoint {
@@ -287,8 +295,12 @@ fn host_and_port(text: &str) -> (&str, Option<&str>) {
 /// remote builders to.
 pub fn parse_endpoint(text: &str) -> EngineResult<Endpoint> {
     let text = text.trim();
-    let wrong = || EngineError::InvalidInput("Use tcp://host:port for a BuildKit daemon that listens on TCP, or ssh://user@host for one Quayside reaches over SSH.".into());
-    let port = |p: &str| p.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| EngineError::InvalidInput(format!("“{p}” isn't a port. Use a number from 1 to 65535.")));
+    let wrong = || {
+        EngineError::InvalidInput("Use tcp://host:port for a BuildKit daemon that listens on TCP, or ssh://user@host for one Quayside reaches over SSH.".into())
+    };
+    let port = |p: &str| {
+        p.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| EngineError::InvalidInput(format!("“{p}” isn't a port. Use a number from 1 to 65535.")))
+    };
     if let Some(rest) = text.strip_prefix("tcp://") {
         let (host, p) = host_and_port(rest.trim_end_matches('/'));
         if !valid_host(host) {
@@ -321,7 +333,12 @@ pub fn parse_endpoint(text: &str) -> EngineResult<Endpoint> {
         {
             return Err(EngineError::InvalidInput(format!("“{s}” isn't a path to BuildKit's socket.")));
         }
-        return Ok(Endpoint::Ssh { user: user.map(str::to_string), host: host.to_string(), port: p.map(port).transpose()?, socket: socket.map(str::to_string) });
+        return Ok(Endpoint::Ssh {
+            user: user.map(str::to_string),
+            host: host.to_string(),
+            port: p.map(port).transpose()?,
+            socket: socket.map(str::to_string),
+        });
     }
     Err(wrong())
 }
@@ -409,7 +426,8 @@ fn tls_file(path: &str, what: &str) -> EngineResult<String> {
 /// A Kubernetes namespace: lowercase letters, digits and dashes.
 fn namespace(name: &str) -> EngineResult<String> {
     let n = name.trim();
-    let ok = (1..=63).contains(&n.len()) && !n.starts_with('-') && !n.ends_with('-') && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let ok =
+        (1..=63).contains(&n.len()) && !n.starts_with('-') && !n.ends_with('-') && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !ok {
         return Err(EngineError::InvalidInput(format!("“{n}” isn't a Kubernetes namespace. Use lowercase letters, digits and dashes.")));
     }
@@ -469,7 +487,9 @@ pub fn explain_ssh(output: &str, endpoint: &Endpoint) -> String {
         Endpoint::Tcp { host, .. } => (host.clone(), host.clone()),
     };
     if lower.contains("host key verification failed") || lower.contains("no matching host key") || lower.contains("remote host identification has changed") {
-        return format!("This PC doesn't know {host}'s host key yet. Connect once from a terminal with ssh {target}, check the fingerprint and accept it. Quayside never accepts a host key for you.");
+        return format!(
+            "This PC doesn't know {host}'s host key yet. Connect once from a terminal with ssh {target}, check the fingerprint and accept it. Quayside never accepts a host key for you."
+        );
     }
     if lower.contains("permission denied") || lower.contains("too many authentication failures") {
         return format!(
@@ -680,8 +700,9 @@ impl Backend {
         match super::wsl::distro_of(&self.prefix) {
             Some(distro) => Ok((self.exe.clone(), ["-d", distro, "--exec", "ssh"].iter().map(|s| s.to_string()).chain(args).collect())),
             None => {
-                let ssh = super::cli::find_executable("ssh", &[r"C:\Windows\System32\OpenSSH\ssh.exe"])
-                    .ok_or_else(|| EngineError::InvalidInput("Quayside can't find ssh on this PC. Install OpenSSH's client to reach a builder over SSH.".into()))?;
+                let ssh = super::cli::find_executable("ssh", &[r"C:\Windows\System32\OpenSSH\ssh.exe"]).ok_or_else(|| {
+                    EngineError::InvalidInput("Quayside can't find ssh on this PC. Install OpenSSH's client to reach a builder over SSH.".into())
+                })?;
                 Ok((ssh, args))
             }
         }
@@ -782,10 +803,23 @@ mod tests {
         assert_eq!((b.driver.as_deref(), b.status.as_str(), b.buildkit.as_deref()), (Some("docker-container"), "running", Some("v0.35.2")));
         let node = &b.details[0];
         assert_eq!(node.endpoint.as_deref(), Some("desktop-linux"));
-        assert_eq!(node.driver_opts.iter().map(|s| (s.key.as_str(), s.value.as_str())).collect::<Vec<_>>(), [("default-load", "true"), ("image", "moby/buildkit:buildx-stable-1")]);
+        assert_eq!(
+            node.driver_opts.iter().map(|s| (s.key.as_str(), s.value.as_str())).collect::<Vec<_>>(),
+            [("default-load", "true"), ("image", "moby/buildkit:buildx-stable-1")]
+        );
         assert_eq!(node.flags, ["--allow-insecure-entitlement=network.host"]);
         assert_eq!(node.labels.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["executor", "snapshotter"], "without BuildKit's label prefix");
-        assert_eq!(node.gc[0], GcRule { all: false, filters: vec!["type==source.local".into(), "type==exec.cachemount".into(), "type==source.git.checkout".into()], keep_seconds: Some(48 * 3600), max_used_bytes: Some(512_000_000), reserved_bytes: None, min_free_bytes: None });
+        assert_eq!(
+            node.gc[0],
+            GcRule {
+                all: false,
+                filters: vec!["type==source.local".into(), "type==exec.cachemount".into(), "type==source.git.checkout".into()],
+                keep_seconds: Some(48 * 3600),
+                max_used_bytes: Some(512_000_000),
+                reserved_bytes: None,
+                min_free_bytes: None
+            }
+        );
         assert_eq!((node.gc[1].all, node.gc[1].reserved_bytes, node.gc[1].min_free_bytes), (true, Some(10_000_000_000), Some(202_000_000_000)));
         // Stopped, and a remote builder that never answered (Buildx before 0.17 wrote keepBytes).
         let stopped = r#"{"Current":false,"Driver":"remote","Dynamic":false,"LastActivity":"0001-01-01T00:00:00Z","Name":"far","Nodes":[{"Endpoint":"tcp://10.0.0.5:1234","Name":"far0","Status":"inactive","GCPolicy":[{"all":false,"keepBytes":2000000}]}]}"#;
@@ -833,7 +867,10 @@ mod tests {
 
     #[test]
     fn makes_builders_for_each_driver() {
-        let container = NewBuilder { platforms: vec!["linux/amd64".into(), "linux/arm64".into()], ..new_builder(NewDriver::DockerContainer { image: Some("moby/buildkit:v0.35.2".into()) }) };
+        let container = NewBuilder {
+            platforms: vec!["linux/amd64".into(), "linux/arm64".into()],
+            ..new_builder(NewDriver::DockerContainer { image: Some("moby/buildkit:v0.35.2".into()) })
+        };
         assert_eq!(
             docker().args_create_builder(&container).unwrap(),
             [
@@ -889,7 +926,16 @@ mod tests {
         let spec = |tls| new_builder(NewDriver::Remote { endpoint: "tcp://10.0.0.5:1234".into(), tls: Some(tls) });
         let args = docker().args_create_builder(&spec(tls(Some(path("cert.pem")), Some(path("key.pem"))))).unwrap();
         let opts: Vec<&str> = args.windows(2).filter(|w| w[0] == "--driver-opt").map(|w| w[1].as_str()).collect();
-        assert_eq!(opts, [format!("cacert={}", path("ca.pem")).as_str(), &format!("cert={}", path("cert.pem")), &format!("key={}", path("key.pem")), "servername=buildkit.internal", "default-load=true"]);
+        assert_eq!(
+            opts,
+            [
+                format!("cacert={}", path("ca.pem")).as_str(),
+                &format!("cert={}", path("cert.pem")),
+                &format!("key={}", path("key.pem")),
+                "servername=buildkit.internal",
+                "default-load=true"
+            ]
+        );
         assert!(docker().args_create_builder(&spec(tls(Some(path("cert.pem")), None))).is_err(), "a certificate needs its key");
         assert!(docker().args_create_builder(&spec(RemoteTls { ca_cert: path("missing.pem"), ..Default::default() })).is_err());
         assert!(docker().args_create_builder(&spec(RemoteTls { ca_cert: "ca.pem".into(), ..Default::default() })).is_err(), "relative paths aren't taken");

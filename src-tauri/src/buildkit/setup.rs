@@ -74,7 +74,10 @@ pub fn plan(backend: &Backend, spec: &NewBuilder) -> EngineResult<Vec<Planned>> 
     if let Some(endpoint @ Endpoint::Ssh { .. }) = spec.endpoint()? {
         let (_, args) = backend.ssh_check(&endpoint)?;
         let ssh: Vec<String> = args.iter().skip_while(|a| *a != "-o").cloned().collect();
-        steps.push(Planned { command: format!("ssh {}", ssh.join(" ")), does: "Checks that SSH connects without a password prompt and that the host has buildctl.".into() });
+        steps.push(Planned {
+            command: format!("ssh {}", ssh.join(" ")),
+            does: "Checks that SSH connects without a password prompt and that the host has buildctl.".into(),
+        });
     }
     steps.push(Planned { command: shown(&create), does: format!("Makes {name}. Nothing starts yet.") });
     let starts = match &spec.driver {
@@ -92,7 +95,17 @@ pub fn plan(backend: &Backend, spec: &NewBuilder) -> EngineResult<Vec<Planned>> 
 impl SetupReport {
     fn new(spec: &NewBuilder, ssh: bool) -> Self {
         let mut steps = Vec::new();
-        let mut step = |id: &'static str, title: &str| steps.push(SetupStep { id, title: title.into(), status: StepStatus::Pending, summary: String::new(), explanation: None, evidence: Vec::new(), elapsed_ms: None });
+        let mut step = |id: &'static str, title: &str| {
+            steps.push(SetupStep {
+                id,
+                title: title.into(),
+                status: StepStatus::Pending,
+                summary: String::new(),
+                explanation: None,
+                evidence: Vec::new(),
+                elapsed_ms: None,
+            })
+        };
         if ssh {
             step("ssh", "Check SSH");
         }
@@ -164,7 +177,13 @@ pub async fn create(backend: &Backend, spec: &NewBuilder, token: CancellationTok
         match out {
             Ok(c) if c.success => {
                 let version = c.stdout.lines().next().unwrap_or_default().trim().to_string();
-                report.end("ssh", started, StepStatus::Pass, format!("{host} answers, without asking for a password, and has {}.", if version.is_empty() { "buildctl".into() } else { version.clone() }), Some(evidence(command, &version)));
+                report.end(
+                    "ssh",
+                    started,
+                    StepStatus::Pass,
+                    format!("{host} answers, without asking for a password, and has {}.", if version.is_empty() { "buildctl".into() } else { version.clone() }),
+                    Some(evidence(command, &version)),
+                );
             }
             Ok(c) => {
                 let said = format!("{}\n{}", c.stderr, c.stdout);
@@ -191,11 +210,23 @@ pub async fn create(backend: &Backend, spec: &NewBuilder, token: CancellationTok
     match made {
         Ok(out) => {
             report.created = true;
-            report.end("create", started, StepStatus::Pass, format!("Made {name} with the {} driver.", spec.driver.name()), Some(evidence(shown(&create_args), &out)));
+            report.end(
+                "create",
+                started,
+                StepStatus::Pass,
+                format!("Made {name} with the {} driver.", spec.driver.name()),
+                Some(evidence(shown(&create_args), &out)),
+            );
         }
         Err(e) => {
             let why = builders::explain_failure(&e.to_string(), None);
-            report.end("create", started, StepStatus::Fail, why.clone(), Some(evidence(shown(&create_args), &format!("{e}\n{}", e.detail().unwrap_or_default()))));
+            report.end(
+                "create",
+                started,
+                StepStatus::Fail,
+                why.clone(),
+                Some(evidence(shown(&create_args), &format!("{e}\n{}", e.detail().unwrap_or_default()))),
+            );
             report.fail(format!("Quayside didn't make {name}"), None);
             on_report(&report);
             return Ok(report);
@@ -289,12 +320,25 @@ pub async fn create(backend: &Backend, spec: &NewBuilder, token: CancellationTok
         let used = backend.run(use_args.clone(), ACTION_TIMEOUT).await;
         builders::forget_builders(backend);
         match used {
-            Ok(out) => report.end("default", started, StepStatus::Pass, format!("docker build and Quayside's builds use {name} now."), Some(evidence(shown(&use_args), &out))),
-            Err(e) => report.end("default", started, StepStatus::Warn, format!("{name} works, but it isn't the default: {e}"), Some(evidence(shown(&use_args), &e.to_string()))),
+            Ok(out) => report.end(
+                "default",
+                started,
+                StepStatus::Pass,
+                format!("docker build and Quayside's builds use {name} now."),
+                Some(evidence(shown(&use_args), &out)),
+            ),
+            Err(e) => report.end(
+                "default",
+                started,
+                StepStatus::Warn,
+                format!("{name} works, but it isn't the default: {e}"),
+                Some(evidence(shown(&use_args), &e.to_string())),
+            ),
         }
     }
     let warned = report.steps.iter().any(|s| s.status == StepStatus::Warn);
-    report.verdict = Some(Verdict { status: if warned { StepStatus::Warn } else { StepStatus::Pass }, summary: format!("{name} is ready"), fix: None, snippet: None });
+    report.verdict =
+        Some(Verdict { status: if warned { StepStatus::Warn } else { StepStatus::Pass }, summary: format!("{name} is ready"), fix: None, snippet: None });
     on_report(&report);
     Ok(report)
 }
@@ -337,6 +381,9 @@ mod tests {
 
     #[test]
     fn shows_commands_as_typed() {
-        assert_eq!(shown(&["buildx".into(), "create".into(), "--driver-opt".into(), "cacert=C:\\My Certs\\ca.pem".into()]), "docker buildx create --driver-opt \"cacert=C:\\My Certs\\ca.pem\"");
+        assert_eq!(
+            shown(&["buildx".into(), "create".into(), "--driver-opt".into(), "cacert=C:\\My Certs\\ca.pem".into()]),
+            "docker buildx create --driver-opt \"cacert=C:\\My Certs\\ca.pem\""
+        );
     }
 }

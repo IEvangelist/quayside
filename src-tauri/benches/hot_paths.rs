@@ -1,6 +1,7 @@
 //! Benches for the hot paths that run on a user's data: reading log lines and querying them,
 //! parsing a Compose file, indexing an image layer, checking a Dockerfile, reading a project folder
-//! to containerize it, and recording and reading the change timeline.
+//! to containerize it, recording and reading the change timeline, and following a Bake run and
+//! reading its definition.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
@@ -351,5 +352,77 @@ fn log_queries(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, layers, dockerfiles, containerize, subnets, timelines);
+criterion_group!(benches, logs, log_queries, compose_files, layers, dockerfiles, containerize, subnets, timelines, bake);
 criterion_main!(benches);
+
+/// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,
+/// running side by side, so each step's header and lines come in turn with the other targets',
+/// every step printing `lines` lines, then each target's export.
+fn bake_output(targets: usize, steps: usize, lines: usize) -> (Vec<String>, Vec<String>) {
+    let names: Vec<String> = (0..targets).map(|t| format!("svc{t}")).collect();
+    let mut rng = Lcg(5);
+    let mut out = Vec::with_capacity(targets * steps * (lines + 2) + targets * 3);
+    for s in 0..steps {
+        for (t, name) in names.iter().enumerate() {
+            let id = 2 + s * targets + t;
+            out.push(format!("#{id} [{name} build {}/{steps}] RUN make part-{s}", s + 1));
+            for l in 0..lines {
+                out.push(format!("#{id} {}.{} compiling module {l} of part {s}", rng.next(60), rng.next(10)));
+            }
+            out.push(if rng.next(4) == 0 { format!("#{id} CACHED") } else { format!("#{id} DONE {}.{}s", rng.next(9), rng.next(10)) });
+        }
+    }
+    for (t, name) in names.iter().enumerate() {
+        let id = 2 + steps * targets + t;
+        out.extend([format!("#{id} [{name}] exporting to image"), format!("#{id} exporting layers 0.2s done"), format!("#{id} DONE 0.3s")]);
+    }
+    (names, out)
+}
+
+/// `docker buildx bake --print` for `targets` targets in one group, each building on the first.
+fn bake_print(targets: usize) -> String {
+    let mut out = String::from("{\"group\":{\"default\":{\"targets\":[");
+    for t in 0..targets {
+        let _ = write!(out, "{}\"svc{t}\"", if t == 0 { "" } else { "," });
+    }
+    out.push_str("]}},\"target\":{");
+    for t in 0..targets {
+        let contexts = if t == 0 { String::new() } else { ",\"contexts\":{\"base\":\"target:svc0\"}".to_string() };
+        let _ = write!(
+            out,
+            "{}\"svc{t}\":{{\"context\":\"svc{t}\",\"dockerfile\":\"Dockerfile\",\"tags\":[\"ghcr.io/contoso/svc{t}:1.0\"],\"platforms\":[\"linux/amd64\",\"linux/arm64\"],\"args\":{{\"MODE\":\"release\"}},\"cache-from\":[{{\"type\":\"registry\",\"ref\":\"ghcr.io/contoso/svc{t}:cache\"}}]{contexts}}}",
+            if t == 0 { "" } else { "," }
+        );
+    }
+    out.push_str("}}");
+    out
+}
+
+/// Bake: following a run's output as it streams, split by target, and reading a large definition.
+fn bake(c: &mut Criterion) {
+    use quayside_lib::engine::bake::{BakeProgress, parse_print};
+    // 20 targets of 25 steps, 200 lines a step: a little over 100,000 lines.
+    let (names, lines) = bake_output(20, 25, 200);
+    let mut check = BakeProgress::new(&names);
+    for line in &lines {
+        check.apply(line);
+    }
+    assert!(check.targets.iter().all(|t| t.steps.len() == 25), "every step is followed to its target");
+    let print = bake_print(50);
+    assert_eq!(parse_print(&print, Path::new("/src/shop")).expect("the definition reads").targets.len(), 50);
+
+    let mut group = c.benchmark_group("bake");
+    group.sample_size(20).measurement_time(Duration::from_secs(10)).throughput(Throughput::Elements(lines.len() as u64));
+    group.bench_function("route_100k_lines", |b| {
+        b.iter(|| {
+            let mut progress = BakeProgress::new(&names);
+            for line in &lines {
+                black_box(progress.apply(black_box(line)));
+            }
+            progress
+        })
+    });
+    group.sample_size(50).throughput(Throughput::Elements(50));
+    group.bench_function("read_print_50_targets", |b| b.iter(|| parse_print(black_box(&print), Path::new("/src/shop"))));
+    group.finish();
+}

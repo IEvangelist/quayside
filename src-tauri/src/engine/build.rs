@@ -100,11 +100,15 @@ pub fn platforms_support(kind: EngineKind) -> Support {
 pub fn cache_kind_support(kind: EngineKind, cache: CacheKind) -> Support {
     match (kind, cache) {
         (EngineKind::Docker, _) | (EngineKind::Podman, CacheKind::Registry) => Support::Available,
-        (EngineKind::Podman, CacheKind::Local) => Support::Unsupported { reason: "Podman keeps a build cache in a registry repository, not in a folder.".into() },
+        (EngineKind::Podman, CacheKind::Local) => {
+            Support::Unsupported { reason: "Podman keeps a build cache in a registry repository, not in a folder.".into() }
+        }
         (EngineKind::Podman, CacheKind::Inline) => {
             Support::Unsupported { reason: "Podman can't write a cache into the image; it pushes cached steps to a registry repository instead.".into() }
         }
-        (EngineKind::Wslc, _) => Support::Unsupported { reason: "WSL Containers' build has no cache options. Use Docker Engine to read or save a build cache.".into() },
+        (EngineKind::Wslc, _) => {
+            Support::Unsupported { reason: "WSL Containers' build has no cache options. Use Docker Engine to read or save a build cache.".into() }
+        }
         (EngineKind::Apple, _) => Support::Unsupported { reason: "Apple's builder takes no cache options from Quayside yet.".into() },
     }
 }
@@ -480,7 +484,9 @@ impl Backend {
         let mode = if saving && option.all_stages { ",mode=max" } else { "" };
         let value = match option.kind {
             CacheKind::Inline if !saving => {
-                return Err(EngineError::InvalidInput("An inline cache is read from the image that holds it. Add that image's reference as a registry cache instead.".into()));
+                return Err(EngineError::InvalidInput(
+                    "An inline cache is read from the image that holds it. Add that image's reference as a registry cache instead.".into(),
+                ));
             }
             CacheKind::Inline => "type=inline".to_string(),
             // Buildah's cache flags take the repository itself.

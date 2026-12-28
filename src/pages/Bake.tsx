@@ -301,7 +301,13 @@ function GroupChips({ def, chosen, onChoose }: { def: BakeDefinition; chosen: st
       {def.groups
         .filter((g) => g.name !== "default")
         .map((g) => (
-          <AriaButton key={g.name} className="suggest-chip mono" aria-pressed={same(g.targets)} onPress={() => onChoose(g.targets)} aria-label={`${g.name}: ${g.targets.join(", ")}`}>
+          <AriaButton
+            key={g.name}
+            className="suggest-chip mono"
+            aria-pressed={same(g.targets)}
+            onPress={() => onChoose(g.targets)}
+            aria-label={`${g.name} · ${g.targets.length}: ${g.targets.join(", ")}`}
+          >
             {g.name} <span className="subtle">· {g.targets.length}</span>
           </AriaButton>
         ))}
@@ -339,7 +345,8 @@ export function BakePage() {
   const [pull, setPull] = useState(false);
 
   useEffect(() => {
-    if (def.data && source) rememberBake(def.data, source.files);
+    // A definition with nothing to bake isn't worth offering again.
+    if (def.data?.targets.length && source) rememberBake(def.data, source.files);
   }, [def.data, source]);
 
   const d = def.data;

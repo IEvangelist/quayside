@@ -184,7 +184,7 @@ export function BakeGraph({
               {run ? (
                 <span className="bake-node-run">
                   <StepTrack progress={run.progress} status={run.status} />
-                  <Link className="cell-link bake-node-link" href={`/builds/${run.build}`} aria-label={`View the build of ${n.name}`}>
+                  <Link className="cell-link bake-node-link" href={`/builds/${run.build}`} aria-label={`${lamp?.label}. View the build of ${n.name}`}>
                     {lamp?.label}
                   </Link>
                 </span>

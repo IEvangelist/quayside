@@ -1,6 +1,6 @@
 ---
 title: Builds
-description: Check a Dockerfile and fix it before you build, build images from a Dockerfile or project folder, follow each step as it runs, and look back at past builds with their Dockerfile and full log.
+description: Check a Dockerfile and fix it before you build, build images from a Dockerfile or project folder, bake every target in a Bake file, choose builders and build caches, follow each step as it runs, and look back at past builds with their Dockerfile and full log.
 share: Every build, with its steps, cache hits and log
 ---
 
@@ -25,6 +25,16 @@ No Dockerfile yet? **Containerize a Folder…** reads a project folder and draft
 | Platform | Builds for another platform, like `linux/arm64`. `RUN` steps for another processor need emulation (QEMU) in the engine. On Podman, the base image you already had is replaced by that platform's, so pull it again before running it here. WSL Containers builds for this PC's platform only |
 | Don't use the cache | Runs every step again |
 | Pull newer base images | Checks the registry for newer `FROM` images |
+
+**Advanced**, folded under those fields, sets the builder and the build cache. Folded, it sums up what's set, such as *Builder multiarch, reads a cache from 1 place*.
+
+| Advanced | Use |
+|---|---|
+| Builder | Another BuildKit builder from [Builders](#builders). A builder other than the engine's own keeps what it builds to itself, so Quayside loads the image into the engine when the build ends |
+| Read a cache from | Folders and registry references whose cached steps the build reuses. A cache that isn't there yet only makes the build slower |
+| Save the cache to | A folder, a registry reference, or inside the image (`inline`), for CI or another PC to read. **Every stage** saves the steps of earlier stages too (`mode=max`), so more is reused and the cache is bigger |
+
+Docker Engine takes every option. Its own builder saves a folder or registry cache only with the containerd image store; another builder always can. Podman reads and saves a registry cache only, in a repository without a tag such as `quay.io/you/app-cache`, because Buildah tags each cached step there itself. WSL Containers and Apple's containers take no builder or cache options, and the dialog keeps each one in view, turned off, with the reason.
 
 A build started on the Builds page opens its own page so you can watch it. One started anywhere else shows in [Activity](/docs/activity), with a bar for each step and the current step's latest output.
 
@@ -108,6 +118,28 @@ To turn a check off for one instruction, put `# quayside ignore=<rule>` on the l
 | `dev-dependencies-in-final-image` | `npm ci` or `npm install` in the final stage without `--omit=dev` |
 | `consecutive-runs` | Four or more `RUN` instructions in a row |
 
+## Bake
+
+Bake builds every image a definition describes in one run: a `docker-bake.hcl`, a `docker-bake.json` or a Compose file. **Bake** on the Builds page lists the definitions you opened before, with how many targets and groups each has. **Open Bake File…**, **Bake a Folder…**, or dragging a Bake file or a folder with one onto the page opens it on the Bake page. For a folder, Bake reads its own files there: `docker-bake.hcl`, `docker-bake.json`, their `.override` files and the Compose file.
+
+::shot builds-bake | The shop's targets in the graph after baking the ci group
+
+The page reads the definition with `docker buildx bake --list` and `--print`, so targets, groups and variables appear as Bake resolves them, with `inherits` and variables applied.
+
+| Tab | Shows |
+|---|---|
+| Graph | Each target, right of the targets it builds on through `target:` contexts. An edge names the context when its name differs from the target's. A node has the target's Dockerfile, first tag and platforms, and once a run starts, its steps as a track and how it ended, with a link to its build. Export the graph as SVG or Mermaid from the frame |
+| Targets | The same targets in a table: Dockerfile, image, platforms, groups and the last run, each run linking to its build |
+| Variables | Each variable's value as Bake reads it now. An environment variable of the same name sets one |
+
+Choose what to bake with the group chips (the default group, each named group, or every target), the checkbox on a node or a row, or **Bake Only** in a node's menu. The line under the options says what the run builds, targets the chosen ones build on included. **Builder** picks a builder for the run, and **Don't use the cache** and **Pull newer base images** work as they do in the Build dialog.
+
+**Bake** runs `docker buildx bake` in the definition's folder, so relative contexts and Dockerfiles start there. The run shows in [Activity](/docs/activity) with **Cancel**, and each target joins the history as a build of its own, with its steps and log and a *Bake* tag. When a target fails, Bake stops the rest, and the banner names the target that failed and the ones that built before it.
+
+::shot builds-bake-targets | The Targets tab after a run where api failed and web stopped
+
+Bake needs Docker Engine. WSL Containers would run Bake inside its session, which can't read the files on this PC, and Podman and Apple's containers have no Bake; the page says so and offers the Build dialog instead.
+
 ## The history
 
 | Column | Shows |
@@ -118,19 +150,51 @@ To turn a check off for one instruction, put `# quayside ignore=<rule>` on the l
 | Duration | How long the build took, counting up while it runs |
 | Started | How long ago it started, with the exact time on hover |
 
-Filter by image, folder or status. A row's menu has **Build Again** (**Cancel Build** while it runs), **Edit and Build Again…**, **View Log**, **Copy Folder Path** and **Delete…**. Deleting removes the build's record and log from Quayside, never the image it built. **Clear History** deletes every finished build and leaves running ones alone. Quayside keeps the 100 most recent builds.
+Filter by image, folder or status. A row's menu has **Build Again** (**Cancel Build** while it runs), **Edit and Build Again…**, **View Log**, **Copy Folder Path** and **Delete…**. A Bake target's row has **Bake Again** and **Open in Bake** in their place, and **Cancel Bake** stops its whole run. Deleting removes the build's record and log from Quayside, never the image it built. **Clear History** deletes every finished build and leaves running ones alone. Quayside keeps the 100 most recent builds.
 
 ## Builders
 
-Below the history, **Builders** lists the engine's BuildKit builders from `docker buildx ls`: each one's name, driver, BuildKit version, the platforms it builds for and whether it's running. The builder that `docker buildx build` uses says *In use*. A builder Docker can't reach shows why.
+Below the history, **Builders** lists the engine's BuildKit builders from `docker buildx ls`: each one's name, driver, BuildKit version, when it last built, the platforms it builds for and whether it's running. The builder that `docker buildx build` uses says *In use*. A builder Docker can't reach shows why.
 
-The last row is the build cache, with how many entries it holds, its size and how much of it no image uses now. **Clear Cache** deletes the unused part after you confirm, so the next builds that relied on it run those steps again.
+A builder's menu has **Use for Builds**, **Start** or **Stop**, **Inspect…**, **Copy Name** and **Remove…**. **Inspect…** shows each node's endpoint, BuildKit version, platforms, driver options, BuildKit flags, labels and cache cleanup rules. Removing a builder deletes its BuildKit container and its cache after you confirm; images it put into the engine stay. A builder that belongs to a Docker context, such as `default` or Docker Desktop's `desktop-linux`, runs as long as its engine does, so its menu has no **Start**, **Stop** or **Remove…**.
 
-Docker Engine and WSL Containers build with BuildKit, so both show builders and the build cache. For WSL Containers, Quayside runs the `docker` CLI inside its session, which runs Docker Engine. Podman builds with Buildah, which keeps cached steps as images; **Remove Unused** on the [Storage](/docs/storage) page clears them.
+### Create a builder
+
+**Create Builder…** opens Create a Builder.
+
+| Driver | Builds |
+|---|---|
+| Container | In a BuildKit container on this engine (`docker-container`): for other platforms through emulation, saving caches anywhere, with a cache apart from the engine's. **BuildKit image** pins the image it runs |
+| Remote BuildKit | On a BuildKit daemon somewhere else: `tcp://host:port`, with **Use TLS** for a CA certificate and an optional client certificate and key, or `ssh://user@host` |
+| Kubernetes | As a deployment in the cluster your kubeconfig's current context points at, with a namespace and 1 to 20 replicas |
+
+The **Platforms** chips set the platforms the builder takes; with none chosen it offers what BuildKit reports. **Put built images into the engine** loads each image a build makes (`default-load=true`), and **Use it for builds** makes it the builder `docker build` and Quayside's builds use.
+
+Before anything changes, **What will change** lists each command Quayside will run and what it does. **Create Builder** then runs them as steps, each with a lamp, a one-line result and how long it took; open a step to see its command and what it printed. A step that fails says why. When the builder was made but BuildKit didn't start, **Remove** takes it away, or fix the cause and use **Start** from its menu.
+
+::shot builders-create | Create a Builder for a remote BuildKit over TLS, with the commands it will run
+
+::shot builders-create-steps | The steps of making a multi-platform builder, each with its result and time
+
+Over SSH, Quayside checks the connection first with `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes`, so a key or an agent has to answer and the host has to be in `known_hosts` already. Nothing asks for a password or a host key. TLS files are for TCP only.
+
+The last row of **Builders** is the build cache, with how many entries it holds, its size and how much of it no image uses now. **Clear Cache** deletes the unused part after you confirm, so the next builds that relied on it run those steps again.
+
+Docker Engine and WSL Containers build with BuildKit, so both show builders and the build cache. For WSL Containers, Quayside runs the `docker` CLI inside its session, which runs Docker Engine. WSL Containers builds with its own builder, so it lists builders without making or choosing them. Podman builds with Buildah, which keeps cached steps as images; **Remove Unused** on the [Storage](/docs/storage) page clears them.
+
+## BuildKit history
+
+**BuildKit history** lists the builds BuildKit recorded on a builder (`docker buildx history ls`), whichever tool started them: Quayside, a terminal or your editor. The builder in use is the default; the picker shows another's. Each row has the build's name, status, steps and cached steps, duration and start time, and a hammer opens Quayside's own record of the same build when there is one.
+
+A record's menu has **Inspect…**, **Export…**, **Copy Record ID** and **Remove from History…**. **Inspect…** shows the context, Dockerfile, platforms and Git repository, the error with the failing step's output and the Dockerfile lines around it, build arguments, named contexts, labels, the images it started from and what it made. **Export…** and **Export All…** write `.dockerbuild` files, and **Import…** loads one into Docker Desktop's Builds view when Docker Desktop is the engine. Removing a record leaves the image and Quayside's own history alone.
+
+::shot buildkit-history | A failed build's record, with the failing step and the Dockerfile lines around it
+
+BuildKit history needs Docker Engine with Buildx 0.23 or later, and importing needs 0.24 or later; an older Buildx says which version has it.
 
 ## Build details
 
-Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**, and once a build succeeded, **Check Readiness**, which opens the image's [Readiness](/docs/image-details#readiness) tab, and **Compare with Previous Build** when the build before it of the same tag made a different image that's still on the engine. It opens the two images side by side, from the earlier to this one, with what changed in their settings, layers and files (see [Compare with another image](/docs/image-details#compare-with-another-image)). The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them.
+Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**, and once a build succeeded, **Check Readiness**, which opens the image's [Readiness](/docs/image-details#readiness) tab, and **Compare with Previous Build** when the build before it of the same tag made a different image that's still on the engine. It opens the two images side by side, from the earlier to this one, with what changed in their settings, layers and files (see [Compare with another image](/docs/image-details#compare-with-another-image)). The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them, with the builder and cache settings when the build used them. A Bake target's build also shows its target, linked to its definition on the Bake page, and its header has **Open in Bake** and a button that bakes the target again, such as **Bake api Again**.
 
 ### Efficiency
 

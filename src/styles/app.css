@@ -16930,7 +16930,9 @@ a.btn {
 }
 
 .bk-dl-row > dt {
+  min-width: 0;
   color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 
 .bk-dl-row > dd {

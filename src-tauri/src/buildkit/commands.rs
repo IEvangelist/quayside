@@ -69,7 +69,13 @@ pub async fn bake_read(state: State<'_, AppState>, engine: EngineKind, source: B
 /// Runs a Bake definition as job `job_id`. Each target it builds joins the build history as a
 /// job of its own, so cancelling any of them, or the run, stops the run.
 #[crate::telemetry::command]
-pub async fn bake_run(state: State<'_, AppState>, engine: EngineKind, request: run::BakeRequest, job_id: String, on_progress: Channel<run::RunReport>) -> EngineResult<run::RunReport> {
+pub async fn bake_run(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    request: run::BakeRequest,
+    job_id: String,
+    on_progress: Channel<run::RunReport>,
+) -> EngineResult<run::RunReport> {
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
     let planned = tokio::select! {
@@ -131,7 +137,13 @@ pub fn builder_plan(state: State<'_, AppState>, engine: EngineKind, spec: NewBui
 
 /// Makes a builder as job `job_id`, reporting each step on `on_report`.
 #[crate::telemetry::command]
-pub async fn builder_create(state: State<'_, AppState>, engine: EngineKind, spec: NewBuilder, job_id: String, on_report: Channel<setup::SetupReport>) -> EngineResult<setup::SetupReport> {
+pub async fn builder_create(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    spec: NewBuilder,
+    job_id: String,
+    on_report: Channel<setup::SetupReport>,
+) -> EngineResult<setup::SetupReport> {
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
     let result = setup::create(&backend, &spec, token, |report| {
@@ -141,7 +153,9 @@ pub async fn builder_create(state: State<'_, AppState>, engine: EngineKind, spec
     state.finish_job(&job_id);
     builders::forget_builders(&backend);
     let made = match &result {
-        Ok(r) if r.verdict.as_ref().is_some_and(|v| v.status == crate::netdiag::trace::StepStatus::Fail) => Err(r.verdict.as_ref().map(|v| v.summary.clone()).unwrap_or_default()),
+        Ok(r) if r.verdict.as_ref().is_some_and(|v| v.status == crate::netdiag::trace::StepStatus::Fail) => {
+            Err(r.verdict.as_ref().map(|v| v.summary.clone()).unwrap_or_default())
+        }
         Ok(_) => Ok(()),
         Err(e) => Err(e.to_string()),
     };
@@ -166,9 +180,16 @@ pub async fn builder_start(state: State<'_, AppState>, engine: EngineKind, name:
     .await;
     state.finish_job(&job_id);
     builders::forget_builders(&backend);
-    let endpoint = backend.builders().await.ok().and_then(|list| list.into_iter().find(|b| b.name == name.trim())).and_then(|b| b.details.first().and_then(|n| n.endpoint.clone()));
+    let endpoint = backend
+        .builders()
+        .await
+        .ok()
+        .and_then(|list| list.into_iter().find(|b| b.name == name.trim()))
+        .and_then(|b| b.details.first().and_then(|n| n.endpoint.clone()));
     let result = result.map_err(|e| match e {
-        EngineError::Command { message, detail } => EngineError::Command { message: builders::explain_failure(&message, endpoint.as_deref().filter(|e| e.contains("://"))), detail },
+        EngineError::Command { message, detail } => {
+            EngineError::Command { message: builders::explain_failure(&message, endpoint.as_deref().filter(|e| e.contains("://"))), detail }
+        }
         other => other,
     });
     telemetry::outcome("builder.started", format_args!("Start builder {}", name.trim()), &[], &result);
@@ -269,13 +290,24 @@ pub async fn buildkit_history_inspect(state: State<'_, AppState>, engine: Engine
 
 /// Exports records (or every one, for none) to a `.dockerbuild` file at `path`.
 #[crate::telemetry::command]
-pub async fn buildkit_history_export(state: State<'_, AppState>, engine: EngineKind, builder: Option<String>, ids: Vec<String>, path: String) -> EngineResult<()> {
+pub async fn buildkit_history_export(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    builder: Option<String>,
+    ids: Vec<String>,
+    path: String,
+) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     if !ability(&backend).await?.export {
         return Err(EngineError::Unsupported("This Buildx can't export builds. Buildx 0.24 or later can.".into()));
     }
     let result = backend.run(backend.args_history_export(builder.as_deref(), &ids, &path)?, ACTION_TIMEOUT).await.map(drop);
-    telemetry::outcome("buildkit.exported", format_args!("Export {} build records", if ids.is_empty() { "every".to_string() } else { ids.len().to_string() }), &[], &result);
+    telemetry::outcome(
+        "buildkit.exported",
+        format_args!("Export {} build records", if ids.is_empty() { "every".to_string() } else { ids.len().to_string() }),
+        &[],
+        &result,
+    );
     result
 }
 

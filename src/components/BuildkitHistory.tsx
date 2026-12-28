@@ -30,7 +30,6 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative, pluralize } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
-import { CodeView } from "./FilePreview";
 import { Lamp, type LampSpec } from "./status";
 import { ActionMenu, Banner, Button, IconButton, SkeletonRows } from "./ui";
 
@@ -145,7 +144,11 @@ export function DetailBody({ d }: { d: HistoryDetail }) {
             {d.error.message}
           </Banner>
           {d.error.logs.length > 0 && <pre className="detail-block">{d.error.logs.join("\n")}</pre>}
-          {d.error.source && <CodeView text={d.error.source} lang="docker" />}
+          {d.error.source && (
+            <pre className="detail-block" translate="no">
+              {d.error.source}
+            </pre>
+          )}
         </section>
       )}
       <Pairs label="Build arguments" rows={d.buildArgs} />

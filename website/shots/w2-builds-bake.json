@@ -1,0 +1,90 @@
+[
+  {
+    "id": "builds-bake",
+    "alt": "The Bake page for the shop's docker-bake.hcl on Docker Engine: 5 targets and 3 groups, read in 812 ms. The ci group is chosen, and the plan line says it builds node-base, api, worker, web and api-test, with what they build on first. A green banner says Bake built them, and how many steps came from the cache. The graph shows node-base feeding api, web and api-test, with each edge naming the context, and worker on its own; every node has its Dockerfile, its tag, a filled step track and Built.",
+    "route": "?scenario=w2-builds-bake#/builds/bake?folder=C%3A%5CUsers%5Cdev%5Csrc%5Cshop",
+    "steps": [
+      { "wait": 1200 },
+      { "click": { "role": "button", "name": "/^ci · 4: /" } },
+      { "click": { "role": "button", "name": "Bake ci", "exact": true } },
+      { "wait": 8000 }
+    ],
+    "height": 900,
+    "settle": 900
+  },
+  {
+    "id": "builds-bake-targets",
+    "alt": "The Bake page's Targets tab after a run of the default group where api failed: a red banner says api failed because npm ci didn't complete, and that node-base and worker built before it. The table lists each target with its Dockerfile, image, platforms and groups; the last run column says node-base and worker built, api failed and web stopped, each a link to its build.",
+    "route": "?scenario=w2-builds-bake-failed#/builds/bake?folder=C%3A%5CUsers%5Cdev%5Csrc%5Cshop&tab=targets",
+    "steps": [{ "wait": 1200 }, { "click": { "role": "button", "name": "Bake Default Group", "exact": true } }, { "wait": 5500 }],
+    "height": 860,
+    "settle": 900
+  },
+  {
+    "id": "builders-create",
+    "alt": "Create a Builder with the name arm-pi and Remote BuildKit as the driver, at tcp://buildkit.contoso.dev:1234 with TLS and a CA certificate chosen. Platforms are left to what BuildKit reports, and built images go into the engine. What will change lists the docker buildx create and docker buildx inspect --bootstrap commands Quayside will run, and what each does.",
+    "route": "?scenario=w2-builds-bake#/builds?create=builder",
+    "steps": [
+      { "wait": 900 },
+      { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "arm-pi" } },
+      { "click": { "role": "radio", "name": "Remote BuildKit" } },
+      { "fill": { "role": "textbox", "name": "Endpoint", "exact": true, "value": "tcp://buildkit.contoso.dev:1234" } },
+      { "click": { "role": "checkbox", "name": "/^Use TLS/" } },
+      { "click": { "role": "button", "name": "Browse…", "within": "[role=dialog]" } },
+      { "wait": 600 }
+    ],
+    "height": 1200,
+    "settle": 700
+  },
+  {
+    "id": "builders-create-steps",
+    "alt": "Create a Builder after making cross, a docker-container builder for linux/arm64 that builds use from now on. A green banner says cross is ready. Each step has a lamp, a one-line result and how long it took: make the builder, start BuildKit (pulling its image), read what it builds (BuildKit v0.35.2 and its platforms) and use it for builds.",
+    "route": "?scenario=w2-builds-bake#/builds?create=builder",
+    "steps": [
+      { "wait": 900 },
+      { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "cross" } },
+      { "click": { "role": "button", "name": "linux/arm64", "exact": true } },
+      { "click": { "role": "checkbox", "name": "/^Use it for builds/" } },
+      { "click": { "role": "button", "name": "Create Builder", "exact": true } },
+      { "wait": 6500 }
+    ],
+    "settle": 700
+  },
+  {
+    "id": "build-advanced",
+    "alt": "The Build an Image dialog with Advanced open: the multiarch builder is chosen, the cache is read from the registry reference ghcr.io/contoso/shop-api:cache, and saved to a folder with every stage. A note says the engine's own builder saves a cache only with the containerd image store.",
+    "route": "?scenario=w2-builds-bake#/builds",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^Build…/" } },
+      { "wait": 400 },
+      { "fill": { "role": "textbox", "name": "Folder", "exact": true, "value": "C:\\Users\\dev\\src\\shop\\api" } },
+      { "click": { "role": "button", "name": "/^Advanced/" } },
+      { "click": { "role": "button", "name": "/^The one in use/" } },
+      { "click": { "role": "option", "name": "multiarch", "exact": true } },
+      { "click": { "role": "button", "name": "Add Cache Source", "exact": true } },
+      { "click": { "role": "radio", "name": "Registry", "exact": true, "within": "[aria-label='Where the cache is']" } },
+      { "fill": { "role": "textbox", "name": "Cache image reference", "exact": true, "value": "ghcr.io/contoso/shop-api:cache" } },
+      { "click": { "role": "radio", "name": "Folder", "exact": true, "within": "[aria-label='Save the cache to']" } },
+      { "fill": { "role": "textbox", "name": "Folder to save the cache in", "exact": true, "value": "C:\\Users\\dev\\.cache\\shop-buildkit" } },
+      { "click": { "role": "checkbox", "name": "/^Every stage/" } },
+      { "scroll": { "selector": ".modal", "top": 2000 } },
+      { "wait": 300 }
+    ],
+    "height": 1000,
+    "settle": 700
+  },
+  {
+    "id": "buildkit-history",
+    "alt": "A record from BuildKit's history: a build of api that failed on its third step, RUN npm ci. It lists the context, Dockerfile, platforms and repository, the error with npm's output and the Dockerfile lines around the failing one, then the build arguments, named contexts, labels and the base image it started from.",
+    "route": "?scenario=w2-builds-bake#/builds",
+    "steps": [
+      { "wait": 1500 },
+      { "click": { "role": "button", "name": "More actions for api", "exact": true, "nth": 1 } },
+      { "click": { "role": "menuitem", "name": "Inspect…" } },
+      { "wait": 900 }
+    ],
+    "height": 900,
+    "settle": 700
+  }
+]

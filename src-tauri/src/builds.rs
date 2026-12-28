@@ -238,7 +238,9 @@ impl BuildLog {
         if result.is_err() {
             self.record.progress.cancel_running();
         }
-        if let Err(e) = result && !matches!(e, EngineError::Cancelled) {
+        if let Err(e) = result
+            && !matches!(e, EngineError::Cancelled)
+        {
             self.record.error = progress.error.clone().or_else(|| Some(e.to_string()));
         }
         if let Some(file) = self.log.as_mut() {
@@ -542,7 +544,10 @@ pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
         }
         None => ["Dockerfile", "Containerfile", "dockerfile"].iter().map(|n| context.join(n)).collect(),
     };
-    let path = candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| EngineError::InvalidInput("The Dockerfile is no longer where this build found it.".into()))?;
+    let path = candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .ok_or_else(|| EngineError::InvalidInput("The Dockerfile is no longer where this build found it.".into()))?;
     let text = read_dockerfile(&path)?.ok_or_else(|| EngineError::InvalidInput("This Dockerfile is too large to show here.".into()))?;
     Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text, inline: false })
 }
@@ -688,7 +693,10 @@ mod tests {
     fn reads_bake_targets_and_cache_options_written_by_0_12_0() {
         let bake: BuildRecord = serde_json::from_str(include_str!("../tests/fixtures/v0.12.0/build-bake.json")).unwrap();
         let origin = bake.bake.as_ref().unwrap();
-        assert_eq!((origin.target.as_str(), origin.asked.as_slice(), origin.builder.as_deref()), ("web", ["default".to_string()].as_slice(), Some("multiarch")));
+        assert_eq!(
+            (origin.target.as_str(), origin.asked.as_slice(), origin.builder.as_deref()),
+            ("web", ["default".to_string()].as_slice(), Some("multiarch"))
+        );
         assert_eq!(origin.platforms, ["linux/amd64", "linux/arm64"]);
         assert_eq!(bake.status, BuildStatus::Cancelled);
         assert_eq!(bake.progress.steps[2].status, StepStatus::Cancelled);
@@ -715,7 +723,8 @@ mod tests {
             dockerfile_inline: Some("FROM alpine:3.21\nRUN echo base > /base".into()),
             ..Default::default()
         };
-        let log = BuildLog::start_from(&data, "base-1", EngineKind::Docker, &BuildSpec { context: "C:\\src\\shop".into(), ..Default::default() }, Some(origin)).unwrap();
+        let log = BuildLog::start_from(&data, "base-1", EngineKind::Docker, &BuildSpec { context: "C:\\src\\shop".into(), ..Default::default() }, Some(origin))
+            .unwrap();
         let file = dockerfile(&log.record).unwrap();
         assert!(file.inline && file.path.ends_with("docker-bake.hcl"));
         assert_eq!(file.text, "FROM alpine:3.21\nRUN echo base > /base");

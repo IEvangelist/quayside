@@ -236,6 +236,23 @@ When NVIDIA's container toolkit stops a container from starting, Quayside says w
 
 A service whose compose file asks for an NVIDIA GPU on a computer without one is caught by the app's [checks before starting](/docs/apps#checks-before-starting), which offer DirectX 12 instead where the engine has it.
 
+## A builder won't start or a cache won't save
+
+[Create a Builder](/docs/builds#create-a-builder) shows each step with what it ran and what that printed, and the step that failed opens by itself.
+
+| Quayside says | Do this |
+|---|---|
+| Nothing answered at `tcp://…` within 20 seconds | Start `buildkitd` there with `--addr tcp://0.0.0.0:1234`, publish or open that port, and check that no firewall blocks it. Then use **Start** from the builder's menu, or **Remove** it |
+| BuildKit answered with a certificate this PC doesn't trust | Choose the CA certificate that signed BuildKit's, and set **Server name** when the certificate names another host than the endpoint |
+| SSH asks for a password, or the host isn't known | Quayside runs `ssh` with `BatchMode=yes`, so it never types a password or accepts a new host key. Load your key into `ssh-agent` or name it in `~/.ssh/config`, and connect once in a terminal to add the host to `known_hosts`. For Docker Engine in a WSL distro, do both inside that distro |
+| The host has no `buildctl` | Install BuildKit on the host, or reach a BuildKit container there with `tcp://` instead |
+| Cache export is not supported for the docker driver | Docker Engine's own builder saves a folder or registry cache only with the containerd image store. Turn the store on in Docker's settings, or pick a builder from **Create Builder…** under **Advanced** in the Build dialog |
+| Podman takes a repository without a tag | Give the cache a repository such as `quay.io/you/app-cache`; Buildah tags each cached step there itself |
+
+## Bake can't read a file
+
+The Bake page shows what `docker buildx bake` said, with the file and line, such as a variable a tag uses that the file never defines. Fix the file and use **Read Again**. Bake reads relative contexts and Dockerfiles from the definition's folder, the same as `docker buildx bake` run there in a terminal. An older Buildx that can't list every target shows the default group, with a note that Buildx 0.17 or later lists them all.
+
 ## The change timeline credits the engine for something you did
 
 The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.

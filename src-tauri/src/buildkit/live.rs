@@ -139,7 +139,11 @@ async fn bake_runs_each_target(b: Backend) {
         let record = builds::get(&data, id, |_| false).unwrap();
         assert_eq!(record.status, BuildStatus::Succeeded, "{name}: {record:#?}");
         assert_eq!(record.bake.as_ref().map(|o| o.target.as_str()), Some(name));
-        assert!(!record.progress.steps.is_empty() && record.progress.steps.iter().all(|s| matches!(s.status, StepStatus::Done | StepStatus::Cached)), "{name}: {:#?}", record.progress);
+        assert!(
+            !record.progress.steps.is_empty() && record.progress.steps.iter().all(|s| matches!(s.status, StepStatus::Done | StepStatus::Cached)),
+            "{name}: {:#?}",
+            record.progress
+        );
         assert!(builds::log(&data, id, 0).unwrap().text.contains(&format!("[{name}")), "{name}'s log has its own lines");
     }
     let web = builds::get(&data, &ids[2], |_| false).unwrap();
@@ -152,7 +156,10 @@ async fn bake_runs_each_target(b: Backend) {
     let plan = run::plan(&b, &request).await.unwrap();
     let again: Vec<String> = (0..plan.targets.len()).map(|i| format!("bake-live-{stamp}-again-{i}")).collect();
     let failed = run::execute(&b, &data, &format!("bake-run-{stamp}-again"), &plan, &again, CancellationToken::new(), |_| {}).await;
-    assert!(matches!(&failed, Err(EngineError::Command { message, .. }) if message.starts_with("api failed: ") && message.contains("exit code 3")), "{failed:?}");
+    assert!(
+        matches!(&failed, Err(EngineError::Command { message, .. }) if message.starts_with("api failed: ") && message.contains("exit code 3")),
+        "{failed:?}"
+    );
     let api = builds::get(&data, &again[0], |_| false).unwrap();
     assert_eq!(api.status, BuildStatus::Failed);
     assert!(api.progress.steps.iter().any(|s| s.status == StepStatus::Failed && s.instruction.contains("exit 3")), "{:#?}", api.progress);
@@ -211,7 +218,12 @@ async fn builders_are_made_used_and_removed(b: Backend) {
     builds::run(&b, &data, "builder-live-1", &saving, CancellationToken::new(), |_| {}).await.unwrap();
     assert!(cache.join("index.json").is_file(), "the cache is in the folder");
     assert_eq!(crate::live::run(&b, &["run", "--rm", tag, "cat", "/c"]).await.trim(), format!("cached-{stamp}"), "the image is in the engine");
-    let reading = BuildSpec { cache_from: vec![CacheOption { kind: CacheKind::Local, location: cache.display().to_string(), all_stages: false }], cache_to: None, no_cache: false, ..saving };
+    let reading = BuildSpec {
+        cache_from: vec![CacheOption { kind: CacheKind::Local, location: cache.display().to_string(), all_stages: false }],
+        cache_to: None,
+        no_cache: false,
+        ..saving
+    };
     builds::run(&b, &data, "builder-live-2", &reading, CancellationToken::new(), |_| {}).await.unwrap();
 
     if let Some(previous) = previous {
@@ -242,7 +254,13 @@ fn free_port() -> u16 {
 async fn remote_buildkit_over_tcp(b: Backend) {
     let stamp = std::process::id();
     if let Support::Unsupported { .. } = builders::manage_support(b.kind) {
-        let spec = NewBuilder { name: format!("quayside-live-remote-{stamp}"), driver: NewDriver::Remote { endpoint: "tcp://127.0.0.1:1234".into(), tls: None }, platforms: Vec::new(), load: true, make_default: false };
+        let spec = NewBuilder {
+            name: format!("quayside-live-remote-{stamp}"),
+            driver: NewDriver::Remote { endpoint: "tcp://127.0.0.1:1234".into(), tls: None },
+            platforms: Vec::new(),
+            load: true,
+            make_default: false,
+        };
         assert!(matches!(setup::create(&b, &spec, CancellationToken::new(), |_| {}).await, Err(EngineError::Unsupported(_))));
         return;
     }
@@ -253,11 +271,21 @@ async fn remote_buildkit_over_tcp(b: Backend) {
     now(&b, &["rm", "-f", &container]);
     cleanup.containers.push(container.clone());
     let port = free_port();
-    crate::live::run(&b, &["run", "-d", "--name", &container, "--privileged", "-p", &format!("127.0.0.1:{port}:1234"), BUILDKIT, "--addr", "tcp://0.0.0.0:1234"]).await;
+    crate::live::run(
+        &b,
+        &["run", "-d", "--name", &container, "--privileged", "-p", &format!("127.0.0.1:{port}:1234"), BUILDKIT, "--addr", "tcp://0.0.0.0:1234"],
+    )
+    .await;
 
     let name = format!("quayside-live-remote-{stamp}");
     cleanup.builders.push(name.clone());
-    let spec = NewBuilder { name: name.clone(), driver: NewDriver::Remote { endpoint: format!("tcp://127.0.0.1:{port}"), tls: None }, platforms: Vec::new(), load: true, make_default: false };
+    let spec = NewBuilder {
+        name: name.clone(),
+        driver: NewDriver::Remote { endpoint: format!("tcp://127.0.0.1:{port}"), tls: None },
+        platforms: Vec::new(),
+        load: true,
+        make_default: false,
+    };
     let report = setup::create(&b, &spec, CancellationToken::new(), |_| {}).await.unwrap();
     assert_eq!(report.verdict.as_ref().map(|v| v.status), Some(Check::Pass), "{report:#?}");
     assert_eq!(report.builder.as_ref().and_then(|x| x.details.first()).and_then(|n| n.endpoint.as_deref()), Some(format!("tcp://127.0.0.1:{port}").as_str()));
@@ -306,12 +334,22 @@ async fn buildkit_history_records(b: Backend) {
     let tag = "quayside-live/history:1";
     let mut cleanup = Cleanup::new(&b);
     cleanup.images.push(tag.into());
-    builds::run(&b, &dir.join("data"), "history-live-1", &BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], ..Default::default() }, CancellationToken::new(), |_| {}).await.unwrap();
+    builds::run(
+        &b,
+        &dir.join("data"),
+        "history-live-1",
+        &BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], ..Default::default() },
+        CancellationToken::new(),
+        |_| {},
+    )
+    .await
+    .unwrap();
     let folder = dir.file_name().unwrap().to_string_lossy().into_owned();
     let list = buildkit_history::parse_list(&b.run(b.args_history_list(None).unwrap(), crate::engine::QUERY_TIMEOUT).await.unwrap(), 200);
     let record = list.iter().find(|r| r.name.as_deref() == Some(folder.as_str())).unwrap_or_else(|| panic!("no record named {folder}: {list:#?}"));
     assert_eq!(record.status, "completed");
-    let detail = buildkit_history::parse_inspect(&b.run(b.args_history_inspect(None, &record.id).unwrap(), crate::engine::QUERY_TIMEOUT).await.unwrap()).unwrap();
+    let detail =
+        buildkit_history::parse_inspect(&b.run(b.args_history_inspect(None, &record.id).unwrap(), crate::engine::QUERY_TIMEOUT).await.unwrap()).unwrap();
     assert!(detail.total_steps > 0 && detail.context.as_deref().is_some_and(|c| c.contains(&folder)), "{detail:#?}");
     assert!(detail.materials.iter().any(|m| m.uri.contains("alpine")), "{detail:#?}");
     if ability.export {

@@ -50,7 +50,7 @@ pub fn parse_history_help(out: &str, desktop: bool) -> HistoryAbility {
     if !out.contains("build records") {
         return HistoryAbility { reason: Some("This Buildx has no history command. Buildx 0.23 or later has it.".into()), ..Default::default() };
     }
-    let has = |cmd: &str| out.lines().any(|l| l.trim_start().split_whitespace().next() == Some(cmd));
+    let has = |cmd: &str| out.lines().any(|l| l.split_whitespace().next() == Some(cmd));
     let import = has("import");
     HistoryAbility {
         list: has("ls"),
@@ -340,7 +340,11 @@ mod tests {
 {"cached_steps":0,"completed_at":"2026-12-28T12:05:47.222523533Z","completed_steps":6,"created_at":"2026-12-28T12:05:35.391697167Z","name":"","ref":"desktop-linux/desktop-linux/3d60r36x6sfgx38qultwl37v8","status":"Completed","total_steps":6}
 {"cached_steps":2,"completed_at":"2026-12-28T13:47:35.111360465Z","completed_steps":8,"created_at":"2026-12-28T13:47:27.700679615Z","name":"qs-bake-probe","ref":"desktop-linux/desktop-linux/dz6arto36xff9835mn9qt9icl","status":"Completed","total_steps":8}"#;
         let list = parse_list(out, 10);
-        assert_eq!(list.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["dz6arto36xff9835mn9qt9icl", "egkm58ezgytu2q64teiq3ocfa", "3d60r36x6sfgx38qultwl37v8"], "newest first");
+        assert_eq!(
+            list.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["dz6arto36xff9835mn9qt9icl", "egkm58ezgytu2q64teiq3ocfa", "3d60r36x6sfgx38qultwl37v8"],
+            "newest first"
+        );
         let failed = &list[1];
         assert_eq!((failed.name.as_deref(), failed.status.as_str(), failed.total_steps, failed.cached_steps), (Some("api"), "error", 5, 1));
         assert_eq!(failed.created_ms, Some(1_798_465_631_561));
@@ -381,9 +385,13 @@ mod tests {
         let engine = parse_history_help(help, false);
         assert!(!engine.import && engine.import_reason.as_deref().is_some_and(|r| r.contains("Docker Desktop")));
         // WSL Containers' session: an unknown command prints Buildx's own help.
-        let none = parse_history_help("Extended build capabilities with BuildKit\n\nCommands:\n  bake        Build from a file\n  ls          List builder instances\n", true);
+        let none = parse_history_help(
+            "Extended build capabilities with BuildKit\n\nCommands:\n  bake        Build from a file\n  ls          List builder instances\n",
+            true,
+        );
         assert!(!none.list && none.reason.is_some());
-        let older = parse_history_help("Commands to work on build records\n\nCommands:\n  ls          List build records\n  rm          Remove build records\n", true);
+        let older =
+            parse_history_help("Commands to work on build records\n\nCommands:\n  ls          List build records\n  rm          Remove build records\n", true);
         assert!(older.list && !older.export && !older.import && older.import_reason.as_deref().is_some_and(|r| r.contains("0.24")));
     }
 
@@ -391,18 +399,27 @@ mod tests {
     fn history_arguments() {
         let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
         assert_eq!(docker.args_history_list(Some("multiarch")).unwrap(), ["buildx", "history", "ls", "--builder", "multiarch", "--format", "json"]);
-        assert_eq!(docker.args_history_inspect(None, "desktop-linux/desktop-linux/egkm58ezgytu2q64teiq3ocfa").unwrap(), ["buildx", "history", "inspect", "--format", "json", "egkm58ezgytu2q64teiq3ocfa"]);
+        assert_eq!(
+            docker.args_history_inspect(None, "desktop-linux/desktop-linux/egkm58ezgytu2q64teiq3ocfa").unwrap(),
+            ["buildx", "history", "inspect", "--format", "json", "egkm58ezgytu2q64teiq3ocfa"]
+        );
         assert_eq!(docker.args_history_remove(None, "egkm58ezgytu2q64teiq3ocfa").unwrap(), ["buildx", "history", "rm", "egkm58ezgytu2q64teiq3ocfa"]);
         assert!(docker.args_history_inspect(None, "--all").is_err() && docker.args_history_inspect(None, "ABC").is_err());
         let dir = std::env::temp_dir();
         let out = dir.join("shop.dockerbuild").display().to_string();
         assert_eq!(docker.args_history_export(None, &[], &out).unwrap()[3..], ["--output", &out, "--all"]);
-        assert_eq!(docker.args_history_export(None, &["egkm58ezgytu2q64teiq3ocfa".into()], &out).unwrap().last().map(String::as_str), Some("egkm58ezgytu2q64teiq3ocfa"));
+        assert_eq!(
+            docker.args_history_export(None, &["egkm58ezgytu2q64teiq3ocfa".into()], &out).unwrap().last().map(String::as_str),
+            Some("egkm58ezgytu2q64teiq3ocfa")
+        );
         assert!(docker.args_history_export(None, &[], &dir.join("shop.zip").display().to_string()).is_err());
         assert!(docker.args_history_export(None, &[], &dir.join("missing").join("x.dockerbuild").display().to_string()).is_err());
         assert!(docker.args_history_import(&dir.join("never-made.dockerbuild").display().to_string()).is_err());
         let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
         assert!(matches!(wslc.args_history_list(None), Err(EngineError::Unsupported(_))));
-        assert_eq!(imported_link("docker-desktop://dashboard/build/.imported/_/k1snr5bc6q4aebo32ydct36pz\n").as_deref(), Some("docker-desktop://dashboard/build/.imported/_/k1snr5bc6q4aebo32ydct36pz"));
+        assert_eq!(
+            imported_link("docker-desktop://dashboard/build/.imported/_/k1snr5bc6q4aebo32ydct36pz\n").as_deref(),
+            Some("docker-desktop://dashboard/build/.imported/_/k1snr5bc6q4aebo32ydct36pz")
+        );
     }
 }

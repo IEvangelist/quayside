@@ -585,6 +585,13 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "restore_save_point" => verb("Restoring", "Restored", "a save point"),
         "prune_build_cache" => verb("Clearing", "Cleared", "the build cache"),
         "rebuild_image" => pair("Building the image again".into(), "Built the image again".into()),
+        "list_bake_targets" => verb("Reading", "Read", "the Bake file's targets"),
+        "bake_targets" => {
+            let targets: Vec<&str> =
+                args.get("targets").and_then(Value::as_array).map(|t| t.iter().filter_map(Value::as_str).take(4).collect()).unwrap_or_default();
+            let what = if targets.is_empty() { "the default group".to_string() } else { targets.join(", ") };
+            verb("Baking", "Baked", &what)
+        }
         "start_container" => verb("Starting", "Started", &container),
         "stop_container" => verb("Stopping", "Stopped", &container),
         "restart_container" => verb("Restarting", "Restarted", &container),

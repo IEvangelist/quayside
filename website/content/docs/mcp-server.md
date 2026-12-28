@@ -58,6 +58,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
+| `bake` | [Bake](/docs/builds#bake): a `docker-bake.hcl`, `docker-bake.json` or Compose file's targets, groups and variables, and baking them |
 | `timeline` | `get_timeline`: what changed on an app or a container and who did it, newest first, while the [change timeline](/docs/app-details#timeline) is on in [Labs](/docs/labs) |
 | `remote` | The [remote engines](/docs/engines#remote-engines) you added, with each one's state and round trip, and a connection test of one. Adding, trusting a host key, switching and removing stay with you |
 | `logs` | `query_logs`: a container's or an app's recent logs searched with the [Logs tab's query language](/docs/container-details#queries), newest matches first, with secrets masked. `get_log_alerts`: your [alert rules](/docs/container-details#alert-rules), what each follows and when it last fired, while they're on in Labs |
@@ -106,6 +107,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `list_remote_engines`, `test_remote_engine` | The [remote engines](/docs/engines#remote-engines) you added, with each one's host, state and round trip, and which is in use. The test signs in over SSH and runs the same six steps as **Test Connection**, with the fix for the first that fails. A host key nobody has trusted yet stops it: only you trust one, in Quayside |
 | `helm_list`, `helm_history` | Helm releases in the Kubernetes context, and one release's revisions, the values it was given with secrets masked, and the objects it made |
 | `get_metrics` | CPU and memory each node and pod uses now, busiest pods first, or that the cluster has no metrics-server |
+| `list_bake_targets` | A Bake file's targets with their Dockerfiles, tags, platforms and what each builds on, its groups and the default group, and its variables as Bake reads them. Values of secret-looking variables and build arguments stay hidden |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes
@@ -169,6 +171,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `rename_container`, which says when the container's app finds it by name, and `commit_container`, which names the image and says when it pauses the container | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
+| `bake_targets`, which names every target the run builds and the tags it replaces. Each target joins the build history, as a run from the Bake page does | |
 
 Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 

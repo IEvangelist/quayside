@@ -405,6 +405,18 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 | A preview | Manifests, configs and SBOMs only | The layers are never downloaded; the Grype comparison of both SBOMs runs once per update and is kept for the session |
 | Automatic checks, when on | One check a day or a week | The schedule reads when the last check ran every 15 minutes, from that file, and checks while the window is idle |
 
+## Bake, builders and BuildKit history
+
+[Bake](../website/content/docs/builds.md#bake) reads a definition when its page opens and on **Read Again**, and nothing on the Builds or Bake page polls: the Builders section reads `buildx ls` once (kept 30 s), BuildKit history reads `history ls` once (kept 30 s, with what `history --help` offers kept 10 minutes), and a run streams. Measured in a release build on a Windows 11 PC while other builds and the accessibility audit ran, and against Docker Desktop 29.10.2 (Buildx 0.39.0) in a debug build:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Reading a definition | One round of `bake --list`, `--list type=variables` and `--print` side by side, then one `--print` of the named targets | 2.6 s cold on Docker Desktop for three targets, most of it Buildx starting (`buildkit::live::bake_runs_each_target`). Parsing a 50-target `--print` takes 378 µs (`bake/read_print_50_targets` below) |
+| Following a run | Faster than BuildKit prints; progress to the window at most every 120 ms | 49 ms for 101,060 lines of 20 targets running side by side (`bake/route_100k_lines`), 2.06 million lines a second. A three-target run on Docker Desktop took 8.9 s and sent 12 reports |
+| Making a builder | None | 18.5 s for a `docker-container` builder with its BuildKit image already pulled (`builders_are_made_used_and_removed`) |
+| Idle engine calls | Unchanged: 4 a minute on Builds, none from Bake, the builders or BuildKit history | `src/test/perf/bake.polling.dom.test.tsx` holds the Builds page and the Bake page's three tabs on Docker Engine to the budget, with none of their own commands after they open |
+| Startup JavaScript | 900 KB | 861 KB (`scripts/check-bundle.mjs`). The Bake page and its graph load with the route, Create a Builder when it opens, and the Build dialog's Advanced section with the dialog |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
@@ -421,3 +433,5 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 | `log_queries/query_100k_lines` | `(timeout OR level>=warn OR Exception) -health service:api @-2h` set on a log view of 100,000 lines from three services, answered with its bitmap | 34.9 ms |  | 2.87 million lines/s |
 | `log_queries/word_100k_lines` | One word set on the same view | 21.6 ms |  | 4.63 million lines/s |
 | `log_queries/summary_100k_lines` | The Summary panel's sums for `level>=info` on the same view: levels over time, top values and percentiles | 17.5 ms |  | 5.72 million lines/s |
+| `bake/route_100k_lines` | 101,060 lines of a Bake run's plain output followed to their targets: 20 targets of 25 steps running side by side, 200 lines a step, then each export | 49.0 ms |  | 2.06 million lines/s |
+| `bake/read_print_50_targets` | `bake --print` for 50 targets, each with tags, platforms, arguments, a registry cache and a `target:` context, read into targets | 378 µs |  | 132,000 targets/s |

@@ -32,7 +32,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Pods, Kubernetes YAML, Quadlet and secrets for Podman](specs/w2-podman-extras.md) |  | Planned |
 | Depth | [Rest idle engines](specs/w2-resource-saver.md) | `resource-saver` | Planned |
 | Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Done |
-| Depth | [Bake, builders and build cache options](specs/w2-builds-bake.md) |  | Planned |
+| Depth | [Bake, builders and build cache options](specs/w2-builds-bake.md) |  | Done |
 | Depth | [Will this app run on that engine?](specs/w2-portability.md) |  | Planned |
 | Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Planned |
 | Depth | [Dev Containers as apps](specs/w2-devcontainers.md) |  | Planned |
