@@ -904,7 +904,7 @@ pub(crate) fn from_registry(key: &RegKey) -> (Value, Option<String>) {
 }
 
 #[cfg(windows)]
-mod registry {
+pub(crate) mod registry {
     use std::ptr::{null, null_mut};
 
     use windows_sys::Win32::{

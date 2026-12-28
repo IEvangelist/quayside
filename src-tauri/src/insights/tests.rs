@@ -519,6 +519,62 @@ fn a_data_disk_near_its_limit_says_to_raise_it() {
     assert!(run(EngineKind::Docker, &Observed::default(), &disk(10 * GB, 22 * GB, 32 * GB)).is_empty());
 }
 
+// ───────────── WSL disks and memory ─────────────
+
+fn wsl_disk(on_disk: u64, used: u64) -> crate::insights::WslDisk {
+    crate::insights::WslDisk {
+        id: "docker:data".into(),
+        name: "Docker Engine's data disk".into(),
+        path: r"C:\wsl\ubuntu\quayside-data.vhdx".into(),
+        on_disk_bytes: on_disk,
+        used_bytes: used,
+        reclaimable_bytes: crate::wsldoctor::measure::reclaimable(on_disk, Some(used)).unwrap_or(0),
+    }
+}
+
+fn wsl(disks: Vec<crate::insights::WslDisk>, vm: Option<crate::insights::WslVm>) -> Gathered {
+    Gathered { wsl: Some(crate::insights::WslFacts { disks, vm }), ..Default::default() }
+}
+
+#[test]
+fn a_wsl_disk_several_times_its_data_offers_compact() {
+    let found = run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(46 * GB, 12 * GB)], None));
+    assert_eq!(kinds(&found), [InsightKind::WslDiskBloat]);
+    assert_eq!(found[0].title, "Docker Engine's data disk takes 46 GB for 12 GB of data");
+    assert_eq!(found[0].severity, Severity::Warning, "over 20 GB to free");
+    assert!(found[0].recommendation.contains("administrator approval"));
+    assert_eq!(found[0].action, Some(Action::Open { href: "/storage?wsl=compact&disk=docker%3Adata".into(), label: "Compact…".into() }));
+    assert_eq!(found[0].id, "wslDiskBloat:docker:data", "stable, so a dismissal sticks");
+    // Twice its data, or little to free, isn't worth a word; a small but bloated disk is information.
+    assert!(run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(24 * GB, 12 * GB)], None)).is_empty());
+    assert!(run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(4 * GB, GB / 4)], None)).is_empty());
+    assert_eq!(run(EngineKind::Docker, &Observed::default(), &wsl(vec![wsl_disk(10 * GB, GB)], None))[0].severity, Severity::Info);
+}
+
+#[test]
+fn a_vm_holding_far_more_than_its_containers_says_how_to_give_it_back() {
+    let vm = |held: u64, cache: Option<u64>| Some(crate::insights::WslVm { id: "wsl".into(), label: "WSL".into(), held_bytes: held, cache_bytes: cache });
+    let api = container("api", "running", "Up 1 hour");
+    let o = Observed { stats: vec![stats(&api.id, 0, samples(3_000, &[(1.0, 900 * MB)]), Vec::new())], ..with(vec![api.clone()]) };
+    let found = run(EngineKind::Docker, &o, &wsl(Vec::new(), vm(12 * GB, Some(7 * GB))));
+    assert_eq!(kinds(&found), [InsightKind::WslMemoryHeld]);
+    assert_eq!(found[0].title, "WSL holds 12 GB of this PC's memory");
+    assert_eq!(found[0].detail, "WSL holds 12 GB while 1 container uses 900 MB. 7.0 GB of it is file cache WSL hasn't given back yet.");
+    assert_eq!(found[0].severity, Severity::Warning);
+    // A running container without stats leaves what containers use unknown, so nothing is said.
+    let unsampled = with(vec![api.clone()]);
+    assert!(run(EngineKind::Docker, &unsampled, &wsl(Vec::new(), vm(12 * GB, None))).is_empty());
+    // With nothing running, all of it is held for nothing; little cache left means there's little to give back.
+    assert_eq!(kinds(&run(EngineKind::Docker, &Observed::default(), &wsl(Vec::new(), vm(6 * GB, None)))), [InsightKind::WslMemoryHeld]);
+    assert!(run(EngineKind::Docker, &Observed::default(), &wsl(Vec::new(), vm(6 * GB, Some(GB / 2)))).is_empty());
+    assert!(run(EngineKind::Docker, &o, &wsl(Vec::new(), vm(3 * GB, None))).is_empty(), "under 4 GB held isn't worth a word");
+}
+
+#[test]
+fn wsl_insights_wait_for_the_storage_page() {
+    assert!(run(EngineKind::Docker, &Observed::default(), &Gathered::default()).is_empty(), "no reading, no insight: nothing is measured for them");
+}
+
 // ───────────── Pulls that fail on the network ─────────────
 
 fn pulls(message: &str, network: crate::insights::NetworkFacts) -> Gathered {

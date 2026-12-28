@@ -47,6 +47,11 @@ fn remembered() -> Option<Remembered> {
     crate::persist::load_json(&STATE_DIR.get()?.join(REMEMBERED_FILE))
 }
 
+/// The WSL distro Docker Engine was last found in, without looking again.
+pub fn remembered_distro() -> Option<String> {
+    remembered().map(|r| r.distro)
+}
+
 fn remember(distro: &str, version: &str) {
     if let Some(dir) = STATE_DIR.get() {
         let value = Remembered { distro: distro.into(), version: version.into() };

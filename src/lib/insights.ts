@@ -37,7 +37,9 @@ export type InsightKind =
   | "logAlert"
   | "imageUpdates"
   | "updateFixesCritical"
-  | "unsignedUpdate";
+  | "unsignedUpdate"
+  | "wslDiskBloat"
+  | "wslMemoryHeld";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -84,6 +86,8 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   imageUpdates: "Updates available",
   updateFixesCritical: "Update fixes criticals",
   unsignedUpdate: "Update not signed",
+  wslDiskBloat: "WSL disk can shrink",
+  wslMemoryHeld: "WSL holding memory",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };

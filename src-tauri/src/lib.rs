@@ -61,6 +61,7 @@ mod timeline;
 mod tray;
 mod updates;
 mod watch;
+mod wsldoctor;
 
 use std::time::Duration;
 
@@ -274,6 +275,16 @@ pub fn run() {
             storage::data_disks,
             storage::data_disk_separate,
             storage::data_disk_raise,
+            wsldoctor::wsl_breakdown,
+            wsldoctor::wsl_plan,
+            wsldoctor::wsl_compact,
+            wsldoctor::wsl_sparse,
+            wsldoctor::wsl_reclaim,
+            wsldoctor::wsl_config,
+            wsldoctor::wsl_config_preview,
+            wsldoctor::wsl_config_save,
+            wsldoctor::wsl_restart_plan,
+            wsldoctor::wsl_restart,
             host::host_rename,
             host::host_restart,
             host::wsl_plugin_repair,

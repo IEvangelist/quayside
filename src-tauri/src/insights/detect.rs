@@ -553,6 +553,76 @@ fn data_disk_full(g: &Gathered, out: &mut Vec<Insight>) {
     out.push(i);
 }
 
+/// A WSL disk counts as bloated once it takes this many times what it holds, with this much to
+/// free: deleting files inside never shrinks the file on its own.
+pub const WSL_BLOAT_TIMES: u64 = 3;
+pub const WSL_BLOAT_MIN: u64 = 5 * GB;
+
+/// One of Quayside's engines' WSL disks taking several times what it holds, from what the Storage
+/// page last measured. Compact Now gives the rest back.
+fn wsl_disk_bloat(g: &Gathered, out: &mut Vec<Insight>) {
+    let Some(wsl) = &g.wsl else { return };
+    for d in &wsl.disks {
+        if d.reclaimable_bytes < WSL_BLOAT_MIN || d.on_disk_bytes < WSL_BLOAT_TIMES * d.used_bytes.max(GB) {
+            continue;
+        }
+        let severity = if d.reclaimable_bytes >= 20 * GB { Severity::Warning } else { Severity::Info };
+        let mut i = insight(
+            InsightKind::WslDiskBloat,
+            &d.id,
+            severity,
+            Subject { kind: SubjectKind::Engine, id: String::new(), name: d.name.clone() },
+            format!("{} takes {} for {} of data", d.name, bytes(d.on_disk_bytes), bytes(d.used_bytes)),
+            format!(
+                "Its file takes {} on the drive while {} is used inside. Deleting files inside a WSL disk never shrinks its file, so it stays as large as it ever got.",
+                bytes(d.on_disk_bytes),
+                bytes(d.used_bytes)
+            ),
+            &format!("Compact it on the Storage page to free about {}. Windows asks for administrator approval first.", bytes(d.reclaimable_bytes)),
+        );
+        i.evidence.push(format!("{}: {} on the drive, {} used inside", d.path, bytes(d.on_disk_bytes), bytes(d.used_bytes)));
+        i.evidence.push(format!("About {} reclaimable", bytes(d.reclaimable_bytes)));
+        i.action = open(format!("/storage?wsl=compact&disk={}", encode(&d.id)), "Compact…");
+        out.push(i);
+    }
+}
+
+/// The VM the engine runs in holding far more memory than its containers use, once the window has
+/// stats for every running container (or none runs).
+fn wsl_memory_held(o: &Observed, g: &Gathered, out: &mut Vec<Insight>) {
+    let Some(vm) = g.wsl.as_ref().and_then(|w| w.vm.as_ref()) else { return };
+    let running: Vec<&ObservedContainer> = o.containers.iter().filter(|c| c.state == "running").collect();
+    let sampled = |c: &ObservedContainer| o.stats.iter().find(|s| same_id(&s.id, &c.id)).and_then(|s| s.recent.last().or(s.trend.last())).map(|s| s.memory);
+    let Some(used) = running.iter().map(|c| sampled(c)).sum::<Option<u64>>() else { return };
+    let spare = vm.held_bytes.saturating_sub(used);
+    if vm.held_bytes < 4 * GB || vm.held_bytes < 3 * used.max(512 * MB) || spare < 3 * GB || vm.cache_bytes.is_some_and(|c| c < GB) {
+        return;
+    }
+    let severity = if spare >= 8 * GB { Severity::Warning } else { Severity::Info };
+    let containers = match running.len() {
+        0 => "no container is running".to_string(),
+        1 => format!("1 container uses {}", bytes(used)),
+        n => format!("{n} containers use {}", bytes(used)),
+    };
+    let cache = vm.cache_bytes.map(|c| format!(" {} of it is file cache WSL hasn't given back yet.", bytes(c))).unwrap_or_default();
+    let mut i = insight(
+        InsightKind::WslMemoryHeld,
+        &vm.id,
+        severity,
+        Subject { kind: SubjectKind::Engine, id: String::new(), name: vm.label.clone() },
+        format!("{} holds {} of this PC's memory", vm.label, bytes(vm.held_bytes)),
+        format!("{} holds {} while {containers}.{cache}", vm.label, bytes(vm.held_bytes)),
+        "Reclaim Now on the Storage page gives the cache back, and turning on Give memory back to Windows keeps doing it.",
+    );
+    i.evidence.push(format!("{}: {} held", vm.label, bytes(vm.held_bytes)));
+    if let Some(c) = vm.cache_bytes {
+        i.evidence.push(format!("File cache inside: {}", bytes(c)));
+    }
+    i.evidence.push(format!("Running containers: {}", bytes(used)));
+    i.action = open("/storage?wsl=memory".into(), "Reclaim Memory");
+    out.push(i);
+}
+
 /// Why a pull failed on the network, from the engine's error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PullTrouble {
@@ -1174,7 +1244,7 @@ fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 25] = [
+const ORDER: [InsightKind; 27] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
@@ -1182,6 +1252,8 @@ const ORDER: [InsightKind; 25] = [
     InsightKind::Unschedulable,
     InsightKind::LowDisk,
     InsightKind::DataDiskFull,
+    InsightKind::WslDiskBloat,
+    InsightKind::WslMemoryHeld,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::LogAlert,
@@ -1207,6 +1279,8 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     let mut out = Vec::new();
     low_disk(g, &mut out);
     data_disk_full(g, &mut out);
+    wsl_disk_bloat(g, &mut out);
+    wsl_memory_held(o, g, &mut out);
     pull_network(engine, g, &mut out);
     containers(o, g, now, &mut out);
     log_alerts(g, now, &mut out);

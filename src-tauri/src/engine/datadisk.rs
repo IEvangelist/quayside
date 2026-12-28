@@ -441,6 +441,9 @@ mod vhd {
 }
 
 pub use vhd::virtual_size;
+/// For the WSL disk live tests, which make a throwaway data disk of their own.
+#[cfg(all(test, windows))]
+pub use vhd::create as create_vhdx;
 
 // ───────────── Talking to WSL ─────────────
 

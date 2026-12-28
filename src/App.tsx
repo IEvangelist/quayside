@@ -120,6 +120,8 @@ function UpdatesSchedule() {
   const on = usePreferences().preferences.imageUpdateChecks !== "off";
   return on ? <UpdatesRunner /> : null;
 }
+/** Compact When Idle's watcher: nothing at all until a disk is waiting for its engine to be idle. */
+const WslCompactWatcher = lazy(() => import("./lib/wslCompactWatcher"));
 /** Ask Quayside's dock loads the first time it opens. */
 const AskDock = lazy(() => import("./components/ai/AskDock").then((m) => ({ default: m.AskDock })));
 
@@ -441,6 +443,7 @@ function Workspace() {
         <BackgroundDiagnosis />
         {alertsOn && <LogAlertsListener />}
         <UpdatesSchedule />
+        <WslCompactWatcher />
       </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />

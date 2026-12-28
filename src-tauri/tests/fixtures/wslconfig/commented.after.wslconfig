@@ -1,0 +1,16 @@
+# Settings for every WSL 2 distro. Edited by hand, so keep the notes.
+[wsl2]
+# 50% of 64 GB is too much while I build
+Memory = 12GB   # raise again after the release
+processors=8
+localhostForwarding=true
+kernelCommandLine = vsyscall=emulate
+
+; a semicolon comment WSL also skips
+[experimental]
+sparseVhd=true
+hostAddressLoopback=true
+autoMemoryReclaim=gradual
+
+[general]
+instanceIdleTimeout=-1

@@ -67,6 +67,7 @@ mod remote;
 mod sandbox;
 mod savepoints;
 mod templates;
+mod wsl;
 
 // ───────────── What the server needs from the app ─────────────
 
@@ -557,6 +558,11 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Destroy,
         open_world: false,
     },
+    reader(
+        "get_wsl_storage",
+        "Get WSL Storage",
+        "Windows: each WSL disk's size on the drive, what's used inside and what compacting frees, and the memory WSL's VMs hold.",
+    ),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -669,6 +675,7 @@ pub const TOOLSETS: &[Toolset] = &[
         summary: "Helm releases (list, history, upgrade, roll back) and CPU and memory from the metrics API",
         tools: &["helm_list", "helm_history", "get_metrics", "helm_upgrade", "helm_rollback"],
     },
+    Toolset { name: "wsl", summary: "WSL disks and memory", tools: &["get_wsl_storage"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -1873,6 +1880,10 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         }),
         "test_remote_engine" => boxed(move || async move { remote::test(ctx, parse(args)?).await.map(render) }),
         "helm_list" | "helm_history" | "get_metrics" | "helm_upgrade" | "helm_rollback" => kubernetes::call(ctx, spec, name, args, consent),
+        "get_wsl_storage" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            wsl::storage(ctx).await.map(render)
+        }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

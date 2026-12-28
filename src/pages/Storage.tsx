@@ -1,15 +1,19 @@
 import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, RefreshCw, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, SkeletonRows } from "../components/ui";
 import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatCount, pluralize } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { BREAKDOWN_KEY, onWindows } from "../lib/wsldoctor";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { DataLocations } from "../components/DataLocations";
 import { DataDisks } from "../components/DataDisks";
+
+const WslDoctor = lazy(() => import("../components/WslDoctor"));
 
 const meta: Record<UsageKind, { label: string; noun: string; plural?: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
@@ -73,6 +77,7 @@ function PruneButton({ kind, disabled }: { kind: UsageKind; disabled: boolean })
 
 export function StoragePage() {
   const usage = useDiskUsage();
+  const queryClient = useQueryClient();
   const { activeInfo } = useEngine();
   const free = useAssist({ label: "Free Up Space", subject: activeInfo?.displayName ?? "this engine", enabled: !!activeInfo, input: () => ({ assist: "space", engine: activeInfo!.kind }) });
   const categories = usage.data?.categories ?? [];
@@ -99,7 +104,15 @@ export function StoragePage() {
         </div>
         <div className="header-actions">
           {free.button}
-          <Button variant="quiet" icon={RefreshCw} isPending={usage.isRefetching} onPress={() => void usage.refetch()}>
+          <Button
+            variant="quiet"
+            icon={RefreshCw}
+            isPending={usage.isRefetching}
+            onPress={() => {
+              void usage.refetch();
+              if (onWindows) void queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY });
+            }}
+          >
             Refresh
           </Button>
         </div>
@@ -174,12 +187,17 @@ export function StoragePage() {
           {usage.data?.diskFile && (
             <Banner tone="info" icon={Info} title={`${activeInfo?.displayName ?? "The engine"} keeps ${formatBytes(usage.data.diskFile.sizeBytes)} on disk`}>
               Everything lives in one virtual disk, <span className="mono path-wrap">{usage.data.diskFile.path}</span>. Cleaning up frees space inside it for new images and
-              containers; the file itself doesn't shrink on its own.
+              containers; the file itself doesn't shrink on its own.{onWindows ? " Compact under WSL disks gives that space back to the drive." : ""}
             </Banner>
           )}
         </>
       )}
 
+      {onWindows && (
+        <Suspense fallback={<SkeletonRows rows={3} label="Measuring WSL's disks" />}>
+          <WslDoctor />
+        </Suspense>
+      )}
       <DataLocations />
       <DataDisks />
     </div>

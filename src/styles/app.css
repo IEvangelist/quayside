@@ -22503,3 +22503,168 @@ tr[data-expanded] .compat-chevron {
 .upd-tick-text .subtle {
   font-size: var(--text-sm);
 }
+
+/* ───────────── WSL disk and memory (Storage) ───────────── */
+
+.wsl-section {
+  margin-top: var(--s6);
+}
+
+.wsl-lede {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.wsl-disk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s0) var(--s2);
+  min-width: 0;
+}
+
+.wsl-distro {
+  max-width: 100%;
+  overflow: clip;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On the drive, with what's used inside filled and what compacting frees hatched. */
+.wsl-bar {
+  display: flex;
+  max-width: 28rem;
+  height: 0.5rem;
+  margin-block: var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  overflow: clip;
+}
+
+.wsl-bar-used {
+  background: var(--info);
+}
+
+.wsl-bar-free {
+  background: repeating-linear-gradient(135deg, var(--ink-3) 0 2px, transparent 2px 5px);
+}
+
+.wsl-reading {
+  max-width: 28rem;
+  height: 0.5rem;
+  margin-block: var(--s1);
+}
+
+.wsl-disk[data-worth] .storage-row-reclaim {
+  color: var(--ink-2);
+  font-weight: var(--weight-semibold);
+}
+
+.wsl-scheduled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.wsl-manual,
+.wsl-manual-body {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.wsl-manual > .btn {
+  justify-self: start;
+}
+
+.wsl-disclosure svg {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.wsl-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.wsl-step-title {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.wsl-plan-lede {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.wsl-admin {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line));
+  background: var(--info-soft);
+}
+
+.wsl-admin .engine-restart-icon {
+  color: var(--info);
+}
+
+.wsl-command {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.wsl-plan-note {
+  max-width: 72ch;
+  margin: 0;
+}
+
+.wsl-distros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s0) var(--s4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.wsl-distros li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wsl-config {
+  margin-top: var(--s3);
+}
+
+.wsl-config-foot {
+  display: grid;
+  gap: var(--s2);
+}
+
+.wsl-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: var(--s2);
+}
+
+.wsl-status {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+@media (forced-colors: active) {
+  .wsl-bar-used {
+    background: CanvasText;
+  }
+
+  .wsl-bar-free {
+    border-inline-start: var(--hairline) dashed CanvasText;
+    background: Canvas;
+  }
+}

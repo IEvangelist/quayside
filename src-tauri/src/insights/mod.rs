@@ -82,6 +82,10 @@ pub enum InsightKind {
     UpdateFixesCritical,
     /// The image here is signed and its update isn't.
     UnsignedUpdate,
+    /// A WSL disk of one of Quayside's engines takes several times what it holds (`wsldoctor`).
+    WslDiskBloat,
+    /// The WSL VM the engine runs in holds far more memory than its containers use.
+    WslMemoryHeld,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,6 +352,38 @@ pub struct Gathered {
     pub log_alerts: Vec<crate::logalerts::Firing>,
     /// Updates the last check found, with what previews and signature checks learned about them.
     pub updates: Vec<UpdateFacts>,
+    /// What the Storage page last measured of WSL's disks and the engine's VM, never measured here.
+    pub wsl: Option<WslFacts>,
+}
+
+/// WSL's disks and memory as the Storage page last read them (`wsldoctor`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WslFacts {
+    /// Quayside's engines' disks whose use inside is known.
+    pub disks: Vec<WslDisk>,
+    /// The VM the engine runs in.
+    pub vm: Option<WslVm>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WslDisk {
+    /// The Storage page's name for it, `docker:data`.
+    pub id: String,
+    /// "Docker Engine's data disk".
+    pub name: String,
+    pub path: String,
+    pub on_disk_bytes: u64,
+    pub used_bytes: u64,
+    pub reclaimable_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WslVm {
+    pub id: String,
+    pub label: String,
+    pub held_bytes: u64,
+    /// Its file cache, which Reclaim Now gives back.
+    pub cache_bytes: Option<u64>,
 }
 
 /// A pull that failed, from Pull, an app's pull or Run.
@@ -776,6 +812,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
         network,
         log_alerts: crate::logalerts::recent(engine, now),
         updates: updates(data_dir, engine),
+        wsl: crate::wsldoctor::facts(engine),
     };
     detect::detect(engine, observed, &gathered, now)
 }
