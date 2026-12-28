@@ -40,8 +40,8 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | Command | What it does |
 |---|---|
 | `quayside status` | Whether Quayside is running and its engine answers, with the MCP server and Docker API. It never starts Quayside |
-| `quayside engines` | The engines on this computer, each with its state and version, and the one in use |
-| `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple`, as **Settings** > **Engines** does |
+| `quayside engines` | The engines on this computer, each with its state and version, and the one in use. A [remote engine](/docs/engines#remote-engines) in use gets a row of its own, with its host |
+| `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple` on this computer, as **Settings** > **Engines** does |
 | `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
 | `quayside ports [<port>]` | Every published port with what answers there, where it goes and the program holding it, as the [Ports](/docs/ports) page shows them. Given a port, what publishes it, what listens on it and whether Windows reserved it |
 | `quayside templates` | Lists the [templates](/docs/templates) and what you've launched. `launch <template>` says what it creates, asks, then launches it and prints how to connect, with the passwords masked |
