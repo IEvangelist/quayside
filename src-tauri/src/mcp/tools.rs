@@ -409,7 +409,7 @@ pub const SPECS: &[Spec] = &[
         "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Asks the user first.",
         false,
     ),
-    changer("rename_container", "Rename Container", "Renames a container, which keeps running. Asks the user first.", false),
+    changer("rename_container", "Rename Container", "Renames a container; it keeps running. Asks the user first.", false),
     changer("commit_container", "Commit Container", "Saves a container's files as a new image. Asks the user first.", false),
     reader(
         "list_sandboxes",
@@ -541,7 +541,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
     Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
-    Toolset { name: "containers", summary: "rename containers and commit them to images", tools: &["rename_container", "commit_container"] },
+    Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
