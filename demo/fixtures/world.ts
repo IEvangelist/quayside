@@ -21,13 +21,14 @@ import type {
   WatchSpec,
 } from "../../src/lib/api";
 import { findImage, imageUse } from "./images";
+import { demoOs, scenario } from "./params";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, upFor } from "./util";
 
-export const scenario = typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("scenario") ?? "");
+export { scenario };
 /** ?os=mac shows the app as it runs on a Mac with Apple silicon, with Apple's containers in use. */
-export const onMac = typeof location !== "undefined" && new URLSearchParams(location.search).get("os") === "mac";
+export const onMac = demoOs === "mac";
 /** ?os=linux shows the app on a Linux desktop, with Docker Engine and Podman installed natively. */
-export const onLinux = typeof location !== "undefined" && new URLSearchParams(location.search).get("os") === "linux";
+export const onLinux = demoOs === "linux";
 
 const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
   kind === "wslc"

@@ -158,6 +158,7 @@ async function runFlow({ flow }, attempt) {
     const known = (id) => demo.scenarios.includes(id) || (demo.scenarioPrefixes ?? []).some((prefix) => id.startsWith(`${prefix}-`));
     if (demo.scenario && !known(demo.scenario))
       throw new FlowError(`Unknown scenario "${demo.scenario}". The demo knows ${demo.scenarios.join(", ")}. A feature adds its own as \`scenarios\` in demo/fixtures/features/<id>.ts.`);
+    if (demo.problems?.length) throw new FlowError(`The demo couldn't use what the flow set: ${demo.problems.join(" ")}`);
     healthy();
     for (const [i, step] of flow.steps.entries()) {
       stepIndex = i + 1;

@@ -2,10 +2,13 @@
 // src/App.tsx and fails if Quayside exits, a page shows the "hit a problem" screen or doesn't render,
 // or there's an uncaught error or a CSP violation. Other console errors are listed as warnings; the
 // unit tests cover them. No container engine is needed.
-// Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine] [--shots dir]
+// Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine] [--features all] [--shots dir]
 // The exe must be a production build (tauri build, release or --debug); a plain cargo build loads the dev server.
 // With no engine ready, only the Welcome page shows, so the script checks it, then stands in an engine
 // for the UI (--stub-engine forces that) and visits every route; the backend still answers every other call.
+// --features runs Quayside with QUAYSIDE_FEATURES set to it (`all`, or flag ids), so the pages are
+// checked with those Labs flags on, and fails unless Quayside reports each of them on. Without it,
+// QUAYSIDE_FEATURES is left unset whatever the shell has.
 // --shots saves a screenshot of each page it checks. On CI, the results also go to the job summary.
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
@@ -24,6 +27,9 @@ const port = Number(arg("port", "9556"));
 const identifier = arg("identifier", /[\\/]debug[\\/]/i.test(exe) ? "dev.quayside.debug" : "dev.quayside.app");
 const forceStub = process.argv.includes("--stub-engine");
 const shots = arg("shots") && resolve(arg("shots"));
+const features = arg("features");
+/** How the run is labelled in the log and the job summary. */
+const pass = features ? ` with QUAYSIDE_FEATURES=${features}` : "";
 const STUB_FLAG = "quayside-smoke-stub";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,6 +91,8 @@ const warnings = [];
 /** Each page checked, for the job summary. */
 const visited = [];
 let paint = null;
+/** The Labs flags on, with --features. */
+let labs = null;
 /** Stops before launching anything. */
 const bail = (message) => {
   console.error(`smoke: ${message}`);
@@ -104,14 +112,17 @@ if (await portInUse()) bail(`Port ${port} is already in use; pass --port to pick
 const profile = join(dirname(exe), `smoke-webview2-${process.pid}`);
 
 const started = Date.now();
+const env = {
+  ...process.env,
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+  // Quayside passes this to WebView2 itself; some WebView2 installs ignore the variable above.
+  QUAYSIDE_REMOTE_DEBUGGING_PORT: String(port),
+  WEBVIEW2_USER_DATA_FOLDER: profile,
+};
+if (features) env.QUAYSIDE_FEATURES = features;
+else delete env.QUAYSIDE_FEATURES;
 const child = spawn(exe, [], {
-  env: {
-    ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-    // Quayside passes this to WebView2 itself; some WebView2 installs ignore the variable above.
-    QUAYSIDE_REMOTE_DEBUGGING_PORT: String(port),
-    WEBVIEW2_USER_DATA_FOLDER: profile,
-  },
+  env,
   // Stderr says why it quit: a panic's message, or Rust's note that a thread overflowed its stack.
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -119,7 +130,7 @@ let stderr = "";
 child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
 let exited = null;
 child.on("exit", (code) => (exited = code ?? "signal"));
-log(`started ${exe} (pid ${child.pid})`);
+log(`started ${exe} (pid ${child.pid})${pass}`);
 /** How Quayside ended, with the NTSTATUS in hex (0xC00000FD is a stack overflow) and what it wrote to stderr. */
 const exitReport = () => {
   const code = typeof exited === "number" ? `code ${exited}${exited < 0 || exited > 0xffff ? `, 0x${(exited >>> 0).toString(16).toUpperCase()}` : ""}` : exited;
@@ -199,6 +210,23 @@ try {
   await crashed();
   await violations();
 
+  if (features) {
+    // QUAYSIDE_FEATURES turns on only shipped flags (and flags it names), so with none shipped yet
+    // this pass covers no flag's work; it still has to show that Quayside read the variable.
+    where = "Labs";
+    const view = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("features_list").catch((e) => ({ error: String(e?.message ?? e) })));
+    if (view.error) fail(`[Labs] features_list failed: ${view.error}`);
+    else {
+      const wanted = features.toLowerCase().split(/[,; ]+/).filter(Boolean);
+      if (view.environment?.value !== features.trim()) fail(`[Labs] Quayside didn't read QUAYSIDE_FEATURES=${features}; features_list reports ${JSON.stringify(view.environment)}`);
+      if (view.environment?.unknown?.length) fail(`[Labs] QUAYSIDE_FEATURES names no Labs feature called ${view.environment.unknown.join(" or ")}`);
+      const due = view.features.filter((f) => f.available && f.lock?.by !== "policy" && (wanted.includes("all") ? f.shipped : wanted.includes(f.id)));
+      for (const f of due.filter((f) => !f.on)) fail(`[Labs] ${f.title} is off, though QUAYSIDE_FEATURES=${features} turns it on`);
+      labs = view.features.filter((f) => f.on).map((f) => f.title);
+      log(`QUAYSIDE_FEATURES=${features} turns on ${labs.length ? labs.join(", ") : "no Labs feature: none has shipped yet"}`);
+    }
+  }
+
   if (!(await page.locator(".shell").count())) {
     log("no engine is ready: checked the Welcome page; standing in an engine to render every route");
     const before = problems.length;
@@ -270,20 +298,21 @@ if (uniqueWarnings.length) {
 }
 if (problems.length) {
   const unique = [...new Set(problems)];
-  console.error(`smoke: FAILED with ${unique.length} problem(s):`);
+  console.error(`smoke: FAILED${pass} with ${unique.length} problem(s):`);
   for (const p of unique) console.error(`  - ${p}`);
   process.exitCode = 1;
 } else {
-  log(`passed in ${Math.round((Date.now() - started) / 1000)} s`);
+  log(`passed${pass} in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   const unique = [...new Set(problems)];
   const md = [
-    `## Smoke test ${unique.length ? "❌ failed" : "✅ passed"}`,
+    `## Smoke test${pass} ${unique.length ? "❌ failed" : "✅ passed"}`,
     "",
     `${visited.length} pages checked in ${Math.round((Date.now() - started) / 1000)} s` + (paint === null ? "" : `, first paint ${paint} ms`) + (shots ? ". Screenshots are in the run's artifacts." : "."),
     "",
+    ...(labs ? [`Labs flags on: ${labs.length ? labs.join(", ") : "none, since no Labs feature has shipped yet"}.`, ""] : []),
     ...(unique.length ? ["**Problems**", "", ...unique.map((p) => `- ${p.replaceAll("\n", " ")}`), ""] : []),
     ...(uniqueWarnings.length ? ["**Console errors** (not failures)", "", ...uniqueWarnings.map((w) => `- ${w.replaceAll("\n", " ")}`), ""] : []),
     "| Page | Result |",

@@ -12,7 +12,7 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 | Flows | The flow runner over the demo (`e2e/flows.mjs`) | `pnpm demo:build && pnpm flows` | `flows`, two shards |
 | Accessibility | `e2e/a11y-demo.mjs`, six modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
 | Live engines | `src-tauri/src/live.rs` and module live tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` | `live.yml`, by hand |
-| Smoke | `e2e/smoke.mjs` on the Windows release build | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` | `smoke` |
+| Smoke | `e2e/smoke.mjs` on the Windows release build, then again with every shipped Labs flag on | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` (add `--features all` for the second run) | `smoke` |
 | Benches | criterion (`src-tauri/benches/hot_paths.rs`) | `pnpm bench` | `perf`, for reading only |
 | App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | By hand before landing background work |
 
@@ -100,13 +100,13 @@ Each step is an object with one step key and its options. A step fails after its
 | `emit` | `{ emit: "mcp://confirm-closed", payload: 7 }` | Sends an app event, as the backend would. |
 | `run` | `{ run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }), title: "Shrink the window" }` | A function for anything the other steps can't do. |
 
-`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `readonly`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent). Options can also sit inside the target, so `{ expect: { role: "radio", name: "Preview", count: 0 } }` reads the same as `{ expect: { role: "radio", name: "Preview" }, count: 0 }`; `text` there is the target itself only when nothing else names one, so `{ waitFor: { role: "alert", text: "isn't supported" } }` waits for the alert to say so.
+`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `readonly`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern, and with several matches on screen, the step is about the one that reads it; `value` is a field's value; `attr` maps attribute names to values (`null` for absent). Options can also sit inside the target, so `{ expect: { role: "radio", name: "Preview", count: 0 } }` reads the same as `{ expect: { role: "radio", name: "Preview" }, count: 0 }`; `text` there is the target itself only when nothing else names one, so `{ waitFor: { role: "alert", text: "isn't supported" } }` waits for the alert to say so.
 
 `expectIpc` checks the commands the UI sent to the backend, from the demo's IPC log. It looks at calls made since the last step that does something (`go`, `click`, `hover`, `focus`, `type`, `fill`, `press`, `emit` or `run`), so it tests what that step caused. `args` matches the arguments it names and ignores the rest; a value can be exact, a pattern, or a function that returns whether it fits. Without `count`, one matching call is enough. `count: 0` asserts nothing matching was called; any other count must match exactly.
 
 `shot` saves an image to `e2e/_flows/shots/<flow id>/` for a person to look at. Nothing compares them, so add one at each state worth reviewing. A fixed clock and no animation keep them the same between runs.
 
-The runner also fails a flow when the page throws, when the UI calls a command no fixture answers, when the view crashes, and when the flow names a scenario the demo doesn't know.
+The runner also fails a flow when the page throws, when the UI calls a command no fixture answers, when the view crashes, when the flow names a scenario the demo doesn't know, and when the demo can't use a switch the flow set, such as a `policy` no fixture defines or a `now` that isn't a time.
 
 ### Running them
 
@@ -149,9 +149,11 @@ The demo reads these from its URL (`demo/fixtures/params.ts`). Flows set them fr
 | `?scenario=<id>` | A prepared state, such as `welcome` (no engine chosen) or `long` (every name very long). |
 | `?os=mac`, `?os=linux` | The Mac or Linux app. |
 | `?flags=a,b`, `?flags=all` | Labs flags on from the start. Fixtures ask with `flagOn(id)`. |
-| `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it or spelled out. |
+| `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it (`org`, `org-labs`, `typo` in `demo/fixtures/features/w0-flags-policy.ts`) or spelled out. |
 | `?now=<ISO time>` | The clock starts there and runs on (`demo/fixtures/clock.ts`). |
 | `?ipclog=1` | Every IPC call is kept on `window.__quaysideIpc`, which `expectIpc` reads. |
+
+Fixtures read switches from `params.ts` rather than the URL, so there's one parser. A switch the demo can't use goes on `window.__quaysideDemo.problems` through `problem()`, and a flow fails on it before its first step.
 
 A feature's fixtures go in `demo/fixtures/features/<id>.ts`, exporting `handlers` and, when it adds any, `scenarios`: each scenario's id and what it shows. Scenario ids start with the feature's id. A handler reads the active one as `scenario` from `demo/fixtures/world.ts`. `src/test/demo.test.ts` fails when two files answer the same command or claim the same scenario, and a flow that names a scenario nobody declared fails before its first step, listing the ones that exist. A file that exports no `scenarios` has any `<id>-<state>` scenario taken as its own, unchecked, so declare them to have typos caught.
 

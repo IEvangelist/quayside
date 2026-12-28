@@ -125,7 +125,8 @@ async function actionFailed(error, loc, verb, target) {
 async function until(check, timeout) {
   const end = Date.now() + timeout;
   for (;;) {
-    const why = await check();
+    // The page can change under a check, such as an element it was reading going away: look again.
+    const why = await check().catch((e) => (e instanceof FlowError ? e.message : `The page changed while it was being checked: ${squash(String(e?.message ?? e).split("\n")[0])}`));
     if (!why) return null;
     if (Date.now() >= end) return why;
     await sleep(100);
@@ -207,7 +208,17 @@ async function expectProblem(page, step) {
     const n = await locate(page, target).count();
     if (!inRange(n, step.count)) return `Expected ${countText(step.count)} × ${name}, found ${n}.`;
   }
-  const el = await pick(page, target);
+  // With text to read and several matches on screen, the step is about the one that reads it.
+  let shown = null;
+  let el;
+  if (step.text !== undefined && !(isPlain(target) && target.nth !== undefined)) {
+    const all = locate(page, target);
+    shown = await all
+      .evaluateAll((els) => els.flatMap((e, i) => (e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" ? [{ i, text: e.innerText ?? e.textContent ?? "" }] : [])))
+      .catch(() => []);
+    const reading = shown.find((s) => textHolds(step.text, squash(s.text)));
+    el = reading ? all.nth(reading.i) : await pick(page, target);
+  } else el = await pick(page, target);
   const checksContent = step.text !== undefined || step.value !== undefined || step.attr !== undefined;
   const state = step.state ?? (step.count === undefined && !checksContent ? "visible" : undefined);
   if (state) {
@@ -216,7 +227,13 @@ async function expectProblem(page, step) {
   }
   if (!checksContent) return null;
   if ((await el.count()) === 0) return `No ${name}.`;
-  if (step.text !== undefined) {
+  if (step.text !== undefined && shown?.length > 1) {
+    if (!shown.some((s) => textHolds(step.text, squash(s.text))))
+      return `None of the ${shown.length} matches for ${name} reads ${quoted(step.text)}. They read ${shown
+        .slice(0, 5)
+        .map((s) => JSON.stringify(cut(squash(s.text))))
+        .join(", ")}${shown.length > 5 ? ", and more" : ""}.`;
+  } else if (step.text !== undefined) {
     const actual = squash(await el.innerText({ timeout: 1000 }).catch(() => el.textContent({ timeout: 1000 })));
     if (!textHolds(step.text, actual)) return `Expected ${name} to read ${quoted(step.text)}, but it reads ${JSON.stringify(cut(actual))}.`;
   }

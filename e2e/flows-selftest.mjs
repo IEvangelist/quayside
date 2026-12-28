@@ -16,6 +16,8 @@ export const flows = [
       { expectIpc: { cmd: "containers_list", args: { engine: /^wsl/ } } },
       { expectIpc: { cmd: "image_pull", count: 0 } },
       { expect: { role: "row", name: /shop-web-1/ }, count: 1 },
+      // Several rows match; the one that reads it counts.
+      { waitFor: { role: "row", text: "shop-web-1" } },
       { go: "#/images" },
       { expectUrl: /^#\/images/ },
       { expect: { role: "heading", name: "Images", exact: true } },
@@ -38,6 +40,14 @@ export const flows = [
     error: /Expected heading "Containers" to read "Vessels", but it reads "Containers"/,
     route: "#/containers",
     steps: [{ expect: { role: "heading", name: "Containers", exact: true }, text: "Vessels", timeout: 500 }],
+  },
+  {
+    id: "selftest-expect-text-many",
+    title: "Text none of several matches reads names what they read",
+    outcome: "fail",
+    error: /None of the \d+ matches for row reads "Vessels"\. They read "/,
+    route: "#/containers",
+    steps: [{ expect: { role: "row" }, text: "Vessels", timeout: 500 }],
   },
   {
     id: "selftest-missing-target",
@@ -94,6 +104,15 @@ export const flows = [
     error: /Unknown scenario "no-such-scenario"\. The demo knows .*welcome/,
     route: "#/containers",
     scenario: "no-such-scenario",
+    steps: [{ wait: 0 }],
+  },
+  {
+    id: "selftest-unknown-policy",
+    title: "A policy no fixture defines fails before any step",
+    outcome: "fail",
+    error: /The demo couldn't use what the flow set: \?policy=no-such-policy names no policy; the demo has org, /,
+    route: "#/containers",
+    policy: "no-such-policy",
     steps: [{ wait: 0 }],
   },
   {

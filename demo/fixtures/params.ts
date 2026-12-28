@@ -12,6 +12,14 @@
  */
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 
+/** Switches the demo couldn't use, such as a policy no fixture defines. A flow fails on any of them (`e2e/flows.mjs`). */
+export const problems: string[] = [];
+/** Records a switch the demo couldn't use, and says so in the console. */
+export function problem(text: string) {
+  problems.push(text);
+  console.warn(`[demo] ${text}`);
+}
+
 export const scenario = params.get("scenario") ?? "";
 
 const os = params.get("os");
@@ -34,7 +42,7 @@ function readPolicy(raw: string | null): { name: string | null; value: Record<st
     try {
       return { name: null, value: JSON.parse(raw) as Record<string, unknown> };
     } catch {
-      console.warn(`[demo] ?policy= isn't valid JSON; ignoring it.`, raw);
+      problem("?policy= isn't valid JSON, so no policy is in effect.");
       return { name: null, value: null };
     }
   }
@@ -49,7 +57,7 @@ export const fixedNow: number | null = (() => {
   if (!raw) return null;
   const at = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
   if (Number.isFinite(at)) return at;
-  console.warn(`[demo] ?now=${raw} isn't a time; use an ISO time such as 2026-12-21T16:30:00Z.`);
+  problem(`?now=${raw} isn't a time; use an ISO time such as 2026-12-21T16:30:00Z.`);
   return null;
 })();
 

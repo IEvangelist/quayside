@@ -4,6 +4,7 @@
  * filesystems are all derived from these, so every view of an image agrees with the others.
  */
 import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, CompareOs, PinOwner, TextDiff } from "../../src/lib/api";
+import { scenario } from "./params";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, rng, sha } from "./util";
 
 export interface FileDef {
@@ -731,7 +732,7 @@ IMAGES.push({
 });
 
 // ?scenario=long (see world.ts): an image whose registry path, name and tag are all unusually long.
-if (typeof location !== "undefined" && new URLSearchParams(location.search).get("scenario") === "long") {
+if (scenario === "long") {
   const ubuntu = IMAGES.find((i) => i.seed === "ubuntu")!;
   IMAGES.push({
     ...ubuntu,

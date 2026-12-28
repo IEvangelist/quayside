@@ -52,6 +52,15 @@ describe("the demo's URL switches", () => {
     expect((await load("?policy=%7Bnot%20json")).policy).toEqual({ name: null, value: null });
   });
 
+  it("lists the switches it couldn't use, so a flow fails on them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await load("?now=soon&policy=%7Bnot%20json")).problems).toEqual([
+      "?policy= isn't valid JSON, so no policy is in effect.",
+      "?now=soon isn't a time; use an ISO time such as 2026-12-21T16:30:00Z.",
+    ]);
+    expect((await load("?now=2026-12-21T16:30:00Z&policy=org")).problems).toEqual([]);
+  });
+
   it("starts the clock at ?now= and lets it run from there", async () => {
     await load("?now=2026-12-21T16:30:00Z");
     await import("../../demo/fixtures/clock");

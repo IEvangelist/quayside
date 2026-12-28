@@ -4,13 +4,14 @@
  * `features_list` lists the flags each feature's fixture in this folder exports as `flags` once its
  * feature ships. `?flags=a,b` (or `?flags=all`) starts those flags on, as if turned on earlier.
  * `?policy=` picks one of the policies below by name (`org`, `org-labs` or `typo`), or takes a policy as
- * JSON. The `w0-flags-policy-sample` scenario fills Labs with sample flags, so flows and the
- * accessibility audit cover a flag that's off, one that's on, one that can't run here and one that's
- * locked (with `?policy=org-labs`).
+ * JSON. `../params.ts` reads both from the URL. The `w0-flags-policy-sample` scenario fills Labs with
+ * sample flags, so flows and the accessibility audit cover a flag that's off, one that's on, one that
+ * can't run here and one that's locked (with `?policy=org-labs`).
  */
 import type { EngineErrorPayload } from "../../../src/lib/api";
 import type { EffectKind, Feature, FeatureId, FeatureLock, FeaturesView } from "../../../src/lib/features";
 import type { PolicyEntry, PolicySetting, PolicyView } from "../../../src/lib/policy";
+import { allFlags, flagOn, flags, policy as policyParam, problem } from "../params";
 import { internals, type Handler } from "../plumbing";
 import { onLinux, onMac, scenario } from "../world";
 
@@ -78,9 +79,6 @@ export const SAMPLE_FLAGS: DemoFlag[] = [
   },
 ];
 
-const params = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
-const flagsParam = (params.get("flags") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
-const policyParam = params.get("policy") ?? "";
 const sample = scenario === "w0-flags-policy-sample";
 
 /** Every flag a fixture here exports, and the samples in the sample scenario. */
@@ -160,15 +158,11 @@ export function policyView(policy: Raw, source: string, unknown: [string, string
 const NO_POLICY: PolicyView = { managed: false, sources: [], entries: [], settings: [], unknown: [], issues: [], readMs: 0.1 };
 
 function currentPolicy(): PolicyView {
-  if (!policyParam) return NO_POLICY;
-  const named = POLICIES[policyParam];
+  if (policyParam.value) return policyView(policyParam.value, HKLM);
+  if (!policyParam.name) return NO_POLICY;
+  const named = Object.hasOwn(POLICIES, policyParam.name) ? POLICIES[policyParam.name] : undefined;
   if (named) return policyView(named.policy, named.source, named.unknown, named.issues);
-  try {
-    const raw = JSON.parse(policyParam) as unknown;
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) return policyView(raw as Raw, HKLM);
-  } catch {
-    // Not JSON: no policy, as with a name nothing defines.
-  }
+  problem(`?policy=${policyParam.name} names no policy; the demo has ${Object.keys(POLICIES).join(", ")}, or takes one as JSON.`);
   return NO_POLICY;
 }
 
@@ -179,10 +173,10 @@ const policy = currentPolicy();
 const os = onMac ? "macos" : onLinux ? "linux" : "windows";
 const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
 const ruleOf = (id: FeatureId) => policy.entries.find((e) => e.key === `features.${id}`);
-const chosen = new Set<FeatureId>(shippedFlags().map((f) => f.id).filter((id) => flagsParam.includes("all") || flagsParam.includes(id)));
+const chosen = new Set<FeatureId>(shippedFlags().map((f) => f.id).filter(flagOn));
 const confirmed = new Set<FeatureId>(chosen);
 // The sample scenario starts with Resource saver on, so Labs shows a flag of each kind.
-if (sample && !flagsParam.length) {
+if (sample && !allFlags && !flags.size) {
   chosen.add("resource-saver");
   confirmed.add("resource-saver");
 }

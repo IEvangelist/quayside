@@ -5,17 +5,17 @@ import "./fixtures/clock";
 import pkg from "../package.json";
 import { scenarios, undeclaredScenarioPrefixes } from "./fixtures/handlers";
 import { installMocks } from "./fixtures/mock";
-import { allFlags, demoOs, fixedNow, flags, policy, scenario } from "./fixtures/params";
+import { allFlags, demoOs, fixedNow, flags, policy, problems, scenario } from "./fixtures/params";
 
 declare global {
   interface Window {
     /** What the demo was started with, for flows to check (`e2e/flows.mjs`). */
-    __quaysideDemo?: { scenario: string; scenarios: string[]; scenarioPrefixes: string[]; os: string; flags: string[]; policy: typeof policy; now: number | null };
+    __quaysideDemo?: { scenario: string; scenarios: string[]; scenarioPrefixes: string[]; os: string; flags: string[]; policy: typeof policy; now: number | null; problems: string[] };
   }
 }
 
 installMocks();
-window.__quaysideDemo = { scenario, scenarios: Object.keys(scenarios), scenarioPrefixes: undeclaredScenarioPrefixes, os: demoOs, flags: allFlags ? ["all"] : [...flags], policy, now: fixedNow };
+window.__quaysideDemo = { scenario, scenarios: Object.keys(scenarios), scenarioPrefixes: undeclaredScenarioPrefixes, os: demoOs, flags: allFlags ? ["all"] : [...flags], policy, now: fixedNow, problems };
 // A few past updates, so About shows its update history.
 const day = 86_400_000;
 localStorage.setItem(
@@ -42,10 +42,9 @@ localStorage.setItem(
   ]),
 );
 // The demo shows the Windows app on every OS, or the Mac or Linux app with ?os=mac or ?os=linux.
-const os = new URLSearchParams(location.search).get("os");
-const mac = os === "mac";
-document.documentElement.dataset.platform = mac ? "macos" : os === "linux" ? "linux" : "windows";
-if (os === "linux") localStorage.setItem("quayside.lastEngineName", "Docker Engine");
+const mac = demoOs === "mac";
+document.documentElement.dataset.platform = mac ? "macos" : demoOs === "linux" ? "linux" : "windows";
+if (demoOs === "linux") localStorage.setItem("quayside.lastEngineName", "Docker Engine");
 if (mac) {
   localStorage.setItem("quayside.lastEngineName", "Apple Containers");
   // macOS draws the window's traffic lights itself, so the browser demo paints stand-ins where

@@ -358,6 +358,13 @@ jobs:
           # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
           node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe --shots smoke-shots
+      # Again with every shipped Labs flag on, so work behind a flag can't break a page.
+      - name: Smoke test with every Labs flag on
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
+          node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe --features all --shots smoke-shots/features-all
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
