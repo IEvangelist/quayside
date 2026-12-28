@@ -1,0 +1,345 @@
+// The change timeline (docs/specs/w2-change-timeline.md): journeys for the flow runner
+// (e2e/flows.mjs) and extra routes for the accessibility audit (e2e/a11y-demo.mjs).
+//
+// With flags: ["change-timeline"] the timeline was on before the demo loaded, and the shop app's
+// tells a story (demo/fixtures/features/w2-change-timeline.ts): shop-worker-1 ran out of memory four
+// times after you applied a 128 MB limit someone added in their editor; GitHub Copilot CLI stopped
+// it and took the limit out; you applied that with api's new image, and api became healthy. Flows
+// run at 10:30 AM in Chicago on Monday, December 21, 2026.
+
+/** An entry's title, which opens and closes it. */
+const entry = (name) => ({ role: "button", name, exact: true });
+const flagSwitch = '.labs-flag:has-text("Change timeline") .labs-switch';
+const number = (v) => typeof v === "number";
+
+export const flows = [
+  {
+    id: "timeline-off",
+    title: "With the flag off there's no Timeline tab and nothing is read; a link to the tab says how to turn it on",
+    route: "#/apps/shop",
+    steps: [
+      { waitFor: { role: "tab", name: "Graph" } },
+      { expect: { role: "tab", name: "Timeline" }, count: 0 },
+      { go: "#/apps/shop?tab=timeline" },
+      { expect: { role: "heading", name: "The change timeline is off" } },
+      { expect: { role: "tab", name: "Timeline" }, state: "selected" },
+      { expectIpc: { command: "timeline_list", count: 0 } },
+      { click: { role: "button", name: "Turn On in Labs" } },
+      { expectUrl: "#/settings?section=labs" },
+      { expect: { role: "group", name: "Turn on Change timeline?" } },
+      { expect: { text: "Keeps up to 5 MB per app or container in Quayside's data folder, for 30 days" } },
+      { click: { role: "button", name: "Turn On", exact: true } },
+      { expectIpc: { command: "features_set", args: { id: "change-timeline", on: true } } },
+      { expect: { role: "switch", name: "Change timeline" }, state: "checked" },
+      // It records from the moment it went on, so there's nothing yet.
+      { go: "#/apps/shop?tab=timeline" },
+      { expect: { role: "heading", name: "Nothing recorded yet" } },
+      { expect: { text: /Recording since Dec 21, 2026/ } },
+      { expectIpc: { command: "timeline_list", args: { subject: { kind: "app", name: "shop" }, before: null } } },
+    ],
+  },
+  {
+    id: "timeline-app",
+    title: "An app's timeline groups what happened by day, says who did it, and points a crash loop at the change just before it",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { waitFor: entry("Recreated api and worker") },
+      // One read for the tab. New entries arrive as an event, so nothing polls.
+      { expectIpc: { command: "timeline_list", args: { subject: { kind: "app", name: "shop" }, before: null, limit: 200 }, count: 1 } },
+      { expect: { role: "heading", name: "Today" } },
+      { expect: { role: "heading", name: "Yesterday" } },
+      { expect: { role: "heading", name: "Saturday, December 12" } },
+      { expect: { text: "Not recording from Dec 15, 2026, 10:30 AM to Dec 19, 2026, 9:30 AM" } },
+      { expect: entry("Edited compose.yaml") },
+      { expect: { css: '.timeline-by[data-actor="agent"]', hasText: "GitHub Copilot CLI" } },
+      { expect: entry("Crashed and restarted 4 times on worker") },
+      { expect: { text: "Since 7:03:00 AM, over 8 min" } },
+      { shot: "app" },
+      { click: { role: "button", name: /^2 min after recreated worker/ } },
+      { expect: entry("Recreated worker"), state: "expanded" },
+      { expect: entry("Recreated worker"), state: "focused" },
+      { expect: { text: "What the engine reported" } },
+      // The keyboard opens and closes entries too.
+      { press: "Enter" },
+      { expect: entry("Recreated worker"), state: "collapsed" },
+    ],
+  },
+  {
+    id: "timeline-filter",
+    title: "Changes and Problems narrow the timeline, and the filter finds an agent's entries by its name",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { click: { role: "radio", name: "Problems" } },
+      { expect: entry("Crashed and restarted 4 times on worker") },
+      { expect: entry("Recreated api and worker"), count: 0 },
+      { click: { role: "radio", name: "Changes" } },
+      { expect: entry("Recreated api and worker") },
+      { expect: entry("Stopped (exit code 143) on worker") },
+      { expect: entry("Became healthy on api"), count: 0 },
+      { expect: entry("Crashed and restarted 4 times on worker"), count: 0 },
+      { click: { role: "radio", name: "All" } },
+      { fill: { role: "searchbox", name: "Filter the timeline" }, value: "copilot" },
+      { expect: entry("Edited compose.yaml") },
+      { expect: entry("Stopped (exit code 143) on worker") },
+      { expect: entry("Recreated worker"), count: 0 },
+      { fill: { role: "searchbox", name: "Filter the timeline" }, value: "nothing like this" },
+      { expect: { text: /No entries match/ } },
+      { click: { role: "button", name: "Clear Filter" } },
+      { expect: entry("Recreated worker") },
+      // Filtering works on what's loaded; it never reads again.
+      { expectIpc: { command: "timeline_list", count: 0 } },
+    ],
+  },
+  {
+    id: "timeline-apply-detail",
+    title: "An Apply Changes entry shows what it recreated and why, the compose diff with values masked, and links the new image to Compare",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { click: entry("Recreated api and worker") },
+      { expect: entry("Recreated api and worker"), state: "expanded" },
+      { expect: { text: "because its image changed" } },
+      { expect: { text: "because its settings changed" } },
+      { expect: { text: "4 min 11 s" } },
+      { expect: { text: "memory: 128M" } },
+      { expect: { text: "WORKER_CONCURRENCY: [redacted]" } },
+      { expect: { text: "What the engine reported" } },
+      { shot: "apply-detail" },
+      { click: { role: "link", name: "Compare the old and new shop-api:latest" } },
+      { expectUrl: /#\/images\/compare\?a=sha256:[0-9a-f]{64}&b=sha256:[0-9a-f]{64}$/ },
+    ],
+  },
+  {
+    id: "timeline-container",
+    title: "A container's timeline shows its own history, and Logs Around This opens its logs a minute either side",
+    route: "#/containers/shop-api-1?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { waitFor: entry("Became healthy") },
+      { expectIpc: { command: "timeline_list", args: { subject: { kind: "container", name: "shop-api-1" } }, count: 1 } },
+      { expect: entry("Recreated with a new image") },
+      { click: entry("Became healthy") },
+      { click: { role: "button", name: "Logs Around This" } },
+      { expectIpc: { command: "timeline_logs", args: { container: /^[0-9a-f]{64}$/, at: number } } },
+      { expect: { role: "dialog", name: "Logs around 7:24:00 AM" } },
+      { expect: { role: "log", name: "Logs of shop-api-1 around 7:24:00 AM" } },
+      { expect: { text: "GET /health 200 2 ms" } },
+      { expect: { css: ".timeline-log-line[data-moment]", hasText: "Became healthy" } },
+      { shot: "logs-around" },
+      { press: "Escape" },
+      { expect: { role: "dialog" }, count: 0 },
+      { click: entry("Became healthy") },
+      // Yesterday's entries are from the container Apply Changes replaced; its logs went with it.
+      { click: entry("Stopped (exit code 143)") },
+      { expect: { role: "button", name: "Logs Around This" }, state: "disabled" },
+      { expect: { text: "shop-api-1 was recreated since, so these logs went with the container it replaced." } },
+    ],
+  },
+  {
+    id: "timeline-diagnose",
+    title: "Diagnose From Here asks the assistant about the moment an entry happened",
+    route: "#/containers/shop-worker-1?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { click: entry("Stopped (exit code 143)") },
+      { click: { role: "button", name: "Diagnose From Here" } },
+      { expectIpc: { command: "ai_assist_prepare", args: { input: { assist: "container", trouble: "stopped", at: number } } } },
+      { expect: { role: "dialog", name: "Diagnose From Here: shop-worker-1" } },
+    ],
+  },
+  {
+    id: "timeline-clear",
+    title: "Clear deletes one app's timeline after asking, and recording goes on",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { click: { role: "button", name: "Clear…" } },
+      { expect: { role: "alertdialog", name: "Clear shop's timeline?" } },
+      { expect: { role: "button", name: "Cancel" }, state: "focused" },
+      { click: { role: "button", name: "Clear Timeline" } },
+      { expectIpc: { command: "timeline_clear", args: { engine: "wslc", subject: { kind: "app", name: "shop" } } } },
+      { expect: { role: "heading", name: "Nothing recorded yet" } },
+      { expect: { text: /Recording since/ } },
+    ],
+  },
+  {
+    id: "timeline-live",
+    title: "The tab reads its timeline again when the backend says it changed, and only then",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    steps: [
+      { waitFor: entry("Recreated api and worker") },
+      { emit: "timeline://changed", payload: { engine: "wslc", subjects: [{ kind: "app", name: "blog" }] } },
+      { wait: 300 },
+      { expectIpc: { command: "timeline_list", count: 0 } },
+      { emit: "timeline://changed", payload: { engine: "wslc", subjects: [{ kind: "app", name: "shop" }] } },
+      { expectIpc: { command: "timeline_list", args: { subject: { kind: "app", name: "shop" } }, count: 1 } },
+    ],
+  },
+  {
+    id: "timeline-turn-off",
+    title: "Turning the timeline off stops recording and offers to delete what it kept",
+    route: "#/settings?section=labs",
+    flags: ["change-timeline"],
+    steps: [
+      { waitFor: { role: "switch", name: "Change timeline" } },
+      { expect: { role: "switch", name: "Change timeline" }, state: "checked" },
+      { click: flagSwitch },
+      { expectIpc: { command: "features_set", args: { id: "change-timeline", on: false } } },
+      { expect: { role: "group", name: "Delete what it recorded?" } },
+      { expect: { role: "button", name: "Keep It" }, state: "focused" },
+      { expect: { text: /Quayside still keeps [\d.]+ kB it recorded for 6 apps and containers/ } },
+      { shot: "kept" },
+      { click: { role: "button", name: "Delete Recorded Changes", exact: true } },
+      { expectIpc: { command: "timeline_clear", args: { engine: null, subject: null } } },
+      { expect: { text: "Deleted the recorded changes" } },
+      { expect: { role: "group", name: "Delete what it recorded?" }, count: 0 },
+      { expect: { role: "switch", name: "Change timeline" }, state: "focused" },
+    ],
+  },
+  {
+    id: "timeline-keep",
+    title: "The palette's Turn Off links to what the timeline kept, and Keep It leaves it",
+    route: "#/containers",
+    flags: ["change-timeline"],
+    steps: [
+      { press: "Control+k" },
+      { type: "Turn Off Change" },
+      { click: { role: "menuitem", name: "Turn Off Change timeline" } },
+      { expectIpc: { command: "features_set", args: { id: "change-timeline", on: false } } },
+      { expect: { text: "Change timeline is off" } },
+      { click: { role: "button", name: "Review What It Kept" } },
+      { expectUrl: "#/settings?section=labs" },
+      { expect: { role: "group", name: "Delete what it recorded?" } },
+      // Keep It has focus, so Enter keeps everything; toasts can't get in the way of a key.
+      { expect: { role: "button", name: "Keep It" }, state: "focused" },
+      { press: "Enter" },
+      { expect: { role: "group", name: "Delete what it recorded?" }, count: 0 },
+      { expectIpc: { command: "timeline_clear", count: 0 } },
+    ],
+  },
+  {
+    id: "timeline-kept-off",
+    title: "With the timeline off, its tab says how much it still keeps and deletes it after asking",
+    route: "#/apps/shop?tab=timeline",
+    scenario: "w2-change-timeline-kept",
+    steps: [
+      { expect: { role: "heading", name: "The change timeline is off" } },
+      { expect: { text: /Quayside still keeps [\d.]+ kB it recorded for 6 apps and containers while the timeline was on/ } },
+      { expectIpc: { command: "timeline_list", count: 0 } },
+      { click: { role: "button", name: "Delete Recorded Changes…" } },
+      { expect: { role: "alertdialog", name: "Delete recorded changes?" } },
+      { click: { role: "button", name: "Delete Recorded Changes", exact: true } },
+      { expectIpc: { command: "timeline_clear", args: { engine: null, subject: null } } },
+      { expect: { text: /Quayside still keeps/ }, count: 0 },
+    ],
+  },
+  {
+    id: "timeline-locked",
+    title: "When the organization turns the timeline off, the tab says so and Labs shows the lock",
+    route: "#/apps/shop?tab=timeline",
+    policy: { version: 1, features: { "change-timeline": "off" } },
+    steps: [
+      { expect: { role: "heading", name: "Your organization turned off the change timeline" } },
+      { expect: { role: "button", name: "Turn On in Labs" }, count: 0 },
+      { expectIpc: { command: "timeline_list", count: 0 } },
+      { go: "#/settings?section=labs" },
+      { expect: { role: "switch", name: "Change timeline" }, state: "disabled" },
+      { expect: { text: "Set by your organization" } },
+      { press: "Control+k" },
+      { type: "Turn On Change" },
+      { expect: { role: "menuitem", name: "Turn On Change timeline" }, count: 0 },
+    ],
+  },
+  {
+    id: "timeline-empty",
+    title: "A timeline with nothing recorded yet says since when it records",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    scenario: "w2-change-timeline-empty",
+    steps: [
+      { expect: { role: "heading", name: "Nothing recorded yet" } },
+      { expect: { text: /Quayside has recorded since Dec 21, 2026, 10:28 AM/ } },
+      { expect: { role: "button", name: "Clear…" }, state: "disabled" },
+    ],
+  },
+  {
+    id: "timeline-error",
+    title: "A timeline Quayside can't read says why, and Try Again reads it again",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    scenario: "w2-change-timeline-error",
+    steps: [
+      { expect: { text: "Quayside couldn't read this timeline" } },
+      { expect: { text: /in use by another program/ } },
+      { click: { role: "button", name: "Try Again" } },
+      { expectIpc: { command: "timeline_list", count: 1 } },
+    ],
+  },
+  {
+    id: "timeline-many",
+    title: "A long timeline reads 200 entries at a time, and past that draws only the rows in view",
+    route: "#/containers/shop-api-1?tab=timeline",
+    flags: ["change-timeline"],
+    scenario: "w2-change-timeline-many",
+    steps: [
+      { waitFor: { role: "button", name: "Show Older" } },
+      { expectIpc: { command: "timeline_list", args: { before: null, limit: 200 }, count: 1 } },
+      { click: { role: "button", name: "Show Older" } },
+      { expectIpc: { command: "timeline_list", args: { before: number, limit: 200 }, count: 1 } },
+      { expect: { css: ".timeline-virtual" } },
+      {
+        run: async ({ page }) => {
+          const drawn = await page.locator(".timeline-entry").count();
+          if (drawn === 0 || drawn > 80) throw new Error(`${drawn} of 400 rows are drawn; only the ones in view should be.`);
+        },
+        title: "Only the rows in view are drawn",
+      },
+    ],
+  },
+  {
+    id: "timeline-small-window",
+    title: "The timeline and an open entry fit the smallest window",
+    route: "#/apps/shop?tab=timeline",
+    flags: ["change-timeline"],
+    viewport: { width: 960, height: 640 },
+    steps: [
+      { click: entry("Recreated api and worker") },
+      { expect: { text: "because its image changed" } },
+      {
+        run: async ({ page }) => {
+          const wide = await page.evaluate(() => [...document.querySelectorAll(".timeline-scroll, .timeline-detail")].some((el) => el.scrollWidth > el.clientWidth + 1));
+          if (wide) throw new Error("The timeline scrolls sideways at 960x640.");
+        },
+        title: "Nothing scrolls sideways",
+      },
+      { shot: "small-window" },
+    ],
+  },
+];
+
+export const a11y = [
+  { id: "app-timeline", route: "?flags=change-timeline#/apps/shop?tab=timeline" },
+  {
+    id: "app-timeline-open",
+    route: "?flags=change-timeline#/apps/shop?tab=timeline",
+    steps: [{ wait: 600 }, { click: entry("Recreated api and worker") }, { click: entry("Crashed and restarted 4 times on worker") }, { wait: 300 }],
+  },
+  { id: "container-timeline", route: "?flags=change-timeline#/containers/shop-worker-1?tab=timeline" },
+  {
+    id: "timeline-logs",
+    route: "?flags=change-timeline#/containers/shop-api-1?tab=timeline",
+    steps: [{ wait: 600 }, { click: entry("Became healthy") }, { click: { role: "button", name: "Logs Around This" } }, { wait: 400 }],
+  },
+  { id: "timeline-off", route: "#/apps/shop?tab=timeline" },
+  { id: "timeline-kept", route: "?scenario=w2-change-timeline-kept#/apps/shop?tab=timeline" },
+  { id: "timeline-many", route: "?flags=change-timeline&scenario=w2-change-timeline-many#/containers/shop-api-1?tab=timeline" },
+  {
+    id: "settings-labs-kept",
+    route: "?flags=change-timeline#/settings?section=labs",
+    steps: [{ wait: 600 }, { click: flagSwitch }, { wait: 400 }],
+    probe: ".labs-confirm",
+  },
+];

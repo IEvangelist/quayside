@@ -1,5 +1,6 @@
 //! Benches for the hot paths that run on a user's data: reading log lines, parsing a Compose file,
-//! indexing an image layer, checking a Dockerfile and reading a project folder to containerize it.
+//! indexing an image layer, checking a Dockerfile, reading a project folder to containerize it,
+//! and recording and reading the change timeline.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
@@ -302,5 +303,35 @@ fn subnets(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize, subnets);
+/// The change timeline's file: recording one entry, which happens on every engine event, and
+/// reading the 1,000 newest, about what a busy day leaves and more than a Timeline tab's first page.
+fn timelines(c: &mut Criterion) {
+    let dir = std::env::temp_dir().join(format!("quayside-bench-timeline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a folder for the bench's timelines");
+    // 2026-12-21 16:30 UTC; the files' entries run up to it, a minute apart.
+    let now = 1_797_870_600_000;
+    let mut day = Vec::new();
+    for n in 0..1_000u64 {
+        day.extend(bench::timeline_line(now - (1_000 - n as i64) * 60_000, n));
+        day.push(b'\n');
+    }
+    let read = dir.join("read.jsonl");
+    std::fs::write(&read, &day).expect("the bench's timeline");
+    assert_eq!(bench::timeline_read(&read, 1_000, now).expect("the timeline reads"), 1_000);
+    let appended = dir.join("append.jsonl");
+    std::fs::write(&appended, &day).expect("the bench's timeline");
+    let line = bench::timeline_line(now, 7);
+
+    let mut group = c.benchmark_group("timeline");
+    group.sample_size(50).throughput(Throughput::Elements(1));
+    // The file grows as it runs, so this includes the compaction that keeps it under 5 MB.
+    group.bench_function("append_one_entry", |b| b.iter(|| bench::timeline_append(black_box(&appended), black_box(&line), now)));
+    group.throughput(Throughput::Elements(1_000));
+    group.bench_function("read_1000_entries", |b| b.iter(|| bench::timeline_read(black_box(&read), 1_000, now)));
+    group.finish();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize, subnets, timelines);
 criterion_main!(benches);

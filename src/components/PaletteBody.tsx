@@ -12,7 +12,7 @@ import { api, type AppModel, type Container, type EngineErrorPayload, type Watch
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { featureCommands, featuresApi, FEATURES_KEY, useFeatures } from "../lib/features";
+import { featureCommands, featuresApi, FEATURES_KEY, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
@@ -133,7 +133,14 @@ export function PaletteBody({ close }: { close: () => void }) {
           : void featuresApi.set(c.id, c.on).then(
               (view) => {
                 queryClient.setQueryData(FEATURES_KEY, view);
-                notify({ tone: "ok", title: `${c.title} is ${c.on ? "on" : "off"}` }, "info");
+                notify(
+                  {
+                    tone: "ok",
+                    title: `${c.title} is ${c.on ? "on" : "off"}`,
+                    action: !c.on && KEEPS_AFTER_OFF.includes(c.id) ? { label: "Review What It Kept", href: `/settings?section=labs&kept=${c.id}` } : undefined,
+                  },
+                  "info",
+                );
               },
               (err: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't turn ${c.on ? "on" : "off"} ${c.title}`, description: err.message }, "failure"),
             ),

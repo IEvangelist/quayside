@@ -316,6 +316,20 @@ pub fn stats(out: &str) -> Vec<ContainerStats> {
 
 pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
     let r = json_records(line).into_iter().next()?;
+    let attributes = r.get("Attributes").and_then(|a| a.as_object());
+    let attr = |key: &str| attributes.and_then(|a| field(a, key));
+    let details = EventDetails {
+        project: attr("com.docker.compose.project").or_else(|| attr("io.podman.compose.project")),
+        service: attr("com.docker.compose.service").or_else(|| attr("io.podman.compose.service")),
+        image: field(&r, "Image").or_else(|| attr("image")),
+        exit_code: field(&r, "ContainerExitCode").and_then(|c| c.trim().parse().ok()),
+        health: field(&r, "HealthStatus"),
+        old_name: None,
+        time_ms: field(&r, "timeNano")
+            .and_then(|t| t.parse::<i128>().ok())
+            .and_then(|nanos| i64::try_from(nanos / 1_000_000).ok())
+            .or_else(|| field(&r, "Time").and_then(|t| super::parse::parse_rfc3339(&t)).and_then(|t| i64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok())),
+    };
     Some(EngineEvent {
         engine: EngineKind::Podman,
         generation,
@@ -324,6 +338,7 @@ pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
         id: field(&r, "ID").or_else(|| field(&r, "Name"))?,
         name: field(&r, "Name"),
         time: field(&r, "Time").and_then(|t| t.parse::<i64>().ok().or_else(|| parse_time(&t))),
+        details,
     })
 }
 

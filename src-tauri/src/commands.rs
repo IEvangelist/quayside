@@ -233,7 +233,9 @@ pub async fn engine_install(
 
 #[crate::telemetry::command]
 pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
-    state.backend_for(engine)?.containers().await
+    let list = state.backend_for(engine)?.containers().await?;
+    crate::timeline::saw(engine, &list);
+    Ok(list)
 }
 
 #[crate::telemetry::command]
@@ -263,7 +265,13 @@ pub async fn object_inspect(state: State<'_, AppState>, engine: EngineKind, obje
 
 #[crate::telemetry::command]
 pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id: String, action: ContainerAction) -> EngineResult<()> {
+    let acting =
+        crate::timeline::acting(engine, crate::timeline::Target::container(&id, None), crate::timeline::Expect::of(action), crate::timeline::Actor::You);
     let result = state.backend_for(engine)?.container_action(&id, action).await;
+    if let Err(e) = &result {
+        crate::timeline::action_failed(engine, &id, None, crate::timeline::Expect::verb(action), e, crate::timeline::Actor::You);
+    }
+    drop(acting);
     let action = format!("{action:?}").to_lowercase();
     telemetry::outcome("container.action", format_args!("{action} {id}"), &[("container.id", id.clone()), ("action", action.clone())], &result);
     result
@@ -279,7 +287,14 @@ pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, mut s
 
 #[crate::telemetry::command]
 pub async fn object_remove(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String, force: bool) -> EngineResult<()> {
+    let container = object == ObjectType::Container;
+    let acting = container
+        .then(|| crate::timeline::acting(engine, crate::timeline::Target::container(&id, None), crate::timeline::Expect::Remove, crate::timeline::Actor::You));
     let result = state.backend_for(engine)?.remove(object, &id, force).await;
+    if let (true, Err(e)) = (container, &result) {
+        crate::timeline::action_failed(engine, &id, None, "remove", e, crate::timeline::Actor::You);
+    }
+    drop(acting);
     let object = format!("{object:?}").to_lowercase();
     telemetry::outcome(
         "object.removed",
@@ -489,7 +504,13 @@ pub async fn image_history(state: State<'_, AppState>, engine: EngineKind, refer
 
 #[crate::telemetry::command]
 pub async fn container_update_restart(state: State<'_, AppState>, engine: EngineKind, id: String, restart: String) -> EngineResult<()> {
-    state.backend_for(engine)?.update_restart(&id, &restart).await
+    let acting = crate::timeline::acting(engine, crate::timeline::Target::container(&id, None), crate::timeline::Expect::Update, crate::timeline::Actor::You);
+    let result = state.backend_for(engine)?.update_restart(&id, &restart).await;
+    if let Err(e) = &result {
+        crate::timeline::action_failed(engine, &id, None, "change its restart policy", e, crate::timeline::Actor::You);
+    }
+    drop(acting);
+    result
 }
 
 #[crate::telemetry::command]
@@ -502,7 +523,17 @@ pub async fn container_recreate(
     start: bool,
     on_progress: Channel<String>,
 ) -> EngineResult<String> {
-    state.backend_for(engine)?.recreate_container(&id, &next, &previous, start, |phase| drop(on_progress.send(phase.to_string()))).await
+    let backend = state.backend_for(engine)?;
+    let name = next.name.clone().or_else(|| previous.name.clone());
+    let acting = crate::timeline::acting(
+        engine,
+        crate::timeline::Target::container(&id, name.as_deref()),
+        crate::timeline::Expect::Recreate,
+        crate::timeline::Actor::You,
+    );
+    let result = backend.recreate_container(&id, &next, &previous, start, |phase| drop(on_progress.send(phase.to_string()))).await;
+    crate::timeline::recreated(engine, &id, &previous, &next, &result, &acting);
+    result
 }
 
 #[crate::telemetry::command]
@@ -945,7 +976,8 @@ pub async fn app_job(app: AppHandle, state: State<'_, AppState>, engine: EngineK
     let mut log = |line: String| {
         let _ = on_output.send(line);
     };
-    let result = crate::apps::run(&backend, &op, &token, &mut log).await;
+    let scope = crate::timeline::Scope::new(crate::timeline::Actor::You);
+    let result = crate::timeline::app_op(engine, &op.name, op.action, op.remove_volumes, scope, crate::apps::run(&backend, &op, &token, &mut log)).await;
     state.finish_job(&job_id);
     if result.is_ok() {
         crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await;

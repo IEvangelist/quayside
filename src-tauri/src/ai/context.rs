@@ -213,12 +213,25 @@ pub enum AssistInput {
     Trace { engine: EngineKind, trace: TraceFacts },
     #[serde(rename_all = "camelCase")]
     Fix { engine: EngineKind, file: String, finding: FindingFacts },
-    /// Quayside reads the container's state, health log and recent logs itself.
+    /// Quayside reads the container's state, health log and recent logs itself. `at` is a moment
+    /// picked on the change timeline (Diagnose From Here): its changes and logs come too.
     #[serde(rename_all = "camelCase")]
-    Container { engine: EngineKind, id: String, trouble: ContainerTrouble },
-    /// Quayside reads the app's containers, their logs and its preflight findings itself.
+    Container {
+        engine: EngineKind,
+        id: String,
+        trouble: ContainerTrouble,
+        #[serde(default)]
+        at: Option<i64>,
+    },
+    /// Quayside reads the app's containers, their logs and its preflight findings itself, and the
+    /// changes around `at` when one was picked on the change timeline.
     #[serde(rename_all = "camelCase")]
-    App { engine: EngineKind, name: String },
+    App {
+        engine: EngineKind,
+        name: String,
+        #[serde(default)]
+        at: Option<i64>,
+    },
     /// Quayside reads the Kubernetes app's workloads, pods, events and troubled containers' logs itself.
     #[serde(rename_all = "camelCase")]
     KubeApp { engine: EngineKind, id: String },
@@ -567,6 +580,26 @@ fn notes(d: &mut Doc, about: &str, notes: &[Note]) {
     ));
 }
 
+/// What the change timeline adds to a diagnosis (`crate::timeline`): the latest changes, or those
+/// around a moment picked with Diagnose From Here, with the container's logs from then.
+#[derive(Debug, Clone, Default)]
+pub struct Changes {
+    pub lines: Vec<String>,
+    pub at: Option<i64>,
+    pub logs: Vec<String>,
+}
+
+fn changes(d: &mut Doc, about: &str, c: &Changes) {
+    if let Some(at) = c.at {
+        d.fact("The user asked about", &format!("what happened around {}", crate::timeline::utc(at)));
+    }
+    if !c.lines.is_empty() {
+        d.fact("Change timeline", "what Quayside recorded happening, newest first. \"by the engine\" means nothing in Quayside asked for it: a restart policy, a crash, or a command run elsewhere");
+        d.block(&format!("Changes to {about}"), &c.lines, 30, "text");
+    }
+    d.block("Log lines from a minute either side of that moment", &c.logs, 60, "text");
+}
+
 pub fn failure(engine: EngineKind, job: &JobFacts, command: Option<&FailedCommand>) -> Built {
     let mut d = Doc::default();
     d.heading("A job Quayside ran failed.");
@@ -753,7 +786,7 @@ pub fn container_facts(v: &serde_json::Value) -> ContainerFacts {
     }
 }
 
-pub fn container(engine: EngineKind, trouble: ContainerTrouble, c: &ContainerFacts, logs: &[String], app_notes: &[Note]) -> Built {
+pub fn container(engine: EngineKind, trouble: ContainerTrouble, c: &ContainerFacts, logs: &[String], app_notes: &[Note], recorded: &Changes) -> Built {
     let mut d = Doc::default();
     d.heading(match trouble {
         ContainerTrouble::Stopped => "A container that stopped with an error, or keeps restarting.",
@@ -782,6 +815,7 @@ pub fn container(engine: EngineKind, trouble: ContainerTrouble, c: &ContainerFac
         d.fact("App", app);
         notes(&mut d, &format!("its app, {app}"), app_notes);
     }
+    changes(&mut d, &c.name, recorded);
     d.block("Last log lines", logs, 40, "text");
     d.finish(match trouble {
         ContainerTrouble::Stopped => AssistKind::ContainerStopped,
@@ -867,7 +901,14 @@ pub fn kube_app(model: &crate::appmodel::AppModel, logs: &[(String, Vec<String>)
     d.finish(AssistKind::KubeApp)
 }
 
-pub fn app(engine: EngineKind, model: &crate::appmodel::AppModel, logs: &[(String, Vec<String>)], findings: &[crate::netdiag::findings::Finding], app_notes: &[Note]) -> Built {
+pub fn app(
+    engine: EngineKind,
+    model: &crate::appmodel::AppModel,
+    logs: &[(String, Vec<String>)],
+    findings: &[crate::netdiag::findings::Finding],
+    app_notes: &[Note],
+    recorded: &Changes,
+) -> Built {
     let mut d = Doc::default();
     d.heading("A Compose app that isn't fully running.");
     d.fact("App", &model.name);
@@ -879,6 +920,7 @@ pub fn app(engine: EngineKind, model: &crate::appmodel::AppModel, logs: &[(Strin
     let edges: Vec<String> = model.edges.iter().map(|e| format!("{} waits on {}", e.to, e.from)).collect();
     d.block("Start order", &edges, 20, "text");
     notes(&mut d, "this app", app_notes);
+    changes(&mut d, "this app", recorded);
     for (name, lines) in logs.iter().take(3) {
         d.block(&format!("Last log lines from {name}"), lines, 20, "text");
     }
@@ -1390,14 +1432,36 @@ mod tests {
         assert_eq!((f.finished_at.as_deref(), f.error.as_deref()), (None, None), "zero times and empty errors are absent");
         assert_eq!(f.healthcheck.as_deref(), Some("curl -f http://localhost:5000/health"));
         assert_eq!(f.health_log, ["exit 0 at t1: ok", "exit 7 at t2: curl: (7) Failed to connect"]);
-        let b = container(EngineKind::Docker, ContainerTrouble::Stopped, &f, &["listening on 5000".into(), "Killed".into()], &[]);
+        let b = container(EngineKind::Docker, ContainerTrouble::Stopped, &f, &["listening on 5000".into(), "Killed".into()], &[], &Changes::default());
         assert_eq!(b.kind, AssistKind::ContainerStopped);
         for expected in ["Container: shop-api-1", "Exit code: 137", "Killed for running out of memory: yes", "Memory limit: 256 MB", "Restarts so far: 4", "Restart policy: on-failure", "Last log lines:", "Killed"] {
             assert!(b.prompt.contains(expected), "missing {expected:?} in\n{}", b.prompt);
         }
         assert!(!b.prompt.contains("hunter2") && !b.prompt.contains("DB_PASSWORD"));
-        let u = container(EngineKind::Docker, ContainerTrouble::Unhealthy, &f, &[], &[]);
+        let u = container(EngineKind::Docker, ContainerTrouble::Unhealthy, &f, &[], &[], &Changes::default());
         assert!(u.prompt.contains("Health check: curl -f") && u.prompt.contains("Failed checks in a row: 3") && u.system.contains("health check"), "{}", u.prompt);
+        assert!(!u.prompt.contains("Change timeline"), "nothing recorded, nothing said");
+    }
+
+    #[test]
+    fn a_diagnosis_includes_what_the_change_timeline_recorded() {
+        let f = container_facts(&inspect());
+        let recorded = Changes {
+            lines: vec!["2026-12-21 16:12:00 UTC · api: Exited with code 1".into(), "2026-12-21 16:10:00 UTC · Recreated api, by Claude Code".into()],
+            at: Some(1_797_869_520_000),
+            logs: vec!["16:11:59.120 Error: password=hunter2 was rejected".into()],
+        };
+        let b = container(EngineKind::Docker, ContainerTrouble::Stopped, &f, &[], &[], &recorded);
+        for expected in [
+            "The user asked about: what happened around 2026-12-21 16:12:00 UTC",
+            "Changes to shop-api-1:",
+            "Recreated api, by Claude Code",
+            "Log lines from a minute either side of that moment:",
+            "was rejected",
+        ] {
+            assert!(b.prompt.contains(expected), "missing {expected:?} in\n{}", b.prompt);
+        }
+        assert!(!b.prompt.contains("hunter2"), "the moment's logs are redacted like the rest");
     }
 
     #[test]
@@ -1451,7 +1515,7 @@ mod tests {
             fix: "Publish on 8081.".into(),
             snippet: None,
         };
-        let b = app(EngineKind::Wslc, &model, &[("worker".into(), vec!["Error: DB_URL missing".into()])], &[finding], &[]);
+        let b = app(EngineKind::Wslc, &model, &[("worker".into(), vec!["Error: DB_URL missing".into()])], &[finding], &[], &Changes::default());
         assert_eq!(b.kind, AssistKind::App);
         for expected in ["App: shop", "Status:", "Containers:", "Last log lines from worker:", "Error: DB_URL missing", "Port 8080 is in use (problem): Another program holds it. Fix: Publish on 8081."] {
             assert!(b.prompt.contains(expected), "missing {expected:?} in\n{}", b.prompt);
@@ -1487,7 +1551,7 @@ mod tests {
         let mut saved = vec![note("db takes 40 s to start on this PC", None), note("api needs the VPN\nfor the payments sandbox", Some("Visual Studio Code")), note("hand-edited token=hunter2", None)];
         saved.extend((0..20).map(|i| note(&format!("filler {i}"), None)));
         let c = ContainerFacts { name: "shop-api-1".into(), app: Some("shop".into()), ..Default::default() };
-        let b = container(EngineKind::Docker, ContainerTrouble::Stopped, &c, &[], &saved);
+        let b = container(EngineKind::Docker, ContainerTrouble::Stopped, &c, &[], &saved, &Changes::default());
         for expected in [
             "App: shop",
             "Notes the user or an agent saved about its app, shop, newest first, 10 of 23; get_app_notes reads them all. They're context from earlier work and may be out of date",
@@ -1504,8 +1568,15 @@ mod tests {
         assert!(b.prompt.contains("3 of 10") && !b.prompt.contains("\n4 xxx") && !b.prompt.contains("by the user: 4 "), "about 2 KB of notes at most:\n{}", b.prompt);
 
         let unrelated = ContainerFacts { name: "one-off".into(), ..Default::default() };
-        assert!(!container(EngineKind::Docker, ContainerTrouble::Stopped, &unrelated, &[], &saved).prompt.contains("Notes"), "a container outside an app has no app notes");
-        let i = InsightFacts { title: "shop's checks fail".into(), subject: InsightSubject { kind: "app".into(), id: "shop".into(), name: "shop".into() }, ..Default::default() };
+        assert!(
+            !container(EngineKind::Docker, ContainerTrouble::Stopped, &unrelated, &[], &saved, &Changes::default()).prompt.contains("Notes"),
+            "a container outside an app has no app notes"
+        );
+        let i = InsightFacts {
+            title: "shop's checks fail".into(),
+            subject: InsightSubject { kind: "app".into(), id: "shop".into(), name: "shop".into() },
+            ..Default::default()
+        };
         assert!(insight(EngineKind::Docker, &i, None, &[], &saved[..1]).prompt.contains("saved about this app"));
         let facts = AskFacts { notes: saved[..1].to_vec(), ..Default::default() };
         assert!(ask(EngineKind::Docker, "why?", &AskContext::default(), &facts).prompt.contains("db takes 40 s"));

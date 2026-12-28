@@ -137,7 +137,7 @@ pub async fn get(host: &dyn Host, name: &str, args: Option<serde_json::Map<Strin
         "diagnose_container" => {
             let backend = host.backend()?;
             let id = argument(&args, "container", "container")?;
-            ai::container_built(backend.kind, &backend, &data_dir, &id, None).await?
+            ai::container_built(backend.kind, &backend, &data_dir, &id, None, None).await?
         }
         "diagnose_app" => {
             let app = argument(&args, "app", "app")?;
@@ -145,7 +145,7 @@ pub async fn get(host: &dyn Host, name: &str, args: Option<serde_json::Map<Strin
                 ai::kube_app_built(&data_dir, &app).await?
             } else {
                 let backend = host.backend()?;
-                ai::app_built(backend.kind, &backend, &data_dir, &app).await?
+                ai::app_built(backend.kind, &backend, &data_dir, &app, None).await?
             }
         }
         "fix_insight" => {

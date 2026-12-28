@@ -384,6 +384,7 @@ pub const SPECS: &[Spec] = &[
         true,
     ),
     reader("get_events", "Get Recent Events", "What happened on the active engine lately, oldest first: containers that started, died, were killed for memory or changed health, and images, volumes and networks that were added or removed."),
+    reader("get_timeline", "Get Timeline", "What changed on an app or container, and who did it, newest first."),
     reader(
         "show_in_quayside",
         "Show in Quayside",
@@ -537,6 +538,7 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
     Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
+    Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -545,7 +547,7 @@ pub fn toolset(name: &str) -> Option<&'static Toolset> {
 
 /// Tools that belong to a Labs feature: listed, and callable, only while it's on. A feature adds
 /// its tools here as it lands; they go in a toolset, never the core.
-pub const LABS: &[(&str, crate::features::FeatureId)] = &[];
+pub const LABS: &[(&str, crate::features::FeatureId)] = &[("get_timeline", crate::features::FeatureId::ChangeTimeline)];
 
 /// The Labs feature a tool belongs to, if any.
 pub fn feature_of(name: &str) -> Option<crate::features::FeatureId> {
@@ -678,6 +680,15 @@ fn schema(name: &str) -> Value {
             json!({
                 "since_minutes": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How far back. Default 10." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Default 100." }
+            }),
+            &[],
+        ),
+        "get_timeline" => object(
+            json!({
+                "app": { "type": "string", "description": "An app's name, as list_apps shows." },
+                "container": container(),
+                "hours": { "type": "integer", "minimum": 1, "maximum": 720, "description": "How far back. Default 24." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Default 50." }
             }),
             &[],
         ),
@@ -1538,6 +1549,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "run_network_trace" => network_trace(ctx, spec, parse(args)?, consent).await,
         "scan_image" => scan_image(ctx, spec, parse(args)?, consent).await,
         "get_events" => recent_events(ctx, parse(args)?).map(render),
+        "get_timeline" => timeline(ctx, parse(args)?).await.map(render),
         "show_in_quayside" => show_in_quayside(ctx, parse(args)?),
         "exec_in_container" => Box::pin(exec_in_container(ctx, spec, parse(args)?, consent)).await,
         "run_container" => Box::pin(run_container(ctx, spec, parse(args)?, consent)).await,
@@ -2480,7 +2492,13 @@ async fn container_lifecycle(ctx: &Ctx, spec: &Spec, a: ContainerArgs, action: C
     ask(ctx, spec, engine, title, detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("{verb} {name}"), format!("{done} {name}"))?;
+    let actor = crate::timeline::Actor::from_client(&ctx.client);
+    let acting = crate::timeline::acting(engine, crate::timeline::Target::container(&c.id, Some(name)), crate::timeline::Expect::of(action), actor.clone());
     let result = backend.container_action(&c.id, action).await;
+    if let Err(e) = &result {
+        crate::timeline::action_failed(engine, &c.id, Some(name), crate::timeline::Expect::verb(action), e, actor);
+    }
+    drop(acting);
     job.finish(&result);
     result?;
     Ok(format!("{done} {name} on {on}."))
@@ -2502,7 +2520,13 @@ async fn remove_container(ctx: &Ctx, spec: &Spec, a: RemoveContainerArgs, consen
     ask(ctx, spec, engine, format!("Remove {name}?"), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Remove {name}"), format!("Removed {name}"))?;
+    let actor = crate::timeline::Actor::from_client(&ctx.client);
+    let acting = crate::timeline::acting(engine, crate::timeline::Target::container(&c.id, Some(name)), crate::timeline::Expect::Remove, actor.clone());
     let result = backend.remove(ObjectType::Container, &c.id, a.force).await;
+    if let Err(e) = &result {
+        crate::timeline::action_failed(engine, &c.id, Some(name), "remove", e, actor);
+    }
+    drop(acting);
     job.finish(&result);
     result?;
     Ok(format!("Removed {name} from {on}."))
@@ -2629,7 +2653,8 @@ async fn app_action(ctx: &Ctx, spec: &Spec, app: &str, remove_volumes: bool, con
     let job = Job::start(ctx, engine, "task", format!("{verb} {}", model.name), format!("{done} {}", model.name))?;
     ctx.host.app_action(engine, &op, AppStage::Before);
     let mut log = job.logger();
-    let result = crate::apps::run(&backend, &op, &job.token, &mut log).await;
+    let scope = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).tool(spec.name);
+    let result = crate::timeline::app_op(engine, &model.name, action, remove_volumes, scope, crate::apps::run(&backend, &op, &job.token, &mut log)).await;
     job.finish(&result);
     result?;
     ctx.host.app_action(engine, &op, AppStage::Succeeded);
@@ -2811,6 +2836,19 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
                 super::undo::discard(&ctx.host.data_dir(), &kept);
                 Stop::Invalid(e)
             })?;
+            if !scope.build {
+                let title = crate::timeline::edited_title(&path, "Created");
+                crate::timeline::file_edited(
+                    engine,
+                    &scope.name,
+                    &path,
+                    None,
+                    Some(&text),
+                    &title,
+                    crate::timeline::Actor::from_client(&ctx.client),
+                    Some("edit_app_file"),
+                );
+            }
             return Ok(bounded(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild} undo_app_file_edit deletes it again.", diff_text(&diff))));
         }
     };
@@ -2841,6 +2879,19 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
         super::undo::discard(&ctx.host.data_dir(), &kept);
         Stop::Invalid(e)
     })?;
+    if !scope.build {
+        let title = crate::timeline::edited_title(&path, "Edited");
+        crate::timeline::file_edited(
+            engine,
+            &scope.name,
+            &path,
+            Some(&source),
+            Some(&plan.patched),
+            &title,
+            crate::timeline::Actor::from_client(&ctx.client),
+            Some("edit_app_file"),
+        );
+    }
     let next = match kind {
         files::FileKind::Compose => "Nothing was restarted. apply_app_changes recreates what changed; get_preflight checks the file first.".to_string(),
         _ => format!("Nothing was rebuilt. {rebuild}"),
@@ -2880,6 +2931,19 @@ async fn undo_app_file_edit(ctx: &Ctx, spec: &Spec, a: FileArgs, consent: &mut O
     };
     ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, Some(diff.clone()), consent).await?;
     super::undo::apply(&data, &restore).map_err(Stop::Invalid)?;
+    if !scope.build {
+        let title = crate::timeline::edited_title(&path, if restore.previous.is_some() { "Undid an edit to" } else { "Deleted" });
+        crate::timeline::file_edited(
+            engine,
+            &scope.name,
+            &path,
+            Some(&restore.current),
+            restore.previous.as_deref(),
+            &title,
+            crate::timeline::Actor::from_client(&ctx.client),
+            Some("undo_app_file_edit"),
+        );
+    }
     Ok(bounded(match restore.previous {
         None => format!("Deleted {shown}."),
         Some(_) => format!("Put back the old {shown}:\n{}", diff_text(&diff)),
@@ -2935,13 +2999,17 @@ async fn restart_service(ctx: &Ctx, spec: &Spec, a: ServiceArgs, consent: &mut O
     ask(ctx, spec, engine, format!("Restart {service} in {app}?"), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Restart {service} in {app}"), format!("Restarted {service} in {app}"))?;
+    let actor = crate::timeline::Actor::from_client(&ctx.client);
+    let acting = crate::timeline::acting(engine, crate::timeline::Target::service(app, &service), crate::timeline::Expect::Restart, actor.clone());
     let mut result = Ok(());
     for c in &members {
         result = backend.container_action(&c.id, ContainerAction::Restart).await;
-        if result.is_err() {
+        if let Err(e) = &result {
+            crate::timeline::action_failed(engine, &c.id, Some(&c.name), "restart", e, actor.clone());
             break;
         }
     }
+    drop(acting);
     job.finish(&result);
     result?;
     Ok(format!("Restarted {service} in {app} on {on}."))
@@ -2969,7 +3037,14 @@ async fn rebuild_service(ctx: &Ctx, spec: &Spec, a: ServiceArgs, consent: &mut O
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Rebuild {service} in {app}"), format!("Rebuilt {service} in {app}"))?;
     let mut log = job.logger();
-    let result = crate::apps::rebuild_service(&backend, &project, &service, &job.token, &mut log).await;
+    let scope = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).kind(crate::timeline::Kind::Rebuild).tool(spec.name);
+    let result = crate::timeline::by(scope.clone(), crate::apps::rebuild_service(&backend, &project, &service, &job.token, &mut log)).await;
+    if let Err(e) = &result
+        && !matches!(e, EngineError::Cancelled)
+        && !scope.recorded.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        crate::timeline::rebuild_failed(engine, &app, &service, &e.to_string(), scope);
+    }
     job.finish(&result);
     result?;
     Ok(format!("Rebuilt {service} in {app} on {on}. Its logs and health say whether it works now."))
@@ -3424,6 +3499,48 @@ const SHOW_PAGES: [&str; 12] = ["containers", "apps", "images", "builds", "volum
 struct EventsArgs {
     since_minutes: Option<u64>,
     limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TimelineArgs {
+    app: Option<String>,
+    container: Option<String>,
+    hours: Option<u32>,
+    limit: Option<usize>,
+}
+
+/// An app's or container's change timeline, a line per entry. A removed container's is still there
+/// by its name.
+async fn timeline(ctx: &Ctx, a: TimelineArgs) -> Result<Value, Stop> {
+    use crate::timeline::Subject;
+    let backend = ctx.host.backend()?;
+    let subject = match (a.app, a.container) {
+        (Some(app), None) if is_kube(&app) => return Err(Stop::Invalid("The change timeline covers Compose apps and containers, not Kubernetes apps.".into())),
+        (Some(app), None) => Subject::App(operand(&app, "app")?),
+        (None, Some(container)) => match find_container(&backend, &container).await {
+            Ok(c) => Subject::Container(c.name),
+            Err(_) => Subject::Container(operand(&container, "container")?),
+        },
+        _ => return Err(Stop::Invalid("Give exactly one of app or container.".into())),
+    };
+    let hours = a.hours.unwrap_or(24).clamp(1, 720);
+    let (entries, more) = crate::timeline::for_agent(backend.kind, &subject, hours, a.limit.unwrap_or(50).clamp(1, 200))
+        .map_err(|e| Stop::Engine(EngineError::Io(format!("Quayside couldn't read the change timeline: {e}"))))?;
+    let (kind, name) = match &subject {
+        Subject::App(n) => ("app", n),
+        Subject::Container(n) => ("container", n),
+    };
+    let empty = entries.is_empty();
+    let mut out = json!({ "engine": backend.kind, "entries": entries });
+    out[kind] = json!(name);
+    if empty {
+        out["note"] =
+            json!(format!("Nothing recorded for {name} in the last {hours} hours. The timeline records only while it's on, for the engine Quayside uses."));
+    } else if more {
+        out["note"] = json!("Older entries were left out. Ask for fewer hours, or a higher limit.");
+    }
+    Ok(out)
 }
 
 fn recent_events(ctx: &Ctx, a: EventsArgs) -> Result<Value, Stop> {

@@ -1,0 +1,891 @@
+/**
+ * The Timeline tab of an app or a container (Labs flag `change-timeline`, docs: app-details#timeline):
+ * what happened, grouped by day and newest first. Each entry has a lamp, a title, who did it and
+ * what it changed; failures say what changed just before them. Loaded on demand, so the startup
+ * bundle pays nothing for it.
+ */
+import { useQueryClient } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  ArrowRight,
+  Bot,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  Eye,
+  FileQuestionMark,
+  FlaskConical,
+  GitCompareArrows,
+  Logs,
+  Repeat,
+  Server,
+  Sparkles,
+  Timeline as TimelineIcon,
+  Trash,
+  TriangleExclamationPoint,
+  User,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button as AriaButton, Dialog, Heading, Link, Modal, ModalOverlay } from "react-aria-components";
+import { useNavigate } from "react-router";
+import { useActivity } from "../lib/activity";
+import { openAssist, useAiOn, type AssistInput } from "../lib/ai";
+import type { EngineErrorPayload, EngineKind } from "../lib/api";
+import { compareHref } from "../lib/compare";
+import { useActiveKind, useEngine } from "../lib/engine";
+import { useFeatures, type Feature } from "../lib/features";
+import { formatBytes, pluralize } from "../lib/format";
+import {
+  actorHint,
+  actorLabel,
+  byDay,
+  changedBefore,
+  clock,
+  entryLamp,
+  gapLabel,
+  isProblem,
+  kindLabel,
+  matches,
+  shape,
+  shortDigest,
+  STATUS_KEY,
+  timelineApi,
+  timelineKey,
+  took,
+  useTimeline,
+  useTimelineStatus,
+  type LogWindow,
+  type LoopRow,
+  type TimelineActor,
+  type TimelineEntry,
+  type TimelineFilter,
+  type TimelineRow,
+  type TimelineSubject,
+} from "../lib/timeline";
+import { useUi } from "../lib/ui";
+import { DiffView } from "./ai/DiffView";
+import { NoResults } from "./NoResults";
+import { Lamp } from "./status";
+import { ActionMenu, Banner, Button, EmptyState, SearchFilter, Segmented, SkeletonRows, type MenuAction } from "./ui";
+
+/** A container that's here now, so Logs Around This can read its logs. */
+export interface LiveContainer {
+  name: string;
+  id: string;
+}
+
+export interface TimelineProps {
+  subject: TimelineSubject;
+  /** The app's compose file, so an edit to it since Quayside last read it shows. */
+  file?: string | null;
+  /** The containers here now, by name. */
+  live: LiveContainer[];
+  /** What Diagnose From Here sends for an entry, or null where it can't. */
+  diagnose: (entry: TimelineEntry) => AssistInput | null;
+}
+
+/** Rows shown before the list virtualizes. */
+const VIRTUAL_AT = 200;
+
+/** The tab's body: the timeline while the flag is on, and what turning it on does while it's off. */
+export function TimelinePanel(props: TimelineProps) {
+  const { data } = useFeatures();
+  const feature = data?.features.find((f) => f.id === "change-timeline");
+  if (!data) return <SkeletonRows rows={4} label="Loading the timeline" />;
+  if (!feature?.active) return <TimelineOff feature={feature} name={props.subject.name} />;
+  return <TimelineOn {...props} />;
+}
+
+/** What the tab says while the flag is off, locked off, or can't run here. */
+function TimelineOff({ feature, name }: { feature: Feature | undefined; name: string }) {
+  const navigate = useNavigate();
+  const locked = feature?.lock?.by === "policy" && feature.lock.rule !== "on";
+  const unavailable = feature && !feature.available ? feature.reason : null;
+  const title = locked ? "Your organization turned off the change timeline" : unavailable ? "The change timeline can't run here" : "The change timeline is off";
+  return (
+    <div className="summary timeline-off">
+      <EmptyState
+        art={<TimelineIcon size={22} aria-hidden="true" />}
+        title={title}
+        actions={
+          !locked &&
+          !unavailable && (
+            <Button variant="primary" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=change-timeline")}>
+              Turn On in Labs
+            </Button>
+          )
+        }
+      >
+        {locked
+          ? "Your organization's policy manages it, so it can't be turned on here."
+          : unavailable
+            ? `${unavailable}.`
+            : `Turned on, Quayside records what happens to ${name} from then on: crashes and restarts, Apply Changes and what it recreated, image changes, Watch rebuilds and what agents do, each with who did it.`}
+      </EmptyState>
+      <KeptNote />
+    </div>
+  );
+}
+
+/** While the flag is off: what Quayside still keeps from when it was on, with a way to delete it. */
+function KeptNote() {
+  const status = useTimelineStatus();
+  const kept = status.data && status.data.bytes > 0 ? status.data : null;
+  const remove = useDeleteAll();
+  if (!kept) return null;
+  return (
+    <p className="timeline-kept">
+      Quayside still keeps {formatBytes(kept.bytes)} it recorded for {pluralize(kept.files, "app or container", "apps and containers")} while the timeline was on.{" "}
+      <Button size="sm" variant="quiet" icon={Trash} onPress={() => void remove()}>
+        Delete Recorded Changes…
+      </Button>
+    </p>
+  );
+}
+
+/** Deletes everything the timeline kept, after asking. */
+export function useDeleteAll() {
+  const { confirm } = useUi();
+  const { notify } = useActivity();
+  const client = useQueryClient();
+  return async () => {
+    const status = await timelineApi.status().catch(() => null);
+    const size = status && status.bytes > 0 ? formatBytes(status.bytes) : null;
+    const ok = await confirm({
+      title: "Delete recorded changes?",
+      body: `Quayside deletes ${size ? `the ${size} ` : "everything "}the change timeline recorded for every app and container. The apps and containers stay as they are.`,
+      confirmLabel: "Delete Recorded Changes",
+    });
+    if (!ok) return false;
+    try {
+      await timelineApi.clear();
+      void client.invalidateQueries({ queryKey: STATUS_KEY });
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[1] === "timeline" });
+      notify({ tone: "ok", title: "Deleted the recorded changes" }, "info");
+      return true;
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't delete the recorded changes", description: (e as EngineErrorPayload).message }, "failure");
+      return false;
+    }
+  };
+}
+
+const FILTERS: { id: TimelineFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "changes", label: "Changes" },
+  { id: "problems", label: "Problems" },
+];
+
+function TimelineOn({ subject, file, live, diagnose }: TimelineProps) {
+  const engine = useActiveKind();
+  const query = useTimeline(engine, subject, file ?? null, true);
+  const [filter, setFilter] = useState<TimelineFilter>("all");
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [logsFor, setLogsFor] = useState<{ entry: TimelineEntry; id: string } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const { confirm } = useUi();
+  const { notify } = useActivity();
+  const client = useQueryClient();
+  const { engines, active } = useEngine();
+  const engineName = engines.find((e) => e.kind === active?.kind)?.displayName ?? "The engine";
+
+  const entries = useMemo(() => query.data?.pages.flatMap((p) => p.entries) ?? [], [query.data]);
+  const periods = query.data?.pages[0]?.periods ?? [];
+  const filtered = filter !== "all" || search.trim() !== "";
+  const rows = useMemo(() => shape(entries.filter((e) => matches(e, filter, search)), filtered ? [] : periods), [entries, filter, search, filtered, periods]);
+  const days = useMemo(() => byDay(rows), [rows]);
+  const recording = periods.find((p) => p.to == null);
+
+  // New entries arriving while the tab shows are announced once, politely, by count.
+  const seen = useRef<number | null>(null);
+  const [arrived, setArrived] = useState("");
+  const newest = entries[0]?.at ?? 0;
+  useEffect(() => {
+    if (!query.data) return;
+    if (seen.current !== null && newest > seen.current) {
+      const count = entries.filter((e) => e.at > (seen.current ?? 0)).length;
+      setArrived(`${pluralize(count, "new entry", "new entries")} on the timeline`);
+    }
+    seen.current = Math.max(seen.current ?? 0, newest);
+  }, [newest, query.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = (key: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const clearThis = async () => {
+    const ok = await confirm({
+      title: `Clear ${subject.name}'s timeline?`,
+      body: `Quayside deletes what it recorded for ${subject.name} so far. It keeps recording from now on.`,
+      confirmLabel: "Clear Timeline",
+    });
+    if (!ok) return;
+    try {
+      await timelineApi.clear({ engine, subject });
+      void client.invalidateQueries({ queryKey: timelineKey(engine, subject) });
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't clear ${subject.name}'s timeline`, description: (e as EngineErrorPayload).message }, "failure");
+    }
+  };
+
+  const target = (e: TimelineEntry) => logsTarget(e, live);
+
+  const flat = useMemo(() => days.flatMap((d) => [{ key: `day-${d.key}`, day: d.day, row: null as TimelineRow | null }, ...d.rows.map((r) => ({ key: r.key, day: null as string | null, row: r }))]), [days]);
+  const virtual = rows.length > VIRTUAL_AT;
+  const virtualizer = useVirtualizer({
+    count: virtual ? flat.length : 0,
+    getScrollElement: () => scroll.current,
+    estimateSize: (i) => (flat[i]?.day ? 40 : 52),
+    overscan: 12,
+    getItemKey: (i) => flat[i]?.key ?? i,
+  });
+  /** Opens a row and brings it into view, clearing the filters first if they hide it. */
+  const [revealing, setRevealing] = useState<string | null>(null);
+  const reveal = (key: string) => {
+    setOpen((o) => new Set(o).add(key));
+    setFlash(key);
+    if (!flat.some((f) => f.key === key)) {
+      setFilter("all");
+      setSearch("");
+    }
+    setRevealing(key);
+  };
+  // Runs once the row is in the list, which is a render later when the filters had to clear.
+  useEffect(() => {
+    if (!revealing) return;
+    const index = flat.findIndex((f) => f.key === revealing);
+    if (index < 0) return;
+    if (virtual) virtualizer.scrollToIndex(index, { align: "center" });
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const el = document.getElementById(rowId(revealing));
+        el?.scrollIntoView({ block: "center" });
+        el?.querySelector<HTMLElement>(".timeline-title")?.focus();
+        setRevealing(null);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealing, flat]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!flash) return;
+    const t = window.setTimeout(() => setFlash(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+  // Each entry's row, once per load, so a problem can point at the change before it.
+  const keyFor = useMemo(() => {
+    const keys = new Map<TimelineEntry, string>();
+    for (const r of shape(entries)) {
+      if (r.kind === "entry") [r.entry, ...r.children].forEach((x) => keys.set(x, r.key));
+      else if (r.kind === "loop") r.entries.forEach((x) => keys.set(x, r.key));
+    }
+    return (e: TimelineEntry) => keys.get(e) ?? null;
+  }, [entries]);
+
+  const row = (r: TimelineRow) => (
+    <RowView
+      row={r}
+      subject={subject}
+      engine={engine}
+      engineName={engineName}
+      entries={entries}
+      keyFor={keyFor}
+      open={open}
+      flash={flash}
+      onToggle={toggle}
+      onLogs={(entry) => {
+        const t = target(entry);
+        if (t.id) setLogsFor({ entry, id: t.id });
+      }}
+      target={target}
+      diagnose={diagnose}
+      onReveal={reveal}
+    />
+  );
+
+  if (query.isPending) return <SkeletonRows rows={5} label="Loading the timeline" />;
+  if (query.isError) {
+    return (
+      <div className="summary">
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title="Quayside couldn't read this timeline"
+          actions={
+            <Button size="sm" onPress={() => void query.refetch()}>
+              Try Again
+            </Button>
+          }
+        >
+          {(query.error as unknown as EngineErrorPayload).message}
+        </Banner>
+      </div>
+    );
+  }
+
+  return (
+    <div className="timeline">
+      <div className="timeline-bar">
+        <Segmented label="Show" value={filter} options={FILTERS} onChange={setFilter} />
+        <SearchFilter label="Filter the timeline" value={search} onChange={setSearch} placeholder="Filter" />
+        <span className="toolbar-spacer" />
+        {recording && (
+          <span className="timeline-since">
+            Recording since {new Date(recording.from).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+          </span>
+        )}
+        <Button size="sm" variant="quiet" icon={Trash} isDisabled={entries.length === 0} onPress={() => void clearThis()}>
+          Clear…
+        </Button>
+      </div>
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {arrived}
+      </span>
+      <div className="timeline-scroll" ref={scroll}>
+        {entries.length === 0 ? (
+          <EmptyState art={<TimelineIcon size={22} aria-hidden="true" />} title="Nothing recorded yet">
+            {recording
+              ? `Quayside has recorded since ${new Date(recording.from).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. When ${subject.name}'s containers start, stop or change, or someone applies changes, it shows here.`
+              : `When ${subject.name}'s containers start, stop or change, or someone applies changes, it shows here.`}
+          </EmptyState>
+        ) : rows.length === 0 ? (
+          <NoResults
+            query={search}
+            what="entries"
+            onClear={() => {
+              setSearch("");
+              setFilter("all");
+            }}
+          >
+            {filter !== "all" ? `Showing ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} only.` : undefined}
+          </NoResults>
+        ) : virtual ? (
+          <div className="timeline-virtual" role="list" aria-label={`What happened to ${subject.name}, newest first`} style={{ height: virtualizer.getTotalSize() }}>
+            {virtualizer.getVirtualItems().map((v) => {
+              const item = flat[v.index];
+              return (
+                <div key={v.key} role="listitem" data-index={v.index} ref={virtualizer.measureElement} className="timeline-virtual-item" style={{ transform: `translateY(${v.start}px)` }}>
+                  {item.day ? <h3 className="timeline-day">{item.day}</h3> : item.row && row(item.row)}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          days.map((d) => (
+            <section key={d.key} className="timeline-group" aria-labelledby={`timeline-day-${d.key}`}>
+              <h3 className="timeline-day" id={`timeline-day-${d.key}`}>
+                {d.day}
+              </h3>
+              <ol className="timeline-list" aria-labelledby={`timeline-day-${d.key}`}>
+                {d.rows.map((r) => (
+                  <li key={r.key} className="timeline-item">
+                    {row(r)}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))
+        )}
+        {query.hasNextPage ? (
+          <div className="timeline-more">
+            <Button size="sm" isPending={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()}>
+              Show Older
+            </Button>
+          </div>
+        ) : (
+          entries.length > 0 && <p className="timeline-start">{startLine(periods)}</p>
+        )}
+      </div>
+      {logsFor && <LogsAround engine={engine} entry={logsFor.entry} id={logsFor.id} onClose={() => setLogsFor(null)} />}
+    </div>
+  );
+}
+
+function startLine(periods: { from: number }[]): string {
+  const first = [...periods].sort((a, b) => a.from - b.from)[0];
+  return first
+    ? `The timeline starts here: Quayside began recording ${new Date(first.from).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}, and keeps 30 days.`
+    : "The timeline starts here. Quayside keeps 30 days.";
+}
+
+const rowId = (key: string) => `timeline-${key.replace(/[^\w-]/g, "_")}`;
+
+/** Which container's logs Logs Around This reads, or why it can't. */
+function logsTarget(e: TimelineEntry, live: LiveContainer[]): { id: string | null; reason: string | null } {
+  if (!e.container) return { id: null, reason: null };
+  const now = live.find((c) => c.name === e.container);
+  if (!now) return { id: null, reason: `${e.container} isn't here now, so its logs went with it.` };
+  if (e.containerId && !now.id.startsWith(e.containerId)) return { id: null, reason: `${e.container} was recreated since, so these logs went with the container it replaced.` };
+  return { id: now.id, reason: null };
+}
+
+const ACTOR_ICONS: Record<TimelineActor["kind"], LucideIcon> = {
+  you: User,
+  watch: Eye,
+  agent: Bot,
+  assistant: Sparkles,
+  engine: Server,
+  outside: FileQuestionMark,
+  unknown: FileQuestionMark,
+};
+
+function ActorChip({ by, engineName }: { by: TimelineActor; engineName: string }) {
+  const Icon = ACTOR_ICONS[by.kind] ?? FileQuestionMark;
+  return (
+    <span className="timeline-by" data-actor={by.kind} title={actorHint(by, engineName)}>
+      <Icon size={12} aria-hidden="true" />
+      <span className="visually-hidden">By </span>
+      {actorLabel(by)}
+    </span>
+  );
+}
+
+interface RowProps {
+  row: TimelineRow;
+  subject: TimelineSubject;
+  engine: EngineKind;
+  engineName: string;
+  entries: TimelineEntry[];
+  keyFor: (entry: TimelineEntry) => string | null;
+  open: ReadonlySet<string>;
+  flash: string | null;
+  onToggle: (key: string) => void;
+  onLogs: (entry: TimelineEntry) => void;
+  target: (entry: TimelineEntry) => { id: string | null; reason: string | null };
+  diagnose: (entry: TimelineEntry) => AssistInput | null;
+  onReveal: (key: string) => void;
+}
+
+function RowView(props: RowProps) {
+  const { row } = props;
+  if (row.kind === "gap") {
+    const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return (
+      <p className="timeline-gap">
+        Not recording from {when(row.from)} to {when(row.to)}
+      </p>
+    );
+  }
+  if (row.kind === "loop") return <LoopView {...props} row={row} />;
+  return <EntryView {...props} entry={row.entry} rowKey={row.key} caused={row.children} />;
+}
+
+/** "4 min after Applied changes": the change that came just before a problem, as a way to it. */
+function BeforeLink({ at, entries, keyFor, onReveal }: { at: number; entries: TimelineEntry[]; keyFor: (entry: TimelineEntry) => string | null; onReveal: (key: string) => void }) {
+  const before = changedBefore({ at }, entries);
+  if (!before) return null;
+  const key = keyFor(before);
+  return (
+    <AriaButton className="timeline-before" onPress={() => key && onReveal(key)}>
+      <span>
+        {gapLabel(at - before.at)} after {before.title.charAt(0).toLowerCase() + before.title.slice(1)}
+      </span>
+      <span className="subtle"> · {actorLabel(before.by)}</span>
+    </AriaButton>
+  );
+}
+
+function EntryView({ entry: e, rowKey, caused, subject, engineName, entries, keyFor, open, flash, onToggle, onLogs, target, diagnose, onReveal }: RowProps & { entry: TimelineEntry; rowKey: string; caused: TimelineEntry[] }) {
+  const lamp = entryLamp(e);
+  const detailId = useId();
+  const isOpen = open.has(rowKey);
+  const aiOn = useAiOn();
+  const { notify } = useActivity();
+  const logs = target(e);
+  const assist = aiOn ? diagnose(e) : null;
+  const navigate = useNavigate();
+  const showService = subject.kind === "app" && (e.service || e.container);
+  const actions: MenuAction[] = [
+    ...(e.container ? [{ id: "logs", label: "Logs Around This", icon: Logs, disabled: !logs.id }] : []),
+    ...(assist ? [{ id: "diagnose", label: "Diagnose From Here", icon: Sparkles }] : []),
+    ...(e.detail?.images?.length ? [{ id: "compare", label: "Compare Images", icon: GitCompareArrows }] : []),
+    { id: "copy", label: "Copy Entry", icon: Copy, separatorBefore: true },
+  ];
+  const run = (id: string) => {
+    if (id === "logs") onLogs(e);
+    if (id === "diagnose" && assist) openAssist({ label: "Diagnose From Here", subject: e.container ?? subject.name, input: () => assist });
+    if (id === "compare" && e.detail?.images?.[0]) navigate(compareLink(e.detail.images[0].from, e.detail.images[0].to));
+    if (id === "copy") void navigator.clipboard.writeText(copyText(e)).then(() => notify({ tone: "ok", title: "Copied the entry" }, "info"));
+  };
+  return (
+    <div className="timeline-entry" id={rowId(rowKey)} data-tone={lamp.tone} data-open={isOpen || undefined} data-flash={flash === rowKey || undefined}>
+      <time className="timeline-time mono" dateTime={new Date(e.at).toISOString()} title={new Date(e.at).toLocaleString()}>
+        {clock(e.at)}
+      </time>
+      <span className="timeline-lamp">
+        <Lamp spec={lamp} hideLabel />
+      </span>
+      <div className="timeline-main">
+        <AriaButton className="timeline-title" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined} onPress={() => onToggle(rowKey)}>
+          <ChevronRight size={14} className="timeline-chevron" aria-hidden="true" />
+          <span className="timeline-title-text">{e.title}</span>
+          {showService && (
+            <span className="timeline-service mono" translate="no">
+              <span className="visually-hidden"> on </span>
+              {e.service ?? e.container}
+            </span>
+          )}
+        </AriaButton>
+        <p className="timeline-meta">
+          <ActorChip by={e.by} engineName={engineName} />
+          <span className="timeline-kind">{kindLabel(e)}</span>
+          {e.tookMs != null && e.tookMs >= 1000 && <span className="timeline-took">{took(e.tookMs)}</span>}
+          {caused.length > 0 && <span className="timeline-took">{pluralize(caused.length, "engine event")}</span>}
+          {isProblem(e) && <BeforeLink at={e.at} entries={entries} keyFor={keyFor} onReveal={onReveal} />}
+        </p>
+        {isOpen && (
+          <div className="timeline-detail" id={detailId}>
+            <EntryDetail entry={e} caused={caused} engineName={engineName} />
+            <div className="timeline-actions">
+              {e.container && (
+                <Button size="sm" icon={Logs} isDisabled={!logs.id} onPress={() => onLogs(e)}>
+                  Logs Around This
+                </Button>
+              )}
+              {assist && (
+                <Button size="sm" variant="quiet" icon={Sparkles} onPress={() => run("diagnose")}>
+                  Diagnose From Here
+                </Button>
+              )}
+              {logs.reason && <span className="timeline-reason">{logs.reason}</span>}
+            </div>
+          </div>
+        )}
+      </div>
+      <ActionMenu label={`Actions for ${e.title} at ${clock(e.at)}`} actions={actions} onAction={run} trigger={<AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${e.title} at ${clock(e.at)}`}><Ellipsis size={16} aria-hidden="true" /></AriaButton>} />
+    </div>
+  );
+}
+
+/** A crash loop, folded: how many times, over how long, and the runs inside it when opened. */
+function LoopView({ row, subject, engineName, entries, keyFor, open, flash, onToggle, onReveal, onLogs, target }: RowProps & { row: LoopRow }) {
+  const detailId = useId();
+  const isOpen = open.has(row.key);
+  const newest = row.entries.find((x) => x.kind === "die") ?? row.entries[0];
+  const logs = target(newest);
+  return (
+    <div className="timeline-entry" id={rowId(row.key)} data-tone="danger" data-open={isOpen || undefined} data-flash={flash === row.key || undefined}>
+      <time className="timeline-time mono" dateTime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>
+        {clock(row.at)}
+      </time>
+      <span className="timeline-lamp">
+        <Lamp spec={{ tone: "danger", label: "Crash loop", icon: Repeat }} hideLabel />
+      </span>
+      <div className="timeline-main">
+        <AriaButton className="timeline-title" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined} onPress={() => onToggle(row.key)}>
+          <ChevronRight size={14} className="timeline-chevron" aria-hidden="true" />
+          <span className="timeline-title-text">Crashed and restarted {pluralize(row.crashes, "time")}</span>
+          {subject.kind === "app" && (
+            <span className="timeline-service mono" translate="no">
+              <span className="visually-hidden"> on </span>
+              {row.service ?? row.container}
+            </span>
+          )}
+        </AriaButton>
+        <p className="timeline-meta">
+          <ActorChip by={{ kind: "engine" }} engineName={engineName} />
+          <span className="timeline-kind">
+            Since {clock(row.from)}, over {gapLabel(row.at - row.from)}
+          </span>
+          <BeforeLink at={row.from} entries={entries} keyFor={keyFor} onReveal={onReveal} />
+        </p>
+        {isOpen && (
+          <div className="timeline-detail" id={detailId}>
+            <Caused entries={row.entries} label="Each crash and restart, newest first" />
+            <div className="timeline-actions">
+              <Button size="sm" icon={Logs} isDisabled={!logs.id} onPress={() => onLogs(newest)}>
+                Logs Around the Last Crash
+              </Button>
+              {logs.reason && <span className="timeline-reason">{logs.reason}</span>}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Engine events an action set off, or a loop's runs: one compact line each. */
+function Caused({ entries, label }: { entries: TimelineEntry[]; label: string }) {
+  return (
+    <div className="timeline-caused">
+      <p className="timeline-detail-label">{label}</p>
+      <ul className="timeline-caused-list">
+        {entries.map((c, i) => (
+          <li key={`${c.at}-${i}`}>
+            <time className="mono subtle" dateTime={new Date(c.at).toISOString()}>
+              {clock(c.at)}
+            </time>
+            <Lamp spec={entryLamp(c)} hideLabel size={12} />
+            {c.container && (
+              <span className="mono" translate="no">
+                {c.container}
+              </span>
+            )}
+            <span>{c.title}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+const compareLink = (from: string, to: string) => compareHref({ kind: "local", ref: from }, { kind: "local", ref: to });
+
+/** Everything an entry recorded, in the order someone reads it. */
+function EntryDetail({ entry: e, caused, engineName }: { entry: TimelineEntry; caused: TimelineEntry[]; engineName: string }) {
+  const d = e.detail ?? {};
+  const changed = (d.services ?? []).filter((s) => s.change !== "other");
+  return (
+    <>
+      <dl className="timeline-facts">
+        <Fact label="When">{new Date(e.at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}</Fact>
+        <Fact label="Who">{actorHint(e.by, engineName)}</Fact>
+        {e.container && (
+          <Fact label="Container">
+            <span className="mono" translate="no">
+              {e.container}
+              {e.containerId && <span className="subtle"> {e.containerId}</span>}
+            </span>
+          </Fact>
+        )}
+        {d.exitCode != null && <Fact label="Exit code">{d.exitCode}</Fact>}
+        {d.oldName && (
+          <Fact label="Was named">
+            <span className="mono">{d.oldName}</span>
+          </Fact>
+        )}
+        {d.image && (
+          <Fact label="Image">
+            <span className="mono">{d.image}</span>
+          </Fact>
+        )}
+        {e.tookMs != null && <Fact label="Took">{took(e.tookMs)}</Fact>}
+        {d.tool && (
+          <Fact label="Through">
+            <span className="mono">{d.tool}</span>
+          </Fact>
+        )}
+        {d.files && d.files.length > 0 && (
+          <Fact label="Because of">
+            <span className="mono">{d.files.join(", ")}</span>
+          </Fact>
+        )}
+        {d.kept != null && d.kept > 0 && <Fact label="Unchanged">{pluralize(d.kept, "container")}</Fact>}
+      </dl>
+      {d.error && <pre className="timeline-error mono">{d.error}</pre>}
+      {changed.length > 0 && (
+        <div>
+          <p className="timeline-detail-label">What it did</p>
+          <ul className="timeline-changes">
+            {changed.map((s, i) => (
+              <li key={`${s.container}-${i}`}>
+                <span className="mono" translate="no">
+                  {s.container}
+                </span>{" "}
+                {s.change}
+                {s.why && <span className="subtle"> because {s.why}</span>}
+              </li>
+            ))}
+            {(d.scaled ?? []).map((s) => (
+              <li key={`scale-${s.service}`}>
+                <span className="mono" translate="no">
+                  {s.service}
+                </span>{" "}
+                scaled from {s.from} to {s.to}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(d.images ?? []).map((img, i) => (
+        <div key={`${img.from}-${i}`} className="timeline-image">
+          <p className="timeline-detail-label">
+            {img.container ? (
+              <>
+                <span className="mono" translate="no">
+                  {img.container}
+                </span>{" "}
+                moved to a new <span className="mono">{img.reference}</span>
+              </>
+            ) : (
+              <>
+                New <span className="mono">{img.reference}</span>
+              </>
+            )}
+          </p>
+          <p className="timeline-digests mono">
+            <span title={img.from}>{shortDigest(img.from)}</span>
+            <ArrowRight size={12} aria-label="to" className="timeline-arrow" />
+            <span title={img.to}>{shortDigest(img.to)}</span>
+            <Link className="link timeline-compare" href={compareLink(img.from, img.to)} aria-label={`Compare the old and new ${img.reference}`}>
+              <GitCompareArrows size={14} aria-hidden="true" />
+              Compare
+            </Link>
+          </p>
+        </div>
+      ))}
+      {d.settings && d.settings.length > 0 && (
+        <table className="timeline-settings">
+          <caption className="timeline-detail-label">Settings it changed</caption>
+          <thead>
+            <tr>
+              <th scope="col">Setting</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.settings.map((s) => (
+              <tr key={s.setting}>
+                <th scope="row">{s.setting}</th>
+                <td className="mono">{s.from ?? <span className="subtle">None</span>}</td>
+                <td className="mono">{s.to ?? <span className="subtle">None</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {d.diff && d.diff.length > 0 && (
+        <div className="timeline-diff">
+          <DiffView file={d.file ?? "compose.yaml"} diff={d.diff} />
+          {d.diffCut ? <p className="subtle">{pluralize(d.diffCut, "more line")} left out.</p> : null}
+        </div>
+      )}
+      {d.masked && <p className="subtle">Only values Quayside masks changed, such as environment values, so there's nothing to show.</p>}
+      {d.hash && !d.diff?.length && !d.masked && d.hash.from && (
+        <p className="subtle mono">
+          {d.hash.from}
+          <ArrowRight size={12} aria-label="to" className="timeline-arrow" />
+          {d.hash.to}
+        </p>
+      )}
+      {caused.length > 0 && <Caused entries={caused} label="What the engine reported" />}
+    </>
+  );
+}
+
+function copyText(e: TimelineEntry): string {
+  const who = actorLabel(e.by);
+  const where = e.service ?? e.container;
+  return `${new Date(e.at).toLocaleString()}  ${where ? `${where}: ` : ""}${e.title} (${who})${e.detail?.error ? `\n${e.detail.error}` : ""}`;
+}
+
+/** Logs Around This: the container's lines a minute either side of the entry, with the moment marked. */
+function LogsAround({ engine, entry, id, onClose }: { engine: EngineKind; entry: TimelineEntry; id: string; onClose: () => void }) {
+  const [state, setState] = useState<{ window?: LogWindow; error?: string }>({});
+  const navigate = useNavigate();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    timelineApi.logs(engine, id, entry.at).then(
+      (window) => live && setState({ window }),
+      (e: EngineErrorPayload) => live && setState({ error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [engine, id, entry.at]);
+  const lines = state.window?.lines ?? [];
+  const moment = lines.findIndex((l) => (l.at ?? 0) >= entry.at);
+  const items = useMemo(() => {
+    const out: ({ kind: "line"; text: string; at: number | null; stderr: boolean } | { kind: "moment" })[] = lines.map((l) => ({ kind: "line" as const, ...l }));
+    out.splice(moment < 0 ? out.length : moment, 0, { kind: "moment" });
+    return out;
+  }, [lines, moment]);
+  const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => list.current, estimateSize: () => 20, overscan: 20 });
+  useEffect(() => {
+    if (state.window) virtualizer.scrollToIndex(moment < 0 ? items.length - 1 : moment, { align: "center" });
+  }, [state.window]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { notify } = useActivity();
+  const copy = () =>
+    void navigator.clipboard.writeText(lines.map((l) => `${l.at ? clock(l.at) : ""} ${l.text}`.trim()).join("\n")).then(() => notify({ tone: "ok", title: `Copied ${pluralize(lines.length, "log line")}` }, "info"));
+  return (
+    <ModalOverlay className="modal-overlay" isOpen isDismissable onOpenChange={(o) => !o && onClose()}>
+      <Modal className="modal modal-wide">
+        <Dialog className="dialog timeline-logs-dialog">
+          {({ close }) => (
+            <>
+              <Heading slot="title" className="dialog-title">
+                Logs around {clock(entry.at)}
+              </Heading>
+              <p className="timeline-logs-what subtle">
+                <span className="mono" translate="no">
+                  {entry.container}
+                </span>
+                , from a minute before this entry to a minute after it
+              </p>
+              <div className="dialog-body timeline-logs-body">
+                {state.error ? (
+                  <Banner tone="danger" icon={TriangleExclamationPoint} title="Quayside couldn't read those logs">
+                    {state.error}
+                  </Banner>
+                ) : !state.window ? (
+                  <SkeletonRows rows={6} label="Reading the logs" />
+                ) : lines.length === 0 ? (
+                  <p className="summary-empty" role="status">
+                    {entry.container} wrote nothing in those two minutes.
+                  </p>
+                ) : (
+                  <div className="timeline-logs" ref={list} tabIndex={0} role="log" aria-label={`Logs of ${entry.container} around ${clock(entry.at)}`}>
+                    <div className="timeline-logs-inner" style={{ height: virtualizer.getTotalSize() }}>
+                      {virtualizer.getVirtualItems().map((v) => {
+                        const item = items[v.index];
+                        return (
+                          <div key={v.key} ref={virtualizer.measureElement} className="timeline-log-line mono" data-index={v.index} data-moment={item.kind === "moment" || undefined} data-stderr={(item.kind === "line" && item.stderr) || undefined} style={{ transform: `translateY(${v.start}px)` }}>
+                            {item.kind === "moment" ? (
+                              <span>
+                                {clock(entry.at)} · {entry.title}
+                              </span>
+                            ) : (
+                              <>
+                                <span className="timeline-log-time">{item.at ? clock(item.at) : ""}</span> <span translate="no">{item.text}</span>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {state.window && state.window.cut > 0 && <p className="subtle">{pluralize(state.window.cut, "line")} further from the moment left out.</p>}
+              </div>
+              <div className="dialog-actions">
+                <Button icon={Copy} isDisabled={lines.length === 0} onPress={copy}>
+                  Copy
+                </Button>
+                <Button
+                  icon={Logs}
+                  onPress={() => {
+                    close();
+                    navigate(`/containers/${encodeURIComponent(id)}?tab=logs`);
+                  }}
+                >
+                  Open Logs Tab
+                </Button>
+                <Button variant="primary" autoFocus onPress={close}>
+                  Close
+                </Button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

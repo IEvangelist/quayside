@@ -9,7 +9,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::redact::MASK;
 
@@ -221,7 +221,7 @@ fn clip_lines(text: &str, max: usize) -> String {
     out
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DiffKind {
     Context,
@@ -231,7 +231,8 @@ pub enum DiffKind {
     Gap,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+/// One line of a diff. The change timeline keeps these in its files, so the shape is persisted.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DiffLine {
     pub kind: DiffKind,

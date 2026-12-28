@@ -1,0 +1,28 @@
+[
+  {
+    "id": "app-timeline",
+    "alt": "Timeline tab in focus mode for the shop app, under Today: api became healthy after you applied changes that recreated api and worker; before that GitHub Copilot CLI edited compose.yaml and stopped worker, which had crashed and restarted 4 times 2 minutes after you recreated worker; and compose.yaml changed outside Quayside. Each row has a time, a lamp, who did it and the kind of change, with All, Changes and Problems, a filter and Recording since above.",
+    "route": "?flags=change-timeline&now=2026-12-21T16:30:00Z#/apps/shop?tab=timeline&expand=1",
+    "settle": 900,
+    "height": 900
+  },
+  {
+    "id": "app-timeline-entry",
+    "alt": "An Apply Changes entry opened on the shop app's Timeline tab: when it ran and who ran it, that it took 4 min 11 s and left 3 containers alone, shop-api-1 recreated because its image changed and shop-worker-1 because its settings changed, the old and new shop-api:latest image IDs with Compare, and the compose.yaml diff taking worker's 128M memory limit out, with environment values masked.",
+    "route": "?flags=change-timeline&now=2026-12-21T16:30:00Z#/apps/shop?tab=timeline&expand=1",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "Recreated api and worker", "exact": true } }, { "wait": 300 }, { "scroll": { "selector": ".timeline-scroll", "top": 86 } }, { "wait": 200 }],
+    "height": 900
+  },
+  {
+    "id": "container-timeline-logs",
+    "alt": "Logs Around This for shop-api-1 over its Timeline tab: its log lines from a minute before it became healthy at 7:24:00 AM to a minute after, the moment marked in the middle, and Copy, Open Logs Tab and Close.",
+    "route": "?flags=change-timeline&now=2026-12-21T16:30:00Z#/containers/shop-api-1?tab=timeline",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "Became healthy", "exact": true } }, { "click": { "role": "button", "name": "Logs Around This" } }, { "wait": 600 }]
+  },
+  {
+    "id": "settings-labs-kept",
+    "alt": "Labs right after Change timeline was turned off: a card asks Delete what it recorded?, says recording stopped and Quayside still keeps what it recorded for 6 apps and containers until it goes after 30 days, with Keep It focused and Delete Recorded Changes.",
+    "route": "?flags=change-timeline&now=2026-12-21T16:30:00Z#/settings?section=labs",
+    "steps": [{ "wait": 1200 }, { "click": ".labs-flag:has-text(\"Change timeline\") .labs-switch" }, { "wait": 700 }, { "scroll": { "selector": ".main", "top": 100000 } }, { "wait": 300 }]
+  }
+]

@@ -36,7 +36,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Will this app run on that engine?](specs/w2-portability.md) |  | Planned |
 | Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Planned |
 | Depth | [Dev Containers as apps](specs/w2-devcontainers.md) |  | Planned |
-| Depth | [What changed before it broke](specs/w2-change-timeline.md) | `change-timeline` | Planned |
+| Depth | [What changed before it broke](specs/w2-change-timeline.md) | `change-timeline` | Done |
 | Depth | [Log queries and alert rules](specs/w2-log-queries.md) | `log-alerts` | Planned |
 | Depth | [Compose to Kubernetes, with what changes spelled out](specs/w2-compose-to-k8s.md) |  | Planned |
 | Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Planned |

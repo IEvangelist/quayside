@@ -156,10 +156,10 @@ export type AssistInput =
   | { assist: "logEntry"; engine: EngineKind; entry: LogFacts }
   | { assist: "trace"; engine: EngineKind; trace: TraceFacts }
   | { assist: "fix"; engine: EngineKind; file: string; finding: FindingFacts }
-  /** Quayside reads the container's state, health log and recent logs itself. */
-  | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble }
-  /** Quayside reads the app's containers, their logs and its checks itself. */
-  | { assist: "app"; engine: EngineKind; name: string }
+  /** Quayside reads the container's state, health log and recent logs itself; `at` is a moment picked on its timeline (Diagnose From Here). */
+  | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble; at?: number }
+  /** Quayside reads the app's containers, their logs and its checks itself; `at` is a moment picked on its timeline. */
+  | { assist: "app"; engine: EngineKind; name: string; at?: number }
   /** Quayside reads the Kubernetes app's workloads, pods, events and troubled containers' logs itself. */
   | { assist: "kubeApp"; engine: EngineKind; id: string }
   | { assist: "vulnerability"; engine: EngineKind; image: string; vulnerability: VulnFacts }

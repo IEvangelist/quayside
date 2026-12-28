@@ -24,6 +24,8 @@ When you turn Docker on in a [WSL distro](/docs/wsl-integration), Quayside write
 
 [Templates](/docs/templates) list what you launched in `templates.json` in the data folder: the engine, names, ports, volumes and the values that aren't secret. The passwords Quayside makes for a launch, and a token you paste in, go to the credential store. A template that runs as an app keeps its Compose file in the data folder's `templates` folder, without them.
 
+The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, keeps a file for each app and container in the `timeline` folder of Quayside's data folder: up to 5 MB each, with entries for 30 days. An entry holds what happened, when and who did it: the container, app and service names, image references and IDs, exit codes, the name an agent gave, and compose file diffs with environment values masked. For each app it also keeps a copy of the compose file as Quayside last read and applied it, masked the same way, to show what changed since. While the change timeline is off, Quayside records nothing. Turning it off offers to delete what it kept, **Clear…** on a Timeline tab deletes one timeline, and deleting the `timeline` folder deletes them all.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.

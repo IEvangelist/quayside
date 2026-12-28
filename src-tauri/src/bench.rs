@@ -3,9 +3,11 @@
 //! modules up. Not part of Quayside's API.
 
 use std::io;
+use std::path::Path;
 
 use crate::craft::{context::ContextFacts, dockerfile, rules, scaffold};
 use crate::layers::index::{self, Compression};
+use crate::timeline::{self, Actor, Detail, Entry, Kind, Outcome};
 
 /// Indexes one layer blob, a plain tar or a gzipped one, the way reading an image's layers does,
 /// and returns how many entries it holds.
@@ -38,6 +40,46 @@ pub fn free_subnet(used: &[(u32, u8)]) -> Option<String> {
     first_free(&POOLS_V4, 24, &used).map(|b| b.to_string())
 }
 
+/// The `n`th of a run of change timeline entries, as one line of its file: engine events on the
+/// shop app's containers, with an Apply Changes now and then. `at` is in milliseconds since 1970.
+pub fn timeline_line(at: i64, n: u64) -> Vec<u8> {
+    let service = ["web", "api", "worker", "db", "cache"][(n % 5) as usize];
+    let (kind, title, outcome, exit_code) = match n % 6 {
+        0 => (Kind::Start, "Started".to_string(), Some(Outcome::Ok), None),
+        1 => (Kind::Die, "Exited with code 1".to_string(), Some(Outcome::Failed), Some(1)),
+        2 => (Kind::Health, "Became healthy".to_string(), Some(Outcome::Ok), None),
+        3 => (Kind::Create, format!("Created from shop-{service}:latest"), None, None),
+        4 => (Kind::Die, "Stopped (exit code 143)".to_string(), Some(Outcome::Ok), Some(143)),
+        _ => (Kind::Apply, format!("Recreated {service}"), Some(Outcome::Ok), None),
+    };
+    let entry = Entry {
+        at,
+        kind,
+        by: if kind == Kind::Apply || n.is_multiple_of(4) { Actor::You } else { Actor::Engine },
+        title,
+        app: Some("shop".into()),
+        service: Some(service.into()),
+        container: Some(format!("shop-{service}-1")),
+        container_id: Some(format!("{:012x}", n.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 16)),
+        outcome,
+        detail: Detail { exit_code, ..Detail::default() },
+        ..Entry::default()
+    };
+    serde_json::to_vec(&entry).unwrap_or_default()
+}
+
+/// Appends one line to a timeline file as the recorder's writer does: opens it, appends, and
+/// compacts it once it passes its cap.
+pub fn timeline_append(path: &Path, line: &[u8], now: i64) -> io::Result<()> {
+    timeline::append(path, line, now)
+}
+
+/// Reads the newest `limit` entries of a timeline file, as the Timeline tab's first page does,
+/// and returns how many it read.
+pub fn timeline_read(path: &Path, limit: usize, now: i64) -> io::Result<usize> {
+    timeline::read(path, &timeline::Query { before: None, after: None, limit }, now).map(|page| page.entries.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +106,17 @@ mod tests {
     fn finds_a_free_subnet() {
         let v4 = |a: u32, b: u32, c: u32| (a << 24) | (b << 16) | (c << 8);
         assert_eq!(free_subnet(&[(v4(172, 20, 0), 16)]).as_deref(), Some("172.21.0.0/24"));
+    }
+
+    #[test]
+    fn appends_and_reads_a_timeline() {
+        let path = std::env::temp_dir().join(format!("quayside-bench-timeline-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let now = 1_797_870_600_000;
+        for n in 0..12 {
+            timeline_append(&path, &timeline_line(now - 60_000 * (12 - n as i64), n), now).unwrap();
+        }
+        assert_eq!(timeline_read(&path, 10, now).unwrap(), 10);
+        let _ = std::fs::remove_file(&path);
     }
 }

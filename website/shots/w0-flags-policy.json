@@ -1,9 +1,15 @@
 [
   {
     "id": "settings-labs",
-    "alt": "Settings open on Labs before any feature has arrived: a flask beside No features in Labs right now, a sentence saying features that change your system, need administrator rights, open a listener or run in the background arrive here first, off until you turn them on, and a link to learn about Labs.",
+    "alt": "Settings open on Labs with one feature, Change timeline: its PREVIEW chip, a sentence saying it records engine events and Quayside's own actions so apps and containers show what changed, when and who did it, What changes and Docs, and its switch off.",
     "route": "#/settings?section=labs",
     "settle": 900
+  },
+  {
+    "id": "settings-labs-confirm",
+    "alt": "Labs asking before Change timeline goes on the first time: Turn on Change timeline?, then that turning it on keeps up to 5 MB per app or container in Quayside's data folder for 30 days and follows engine events in the background, that you can turn it off at any time, and Cancel, which has focus, beside Turn On.",
+    "route": "#/settings?section=labs&confirm=change-timeline",
+    "steps": [{ "wait": 900 }, { "scroll": { "selector": ".main", "top": 100000 } }, { "wait": 300 }]
   },
   {
     "id": "settings-managed",
