@@ -43,6 +43,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside engines` | The engines on this computer, each with its state and version, and the one in use |
 | `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple`, as **Settings** > **Engines** does |
 | `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
+| `quayside ports [<port>]` | Every published port with what answers there, where it goes and the program holding it, as the [Ports](/docs/ports) page shows them. Given a port, what publishes it, what listens on it and whether Windows reserved it |
 | `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |

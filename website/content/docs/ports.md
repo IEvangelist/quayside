@@ -96,6 +96,8 @@ A running container with one published port opens it from **Open in Browser** on
 
 ::shot ports-open-in-browser | Open in Browser on aspire-dashboard, asking which of its ports to open
 
-## Agents
+## Agents and scripts
 
 `list_endpoints`, in the `network` toolset of the [MCP server](/docs/mcp-server), gives an agent the same list, with what answers at each port and the programs holding it. Given a port, it says whether the port is free, what publishes it, which programs listen on it and the Windows range that reserves it.
+
+[`quayside ports`](/docs/command-line) prints the same list in a terminal, and `quayside ports 8080` the same about one port. Both take `--json` and give what `list_endpoints` gives.

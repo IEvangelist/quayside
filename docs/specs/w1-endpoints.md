@@ -26,4 +26,4 @@ Why: [docker/for-win#9537](https://github.com/docker/for-win/issues/9537) (25 re
 - WSL Containers forwards published ports from `dllhost.exe` and Docker Desktop from `com.docker.backend.exe`, as the live tests show; the UI counts the first as WSL Containers' relay, and `owners::role_of` names the known forwarders of other engines.
 - The Run dialog and the Compose preflight read the same owners and reserved ranges: a reserved port is a problem (`port-reserved`), a held one names its program (`port-in-use`), and the free port each suggests skips reserved ranges.
 - The MCP tool `list_endpoints` is in the existing `network` toolset (named `networks` above) and takes an optional `port`. `show_in_quayside` can open the Ports page.
-- The CLI's `quayside ports` waits for [w1-cli](w1-cli.md); `endpoints::collect` and `endpoints::port_report` are what it calls.
+- `quayside ports` ([w1-cli](w1-cli.md)) calls `endpoints::collect` and `endpoints::port_report`, so it prints what the page and `list_endpoints` show.

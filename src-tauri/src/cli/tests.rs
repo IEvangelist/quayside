@@ -274,6 +274,31 @@ fn logs_stream_in_order_with_stderr_on_stderr() {
 }
 
 #[test]
+fn ports_list_what_answers_and_check_one_port() {
+    let app = Fake::start("ports", |_, params, _| {
+        Ok(match params["port"].as_u64() {
+            None => json!({ "engine": "docker", "endpoints": [{
+                "address": "localhost:8080", "phase": "live", "protocol": "tcp", "check": "127.0.0.1:8080", "engine": "docker",
+                "answer": { "kind": "http", "status": 200, "title": "Welcome to nginx!" },
+                "target": { "kind": "container", "name": "web", "port": 80 },
+                "heldBy": [{ "process": "com.docker.backend.exe", "pid": 4100, "role": "engine", "address": "0.0.0.0" }],
+            }] }),
+            Some(port) => json!({ "port": port, "endpoints": [], "heldBy": [], "reserved": null, "free": true }),
+        })
+    });
+    let (code, out, _) = run(&app, "ports", "");
+    assert_eq!(code, 0);
+    for part in ["localhost:8080", "HTTP 200 · Welcome to nginx!", "web:80", "com.docker.backend.exe (PID 4100)", "Docker Engine"] {
+        assert!(out.contains(part), "{part} in {out}");
+    }
+    assert_eq!(app.params("ports"), json!({ "port": null }));
+    let (code, out, _) = run(&app, "ports 5432", "");
+    assert_eq!((code, out.as_str()), (0, "Port 5432 is free: nothing publishes it or listens on it.\n"));
+    let (code, _, err) = run(&app, "ports 70000", "");
+    assert_eq!((code, err.as_str()), (2, "Error: 70000 isn't a port. Give one from 1 to 65535.\n"));
+}
+
+#[test]
 fn failures_from_the_app_keep_their_message_hint_and_exit_code() {
     let app = Fake::start("failures", |_, _, _| Err(Failure::not_found("There's no container named web.").with_hint("Did you mean shop-web-1?")));
     let (code, _, err) = run(&app, "logs web", "");
