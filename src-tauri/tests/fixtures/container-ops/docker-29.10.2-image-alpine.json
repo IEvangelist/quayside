@@ -1,0 +1,44 @@
+{
+  "Id": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+  "RepoTags": [
+    "alpine:3.21"
+  ],
+  "RepoDigests": [
+    "alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+  ],
+  "Comment": "buildkit.dockerfile.v0",
+  "Created": "2026-11-05T18:00:43.181675658Z",
+  "Config": {
+    "Env": [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Cmd": [
+      "/bin/sh"
+    ],
+    "WorkingDir": "/"
+  },
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Size": 12089373,
+  "RootFS": {
+    "Type": "layers",
+    "Layers": [
+      "sha256:42cc7504d9d5f918d6ca52d96706e7b602c8ffca5b80b1cad44e004e1c69fb70"
+    ]
+  },
+  "Metadata": {
+    "LastTagTime": "2026-12-28T01:19:16.374866758Z"
+  },
+  "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "size": 9226
+  },
+  "Identity": {
+    "Pull": [
+      {
+        "Repository": "docker.io/library/alpine"
+      }
+    ]
+  }
+}

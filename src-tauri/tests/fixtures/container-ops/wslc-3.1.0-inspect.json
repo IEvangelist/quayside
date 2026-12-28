@@ -1,0 +1,108 @@
+[
+  {
+    "Config": {
+      "Cmd": [
+        "sh"
+      ],
+      "Entrypoint": null,
+      "Env": [
+        "FOO=bar",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      ],
+      "Healthcheck": {
+        "Interval": 30000000000,
+        "Retries": null,
+        "StartPeriod": null,
+        "Test": [
+          "CMD-SHELL",
+          "true"
+        ],
+        "Timeout": null
+      },
+      "Image": "alpine:3.21",
+      "Labels": {
+        "probe": "1"
+      },
+      "StopTimeout": null,
+      "User": "",
+      "WorkingDir": "/"
+    },
+    "Created": "2026-12-28T04:05:24.201276546Z",
+    "HostConfig": {
+      "CapAdd": [],
+      "CapDrop": [],
+      "Memory": 67108864,
+      "NanoCpus": 500000000,
+      "NetworkMode": "bridge",
+      "RestartPolicy": {
+        "MaximumRetryCount": 0,
+        "Name": "unless-stopped"
+      },
+      "Ulimits": []
+    },
+    "Id": "271b987335d5a947e803ff4cd8cb2a28223bbbd38fd7efca50f040e121ea97c0",
+    "Image": "sha256:e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331",
+    "Labels": {
+      "probe": "1"
+    },
+    "Mounts": [
+      {
+        "Destination": "/host",
+        "Name": "",
+        "ReadWrite": false,
+        "Source": "C:\\quayside-builds\\w1-container-ops\\probe-bind",
+        "Type": "bind"
+      },
+      {
+        "Destination": "/data",
+        "Name": "qsops-probe-vol",
+        "ReadWrite": true,
+        "Source": "qsops-probe-vol",
+        "Type": "volume"
+      },
+      {
+        "Destination": "/scratch",
+        "Name": "",
+        "ReadWrite": true,
+        "Source": "",
+        "Type": "tmpfs"
+      }
+    ],
+    "Name": "/qsops-probe-m",
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "Aliases": [],
+          "DriverOpts": {},
+          "Gateway": "172.17.0.1",
+          "IPAMConfig": null,
+          "IPAddress": "172.17.0.5",
+          "IPPrefixLen": 16,
+          "Links": [],
+          "MacAddress": "02:42:ac:11:00:05"
+        }
+      }
+    },
+    "Ports": {
+      "80/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "18777"
+        }
+      ]
+    },
+    "RestartCount": 0,
+    "State": {
+      "ExitCode": 0,
+      "FinishedAt": "0001-01-01T00:00:00Z",
+      "Health": {
+        "FailingStreak": 0,
+        "Log": [],
+        "Status": "starting"
+      },
+      "Running": true,
+      "StartedAt": "2026-12-28T04:05:24.654033585Z",
+      "Status": "running"
+    }
+  }
+]

@@ -211,6 +211,7 @@ pub fn run() {
             let handle = app.handle().clone();
             otel::set_sampler(std::sync::Arc::new(move || Box::pin(sample_for_metrics(handle.clone()))));
             pins::init(&data);
+            engine::remember_renames(&data);
             engine::docker::set_state_dir(data.clone());
             engine::apple::set_data_dir(data.clone());
             places::init(data.clone(), app.path().app_cache_dir()?);
@@ -559,6 +560,11 @@ pub fn run() {
             engine::mirrors::commands::registry_mirror_trust,
             engine::mirrors::commands::registry_mirrors_engine_status,
             engine::mirrors::commands::registry_mirrors_engine_apply,
+            engine::ops::commands::container_rename,
+            engine::ops::commands::container_duplicate_plan,
+            engine::ops::commands::container_duplicate,
+            engine::ops::commands::container_commit,
+            engine::ops::commands::container_export,
             features::features_list,
             features::features_set,
             timeline::commands::timeline_list,

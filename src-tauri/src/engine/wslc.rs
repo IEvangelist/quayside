@@ -159,26 +159,80 @@ pub fn stats(out: &str) -> Vec<ContainerStats> {
         .collect()
 }
 
-/// Containers renamed through Quayside's Docker API, by the name or ID the request used. `wslc
-/// list` keeps showing a container's first name after a rename on the daemon.
+/// Containers renamed through Quayside or its Docker API, by the name or ID the rename used. `wslc
+/// list` keeps showing a container's first name after a rename on the daemon, so these are kept in
+/// `RENAMED_FILE` in Quayside's data folder until the container is gone.
 static RENAMED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static RENAMED_PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+pub const RENAMED_FILE: &str = "wslc-renamed.json";
+
+/// What `RENAMED_FILE` holds.
+#[derive(serde::Serialize, serde::Deserialize, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Renamed {
+    #[serde(default)]
+    pub renamed: Vec<String>,
+}
+
+fn renamed() -> std::sync::MutexGuard<'static, Vec<String>> {
+    RENAMED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Loads the renames remembered in Quayside's data folder, at startup.
+pub fn remember_renames(data_dir: &std::path::Path) {
+    let path = data_dir.join(RENAMED_FILE);
+    let saved = crate::persist::load_json::<Renamed>(&path).unwrap_or_default();
+    let mut list = renamed();
+    for reference in saved.renamed {
+        if !list.contains(&reference) {
+            list.push(reference);
+        }
+    }
+    let _ = RENAMED_PATH.set(path);
+}
+
+fn save(list: &[String]) {
+    if let Some(path) = RENAMED_PATH.get()
+        && let Err(e) = crate::persist::write_json(path, &Renamed { renamed: list.to_vec() })
+    {
+        crate::telemetry::warn("WSL Containers · renames", path.display(), &e.to_string());
+    }
+}
 
 pub fn note_renamed(reference: &str) {
-    let mut renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner());
-    if !renamed.iter().any(|r| r == reference) {
-        renamed.push(reference.to_string());
+    let mut list = renamed();
+    if !list.iter().any(|r| r == reference) {
+        list.push(reference.to_string());
+        save(&list);
+    }
+}
+
+/// Whether a rename's reference names `c`: its listed (first) name, or its ID.
+fn names(reference: &str, c: &Container) -> bool {
+    reference == c.name || (reference.len() >= 12 && c.id.starts_with(reference))
+}
+
+/// Drops the renames that no longer name a container in `list`, and says whether any went.
+fn keep_present(renames: &mut Vec<String>, list: &[Container]) -> bool {
+    let before = renames.len();
+    renames.retain(|r| list.iter().any(|c| names(r, c)));
+    renames.len() != before
+}
+
+/// Forgets renames whose container no longer exists, given every container `wslc list` shows.
+pub fn forget_gone(list: &[Container]) {
+    let mut kept = renamed();
+    if keep_present(&mut kept, list) {
+        save(&kept);
     }
 }
 
 /// IDs whose listed name may be out of date: renamed through the API, or still carrying the
 /// temporary name Compose creates a replacement under (`<12 hex digits>_<name>`) before renaming it.
 pub fn stale_names(list: &[Container]) -> Vec<String> {
-    let renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let renamed = renamed().clone();
     let compose_temp = |name: &str| name.split_once('_').is_some_and(|(prefix, rest)| prefix.len() == 12 && prefix.bytes().all(|b| b.is_ascii_hexdigit()) && !rest.is_empty());
-    list.iter()
-        .filter(|c| compose_temp(&c.name) || renamed.iter().any(|r| *r == c.name || (r.len() >= 12 && c.id.starts_with(r.as_str()))))
-        .map(|c| c.id.clone())
-        .collect()
+    list.iter().filter(|c| compose_temp(&c.name) || renamed.iter().any(|r| names(r, c))).map(|c| c.id.clone()).collect()
 }
 
 /// `(ID, name)` from `wslc inspect --type container`, which reads the daemon's current name.
@@ -246,6 +300,21 @@ mod tests {
         assert_eq!(stale_names(&list).len(), 2);
         let out = r#"[{"Id": "fa07580d0ad4", "Name": "/shop-web-1"}, {"Id": "bb07580d0ad4", "Name": "/new-name"}]"#;
         assert_eq!(inspected_names(out), [("fa07580d0ad4".to_string(), "shop-web-1".to_string()), ("bb07580d0ad4".to_string(), "new-name".to_string())]);
+    }
+
+    #[test]
+    fn renames_are_remembered_until_their_container_is_gone() {
+        // As 0.12.0 writes it, so a rename still shows after Quayside restarts.
+        let saved: Renamed = crate::persist::load_json(&crate::live::fixture("v0.12.0/wslc-renamed.json")).unwrap();
+        assert_eq!(saved.renamed, ["fa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8", "old-name"]);
+        let list =
+            containers(r#"{"ID":"fa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8","Names":"first-name","State":"running","Labels":""}"#);
+        let mut renames = saved.renamed;
+        assert!(keep_present(&mut renames, &list), "old-name's container is gone");
+        assert_eq!(renames, ["fa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8"]);
+        assert!(!keep_present(&mut renames, &list), "nothing else to forget, so nothing is written");
+        assert!(keep_present(&mut renames, &[]));
+        assert!(renames.is_empty());
     }
 
     #[test]

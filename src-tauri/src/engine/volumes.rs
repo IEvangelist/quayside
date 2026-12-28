@@ -142,13 +142,7 @@ impl Backend {
 
     /// The helper image already on the engine, if there is one.
     pub async fn installed_helper_image(&self) -> EngineResult<Option<String>> {
-        let images = self.images().await?;
-        let present = |r: &str| {
-            images.iter().any(|i| {
-                i.repository.as_deref().is_some_and(|repo| image_key(&format!("{repo}:{}", i.tag.as_deref().unwrap_or("latest"))) == image_key(r))
-            })
-        };
-        Ok(HELPER_CANDIDATES.iter().find(|c| present(c)).map(|c| c.to_string()))
+        Ok(installed_helper(&self.images().await?).map(str::to_string))
     }
 
     fn helper_run(&self, mounts: &[String], image: &str, command: &[&str]) -> Vec<String> {
@@ -276,6 +270,11 @@ impl Backend {
             }
         }
         let image = self.helper_image().await?;
+        self.args_volume_op_with(op, &image)
+    }
+
+    /// [`Self::args_volume_op`] with the helper image already found.
+    pub(crate) fn args_volume_op_with(&self, op: &VolumeOp, image: &str) -> EngineResult<Vec<String>> {
         let args = match op {
             VolumeOp::Export { volume, path } => {
                 let volume = volume_name(volume)?;
@@ -283,7 +282,7 @@ impl Backend {
                 let archive = format!("/backup/{file}");
                 self.helper_run(
                     &[format!("{volume}:/volume:ro"), format!("{}:/backup", self.host_dir(&dir)?)],
-                    &image,
+                    image,
                     &["tar", "-cvf", &archive, "-C", "/volume", "."],
                 )
             }
@@ -293,18 +292,30 @@ impl Backend {
                 let archive = format!("/backup/{file}");
                 self.helper_run(
                     &[format!("{volume}:/volume"), format!("{}:/backup:ro", self.host_dir(&dir)?)],
-                    &image,
+                    image,
                     &["tar", "-xvf", &archive, "-C", "/volume"],
                 )
             }
             VolumeOp::Clone { volume, target } => {
                 let volume = volume_name(volume)?;
                 let target = volume_name(target)?;
-                self.helper_run(&[format!("{volume}:/from:ro"), format!("{target}:/to")], &image, &["cp", "-av", "/from/.", "/to/"])
+                self.helper_run(&[format!("{volume}:/from:ro"), format!("{target}:/to")], image, &["cp", "-av", "/from/.", "/to/"])
             }
         };
         Ok(self.argv(args))
     }
+}
+
+/// The first helper candidate the engine has under that tag. An untagged image (pulled by digest, or
+/// left behind when its tag moved) can't be run by tag, so it doesn't count.
+fn installed_helper(images: &[super::model::Image]) -> Option<&'static str> {
+    let present = |r: &str| {
+        images.iter().any(|i| match (i.repository.as_deref(), i.tag.as_deref()) {
+            (Some(repo), Some(tag)) => image_key(&format!("{repo}:{tag}")) == image_key(r),
+            _ => false,
+        })
+    };
+    HELPER_CANDIDATES.into_iter().find(|c| present(c))
 }
 
 fn uuid_like() -> String {
@@ -327,6 +338,22 @@ mod tests {
         assert_eq!(users[0].name, "web");
         assert!(users[0].running);
         assert_eq!(users[0].destination, "/data");
+    }
+
+    #[test]
+    fn untagged_images_are_not_helpers() {
+        let image = |repository: &str, tag: Option<&str>| super::super::model::Image {
+            id: format!("sha256:{repository}"),
+            repository: Some(repository.into()),
+            tag: tag.map(str::to_string),
+            size_bytes: None,
+            created_at: None,
+            containers: None,
+            pin: None,
+        };
+        assert_eq!(installed_helper(&[image("busybox", None)]), None, "an untagged busybox isn't busybox:latest");
+        assert_eq!(installed_helper(&[image("busybox", None), image("docker.io/library/alpine", Some("latest"))]), Some("alpine:latest"));
+        assert_eq!(installed_helper(&[image("alpine", Some("3.20")), image("busybox", Some("1.37"))]), Some("busybox:1.37"));
     }
 
     #[test]

@@ -230,6 +230,8 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         gpu_driver: o.gpu_driver,
         platform: service.extras.platform.clone(),
         runtime: None,
+        tty: false,
+        interactive: false,
     })
 }
 

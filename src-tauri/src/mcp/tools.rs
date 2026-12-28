@@ -409,6 +409,8 @@ pub const SPECS: &[Spec] = &[
         "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Asks the user first.",
         false,
     ),
+    changer("rename_container", "Rename Container", "Renames a container, which keeps running. Asks the user first.", false),
+    changer("commit_container", "Commit Container", "Saves a container's files as a new image. Asks the user first.", false),
     reader(
         "list_sandboxes",
         "List Sandboxes",
@@ -539,6 +541,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
     Toolset { name: "craft", summary: "containerize a project folder", tools: &["propose_container_files", "write_container_files"] },
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
+    Toolset { name: "containers", summary: "rename containers and commit them to images", tools: &["rename_container", "commit_container"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -873,6 +876,17 @@ fn schema(name: &str) -> Value {
             &["image"],
         ),
         "start_container" | "stop_container" | "restart_container" => object(json!({ "container": container() }), &["container"]),
+        "rename_container" => object(json!({ "container": container(), "name": { "type": "string" } }), &["container", "name"]),
+        "commit_container" => object(
+            json!({
+                "container": container(),
+                "image": { "type": "string", "description": "Like web:debug." },
+                "message": { "type": "string", "maxLength": 1000 },
+                "author": { "type": "string", "maxLength": 200 },
+                "pause": { "type": "boolean", "description": "Pause it meanwhile. Default true." }
+            }),
+            &["container", "image"],
+        ),
         "remove_container" => object(
             json!({ "container": container(), "force": { "type": "boolean", "description": "Stop it first if it's running. Default false." } }),
             &["container"],
@@ -1219,6 +1233,23 @@ struct RemoveContainerArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RenameArgs {
+    container: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommitArgs {
+    container: String,
+    image: String,
+    message: Option<String>,
+    author: Option<String>,
+    pause: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ListContainersArgs {
     app: Option<String>,
     #[serde(default)]
@@ -1531,6 +1562,8 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "stop_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Stop, consent).await,
         "restart_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Restart, consent).await,
         "remove_container" => remove_container(ctx, spec, parse(args)?, consent).await,
+        "rename_container" => Box::pin(rename_container(ctx, spec, parse(args)?, consent)).await,
+        "commit_container" => Box::pin(commit_container(ctx, spec, parse(args)?, consent)).await,
         "pull_image" => pull_image(ctx, spec, parse(args)?, consent).await,
         "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => {
             let a: AppArgs = parse(args)?;
@@ -2530,6 +2563,61 @@ async fn remove_container(ctx: &Ctx, spec: &Spec, a: RemoveContainerArgs, consen
     job.finish(&result);
     result?;
     Ok(format!("Removed {name} from {on}."))
+}
+
+async fn rename_container(ctx: &Ctx, spec: &Spec, a: RenameArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    // What the engine can do and the name are checked before the engine or the user is asked.
+    let name = engine::ops::container_name(&a.name)?;
+    backend.args_rename(&a.container, &name)?;
+    let c = find_container(&backend, &a.container).await?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    if c.name == name {
+        return Ok(format!("{name} already has that name."));
+    }
+    if backend.containers().await?.iter().any(|other| other.name == name) {
+        return Err(Stop::Invalid(format!("A container named {name} already exists on {on}. Choose another name.")));
+    }
+    let mut detail = format!("Renames the container {} ({}) on {on} to {name}. It keeps running, with the same ID, settings and files.", c.name, c.image);
+    if let Some(app) = &c.compose_project {
+        detail.push_str(&format!(" It belongs to the app {app}, which finds it by name, so starting {app} again makes another {}.", c.name));
+    }
+    ask(ctx, spec, engine, format!("Rename {} to {name}?", c.name), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Rename {} to {name}", c.name), format!("Renamed {} to {name}", c.name))?;
+    let result = backend.rename(&c.id, &name).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("Renamed {} to {name} on {on}.", c.name))
+}
+
+async fn commit_container(ctx: &Ctx, spec: &Spec, a: CommitArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let commit = engine::ops::CommitSpec { reference: a.image, message: a.message, author: a.author, pause: a.pause.unwrap_or(true) };
+    backend.args_commit(&a.container, &commit)?;
+    let reference = engine::ops::commit_reference(&commit.reference)?;
+    let c = find_container(&backend, &a.container).await?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let pausing = commit.pause && engine != EngineKind::Apple && c.state == ContainerState::Running;
+    let detail = format!(
+        "Saves the files in the container {} ({}) as a new image, {reference}, on {on}{}. If an image already has that name, the name moves to the new one. The container isn't changed.",
+        c.name,
+        c.image,
+        if pausing { ", pausing it while the image is written" } else { "" }
+    );
+    ask(ctx, spec, engine, format!("Commit {} to {reference}?", c.name), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Commit {} to {reference}", c.name), format!("Committed {} to {reference}", c.name))?;
+    let mut log = job.logger();
+    let result = backend.commit(&c.id, &commit, job.token.clone(), &mut log).await;
+    job.finish(&result);
+    let id = result?;
+    let short = id.trim_start_matches("sha256:").chars().take(12).collect::<String>();
+    Ok(if short.is_empty() {
+        format!("Committed {} to {reference} on {on}.", c.name)
+    } else {
+        format!("Committed {} to {reference} (image {short}) on {on}.", c.name)
+    })
 }
 
 async fn pull_image(ctx: &Ctx, spec: &Spec, a: PullArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {

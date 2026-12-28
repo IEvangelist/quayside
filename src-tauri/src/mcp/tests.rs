@@ -515,6 +515,37 @@ async fn a_saved_policy_answers_for_the_user_except_on_deletes() {
     stop.cancel();
 }
 
+/// Renaming and committing check what the engine can do and what they were given before the
+/// engine or the user is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn container_changes_check_their_input_before_asking() {
+    let wslc = host(Some(missing_engine()));
+    let (client, stop) = connect(wslc.clone(), "container-ops").await;
+    let (failed, text) = call(&client, "load_toolset", json!({ "toolsets": ["containers"] })).await;
+    assert!(!failed && text.contains("rename_container") && text.contains("commit_container"), "{text}");
+    for (tool, args, says) in [
+        ("rename_container", json!({ "container": "web", "name": "web old" }), "letters, numbers"),
+        ("rename_container", json!({ "container": "--rm", "name": "web-old" }), "can't start with a hyphen"),
+        ("commit_container", json!({ "container": "web", "image": "Web:debug" }), "lowercase"),
+        ("commit_container", json!({ "container": "web", "image": "web:debug", "message": "\u{7}" }), "control characters"),
+        ("commit_container", json!({ "container": "web", "image": "web:debug", "squash": true }), "unknown field `squash`"),
+    ] {
+        let (failed, text) = call(&client, tool, args).await;
+        assert!(failed && text.contains(says), "{tool}: {text}");
+    }
+    stop.cancel();
+
+    let apple = host(Some(Backend { kind: EngineKind::Apple, ..missing_engine() }));
+    let (client, stop) = connect(apple.clone(), "container-ops-apple").await;
+    let (failed, text) = call(&client, "rename_container", json!({ "container": "web", "name": "web-old" })).await;
+    assert!(failed && text.contains("use their name as their ID"), "{text}");
+    let (failed, text) = call(&client, "commit_container", json!({ "container": "web", "image": "web:debug", "author": "Ana" })).await;
+    assert!(failed && text.contains("no message or author"), "{text}");
+    assert!(wslc.prompts.lock_safe().is_empty() && apple.prompts.lock_safe().is_empty(), "nothing reached the user");
+    assert!(wslc.jobs.lock_safe().is_empty() && apple.jobs.lock_safe().is_empty(), "nothing ran");
+    stop.cancel();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_save_app_notes_after_asking_and_see_who_saved_them() {
     let host = host(None);

@@ -18,6 +18,7 @@ pub mod logs;
 pub mod mirrors;
 pub mod model;
 pub mod networks;
+pub mod ops;
 pub mod packages;
 pub mod parse;
 mod podman;
@@ -32,6 +33,7 @@ pub mod wsl;
 mod wslc;
 
 pub(crate) use wslc::note_renamed;
+pub(crate) use wslc::remember_renames;
 pub(crate) use wslc::restart_fallback_here;
 
 use std::{path::PathBuf, time::Duration};
@@ -175,6 +177,12 @@ pub struct RunSpec {
     /// The OCI runtime, such as runsc for gVisor. Unset uses the engine's default.
     #[serde(default)]
     pub runtime: Option<String>,
+    /// A terminal for the container's process (`--tty`), as `run -it` gives a shell.
+    #[serde(default)]
+    pub tty: bool,
+    /// Keeps the process's input open (`--interactive`).
+    #[serde(default)]
+    pub interactive: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -382,6 +390,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "containers.debug.copy", support: debug::copy_support(kind) },
     ];
     capabilities.extend(networks::create_support(kind));
+    capabilities.extend(ops::capabilities(kind));
     capabilities
 }
 
@@ -475,6 +484,7 @@ impl Backend {
         let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
         if self.kind == EngineKind::Wslc {
             gpus::note_wslc_list(&out);
+            wslc::forget_gone(&list);
             let stale = wslc::stale_names(&list);
             if !stale.is_empty() {
                 let mut args = strings(&["inspect", "--type", "container", "--format", "json"]);
@@ -828,7 +838,13 @@ impl Backend {
         for (name, soft, hard) in &spec.ulimits {
             args.extend(["--ulimit".into(), format!("{}={soft}:{hard}", operand(name, "ulimit")?)]);
         }
-        for (flag, on) in [("--init", spec.init), ("--privileged", spec.privileged), ("--read-only", spec.read_only)] {
+        for (flag, on) in [
+            ("--init", spec.init),
+            ("--privileged", spec.privileged),
+            ("--read-only", spec.read_only),
+            ("--tty", spec.tty),
+            ("--interactive", spec.interactive),
+        ] {
             if on {
                 args.push(flag.into());
             }

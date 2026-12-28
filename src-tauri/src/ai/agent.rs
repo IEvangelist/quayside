@@ -569,6 +569,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "stop_container" => verb("Stopping", "Stopped", &container),
         "restart_container" => verb("Restarting", "Restarted", &container),
         "remove_container" => verb("Removing", "Removed", &container),
+        "rename_container" => {
+            let name = arg("name").unwrap_or_else(|| "a new name".into());
+            pair(format!("Renaming {container} to {name}"), format!("Renamed {container} to {name}"))
+        }
+        "commit_container" => pair(format!("Saving {container} as the image {image}"), format!("Saved {container} as the image {image}")),
         "pull_image" => verb("Pulling", "Pulled", &image),
         "start_app" => verb("Starting", "Started", &app),
         "apply_app_changes" => verb("Applying changes to", "Applied changes to", &app),
