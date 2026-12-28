@@ -124,7 +124,7 @@ describe("the Bake page", () => {
     expect(ran.mock.calls[0][0]).toMatchObject({ engine: "docker", request: { source: { folder: SHOP, files: [] }, targets: ["ci"], options: { builder: null, noCache: false, pull: false } } });
     expect(await screen.findByText("Baked node-base, api, worker, web and api-test")).toBeTruthy();
     expect(screen.getByText(/3 of 19 steps came from the cache/)).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: /^Cached\. View the build of node-base|View the build of node-base/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: (name) => name.includes("View the build of node-base") }).length).toBeGreaterThan(0);
   }, 30_000);
 
   it("shows why Bake can't read a file, with what Bake said", async () => {
