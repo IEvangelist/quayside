@@ -134,6 +134,7 @@ gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft
 - `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
 - For a Stable release, the **mcp-registry / Publish** job's summary says `Listed:` and this prints `$v`: `(Invoke-RestMethod "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.IEvangelist%2Fquayside/versions/latest").server.version`. If the summary says **Not listed**, fix the failed step ([docs/releasing.md](../../../docs/releasing.md#mcp-registry)) and run the command it gives.
+- The **install-checks** jobs pass: each installer was installed, upgraded from the release before, started and removed on a clean runner ([docs/releasing.md](../../../docs/releasing.md#install-checks)). A failure there doesn't touch the published release. Read the failed job's summary and its `install-check-<kind>` artifact, fix the problem on main and ship a patch release.
 
 ## 12. Submit to WinGet (Stable releases, ask first)
 

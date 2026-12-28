@@ -1,0 +1,302 @@
+name: Install checks
+
+# Installs, starts, upgrades and removes Quayside with each of its installers on clean runners: the
+# setup.exe and the MSI on Windows, the .deb and the AppImage on Ubuntu, the .rpm on Fedora and the
+# DMG on macOS (e2e/install.mjs). Each one upgrades from the release before, keeps the settings and
+# data that release wrote, and leaves only what the Uninstall section of the install docs removes.
+# Weekly and by hand it checks installers built from the branch the way pr-installer.yml builds
+# them; after a release, release.yml runs it on the published installers. docs/releasing.md
+# ("Install checks").
+on:
+  schedule:
+    - cron: "23 6 * * 2"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to check, like v0.12.0. Empty builds the installers from this branch.
+        type: string
+        default: ""
+      from:
+        description: Release to upgrade from, like v0.11.0. Empty means the one before.
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      tag:
+        description: Release to check, like v0.12.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-checks-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      from: ${{ steps.plan.outputs.from }}
+      to: ${{ steps.plan.outputs.to }}
+      build: ${{ steps.plan.outputs.build }}
+      bump: ${{ steps.plan.outputs.bump }}
+      # Each platform's check jobs (checkMatrices in e2e/install.mjs): a published release adds
+      # its Arm64 installers and the Intel DMG, which take no build.
+      windows: ${{ steps.plan.outputs.windows }}
+      ubuntu: ${{ steps.plan.outputs.ubuntu }}
+      fedora: ${{ steps.plan.outputs.fedora }}
+      macos: ${{ steps.plan.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: plan
+        name: Pick the versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FROM: ${{ inputs.from }}
+        run: node e2e/install.mjs plan
+
+  # The way pr-installer.yml builds, with every bundle tauri.conf.json lists for the OS: no updater
+  # signature (it needs a secret), no LTO and no caches.
+  build:
+    name: Build (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          # The oldest supported Ubuntu, as release.yml builds the Linux packages.
+          - name: Linux
+            os: ubuntu-22.04
+          - name: macOS
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile
+      # Between releases main still has the last release's version, and an installer can't upgrade
+      # a copy to the version it already has, so the build gets the next one. version.mjs updates
+      # Cargo.lock offline, which needs the crates fetched first.
+      - name: Set the version to ${{ needs.plan.outputs.version }}
+        if: needs.plan.outputs.bump == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cargo fetch --manifest-path src-tauri/Cargo.toml --quiet
+          node scripts/version.mjs "$VERSION"
+      - name: Build the installers
+        shell: bash
+        env:
+          COPILOT_SKIP_CLI_DOWNLOAD: "1"
+          CARGO_PROFILE_RELEASE_LTO: "false"
+        run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.name }}
+          # One level down only: bundle/appimage/tools holds the AppImage tools Tauri downloads.
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/dmg/*.dmg
+          retention-days: 3
+          if-no-files-found: error
+
+  # Each check job runs whether or not the other platforms built; without its own installers, the
+  # download fails it. The plan picks the runners: x64 and Apple silicon for a build, and Arm64 and
+  # Intel too for a published release.
+  windows:
+    name: Windows ${{ matrix.name }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.windows) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.build == 'true'
+        with:
+          name: installers-Windows
+          path: installers
+      - name: Install, start, upgrade and remove
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to || 'installers' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node e2e/install.mjs check --kind "$KIND" --from "$FROM" --to "$TO" --to-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: install-check-${{ matrix.kind }}-${{ runner.arch }}
+          path: install-check/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The newest Ubuntu LTS (ubuntu-latest, 26.04 as of this writing), the one new users install. The
+  # AppImage needs WebKitGTK 4.1 from the system, as the install docs say, which a desktop has and a
+  # runner doesn't; the .deb brings it as a dependency.
+  ubuntu:
+    name: Ubuntu ${{ matrix.name }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.ubuntu) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.build == 'true'
+        with:
+          name: installers-Linux
+          path: installers
+      # A display, and the tools a desktop has for links. apt-get install of the .deb also needs the
+      # package lists.
+      - name: A desktop for Quayside
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdg-utils ${SYSTEM:+"$SYSTEM"}
+      - name: Install, start, upgrade and remove
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to || 'installers' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node e2e/install.mjs check --kind "$KIND" --from "$FROM" --to "$TO" --to-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: install-check-${{ matrix.kind }}-${{ runner.arch }}
+          path: install-check/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  fedora:
+    name: Fedora ${{ matrix.name }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.fedora) }}
+    runs-on: ${{ matrix.os }}
+    container:
+      image: fedora:45
+    timeout-minutes: 30
+    steps:
+      # The image is minimal: Node runs the check, and checkout needs tar to unpack the repository.
+      - name: A desktop for Quayside
+        run: dnf install -y nodejs tar gzip xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon procps-ng xdg-utils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.build == 'true'
+        with:
+          name: installers-Linux
+          path: installers
+      - name: Install, start, upgrade and remove
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to || 'installers' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node e2e/install.mjs check --kind rpm --from "$FROM" --to "$TO" --to-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: install-check-rpm-${{ runner.arch }}
+          path: install-check/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS ${{ matrix.name }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.macos) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.build == 'true'
+        with:
+          name: installers-macOS
+          path: installers
+      - name: Install, start, upgrade and remove
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to || 'installers' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node e2e/install.mjs check --kind dmg --from "$FROM" --to "$TO" --to-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: install-check-dmg-${{ runner.arch }}
+          path: install-check/logs/
+          retention-days: 7
+          if-no-files-found: ignore

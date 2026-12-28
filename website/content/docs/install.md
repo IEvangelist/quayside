@@ -24,7 +24,7 @@ Both installers update Quayside from then on, as [Updates](/docs/updates) descri
 
 ## macOS and Linux previews
 
-Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's live engine tests with Docker Engine and Podman, the macOS build hasn't run against a live engine yet, and neither has had install and upgrade checked, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
+Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's live engine tests with Docker Engine and Podman, and the macOS build hasn't run against a live engine yet, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues). Every installer in a release, for x64 and Arm64 and for Apple silicon and Intel Macs, is installed, started, upgraded from the release before and uninstalled on GitHub's Windows, Ubuntu, Fedora and macOS runners.
 
 | File | For | Install |
 |---|---|---|
@@ -86,8 +86,38 @@ Only one copy of Quayside runs at a time. Opening it again brings the running wi
 
 ## Uninstall
 
-Quit Quayside first: right-click its icon in the notification area and choose **Quit Quayside**, or close the window if it isn't set to keep running there. Then open Windows **Settings** > **Apps** > **Installed apps**, find Quayside and choose **Uninstall**.
+On Windows, if you set up Quayside's own Kubernetes cluster, remove it first with **Settings** > **Kubernetes** > **Remove…**, which unregisters its WSL distro and deletes its disk. If you let Quayside download the docker CLI, choose **Remove** in **Settings** > **Docker API**, which also takes it out of Docker's `config.json` and, on Windows, off your `PATH`. Uninstalling Quayside leaves both in place.
 
-The setup.exe uninstaller also offers to delete Quayside's application data, which removes your settings and logs. Your engines and everything in them stay where they are.
+Quit Quayside: right-click its icon in the notification area and choose **Quit Quayside**, or close the window if it isn't set to keep running there. Then open Windows **Settings** > **Apps** > **Installed apps**, find Quayside and choose **Uninstall**.
 
-On macOS, quit Quayside from its menu bar icon and move it from Applications to the Trash. On Linux, remove the package with `sudo apt remove quayside` or `sudo dnf remove quayside`, or delete the AppImage. Remove the Flatpak with `flatpak uninstall --user --delete-data io.github.ievangelist.Quayside`, which deletes its logs too. Either way, delete the folders above to remove your settings and logs too.
+On macOS, quit Quayside from its menu bar icon and move it from Applications to the Trash. On Linux, remove the package with `sudo apt remove quayside` or `sudo dnf remove quayside`, or delete the AppImage. Remove the Flatpak with `flatpak uninstall --user --delete-data io.github.ievangelist.Quayside`, which deletes its logs too.
+
+Your engines and everything in them stay where they are.
+
+### Remove your settings and data
+
+Uninstalling keeps your settings and data, Quayside's logs and what its window stored, so installing it again picks up where you left off. To remove them, run the command for your system once Quayside is uninstalled. If you set `QUAYSIDE_HOME`, delete that folder instead of `.quayside`.
+
+On Windows, in PowerShell:
+
+```powershell
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$env:USERPROFILE\.quayside", "$env:LOCALAPPDATA\dev.quayside.app", "$env:APPDATA\dev.quayside.app", "HKCU:\Software\David Pine\Quayside"
+```
+
+The setup.exe's uninstaller offers to delete the application data as well. That removes everything above except `.quayside`, where your settings are.
+
+On macOS:
+
+```sh
+rm -rf ~/.quayside ~/Library/Logs/dev.quayside.app ~/Library/Caches/dev.quayside.app \
+  ~/Library/WebKit/dev.quayside.app ~/Library/HTTPStorages/dev.quayside.app \
+  ~/Library/Application\ Support/dev.quayside.app ~/Library/Preferences/dev.quayside.app.plist \
+  ~/Library/Saved\ Application\ State/dev.quayside.app.savedState
+```
+
+On Linux:
+
+```sh
+rm -rf ~/.quayside ~/.local/share/dev.quayside.app ~/.config/dev.quayside.app ~/.cache/dev.quayside.app \
+  ~/.local/share/applications/quayside-handler.desktop
+```

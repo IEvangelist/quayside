@@ -13,6 +13,7 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 | Accessibility | `e2e/a11y-demo.mjs`, six modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
 | Live engines | `src-tauri/src/live.rs` and module live tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` | `live.yml`, by hand |
 | Smoke | `e2e/smoke.mjs` on the Windows release build, then again with every shipped Labs flag on | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` (add `--features all` for the second run) | `smoke` |
+| Install | `e2e/install.mjs` with each installer on a clean runner: install, start, upgrade from the release before, uninstall | `gh workflow run install.yml --ref <branch>` | `install.yml`, weekly, by hand and after each release |
 | Benches | criterion (`src-tauri/benches/hot_paths.rs`) | `pnpm bench` | `perf`, for reading only |
 | App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | By hand before landing background work |
 
@@ -168,6 +169,30 @@ export const handlers = {
 };
 ```
 
+## Install checks
+
+[`install.yml`](../.github/workflows/install.yml) installs each installer on a clean GitHub runner, starts Quayside and asks it through `quayside mcp` which version is running, upgrades it from the release before as the updater would, and uninstalls it. What uninstalling leaves has to be exactly what the Uninstall section of the [install docs](../website/content/docs/install.md#remove-your-settings-and-data) removes: the check runs that section's command for its OS and fails on anything named after Quayside that's still there. [releasing.md](releasing.md#install-checks) has each step and how to run it.
+
+## The live suite on a Mac
+
+GitHub's macOS runners can't run Docker or Podman, so the [live engine suite](compatibility.md#running-the-live-suite) runs on a real Mac by hand ([#52](https://github.com/IEvangelist/quayside/issues/52)). It needs a Mac with Apple silicon or Intel, macOS 11 or later, and an engine you already use.
+
+1. Install [rustup](https://rustup.rs), Node 24 and pnpm, clone Quayside and run `pnpm install --frozen-lockfile`.
+2. Start one engine. Docker comes through a `docker` context: Colima, OrbStack, Docker Desktop or Rancher Desktop. `docker context ls` marks the one Quayside uses. Podman needs a machine: `podman machine init`, then `podman machine start`.
+3. Run that engine's tests from `src-tauri`, one at a time:
+
+   ```sh
+   cd src-tauri
+   QUAYSIDE_LIVE_STRICT=1 cargo test --lib -- --ignored ::docker --test-threads=1
+   QUAYSIDE_LIVE_STRICT=1 cargo test --lib -- --ignored ::podman --test-threads=1
+   ```
+
+   `QUAYSIDE_LIVE_STRICT=1` fails a run that finds no engine, where the suite would otherwise skip it. The tests pull the small images they need and remove what they create. The suite starts a stopped Podman machine itself, the way **Start** in the app does, but not a stopped Docker context: start Colima or the app first.
+4. Try **Start** in the app, which hasn't run on a Mac yet. Stop the engine (`colima stop`, quit OrbStack, Docker Desktop or Rancher Desktop, or `podman machine stop`), start Quayside from source with `pnpm tauri dev`, and choose **Start** on the Welcome page. Quayside should start the engine and connect to it with nothing else from you. Do this once for Colima and once for one of the apps.
+5. Write down what ran: the Mac and its macOS version, each engine and its version, how many tests passed and how long they took. Put the results in the Platforms table in [compatibility.md](compatibility.md#platforms), and open an issue for each failure with the test's output.
+
+Installing, upgrading and removing the DMG need no Mac of your own: the install checks cover them on GitHub's Apple silicon and Intel runners.
+
 ## Budgets
 
 The numbers come from [performance.md](performance.md), and each has a test that fails when a change breaks it.
@@ -191,6 +216,8 @@ A failure names the route and each command's count:
 ### Startup and bundle
 
 Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. New pages are lazy routes.
+
+Each install check fails when Quayside takes more than 30 seconds from starting to its MCP server answering, on every runner it checks. The times it measures are in [performance.md](performance.md#installing-and-starting).
 
 ### Benches
 

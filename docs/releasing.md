@@ -18,7 +18,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). Every published release then gets the [install checks](#install-checks) on its own installers. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ### Dry run
 
@@ -62,6 +62,31 @@ The script refuses to start when another copy with that identifier is running, u
 CI runs the script twice. The second run passes `--features all`, which starts Quayside with `QUAYSIDE_FEATURES=all` so every shipped Labs flag is on, checks that `features_list` reports the variable and each of those flags on, then visits every page again. Without `--features`, the script clears `QUAYSIDE_FEATURES` for the app whatever the shell has.
 
 The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, and `QUAYSIDE_REMOTE_DEBUGGING_PORT`, which Quayside passes to WebView2 itself when it creates its window. The GitHub runner's WebView2 ignores the first once an app passes arguments of its own, which Quayside (through Wry) always does.
+
+## Install checks
+
+[`.github/workflows/install.yml`](../.github/workflows/install.yml) installs Quayside on clean GitHub runners the way people do, with each installer in its own job: the setup.exe and the MSI on `windows-latest`, the `.deb` and the AppImage on `ubuntu-latest`, the `.rpm` in a `fedora:45` container and the Apple silicon DMG on `macos-latest`. [`e2e/install.mjs`](../e2e/install.mjs) runs each job's checks in order and stops at the first failure:
+
+1. It installs the release before, turns on its MCP server the way the switch on the AI page does, and starts it. The app has to answer through `quayside mcp` as that version within 30 seconds, keep running for 15 more, and its window has to load: the window looks for engines as soon as its page loads, and the check finds that in Quayside's own log.
+2. It installs the new build over it the way Quayside's updater runs installers: the setup.exe with `/P /UPDATE`, the MSI with `/passive`, and the AppImage and the app bundle replaced in place. The new version has to start the same way and keep every file the old one wrote. Releases up to 0.11.2 kept their settings in the app's config folder, so an upgrade from one of them also checks that the first launch moved everything to `.quayside` except what [`home.rs`](../src-tauri/src/home.rs) leaves.
+3. It uninstalls the way the [install docs](../website/content/docs/install.md#uninstall) say and checks that the program, its shortcuts, its entry in the Apps list, its `quayside://` registration and the package's files are gone. Then it runs the command the docs give for that OS and looks again: anything named after Quayside that's still there fails the job. A new folder Quayside starts writing fails it until the docs say how to remove it.
+4. It installs the new build on the now clean machine, starts it and uninstalls it again. The setup.exe is uninstalled with **Delete the application data**, which has to leave only `.quayside`.
+
+The job summary times each step and gives the installer's size and how much it installs. The app's output, its own logs and the installers' logs are kept as artifacts for a week.
+
+It runs weekly and by hand on a build of the branch, and after each release on the published installers:
+
+```powershell
+gh workflow run install.yml --ref <branch>                   # build from the branch
+gh workflow run install.yml -f tag=v0.12.0                   # a published release
+gh workflow run install.yml -f tag=v0.12.0 -f from=v0.10.0   # upgrading from an older one
+```
+
+A branch build is built the way [`pr-installer.yml`](../.github/workflows/pr-installer.yml) builds: no updater signature and no LTO. Between releases, main still has the last release's version, and an installer can't upgrade a copy to the version it already has, so the build gets the next patch version from `scripts/version.mjs`. Nothing is committed. The updater's own download and signature check aren't covered: a branch build has no signature, and an installed release only takes updates signed with the release key.
+
+`release.yml` calls it once a release is published, on that release's installers. Each job checks the installer for its runner's processor. A branch build is checked on x64 and Apple silicon. A published release needs no build, so its Arm64 installers and Intel DMG are checked too, on `windows-11-arm`, `ubuntu-26.04-arm` and `macos-26-intel`. The jobs read the registry with PowerShell 7 where a runner has it: Windows PowerShell takes over 20 seconds to start on `windows-11-arm`. The removal command from the docs still runs in Windows PowerShell, which every Windows has.
+
+To try one installer on a machine you can throw away, run `node e2e/install.mjs check --kind <nsis|msi|deb|rpm|appimage|dmg> --from v0.11.2 --to <tag or folder> --on-this-machine`; it deletes Quayside's settings and data.
 
 ## macOS and Linux
 

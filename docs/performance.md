@@ -117,6 +117,27 @@ At the 16 engine calls a minute Quayside allows itself with the window open, tha
 
 The startup JavaScript grows by 3 KB (845 KB to 848 KB) for how package-managed copies update. The update command and its highlighting load only in copies that show it.
 
+## Installing and starting
+
+The [install checks](releasing.md#install-checks) time each step on GitHub's runners. Starting runs from launching Quayside to its MCP server answering through `quayside mcp`, which comes after the backend's setup; a check fails when that takes more than 30 seconds. These are 0.11.2's published installers, upgraded from 0.11.1, in [one run](https://github.com/IEvangelist/quayside/actions/runs/52196362309) in December 2026:
+
+| Installer | Runner | Download | Installed | Install | Upgrade | Uninstall | First start | Start after upgrade |
+|---|---|---|---|---|---|---|---|---|
+| setup.exe, x64 | `windows-latest` | 10.8 MB | 37.2 MB | 3.2 s | 3.2 s | 3.0 s | 7.2 s | 0.5 s |
+| setup.exe, Arm64 | `windows-11-arm` | 9.6 MB | 33.1 MB | 4.5 s | 4.2 s | 4.4 s | 1.1 s | 0.6 s |
+| MSI, x64 | `windows-latest` | 15.2 MB | 37.1 MB | 2.6 s | 2.0 s | 2.2 s | 6.8 s | 0.5 s |
+| MSI, Arm64 | `windows-11-arm` | 14.3 MB | 33.1 MB | 3.4 s | 19.1 s | 3.1 s | 1.1 s | 0.7 s |
+| `.deb`, x64 | `ubuntu-latest` (26.04) | 18.2 MB | 47.3 MB | 11.2 s | 2.4 s | 1.7 s | 2.2 s | 0.6 s |
+| `.deb`, Arm64 | `ubuntu-26.04-arm` | 17.3 MB | 40.8 MB | 8.5 s | 4.7 s | 2.3 s | 2.4 s | 0.6 s |
+| `.rpm`, x64 | `fedora:45` on `ubuntu-latest` | 18.3 MB | 47.2 MB | 24.1 s | 1.1 s | 4.1 s | 3.8 s | 3.2 s |
+| `.rpm`, Arm64 | `fedora:45` on `ubuntu-26.04-arm` | 17.3 MB | 40.8 MB | 16.1 s | 1.1 s | 3.2 s | 3.8 s | 3.8 s |
+| AppImage, x64 | `ubuntu-latest` (26.04) | 91.2 MB | 91.2 MB | 0.1 s | 0.1 s | 0 s | 6.4 s | 1.3 s |
+| AppImage, Arm64 | `ubuntu-26.04-arm` | 88.6 MB | 88.6 MB | 0.2 s | 0.2 s | 0 s | 2.9 s | 1.2 s |
+| DMG, Apple silicon | `macos-latest` (26) | 14.6 MB | 33.8 MB | 13.5 s | 3.8 s | 0 s | 2.6 s | 1.1 s |
+| DMG, Intel | `macos-26-intel` | 15.9 MB | 39.1 MB | 4.4 s | 8.0 s | 0 s | 2.2 s | 1.1 s |
+
+The first start on a runner is the slowest one, up to 7.2 s on Windows x64 in this run and 13.6 s in [another](https://github.com/IEvangelist/quayside/actions/runs/52199797571); every later start answered within 1.3 s, except in the Fedora container, where each start took over 3 s. The `.deb` and `.rpm` installs include downloading WebKitGTK and the rest of their dependencies.
+
 ## Budgets
 
 Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle, polling and render budgets fail CI ([testing.md](testing.md#budgets)); the others are re-measured with `e2e/perf.mjs` before a release.
@@ -128,6 +149,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
+| Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
 | Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately |
 | Containers page with 200 containers, commits per stats sample | 2, one render that React Aria's table commits twice | 2, checked in CI by the render budget test |
 | Log viewer at 1,000 lines a second, commits per 100 ms batch | 2 | 1.6, checked in CI by the render budget test |

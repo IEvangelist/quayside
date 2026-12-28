@@ -660,3 +660,15 @@ jobs:
     with:
       tag: ${{ needs.check.outputs.dry_run == 'false' && github.ref_name || '' }}
       dry_run: ${{ needs.check.outputs.dry_run == 'true' }}
+
+  # Installs the published installers on clean runners, upgrades each from the release before and
+  # removes it again (install.yml; docs/releasing.md, "Install checks").
+  install-checks:
+    needs: [check, publish]
+    if: >-
+      !cancelled() && needs.check.outputs.dry_run == 'false' && needs.publish.result == 'success'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/install.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ github.ref_name }}
