@@ -25,7 +25,7 @@ const SAMPLING = new Set(["containers_stats"]);
 const SETTLE_MS = 5_000;
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has. */
-const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list"]);
+const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches"]);
 
 /** Whether a call reaches an engine (a CLI process or an API request) or a Kubernetes cluster. */
 function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
@@ -56,6 +56,7 @@ const ROUTES = [
   "/ports",
   "/storage",
   "/sandboxes",
+  "/templates",
   "/security",
   "/explore",
   "/deploy",

@@ -17468,3 +17468,348 @@ tr[data-expanded] .compat-chevron {
   margin-top: var(--s0);
   color: var(--warn);
 }
+
+/* ───────────── Templates ───────────── */
+
+/* A template row: icon, what it is, where it runs, what it downloads, Launch. The lamps and size drop below the text when the row runs out of room. */
+.tpl-row > .tpl-row-lamps {
+  display: grid;
+  flex: none;
+  gap: var(--s1);
+  min-width: 11rem;
+}
+
+.tpl-row > .tpl-row-size {
+  flex: none;
+  min-width: 4.5rem;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-align: end;
+}
+
+.tpl-row > .btn {
+  flex: none;
+  min-width: 0;
+  justify-content: center;
+}
+
+.tpl-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tpl-row-images {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.tpl-row-reason {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.tpl-row[data-unsupported] .tpl-row-title {
+  color: var(--ink-2);
+}
+
+/* A launch: one line like a template row, then its connection panel when open. */
+.tpl-launch {
+  display: grid;
+  gap: var(--s3);
+}
+
+.tpl-launch[data-highlight] {
+  animation: tpl-arrive calc(var(--dur-3) * 6) var(--ease-out);
+}
+
+@keyframes tpl-arrive {
+  from {
+    background: var(--info-soft);
+  }
+}
+
+.tpl-launch-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  min-width: 0;
+}
+
+.tpl-launch-line > .storage-row-text {
+  flex: 1 1 14rem;
+}
+
+.tpl-launch-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+  margin-inline-start: auto;
+}
+
+.tpl-lamp-wait {
+  min-width: 5rem;
+}
+
+.tpl-launch-panel {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.tpl-connection {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.tpl-connection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tpl-connection-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.tpl-strings {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.tpl-string {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.tpl-string-label {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.tpl-string-value,
+.tpl-value dd {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  margin: 0;
+}
+
+.tpl-string-value code {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.tpl-values,
+.tpl-plan-values {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  width: 100%;
+  margin: 0;
+}
+
+.tpl-value {
+  display: contents;
+}
+
+.tpl-value dt {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-value code {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.tpl-plan-input {
+  width: 100%;
+}
+
+.tpl-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tpl-reach {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-reach[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.tpl-reach svg,
+.tpl-warn svg,
+.tpl-safe svg,
+.tpl-note svg {
+  flex: none;
+}
+
+.tpl-open {
+  display: flex;
+}
+
+/* The Launch dialog */
+.tpl-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+.tpl-dialog-head .dialog-title,
+.tpl-dialog-head p {
+  margin: 0;
+}
+
+.tpl-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-facts > span + span::before {
+  content: "·" / "";
+  margin-inline-end: var(--s3);
+  color: var(--ink-3);
+}
+
+.tpl-ports-form {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+}
+
+.tpl-port-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+
+.tpl-port-to {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-port-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.tpl-switch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.tpl-switch-text {
+  display: grid;
+  flex: 1;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+.tpl-warn,
+.tpl-safe,
+.tpl-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+}
+
+.tpl-warn {
+  color: var(--warn);
+}
+
+.tpl-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-licenses {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.tpl-licenses p {
+  margin: 0;
+}
+
+/* Links inside a sentence carry an underline, so they don't rely on color alone. */
+.tpl-dialog p .link,
+.tpl-dialog .field-description .link {
+  text-decoration: underline;
+}
+
+.tpl-steps {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.tpl-steps-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.tpl-step-progress {
+  padding: 0 var(--s4) var(--s3) calc(var(--s4) + var(--icon-sm) + 3ch + 2 * var(--s3));
+}
+
+.tpl-error-detail {
+  max-height: 12rem;
+  margin: var(--s2) 0 0;
+  overflow: auto;
+}
+
+.tpl-remove {
+  display: grid;
+  gap: var(--s3);
+}
+
+.tpl-remove p {
+  margin: 0;
+}

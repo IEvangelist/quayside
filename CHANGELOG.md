@@ -63,6 +63,16 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - **Open in Browser** on a container with more than one port asks which to open once and remembers it for that container, and an app's page and graph open the same one ([docker/for-win#9537](https://github.com/docker/for-win/issues/9537)).
 - Agents can read the same list, or everything about one port, through the MCP server's new `list_endpoints` tool.
 
+### Templates
+
+- A Templates page launches the services an app talks to while you build it: PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, Valkey, RabbitMQ, Kafka, NATS, Mailpit, RustFS, Keycloak, Azurite, LocalStack, the Cosmos DB, Service Bus and Event Hubs emulators, the Aspire dashboard, Jaeger and Grafana's OTEL-LGTM, plus PostgreSQL with pgAdmin and Kafka with a UI as apps. Each image is pinned to a digest, and nothing downloads until you launch it. See [Templates](https://ievangelist.github.io/quayside/docs/templates).
+- **Launch…** picks a free name and free ports, makes the passwords and keeps them in your system's credential store, keeps data in a volume, and shows each step as it downloads, starts and waits until the service is ready. Launching the same template again gives it its own name, ports and volume.
+- Ports open on this computer only. **Reachable from other devices** opens them to your network, and says when the service has no password.
+- When a launch is ready, its connection strings hide their passwords until you ask, **Copy** copies them in full, and a service with a web page has **Open in Browser**.
+- SQL Server and the Service Bus and Event Hubs emulators show their license, and **Launch** waits until you accept it.
+- The command palette has **Launch** followed by each template's name.
+- Agents can list templates and launch one through the MCP server's `templates` toolset. Quayside asks first, and agents see connection strings with the passwords masked.
+
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.

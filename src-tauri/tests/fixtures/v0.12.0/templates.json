@@ -1,0 +1,36 @@
+{
+  "launches": [
+    {
+      "id": "6d1f0c2ab8e94f35",
+      "template": "postgres",
+      "name": "postgres",
+      "engine": "docker",
+      "kind": "container",
+      "containerId": "9f3c2b7d1a6e4c8f0b5d2e7a9c1f3b6d8e0a2c4f6b8d0e2a4c6f8b0d2e4a6c8f",
+      "bind": "127.0.0.1",
+      "ports": [{ "id": "postgres", "host": 5432, "container": 5432, "protocol": "tcp" }],
+      "volumes": ["postgres-data"],
+      "values": { "user": "postgres", "database": "app" },
+      "secrets": ["password"],
+      "createdMs": 1798416000000
+    },
+    {
+      "id": "a07c55e1d3b2f9c4",
+      "template": "postgres-pgadmin",
+      "name": "postgres-pgadmin",
+      "engine": "wslc",
+      "kind": "app",
+      "bind": "127.0.0.1",
+      "ports": [
+        { "id": "postgres", "host": 5433, "container": 5432, "protocol": "tcp" },
+        { "id": "pgadmin", "host": 5050, "container": 80, "protocol": "tcp" }
+      ],
+      "volumes": ["postgres-pgadmin_data", "postgres-pgadmin_pgadmin"],
+      "values": { "user": "postgres", "database": "app", "pgadmin_email": "admin@example.com" },
+      "secrets": ["password", "pgadmin_password"],
+      "createdMs": 1798416060000,
+      "file": "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside.app\\templates\\a07c55e1d3b2f9c4\\compose.yaml"
+    }
+  ],
+  "accepted": { "sqlserver": 1798415940000 }
+}

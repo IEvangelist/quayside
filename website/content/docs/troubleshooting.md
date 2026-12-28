@@ -149,6 +149,21 @@ Docker Hub limits how many images an address or an account can pull in a given t
 
 For Docker Desktop, paste the setting its row shows into Docker Desktop's **Settings** > **Docker Engine**. WSL Containers has no mirror setting, so its pulls still go to Docker Hub.
 
+## A template won't launch
+
+A [template](/docs/templates) that fails removes what it made and keeps the images it downloaded, so trying again doesn't download them twice. The dialog says what happened:
+
+| The dialog says | Do this |
+|---|---|
+| A name is already a container or app here, or a volume with that name is already here | Choose another name. A volume an earlier launch kept holds its name until you remove it in [Volumes](/docs/volumes) |
+| Port _n_ is in use | Type another port from 1024 up, or clear the field and Quayside picks a free one |
+| _name_ stopped before it was ready (exit code 1) | Read the log lines under the message. A database that finds files from another version in a kept volume often stops; launch it with another name |
+| _name_ reported unhealthy | The health check's output and the last log lines are under the message |
+| It's running, but didn't say it was ready | Some images take longer on their first start. The container's logs say how it's getting on |
+| SQL Server or the Service Bus emulator stops soon after it starts | SQL Server needs 2 GB of memory. Give your engine's virtual machine more in its own settings |
+| MongoDB stops at once on an x64 PC | MongoDB 8 needs a processor with AVX, which some virtual machines don't pass through |
+| The download fails | Your engine pulls the images. Behind a proxy, check **Settings** > **Network** with **Test**, as above |
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

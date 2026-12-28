@@ -39,6 +39,7 @@ import {
   Stethoscope,
   Telescope,
   Terminal,
+  LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
 
@@ -91,6 +92,7 @@ export const docsNav: NavGroup[] = [
     title: "Go further",
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
+      { slug: "templates", title: "Templates", icon: LayoutTemplate },
       { slug: "deploy", title: "Deploy", icon: Rocket },
       { slug: "cloud-networks", title: "Cloud networks", icon: Cloud, parent: "deploy" },
       { slug: "extensions", title: "Extensions", icon: Puzzle },

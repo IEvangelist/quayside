@@ -49,6 +49,7 @@ mod state;
 mod storage;
 mod streams;
 mod telemetry;
+mod templates;
 mod terminal;
 mod tray;
 mod updates;
@@ -209,6 +210,8 @@ pub fn run() {
             engine::apple::set_data_dir(data.clone());
             places::init(data.clone(), app.path().app_cache_dir()?);
             engine::compose::init_profiles(&data);
+            // So Compose finds the passwords of stacks launched from Templates in the credential store.
+            templates::init(&data);
             let settings = data.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -495,6 +498,12 @@ pub fn run() {
             sandbox::sandbox_remove,
             sandbox::sandbox_hand_off,
             sandbox::sandbox_revoke,
+            templates::templates_catalog,
+            templates::templates_plan,
+            templates::templates_launch,
+            templates::templates_launches,
+            templates::templates_reveal,
+            templates::templates_remove,
             mcp::agents::mcp_agent_setups,
             mcp::agents::mcp_add_to_agent,
             mcp::skill::mcp_skill_setups,

@@ -6,7 +6,7 @@ share: Quayside collects nothing about you
 
 Quayside has no accounts, no telemetry, no analytics and no crash reporting. It doesn't send anything about you or how you use it to David Pine, the Quayside project or anyone else. It will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. This page lists everything it keeps on your PC and every service it contacts.
 
-This policy covers the Quayside desktop app and this website. Last updated December 27, 2026.
+This policy covers the Quayside desktop app and this website. Last updated December 28, 2026.
 
 ## Data on your PC
 
@@ -21,6 +21,8 @@ Keys you give Quayside, such as an AI provider's API key or a proxy's password, 
 A [debug shell](/docs/container-details#debug-shells) that copies BusyBox into a container keeps the BusyBox it downloaded in Quayside's tools folder, and notes what it has to remove later in `debug-shells.json` in the data folder: the engine, the container's ID and the folder, until they're gone.
 
 When you turn Docker on in a [WSL distro](/docs/wsl-integration), Quayside writes its relay and a few settings files into that distro, lists each one first, and records them in `wsl-integration.json` in its data folder so turning the distro off removes them. The relay passes requests from the distro to Quayside on your PC and doesn't connect anywhere else.
+
+[Templates](/docs/templates) list what you launched in `templates.json` in the data folder: the engine, names, ports, volumes and the values that aren't secret. The passwords Quayside makes for a launch, and a token you paste in, go to the credential store. A template that runs as an app keeps its Compose file in the data folder's `templates` folder, without them.
 
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
@@ -37,7 +39,7 @@ Quayside connects to these services only to do something you turned on or asked 
 | Service | When | What it sends |
 |---|---|---|
 | GitHub (`github.com`, `api.github.com`) | Checking for and downloading [updates](/docs/updates); downloading Trivy, Grype, Syft, the AI runtime or the dictation model; checking engine versions | Standard HTTPS requests. With a GitHub sign-in, your token for that request |
-| Container registries (Docker Hub, `ghcr.io`, `mcr.microsoft.com`, `quay.io` and any you add) | Browsing, pulling or pushing images and reading manifests in [Explore](/docs/explore) | Your sign-in for that registry, if you have one |
+| Container registries (Docker Hub, `ghcr.io`, `mcr.microsoft.com`, `quay.io` and any you add) | Browsing, pulling or pushing images and reading manifests in [Explore](/docs/explore), and launching a [template](/docs/templates), whose images your engine pulls | Your sign-in for that registry, if you have one |
 | Docker Hub's registry (`registry-1.docker.io`) | Opening a [debug shell](/docs/container-details#debug-shells): your engine pulls the toolbox image, or Quayside downloads BusyBox for Copy In, once | Standard HTTPS requests for the pinned image or file |
 | Registry [mirrors](/docs/settings#mirrors) you or your organization set | Reading an image from a registry that has mirrors, and checking that each mirror answers when Settings > Registries opens | The names of the images Quayside reads through it, and your sign-in for the mirror, if you have one. Never your sign-in for the registry it mirrors |
 | Docker Hub (`hub.docker.com`) | Searching images and the [extensions](/docs/extensions) catalog | Your search terms |

@@ -486,6 +486,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
                 _ => pair(format!("Starting a command in {sandbox}"), format!("Ran a command in {sandbox}")),
             }
         }
+        "list_templates" => verb("Listing", "Listed", "templates"),
+        "launch_template" => {
+            let what = arg("name").or_else(|| arg("template")).unwrap_or_else(|| "a template".into());
+            pair(format!("Launching {what}"), format!("Launched {what}"))
+        }
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),
@@ -849,6 +854,7 @@ mod tests {
         assert_eq!(describe("get_image_history", &json!({ "image": "shop-api:1.2" })).1, "Read the layers of shop-api:1.2");
         assert_eq!(describe("list_app_files", &json!({ "build": "b-1" })).1, "Listed the build's files");
         assert_eq!(describe("list_endpoints", &json!({ "port": 5432 })).1, "Checked port 5432");
+        assert_eq!(describe("launch_template", &json!({ "template": "postgres", "name": "orders-db" })).1, "Launched orders-db");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

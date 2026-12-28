@@ -1,0 +1,42 @@
+# PostgreSQL with pgAdmin, from Quayside's Templates page. Quayside copies this file into its data
+# folder for each launch and fills the QS_ variables: names and ports in the .env beside the copy,
+# passwords from the credential store as the file is read (templates/README.md).
+services:
+  postgres:
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: ${QS_USER}
+      POSTGRES_PASSWORD: ${QS_PASSWORD:?isn't in the credential store}
+      POSTGRES_DB: ${QS_DATABASE}
+    ports:
+      - "${QS_BIND}:${QS_POSTGRES_PORT}:5432"
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+  pgadmin:
+    image: docker.io/dpage/pgadmin4:9.20.0@sha256:be5b963a2c81bef2aef121e88d0258842b9594f096d83eb95ab6b11f071e1077
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${QS_PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${QS_PGADMIN_PASSWORD:?isn't in the credential store}
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "${QS_BIND}:${QS_PGADMIN_PORT}:80"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    configs:
+      - source: servers
+        target: /pgadmin4/servers.json
+    depends_on:
+      - postgres
+configs:
+  servers:
+    content: |
+      {"Servers": {"1": {"Name": "${QS_NAME}", "Group": "Servers", "Host": "postgres", "Port": 5432, "MaintenanceDB": "${QS_DATABASE}", "Username": "${QS_USER}", "SSLMode": "prefer"}}}
+volumes:
+  data:
+  pgadmin:

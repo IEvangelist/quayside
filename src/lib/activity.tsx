@@ -93,7 +93,7 @@ interface ActivityContextValue {
     engine: EngineKind,
     title: string,
     start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
-    done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; after?: () => void },
+    done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   /** Starts a request trace as a job and returns its id; it runs until it ends or is cancelled. */
@@ -285,7 +285,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       engine: EngineKind,
       title: string,
       start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
-      done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; after?: () => void },
+      done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
     ) => {
       const id = crypto.randomUUID();
       addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
@@ -304,7 +304,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
-          notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+          if (!done.quietFailure?.()) notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
         });
     },
     [addJob, finish, notify, patchJob, queryClient],

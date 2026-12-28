@@ -1,0 +1,1753 @@
+{
+  "$schema": "./catalog.schema.json",
+  "version": 1,
+  "categories": [
+    {
+      "id": "databases",
+      "name": "Databases"
+    },
+    {
+      "id": "messaging",
+      "name": "Messaging"
+    },
+    {
+      "id": "services",
+      "name": "Services"
+    },
+    {
+      "id": "cloud",
+      "name": "Cloud emulators"
+    },
+    {
+      "id": "observability",
+      "name": "Observability"
+    },
+    {
+      "id": "stacks",
+      "name": "Stacks"
+    }
+  ],
+  "templates": [
+    {
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "category": "databases",
+      "icon": "database",
+      "summary": "Relational database",
+      "description": "PostgreSQL 18 on Alpine Linux, with a database named app.",
+      "image": "docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm/v6",
+        "linux/arm/v7",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ],
+      "size": {
+        "amd64": 123013779,
+        "arm64": 120758434
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "postgres"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "value": "app"
+        }
+      ],
+      "ports": [
+        {
+          "id": "postgres",
+          "label": "PostgreSQL",
+          "container": 5432,
+          "preferred": 5432
+        }
+      ],
+      "env": {
+        "POSTGRES_USER": "{user}",
+        "POSTGRES_PASSWORD": "{password}",
+        "POSTGRES_DB": "{database}"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/postgresql"
+        }
+      ],
+      "health": {
+        "command": "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"",
+        "interval": "3s",
+        "timeout": "5s",
+        "startPeriod": "60s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "postgres"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "postgresql://{user}:{password}@localhost:{port.postgres}/{database}"
+        },
+        {
+          "label": ".NET",
+          "value": "Host=localhost;Port={port.postgres};Database={database};Username={user};Password={password}"
+        },
+        {
+          "label": "JDBC",
+          "value": "jdbc:postgresql://localhost:{port.postgres}/{database}?user={user}&password={password}"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/postgres",
+      "licenses": [
+        {
+          "name": "PostgreSQL License",
+          "url": "https://www.postgresql.org/about/licence/"
+        }
+      ]
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "category": "databases",
+      "icon": "database",
+      "summary": "Relational database",
+      "description": "MySQL 9.7, the current long-term release, with a database and a user named app.",
+      "image": "docker.io/library/mysql:9.7.4@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 263007670,
+        "arm64": 259403571
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "app"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "root_password",
+          "label": "Root password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "value": "app"
+        }
+      ],
+      "ports": [
+        {
+          "id": "mysql",
+          "label": "MySQL",
+          "container": 3306,
+          "preferred": 3306
+        }
+      ],
+      "env": {
+        "MYSQL_USER": "{user}",
+        "MYSQL_PASSWORD": "{password}",
+        "MYSQL_ROOT_PASSWORD": "{root_password}",
+        "MYSQL_DATABASE": "{database}"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/mysql"
+        }
+      ],
+      "health": {
+        "command": "mysqladmin ping -h 127.0.0.1 --silent",
+        "interval": "3s",
+        "timeout": "5s",
+        "startPeriod": "120s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "mysql"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "mysql://{user}:{password}@localhost:{port.mysql}/{database}"
+        },
+        {
+          "label": ".NET",
+          "value": "Server=localhost;Port={port.mysql};Database={database};User ID={user};Password={password}"
+        },
+        {
+          "label": "JDBC",
+          "value": "jdbc:mysql://localhost:{port.mysql}/{database}?user={user}&password={password}"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/mysql",
+      "licenses": [
+        {
+          "name": "GPL 2.0",
+          "url": "https://github.com/mysql/mysql-server/blob/trunk/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "category": "databases",
+      "icon": "database",
+      "summary": "Relational database",
+      "description": "MariaDB 12.3, the current long-term release, with a database and a user named app.",
+      "image": "docker.io/library/mariadb:12.3.4@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ],
+      "size": {
+        "amd64": 105722269,
+        "arm64": 103529024
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "app"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "root_password",
+          "label": "Root password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "value": "app"
+        }
+      ],
+      "ports": [
+        {
+          "id": "mariadb",
+          "label": "MariaDB",
+          "container": 3306,
+          "preferred": 3306
+        }
+      ],
+      "env": {
+        "MARIADB_USER": "{user}",
+        "MARIADB_PASSWORD": "{password}",
+        "MARIADB_ROOT_PASSWORD": "{root_password}",
+        "MARIADB_DATABASE": "{database}"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/mysql"
+        }
+      ],
+      "health": {
+        "command": "healthcheck.sh --connect --innodb_initialized",
+        "interval": "3s",
+        "timeout": "5s",
+        "startPeriod": "120s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "mariadb"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "mariadb://{user}:{password}@localhost:{port.mariadb}/{database}"
+        },
+        {
+          "label": ".NET",
+          "value": "Server=localhost;Port={port.mariadb};Database={database};User ID={user};Password={password}"
+        },
+        {
+          "label": "JDBC",
+          "value": "jdbc:mariadb://localhost:{port.mariadb}/{database}?user={user}&password={password}"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/mariadb",
+      "licenses": [
+        {
+          "name": "GPL 2.0",
+          "url": "https://github.com/MariaDB/server/blob/main/COPYING"
+        }
+      ]
+    },
+    {
+      "id": "sqlserver",
+      "name": "SQL Server",
+      "category": "databases",
+      "icon": "server",
+      "summary": "Microsoft's relational database",
+      "description": "SQL Server 2025 Developer edition, for development and testing. It needs 2 GB of memory.",
+      "image": "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "size": {
+        "amd64": 477580600
+      },
+      "memory": "2 GB",
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "sa"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "sqlserver",
+          "label": "SQL Server",
+          "container": 1433,
+          "preferred": 1433
+        }
+      ],
+      "env": {
+        "MSSQL_SA_PASSWORD": "{password}",
+        "MSSQL_PID": "Developer"
+      },
+      "accept": {
+        "env": "ACCEPT_EULA",
+        "value": "Y"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/opt/mssql"
+        }
+      ],
+      "health": {
+        "command": "/opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" -b -o /dev/null",
+        "interval": "5s",
+        "timeout": "10s",
+        "startPeriod": "180s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "sqlserver"
+      },
+      "readyTimeout": 300,
+      "connections": [
+        {
+          "label": ".NET",
+          "value": "Server=localhost,{port.sqlserver};User ID={user};Password={password};TrustServerCertificate=True"
+        },
+        {
+          "label": "JDBC",
+          "value": "jdbc:sqlserver://localhost:{port.sqlserver};user={user};password={password};encrypt=true;trustServerCertificate=true"
+        },
+        {
+          "label": "sqlcmd",
+          "value": "sqlcmd -S localhost,{port.sqlserver} -U {user} -P {password} -C"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/sql/linux/quickstart-install-connect-docker",
+      "licenses": [
+        {
+          "name": "SQL Server 2025 Developer license",
+          "url": "https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2025-developer%2c-express%2c-evaluation/retail/SQL_Server_2025_Developer_Express_and_Evaluation_Edition_English.pdf"
+        }
+      ]
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB",
+      "category": "databases",
+      "icon": "leaf",
+      "summary": "Document database",
+      "description": "MongoDB 8.0 Community Server. On x64 PCs it needs a processor with AVX.",
+      "image": "docker.io/library/mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "size": {
+        "amd64": 320791177,
+        "arm64": 307238847
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "root"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "mongodb",
+          "label": "MongoDB",
+          "container": 27017,
+          "preferred": 27017
+        }
+      ],
+      "env": {
+        "MONGO_INITDB_ROOT_USERNAME": "{user}",
+        "MONGO_INITDB_ROOT_PASSWORD": "{password}"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data/db"
+        },
+        {
+          "id": "config",
+          "target": "/data/configdb"
+        }
+      ],
+      "health": {
+        "command": "mongosh --quiet --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\"",
+        "interval": "5s",
+        "timeout": "10s",
+        "startPeriod": "60s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "mongodb"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "mongodb://{user}:{password}@localhost:{port.mongodb}/?authSource=admin"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/mongo",
+      "licenses": [
+        {
+          "name": "Server Side Public License",
+          "url": "https://www.mongodb.com/legal/licensing/server-side-public-license"
+        }
+      ]
+    },
+    {
+      "id": "valkey",
+      "name": "Valkey",
+      "category": "databases",
+      "icon": "zap",
+      "summary": "Key-value store and cache",
+      "description": "Valkey 9.2, a key-value store that Redis clients work with. It writes every change to disk as it goes.",
+      "image": "docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm/v7",
+        "linux/arm64",
+        "linux/ppc64le"
+      ],
+      "size": {
+        "amd64": 22220655,
+        "arm64": 22616897
+      },
+      "values": [
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "valkey",
+          "label": "Valkey",
+          "container": 6379,
+          "preferred": 6379
+        }
+      ],
+      "env": {
+        "VALKEY_PASSWORD": "{password}",
+        "VALKEY_EXTRA_FLAGS": "--requirepass {password} --appendonly yes"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "health": {
+        "command": "valkey-cli -a \"$VALKEY_PASSWORD\" --no-auth-warning ping | grep -q PONG",
+        "interval": "3s",
+        "timeout": "5s",
+        "startPeriod": "30s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "valkey"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "redis://:{password}@localhost:{port.valkey}"
+        },
+        {
+          "label": ".NET",
+          "value": "localhost:{port.valkey},password={password}"
+        }
+      ],
+      "docs": "https://hub.docker.com/r/valkey/valkey",
+      "licenses": [
+        {
+          "name": "BSD 3-Clause",
+          "url": "https://github.com/valkey-io/valkey/blob/unstable/COPYING"
+        }
+      ]
+    },
+    {
+      "id": "rabbitmq",
+      "name": "RabbitMQ",
+      "category": "messaging",
+      "icon": "rabbit",
+      "summary": "Message broker",
+      "description": "RabbitMQ 4.4 with its management UI.",
+      "image": "docker.io/library/rabbitmq:4.4.2-management-alpine@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm/v6",
+        "linux/arm/v7",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ],
+      "size": {
+        "amd64": 94988591,
+        "arm64": 94112433
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "app"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "amqp",
+          "label": "AMQP",
+          "container": 5672,
+          "preferred": 5672
+        },
+        {
+          "id": "management",
+          "label": "Management UI",
+          "container": 15672,
+          "preferred": 15672
+        }
+      ],
+      "env": {
+        "RABBITMQ_DEFAULT_USER": "{user}",
+        "RABBITMQ_DEFAULT_PASS": "{password}"
+      },
+      "hostname": "{name}",
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/rabbitmq"
+        }
+      ],
+      "health": {
+        "command": "rabbitmq-diagnostics -q check_port_connectivity",
+        "interval": "10s",
+        "timeout": "15s",
+        "startPeriod": "90s",
+        "retries": 6
+      },
+      "ready": {
+        "port": "management",
+        "path": "/"
+      },
+      "open": {
+        "port": "management",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "amqp://{user}:{password}@localhost:{port.amqp}/"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/rabbitmq",
+      "licenses": [
+        {
+          "name": "Mozilla Public License 2.0",
+          "url": "https://github.com/rabbitmq/rabbitmq-server/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "kafka",
+      "name": "Apache Kafka",
+      "category": "messaging",
+      "icon": "logs",
+      "summary": "Event streaming",
+      "description": "Apache Kafka 4.4 in KRaft mode: one node that's both broker and controller, without ZooKeeper.",
+      "image": "docker.io/apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 240126072,
+        "arm64": 239797303
+      },
+      "auth": false,
+      "values": [
+        {
+          "id": "cluster_id",
+          "label": "Cluster ID",
+          "generate": "cluster-id"
+        }
+      ],
+      "ports": [
+        {
+          "id": "kafka",
+          "label": "Kafka",
+          "container": 9092,
+          "preferred": 9092
+        }
+      ],
+      "env": {
+        "KAFKA_NODE_ID": "1",
+        "KAFKA_PROCESS_ROLES": "broker,controller",
+        "KAFKA_LISTENERS": "CONTROLLER://:29093,PLAINTEXT_HOST://:9092,PLAINTEXT://:19092",
+        "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT_HOST://localhost:{port.kafka},PLAINTEXT://localhost:19092",
+        "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT",
+        "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:29093",
+        "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+        "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+        "CLUSTER_ID": "{cluster_id}",
+        "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+        "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0",
+        "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+        "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+        "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+        "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+        "KAFKA_LOG_DIRS": "/var/lib/kafka/data"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/kafka/data"
+        }
+      ],
+      "health": {
+        "command": "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1",
+        "interval": "15s",
+        "timeout": "30s",
+        "startPeriod": "120s",
+        "retries": 6
+      },
+      "ready": {
+        "port": "kafka"
+      },
+      "connections": [
+        {
+          "label": "Bootstrap servers",
+          "value": "localhost:{port.kafka}"
+        }
+      ],
+      "docs": "https://hub.docker.com/r/apache/kafka",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/apache/kafka/blob/trunk/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "nats",
+      "name": "NATS",
+      "category": "messaging",
+      "icon": "radio-tower",
+      "summary": "Messaging and streams",
+      "description": "NATS 2.15 with JetStream turned on.",
+      "image": "docker.io/library/nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm/v6",
+        "linux/arm/v7",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ],
+      "size": {
+        "amd64": 11879109,
+        "arm64": 11499803
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "app"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "client",
+          "label": "Clients",
+          "container": 4222,
+          "preferred": 4222
+        },
+        {
+          "id": "monitoring",
+          "label": "Monitoring",
+          "container": 8222,
+          "preferred": 8222
+        }
+      ],
+      "command": [
+        "nats-server",
+        "--jetstream",
+        "--store_dir",
+        "/data",
+        "--http_port",
+        "8222",
+        "--user",
+        "{user}",
+        "--pass",
+        "{password}"
+      ],
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "health": {
+        "command": "wget -q -O /dev/null http://127.0.0.1:8222/healthz",
+        "interval": "5s",
+        "timeout": "5s",
+        "startPeriod": "30s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "monitoring",
+        "path": "/healthz"
+      },
+      "open": {
+        "port": "monitoring",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "nats://{user}:{password}@localhost:{port.client}"
+        }
+      ],
+      "docs": "https://hub.docker.com/_/nats",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/nats-io/nats-server/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "mailpit",
+      "name": "Mailpit",
+      "category": "services",
+      "icon": "mail",
+      "summary": "Email testing",
+      "description": "Catches every email your app sends and shows it in a web inbox. It accepts any SMTP sign-in.",
+      "image": "docker.io/axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 15328129,
+        "arm64": 14770936
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "smtp",
+          "label": "SMTP",
+          "container": 1025,
+          "preferred": 1025
+        },
+        {
+          "id": "web",
+          "label": "Web inbox",
+          "container": 8025,
+          "preferred": 8025
+        }
+      ],
+      "env": {
+        "MP_DATABASE": "/data/mailpit.db",
+        "MP_SMTP_AUTH_ACCEPT_ANY": "true",
+        "MP_SMTP_AUTH_ALLOW_INSECURE": "true"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "ready": {
+        "port": "web",
+        "path": "/"
+      },
+      "open": {
+        "port": "web",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "SMTP",
+          "value": "smtp://localhost:{port.smtp}"
+        },
+        {
+          "label": "Web inbox",
+          "value": "http://localhost:{port.web}"
+        }
+      ],
+      "docs": "https://mailpit.axllent.org/docs/install/docker/",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/axllent/mailpit/blob/develop/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "rustfs",
+      "name": "RustFS",
+      "category": "services",
+      "icon": "archive",
+      "summary": "S3-compatible object storage",
+      "description": "RustFS, an S3-compatible object store with a web console. S3 clients and MinIO's clients work with it.",
+      "image": "docker.io/rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 286436914,
+        "arm64": 261419686
+      },
+      "values": [
+        {
+          "id": "access_key",
+          "label": "Access key",
+          "generate": "access-key"
+        },
+        {
+          "id": "secret_key",
+          "label": "Secret key",
+          "generate": "secret",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "s3",
+          "label": "S3 API",
+          "container": 9000,
+          "preferred": 9000
+        },
+        {
+          "id": "console",
+          "label": "Console",
+          "container": 9001,
+          "preferred": 9001
+        }
+      ],
+      "env": {
+        "RUSTFS_ACCESS_KEY": "{access_key}",
+        "RUSTFS_SECRET_KEY": "{secret_key}",
+        "RUSTFS_ADDRESS": "0.0.0.0:9000",
+        "RUSTFS_CONSOLE_ADDRESS": "0.0.0.0:9001",
+        "RUSTFS_CONSOLE_ENABLE": "true"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "health": {
+        "command": "curl -fsS http://127.0.0.1:9000/health > /dev/null",
+        "interval": "5s",
+        "timeout": "5s",
+        "startPeriod": "30s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "s3",
+        "path": "/health"
+      },
+      "open": {
+        "port": "console",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "Endpoint",
+          "value": "http://localhost:{port.s3}"
+        },
+        {
+          "label": "AWS CLI",
+          "value": "AWS_ENDPOINT_URL=http://localhost:{port.s3} AWS_ACCESS_KEY_ID={access_key} AWS_SECRET_ACCESS_KEY={secret_key}"
+        }
+      ],
+      "docs": "https://docs.rustfs.com/",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/rustfs/rustfs/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "keycloak",
+      "name": "Keycloak",
+      "category": "services",
+      "icon": "key",
+      "summary": "Sign-in and identity",
+      "description": "Keycloak 26.8 in development mode, with an admin account Quayside makes.",
+      "image": "quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le"
+      ],
+      "size": {
+        "amd64": 265399736,
+        "arm64": 263857687
+      },
+      "values": [
+        {
+          "id": "admin",
+          "label": "Admin user",
+          "value": "admin"
+        },
+        {
+          "id": "password",
+          "label": "Admin password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "http",
+          "label": "HTTP",
+          "container": 8080,
+          "preferred": 8080
+        }
+      ],
+      "command": [
+        "start-dev"
+      ],
+      "env": {
+        "KC_BOOTSTRAP_ADMIN_USERNAME": "{admin}",
+        "KC_BOOTSTRAP_ADMIN_PASSWORD": "{password}",
+        "KC_HEALTH_ENABLED": "true"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/opt/keycloak/data"
+        }
+      ],
+      "health": {
+        "command": "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'",
+        "interval": "5s",
+        "timeout": "5s",
+        "startPeriod": "120s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "http",
+        "path": "/"
+      },
+      "readyTimeout": 240,
+      "open": {
+        "port": "http",
+        "path": "/admin/"
+      },
+      "connections": [
+        {
+          "label": "Admin console",
+          "value": "http://localhost:{port.http}/admin/"
+        },
+        {
+          "label": "Issuer",
+          "value": "http://localhost:{port.http}/realms/master"
+        }
+      ],
+      "docs": "https://www.keycloak.org/server/containers",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/keycloak/keycloak/blob/main/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "id": "azurite",
+      "name": "Azurite",
+      "category": "cloud",
+      "icon": "cloud",
+      "summary": "Azure Storage emulator",
+      "description": "Blob, Queue and Table storage on your PC. It uses the development account key Microsoft publishes.",
+      "image": "mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 91662627,
+        "arm64": 91498625
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "blob",
+          "label": "Blob",
+          "container": 10000,
+          "preferred": 10000
+        },
+        {
+          "id": "queue",
+          "label": "Queue",
+          "container": 10001,
+          "preferred": 10001
+        },
+        {
+          "id": "table",
+          "label": "Table",
+          "container": 10002,
+          "preferred": 10002
+        }
+      ],
+      "command": [
+        "azurite",
+        "--location",
+        "/data",
+        "--blobHost",
+        "0.0.0.0",
+        "--queueHost",
+        "0.0.0.0",
+        "--tableHost",
+        "0.0.0.0",
+        "--skipApiVersionCheck"
+      ],
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "health": {
+        "command": "nc -z 127.0.0.1 10000 && nc -z 127.0.0.1 10001 && nc -z 127.0.0.1 10002",
+        "interval": "3s",
+        "timeout": "5s",
+        "startPeriod": "30s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "blob"
+      },
+      "connections": [
+        {
+          "label": "Connection string",
+          "value": "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:{port.blob}/devstoreaccount1;QueueEndpoint=http://127.0.0.1:{port.queue}/devstoreaccount1;TableEndpoint=http://127.0.0.1:{port.table}/devstoreaccount1;"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/azure/storage/common/storage-use-azurite",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/Azure/Azurite/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "cosmosdb",
+      "name": "Azure Cosmos DB emulator",
+      "category": "cloud",
+      "icon": "cloud",
+      "summary": "Cosmos DB for NoSQL emulator",
+      "description": "The Linux emulator for Azure Cosmos DB for NoSQL, over HTTP, with its Data Explorer. It accepts any key, and its usage reports to Microsoft are off.",
+      "image": "mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest@sha256:84c17aaea89478e4bad9a6136ef3980952c4e19d482d82306c8d756127082c37",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 383490865,
+        "arm64": 351030278
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "gateway",
+          "label": "Gateway",
+          "container": "host",
+          "preferred": 8081
+        },
+        {
+          "id": "explorer",
+          "label": "Data Explorer",
+          "container": 1234,
+          "preferred": 1234
+        }
+      ],
+      "env": {
+        "PORT": "{port.gateway}",
+        "PROTOCOL": "http",
+        "ENABLE_EXPLORER": "true",
+        "ENABLE_TELEMETRY": "false"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "health": {
+        "command": "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /ready HTTP/1.0\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q \" 200\"'",
+        "interval": "5s",
+        "timeout": "5s",
+        "startPeriod": "180s",
+        "retries": 10
+      },
+      "ready": {
+        "port": "explorer",
+        "path": "/"
+      },
+      "readyTimeout": 300,
+      "open": {
+        "port": "explorer",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "Connection string",
+          "value": "AccountEndpoint=http://localhost:{port.gateway}/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mjiSIDK4vB7Rd8Rbq2Bxw==;"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/azure/cosmos-db/emulator-linux"
+    },
+    {
+      "id": "servicebus",
+      "name": "Azure Service Bus emulator",
+      "category": "cloud",
+      "icon": "cloud",
+      "summary": "Service Bus emulator, with SQL Server",
+      "description": "The Service Bus emulator, with SQL Server 2025 keeping its messages. It starts with the queue queue.1 and the topic topic.1, and SQL Server needs 2 GB of memory.",
+      "stack": "servicebus.yaml",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "size": {
+        "amd64": 566615018
+      },
+      "memory": "2 GB",
+      "auth": false,
+      "values": [
+        {
+          "id": "sql_password",
+          "label": "SQL Server password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "amqp",
+          "label": "AMQP",
+          "container": 5672,
+          "preferred": 5672
+        },
+        {
+          "id": "http",
+          "label": "Management",
+          "container": 5300,
+          "preferred": 5300
+        }
+      ],
+      "accept": {
+        "value": "Y"
+      },
+      "ready": {
+        "port": "http",
+        "path": "/health"
+      },
+      "readyTimeout": 420,
+      "connections": [
+        {
+          "label": "Messaging",
+          "value": "Endpoint=sb://localhost:{port.amqp};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+        },
+        {
+          "label": "Administration",
+          "value": "Endpoint=sb://localhost:{port.http};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/azure/service-bus-messaging/test-locally-with-service-bus-emulator",
+      "licenses": [
+        {
+          "name": "Service Bus emulator license",
+          "url": "https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt"
+        },
+        {
+          "name": "SQL Server 2025 Developer license",
+          "url": "https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2025-developer%2c-express%2c-evaluation/retail/SQL_Server_2025_Developer_Express_and_Evaluation_Edition_English.pdf"
+        }
+      ]
+    },
+    {
+      "id": "eventhubs",
+      "name": "Azure Event Hubs emulator",
+      "category": "cloud",
+      "icon": "cloud",
+      "summary": "Event Hubs emulator, with Azurite",
+      "description": "The Event Hubs emulator, with Azurite keeping its checkpoints. It starts with the event hub eh1 in the namespace emulatorNs1.",
+      "stack": "eventhubs.yaml",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 180035455,
+        "arm64": 176491511
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "amqp",
+          "label": "AMQP",
+          "container": 5672,
+          "preferred": 5672
+        },
+        {
+          "id": "http",
+          "label": "Management",
+          "container": 5300,
+          "preferred": 5300
+        }
+      ],
+      "accept": {
+        "value": "Y"
+      },
+      "ready": {
+        "port": "http",
+        "path": "/",
+        "anyStatus": true
+      },
+      "readyTimeout": 300,
+      "connections": [
+        {
+          "label": "Connection string",
+          "value": "Endpoint=sb://localhost:{port.amqp};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/azure/event-hubs/test-locally-with-event-hub-emulator",
+      "licenses": [
+        {
+          "name": "Event Hubs emulator license",
+          "url": "https://github.com/Azure/azure-event-hubs-emulator-installer/blob/main/EMULATOR_EULA.md"
+        }
+      ]
+    },
+    {
+      "id": "localstack",
+      "name": "LocalStack",
+      "category": "cloud",
+      "icon": "cloud-cog",
+      "summary": "AWS emulator",
+      "description": "LocalStack's AWS emulator. It needs the auth token from your LocalStack account, and takes any AWS credentials.",
+      "image": "docker.io/localstack/localstack:2026.12.2@sha256:349da56192e867d06d2abb12738922be402bbd2d547f96e352ea6520bd1a51e3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 373528317,
+        "arm64": 383662419
+      },
+      "auth": false,
+      "values": [
+        {
+          "id": "token",
+          "label": "Auth token",
+          "secret": true,
+          "input": {
+            "placeholder": "ls-…",
+            "help": "Your auth token from the LocalStack web app.",
+            "link": "https://app.localstack.cloud/workspace/auth-token"
+          }
+        }
+      ],
+      "ports": [
+        {
+          "id": "gateway",
+          "label": "Gateway",
+          "container": 4566,
+          "preferred": 4566
+        }
+      ],
+      "env": {
+        "LOCALSTACK_AUTH_TOKEN": "{token}"
+      },
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/var/lib/localstack"
+        }
+      ],
+      "ready": {
+        "port": "gateway",
+        "path": "/_localstack/health"
+      },
+      "readyTimeout": 240,
+      "connections": [
+        {
+          "label": "Endpoint",
+          "value": "http://localhost:{port.gateway}"
+        },
+        {
+          "label": "AWS CLI",
+          "value": "AWS_ENDPOINT_URL=http://localhost:{port.gateway} AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1"
+        }
+      ],
+      "docs": "https://docs.localstack.cloud/aws/getting-started/auth-token/",
+      "licenses": [
+        {
+          "name": "LocalStack terms",
+          "url": "https://www.localstack.cloud/legal/tos"
+        }
+      ]
+    },
+    {
+      "id": "aspire-dashboard",
+      "name": "Aspire dashboard",
+      "category": "observability",
+      "icon": "dashboard",
+      "summary": "OpenTelemetry dashboard",
+      "description": "The Aspire dashboard on its own. Send any app's OpenTelemetry to it and read its logs, traces and metrics.",
+      "image": "mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5@sha256:e2b7cf9a4ead932de46c6fa2a289c7d6159cfcf06a51aa65f38253a8fae75407",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 68582769,
+        "arm64": 65667141
+      },
+      "values": [
+        {
+          "id": "token",
+          "label": "Sign-in token",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "ui",
+          "label": "Dashboard",
+          "container": 18888,
+          "preferred": 18888
+        },
+        {
+          "id": "otlp_grpc",
+          "label": "OTLP over gRPC",
+          "container": 18889,
+          "preferred": 4317
+        },
+        {
+          "id": "otlp_http",
+          "label": "OTLP over HTTP",
+          "container": 18890,
+          "preferred": 4318
+        }
+      ],
+      "env": {
+        "Dashboard__Frontend__AuthMode": "BrowserToken",
+        "Dashboard__Frontend__BrowserToken": "{token}",
+        "Dashboard__Otlp__AuthMode": "Unsecured"
+      },
+      "ready": {
+        "port": "ui",
+        "path": "/"
+      },
+      "open": {
+        "port": "ui",
+        "path": "/login?t={token}"
+      },
+      "connections": [
+        {
+          "label": "OTLP over gRPC",
+          "value": "http://localhost:{port.otlp_grpc}"
+        },
+        {
+          "label": "OTLP over HTTP",
+          "value": "http://localhost:{port.otlp_http}"
+        },
+        {
+          "label": "Sign-in link",
+          "value": "http://localhost:{port.ui}/login?t={token}"
+        }
+      ],
+      "docs": "https://learn.microsoft.com/dotnet/aspire/fundamentals/dashboard/standalone",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/dotnet/aspire/blob/main/LICENSE.TXT"
+        }
+      ]
+    },
+    {
+      "id": "jaeger",
+      "name": "Jaeger",
+      "category": "observability",
+      "icon": "activity",
+      "summary": "Distributed tracing",
+      "description": "Jaeger 2 with in-memory storage, so traces last until the container stops.",
+      "image": "docker.io/jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ],
+      "size": {
+        "amd64": 56702642,
+        "arm64": 52849151
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "ui",
+          "label": "UI",
+          "container": 16686,
+          "preferred": 16686
+        },
+        {
+          "id": "otlp_grpc",
+          "label": "OTLP over gRPC",
+          "container": 4317,
+          "preferred": 4317
+        },
+        {
+          "id": "otlp_http",
+          "label": "OTLP over HTTP",
+          "container": 4318,
+          "preferred": 4318
+        }
+      ],
+      "ready": {
+        "port": "ui",
+        "path": "/"
+      },
+      "open": {
+        "port": "ui",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "OTLP over gRPC",
+          "value": "http://localhost:{port.otlp_grpc}"
+        },
+        {
+          "label": "OTLP over HTTP",
+          "value": "http://localhost:{port.otlp_http}"
+        }
+      ],
+      "docs": "https://www.jaegertracing.io/docs/latest/getting-started/",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/jaegertracing/jaeger/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "otel-lgtm",
+      "name": "Grafana OTEL-LGTM",
+      "category": "observability",
+      "icon": "chart",
+      "summary": "Grafana's observability stack",
+      "description": "Grafana with Loki, Tempo, Prometheus and Pyroscope behind one OpenTelemetry collector. Grafana opens without signing in.",
+      "image": "docker.io/grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 971268799,
+        "arm64": 893603894
+      },
+      "auth": false,
+      "ports": [
+        {
+          "id": "grafana",
+          "label": "Grafana",
+          "container": 3000,
+          "preferred": 3000
+        },
+        {
+          "id": "otlp_grpc",
+          "label": "OTLP over gRPC",
+          "container": 4317,
+          "preferred": 4317
+        },
+        {
+          "id": "otlp_http",
+          "label": "OTLP over HTTP",
+          "container": 4318,
+          "preferred": 4318
+        }
+      ],
+      "volumes": [
+        {
+          "id": "data",
+          "target": "/data"
+        }
+      ],
+      "ready": {
+        "port": "grafana",
+        "path": "/api/health"
+      },
+      "readyTimeout": 240,
+      "open": {
+        "port": "grafana",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "OTLP over gRPC",
+          "value": "http://localhost:{port.otlp_grpc}"
+        },
+        {
+          "label": "OTLP over HTTP",
+          "value": "http://localhost:{port.otlp_http}"
+        }
+      ],
+      "docs": "https://github.com/grafana/docker-otel-lgtm",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "https://github.com/grafana/docker-otel-lgtm/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "postgres-pgadmin",
+      "name": "PostgreSQL with pgAdmin",
+      "category": "stacks",
+      "icon": "layers",
+      "summary": "Database with a web admin tool",
+      "description": "PostgreSQL 18 and pgAdmin 9, with the database already listed in pgAdmin. pgAdmin asks for the database password the first time you open it.",
+      "stack": "postgres-pgadmin.yaml",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 288861539,
+        "arm64": 285487139
+      },
+      "values": [
+        {
+          "id": "user",
+          "label": "User",
+          "value": "postgres"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "generate": "password",
+          "secret": true
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "value": "app"
+        },
+        {
+          "id": "pgadmin_email",
+          "label": "pgAdmin email",
+          "value": "admin@example.com"
+        },
+        {
+          "id": "pgadmin_password",
+          "label": "pgAdmin password",
+          "generate": "password",
+          "secret": true
+        }
+      ],
+      "ports": [
+        {
+          "id": "postgres",
+          "label": "PostgreSQL",
+          "container": 5432,
+          "preferred": 5432
+        },
+        {
+          "id": "pgadmin",
+          "label": "pgAdmin",
+          "container": 80,
+          "preferred": 5050
+        }
+      ],
+      "ready": {
+        "port": "pgadmin",
+        "path": "/misc/ping"
+      },
+      "readyTimeout": 240,
+      "open": {
+        "port": "pgadmin",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "URL",
+          "value": "postgresql://{user}:{password}@localhost:{port.postgres}/{database}"
+        },
+        {
+          "label": ".NET",
+          "value": "Host=localhost;Port={port.postgres};Database={database};Username={user};Password={password}"
+        }
+      ],
+      "docs": "https://www.pgadmin.org/docs/pgadmin4/latest/container_deployment.html",
+      "licenses": [
+        {
+          "name": "PostgreSQL License",
+          "url": "https://www.postgresql.org/about/licence/"
+        },
+        {
+          "name": "pgAdmin License",
+          "url": "https://www.pgadmin.org/licence/"
+        }
+      ]
+    },
+    {
+      "id": "kafka-ui",
+      "name": "Kafka with a UI",
+      "category": "stacks",
+      "icon": "layers",
+      "summary": "Event streaming with a web UI",
+      "description": "Apache Kafka 4.4 in KRaft mode, and Kafbat's Kafka UI to browse its topics, consumers and messages.",
+      "stack": "kafka-ui.yaml",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "size": {
+        "amd64": 456928101,
+        "arm64": 455748781
+      },
+      "auth": false,
+      "values": [
+        {
+          "id": "cluster_id",
+          "label": "Cluster ID",
+          "generate": "cluster-id"
+        }
+      ],
+      "ports": [
+        {
+          "id": "kafka",
+          "label": "Kafka",
+          "container": 9092,
+          "preferred": 9092
+        },
+        {
+          "id": "ui",
+          "label": "Kafka UI",
+          "container": 8080,
+          "preferred": 8080
+        }
+      ],
+      "ready": {
+        "port": "ui",
+        "path": "/actuator/health"
+      },
+      "readyTimeout": 240,
+      "open": {
+        "port": "ui",
+        "path": "/"
+      },
+      "connections": [
+        {
+          "label": "Bootstrap servers",
+          "value": "localhost:{port.kafka}"
+        }
+      ],
+      "docs": "https://github.com/kafbat/kafka-ui",
+      "licenses": [
+        {
+          "name": "Kafka: Apache 2.0",
+          "url": "https://github.com/apache/kafka/blob/trunk/LICENSE"
+        },
+        {
+          "name": "Kafka UI: Apache 2.0",
+          "url": "https://github.com/kafbat/kafka-ui/blob/main/LICENSE"
+        }
+      ]
+    }
+  ]
+}

@@ -544,9 +544,10 @@ fn the_catalog_stays_within_its_budget() {
 
 /// 13,000 since toolsets (11.6 KB then): the core tools, load_toolset and the prompts.
 const CORE_BUDGET: usize = 13_000;
-/// 41,500 since list_endpoints (41.3 KB with it; 41,000 since check_dockerfile and get_image_readiness,
-/// 40,000 since the five sandbox tools).
-const CATALOG_BUDGET: usize = 41_500;
+/// 42,500 since the templates toolset (42.2 KB with it: list_templates and launch_template add about
+/// 1 KB after trimming compare_images and image_efficiency); 41,500 since list_endpoints (41.3 KB
+/// with it); 41,000 since check_dockerfile and get_image_readiness; 40,000 since the five sandbox tools.
+const CATALOG_BUDGET: usize = 42_500;
 
 #[test]
 fn every_tool_is_core_or_in_exactly_one_toolset() {
@@ -620,7 +621,7 @@ async fn load_toolset_lists_a_group_and_says_the_list_changed() {
     assert!(!failed || !text.contains("no tool named"), "a known tool runs whether it's listed or not: {text}");
 
     let _ = client.get_prompt(rmcp::model::GetPromptRequestParams::new("free_space")).await;
-    for set in ["apps", "builds", "network", "system", "sandbox"] {
+    for set in super::tools::TOOLSETS.iter().map(|t| t.name).filter(|name| *name != "images") {
         assert!(!call_any(&client, "load_toolset", json!({ "toolsets": [set] })).await.0);
     }
     let listed = names(client.list_all_tools().await.unwrap());
