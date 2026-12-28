@@ -239,6 +239,7 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 | `quayside ps --json` | None | 175 ms | 149 to 283 ms |
 | `quayside engines --json`, which looks for every engine | None | 423 ms | 280 to 605 ms |
 | `quayside ports`, which asks each published port what answers there | None | about 5 s | 4.6 to 5.2 s in two runs |
+| `quayside init` on the Express sample, which reads the folder in its own process with Quayside closed | None | 275 ms | 200 to 453 ms in three runs |
 | `quayside status` with Quayside closed | None | 30 ms | 27 to 32 ms |
 | `quayside ps --json` with Quayside closed: starting it, then the list | 90 s, then it gives up | 1.8 s | 1.73 to 1.87 s |
 | A request and its answer over a real pipe, in process (`cli::tests::a_round_trip_takes_milliseconds`) | 25 ms median | under 1 ms | |

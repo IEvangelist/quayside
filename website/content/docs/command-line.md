@@ -45,6 +45,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
 | `quayside ports [<port>]` | Every published port with what answers there, where it goes and the program holding it, as the [Ports](/docs/ports) page shows them. Given a port, what publishes it, what listens on it and whether Windows reserved it |
 | `quayside templates` | Lists the [templates](/docs/templates) and what you've launched. `launch <template>` says what it creates, asks, then launches it and prints how to connect, with the passwords masked |
+| `quayside init [<path>]` | Drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for a project folder, as [Containerize a folder](/docs/containerize) does, and writes them once you agree. `--overwrite` replaces files that differ after showing how, and `--dry-run` prints the drafts instead. It works without Quayside running |
 | `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
@@ -69,7 +70,7 @@ A container can be named by its name, its ID or the start of its ID. A word that
 
 ### Commands that ask first
 
-`quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on.
+`quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on. `quayside init` names the files it's about to write, with how each one it replaces changes.
 
 Add `--yes` (`-y`) to go ahead without being asked, and `--accept-license` to accept a template's licenses. When there's no terminal to ask in, as in a script, these commands do nothing without them and exit with code 2. A feature your organization manages stays as its policy sets it.
 
@@ -136,7 +137,7 @@ Tab completes commands, options and engine names, and while Quayside runs, the n
 
 ## The connection to Quayside
 
-`quayside` reaches the running app the way the [MCP server](/docs/mcp-server) does, through a channel only your account can open: a named pipe on Windows, or a socket in a private folder on macOS and Linux. Nothing listens on the network. Each command is one request, and the app answers it with the same code its window runs. Stopping a command with <kbd>Ctrl</kbd> <kbd>C</kbd> cancels what it asked for, such as following a container's logs or a command in a sandbox.
+`quayside` reaches the running app the way the [MCP server](/docs/mcp-server) does, through a channel only your account can open: a named pipe on Windows, or a socket in a private folder on macOS and Linux. Nothing listens on the network. Each command that needs Quayside is one request, and the app answers it with the same code its window runs. Stopping a command with <kbd>Ctrl</kbd> <kbd>C</kbd> cancels what it asked for, such as following a container's logs or a command in a sandbox.
 
 Each request shows in **Diagnostics** > **Calls** as `CLI · <method>`, with the calls it made to the engine nested under it.
 
