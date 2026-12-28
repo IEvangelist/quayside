@@ -1,0 +1,12 @@
+
+Protokoll tcp Portausschlussbereiche
+
+Startport    Endport
+----------    --------
+      1025        1124
+      2869        2869
+      2980        3079
+      5357        5357
+     50000       50059     *
+
+* - Verwaltete Portausschlüsse.

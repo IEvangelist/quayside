@@ -1,7 +1,7 @@
 import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -64,6 +64,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
+      { id: "go-ports", label: "Go to Ports", icon: EthernetPort, run: () => navigate("/ports") },
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
@@ -95,6 +96,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       },
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
+      ...(active ? [{ id: "check-port", label: "Check a Port…", icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines

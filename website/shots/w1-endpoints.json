@@ -1,0 +1,35 @@
+[
+  {
+    "id": "ports",
+    "alt": "The Ports page. localhost:3000 answers HTTP 200 with JSON and goes to shop / api. localhost:4317 is TCP open and goes to aspire-dashboard's port 18889. localhost:8080 answers HTTP 200 with the page title Shop · Handmade ceramics and goes to shop / web. localhost:18080 answers Welcome to nginx! and goes to service/web in the shop namespace on kind-quayside, held by kubectl.exe as a port-forward. localhost:18888 answers Aspire Dashboard. The container ports are held by dllhost.exe, WSL Containers' engine relay. Reserved by Windows is folded under the list.",
+    "route": "?scenario=w1-endpoints-forward#/ports",
+    "steps": [{ "wait": 600 }],
+    "settle": 700,
+    "linux": {
+      "alt": "The Ports page on Linux, with the same ports, held by docker-proxy as Docker Engine's relay and by kubectl for the port-forward to service/web. There's no Reserved by Windows section."
+    }
+  },
+  {
+    "id": "ports-check",
+    "alt": "Check a Port on port 5000. Windows reserved port 5000: it's in 4980 to 5079, which Windows NAT set aside for the network Hyper-V, WSL and Docker share, so no program can listen on it. The next free port is 5080, with a button to copy it. Below, How to free a range lists Free the ranges now, with net stop winnat and net start winnat, then Keep one port for good and Move the dynamic range back, each with its commands to copy.",
+    "route": "?scenario=w1-endpoints-reserved#/ports?check=5000",
+    "steps": [{ "wait": 800 }],
+    "height": 1000,
+    "settle": 700
+  },
+  {
+    "id": "ports-reserved",
+    "alt": "Reserved by Windows on the Ports page. A banner says Windows lends ports from 1025 up, so its reserved blocks can land on ports like 3000, 5000 and 8080. The ranges are 1025 to 1124, 1125 to 1224, 2869, 4980 to 5079, 5357 and 7680 to 7779, kept by Windows NAT, and 50000 to 50059, which an administrator reserved. How to free a range follows, with the commands to copy.",
+    "route": "?scenario=w1-endpoints-reserved#/ports",
+    "steps": [{ "wait": 600 }, { "scroll": { "selector": "main", "top": 270 } }],
+    "height": 900,
+    "settle": 600
+  },
+  {
+    "id": "ports-open-in-browser",
+    "alt": "The aspire-dashboard container's page with Open in Browser open. It opens the port you pick from now on: localhost:18888, which answers HTTP 200 with Aspire Dashboard, or localhost:4317, which is TCP open.",
+    "route": "?scenario=w1-endpoints-forward#/containers/aspire-dashboard",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Open in Browser…" } }, { "wait": 500 }],
+    "settle": 600
+  }
+]

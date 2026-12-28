@@ -24,8 +24,8 @@ const SAMPLING = new Set(["containers_stats"]);
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
 
-/** Commands that take an engine but only read Quayside's own records. */
-const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect"]);
+/** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has. */
+const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list"]);
 
 /** Whether a call reaches an engine (a CLI process or an API request) or a Kubernetes cluster. */
 function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
@@ -53,6 +53,7 @@ const ROUTES = [
   "/volumes/shop_pgdata",
   "/networks",
   "/networks/shop_backend",
+  "/ports",
   "/storage",
   "/sandboxes",
   "/security",
@@ -152,6 +153,7 @@ beforeAll(async () => {
     import("../../pages/Move"),
     import("../../pages/VolumeDetail"),
     import("../../pages/NetworkDetail"),
+    import("../../pages/Ports"),
     import("../../pages/Sandboxes"),
     import("../../lib/insightsRunner"),
     import("../../lib/backgroundDiagnosis"),

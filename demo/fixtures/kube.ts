@@ -270,6 +270,9 @@ export function kubeForwardStop(id: string) {
   return at >= 0;
 }
 
+/** The port-forwards running now, for the Ports page (demo/fixtures/features/w1-endpoints.ts). */
+export const kubeForwards = (): readonly KubeForward[] => forwards;
+
 const LINES: Record<string, (i: number) => string> = {
   web: (i) => `10.244.0.1 - - [${new Date(now - (40 - i) * 1500).toUTCString()}] "GET /${["", "products", "cart", "health"][i % 4]} HTTP/1.1" 200 ${612 + i * 7} "-" "kube-probe/1.33"`,
   "log-shipper": (i) => `[${new Date(now - (40 - i) * 1500).toISOString()}] [ info] [output:stdout:stdout.0] flushed ${3 + (i % 5)} records`,

@@ -4,7 +4,7 @@ description: See which containers share each network on a map, create and remove
 share: See which containers can reach each other, and why not
 ---
 
-The Networks page shows the networks on the active engine and the containers on each one. Open it from **Networks** in the sidebar, with <kbd>Ctrl</kbd> <kbd>4</kbd>, or with **Go to Networks** in the [command palette](/docs/command-palette).
+The Networks page shows the networks on the active engine and the containers on each one. Open it from **Networks** in the sidebar, with <kbd>Ctrl</kbd> <kbd>4</kbd>, or with **Go to Networks** in the [command palette](/docs/command-palette). The ports containers publish on your computer, and what answers at each, are on the [Ports](/docs/ports) page.
 
 ::shot networks | The network map: shop_backend, bridge and shop_frontend linked to their containers
 

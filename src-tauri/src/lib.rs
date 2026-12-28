@@ -14,6 +14,7 @@ mod dashboard;
 pub mod distros;
 mod dockerapi;
 mod dockertools;
+mod endpoints;
 pub mod engine;
 mod explorers;
 mod extensions;
@@ -420,6 +421,10 @@ pub fn run() {
             commands::network_disconnect,
             netdiag::netdiag_overview,
             netdiag::netdiag_trace,
+            endpoints::endpoints_list,
+            endpoints::endpoints_probe,
+            endpoints::host_port_owners,
+            endpoints::excluded_port_ranges,
             preflight::app_preflight,
             mounts::mounts_view,
             mounts::volume_size,

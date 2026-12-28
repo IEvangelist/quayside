@@ -205,9 +205,22 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
-| Builds, Volumes, Networks, Storage, Security, Explore, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+| Builds, Volumes, Networks, Ports, Storage, Security, Explore, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.
+
+## The Ports page
+
+The [Ports](../website/content/docs/ports.md) page builds its list from the container list every page shares, so it costs 4 engine calls a minute while it shows, all `containers_list`, and none while it's hidden, as the polling budget test counts. The rest of its work stays on this computer:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Checks | Once a minute while the page shows, and none while it's hidden or closed | `endpoints_probe` every 60 s, each answer kept 55 s (`probe::tests::nothing_listening_is_closed_and_answers_are_reused_until_asked_fresh`) |
+| One check | 1 s | A server that never answers is cut off at 1 s (`a_server_that_never_answers_is_slow_tcp`). nginx published on WSL Containers 3.1.0 answered in 10 ms and on Docker Desktop 29.10.2 in 11 ms, and a port with nothing behind it gave No reply in 20 ms and 59 ms (`endpoints::live`, on the test PC) |
+| Checks at once | 8 | 8 at most: 12 ports that never answer finish in two rounds, under 3 s (`at_most_eight_are_asked_at_once`) |
+| Programs holding ports | Once a minute while the page shows | One table read per address family on Windows; `lsof` or `ss` elsewhere, stopped after 5 s |
+| Windows' reserved ranges | Read at most every 5 minutes | `netsh` for IPv4, IPv6 and the dynamic range side by side, each stopped after 5 s |
+| Startup JavaScript | 900 KB, as for every page | 853 KB, about 1 KB more than without the page (its route, sidebar item and palette commands; `scripts/check-bundle.mjs`). The page (22 KB) and its module (6 KB) load when the page first opens |
 
 ## Benches
 

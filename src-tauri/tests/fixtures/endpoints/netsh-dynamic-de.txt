@@ -1,0 +1,5 @@
+
+Protokoll tcp Dynamischer Portbereich
+---------------------------------
+Startport       : 1025
+Anzahl Ports    : 64510

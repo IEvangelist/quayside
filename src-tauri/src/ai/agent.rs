@@ -493,6 +493,10 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "list_images" => verb("Listing", "Listed", "images"),
         "list_volumes" => verb("Listing", "Listed", "volumes"),
         "list_networks" => verb("Listing", "Listed", "networks"),
+        "list_endpoints" => match args.get("port").and_then(Value::as_u64) {
+            Some(port) => verb("Checking", "Checked", &format!("port {port}")),
+            None => verb("Listing", "Listed", "published ports"),
+        },
         "inspect" => {
             let kind = arg("kind").unwrap_or_else(|| "object".into());
             let id = arg("id").unwrap_or_default();
@@ -844,6 +848,7 @@ mod tests {
         assert_eq!(describe("remove_volume", &json!({ "volume": "pgdata" })).1, "Removed the volume pgdata");
         assert_eq!(describe("get_image_history", &json!({ "image": "shop-api:1.2" })).1, "Read the layers of shop-api:1.2");
         assert_eq!(describe("list_app_files", &json!({ "build": "b-1" })).1, "Listed the build's files");
+        assert_eq!(describe("list_endpoints", &json!({ "port": 5432 })).1, "Checked port 5432");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

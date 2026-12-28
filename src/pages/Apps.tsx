@@ -35,7 +35,8 @@ import { CodeView } from "../components/FilePreview";
 import { ListStates } from "../components/ListStates";
 import { MountsPanel } from "../components/Mounts";
 import { AppNetworkPanel } from "../components/NetDiag";
-import { Lamp, openPort, portUrl, Ports, type LampSpec } from "../components/status";
+import { Lamp, openPort, Ports, type LampSpec } from "../components/status";
+import { browserUrl, savedBrowserPorts } from "../lib/endpoints";
 import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
 import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
@@ -179,12 +180,11 @@ export function useAppActions() {
 }
 
 function firstWebPort(services: AppContainer[]) {
+  const saved = savedBrowserPorts();
   for (const s of services) {
     if (s.state !== "running") continue;
-    for (const p of s.ports) {
-      const url = portUrl(p);
-      if (url) return url;
-    }
+    const url = browserUrl(s.containerName ?? s.name, s.ports, saved);
+    if (url) return url;
   }
   return null;
 }

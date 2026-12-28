@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a port Windows reserved, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
 share: Get Quayside and your engine talking again
 ---
 
@@ -46,6 +46,14 @@ Docker Engine and Podman live in WSL distros, and WSL keeps a stopped distro's d
 ## A request fails after switching engines
 
 "The active engine changed before this request finished. Try again." means you switched engines while something was still running against the old one. Quayside stops that request so it can't act on the new engine, and you can run it again.
+
+## Publishing a port fails though nothing uses it
+
+On Windows, an engine can refuse a port with an error such as `bind: An attempt was made to access a socket in a way forbidden by its access permissions` even though no program shows as using the port. Windows NAT, the network Hyper-V, WSL and Docker share, has reserved a block of ports around it. **Check a Port…** on the [Ports](/docs/ports) page, or in the command palette, names the range and the next free port, and **Ports** > **Reserved by Windows** shows how to free the range. A port outside the range works straight away.
+
+## A port shows No reply
+
+*No reply* on the [Ports](/docs/ports) page means the engine accepted the connection but nothing in the container listens on that port. Check that the program in the container listens on the port you published, and on `0.0.0.0` rather than `127.0.0.1`: a server that listens only on the container's own loopback address can't be reached from outside the container. [Tracing a request](/docs/networks#tracing-a-request) to the container from another one shows which ports it listens on, and on which addresses.
 
 ## A page shows "This view hit a problem"
 

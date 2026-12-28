@@ -17,3 +17,13 @@ Why: [docker/for-win#9537](https://github.com/docker/for-win/issues/9537) (25 re
 - Backend commands: `endpoints_list`, `host_port_owners(ports)`, `excluded_port_ranges()`.
 - MCP toolset `networks` with `list_endpoints`. CLI `quayside ports`.
 - Tests: `netsh` output fixtures, owner lookups, flows, DOM, live (publish a port and see it probed as HTTP). Performance: refreshing the page reuses the container list query; probes as above. Docs: a new `ports` page; `networks.md`; troubleshooting (reserved ports). Shots `ports`, `ports-reserved`. CHANGELOG.
+
+## As built
+
+- The backend is a module, `src-tauri/src/endpoints/`: `mod.rs` (the endpoint model, the commands and `collect`), `probe.rs`, `owners.rs`, `reserved.rs` and `live.rs`. A target is a container, an app service, a sandbox or a port-forward; it's a tagged enum, so local domains (`w3-local-domains`) can add a kind and the network doctor (`w2-network-doctor`) can start from any endpoint.
+- `endpoints_list(engine, containers)` builds the list from the container list the window already has, so the page adds no engine calls; port-forwards come from Quayside's own record of them. Probes are a command of their own, `endpoints_probe(checks, fresh)`, so the list shows before any port answers. `excluded_port_ranges` takes an optional `refresh`, which **Read Again** sets.
+- Probes connect first and only then send `GET /` through `http::client(Purpose::Loopback)`, which skips any proxy. They accept loopback addresses only, follow at most 3 redirects on the same address, read at most 64 KB for the title, and keep each answer 55 seconds. A server that sends nothing within the second is *TCP open*; a connection the engine accepts and closes is *No reply*.
+- WSL Containers forwards published ports from `dllhost.exe` and Docker Desktop from `com.docker.backend.exe`, as the live tests show; the UI counts the first as WSL Containers' relay, and `owners::role_of` names the known forwarders of other engines.
+- The Run dialog and the Compose preflight read the same owners and reserved ranges: a reserved port is a problem (`port-reserved`), a held one names its program (`port-in-use`), and the free port each suggests skips reserved ranges.
+- The MCP tool `list_endpoints` is in the existing `network` toolset (named `networks` above) and takes an optional `port`. `show_in_quayside` can open the Ports page.
+- The CLI's `quayside ports` waits for [w1-cli](w1-cli.md); `endpoints::collect` and `endpoints::port_report` are what it calls.

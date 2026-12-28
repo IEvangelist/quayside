@@ -9,6 +9,7 @@ import { runNote, useContainerNetwork } from "../lib/engineNetwork";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { platform } from "../lib/platform";
 import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
+import { blockingRange, programName, rangeText, useOwners, useReserved, useSettled } from "../lib/endpoints";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
@@ -161,6 +162,16 @@ export function RunDialog({
     return map;
   }, [containers.data, edit?.containerId]);
 
+  // Windows' reserved ranges (the same ones Compose preflight and the Ports page read) and the
+  // programs on the typed host ports, asked once typing settles.
+  const reserved = useReserved(target !== null);
+  const typed = useSettled(
+    useMemo(() => [...new Set(ports.flatMap((p) => (p.protocol === "tcp" ? [portNumber(p.host)] : [])).filter((n): n is number => n != null))], [ports]),
+    400,
+  );
+  const owners = useOwners(typed, target !== null);
+  const ownPorts = useMemo(() => new Set((edit?.spec.ports ?? []).map((p) => p.hostPort)), [edit]);
+
   const portProblem = (row: PortRow): string | null => {
     if (portNumber(row.container) == null) return "Enter a container port from 1 to 65535.";
     if (row.host.trim() !== "" && portNumber(row.host) == null) return "Enter a host port from 1 to 65535, or leave it empty for a random one.";
@@ -169,8 +180,17 @@ export function RunDialog({
       const owner = takenPorts.get(`${host}/${row.protocol}`);
       if (owner) return `Port ${host} is already published by ${owner}.`;
       if (ports.some((p) => p.id !== row.id && portNumber(p.host) === host && p.protocol === row.protocol)) return `Port ${host} is used twice.`;
+      const range = row.protocol === "tcp" && !ownPorts.has(host) ? blockingRange(reserved.data?.ranges, host) : null;
+      if (range) return `Windows reserved ports ${rangeText(range)}, so no program can use ${host}. Pick a port outside that range.`;
     }
     return null;
+  };
+  /** A program already listening on the host port: the container likely won't start, but Quayside can't be sure, so it only says so. */
+  const portWarning = (row: PortRow): string | null => {
+    const host = portNumber(row.host);
+    if (host == null || row.protocol !== "tcp" || ownPorts.has(host) || takenPorts.has(`${host}/tcp`)) return null;
+    const holder = owners.data?.find((o) => o.port === host && o.protocol === "tcp");
+    return holder ? `${programName(holder)} is listening on port ${host}, so the container may not start.` : null;
   };
   const envProblem = (row: EnvRow) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.key.trim()) ? null : "Use letters, numbers and _, not starting with a number.");
   const mountProblem = (row: VolumeRow) =>
@@ -287,6 +307,7 @@ export function RunDialog({
               </Text>
               {ports.map((row) => {
                 const problem = submitted || row.host || row.container ? portProblem(row) : null;
+                const warning = problem ? null : portWarning(row);
                 const update = (patch: Partial<PortRow>) => setPorts((list) => list.map((p) => (p.id === row.id ? { ...p, ...patch } : p)));
                 return (
                   <div key={row.id} className="run-row-wrap">
@@ -325,6 +346,12 @@ export function RunDialog({
                     {problem && (
                       <p className="field-error" role="alert">
                         {problem}
+                      </p>
+                    )}
+                    {warning && (
+                      <p className="field-warning" role="status">
+                        <TriangleExclamationPoint size={14} aria-hidden="true" />
+                        <span>{warning}</span>
                       </p>
                     )}
                   </div>

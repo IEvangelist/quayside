@@ -27,6 +27,7 @@ const PAGES: &[&str] = &[
     "builds",
     "volumes",
     "networks",
+    "ports",
     "storage",
     "sandboxes",
     "move",
@@ -143,6 +144,8 @@ mod tests {
         assert_eq!(route("quayside://open/settings?section=docker-api").as_deref(), Some("/settings?section=docker-api"));
         assert_eq!(route("quayside://open/containers").as_deref(), Some("/containers"));
         assert_eq!(route("quayside://open/containers/").as_deref(), Some("/containers"));
+        assert_eq!(route("quayside://open/ports").as_deref(), Some("/ports"));
+        assert_eq!(route("quayside://open/ports?check=1"), None, "a link only navigates, so it can't open Check a Port");
     }
 
     #[test]

@@ -24,6 +24,8 @@ When you turn Docker on in a [WSL distro](/docs/wsl-integration), Quayside write
 
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
+When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
+
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
 
 [OpenTelemetry](/docs/opentelemetry) export is off until you turn it on. Then Quayside sends its call log, masked the same way, to the Aspire dashboard it runs on your PC or to the collector you name, and nowhere else.
@@ -51,6 +53,8 @@ Every connection in the table goes through the proxy your network settings choos
 Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.
 
 The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
+
+While the [Ports](/docs/ports) page is open, Quayside connects to the ports your containers and port-forwards publish, on your PC's loopback address only, to see what answers. Those connections don't leave your PC and don't go through a proxy.
 
 ## This website
 

@@ -452,6 +452,10 @@ impl tools::Host for AppHost {
             let _ = window.emit(crate::tray::EVENT_WINDOW, "shown");
         }
     }
+
+    fn forwards(&self) -> Vec<crate::kube::Forward> {
+        self.app.try_state::<crate::kube::Forwards>().map(|f| f.list()).unwrap_or_default()
+    }
 }
 
 #[crate::telemetry::command]

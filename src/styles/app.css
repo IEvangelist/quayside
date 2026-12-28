@@ -17202,3 +17202,158 @@ tr[data-expanded] .compat-chevron {
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
+/* ───────────── Ports ───────────── */
+
+/* The address opens the browser, like a port chip; it reads as the row's title until hovered. */
+.ports-address {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-mono-optical);
+  line-height: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.ports-target {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.ports-target-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ports-to {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+.ports-clash {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.ports-clash svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.ports-checked {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.ports-section {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  margin-top: var(--s6);
+}
+
+.ports-reserved,
+.ports-free,
+.ports-check {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.ports-note {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ports-note.subtle {
+  color: var(--ink-3);
+}
+
+.ports-cli {
+  white-space: nowrap;
+}
+
+.ports-inline-icon {
+  vertical-align: -0.125em;
+}
+
+.ports-ranges {
+  width: auto;
+  min-width: min(28rem, 100%);
+}
+
+.ports-free-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.ports-steps {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding-inline-start: var(--s5);
+}
+
+.ports-step {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.ports-step-detail {
+  max-width: 72ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ports-check-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--s2) var(--s3);
+}
+
+.ports-check-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.ports-check-result {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.ports-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.field-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.field-warning svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--warn);
+}

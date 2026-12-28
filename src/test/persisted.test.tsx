@@ -9,7 +9,9 @@ import dismissed from "./fixtures/v0.2.0/insights-dismissed.json";
 import exploreRegistries from "./fixtures/v0.6.0/explore-registries.json";
 import askDock from "./fixtures/v0.8.0/ask-dock.json";
 import recentDockerfiles from "./fixtures/v0.9.0/recent-dockerfiles.json";
+import browserPorts from "./fixtures/v0.12.0/browser-ports.json";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
+import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
 
 /**
  * What released versions of Quayside left in localStorage (`fixtures/<version>/`), read back the way
@@ -49,5 +51,16 @@ describe("state saved by earlier versions", () => {
   it("keeps the Dockerfiles 0.9.0 listed on the Builds page, with their counts", () => {
     store.set(RECENT_DOCKERFILES_KEY, JSON.stringify(recentDockerfiles));
     expect(savedDockerfiles()).toEqual(recentDockerfiles);
+  });
+
+  it("keeps the port Open in Browser opens for each container, from 0.12.0", () => {
+    store.set(BROWSER_PORTS_KEY, JSON.stringify(browserPorts));
+    reloadBrowserPorts();
+    expect(savedBrowserPorts()).toEqual(browserPorts);
+    const dashboard = [
+      { hostIp: "0.0.0.0", hostPort: 18888, containerPort: 18888, protocol: "tcp" },
+      { hostIp: "0.0.0.0", hostPort: 4317, containerPort: 18889, protocol: "tcp" },
+    ];
+    expect(chosenWebPort("aspire-dashboard", dashboard, savedBrowserPorts())).toMatchObject({ chosen: { url: "http://localhost:18888" }, remembered: true });
   });
 });

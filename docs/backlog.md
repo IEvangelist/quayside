@@ -19,7 +19,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Parity | [Docker inside your WSL distros](specs/w1-wsl-integration.md) |  | Done |
 | Parity | [GPUs for containers](specs/w1-gpu.md) |  | Planned |
 | Parity | [Registry mirrors](specs/w1-registry-mirrors.md) |  | Planned |
-| Parity | [Every published port in one place](specs/w1-endpoints.md) |  | Planned |
+| Parity | [Every published port in one place](specs/w1-endpoints.md) |  | Done |
 | Parity | [Rename, duplicate, commit and export](specs/w1-container-ops.md) |  | Planned |
 | Parity | [More choices when creating a network](specs/w1-network-options.md) |  | Planned |
 | Parity | [The quayside command line](specs/w1-cli.md) |  | Planned |

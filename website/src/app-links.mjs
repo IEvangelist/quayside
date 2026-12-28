@@ -29,6 +29,7 @@ export const APP_LINKS = {
   "Settings > Labs": "/settings?section=labs",
   "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
+  "Ports > Reserved by Windows": "/ports",
 };
 
 const CHAIN = /<strong>[^<]+<\/strong>(?:\s*&gt;\s*<strong>[^<]+<\/strong>)+/g;

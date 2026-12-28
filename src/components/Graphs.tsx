@@ -34,7 +34,8 @@ import { barycenterOrder, curve } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
-import { containerLamp, openPort, portUrl } from "./status";
+import { containerLamp, openPort } from "./status";
+import { browserUrl, savedBrowserPorts } from "../lib/endpoints";
 import { ActionMenu, IconButton, PlayIcon, StopIcon, type MenuAction } from "./ui";
 
 const CONDITIONS: Record<string, string> = {
@@ -366,7 +367,7 @@ function useContainerNodeMenu() {
     const created = !!t.id;
     const running = t.state === "running";
     const active = running || t.state === "restarting" || t.state === "paused";
-    const url = running ? (t.ports.map(portUrl).find(Boolean) ?? null) : null;
+    const url = running ? browserUrl(t.name, t.ports, savedBrowserPorts()) : null;
     const actions: MenuAction[] = [
       { id: "open", label: "Open Container", icon: Box, disabled: !created },
       { id: "logs", label: "View Logs", icon: ScrollText, disabled: !created },

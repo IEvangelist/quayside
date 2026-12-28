@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -58,6 +58,7 @@ const pages = {
   move: () => import("./pages/Move"),
   volumeDetail: () => import("./pages/VolumeDetail"),
   networkDetail: () => import("./pages/NetworkDetail"),
+  ports: () => import("./pages/Ports"),
   sandboxes: () => import("./pages/Sandboxes"),
 };
 
@@ -95,6 +96,7 @@ const StoragePage = page(pages.storage, (m) => m.StoragePage);
 const MovePage = page(pages.move, (m) => m.MovePage);
 const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
+const PortsPage = page(pages.ports, (m) => m.PortsPage);
 const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
@@ -188,6 +190,7 @@ const titles: [RegExp, string][] = [
   [/^\/volumes/, "Volumes"],
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
+  [/^\/ports/, "Ports"],
   [/^\/storage/, "Storage"],
   [/^\/sandboxes/, "Sandboxes"],
   [/^\/extensions\/.+/, "Extension"],
@@ -261,6 +264,7 @@ function Sidebar() {
           <NavItem to="/builds" icon={Hammer} label="Builds" />
           <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
           <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
+          <NavItem to="/ports" icon={EthernetPort} label="Ports" />
         </ul>
       </div>
       <div className="nav-group">
@@ -441,6 +445,7 @@ function Workspace() {
               <Route path="/volumes/:name" element={<VolumeDetailPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/networks/:name" element={<NetworkDetailPage />} />
+              <Route path="/ports" element={<PortsPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
               <Route path="/move" element={<MovePage />} />

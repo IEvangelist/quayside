@@ -52,7 +52,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
-| `network` | Networks, network findings, request traces and the proxy |
+| `network` | Networks, ports, network findings, request traces and the proxy |
 | `system` | Volumes, container stats, running and removing containers, and commands in containers |
 | `sandbox` | The sandboxes you made |
 
@@ -76,6 +76,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_logs` | Recent log lines from a container or a whole app, with secrets masked |
 | `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
 | `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |
+| `list_endpoints` | Every port published on your computer, as the [Ports](/docs/ports) page lists it: what it goes to, what answers there and the programs holding it. Given a port, whether it's free, what publishes it, which programs listen on it and the range Windows reserved it in |
 | `get_proxy_status` | The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get, from [Settings > Network](/docs/network-settings). Never the proxy's sign-in |
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |

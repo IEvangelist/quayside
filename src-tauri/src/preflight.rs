@@ -56,6 +56,10 @@ pub struct Facts {
     pub paths: HashMap<String, PathFacts>,
     /// Host ports already taken, with the container holding each when it's on the engine.
     pub ports_in_use: BTreeMap<u16, Option<String>>,
+    /// The program holding a taken port that no container holds, such as `node.exe (PID 4120)`.
+    pub holders: BTreeMap<u16, String>,
+    /// The port ranges Windows reserved (empty elsewhere).
+    pub reserved: Vec<crate::endpoints::reserved::Range>,
     /// Images that are already on the engine, by the reference the service runs.
     pub images: HashMap<String, ImageFacts>,
     /// Networks and volumes on the engine, when they could be listed.
@@ -70,6 +74,8 @@ impl Facts {
             engine_arch: oci_arch(std::env::consts::ARCH).to_string(),
             paths: HashMap::new(),
             ports_in_use: BTreeMap::new(),
+            holders: BTreeMap::new(),
+            reserved: Vec::new(),
             images: HashMap::new(),
             networks: None,
             volumes: None,
@@ -364,9 +370,23 @@ fn overlaps(a: Option<&str>, b: Option<&str>) -> bool {
     wild(a) || wild(b) || a == b
 }
 
+/// The command that names the program on a port, for when Quayside couldn't.
+fn who_listens(port: u16) -> String {
+    if cfg!(windows) {
+        format!("netstat -ano | findstr :{port} shows its process ID")
+    } else if cfg!(target_os = "macos") {
+        format!("lsof -nP -iTCP:{port} -sTCP:LISTEN names it")
+    } else {
+        format!("ss -tlnp 'sport = :{port}' names it")
+    }
+}
+
 fn ports(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     let declared: BTreeSet<u16> = project.services.iter().flat_map(|s| s.ports.iter().filter_map(|p| p.host)).collect();
-    let free_after = |port: u16| (port.saturating_add(1)..=u16::MAX).find(|p| !declared.contains(p) && !facts.ports_in_use.contains_key(p)).unwrap_or(port);
+    let reserved = |port: u16| crate::endpoints::reserved::blocking(&facts.reserved, port);
+    let free_after = |port: u16| {
+        (port.saturating_add(1)..=u16::MAX).find(|p| !declared.contains(p) && !facts.ports_in_use.contains_key(p) && reserved(*p).is_none()).unwrap_or(port)
+    };
     let snippet = |container: u16, host: u16| format!("ports:\n  - \"{host}:{container}\"");
 
     let mut by_port: BTreeMap<(u16, &str), Vec<(&Service, &compose::Port)>> = BTreeMap::new();
@@ -395,17 +415,38 @@ fn ports(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
         if *protocol != "tcp" {
             continue;
         }
+        if let Some(range) = reserved(*port) {
+            let (s, p) = users[0];
+            let free = free_after(*port);
+            let span = if range.start == range.end { format!("port {}", range.start) } else { format!("ports {} to {}", range.start, range.end) };
+            out.push(finding("port-reserved", &port.to_string(), Severity::Problem, &[&s.name], format!("Windows reserved port {port}")).explain(
+                format!(
+                    "Windows set aside {span} for the network Hyper-V, WSL and Docker share, so no program can listen on {port}, though nothing shows as using it. {} can't start.",
+                    s.name
+                ),
+                format!(
+                    "Publish {} on another port, like {free}. Restarting Windows NAT as an administrator (net stop winnat, then net start winnat) frees the range; Quayside doesn't run it for you.",
+                    s.name
+                ),
+                Some(snippet(p.container, free)),
+            ));
+            continue;
+        }
         if let Some(holder) = facts.ports_in_use.get(port) {
             let (s, p) = users[0];
             let free = free_after(*port);
-            let (detail, fix) = match holder {
-                Some(c) => (
+            let (detail, fix) = match (holder, facts.holders.get(port)) {
+                (Some(c), _) => (
                     format!("{} publishes {port}, but the container {c} already holds it, so {} can't start.", s.name, s.name),
                     format!("Stop {c}, or publish {} on another port, like {free}.", s.name),
                 ),
-                None => (
+                (None, Some(program)) => (
+                    format!("{} publishes {port}, but {program} is already listening there, so {} can't start.", s.name, s.name),
+                    format!("Close {program}, or publish {} on another port, like {free}.", s.name),
+                ),
+                (None, None) => (
                     format!("{} publishes {port}, but something on this PC is already listening there, so {} can't start.", s.name, s.name),
-                    format!("Close the program using it (netstat -ano | findstr :{port} shows its process ID), or publish {} on another port, like {free}.", s.name),
+                    format!("Close the program using it ({}), or publish {} on another port, like {free}.", who_listens(*port), s.name),
                 ),
             };
             out.push(finding("port-in-use", &port.to_string(), Severity::Problem, &[&s.name], format!("Port {port} is already in use")).explain(detail, fix, Some(snippet(p.container, free))));
@@ -651,8 +692,18 @@ async fn gather_facts(backend: &Backend, project: &Project) -> Facts {
         })
         .await
         .unwrap_or_default();
+        if !busy.is_empty()
+            && let Ok(owners) = crate::endpoints::owners::owners(&busy).await
+        {
+            for o in owners.into_iter().filter(|o| o.protocol == crate::endpoints::Protocol::Tcp) {
+                if let Some(process) = o.process {
+                    facts.holders.entry(o.port).or_insert_with(|| o.pid.map(|pid| format!("{process} (PID {pid})")).unwrap_or(process));
+                }
+            }
+        }
         facts.ports_in_use.extend(busy.into_iter().map(|p| (p, None)));
     }
+    facts.reserved = crate::endpoints::reserved::excluded(false).await.ranges;
 
     let refs: BTreeSet<String> = project.services.iter().map(|s| project.image(s)).collect();
     let mut args: Vec<String> = if backend.kind == EngineKind::Podman { vec!["image".into(), "inspect".into()] } else { vec!["inspect".into(), "--type".into(), "image".into()] };
@@ -799,6 +850,30 @@ mod tests {
         let twice = &f[2];
         assert_eq!(twice.title, "web and admin both publish port 8080");
         assert_eq!(twice.snippet.as_deref(), Some("ports:\n  - \"8081:80\""));
+    }
+
+    #[test]
+    fn ports_windows_reserved_and_programs_named_by_their_process() {
+        use crate::endpoints::reserved::Range;
+        let mut facts = facts();
+        facts.reserved = vec![
+            Range { start: 2980, end: 3079, administered: false, ipv4: true, ipv6: true },
+            Range { start: 50000, end: 50059, administered: true, ipv4: true, ipv6: true },
+        ];
+        facts.ports_in_use.insert(5432, None);
+        facts.holders.insert(5432, "postgres.exe (PID 4120)".into());
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    ports: [\"3000:80\"]\n  grpc:\n    image: api\n    ports: [\"50051:50051\"]\n  db:\n    image: postgres\n    ports: [\"5432:5432\"]\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["port-in-use", "port-reserved"], "an administrator's range doesn't keep grpc off 50051");
+        assert!(f[0].detail.contains("postgres.exe (PID 4120) is already listening there"), "{}", f[0].detail);
+        assert!(f[0].fix.starts_with("Close postgres.exe (PID 4120)"), "{}", f[0].fix);
+        let reserved = &f[1];
+        assert_eq!(reserved.title, "Windows reserved port 3000");
+        assert!(reserved.detail.contains("ports 2980 to 3079"), "{}", reserved.detail);
+        assert_eq!(reserved.snippet.as_deref(), Some("ports:\n  - \"3080:80\""), "the suggestion skips the reserved range");
     }
 
     #[test]

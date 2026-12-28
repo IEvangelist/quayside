@@ -104,6 +104,10 @@ pub trait Host: Send + Sync + 'static {
     fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage);
     /// Opens a page in Quayside's window (a route like `/containers/web`) without taking focus.
     fn show(&self, _route: &str) {}
+    /// The Kubernetes port-forwards Quayside keeps running.
+    fn forwards(&self) -> Vec<crate::kube::Forward> {
+        Vec::new()
+    }
 }
 
 // ───────────── The catalog ─────────────
@@ -149,6 +153,11 @@ pub const SPECS: &[Spec] = &[
     reader("list_images", "List Images", "Images on the active engine with their tags, sizes and how many containers use them."),
     reader("list_volumes", "List Volumes", "Volumes on the active engine."),
     reader("list_networks", "List Networks", "Networks on the active engine."),
+    reader(
+        "list_endpoints",
+        "List Endpoints",
+        "Every published port here (containers, Kubernetes port-forwards) with what answers at it and the program holding it. Give port to check one: free, held, or reserved by Windows.",
+    ),
     reader(
         "inspect",
         "Inspect",
@@ -482,8 +491,8 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "network",
-        summary: "networks, network findings, request traces and the proxy",
-        tools: &["list_networks", "get_network_findings", "run_network_trace", "get_proxy_status"],
+        summary: "networks, ports, network findings, request traces and the proxy",
+        tools: &["list_networks", "list_endpoints", "get_network_findings", "run_network_trace", "get_proxy_status"],
     },
     Toolset {
         name: "system",
@@ -787,6 +796,7 @@ fn schema(name: &str) -> Value {
             &["app"],
         ),
         "get_network_findings" => object(json!({ "container": container(), "app": app() }), &[]),
+        "list_endpoints" => object(json!({ "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }), &[]),
         "get_scan_report" => object(
             json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "limit": { "type": "integer", "minimum": 1, "maximum": MAX_VULNERABILITIES, "description": "How many findings to include, most severe first. Default 50." } }),
             &["image"],
@@ -1342,6 +1352,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             let backend = ctx.host.backend()?;
             Ok(render(json!({ "engine": backend.kind, "networks": capped(backend.networks().await?, MAX_ITEMS) })))
         }
+        "list_endpoints" => list_endpoints(ctx, parse(args)?).await.map(render),
         "inspect" => {
             let a: InspectArgs = parse(args)?;
             let id = operand(&a.id, "name or ID")?;
@@ -1480,6 +1491,27 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 }
 
 // ───────────── Reads ─────────────
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EndpointArgs {
+    #[serde(default)]
+    port: Option<u16>,
+}
+
+/// The Ports page for agents: every endpoint with what answers and who holds its port, or one host
+/// port in full. The engine's containers are listed here; the window passes its own list instead.
+async fn list_endpoints(ctx: &Ctx, a: EndpointArgs) -> Result<Value, Stop> {
+    if a.port == Some(0) {
+        return Err(Stop::Invalid("port runs from 1 to 65535.".into()));
+    }
+    let backend = ctx.host.backend()?;
+    let listings = crate::endpoints::collect(Some(&backend), &ctx.host.data_dir(), &ctx.host.forwards()).await?;
+    Ok(match a.port {
+        Some(port) => json!(crate::endpoints::port_report(listings, port).await),
+        None => json!({ "engine": backend.kind, "endpoints": capped(listings, MAX_ITEMS) }),
+    })
+}
 
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
@@ -3232,7 +3264,7 @@ async fn rebuild_image(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mut Opt
 
 // ───────────── Events, the window, and running things ─────────────
 
-const SHOW_PAGES: [&str; 10] = ["containers", "apps", "images", "builds", "volumes", "networks", "storage", "security", "ai", "diagnostics"];
+const SHOW_PAGES: [&str; 11] = ["containers", "apps", "images", "builds", "volumes", "networks", "ports", "storage", "security", "ai", "diagnostics"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

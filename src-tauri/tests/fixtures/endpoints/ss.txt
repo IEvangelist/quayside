@@ -1,0 +1,7 @@
+tcp   LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=2211,fd=7))
+tcp   LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy",pid=2218,fd=7))
+tcp   LISTEN 0      511        127.0.0.1:3000       0.0.0.0:*    users:(("node",pid=4812,fd=21))
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*
+udp   UNCONN 0      0            0.0.0.0:5353       0.0.0.0:*    users:(("avahi-daemon",pid=901,fd=12),("avahi-daemon",pid=901,fd=14))
+tcp   LISTEN 0      128                *:9090             *:*    users:(("rootlessport",pid=5120,fd=10))
+tcp   LISTEN 0      4096     [fe80::1]%eth0:22          [::]:*

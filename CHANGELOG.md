@@ -47,6 +47,15 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - **Test** checks a distro from the inside, step by step. A relay older than Quayside's, or one that doesn't answer, gets **Update Relay** or **Set Up Again** on its row.
 - Requests from a distro go through Quayside's Docker API, so they're in Diagnostics with every other client's. The relay starts Quayside's bridge only while Docker in the distro is in use, and lets it go after a minute without a connection.
 
+### Ports
+
+- A new Ports page, under Networks in the sidebar, lists every port published on your computer by containers, Compose apps, sandboxes and Kubernetes port-forwards. Each port shows what answers there (an HTTP status with the page's title, HTTPS, TCP open, No reply or Closed), what it goes to, the program holding it and the engine. **Problems** finds ports nothing answers behind and ports another program listens on too. See [Ports](https://ievangelist.github.io/quayside/docs/ports).
+- Quayside checks each port once a minute while the page is open, on your computer's loopback address only, and stops when you leave it.
+- **Check a Port…**, on the page and in the command palette, says whether a container can publish a port before you try: free, published by a container, in use by a named program, or reserved by Windows, with the next free port.
+- On Windows, **Reserved by Windows** lists the ports Windows NAT sets aside, which no program can use even though nothing shows as using them, and shows the commands that free a range. Quayside never runs them. The Run dialog refuses a reserved host port and names the range, warns about a port another program holds, and an app's checks report both before it starts ([docker/desktop-feedback#783](https://github.com/docker/desktop-feedback/issues/783)).
+- **Open in Browser** on a container with more than one port asks which to open once and remembers it for that container, and an app's page and graph open the same one ([docker/for-win#9537](https://github.com/docker/for-win/issues/9537)).
+- Agents can read the same list, or everything about one port, through the MCP server's new `list_endpoints` tool.
+
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.

@@ -166,6 +166,20 @@ async fn agents_list_tools_and_get_clear_errors() {
     stop.cancel();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn list_endpoints_checks_its_port_before_asking_the_engine() {
+    let (client, stop) = connect(host(None), "endpoints").await;
+    assert!(!call(&client, "load_toolset", json!({ "toolsets": ["network"] })).await.0);
+    let (failed, text) = call(&client, "list_endpoints", json!({ "port": 0 })).await;
+    assert!(failed && text.contains("port runs from 1 to 65535"), "{text}");
+    let (failed, text) = call(&client, "list_endpoints", json!({ "port": 70000 })).await;
+    assert!(failed && text.contains("arguments aren't valid"), "{text}");
+    let (failed, text) = call(&client, "list_endpoints", json!({ "ports": [80] })).await;
+    assert!(failed && text.contains("unknown field `ports`"), "{text}");
+    assert_eq!(call(&client, "list_endpoints", json!({ "port": 8080 })).await, (true, "Select a container engine to continue.".to_string()));
+    stop.cancel();
+}
+
 /// MCP Apps: a host that shows views sees tools point at them and can list and read them; any
 /// other host gets the plain catalog, and the same text results either way.
 #[tokio::test(flavor = "multi_thread")]
@@ -525,8 +539,9 @@ fn the_catalog_stays_within_its_budget() {
 
 /// 13,000 since toolsets (11.6 KB then): the core tools, load_toolset and the prompts.
 const CORE_BUDGET: usize = 13_000;
-/// 41,000 since check_dockerfile and get_image_readiness (40,000 since the five sandbox tools); 40.2 KB with toolsets.
-const CATALOG_BUDGET: usize = 41_000;
+/// 41,500 since list_endpoints (41.3 KB with it; 41,000 since check_dockerfile and get_image_readiness,
+/// 40,000 since the five sandbox tools).
+const CATALOG_BUDGET: usize = 41_500;
 
 #[test]
 fn every_tool_is_core_or_in_exactly_one_toolset() {

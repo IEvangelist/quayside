@@ -1,4 +1,4 @@
-import { Boxes, ExternalLink, Gauge, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Boxes, Gauge, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -11,7 +11,8 @@ import { ContainerNetworkPanel } from "../components/NetDiag";
 import { MountsPanel } from "../components/Mounts";
 import { ContainerSummary } from "../components/ContainerSummary";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
-import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../components/status";
+import { containerLamp, IdCode, Lamp, statusText } from "../components/status";
+import { OpenInBrowser } from "../components/OpenInBrowser";
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
@@ -182,7 +183,6 @@ export function ContainerDetailPage() {
 
   const active = isActive(container);
   const pending = action.isPending && action.variables?.id === container.id;
-  const browserUrl = container.state === "running" ? (container.ports.map(portUrl).find(Boolean) ?? null) : null;
 
   return (
     <div className="page page-detail" data-focus={focus.expanded || undefined}>
@@ -270,11 +270,7 @@ export function ContainerDetailPage() {
                 Start
               </Button>
             )}
-            {active && browserUrl && (
-              <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
-                Open in Browser
-              </Button>
-            )}
+            {active && container.state === "running" && <OpenInBrowser name={container.name} ports={container.ports} />}
           </>
         }
       />
