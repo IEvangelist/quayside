@@ -57,6 +57,9 @@ pub enum Purpose {
     Download(Option<Duration>),
     /// The OpenTelemetry exporter.
     Export(Duration),
+    /// An alert rule's webhook (`logalerts`): 10 seconds for the whole call, and a redirect is
+    /// returned rather than followed, so what the rule sends never goes anywhere it didn't name.
+    Webhook,
 }
 
 impl Purpose {
@@ -64,6 +67,7 @@ impl Purpose {
     pub const fn max_body(self) -> u64 {
         match self {
             Purpose::Loopback(_) | Purpose::Export(_) => 1 << 20,
+            Purpose::Webhook => 64 << 10,
             Purpose::Api(_) => 4 << 20,
             Purpose::Registry | Purpose::Mirror => 64 << 20,
             Purpose::Download(_) => 1 << 30,
@@ -75,6 +79,7 @@ impl Purpose {
         match self {
             Purpose::Loopback(limit) => builder.timeout(limit).redirect(reqwest::redirect::Policy::none()).no_proxy(),
             Purpose::Api(limit) | Purpose::Export(limit) => builder.timeout(limit),
+            Purpose::Webhook => builder.timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()),
             Purpose::Registry => builder.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)),
             Purpose::Mirror => builder.connect_timeout(Duration::from_secs(4)).read_timeout(Duration::from_secs(60)),
             Purpose::Download(limit) => {

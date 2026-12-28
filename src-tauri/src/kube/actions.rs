@@ -257,9 +257,11 @@ pub async fn kube_logs_follow(
     tail: u32,
     job_id: String,
     on_lines: Channel<Vec<LogLine>>,
+    view: Option<crate::logquery::FeedSpec>,
 ) -> EngineResult<()> {
     let k = Kubectl::new(&context)?;
     let rest = log_args(&namespace, &pod, &container, tail, true)?;
+    let feed = view.as_ref().map(crate::logquery::views::attach).transpose()?;
     let token = state.start_job(&job_id)?;
     let mut batch: Vec<LogLine> = Vec::new();
     let mut streams = [LogStream::default(), LogStream::default()];
@@ -271,13 +273,13 @@ pub async fn kube_logs_follow(
             }
             streams[usize::from(is_err)].push(if is_err { "stderr" } else { "stdout" }, &text, &mut batch);
             if batch.len() >= LOG_BATCH {
-                let _ = on_lines.send(std::mem::take(&mut batch));
+                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
             }
         }
         Signal::Tick => {
             streams.iter_mut().for_each(|s| s.tick(&mut batch));
             if !batch.is_empty() {
-                let _ = on_lines.send(std::mem::take(&mut batch));
+                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
             }
         }
         Signal::Started => {}
@@ -285,7 +287,7 @@ pub async fn kube_logs_follow(
     .await;
     streams.iter_mut().for_each(|s| s.finish(&mut batch));
     if !batch.is_empty() {
-        let _ = on_lines.send(batch);
+        crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
     }
     state.finish_job(&job_id);
     match result {

@@ -1074,7 +1074,40 @@ fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 21] = [
+// ───────────── Log alert rules ─────────────
+
+/// A rule that fired in the last hour, with the lines it matched and what changed around then.
+fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
+    use crate::{logalerts::FiringKind, logquery::saved::Scope};
+    for f in &g.log_alerts {
+        let ago = minutes(now.saturating_sub(f.at.max(0) as u64));
+        let (subject, href) = match &f.scope {
+            Scope::Container(name) => {
+                let id = f.container_id.clone().unwrap_or_else(|| name.clone());
+                let href = format!("/containers/{}?tab=logs&q={}", encode(&id), encode(&f.query));
+                (Subject { kind: SubjectKind::Container, id, name: name.clone() }, href)
+            }
+            Scope::App(app) => (Subject { kind: SubjectKind::App, id: app.clone(), name: app.clone() }, format!("/apps/{}?tab=logs&q={}", encode(app), encode(&f.query))),
+        };
+        let on = f.container.clone().unwrap_or_else(|| subject.name.clone());
+        let window = plural(f.minutes as usize, "minute", "minutes");
+        let detail = match f.kind {
+            FiringKind::AtLeast => format!("{} matched {} within {window}, {ago} ago.", plural(f.matches as usize, "line", "lines"), f.query),
+            FiringKind::None => format!("No line matched {} for {window}, {ago} ago.", f.query),
+        };
+        let recommendation = "Read the lines it matched in the logs. If the rule fires more often than it should, raise its count or its window.";
+        let mut i = insight(InsightKind::LogAlert, &format!("{}:{on}", f.rule), Severity::Warning, subject, format!("{} fired on {on}", f.rule_name), detail, recommendation);
+        i.evidence.extend(f.lines.iter().rev().take(3).map(|l| format!("Matched: {}", clip(l, 300))));
+        if !f.changes.is_empty() {
+            i.evidence.push("Changes around then:".into());
+            i.evidence.extend(f.changes.iter().cloned());
+        }
+        i.action = open(href, "View Logs");
+        out.push(i);
+    }
+}
+
+const ORDER: [InsightKind; 22] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
@@ -1084,6 +1117,7 @@ const ORDER: [InsightKind; 21] = [
     InsightKind::DataDiskFull,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
+    InsightKind::LogAlert,
     InsightKind::MemoryNearLimit,
     InsightKind::CpuPegged,
     InsightKind::MemoryGrowing,
@@ -1105,6 +1139,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     data_disk_full(g, &mut out);
     pull_network(engine, g, &mut out);
     containers(o, g, now, &mut out);
+    log_alerts(g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);
     kubernetes(o, &mut out);

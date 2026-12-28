@@ -74,6 +74,8 @@ pub enum InsightKind {
     /// Pulls fail at the proxy, on a certificate the engine doesn't trust, or going around the
     /// proxy Quayside uses (`engine::proxy`).
     PullNetwork,
+    /// A log alert rule fired (`logalerts`, behind the `log-alerts` flag).
+    LogAlert,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,6 +338,8 @@ pub struct Gathered {
     /// Quayside's proxy and certificates, and what Settings > Network last said of the engine;
     /// read only when a pull failed.
     pub network: NetworkFacts,
+    /// Alert rules that fired in the last hour.
+    pub log_alerts: Vec<crate::logalerts::Firing>,
 }
 
 /// A pull that failed, from Pull, an app's pull or Run.
@@ -728,6 +732,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
         data_disk: data_disk(backend, engine).await,
         pulls,
         network,
+        log_alerts: crate::logalerts::recent(engine, now),
     };
     detect::detect(engine, observed, &gathered, now)
 }

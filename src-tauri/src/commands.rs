@@ -436,9 +436,12 @@ pub async fn logs_follow(
     tail: u32,
     job_id: String,
     on_lines: Channel<Vec<LogLine>>,
+    view: Option<crate::logquery::FeedSpec>,
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let args = backend.args_logs(&id, tail)?;
+    // The Logs tab's view keeps the lines too, so its query runs where they were read.
+    let feed = view.as_ref().map(crate::logquery::views::attach).transpose()?;
     let token = state.start_job(&job_id)?;
     let mut batch: Vec<LogLine> = Vec::new();
     // Each pipe keeps its own reading state, so a stack trace only ever joins an entry from its own stream.
@@ -447,13 +450,13 @@ pub async fn logs_follow(
         Signal::Line { stderr, text } => {
             streams[usize::from(stderr)].push(if stderr { "stderr" } else { "stdout" }, &text, &mut batch);
             if batch.len() >= LOG_BATCH {
-                let _ = on_lines.send(std::mem::take(&mut batch));
+                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
             }
         }
         Signal::Tick => {
             streams.iter_mut().for_each(|s| s.tick(&mut batch));
             if !batch.is_empty() {
-                let _ = on_lines.send(std::mem::take(&mut batch));
+                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
             }
         }
         _ => {}
@@ -461,7 +464,7 @@ pub async fn logs_follow(
     .await;
     streams.iter_mut().for_each(|s| s.finish(&mut batch));
     if !batch.is_empty() {
-        let _ = on_lines.send(batch);
+        crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
     }
     state.finish_job(&job_id);
     match result {

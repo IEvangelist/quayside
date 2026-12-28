@@ -293,14 +293,14 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::LogAlerts,
         title: "Log alert rules",
-        summary: "Checks followed logs against your rules and notifies you when one matches.",
-        effects: &[fx(Background, "Checks followed logs in the background"), fx(Sends, "Calls a webhook when you add one to a rule")],
+        summary: "Checks the logs of the containers your rules name and notifies you when a rule fires.",
+        effects: &[fx(Background, "Follows the logs your rules name in the background"), fx(Sends, "Calls a rule's webhook over HTTPS when it fires")],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "container-details#alert-rules",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::TestcontainersControl,

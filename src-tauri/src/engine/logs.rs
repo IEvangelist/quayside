@@ -114,6 +114,12 @@ pub struct LogLine {
     /// Continues the previous entry on the same stream (a stack frame, an indented body line).
     #[serde(skip_serializing_if = "is_false")]
     pub cont: bool,
+    /// Its place in a log view's buffer (`logquery::views`), so the view's query results can name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+    /// While the view has a query: whether the entry this line starts or continues matches it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<bool>,
 }
 
 const MAX_FIELDS: usize = 50;
@@ -204,6 +210,8 @@ impl LogStream {
             fields_truncated: parsed.fields.truncated,
             styles,
             cont: false,
+            seq: None,
+            q: None,
         };
         if parsed.awaits_body {
             self.pending = Some(line);
@@ -565,7 +573,8 @@ fn parse(text: &str) -> Parsed {
     parse_text(text)
 }
 
-fn level_word(word: &str) -> Option<Level> {
+/// A level's name in any of the spellings loggers use: `warn`, `WRN`, `warning`, `err`, `crit`.
+pub(crate) fn level_word(word: &str) -> Option<Level> {
     if word.is_empty() || word.len() > 13 {
         return None;
     }

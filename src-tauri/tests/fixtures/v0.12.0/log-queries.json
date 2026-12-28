@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "queries": [
+    {
+      "id": "1a299703f400001",
+      "scope": { "kind": "app", "name": "shop" },
+      "name": "Slow checkouts",
+      "query": "service:api req.url:/checkout responseTime>100",
+      "createdMs": 1797870600000
+    },
+    {
+      "id": "1a29971c5e00001",
+      "scope": { "kind": "container", "name": "aspire-dashboard" },
+      "name": "Warnings",
+      "query": "level>=warn -OTLP",
+      "createdMs": 1797870700000
+    }
+  ]
+}

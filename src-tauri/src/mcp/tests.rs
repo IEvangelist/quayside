@@ -180,6 +180,23 @@ async fn list_endpoints_checks_its_port_before_asking_the_engine() {
     stop.cancel();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn query_logs_takes_the_logs_tabs_language_and_says_where_a_query_is_wrong() {
+    let (client, stop) = connect(host(Some(missing_engine())), "query-logs").await;
+    assert!(!call(&client, "load_toolset", json!({ "toolsets": ["logs"] })).await.0);
+    let (failed, text) = call(&client, "query_logs", json!({ "container": "api", "query": "level>=" })).await;
+    assert!(failed && text.contains("The query doesn't read at character 6: Add a value after level>=."), "{text}");
+    let (failed, text) = call(&client, "query_logs", json!({ "container": "api", "query": "  " })).await;
+    assert!(failed && text.contains("Give a query"), "{text}");
+    let (failed, text) = call(&client, "query_logs", json!({ "app": "k8s/shop/web", "query": "timeout" })).await;
+    assert!(failed && text.contains("use get_logs"), "{text}");
+    let (failed, text) = call(&client, "query_logs", json!({ "container": "api", "app": "shop", "query": "timeout" })).await;
+    assert!(failed && text.contains("exactly one of container or app"), "{text}");
+    let (failed, text) = call(&client, "query_logs", json!({ "container": "api", "query": "timeout", "tail": -1 })).await;
+    assert!(failed && text.contains("arguments aren't valid"), "{text}");
+    stop.cancel();
+}
+
 /// MCP Apps: a host that shows views sees tools point at them and can list and read them; any
 /// other host gets the plain catalog, and the same text results either way.
 #[tokio::test(flavor = "multi_thread")]

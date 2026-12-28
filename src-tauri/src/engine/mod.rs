@@ -1049,6 +1049,11 @@ impl Backend {
 
     pub fn args_logs(&self, id: &str, tail: u32) -> EngineResult<Vec<String>> {
         let id = operand(id, "container")?;
+        // WSL Containers refuses --tail 0; asking for what's written from this second on reads the same.
+        if tail == 0 && self.kind == EngineKind::Wslc {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            return Ok(self.argv(vec!["logs".into(), "--follow".into(), "--timestamps".into(), "--since".into(), now.to_string(), id]));
+        }
         let tail = tail.min(10_000).to_string();
         Ok(self.argv(vec!["logs".into(), "--follow".into(), "--timestamps".into(), "--tail".into(), tail, id]))
     }
@@ -1263,6 +1268,21 @@ mod tests {
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
         assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn following_only_new_log_lines_reads_since_now_where_tail_0_is_refused() {
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
+        assert_eq!(docker.args_logs("web", 0).unwrap(), strings(&["logs", "--follow", "--timestamps", "--tail", "0", "web"]));
+        assert_eq!(docker.args_logs("web", 50_000).unwrap()[4], "10000");
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let args = wslc.args_logs("web", 0).unwrap();
+        assert_eq!((&args[..4], args[5].as_str()), (&strings(&["logs", "--follow", "--timestamps", "--since"])[..], "web"));
+        let since: u64 = args[4].parse().unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert!(now - since <= 1, "since now, in seconds since 1970: {since}");
+        assert_eq!(wslc.args_logs("web", 100).unwrap()[3], "--tail");
+        assert!(wslc.args_logs("--privileged", 0).is_err());
     }
 
     #[test]

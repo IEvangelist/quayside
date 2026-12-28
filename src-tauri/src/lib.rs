@@ -30,6 +30,8 @@ mod links;
 #[cfg(test)]
 mod live;
 mod locks;
+mod logalerts;
+mod logquery;
 pub mod mcp;
 mod netdiag;
 mod notes;
@@ -89,6 +91,7 @@ fn shut_down(app: &AppHandle) {
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
+    logalerts::shut_down();
     streams::wait_idle(EXIT_GRACE);
 }
 
@@ -200,6 +203,8 @@ pub fn run() {
             features::init(&data);
             // After Labs: the change timeline records only while its flag is on.
             timeline::init(app.handle(), &data);
+            // Alert rules too: they follow logs only while theirs is.
+            logalerts::init(app.handle(), &data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -292,6 +297,21 @@ pub fn run() {
             commands::prune,
             commands::image_pull,
             commands::logs_follow,
+            logquery::logs_query,
+            logquery::logs_summary,
+            logquery::logs_fields,
+            logquery::logs_view_close,
+            logquery::logs_view_clear,
+            logquery::logs_query_check,
+            logquery::log_queries_list,
+            logquery::log_query_save,
+            logquery::log_query_delete,
+            logalerts::log_alerts_list,
+            logalerts::log_alert_save,
+            logalerts::log_alert_remove,
+            logalerts::log_alert_toggle,
+            logalerts::log_alert_test,
+            logalerts::log_alert_preview,
             commands::job_cancel,
             chrome::window_snap_layouts,
             chrome::window_color_scheme,

@@ -526,6 +526,12 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let tail = args.get("tail").and_then(Value::as_u64).unwrap_or(100);
             pair(format!("Reading logs from {from}"), format!("Read the last {tail} lines of logs from {from}"))
         }
+        "query_logs" => {
+            let from = scope.unwrap_or_else(|| "a container".into());
+            let query = arg("query").map_or_else(String::new, |q| format!(" for {q}"));
+            pair(format!("Searching logs from {from}{query}"), format!("Searched logs from {from}{query}"))
+        }
+        "get_log_alerts" => verb("Reading", "Read", "the log alert rules"),
         "list_apps" => verb("Listing", "Listed", "apps"),
         "get_app" => pair(format!("Looking at {app}"), format!("Looked at {app}'s services and how they connect")),
         "get_app_notes" => verb("Reading", "Read", &format!("the notes saved about {app}")),
@@ -890,6 +896,7 @@ mod tests {
     #[test]
     fn steps_read_as_plain_words() {
         assert_eq!(describe("get_logs", &json!({ "container": "api", "tail": 200 })).1, "Read the last 200 lines of logs from api");
+        assert_eq!(describe("query_logs", &json!({ "app": "shop", "query": "level>=error" })).1, "Searched logs from shop for level>=error");
         assert_eq!(describe("run_network_trace", &json!({ "from": "web", "to": "db" })).1, "Ran a trace from web to db");
         assert_eq!(describe("edit_app_file", &json!({ "app": "shop", "path": "compose.yaml" })), ("Changing compose.yaml".into(), "Changed compose.yaml".into()));
         assert_eq!(describe("rebuild_service", &json!({ "app": "shop", "service": "api" })).0, "Rebuilding api in shop");

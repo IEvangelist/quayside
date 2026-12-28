@@ -46,6 +46,9 @@ const MAX_RESULT_CHARS: usize = 64 << 10;
 const MAX_LOG_LINE_CHARS: usize = 2000;
 const DEFAULT_TAIL: u32 = 100;
 const MAX_TAIL: u32 = 1000;
+/// query_logs reads more than get_logs, since it returns only what matches.
+const MAX_QUERY_TAIL: u32 = 5000;
+const MAX_QUERY_ENTRIES: usize = 200;
 /// An app's logs without a tail: the newest lines across its containers, so they fit the result cap.
 const APP_DEFAULT_LINES: u32 = 200;
 const DEFAULT_VULNERABILITIES: u32 = 50;
@@ -394,6 +397,12 @@ pub const SPECS: &[Spec] = &[
     reader("get_events", "Get Recent Events", "What happened on the active engine lately, oldest first: containers that started, died, were killed for memory or changed health, and images, volumes and networks that were added or removed."),
     reader("get_timeline", "Get Timeline", "What changed on an app or container, and who did it, newest first."),
     reader(
+        "query_logs",
+        "Query Logs",
+        "Searches a container's or app's recent logs with Quayside's log query language, as the Logs tab does: words, \"phrases\", -word, field:value, field=value, field~regex, responseTime>500, level>=warn, service:api, OR and ( ).",
+    ),
+    reader("get_log_alerts", "Get Log Alerts", "The user's log alert rules: each query and threshold, what it follows, and when it last fired."),
+    reader(
         "show_in_quayside",
         "Show in Quayside",
         "Opens a page in Quayside's window so the user can see what you're talking about: a list (containers, apps, images, builds, volumes, networks, ports, storage, security, templates, ai, diagnostics) or one item on it.",
@@ -588,6 +597,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
     Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
     Toolset { name: "remote", summary: "engines on other computers", tools: &["list_remote_engines", "test_remote_engine"] },
+    Toolset { name: "logs", summary: "search logs with a query language, and log alert rules", tools: &["query_logs", "get_log_alerts"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -596,7 +606,8 @@ pub fn toolset(name: &str) -> Option<&'static Toolset> {
 
 /// Tools that belong to a Labs feature: listed, and callable, only while it's on. A feature adds
 /// its tools here as it lands; they go in a toolset, never the core.
-pub const LABS: &[(&str, crate::features::FeatureId)] = &[("get_timeline", crate::features::FeatureId::ChangeTimeline)];
+pub const LABS: &[(&str, crate::features::FeatureId)] =
+    &[("get_timeline", crate::features::FeatureId::ChangeTimeline), ("get_log_alerts", crate::features::FeatureId::LogAlerts)];
 
 /// The Labs feature a tool belongs to, if any.
 pub fn feature_of(name: &str) -> Option<crate::features::FeatureId> {
@@ -909,6 +920,16 @@ fn schema(name: &str) -> Value {
         "get_logs" => object(
             json!({ "container": container(), "app": app(), "tail": { "type": "integer", "minimum": 1, "maximum": MAX_TAIL, "description": "How many recent lines per container. Default 100; an app without tail gives its newest 200 lines." } }),
             &[],
+        ),
+        "query_logs" => object(
+            json!({
+                "container": container(),
+                "app": { "type": "string", "description": "An app's name, as list_apps shows." },
+                "query": { "type": "string", "description": "Like level>=error -health, or req.url:/checkout responseTime>500." },
+                "tail": { "type": "integer", "minimum": 1, "maximum": MAX_QUERY_TAIL, "description": "Lines read per container. Default 2000." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_QUERY_ENTRIES, "description": "The newest matching entries to return. Default 50." }
+            }),
+            &["query"],
         ),
         "get_app" | "get_app_notes" | "get_preflight" | "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
         "add_app_note" => object(json!({ "app": app(), "text": { "type": "string", "maxLength": crate::notes::MAX_TEXT } }), &["app", "text"]),
@@ -1677,6 +1698,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "scan_image" => boxed(move || async move { scan_image(ctx, spec, parse(args)?, consent).await }),
         "get_events" => boxed(move || async move { recent_events(ctx, parse(args)?).map(render) }),
         "get_timeline" => boxed(move || async move { timeline(ctx, parse(args)?).await.map(render) }),
+        "query_logs" => boxed(move || async move { query_logs(ctx, parse(args)?).await.map(render) }),
+        "get_log_alerts" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            Ok(render(log_alerts(ctx)))
+        }),
         "show_in_quayside" => boxed(move || async move { show_in_quayside(ctx, parse(args)?) }),
         "exec_in_container" => boxed(move || async move { exec_in_container(ctx, spec, parse(args)?, consent).await }),
         "run_container" => boxed(move || async move { run_container(ctx, spec, parse(args)?, consent).await }),
@@ -3782,6 +3808,145 @@ async fn timeline(ctx: &Ctx, a: TimelineArgs) -> Result<Value, Stop> {
         out["note"] = json!("Older entries were left out. Ask for fewer hours, or a higher limit.");
     }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QueryLogsArgs {
+    container: Option<String>,
+    app: Option<String>,
+    query: String,
+    tail: Option<u32>,
+    limit: Option<usize>,
+}
+
+/// A container's last `tail` lines, read as the Logs tab reads them: levels, messages, fields, and
+/// stack traces as continuation lines.
+async fn read_log_lines(backend: &Backend, container: &Container, tail: u32) -> Result<Vec<crate::engine::logs::LogLine>, Stop> {
+    let args = backend.argv(vec!["logs".into(), "--timestamps".into(), "--tail".into(), tail.to_string(), operand(&container.id, "container")?]);
+    let out = cli::capture(&backend.exe, &args, QUERY_TIMEOUT).await?;
+    if !out.success {
+        return Err(cli::command_error(&out.stderr, &out.stdout).into());
+    }
+    let mut lines = Vec::new();
+    for (stream, text) in [("stdout", &out.stdout), ("stderr", &out.stderr)] {
+        let mut reader = crate::engine::logs::LogStream::default();
+        text.lines().for_each(|raw| reader.push(stream, raw, &mut lines));
+        reader.finish(&mut lines);
+    }
+    Ok(lines)
+}
+
+fn level_name(level: crate::engine::logs::Level) -> String {
+    serde_json::to_value(level).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+/// Searches recent logs with the Logs tab's query language, and returns the newest matches.
+async fn query_logs(ctx: &Ctx, a: QueryLogsArgs) -> Result<Value, Stop> {
+    use crate::logquery::{eval, views::View};
+    let compiled = match eval::compile(&a.query, crate::logquery::now_ms()) {
+        Ok(Some(q)) => q,
+        Ok(None) => return Err(Stop::Invalid("Give a query, like level>=error.".into())),
+        Err(e) => return Err(Stop::Invalid(format!("The query doesn't read at character {}: {}", e.at + 1, e.message))),
+    };
+    let tail = a.tail.unwrap_or(2_000).clamp(1, MAX_QUERY_TAIL);
+    let limit = a.limit.unwrap_or(50).clamp(1, MAX_QUERY_ENTRIES);
+    let backend = ctx.host.backend()?;
+    let (kind, owner, members) = match (a.container, a.app) {
+        (Some(c), None) => {
+            let c = find_container(&backend, &c).await?;
+            ("container", c.name.clone(), vec![(c.name.clone(), c)])
+        }
+        (None, Some(app)) if is_kube(&app) => return Err(Stop::Invalid("query_logs reads containers on the engine. For a Kubernetes app, use get_logs.".into())),
+        (None, Some(app)) => {
+            let app = operand(&app, "app name")?;
+            let members: Vec<(String, Container)> = backend
+                .containers()
+                .await?
+                .into_iter()
+                .filter(|c| c.compose_project.as_deref() == Some(app.as_str()))
+                .map(|c| (c.compose_service.clone().unwrap_or_else(|| c.name.clone()), c))
+                .collect();
+            if members.is_empty() {
+                return Err(Stop::Invalid(format!("{app} has no containers on {}, so there are no logs yet.", backend.kind.display_name())));
+            }
+            ("app", app, members)
+        }
+        _ => return Err(Stop::Invalid("Give exactly one of container or app.".into())),
+    };
+    let mut view = View::new(tail as usize * members.len());
+    for (name, container) in &members {
+        let source = view.source(&container.id, name);
+        let mut lines = read_log_lines(&backend, container, tail).await?;
+        view.push(source, &mut lines);
+    }
+    let found = view.set_query(Some(Arc::new(compiled)));
+    let mut matched: Vec<_> = view.entries().filter(|(e, _)| e.matched).collect();
+    matched.sort_by_key(|(e, _)| e.time);
+    let mut levels: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+    for (e, _) in &matched {
+        if let Some(level) = e.line.level {
+            *levels.entry(level_name(level)).or_default() += 1;
+        }
+    }
+    let skip = matched.len().saturating_sub(limit);
+    let entries: Vec<String> = matched[skip..]
+        .iter()
+        .map(|(e, source)| {
+            let mut line = e.line.timestamp.clone().unwrap_or_else(|| "-".into());
+            if members.len() > 1 {
+                line.push_str(&format!(" {source}"));
+            }
+            if let Some(level) = e.line.level {
+                line.push_str(&format!(" {}", level_name(level)));
+            }
+            line.push_str(&format!(": {}", truncate(redact::line(e.line.message.as_deref().unwrap_or(&e.line.text)), MAX_LOG_LINE_CHARS)));
+            for more in e.more.iter().take(5) {
+                line.push_str(&format!("\n  {}", truncate(redact::line(more), 300)));
+            }
+            if e.more.len() > 5 {
+                line.push_str(&format!("\n  (+{} more lines)", e.more.len() - 5));
+            }
+            line
+        })
+        .collect();
+    let mut out = json!({ "engine": backend.kind, "query": a.query.trim(), "read": found.total, "matched": found.entries, "levels": levels, "entries": entries });
+    out[kind] = json!(owner);
+    if found.entries == 0 {
+        out["note"] = json!(format!("Nothing in the last {tail} lines per container matched. Read more with tail, or loosen the query."));
+    } else if skip > 0 {
+        out["note"] = json!(format!("The newest {limit} of {} matching entries.", found.entries));
+    }
+    Ok(out)
+}
+
+/// The user's alert rules, with what each follows and when it last fired. Webhooks show only their host.
+fn log_alerts(ctx: &Ctx) -> Value {
+    use crate::{logalerts::webhook, logquery::saved::Scope};
+    let view = crate::logalerts::view(&ctx.host.data_dir());
+    let rules: Vec<Value> = view
+        .rules
+        .iter()
+        .map(|r| {
+            let mut v = json!({ "name": r.rule.name, "query": r.rule.query, "when": webhook::when_words(&r.rule), "enabled": r.rule.enabled, "following": r.status.following });
+            match &r.rule.scope {
+                Scope::App(app) => v["app"] = json!(app),
+                Scope::Container(name) => v["container"] = json!(name),
+            }
+            if let Some(hook) = &r.rule.webhook {
+                v["webhook"] = json!(hook.host);
+            }
+            if let Some(f) = r.status.fired.first() {
+                v["lastFired"] = json!({ "at": webhook::rfc3339(f.at), "what": webhook::sentence(f), "lines": f.lines, "changesAroundThen": f.changes });
+            }
+            v
+        })
+        .collect();
+    let mut out = json!({ "rules": rules });
+    if view.rules.is_empty() {
+        out["note"] = json!("The user has no log alert rules. They add them from a container's or app's Logs tab in Quayside.");
+    }
+    out
 }
 
 fn recent_events(ctx: &Ctx, a: EventsArgs) -> Result<Value, Stop> {

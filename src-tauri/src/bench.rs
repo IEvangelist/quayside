@@ -4,9 +4,12 @@
 
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::craft::{context::ContextFacts, dockerfile, rules, scaffold};
+use crate::engine::logs::LogStream;
 use crate::layers::index::{self, Compression};
+use crate::logquery::{eval, summary, views::View};
 use crate::timeline::{self, Actor, Detail, Entry, Kind, Outcome};
 
 /// Indexes one layer blob, a plain tar or a gzipped one, the way reading an image's layers does,
@@ -80,6 +83,44 @@ pub fn timeline_read(path: &Path, limit: usize, now: i64) -> io::Result<usize> {
     timeline::read(path, &timeline::Query { before: None, after: None, limit }, now).map(|page| page.entries.len())
 }
 
+/// What a Logs tab's view holds once its follow has read `lines` (stream and raw line, engine
+/// timestamp first), in batches as the follow sends them.
+pub struct LogView(View);
+
+pub fn log_view(lines: &[(&'static str, String)]) -> LogView {
+    let mut view = View::new(lines.len());
+    let source = view.source("bench", "api");
+    let (mut stdout, mut stderr) = (LogStream::default(), LogStream::default());
+    let mut out = Vec::with_capacity(1024);
+    for (i, (stream, raw)) in lines.iter().enumerate() {
+        let follower = if *stream == "stdout" { &mut stdout } else { &mut stderr };
+        follower.push(stream, raw, &mut out);
+        if i % 1000 == 999 {
+            stdout.tick(&mut out);
+            stderr.tick(&mut out);
+            view.push(source, &mut out);
+            out.clear();
+        }
+    }
+    stdout.finish(&mut out);
+    stderr.finish(&mut out);
+    view.push(source, &mut out);
+    LogView(view)
+}
+
+/// Runs a query over everything the view holds, as typing one in the Logs tab does: compiles it,
+/// checks every entry and builds the bitmap for the window. Returns how many entries match.
+pub fn log_query(view: &mut LogView, query: &str, now: i64) -> usize {
+    let compiled = eval::compile(query, now).ok().flatten().map(Arc::new);
+    view.0.set_query(compiled).entries as usize
+}
+
+/// Sums up what a query matches, as the Summary panel does, and returns how many entries it counted.
+pub fn log_summary(view: &LogView, query: &str, now: i64) -> usize {
+    let compiled = eval::compile(query, now).ok().flatten();
+    summary::summarize(&view.0, compiled.as_ref(), false, None, None).entries as usize
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +159,20 @@ mod tests {
         }
         assert_eq!(timeline_read(&path, 10, now).unwrap(), 10);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn queries_and_sums_up_a_log_view() {
+        let lines: [(&'static str, String); 4] = [
+            ("stdout", "2026-12-21T16:29:00.000000000Z level=info msg=ok duration_ms=12".into()),
+            ("stdout", "2026-12-21T16:29:01.000000000Z level=warn msg=slow duration_ms=812".into()),
+            ("stderr", "2026-12-21T16:29:02.000000000Z java.lang.IllegalStateException: closed".into()),
+            ("stderr", "2026-12-21T16:29:02.000100000Z \tat com.example.Api.handle(Api.java:118)".into()),
+        ];
+        let mut view = log_view(&lines);
+        let now = 1_797_870_600_000;
+        assert_eq!(log_query(&mut view, "level>=warn OR Api.java", now), 2);
+        assert_eq!(log_query(&mut view, "duration_ms>100", now), 1);
+        assert_eq!(log_summary(&view, "", now), 3);
     }
 }

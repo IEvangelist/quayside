@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "3f9c2a7e1b4d8c06",
+      "name": "API errors",
+      "scope": { "kind": "app", "name": "shop" },
+      "query": "service:api level>=error",
+      "when": { "kind": "atLeast", "count": 5, "minutes": 5 },
+      "webhook": { "host": "hooks.slack.com", "lines": false },
+      "enabled": true,
+      "createdMs": 1797870600000
+    },
+    {
+      "id": "8a1e5d0c7f2b9346",
+      "name": "Worker heartbeat",
+      "scope": { "kind": "container", "name": "shop-worker-1" },
+      "query": "heartbeat",
+      "when": { "kind": "none", "minutes": 10 },
+      "enabled": false,
+      "createdMs": 1797870700000
+    }
+  ]
+}

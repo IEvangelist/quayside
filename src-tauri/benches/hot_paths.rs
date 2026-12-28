@@ -1,6 +1,6 @@
-//! Benches for the hot paths that run on a user's data: reading log lines, parsing a Compose file,
-//! indexing an image layer, checking a Dockerfile, reading a project folder to containerize it,
-//! and recording and reading the change timeline.
+//! Benches for the hot paths that run on a user's data: reading log lines and querying them,
+//! parsing a Compose file, indexing an image layer, checking a Dockerfile, reading a project folder
+//! to containerize it, and recording and reading the change timeline.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
@@ -333,5 +333,23 @@ fn timelines(c: &mut Criterion) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-criterion_group!(benches, logs, compose_files, layers, dockerfiles, containerize, subnets, timelines);
+/// Queries in the Logs tab: a query typed over 100,000 lines the view holds (the spec's budget is
+/// 150 ms), a single word, and the Summary panel over all of them.
+fn log_queries(c: &mut Criterion) {
+    let lines = log_lines(100_000);
+    let mut view = bench::log_view(&lines);
+    // An hour after the lines, so `@-2h` takes them all.
+    let now = 1_797_870_600_000 + 3_600_000;
+    let query = "(timeout OR level>=warn OR Exception) -health service:api @-2h";
+    assert!(bench::log_query(&mut view, query, now) > 1_000);
+    assert!(bench::log_query(&mut view, "responseTime>200", now) > 0);
+    let mut group = c.benchmark_group("log_queries");
+    group.sample_size(20).measurement_time(Duration::from_secs(10)).throughput(Throughput::Elements(lines.len() as u64));
+    group.bench_function("query_100k_lines", |b| b.iter(|| bench::log_query(&mut view, black_box(query), now)));
+    group.bench_function("word_100k_lines", |b| b.iter(|| bench::log_query(&mut view, black_box("reset"), now)));
+    group.bench_function("summary_100k_lines", |b| b.iter(|| bench::log_summary(&view, black_box("level>=info"), now)));
+    group.finish();
+}
+
+criterion_group!(benches, logs, log_queries, compose_files, layers, dockerfiles, containerize, subnets, timelines);
 criterion_main!(benches);
