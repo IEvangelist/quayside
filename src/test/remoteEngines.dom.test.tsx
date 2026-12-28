@@ -32,6 +32,9 @@ beforeAll(() => {
 });
 
 const original = { ...handlers };
+// The demo's connection test takes about 1.6 s of timers and draws the dialog after each step, which
+// a busy CI runner can stretch past 5 s.
+const TESTED = { timeout: 15_000 };
 afterEach(() => {
   act(() => closeAddRemote());
   cleanup();
@@ -123,16 +126,16 @@ describe("Add Remote Engine", () => {
     // Typing a host from the SSH config lists it; Tab leaves the list, as a person would.
     await user.tab();
     await user.click(within(dialog).getByRole("button", { name: "Test Connection" }));
-    await within(dialog).findByText("staging offered a host key nothing on this computer trusts yet", undefined, { timeout: 5_000 });
+    await within(dialog).findByText("staging offered a host key nothing on this computer trusts yet", undefined, TESTED);
     expect(within(dialog).getByRole("button", { name: "Add and Use" })).toHaveProperty("disabled", true);
     expect(trust).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Trust and Test Again" }));
     expect(trust).toHaveBeenCalledWith(expect.objectContaining({ fingerprint: "SHA256:Zk3P9mWq7Lr2Vb8Nc4Xs1Ht6Jd0Fg5Ya9Ue2Oi7Ty3A" }));
-    await within(dialog).findByText("Docker Engine 27.3.1 on staging is ready, 2 ms away.", undefined, { timeout: 5_000 });
+    await within(dialog).findByText("Docker Engine 27.3.1 on staging is ready, 2 ms away.", undefined, TESTED);
     await user.click(within(dialog).getByRole("button", { name: "Add and Use" }));
-    await waitFor(() => expect(select).toHaveBeenCalled(), { timeout: 5_000 });
+    await waitFor(() => expect(select).toHaveBeenCalled(), TESTED);
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ draft: expect.objectContaining({ name: "staging", host: "staging" }), useNow: false, id: null }));
-    const status = await screen.findByText("staging", { selector: ".remote-status .truncate" }, { timeout: 5_000 });
+    const status = await screen.findByText("staging", { selector: ".remote-status .truncate" }, TESTED);
     expect(status.closest(".remote-status")?.querySelector(".remote-chip")?.textContent).toBe("Remote");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }, 30_000);
