@@ -223,6 +223,7 @@ pub fn parse_list(out: &str) -> Vec<(u32, String, Option<String>)> {
 }
 
 /// A Windows driver version, from the 64-bit number DXGI gives for the user-mode driver.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn driver_version(v: i64) -> String {
     let v = v as u64;
     format!("{}.{}.{}.{}", (v >> 48) & 0xffff, (v >> 32) & 0xffff, (v >> 16) & 0xffff, v & 0xffff)
@@ -230,6 +231,7 @@ pub fn driver_version(v: i64) -> String {
 
 /// An adapter as DXGI describes it.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Adapter {
     pub vendor_id: u32,
     pub device_id: u32,
@@ -240,10 +242,12 @@ pub struct Adapter {
     pub luid: String,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 const GIB: u64 = 1024 * 1024 * 1024;
 
 /// GPUs from DXGI's adapters, merged with what `nvidia-smi` knows: NVIDIA's own entry (index,
 /// UUID, driver version) takes the place of DXGI's for the same GPU, matched by name in order.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn merge(adapters: &[Adapter], nvidia: Vec<Gpu>) -> Vec<Gpu> {
     let mut nvidia = nvidia.into_iter().map(Some).collect::<Vec<_>>();
     let mut out = Vec::new();

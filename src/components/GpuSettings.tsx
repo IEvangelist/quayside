@@ -148,7 +148,7 @@ function GpuEngineRow({ info }: { info: EngineInfo }) {
               </Button>
             )
           )}
-          <IconButton label={`Check ${name} again`} icon={RefreshCw} isDisabled={refreshing || running} onPress={() => void refresh()} />
+          <IconButton label={`Check GPUs on ${name} again`} icon={RefreshCw} isDisabled={refreshing || running} onPress={() => void refresh()} />
         </span>
       </div>
       {row && <Checklist row={row} />}

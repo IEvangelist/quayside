@@ -196,6 +196,10 @@ export const flows = [
       { expect: { role: "button", name: "Copy: Let Docker use it" } },
       { expect: { within: gpuRows, text: "Until then, All gives containers DirectX 12 through /dev/dxg." } },
       { shot: "setup" },
+      // The row's refresh asks again with its own name, apart from the network row's "Check <engine> again".
+      { click: { role: "button", name: "Check GPUs on Docker Engine in Ubuntu-24.04 again" } },
+      { expectIpc: { cmd: "gpu_engine", args: { engine: "docker", refresh: true } } },
+      { waitFor: { within: gpuRows, text: "Needs setup" } },
       { click: { role: "button", name: "Pull and Check (35 MB)", nth: 1 } },
       { expectIpc: { cmd: "gpu_check", args: { engine: "docker" } } },
       { waitFor: { within: gpuRows, text: "Docker Engine in Ubuntu-24.04 needs NVIDIA's container toolkit first." } },

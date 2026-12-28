@@ -112,7 +112,7 @@ Docker Engine in a WSL distro or on Linux, and Podman, need NVIDIA's container t
 | Podman on Linux | Install the toolkit, then `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` |
 | Podman on a Mac | Make a machine on krunkit with `CONTAINERS_MACHINE_PROVIDER=libkrun podman machine init --now`; its containers get the Mac's GPU through Vulkan |
 
-Until Docker Engine in a WSL distro has the toolkit, **All** gives containers DirectX 12. Docker Desktop includes the toolkit, so it needs no setup.
+Until Docker Engine in a WSL distro has the toolkit, **All** gives containers DirectX 12. Docker Desktop includes the toolkit, so it needs no setup. After you run the steps, press the refresh button beside **Check GPU** to read the engine again.
 
 When a container fails to start because of the toolkit, Quayside says what went wrong in plain words and keeps the toolkit's own message under it, as with "NVIDIA's container toolkit found no NVIDIA GPU in WSL" when Docker Desktop gets `--gpus all` on a computer without one. [Troubleshooting](/docs/troubleshooting#a-container-with-a-gpu-wont-start) lists the others.
 

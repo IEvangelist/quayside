@@ -123,7 +123,7 @@ Quayside finds the computer's [GPUs](../website/content/docs/gpus.md) once a lau
 
 GPU use is read with `nvidia-smi`, never as an engine call, and only on a GPU container's Stats tab while it shows. `src/test/perf/polling.dom.test.tsx` runs in the `w1-gpu-nvidia` demo world and holds it there: 30 samples a minute on `/containers/ollama?tab=stats` (one every 2 seconds), none while hidden, and none on any other page, with no extra engine calls from the GPU chip, the GPUs fact or Settings. Without NVIDIA's driver nothing is sampled at all.
 
-The startup JavaScript grows by 6 KB (852 KB to 858 KB) for the Containers list's GPU chip and the calls behind it. The Run dialog's GPUs, the Stats tab's charts and Settings > Engines > GPUs load with the pages that show them, so Check GPU's steps don't bring the network diagnostics they share into startup.
+The startup JavaScript grows by 6 KB (854 KB to 860 KB) for the Containers list's GPU chip and the calls behind it. The Run dialog's GPUs, the Stats tab's charts and Settings > Engines > GPUs load with the pages that show them, so Check GPU's steps don't bring the network diagnostics they share into startup.
 
 ## Installing and starting
 
