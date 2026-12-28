@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::{Owner, Role};
 
 /// The registry key WSL keeps its distros under, one subkey each.
+#[cfg(windows)]
 pub const LXSS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
 /// Docker Desktop's distros. Its data disk sits beside the first, in `..\disk`; older versions kept
 /// it in the second.
