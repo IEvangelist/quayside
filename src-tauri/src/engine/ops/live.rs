@@ -13,11 +13,16 @@ use tokio_util::sync::CancellationToken;
 
 use super::{CommitSpec, DuplicateRequest, ExportProgress, MountMode, VolumeChoice, duplicate::PortChoice, export, export_path};
 use crate::{
-    engine::{ACTION_TIMEOUT, Backend, EnvVar, ObjectType, PortSpec, RunSpec, VolumeSpec, error::EngineError, model::*},
+    engine::{
+        ACTION_TIMEOUT, Backend, EnvVar, ObjectType, PortSpec, RunSpec, VolumeSpec,
+        error::EngineError,
+        gpus::{GpuDriver, Gpus},
+        model::*,
+    },
     live::{ALPINE, args, ensure_image, temp_dir},
 };
 
-crate::live::on_every_engine!(rename_commit_and_export, duplicate_with_free_ports_and_volumes);
+crate::live::on_every_engine!(rename_commit_and_export, duplicate_with_free_ports_and_volumes, duplicate_keeps_gpus);
 
 /// A host port for this engine, as `live::port` picks them, so engines' leftovers never collide.
 fn port(b: &Backend, base: u16) -> u16 {
@@ -210,4 +215,38 @@ async fn duplicate_with_free_ports_and_volumes(b: Backend) {
     for v in [volume, copied, fresh] {
         let _ = b.remove(ObjectType::Volume, v, true).await;
     }
+}
+
+/// A copy of a container with GPUs asks for them too. Skipped where this engine can't start a
+/// container with GPUs, as on GitHub's runners.
+async fn duplicate_keeps_gpus(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let (name, copy) = ("quayside-live-gpu", "quayside-live-gpu-copy");
+    clear(&b, &[name, copy]).await;
+    let mut spec = RunSpec { name: Some(name.into()), image: ALPINE.into(), args: Some(args(&["sleep", "300"])), gpus: Gpus::All, ..Default::default() };
+    let mut started = b.run_container(&spec).await;
+    if started.is_err() && b.kind == EngineKind::Docker {
+        // Without NVIDIA's toolkit, Docker Desktop gives DirectX 12, as the Run dialog offers there.
+        clear(&b, &[name]).await;
+        spec.gpu_driver = Some(GpuDriver::Directx);
+        started = b.run_container(&spec).await;
+    }
+    if let Err(e) = started {
+        eprintln!("skipped: no GPUs for containers here: {e}");
+        clear(&b, &[name]).await;
+        return;
+    }
+    let plan = b.duplicate_plan(name).await.unwrap();
+    assert!(plan.kept.iter().any(|k| k.key == "gpus"), "the plan lists the GPUs: {:?}", plan.kept);
+    let request = DuplicateRequest { name: copy.into(), ports: Vec::new(), volumes: Vec::new(), start: false };
+    b.duplicate(name, &request, &CancellationToken::new(), &mut |_| {}).await.unwrap();
+    let copied = b.duplicate_plan(copy).await.unwrap();
+    assert!(copied.kept.iter().any(|k| k.key == "gpus"), "the copy asks for GPUs too: {:?}", copied.kept);
+    if b.kind != EngineKind::Wslc {
+        let info = b.inspect(ObjectType::Container, copy).await.unwrap();
+        let count = |list: &serde_json::Value, key: &str, value: &str| list.as_array().map_or(0, |items| items.iter().filter(|i| i[key] == value).count());
+        let (dxg, libs) = (count(&info["HostConfig"]["Devices"], "PathOnHost", "/dev/dxg"), count(&info["Mounts"], "Destination", "/usr/lib/wsl"));
+        assert!(dxg <= 1 && libs <= 1, "each GPU device and library folder once: {} {}", info["HostConfig"]["Devices"], info["Mounts"]);
+    }
+    clear(&b, &[name, copy]).await;
 }

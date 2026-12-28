@@ -490,12 +490,15 @@ pub fn source(c: &Value, image: Option<&Value>, kind: EngineKind) -> EngineResul
         })
         .collect();
     spec.shm_size = number(c, "/HostConfig/ShmSize").map(|n| n as u64).filter(|n| *n > 0 && !DEFAULT_SHM.contains(n)).map(|n| n.to_string());
-    // GPUs go to the copy as GPU flags, which bring their device nodes back with them.
+    // GPUs go to the copy as GPU flags, which bring their device nodes back with them. WSL Containers
+    // gives every GPU or none and says which in its list, which `duplicate_source` reads.
     if let Some((gpus, driver)) = gpus::from_inspect(c) {
         spec.devices.retain(|d| !gpu_node(d.split(':').next().unwrap_or_default()));
-        keep("gpus", gpus_kept(&gpus));
-        spec.gpus = gpus;
-        spec.gpu_driver = driver;
+        if kind != EngineKind::Wslc {
+            keep("gpus", gpus_kept(&gpus));
+            spec.gpus = gpus;
+            spec.gpu_driver = driver;
+        }
     }
     let runtime = text(c, "/OCIRuntime").or_else(|| text(c, "/HostConfig/Runtime"));
     spec.runtime = runtime.filter(|r| !DEFAULT_RUNTIMES.contains(r)).map(str::to_string);
@@ -693,9 +696,13 @@ impl Backend {
         let image = if reference.is_empty() { None } else { self.inspect(ObjectType::Image, &reference).await.ok() };
         let mut read = source(&container, image.as_ref(), self.kind)?;
         // WSL Containers keeps `--gpus all` in its own record of the container, which inspect leaves out.
-        if self.kind == EngineKind::Wslc && !read.spec.gpus.any() {
-            let full = container.get("Id").and_then(Value::as_str).unwrap_or(id).to_string();
-            if let Some(found) = self.container_gpus(&[full]).await.ok().and_then(|g| g.into_iter().next()) {
+        if self.kind == EngineKind::Wslc {
+            let full = container.get("Id").and_then(Value::as_str).unwrap_or(id);
+            let mut ids = vec![full.to_string()];
+            if full != id {
+                ids.push(id.to_string());
+            }
+            if let Some(found) = self.container_gpus(&ids).await.ok().and_then(|g| g.into_iter().next()) {
                 read.kept.push(Kept { key: "gpus", value: gpus_kept(&found.gpus) });
                 read.spec.gpus = found.gpus;
                 read.spec.gpu_driver = found.driver;

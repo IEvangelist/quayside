@@ -376,9 +376,11 @@ fn a_copy_gets_the_originals_gpus_without_their_devices_twice() {
         { "PathOnHost": "/dev/dxg", "PathInContainer": "/dev/dxg", "CgroupPermissions": "rwm" },
         { "PathOnHost": "/dev/fuse", "PathInContainer": "/dev/fuse", "CgroupPermissions": "rwm" }
     ] });
-    let directx = duplicate::source(&with(devices), None, EngineKind::Docker).unwrap();
+    let directx = duplicate::source(&with(devices.clone()), None, EngineKind::Docker).unwrap();
     assert_eq!((&directx.spec.gpus, directx.spec.gpu_driver), (&Gpus::All, Some(GpuDriver::Directx)));
     assert_eq!(directx.spec.devices, ["/dev/fuse"], "the GPU flags bring /dev/dxg back");
+    let wslc = duplicate::source(&with(devices), None, EngineKind::Wslc).unwrap();
+    assert!(!wslc.spec.gpus.any() && wslc.spec.devices == ["/dev/fuse"], "WSL Containers' list says whether it has GPUs: {:?}", wslc.spec.devices);
 
     let plain = duplicate::source(&with(json!({})), None, EngineKind::Docker).unwrap();
     assert!(!plain.spec.gpus.any() && !plain.kept.iter().any(|k| k.key == "gpus"));
