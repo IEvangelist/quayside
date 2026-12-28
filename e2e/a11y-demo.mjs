@@ -4,9 +4,13 @@
 //
 // Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
 //        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
+//        [--workers <n>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
+// Each route loads in a browser context of its own, and --workers of them run at once (one fewer than
+// the CPUs, at most 3).
 // Exits 1 when anything fails; --report-only always exits 0.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { axeFor, launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
@@ -24,6 +28,7 @@ const shotsDir = flag("shots");
 const tabStops = Number(flag("tabs") ?? 30);
 const jsonOut = flag("json") ?? join(repo, "e2e", "_a11y", "report.json");
 const reportOnly = argv.includes("--report-only");
+const workers = Math.max(1, Number(flag("workers") ?? Math.min(3, Math.max(1, cpus().length - 1))));
 for (const m of modes) if (!ALL_MODES.includes(m)) throw new Error(`Unknown mode "${m}"; use ${ALL_MODES.join(", ")}`);
 
 // ───────────── Server ─────────────
@@ -687,86 +692,129 @@ async function runSteps(page, steps = []) {
 const browser = await launchBrowser();
 const results = [];
 const probes = {};
-const add = (route, mode, check, target, detail) => results.push({ route, mode, check, target, detail });
 const started = Date.now();
 
-for (const modeName of modes) {
+/**
+ * What a returning user has stored: the app loaded once and left until it stops writing. Each route
+ * starts from it, so a notice the app shows only once (an engine update, say) doesn't cover every
+ * route's first visit.
+ */
+async function returningUser() {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}#/containers`, { waitUntil: "load" });
+    const loaded = Date.now();
+    let last = "";
+    let quietSince = loaded;
+    while (Date.now() - loaded < 15000) {
+      await page.waitForTimeout(250);
+      const now = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+      if (now !== last) [last, quietSince] = [now, Date.now()];
+      else if (Date.now() - quietSince >= 2000 && Date.now() - loaded >= 4000) break;
+    }
+    return await context.storageState();
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+const returning = await returningUser();
+
+/** Audits one route in one mode, in a context of its own, so no route sees what another stored. */
+async function audit(r, modeName, errors) {
   const mode = MODE[modeName];
-  const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: mode.reduced ? "reduce" : "no-preference", forcedColors: mode.forced ? "active" : "none", colorScheme: mode.theme });
-  await context.addInitScript(
-    ([theme, density]) => {
-      if (location.protocol.startsWith("http")) localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, ...(density ? { density } : {}) }));
-    },
-    [mode.theme, mode.density ?? null],
-  );
-  const page = await context.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const found = [];
+  const report = (check, target, detail) => found.push({ route: r.id, mode: modeName, check, target, detail });
+  const context = await browser.newContext({ storageState: returning, viewport: mode.viewport, reducedMotion: mode.reduced ? "reduce" : "no-preference", forcedColors: mode.forced ? "active" : "none", colorScheme: mode.theme });
+  try {
+    await context.addInitScript(
+      ([theme, density]) => {
+        if (location.protocol.startsWith("http")) localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, ...(density ? { density } : {}) }));
+      },
+      [mode.theme, mode.density ?? null],
+    );
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.message));
+    await auditPage(page, r, modeName, mode, report);
+  } finally {
+    await context.close().catch(() => {});
+  }
+  return found;
+}
 
-  for (const r of routes) {
-    const [search, hash] = r.route.startsWith("?") ? [r.route.slice(0, r.route.indexOf("#")), r.route.slice(r.route.indexOf("#"))] : ["", r.route];
-    try {
-      // A fresh load each time: a hash change alone would keep the last route's dialogs and state.
-      await page.goto("about:blank");
-      await page.goto(`${base}${search}${hash}`, { waitUntil: "load" });
-      if (!mode.reduced) await page.addStyleTag({ content: STILL });
-      if (mode.rootFont) await page.evaluate((size) => (document.documentElement.style.fontSize = size), mode.rootFont);
-      await page.waitForTimeout(1100);
-      await runSteps(page, r.steps);
-      await page.waitForTimeout(300);
-    } catch (error) {
-      add(r.id, modeName, "steps", r.route, String(error.message).split("\n")[0]);
-      continue;
-    }
+async function auditPage(page, r, modeName, mode, report) {
+  const [search, hash] = r.route.startsWith("?") ? [r.route.slice(0, r.route.indexOf("#")), r.route.slice(r.route.indexOf("#"))] : ["", r.route];
+  try {
+    await page.goto(`${base}${search}${hash}`, { waitUntil: "load" });
+    if (!mode.reduced) await page.addStyleTag({ content: STILL });
+    if (mode.rootFont) await page.evaluate((size) => (document.documentElement.style.fontSize = size), mode.rootFont);
+    await page.waitForTimeout(1100);
+    await runSteps(page, r.steps);
+    await page.waitForTimeout(300);
+  } catch (error) {
+    report("steps", r.route, String(error.message).split("\n")[0]);
+    return;
+  }
 
-    await settle(page, { quiet: true });
+  await settle(page, { quiet: true });
 
-    if (mode.checks.includes("axe")) {
-      const { violations } = await axeFor(page).analyze();
-      for (const v of violations) {
-        for (const n of v.nodes.slice(0, 4)) {
-          // Scrolled content slides under the pinned page header; a target caught there isn't too small.
-          if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && (await underStickyHeader(page, n.target[0]))) continue;
-          add(r.id, modeName, `axe:${v.id}`, n.target.join(" "), `${v.impact}: ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? v.help} ${n.html.slice(0, 120)}`);
-        }
+  if (mode.checks.includes("axe")) {
+    const { violations } = await axeFor(page).analyze();
+    for (const v of violations) {
+      for (const n of v.nodes.slice(0, 4)) {
+        // Scrolled content slides under the pinned page header; a target caught there isn't too small.
+        if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && (await underStickyHeader(page, n.target[0]))) continue;
+        report(`axe:${v.id}`, n.target.join(" "), `${v.impact}: ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? v.help} ${n.html.slice(0, 120)}`);
       }
-    }
-    for (const issue of await page.evaluate(inPageAudit, mode.checks)) add(r.id, modeName, issue.check, issue.target, issue.detail);
-
-    if (mode.checks.includes("focus") && !r.steps?.some((s) => s.click || s.press)) {
-      await page.evaluate(() => document.querySelector("main")?.focus());
-      const seen = new Set();
-      for (let i = 0; i < tabStops; i++) {
-        await page.keyboard.press("Tab");
-        await settle(page);
-        const f = await page.evaluate(inPageFocus, !!mode.forced);
-        if (f.trap) break;
-        if (f.skip) continue;
-        const key = `${f.target}|${f.label}`;
-        if (seen.has(key)) break;
-        seen.add(key);
-        if (!f.visible) add(r.id, modeName, "focus-visible", f.target, `no focus indicator on "${f.label}"`);
-        if (!f.unobscured) add(r.id, modeName, "focus-obscured", f.target, `"${f.label}" is hidden or covered when focused`);
-      }
-    }
-
-    if (r.probe && modeName === "light") {
-      probes[r.id] = await page
-        .locator(r.probe)
-        .first()
-        .ariaSnapshot({ timeout: 2000 })
-        .catch((e) => `(no ${r.probe}: ${String(e.message).split("\n")[0]})`);
-      const live = await page.evaluate(() => [...document.querySelectorAll("[aria-live], [role=status], [role=alert], [role=log]")].map((e) => `${e.localName}.${[...e.classList].slice(0, 2).join(".")} role=${e.getAttribute("role") ?? ""} live=${e.getAttribute("aria-live") ?? ""} busy=${e.getAttribute("aria-busy") ?? ""} "${(e.textContent ?? "").trim().slice(0, 60)}"`));
-      probes[`${r.id} (live regions)`] = live.join("\n");
-    }
-
-    if (shotsDir && ["forced", "narrow", "text200"].includes(modeName)) {
-      mkdirSync(join(shotsDir, modeName), { recursive: true });
-      await page.screenshot({ path: join(shotsDir, modeName, `${r.id}.png`) });
     }
   }
-  for (const e of [...new Set(errors)]) add("(page)", modeName, "pageerror", "", e);
-  await context.close();
+  for (const issue of await page.evaluate(inPageAudit, mode.checks)) report(issue.check, issue.target, issue.detail);
+
+  if (mode.checks.includes("focus") && !r.steps?.some((s) => s.click || s.press)) {
+    await page.evaluate(() => document.querySelector("main")?.focus());
+    const seen = new Set();
+    for (let i = 0; i < tabStops; i++) {
+      await page.keyboard.press("Tab");
+      await settle(page);
+      const f = await page.evaluate(inPageFocus, !!mode.forced);
+      if (f.trap) break;
+      if (f.skip) continue;
+      const key = `${f.target}|${f.label}`;
+      if (seen.has(key)) break;
+      seen.add(key);
+      if (!f.visible) report("focus-visible", f.target, `no focus indicator on "${f.label}"`);
+      if (!f.unobscured) report("focus-obscured", f.target, `"${f.label}" is hidden or covered when focused`);
+    }
+  }
+
+  if (r.probe && modeName === "light") {
+    probes[r.id] = await page
+      .locator(r.probe)
+      .first()
+      .ariaSnapshot({ timeout: 2000 })
+      .catch((e) => `(no ${r.probe}: ${String(e.message).split("\n")[0]})`);
+    const live = await page.evaluate(() => [...document.querySelectorAll("[aria-live], [role=status], [role=alert], [role=log]")].map((e) => `${e.localName}.${[...e.classList].slice(0, 2).join(".")} role=${e.getAttribute("role") ?? ""} live=${e.getAttribute("aria-live") ?? ""} busy=${e.getAttribute("aria-busy") ?? ""} "${(e.textContent ?? "").trim().slice(0, 60)}"`));
+    probes[`${r.id} (live regions)`] = live.join("\n");
+  }
+
+  if (shotsDir && ["forced", "narrow", "text200"].includes(modeName)) {
+    mkdirSync(join(shotsDir, modeName), { recursive: true });
+    await page.screenshot({ path: join(shotsDir, modeName, `${r.id}.png`) });
+  }
+}
+
+for (const modeName of modes) {
+  const errors = [];
+  const found = new Array(routes.length);
+  let next = 0;
+  // Routes share nothing, so a few run at once; the report keeps route order.
+  await Promise.all(
+    Array.from({ length: Math.min(workers, routes.length) }, async () => {
+      for (let i = next++; i < routes.length; i = next++) found[i] = await audit(routes[i], modeName, errors);
+    }),
+  );
+  results.push(...found.flat());
+  for (const e of [...new Set(errors)]) results.push({ route: "(page)", mode: modeName, check: "pageerror", target: "", detail: e });
 }
 
 await browser.close();
@@ -779,6 +827,6 @@ writeFileSync(jsonOut, JSON.stringify({ base, modes, routes: routes.map((r) => r
 const byCheck = new Map();
 for (const r of results) byCheck.set(r.check, (byCheck.get(r.check) ?? 0) + 1);
 for (const r of results) console.log(`${r.route} [${r.mode}] ${r.check}: ${r.target}\n    ${r.detail}`);
-console.log(`\n${routes.length} routes × ${modes.length} modes in ${Math.round((Date.now() - started) / 1000)}s. Report: ${jsonOut}`);
+console.log(`\n${routes.length} routes × ${modes.length} modes in ${Math.round((Date.now() - started) / 1000)}s with ${workers} worker${workers === 1 ? "" : "s"}. Report: ${jsonOut}`);
 console.log(results.length === 0 ? "PASS: no issues" : `FAIL: ${results.length} issues (${[...byCheck].map(([k, v]) => `${k} ${v}`).join(", ")})`);
 process.exit(results.length === 0 || reportOnly ? 0 : 1);
