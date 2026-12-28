@@ -4,6 +4,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Local models
+
+- A **Models** page lists the model servers on this computer: Ollama, Docker Model Runner, LM Studio, Foundry Local, Podman AI Lab and llama.cpp's server. Each one shows its version, address and OpenAI-style API, and each model its size, context and a GPU lamp with a meter of the memory it needs against your GPU's. Quayside asks only servers on this computer, at 127.0.0.1 and ::1, and only while the page or AI setup is open.
+- **Test** sends a model one short prompt and shows the reply as it streams, then its tokens a second and how long the first token took. **Use for Quayside AI…** shows what changes in AI setup and then points Quayside's assistant at the model. **Pull a Model…** pulls into Ollama or Docker Model Runner with each layer's progress in Activity, and **Remove…** deletes a model once you confirm.
+- A server that answers your whole network without a key gets a warning with the command that binds it to 127.0.0.1. Quayside never changes a server's settings itself.
+- Compose files that declare `models:` get them on every engine: from Docker Model Runner where it runs, as `docker compose` does, and otherwise from an Ollama service Quayside adds to the app, with models kept in one volume every app shares. Each service gets the model's address and name in the variables the Compose specification defines, and the app's graph shows its models.
+- `quayside models` lists them from a terminal, and agents get `list_models` and `pull_model` in the MCP server's `models` toolset.
+- It's in Labs, off until you turn on **Local models** in **Settings** > **Labs**.
+
 ### Energy estimates (Labs)
 
 With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the power your engines and containers use.

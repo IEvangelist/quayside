@@ -44,6 +44,7 @@ Each item says what Compose does, what Kubernetes does instead and why, and name
 | `init` and `network_mode: service:` | [Init steps](/docs/apps#init-and-sidecar-containers) become init containers in the pod of each service that waits on them, and sidecars join the pod of the service they share a network with | Run as init containers, or as a Job |
 | `deploy.resources` and `deploy.replicas` | Limits, and the replica count | |
 | Aliases, `restart`, profiles, `extra_hosts`, devices and privileged mode | Each says what carries over and what doesn't | Profiles can be included |
+| [`models`](/docs/local-models#models-in-compose-files) | Nothing in the cluster serves them, so the item, marked Check, names the services that use them and the variables to set once a model server runs there | |
 
 ## Services beside their objects
 

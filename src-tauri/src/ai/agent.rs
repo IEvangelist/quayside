@@ -505,6 +505,16 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             pair(format!("Launching {what}"), format!("Launched {what}"))
         }
         "list_remote_engines" => verb("Listing", "Listed", "remote engines"),
+        "list_models" => verb("Listing", "Listed", "the model servers on this computer"),
+        "pull_model" => {
+            let model = arg("model").unwrap_or_else(|| "a model".into());
+            let into = match arg("server").as_deref() {
+                Some("model-runner") => " into Docker Model Runner",
+                Some("ollama") => " into Ollama",
+                _ => "",
+            };
+            verb("Pulling", "Pulled", &format!("{model}{into}"))
+        }
         "test_remote_engine" => {
             let engine = arg("engine").unwrap_or_else(|| "a remote engine".into());
             verb("Testing", "Tested", &format!("the connection to {engine}"))
@@ -984,6 +994,7 @@ mod tests {
         assert_eq!(describe("update_image", &json!({ "image": "postgres:17" })).0, "Updating postgres:17");
         assert_eq!(describe("get_portability", &json!({ "app": "shop", "engine": "wslc" })).1, "Checked how shop runs on WSL Containers");
         assert_eq!(describe("convert_to_kubernetes", &json!({ "app": "shop", "context": "quayside" })).1, "Converted shop to Kubernetes objects");
+        assert_eq!(describe("pull_model", &json!({ "model": "llama3.2:1b", "server": "ollama" })).1, "Pulled llama3.2:1b into Ollama");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

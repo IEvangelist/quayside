@@ -70,6 +70,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `devcontainers` | [Dev containers](/docs/dev-containers#agents): `list_dev_containers`, with what each is built from, its features, ports and lifecycle commands, and any mistake in its devcontainer.json; and `rebuild_dev_container`, which always asks you first |
 | `convert` | [Compose to Kubernetes](/docs/compose-to-kubernetes#for-agents): an app's compose file as Kubernetes objects, what changes meaning on the way, and deploying them |
 | `organization` | `check_image_allowed`: whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the active engine, why not, and whether its containers need a verified signature |
+| `models` | `list_models`: the [model servers](/docs/local-models) on this computer, each with its models and OpenAI-style address. `pull_model`: pulls a model into Ollama or Docker Model Runner, after asking you. While Local models is on in Labs |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 

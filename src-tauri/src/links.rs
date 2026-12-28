@@ -31,6 +31,7 @@ pub(crate) const PAGES: &[&str] = &[
     "pods",
     "storage",
     "sandboxes",
+    "models",
     "move",
     "security",
     "settings",
@@ -154,6 +155,8 @@ mod tests {
         assert_eq!(route("quayside://open/containers/").as_deref(), Some("/containers"));
         assert_eq!(route("quayside://open/ports").as_deref(), Some("/ports"));
         assert_eq!(route("quayside://open/ports?check=1"), None, "a link only navigates, so it can't open Check a Port");
+        assert_eq!(route("quayside://open/models").as_deref(), Some("/models"));
+        assert_eq!(route("quayside://open/models?pull=1"), None, "nor start a pull");
     }
 
     #[test]

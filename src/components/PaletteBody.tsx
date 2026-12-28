@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -14,7 +14,7 @@ import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { openAddRemote } from "../lib/remoteEngines";
-import { featureCommands, featuresApi, FEATURES_KEY, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
+import { featureCommands, featuresApi, FEATURES_KEY, isOn, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
@@ -83,6 +83,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-apps", label: "Go to Apps", icon: Blocks, run: () => navigate("/apps") },
       { id: "go-explore", label: "Explore Registries", icon: Telescope, run: () => navigate("/explore") },
       { id: "go-templates", label: "Go to Templates", icon: LayoutTemplate, run: () => navigate("/templates") },
+      ...(isOn(features, "local-models") ? [{ id: "go-models", label: "Go to Models", icon: BrainCircuit, run: () => navigate("/models") }] : []),
       { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
       { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
       { id: "go-kubernetes", label: "Browse Kubernetes", icon: ShipWheel, run: () => navigate("/kubernetes") },
@@ -114,6 +115,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(app?.provider === "compose" && app.file ? [{ id: "app-kubernetes", label: `Preview ${app.name} for Kubernetes…`, icon: ShipWheel, run: () => navigate(convertHref(app.name)) }] : []),
       ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
+      ...(isOn(features, "local-models") ? [{ id: "pull-model", label: "Pull a Model…", icon: BrainCircuit, run: () => navigate("/models?pull=1") }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
       {
         id: "check-dockerfile",

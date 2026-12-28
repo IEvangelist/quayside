@@ -2,7 +2,7 @@
  * Helpers every fixture shares: streaming over a Channel the UI passed in, cancellable jobs and timed
  * sequences. Feature fixtures in ./features import these instead of reaching into handlers.ts.
  */
-import type { EngineErrorPayload } from "../../src/lib/api";
+import type { AppModel, ComposeProject, EngineErrorPayload } from "../../src/lib/api";
 
 export type Args = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Handler = (args: Args) => unknown;
@@ -69,3 +69,13 @@ export function timeline<T>(jobId: string | undefined, gap: number, steps: (() =
  * dialog counts as cancelled, as it did before features could answer it.
  */
 export const saveAnswers: ((options: Args) => string | null | undefined)[] = [];
+
+/**
+ * An app a feature adds to the Apps list (export `apps` from its fixture), with the compose file it
+ * opens from. `app` returns null while the feature's switch is off, so the list stays as it was.
+ */
+export interface FeatureApp {
+  file: string;
+  app: () => AppModel | null;
+  project: () => ComposeProject;
+}

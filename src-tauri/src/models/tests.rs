@@ -143,13 +143,30 @@ async fn a_scan_reads_ollama_from_its_own_answers() {
 
 #[tokio::test]
 async fn with_every_server_absent_a_scan_ends_in_under_a_second() {
-    let targets = targets(&[]).await;
-    let started = Instant::now();
-    let view = scan_now(&targets).await;
-    let took = started.elapsed();
-    assert!(view.servers.iter().all(|s| s.state == ServerState::NotFound && s.models.is_empty()));
-    assert!(took < Duration::from_secs(1), "took {took:?}");
-    assert_eq!(view.servers.len(), Provider::ALL.len());
+    // The OS's own listeners, as a real scan reads them. On Windows, where a refused connection is
+    // retried, a port nobody listens on gets the short ping, so a scan takes less than one `PING`.
+    let targets = Targets { listeners: None, ..targets(&[]).await };
+    let mut took = Vec::new();
+    for _ in 0..3 {
+        let started = Instant::now();
+        let view = scan_now(&targets).await;
+        took.push(started.elapsed());
+        assert!(view.servers.iter().all(|s| s.state == ServerState::NotFound && s.models.is_empty()));
+        assert_eq!(view.servers.len(), Provider::ALL.len());
+    }
+    took.sort();
+    eprintln!("a scan with every server absent took {:?}, the median of {took:?}", took[1]);
+    let budget = if cfg!(windows) { Duration::from_millis(600) } else { Duration::from_secs(1) };
+    assert!(took[1] < budget, "{took:?}");
+}
+
+#[tokio::test]
+async fn a_server_the_os_doesnt_list_is_still_found_with_the_short_ping() {
+    // WSL's mirrored networking answers on loopback with no listener in Windows' list.
+    let (ollama, _) = stand_in(ollama_routes()).await;
+    let port = port_of(&ollama).unwrap();
+    let found = first_answer(std::slice::from_ref(&ollama), "/api/version", &BTreeSet::from([port])).await;
+    assert_eq!(found.map(|(address, status, _)| (address, status)), Some((ollama, 200)));
 }
 
 #[tokio::test]

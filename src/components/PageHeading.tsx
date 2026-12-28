@@ -21,9 +21,12 @@ const ICONS: Record<string, LucideIcon> = {
   Settings,
 };
 
-/** A top-level page's title: its sidebar icon in a soft accent tile, then the name. */
-export function PageHeading({ children }: { children: keyof typeof ICONS & string }) {
-  const Icon = ICONS[children];
+/**
+ * A top-level page's title: its sidebar icon in a soft accent tile, then the name. A page whose
+ * glyph loads with it rather than at startup (a Labs page's) passes `icon`.
+ */
+export function PageHeading({ children, icon }: { children: keyof typeof ICONS & string; icon?: LucideIcon }) {
+  const Icon = icon ?? ICONS[children];
   return (
     <h1 className="page-heading">
       {Icon && (

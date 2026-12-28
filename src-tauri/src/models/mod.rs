@@ -25,9 +25,9 @@ pub(crate) mod runner;
 mod tests;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::IpAddr,
-    sync::{LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
@@ -49,6 +49,10 @@ use crate::{
 /// A ping: does anything answer where the server listens? A server on this computer answers in
 /// milliseconds, so this bounds a scan with every server absent.
 const PING: Purpose = Purpose::Loopback(Duration::from_millis(600));
+/// A ping to a port the OS lists no listener on. Windows retries a refused connection on loopback
+/// for about a second, so without this an absent server costs the whole `PING`. A server behind
+/// WSL's mirrored networking isn't in that list but answers in a few milliseconds.
+const PING_UNLISTED: Duration = Duration::from_millis(150);
 /// Reading a server's models once it answered.
 pub(crate) const LIST: Purpose = Purpose::Loopback(Duration::from_secs(4));
 /// The most a listing may hold.
@@ -428,14 +432,18 @@ pub(crate) fn shown_long(text: &str) -> String {
 
 /// The first candidate, in order, that answers `path` with a 2xx, a 401 or a 403: where the
 /// server is. Every candidate is asked at once.
-async fn first_answer(addresses: &[String], path: &str) -> Option<(String, u16, u32)> {
+async fn first_answer(addresses: &[String], path: &str, unlisted: &BTreeSet<u16>) -> Option<(String, u16, u32)> {
     let started = Instant::now();
     let client = crate::http::client(PING).ok()?;
     let mut asking = tokio::task::JoinSet::new();
     for (i, address) in addresses.iter().enumerate() {
-        let (client, url, address) = (client.clone(), format!("{address}{path}"), address.clone());
+        let mut request = client.get(format!("{address}{path}"));
+        if port_of(address).is_some_and(|p| unlisted.contains(&p)) {
+            request = request.timeout(PING_UNLISTED);
+        }
+        let address = address.clone();
         asking.spawn(async move {
-            match client.get(&url).send().await {
+            match request.send().await {
                 Ok(r) if r.status().is_success() || matches!(r.status().as_u16(), 401 | 403) => Some((i, address, r.status().as_u16())),
                 _ => None,
             }
@@ -498,14 +506,28 @@ pub(crate) async fn scan_now(targets: &Targets) -> ModelsView {
         Some(given) => given.clone(),
         None => fit::budget(&crate::host::gpu::host().await),
     };
+    // Windows lists its listeners through an API call rather than a program, so they're read before
+    // the pings there, and a port no program listens on gets `PING_UNLISTED`.
+    let early = match &targets.listeners {
+        None if cfg!(windows) => {
+            let ports: Vec<u16> = targets.addresses.values().flatten().filter_map(|a| port_of(a)).collect();
+            crate::endpoints::owners::owners(&ports).await.ok()
+        }
+        _ => None,
+    };
+    let unlisted: Arc<BTreeSet<u16>> = Arc::new(match &early {
+        Some(listening) => targets.addresses.values().flatten().filter_map(|a| port_of(a)).filter(|p| !listening.iter().any(|o| o.port == *p)).collect(),
+        None => BTreeSet::new(),
+    });
     let mut probes = tokio::task::JoinSet::new();
     for (i, provider) in Provider::ALL.into_iter().enumerate() {
         let addresses = targets.addresses.get(&provider).cloned().unwrap_or_default();
         let foundry = targets.foundry.clone();
+        let unlisted = unlisted.clone();
         probes.spawn(async move {
             let server = match provider {
                 Provider::FoundryLocal => foundry::probe(&foundry).await,
-                _ => probe(provider, &addresses).await,
+                _ => probe(provider, &addresses, &unlisted).await,
             };
             (i, server)
         });
@@ -514,10 +536,11 @@ pub(crate) async fn scan_now(targets: &Targets) -> ModelsView {
     found.sort_by_key(|(i, _)| *i);
     let mut servers: Vec<Server> = found.into_iter().map(|(_, s)| s).collect();
     let ports: Vec<u16> = servers.iter().filter(|s| s.running()).filter_map(|s| port_of(&s.address)).collect();
-    let listeners = match &targets.listeners {
-        Some(given) => Some(given.clone()),
-        None if ports.is_empty() => Some(Vec::new()),
-        None => crate::endpoints::owners::owners(&ports).await.ok(),
+    let listeners = match (&targets.listeners, early) {
+        (Some(given), _) => Some(given.clone()),
+        (None, Some(read)) => Some(read),
+        (None, None) if ports.is_empty() => Some(Vec::new()),
+        (None, None) => crate::endpoints::owners::owners(&ports).await.ok(),
     };
     for server in &mut servers {
         if let Some(listeners) = &listeners {
@@ -535,7 +558,7 @@ fn port_of(address: &str) -> Option<u16> {
 }
 
 /// Finds one provider where it usually answers and reads its models.
-async fn probe(provider: Provider, addresses: &[String]) -> Server {
+async fn probe(provider: Provider, addresses: &[String], unlisted: &BTreeSet<u16>) -> Server {
     let looked = addresses.first().cloned().unwrap_or_default();
     let ping = match provider {
         Provider::Ollama | Provider::AiLab => "/api/version",
@@ -544,7 +567,7 @@ async fn probe(provider: Provider, addresses: &[String]) -> Server {
         Provider::LlamaCpp => "/props",
         Provider::FoundryLocal => "/openai/status",
     };
-    let Some((address, status, ms)) = first_answer(addresses, ping).await else { return Server::absent(provider, looked) };
+    let Some((address, status, ms)) = first_answer(addresses, ping, unlisted).await else { return Server::absent(provider, looked) };
     let mut server = Server::found(provider, &address, ms);
     if matches!(status, 401 | 403) {
         server.state = ServerState::NeedsKey;

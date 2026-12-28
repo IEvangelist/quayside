@@ -2,6 +2,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   Box,
+  BrainCircuit,
   ClipboardCopy,
   Copy,
   Download,
@@ -30,8 +31,10 @@ import { useActivity } from "../lib/activity";
 import { api, type AppContainer, type AppModel, type Container, type ContainerState, type Network, type PortBinding } from "../lib/api";
 import { baseName, layoutAppGraph, ROLE_LABEL, serviceLamp } from "../lib/apps";
 import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
+import { useFeature } from "../lib/features";
 import { barycenterOrder, curve } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
+import { appModelLamp, contextText, servedByText } from "../lib/models";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { containerLamp, openPort } from "./status";
@@ -433,16 +436,23 @@ export function useHighlight() {
 export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; nodeHref?: (c: AppContainer) => string | null; menus?: boolean }) {
   const hl = useHighlight();
   const containerMenu = useContainerNodeMenu();
+  const navigate = useNavigate();
+  const { notify } = useActivity();
+  const modelsOn = useFeature("local-models");
 
   const model = useMemo(() => {
     const layout = layoutAppGraph(app);
     const networkKeys = [...new Set(layout.containers.flatMap((c) => c.networks))];
     return { ...layout, networkKeys };
   }, [app]);
+  /** Edges to and from models: a model to the services that use it, Ollama to the models it serves. */
+  const modelEdges = [...model.serves, ...model.uses];
 
   const active = hl.active;
   const touches = (a: string, b: string) =>
-    model.deps.some((e) => (e.from === a && e.to === b) || (e.to === a && e.from === b)) || model.sidecars.some((s) => (s.main === a && s.side === b) || (s.side === a && s.main === b));
+    model.deps.some((e) => (e.from === a && e.to === b) || (e.to === a && e.from === b)) ||
+    model.sidecars.some((s) => (s.main === a && s.side === b) || (s.side === a && s.main === b)) ||
+    modelEdges.some((e) => (e.from === a && e.to === b) || (e.to === a && e.from === b));
   const linked = (id: string) => (active ? active === id || touches(active, id) : true);
   const networkName = (key: string) => app.networks.find((n) => n.key === key)?.name ?? key;
   const facts = (c: AppContainer) => {
@@ -484,20 +494,34 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
         return { d: depPath(e.from, e.to), dashed: !!condition, arrow: true, label: condition ? { ...edgeLabel(e.from, e.to), text: condition } : undefined };
       }),
       ...model.sidecars.map((s) => ({ d: sidePath(s.main, s.side), dashed: true, arrow: false })),
+      ...modelEdges.map((e) => ({ d: depPath(e.from, e.to), arrow: true })),
     ],
-    nodes: model.containers.map((c) => {
-      const { ports, volumes, binds, dots } = facts(c);
-      const lamp = serviceLamp(c);
-      const meta = [c.role === "init" ? lamp.label : "", ports.length ? `:${ports.join(", :")}` : "", [...volumes, binds ?? ""].filter(Boolean).join(", ")].filter(Boolean).join("  ·  ");
-      return {
-        id: c.name,
-        ...box(c.name),
-        title: c.name,
-        badge: roleTag(c) ?? undefined,
-        lamp: lamp.tone,
-        lines: c.role === "sidecar" ? [{ text: c.image ?? "", mono: true, muted: true }] : [{ text: c.image ?? "", mono: true, muted: true }, ...(meta || dots.length ? [{ text: meta, dots }] : [])],
-      };
-    }),
+    nodes: [
+      ...model.containers.map((c) => {
+        const { ports, volumes, binds, dots } = facts(c);
+        const lamp = serviceLamp(c);
+        const meta = [c.role === "init" ? lamp.label : "", ports.length ? `:${ports.join(", :")}` : "", [...volumes, binds ?? ""].filter(Boolean).join(", ")].filter(Boolean).join("  ·  ");
+        return {
+          id: c.name,
+          ...box(c.name),
+          title: c.name,
+          badge: roleTag(c) ?? undefined,
+          lamp: lamp.tone,
+          lines: c.role === "sidecar" ? [{ text: c.image ?? "", mono: true, muted: true }] : [{ text: c.image ?? "", mono: true, muted: true }, ...(meta || dots.length ? [{ text: meta, dots }] : [])],
+        };
+      }),
+      ...model.models.map(({ id, info }) => ({
+        id,
+        ...box(id),
+        title: info.key,
+        badge: "Model",
+        lamp: appModelLamp(info).tone,
+        lines: [
+          { text: info.model, mono: true, muted: true },
+          { text: servedByText(info, modelsOn) },
+        ],
+      })),
+    ],
   });
 
   const mermaid = () => {
@@ -505,21 +529,45 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
       model.containers.map((c) => c.name),
       "svc",
     );
+    const modelIds = mermaidIds(
+      model.models.map((m) => m.id),
+      "model",
+    );
+    const idOf = (name: string) => ids.get(name) ?? modelIds.get(name);
     const lines = ["---", `title: ${JSON.stringify(app.name)}`, "---", "flowchart LR"];
     for (const c of model.containers) {
       const { ports } = facts(c);
       const tag = roleTag(c);
       lines.push(`  ${ids.get(c.name)}[${mermaidLabel(tag ? `${c.name} (${tag.toLowerCase()})` : c.name, c.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${serviceLamp(c).tone}`);
     }
+    for (const { id, info } of model.models) lines.push(`  ${modelIds.get(id)}([${mermaidLabel(`${info.key} (model)`, info.model, servedByText(info, modelsOn))}]):::${appModelLamp(info).tone}`);
     for (const e of model.deps) {
       const condition = e.condition ? CONDITIONS[e.condition] : undefined;
       lines.push(condition ? `  ${ids.get(e.from)} -. ${condition} .-> ${ids.get(e.to)}` : `  ${ids.get(e.from)} --> ${ids.get(e.to)}`);
     }
     for (const s of model.sidecars) lines.push(`  ${ids.get(s.main)} -. shares network .- ${ids.get(s.side)}`);
+    for (const e of modelEdges) lines.push(`  ${idOf(e.from)} --> ${idOf(e.to)}`);
     return [...lines, ...MERMAID_STATE_CLASSES].join("\n") + "\n";
   };
 
   const nodeMenu = (id: string) => {
+    const m = model.models.find((x) => x.id === id);
+    if (m) {
+      if (!menus) return null;
+      return {
+        label: m.info.key,
+        actions: [
+          { id: "pin", label: hl.pinned === id ? "Clear Highlight" : "Highlight Connections", icon: Focus },
+          { id: "copy", label: "Copy Model Name", icon: Copy },
+          ...(modelsOn ? [{ id: "models", label: "Open Models", icon: BrainCircuit, separatorBefore: true }] : []),
+        ],
+        onAction: (action: string) => {
+          if (action === "pin") hl.toggle(id);
+          else if (action === "copy") void navigator.clipboard.writeText(m.info.model).then(() => notify({ tone: "ok", title: "Copied model name" }, "info"));
+          else if (action === "models") navigate("/models");
+        },
+      };
+    }
     const c = model.containers.find((x) => x.name === id);
     if (!c || !menus) return null;
     return containerMenu({ id: c.containerId, name: c.containerName ?? c.name, state: c.state, ports: c.ports, image: c.image }, "Copy Service Name", hl.pinned === id, () => hl.toggle(id));
@@ -576,7 +624,56 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
               <path d={sidePath(s.main, s.side)} />
             </g>
           ))}
+          {modelEdges.map((e) => (
+            <g key={`${e.from}>${e.to}`} className="graph-edge" data-model="" data-dim={(active && active !== e.from && active !== e.to) || undefined}>
+              <path d={depPath(e.from, e.to)} markerEnd="url(#graph-arrow)" />
+            </g>
+          ))}
         </svg>
+        {model.models.map(({ id, info }) => {
+          const p = box(id);
+          const lamp = appModelLamp(info);
+          const served = servedByText(info, modelsOn);
+          const users = info.usedBy.join(" and ");
+          return (
+            <div
+              key={id}
+              className="graph-node graph-model"
+              style={{ left: p.x, top: p.y, width: p.w, height: p.h }}
+              data-node-id={id}
+              data-dim={!linked(id) || undefined}
+              data-pinned={hl.pinned === id || undefined}
+              role="group"
+              aria-label={`${info.key}, model`}
+              tabIndex={0}
+              onPointerEnter={hl.bind(id).onHoverStart}
+              onPointerLeave={hl.bind(id).onHoverEnd}
+              onFocus={hl.bind(id).onFocus}
+              onBlur={hl.bind(id).onBlur}
+            >
+              <span className="graph-node-head">
+                <span className="graph-lamp" data-tone={lamp.tone} aria-hidden="true" />
+                <span className="graph-node-name mono" translate="no">
+                  {info.key}
+                </span>
+                <span className="graph-role">Model</span>
+              </span>
+              <span className="graph-node-image mono subtle" translate="no" title={info.model}>
+                {info.model}
+              </span>
+              <span className="graph-node-meta">
+                <span className="graph-state" data-tone={lamp.tone}>
+                  {served}
+                </span>
+              </span>
+              <span className="visually-hidden">
+                , {lamp.label}, {served}
+                {info.contextSize ? `, ${contextText(info.contextSize)} context` : ""}
+                {users ? `, used by ${users}` : ""}
+              </span>
+            </div>
+          );
+        })}
         {model.containers.map((c) => {
           const { ports, volumes, binds, bindTitle } = facts(c);
           const p = box(c.name);

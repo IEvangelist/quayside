@@ -38,8 +38,9 @@ use crate::{
     streams::{Signal, stream_lines},
 };
 
-/// The image Quayside runs Ollama from. Tests may run a smaller one (`set_image`).
-pub const OLLAMA_IMAGE: &str = "docker.io/ollama/ollama:0.40.26";
+/// The image Quayside runs Ollama from, pinned to its index (amd64 and arm64). Tests may run a
+/// smaller one (`set_image`).
+pub const OLLAMA_IMAGE: &str = "docker.io/ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5";
 /// The volume Ollama keeps its models in, shared by every app so each model is pulled once.
 pub const OLLAMA_VOLUME: &str = "quayside-ollama";
 /// Where Ollama keeps them in its container.
@@ -253,7 +254,8 @@ pub fn plan(project: &Project, runner: Option<&runner::Status>, cuda: Option<Opt
         notes.insert(
             0,
             format!(
-                "Docker Model Runner isn't running on this engine, so the {service} service runs Ollama ({image}){} and keeps its models in the {OLLAMA_VOLUME} volume.",
+                "Docker Model Runner isn't running on this engine, so the {service} service runs Ollama ({}){} and keeps its models in the {OLLAMA_VOLUME} volume.",
+                image.split_once('@').map_or(image.as_str(), |(named, _)| named),
                 if *gpus { " with the GPUs" } else { "" }
             ),
         );

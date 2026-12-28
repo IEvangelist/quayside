@@ -23,6 +23,8 @@ The first time you ask the assistant anything, Quayside downloads the runtime it
 
 The assistant works by calling Quayside's tools, so a local model needs tool calling: with Ollama, pick a model tagged **tools**, ideally 7B or larger, since very small models call tools but choose them poorly. Foundry Local takes a downloaded model's id, such as `qwen2.5-0.5b-instruct-generic-cpu:4`, rather than its alias; `foundry cache ls` shows both. If the model can't call tools, isn't downloaded yet or the server isn't running, the panel says which and what to do, and **Test Connection** in the Provider section checks the server and lists its models without sending a prompt. For Azure OpenAI and Microsoft Foundry, the resource's address is enough; a deployment's full URL works too, and the deployment's name is the model.
 
+With [Local models](/docs/local-models) on in Labs, **Found on this PC** lists the chat models the model servers on this computer keep, and choosing one fills in the server, address and model. The Models page's **Use for Quayside AI…** does the same from a model's row, after showing what changes.
+
 ## Ask Quayside
 
 Once AI is on, ask anything, from anywhere: press <kbd>Ctrl</kbd> <kbd>J</kbd>, select the sparkle next to search in the title bar, use the field at the top of the AI page, or type a question in the command palette and choose **Ask Quayside: …**. A panel opens beside the page and keeps the conversation while you move around, so you can open a container, ask "Why is this slow?", go to Storage and follow up with "Free up 10 GB".

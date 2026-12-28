@@ -81,6 +81,8 @@ export function jobSummary(job: Job): string {
   if (job.kind === "push" && job.status === "succeeded") return `Pushed ${pluralize(job.progress?.layers.length ?? 0, "layer")}.`;
   if (job.kind === "pull" || job.kind === "push") return pullSummary(job);
   if (job.kind === "trace") return traceSummary(job);
+  // A task that pulls layers: a model into Ollama or Docker Model Runner.
+  if (job.kind === "task" && job.progress) return job.status === "succeeded" ? `${pluralize(job.progress.layers.length, "layer")} pulled.` : pullSummary(job);
   if (job.transfer && job.status === "succeeded") return `${formatBytes(job.transfer.bytes)} written.`;
   if (job.transfer && job.status === "running") return transferSummary(job.transfer, formatBytes);
   if (job.status === "succeeded") return "Done.";
@@ -161,7 +163,9 @@ export function BuildSteps({ job }: { job: Job }) {
 
 export function LayerBlocks({ job }: { job: Job }) {
   const layers = job.progress?.layers ?? [];
-  const fraction = pullFraction(job.progress);
+  // A task that pulls layers pulls a model, which has nothing to extract.
+  const bytesOnly = job.kind === "task";
+  const fraction = pullFraction(job.progress, bytesOnly);
   if (layers.length === 0) {
     return (
       <div className="xfer">
@@ -193,7 +197,7 @@ export function LayerBlocks({ job }: { job: Job }) {
               <span className="xfer-id mono" translate="no">
                 {l.id.slice(0, 7)}
               </span>
-              <span className="xfer-bar" style={{ "--fill": layerFill(l) } as React.CSSProperties} />
+              <span className="xfer-bar" style={{ "--fill": layerFill(l, bytesOnly) } as React.CSSProperties} />
               <span className="xfer-note num">
                 {l.phase === "done" ? (
                   <CircleCheck size={12} aria-label="Done" />
@@ -277,7 +281,7 @@ function JobRow({ job, now }: { job: Job; now: number }) {
           </>
         )}
       </span>
-      {running && (job.kind === "pull" || job.kind === "push") && (
+      {running && (job.kind === "pull" || job.kind === "push" || (job.kind === "task" && job.progress)) && (
         <div className="job-progress">
           <LayerBlocks job={job} />
         </div>

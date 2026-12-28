@@ -10,7 +10,7 @@ Open an app from the [Apps](/docs/apps) list to see its page. The header shows t
 
 ::shot app-graph | The shop app: cache and db feed api and worker once healthy, and api feeds web
 
-The graph places each service to the right of the services it waits for, with arrows from each dependency. A dashed arrow is labeled *when healthy* or *after it finishes* when the compose file sets that condition. Each node shows the service's lamp, image, published ports, volumes and bound folders, plus a colored dot for each network it's on; the legend at the top names the networks. Init containers sit left of what waits on them and say how they finished, and sidecars sit beneath the service whose network they share.
+The graph places each service to the right of the services it waits for, with arrows from each dependency. A dashed arrow is labeled *when healthy* or *after it finishes* when the compose file sets that condition. Each node shows the service's lamp, image, published ports, volumes and bound folders, plus a colored dot for each network it's on; the legend at the top names the networks. Init containers sit left of what waits on them and say how they finished, and sidecars sit beneath the service whose network they share. A model the compose file declares, with [Local models](/docs/local-models#models-in-compose-files) on, is a node of its own, tagged **Model**, left of the services that use it, with who serves it.
 
 Hovering over a node highlights what it connects to, and selecting it opens its container. Right-click a node for **Open Container**, **View Logs**, **Open Terminal**, **Trace a Request…**, **Open in Browser**, **Start** or **Stop**, **Restart**, **Highlight Connections**, **Copy Service Name** and **Copy Image Name**.
 
@@ -27,7 +27,7 @@ Hovering over a node highlights what it connects to, and selecting it opens its 
 
 ::shot app-services | The shop app's services with what each waits for, its health, image and ports
 
-The Services tab lists the graph's services as a table: each service's name, lamp, image and published ports. Under the name it says what the service starts after, such as *After cache, db*, or what its role means. A hammer marks a service built from source. Select a row to open its container.
+The Services tab lists the graph's services as a table: each service's name, lamp, image and published ports. Under the name it says what the service starts after, such as *After cache, db*, or what its role means. A hammer marks a service built from source. Select a row to open its container. An app whose compose file declares models lists them under the services: each model's key, what it pulls, the services that use it, and who serves it.
 
 ## Logs
 

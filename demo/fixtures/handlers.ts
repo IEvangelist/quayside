@@ -98,9 +98,12 @@ import {
   volumeUsers,
   volumes,
 } from "./world";
-import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type Handler } from "./plumbing";
+import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type FeatureApp, type Handler } from "./plumbing";
 import { BUILT_IN_SCENARIOS, demoEngine } from "./params";
 import { dashboardPortability } from "./features/w2-portability";
+
+/** Apps the feature fixtures add (their `apps`), filled in with the rest of their exports below. */
+const featureApps: FeatureApp[] = [];
 export type { Args, Handler };
 
 let generation = 1;
@@ -432,6 +435,23 @@ const voiceStatus = () => ({
   },
 });
 
+/** AI setup's ready line, worded as the backend's plan words it: "Ollama on this PC · qwen3:8b". */
+function aiReady(): string | null {
+  if (aiSettings.provider === "off") return null;
+  if (aiSettings.provider !== "local") return "GitHub Copilot · Auto";
+  const model = aiSettings.localModel.trim();
+  if (!model) return null;
+  const product = aiSettings.localPreset === "ollama" ? "Ollama" : aiSettings.localPreset === "foundryLocal" ? "Foundry Local" : null;
+  if (product) return `${product} on this PC · ${model}`;
+  let host = "";
+  try {
+    host = new URL(aiSettings.localEndpoint).host;
+  } catch {
+    // An address that isn't a URL leaves the line without one, as the backend's does.
+  }
+  return `${host} · ${model}`;
+}
+
 function aiView() {
   return {
     settings: aiSettings,
@@ -439,7 +459,7 @@ function aiView() {
     hasGithubToken: false,
     credentialStore: true,
     runtime: { installed: true, version: "0.9.2", sdkVersion: "0.9.2", source: "quayside", downloadBytes: null, supported: true },
-    ready: aiSettings.provider === "off" ? null : "GitHub Copilot · Auto",
+    ready: aiReady(),
   };
 }
 
@@ -1272,10 +1292,10 @@ export const handlers: Record<string, Handler> = {
   kube_forward_start: (a) => kubeForwardStart(a.context, a.namespace, a.target, a.remotePort),
   kube_forward_stop: (a) => kubeForwardStop(a.id),
   // Apps and watch
-  apps_list: () => (activeKind ? [shopApp(), blogApp()] : []),
+  apps_list: () => (activeKind ? [shopApp(), blogApp(), ...featureApps.flatMap((f) => f.app() ?? [])] : []),
   app_preflight: (a) => preflight(a.file),
-  app_open: (a) => (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
-  app_load: (a) => (a.path === BLOG_FILE ? blogProject() : shopProject()),
+  app_open: (a) => featureApps.find((f) => f.file === a.path)?.project() ?? (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
+  app_load: (a) => featureApps.find((f) => f.file === a.path)?.project() ?? (a.path === BLOG_FILE ? blogProject() : shopProject()),
   app_profiles_set: (a) => ({ ...(a.path === BLOG_FILE ? blogProject() : shopProject()), activeProfiles: a.profiles as string[] }),
   app_forget: noop,
   app_job: (a) => {
@@ -1515,6 +1535,7 @@ const featureModules = import.meta.glob<{
   dialogs?: Record<string, () => unknown>;
   assists?: Record<string, FeatureAssist>;
   wraps?: Record<string, (base: Handler) => Handler>;
+  apps?: FeatureApp[];
 }>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
@@ -1542,6 +1563,7 @@ for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.lo
     if (kind in featureAssists || kind in goals) featureConflicts.push(`${path}: assist ${kind}`);
     else featureAssists[kind] = assist;
   }
+  featureApps.push(...(mod.apps ?? []));
 }
 // Wrappers go on once every feature's handlers are in, so one can wrap another feature's command.
 for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {

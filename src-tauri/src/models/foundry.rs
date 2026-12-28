@@ -135,7 +135,12 @@ pub(crate) async fn probe(lookup: &Lookup) -> Server {
                 ..Server::absent(Provider::FoundryLocal, String::new())
             };
         }
-        Lookup::NotInstalled => return Server::absent(Provider::FoundryLocal, String::new()),
+        Lookup::NotInstalled => {
+            return Server {
+                note: Some("Quayside didn't find Foundry Local's foundry command, which says where it listens.".into()),
+                ..Server::absent(Provider::FoundryLocal, String::new())
+            };
+        }
     };
     let started = Instant::now();
     let cached: Result<Vec<String>, Miss> = get_json(LIST, &format!("{address}/openai/models")).await;

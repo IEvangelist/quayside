@@ -46,7 +46,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Planned |
 | Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Planned |
 | Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Planned |
-| Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Planned |
+| Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Done |
 | Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Planned |
 | Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Done |
 | Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |

@@ -89,10 +89,13 @@ Quayside connects to these services only to do something you turned on or asked 
 | The webhook an alert rule names | An [alert rule](/docs/container-details#alert-rules) with a webhook fires, or you press **Send Test** | The rule's name, query and threshold, how many lines matched, when, and the app and container. The matching lines, with secrets masked, only if the rule says to send them |
 | Your organization's collector (`reporting.endpoint` in its policy) | [Organization reporting](/docs/managed-settings#organization-reporting) is on: 2 minutes after Quayside starts, then on the schedule the policy sets, and when you press **Send Now** | The summary above, as OpenTelemetry metrics, with the headers the policy names |
 | Your organization's tool mirror (`tools.mirror` in its policy) | Downloading the docker CLI, the scanners, cosign or Kubernetes' tools, in place of GitHub and the other hosts above | Standard HTTPS requests for the pinned files |
+| Model libraries: Ollama's at `ollama.com`, Docker Hub and Hugging Face | Pulling a model on the [Models](/docs/local-models) page, or starting an app whose compose file declares models, with **Local models** on in Labs | Nothing from Quayside: Ollama or Docker Model Runner downloads the model you named. For an app with models on an engine without Model Runner, your engine also pulls Ollama's image from Docker Hub |
 
 ::diagram privacy-services | Each service Quayside contacts, when, and what it gets
 
 Each of these services handles requests under its own privacy policy. A local model keeps AI requests on your PC.
+
+With [Local models](/docs/local-models) on, Quayside asks the model servers on this computer, at `127.0.0.1` and `::1` only, which models they keep, and only while the Models page or AI setup is open. **Test** sends one fixed prompt to the model you chose, on this computer. Quayside stores nothing for it: **Use for Quayside AI** saves the server and model in AI settings, as choosing them there would.
 
 Every connection in the table goes through the proxy your network settings choose, except SSH to remote engines, which goes where `ssh` and your SSH config send it. The connection test in **Settings** > **Network**, and its check for HTTPS inspection, contact Docker Hub's registry, GitHub Container Registry and the update feed, which are already in the table. When your system's proxy settings detect a proxy automatically, finding it asks your network for a setup script, as your browser does.
 

@@ -53,8 +53,8 @@ export interface Transfer {
   total: number | null;
 }
 
-/** A task's work: it reports output lines, and bytes when it moves a file. */
-export type TaskStart = (jobId: string, onOutput: (line: string) => void, onTransfer: (transfer: Transfer) => void) => Promise<unknown>;
+/** A task's work: it reports output lines, bytes when it moves a file, and layers when it pulls one (a model). */
+export type TaskStart = (jobId: string, onOutput: (line: string) => void, onTransfer: (transfer: Transfer) => void, onProgress: (progress: PullProgress) => void) => Promise<unknown>;
 
 /** A request trace running as a job, so it keeps going when you leave the page that started it. */
 export interface TraceJob {
@@ -330,7 +330,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
       const onOutput = (line: string) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) }));
       const onTransfer = (transfer: Transfer) => patchJob(id, { transfer });
-      (typeof start === "function" ? start(id, onOutput, onTransfer) : api.imageFileJob(engine, start, id, onOutput))
+      const onProgress = (progress: PullProgress) => patchJob(id, { progress });
+      (typeof start === "function" ? start(id, onOutput, onTransfer, onProgress) : api.imageFileJob(engine, start, id, onOutput))
         .then(() => {
           finish(id, "succeeded");
           for (const key of done.invalidate ?? ["images"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
@@ -602,19 +603,27 @@ const phaseWeight = { queued: 0, downloading: 0.35, verifying: 0.7, extracting: 
 
 /**
  * How full a layer block is: downloading covers 0–70% and extracting 70–100%, driven by real byte
- * counts when the engine reports them, otherwise by a fixed weight for the phase.
+ * counts when the engine reports them, otherwise by a fixed weight for the phase. A pull with
+ * nothing to extract (`bytesOnly`, a model's) fills by bytes alone.
  */
-export function layerFill(layer: PullProgress["layers"][number]): number {
+export function layerFill(layer: PullProgress["layers"][number], bytesOnly = false): number {
   const fraction = layer.totalBytes && layer.currentBytes != null ? Math.min(1, layer.currentBytes / layer.totalBytes) : null;
-  if (fraction != null && layer.phase === "downloading") return Math.max(0.04, fraction * 0.7);
+  if (fraction != null && layer.phase === "downloading") return Math.max(0.04, fraction * (bytesOnly ? 1 : 0.7));
   if (fraction != null && layer.phase === "extracting") return 0.7 + fraction * 0.3;
   return phaseWeight[layer.phase];
 }
 
-/** Fraction of an image pull that is complete, or null while the layer list is still unknown. */
-export function pullFraction(progress: PullProgress | undefined): number | null {
+/**
+ * Fraction of a pull that is complete, or null while the layer list is still unknown. A model's
+ * pull (`bytesOnly`) weighs each layer by its size once every size is known, since one layer holds
+ * nearly all of it.
+ */
+export function pullFraction(progress: PullProgress | undefined, bytesOnly = false): number | null {
   if (!progress || progress.layers.length === 0) return null;
-  return progress.layers.reduce((sum, layer) => sum + layerFill(layer), 0) / progress.layers.length;
+  const sized = bytesOnly && progress.layers.every((l) => (l.totalBytes ?? 0) > 0);
+  const weight = (l: PullProgress["layers"][number]) => (sized ? l.totalBytes! : 1);
+  const total = progress.layers.reduce((sum, l) => sum + weight(l), 0);
+  return progress.layers.reduce((sum, layer) => sum + layerFill(layer, bytesOnly) * weight(layer), 0) / total;
 }
 
 /** How far a file is written, kept under 1 until the job ends since the expected size is an estimate. Null when there's no size. */

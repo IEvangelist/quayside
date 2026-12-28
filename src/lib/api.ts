@@ -3,6 +3,7 @@ import { newSpan, recordIpc, traceparent, type Call, type DashboardStatus, type 
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 import type { CloudLink, CloudNetworks, ConnectOutcome, LinkDraft, MemberResult } from "./cloudnet";
 import type { FeedSpec } from "./logquery";
+import type { AppModelInfo } from "./models";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
@@ -1056,6 +1057,8 @@ export interface AppModel {
   missing: boolean;
   /** What to watch while developing (Compose `develop.watch`); no workloads when the app declares none. */
   watch: WatchSpec;
+  /** The models its compose file declares (Compose `models:`), and who serves them; absent when it declares none. */
+  models?: AppModelInfo[];
   /** Where a Kubernetes app lives, and its Services, claims, events and port-forwards. */
   kube?: KubeInfo;
 }

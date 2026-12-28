@@ -48,6 +48,19 @@ describe("pull progress", () => {
     expect(layerFill({ id: "x", phase: "downloading", currentBytes: 0, totalBytes: 100 })).toBeGreaterThan(0);
     expect(layerFill({ id: "x", phase: "extracting", currentBytes: 50, totalBytes: 100 })).toBeCloseTo(0.85);
   });
+
+  it("fills a model's pull by bytes, so its one big layer counts for what it holds", () => {
+    const model: PullProgress = {
+      layers: [
+        { id: "weights", phase: "downloading", currentBytes: 120, totalBytes: 1000 },
+        { id: "template", phase: "done", currentBytes: 2, totalBytes: 2 },
+        { id: "params", phase: "done", currentBytes: 1, totalBytes: 1 },
+      ],
+      message: null,
+    };
+    expect(pullFraction(model, true)).toBeCloseTo(0.123, 2);
+    expect(pullFraction(model)).toBeGreaterThan(0.6);
+  });
 });
 
 describe("formatting", () => {

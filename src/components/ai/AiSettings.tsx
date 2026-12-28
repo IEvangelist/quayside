@@ -21,10 +21,12 @@ import { credentialStore } from "../../lib/platform";
 import { aiApi, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
+import { useFeature } from "../../lib/features";
 import { formatBytes } from "../../lib/format";
 import { readString, writeString } from "../../lib/storage";
 import { useUi } from "../../lib/ui";
 import { LockTag } from "../LockTag";
+import { FoundModels } from "../models/FoundModels";
 import { Button, FormDialog, SwitchControl } from "../ui";
 
 /** A setup row on the AI page, in the same shape as a Settings row. */
@@ -170,6 +172,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
   const { notify, runTask } = useActivity();
   const { confirm } = useUi();
   const { active } = useEngine();
+  const modelsOn = useFeature("local-models");
   const [test, setTest] = useState<ConnectionTest | null>(null);
   const [tokenOpen, setTokenOpen] = useState(false);
   const [token, setToken] = useState("");
@@ -499,6 +502,15 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
 
   if (provider === "local") {
     const preset = settings.localPreset;
+    if (modelsOn) {
+      rows.push({
+        id: "ai-local-found",
+        label: "Found on this PC",
+        hint: "Chat models the model servers on this computer keep. Choosing one fills in the server, address and model below.",
+        keywords: "found local models ollama lm studio foundry model runner llama.cpp ai lab",
+        render: () => <FoundModels view={view} onChoose={(patch) => save(patch)} />,
+      });
+    }
     rows.push({
       id: "ai-local-server",
       label: "Model server",

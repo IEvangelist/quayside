@@ -73,6 +73,7 @@ const pages = {
   sandboxes: () => import("./pages/Sandboxes"),
   templates: () => import("./pages/Templates"),
   pods: () => import("./pages/Pods"),
+  models: () => import("./pages/Models"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -118,6 +119,9 @@ const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
 const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
 const PodsPage = page(pages.pods, (m) => m.PodsPage);
 const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
+const ModelsPage = page(pages.models, (m) => m.ModelsPage);
+/** Models' sidebar glyph loads with its code, so the Labs page adds only its route to startup. */
+const ModelsIcon = lazy(() => import("./lib/models").then((m) => ({ default: m.ModelsIcon })));
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -227,6 +231,7 @@ const titles: [RegExp, string][] = [
   [/^\/storage/, "Storage"],
   [/^\/sandboxes/, "Sandboxes"],
   [/^\/templates/, "Templates"],
+  [/^\/models/, "Models"],
   [/^\/extensions\/.+/, "Extension"],
   [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
@@ -286,6 +291,7 @@ function Sidebar() {
   const networks = useNetworks();
   // Pods are Podman's own; the item shows only while it's the engine in use.
   const podman = useEngine().active?.kind === "podman";
+  const modelsOn = isOn(useFeatures().data, "local-models");
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
@@ -311,6 +317,11 @@ function Sidebar() {
         <ul className="nav" aria-labelledby="nav-workflows">
           <NavItem to="/explore" icon={Telescope} label="Explore" />
           <NavItem to="/templates" icon={LayoutTemplate} label="Templates" />
+          {modelsOn && (
+            <Suspense fallback={null}>
+              <NavItem to="/models" icon={ModelsIcon} label="Models" />
+            </Suspense>
+          )}
           <NavItem to="/deploy" icon={Rocket} label="Deploy" />
           <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
           <NavItem to="/sandboxes" icon={Box} label="Sandboxes" />
@@ -502,6 +513,7 @@ function Workspace() {
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
+              <Route path="/models" element={<ModelsPage />} />
               <Route path="/move" element={<MovePage />} />
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />

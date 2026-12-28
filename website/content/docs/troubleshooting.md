@@ -313,6 +313,31 @@ A service whose compose file asks for an NVIDIA GPU on a computer without one is
 
 The Bake page shows what `docker buildx bake` said, with the file and line, such as a variable a tag uses that the file never defines. Fix the file and use **Read Again**. Bake reads relative contexts and Dockerfiles from the definition's folder, the same as `docker buildx bake` run there in a terminal. An older Buildx that can't list every target shows the default group, with a note that Buildx 0.17 or later lists them all.
 
+## A model server doesn't show on Models
+
+The [Models](/docs/local-models) page asks each server at its usual address on this computer. When one that's running doesn't show, or shows under **Not running**:
+
+| Server | Do this |
+|---|---|
+| Docker Model Runner on Docker Desktop | Turn on host-side TCP support in Docker Desktop's AI settings, on port 12434 |
+| Ollama on another port | Set `OLLAMA_HOST` to that address before Quayside starts, and Quayside asks there |
+| Foundry Local | Put its `foundry` command on the PATH. Foundry Local picks a new port each time it starts, and Quayside asks the command which |
+| LM Studio | Start its server in its Developer tab |
+| llama.cpp server | Start `llama-server` on port 8080, where Quayside looks |
+
+A server that asks for an API key shows that it needs one, and Quayside can't list its models. Apps that have the key still reach it.
+
+## An app's model doesn't start
+
+[Models in compose files](/docs/local-models#models-in-compose-files) start before the services that use them, and the app's progress says what went wrong:
+
+| The app says | Do this |
+|---|---|
+| Ollama's library doesn't have _model_ | Add `x-ollama-model` to the model, with the name Ollama gives the same model, or run the app on Docker Engine with Docker Model Runner running |
+| Ollama didn't start answering in _container_ within 90 seconds | The Ollama container's logs say why. A first start on a slow disk can take longer; start the app again |
+| The _key_ model couldn't be pulled | The line under it is Ollama's or Model Runner's own message, such as a full disk |
+| Local models is off in Labs, so Quayside doesn't provide this app's models | Turn on **Local models** in **Settings** > **Labs**, then start the app again |
+
 ## The change timeline credits the engine for something you did
 
 The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.

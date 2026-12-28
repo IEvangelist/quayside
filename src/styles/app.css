@@ -24688,3 +24688,361 @@ tr[data-expanded] .compat-chevron {
 .saver-engine-name .link {
   text-decoration: underline;
 }
+
+/* ───────────── Models (Labs flag local-models) ───────────── */
+
+/* The GPU models load into, one line under the lede. */
+.models-gpu {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.models-gpu > svg {
+  flex: none;
+}
+
+.models-gpu strong {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* A section per server; folded ones stack close like the rest. */
+.models-servers {
+  --stack-gap: var(--s5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap);
+}
+
+.models-server {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.models-server-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* The server's OpenAI-style address: stencil label, the URL in mono, Copy. */
+.models-api {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.models-api > .stencil {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.models-api-value {
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.models-server .banner .net-snippet {
+  margin-top: var(--s2);
+}
+
+.models-note,
+.models-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.models-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.models-name > .tag {
+  flex: none;
+}
+
+/* GPU fit: the lamp and word, a thin meter of the memory it needs against the GPU's, the numbers. */
+.models-fit {
+  min-width: 0;
+}
+
+.models-meter {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 9rem;
+  block-size: var(--s1);
+  margin-block: var(--s0-5);
+  overflow: clip;
+  border-radius: var(--r0);
+  background: var(--line);
+}
+
+.models-meter-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r0);
+  background: var(--ok);
+}
+
+.models-meter[data-tone="warn"] .models-meter-fill {
+  background: var(--warn);
+}
+
+.models-meter[data-tone="idle"] .models-meter-fill {
+  background: var(--ink-3);
+}
+
+/*
+ * Needing more than the GPU has: the share the GPU holds is filled and the rest, which the CPU
+ * runs, is hatched, so the split doesn't rest on color alone.
+ */
+.models-meter[data-over] {
+  display: flex;
+}
+
+.models-meter-spill {
+  display: block;
+  flex: 1;
+  block-size: 100%;
+  background: repeating-linear-gradient(135deg, var(--warn) 0 var(--stroke), transparent var(--stroke) calc(var(--stroke) * 3));
+  opacity: 0.6;
+}
+
+@media (forced-colors: active) {
+  .models-meter {
+    border: var(--stroke) solid CanvasText;
+  }
+
+  .models-meter-fill {
+    background: CanvasText;
+  }
+
+  .models-meter-spill {
+    background: repeating-linear-gradient(135deg, CanvasText 0 var(--stroke), transparent var(--stroke) calc(var(--stroke) * 3));
+    opacity: 1;
+  }
+}
+
+.models-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  inline-size: 100%;
+}
+
+/* A pull in progress under its server: the model, Cancel, then Activity's layer blocks. */
+.models-pulling {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.models-pulling-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.models-pulling-title {
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.models-pulling-progress {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* Servers that didn't answer: a lamp, the name, where Quayside looked. */
+.models-missing {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.models-missing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: var(--text-sm);
+}
+
+.models-missing-name {
+  min-width: 10rem;
+  font-weight: var(--weight-semibold);
+}
+
+/* Pull a Model */
+.models-pull-into {
+  display: grid;
+  gap: var(--s2);
+}
+
+.models-pull-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.models-suggest {
+  display: grid;
+  gap: var(--s1);
+  font-size: var(--text-sm);
+}
+
+.models-suggest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.models-pull-source {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* Test: the prompt, the reply as it streams, a status line and the numbers. */
+.models-test-body {
+  display: grid;
+  gap: var(--s3);
+}
+
+.models-test-body > p {
+  margin: 0;
+}
+
+.models-test-prompt {
+  display: grid;
+  gap: var(--s1);
+}
+
+.models-test-prompt > .subtle {
+  font-size: var(--text-sm);
+}
+
+.models-test-reply {
+  min-block-size: 5rem;
+  max-block-size: 14rem;
+  overflow: auto;
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-family: var(--font-prose);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.models-test-status {
+  min-block-size: 1lh;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.models-test-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+
+.models-test-facts > div {
+  display: grid;
+  gap: var(--s0-5);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.models-test-facts dt {
+  color: var(--ink-3);
+}
+
+.models-test-facts dd {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* Use for Quayside AI: AI setup now and after. */
+.models-use {
+  display: grid;
+  gap: var(--s3);
+}
+
+.models-use > p {
+  margin: 0;
+}
+
+.models-use-change :is(td, th) {
+  overflow-wrap: anywhere;
+}
+
+/* A model in the app graph: its users wait on it, so it reads like an init step's sibling. */
+.graph-model {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: var(--surface-1);
+}
+
+.graph-edge[data-model] path {
+  stroke-dasharray: 5 3;
+}
+
+/* The app's models under its Services table. */
+.app-models {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s6);
+}
+
+.app-models-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.app-models-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+}

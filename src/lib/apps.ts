@@ -2,6 +2,7 @@ import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleExclamationPo
 import { containerLamp, type LampSpec } from "../components/status";
 import type { AppContainer, AppModel } from "./api";
 import { depthColumns } from "./graph";
+import type { AppModelInfo } from "./models";
 
 /** Reading the app model (docs/app-model.md) for the UI: containers in order, and lamps that know about roles. */
 
@@ -95,29 +96,54 @@ export interface GraphBox {
   h: number;
 }
 
-export const APP_GRAPH = { w: 208, h: 92, colGap: 88, rowGap: 18, sideH: 46, sideGap: 8, indent: 20 };
+export const APP_GRAPH = { w: 208, h: 92, colGap: 88, rowGap: 18, sideH: 46, sideGap: 8, indent: 20, modelH: 72 };
+
+/** A model's node id in the app graph, apart from service names. */
+export const modelNode = (key: string) => `model:${key}`;
+
+/** The service of this app that serves a model, when Quayside runs Ollama in the app for it. */
+function servingService(m: AppModelInfo, services: Set<string>): string | null {
+  return m.servedBy?.kind === "ollama" && services.has(m.servedBy.service) ? m.servedBy.service : null;
+}
 
 /**
  * The app graph's layout: columns by dependency depth (init containers land left of what waits on
- * them), and each sidecar stacked under its main, indented, so the pair reads as one group.
+ * them), and each sidecar stacked under its main, indented, so the pair reads as one group. A model
+ * the compose file declares (Compose `models:`) is a node its services wait on, right of the
+ * app's Ollama service when that serves it.
  */
-export function layoutAppGraph(app: Pick<AppModel, "workloads" | "edges">, size = APP_GRAPH) {
+export function layoutAppGraph(app: Pick<AppModel, "workloads" | "edges" | "models">, size = APP_GRAPH) {
   const all = appContainers(app);
   const names = new Set(all.map((c) => c.name));
   const attached = (c: AppContainer) => c.role === "sidecar" && !!c.sidecarOf && c.sidecarOf !== c.name && names.has(c.sidecarOf);
   const placed = all.filter((c) => !attached(c));
   const placedNames = new Set(placed.map((c) => c.name));
   const deps = app.edges.filter((e) => e.kind === "dependsOn" && names.has(e.from) && names.has(e.to));
-  const depth = depthColumns(placed.map((c) => ({ id: c.name, deps: deps.filter((e) => e.to === c.name && placedNames.has(e.from)).map((e) => e.from) })));
-  const columns: AppContainer[][] = [];
-  for (const c of [...placed].sort((a, b) => a.name.localeCompare(b.name))) (columns[depth.get(c.name) ?? 0] ??= []).push(c);
+  const models = [...(app.models ?? [])].sort((a, b) => a.key.localeCompare(b.key));
+  const usesOf = (service: string) => models.filter((m) => m.usedBy.includes(service)).map((m) => modelNode(m.key));
+  const depth = depthColumns([
+    ...placed.map((c) => ({ id: c.name, deps: [...deps.filter((e) => e.to === c.name && placedNames.has(e.from)).map((e) => e.from), ...usesOf(c.name)] })),
+    ...models.map((m) => ({ id: modelNode(m.key), deps: [servingService(m, placedNames)].filter((s): s is string => !!s) })),
+  ]);
+  type Item = { kind: "container"; c: AppContainer } | { kind: "model"; m: AppModelInfo };
+  const columns: Item[][] = [];
+  for (const c of [...placed].sort((a, b) => a.name.localeCompare(b.name))) (columns[depth.get(c.name) ?? 0] ??= []).push({ kind: "container", c });
+  for (const m of models) (columns[depth.get(modelNode(m.key)) ?? 0] ??= []).push({ kind: "model", m });
   const pos = new Map<string, GraphBox>();
   const sidecars: { main: string; side: string }[] = [];
   let height = 0;
   columns.forEach((col, ci) => {
     const x = ci * (size.w + size.colGap);
     let y = 0;
-    for (const c of col) {
+    for (const item of col) {
+      if (item.kind === "model") {
+        pos.set(modelNode(item.m.key), { x, y, w: size.w, h: size.modelH });
+        y += size.modelH;
+        height = Math.max(height, y);
+        y += size.rowGap;
+        continue;
+      }
+      const c = item.c;
       pos.set(c.name, { x, y, w: size.w, h: size.h });
       y += size.h;
       for (const s of all.filter((s) => attached(s) && s.sidecarOf === c.name)) {
@@ -136,6 +162,14 @@ export function layoutAppGraph(app: Pick<AppModel, "workloads" | "edges">, size 
     pos,
     deps: deps.map((e) => ({ from: e.from, to: e.to, condition: e.condition })),
     sidecars,
+    models: models.map((m) => ({ id: modelNode(m.key), info: m })),
+    /** From each model to the services that use it. */
+    uses: models.flatMap((m) => m.usedBy.filter((u) => names.has(u)).map((u) => ({ from: modelNode(m.key), to: u }))),
+    /** From the app's Ollama service to each model it serves. */
+    serves: models.flatMap((m) => {
+      const s = servingService(m, placedNames);
+      return s ? [{ from: s, to: modelNode(m.key) }] : [];
+    }),
     width: Math.max(size.w, used * (size.w + size.colGap) - size.colGap),
     height: Math.max(size.h, height),
   };

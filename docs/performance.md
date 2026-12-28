@@ -141,6 +141,20 @@ GPU use is read with `nvidia-smi`, never as an engine call, and only on a GPU co
 
 The startup JavaScript grows by 6 KB (854 KB to 860 KB) for the Containers list's GPU chip and the calls behind it. The Run dialog's GPUs, the Stats tab's charts and Settings > Engines > GPUs load with the pages that show them, so Check GPU's steps don't bring the network diagnostics they share into startup.
 
+## Local models
+
+The Models page and AI setup ask for a scan of this computer's [model servers](../website/content/docs/local-models.md) when they open, then every 30 seconds while the window shows. Nothing else asks for one, and nothing asks while the window is hidden. A scan pings each server's usual port on loopback, all at once, then reads the models of those that answer. It runs no engine command: Model Runner is read over HTTP, and Foundry Local's CLI runs at most once a minute, off the scan's path. `src/test/perf/polling.dom.test.tsx` holds `models_scan` to `/models` and `/ai`, at most 2 a minute with the window visible and none while hidden, and checks every route's engine calls with the flag on.
+
+| Measure | Budget | Now |
+|---|---|---|
+| A scan with every server absent | 1 s | About 185 ms on Windows, the median of three in `models::tests::with_every_server_absent_a_scan_ends_in_under_a_second`. It took 630 to 690 ms before a port with no listener got a 150 ms ping: Windows retries a refused connection on loopback for about a second, so each absent server cost the whole 600 ms ping. Elsewhere a refused connection returns at once |
+| A scan with Ollama answering, two models | None | 145 ms, Ollama 0.40.26 in a container on Docker Desktop (`models::live`); 570 ms with the test PC's CPU busy with other builds |
+| Test, `smollm:135m` on the CPU | None | 64 tokens at 91 tokens a second, the first after 963 ms, 518 ms of it loading the model; 14 tokens a second with the CPU busy |
+
+A pull reports its progress to Activity at most every 100 ms, and Test sends the reply in 100 ms batches, so a fast model doesn't redraw the dialog on every token.
+
+The startup JavaScript grows by 1.5 KB (886 KB to 888 KB, against main's build) for the Models link in the sidebar and a model pull's progress in Activity. The Models page, its dialogs, AI setup's **Found on this PC** and an app's models load with the pages that show them.
+
 ## Installing and starting
 
 The [install checks](releasing.md#install-checks) time each step on GitHub's runners. Starting runs from launching Quayside to its MCP server answering through `quayside mcp`, which comes after the backend's setup; a check fails when that takes more than 30 seconds. These are 0.11.2's published installers, upgraded from 0.11.1, in [one run](https://github.com/IEvangelist/quayside/actions/runs/52196362309) in December 2026:

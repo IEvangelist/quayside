@@ -6,6 +6,7 @@
  * minute, and counts the IPC calls that reach an engine or a cluster. A page or feature that polls
  * more fails here, naming the route and the commands. It runs in the w1-gpu-nvidia world, so GPU
  * use is held to its own budget: read only on a GPU container's Stats tab, once every 2 seconds.
+ * Local models' scans of 127.0.0.1 have one too: only the Models page and AI setup ask.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
@@ -33,6 +34,9 @@ const GPU_ROUTE = "/containers/ollama?tab=stats";
 const ENERGY_SAMPLING = "energy_sample";
 const ENERGY_STATUS = "energy_status";
 const ENERGY_ROUTES = new Set(["/containers/shop-api-1?tab=stats", GPU_ROUTE]);
+/** Model servers on 127.0.0.1 (src/lib/models.ts): asked only while the Models page or AI setup shows, once a SCAN_INTERVAL, and never hidden. */
+const MODEL_SCAN = "models_scan";
+const MODEL_ROUTES = new Set(["/models", "/ai"]);
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
 
@@ -93,6 +97,7 @@ const ROUTES = [
   "/storage",
   "/sandboxes",
   "/templates",
+  "/models",
   "/security",
   "/explore",
   "/deploy",
@@ -129,7 +134,7 @@ function show(state: DocumentVisibilityState) {
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
 
-/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples (which take no engine) on their own. */
+/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples and model scans (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
   const counts = new Map<string, number>();
   for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
@@ -138,7 +143,8 @@ function engineCallsSince(seq: number) {
   const gpu = calls().filter((c) => c.seq > seq && c.cmd === GPU_SAMPLING).length;
   const energy = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_SAMPLING).length;
   const energyReads = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_STATUS).length;
-  return { all, polls: all - samples, samples, gpu, energy, energyReads, counts };
+  const scans = calls().filter((c) => c.seq > seq && c.cmd === MODEL_SCAN).length;
+  return { all, polls: all - samples, samples, gpu, energy, energyReads, scans, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -171,7 +177,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Dev containers come with their own scenarios; the dev container page needs some to show.
@@ -209,6 +215,7 @@ beforeAll(async () => {
     import("../../pages/NetworkDetail"),
     import("../../pages/Ports"),
     import("../../pages/Sandboxes"),
+    import("../../pages/Models"),
     import("../../lib/insightsRunner"),
     import("../../lib/backgroundDiagnosis"),
     import("../../components/ai/AskDock"),
@@ -261,9 +268,11 @@ describe("the polling budget", () => {
     const { STATS_INTERVAL } = await import("../../lib/queries");
     const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
     const { ENERGY_SAMPLE_INTERVAL } = await import("../../lib/energy");
+    const { SCAN_INTERVAL } = await import("../../lib/models");
     const maxSamples = 60_000 / STATS_INTERVAL;
     const maxGpuSamples = 60_000 / GPU_SAMPLE_INTERVAL;
     const maxEnergySamples = 60_000 / ENERGY_SAMPLE_INTERVAL;
+    const maxScans = 60_000 / SCAN_INTERVAL;
     const results: {
       route: string;
       polls: number;
@@ -271,9 +280,11 @@ describe("the polling budget", () => {
       gpu: number;
       energy: number;
       energyReads: number;
+      scans: number;
       hidden: number;
       hiddenGpu: number;
       hiddenEnergy: number;
+      hiddenScans: number;
       measured: number;
       showing: string;
       whileHidden: string;
@@ -304,9 +315,11 @@ describe("the polling budget", () => {
         gpu: visible.gpu,
         energy: visible.energy,
         energyReads: visible.energyReads + hidden.energyReads,
+        scans: visible.scans,
         hidden: hidden.all,
         hiddenGpu: hidden.gpu,
         hiddenEnergy: hidden.energy,
+        hiddenScans: hidden.scans,
         measured,
         showing: breakdown(visible.counts),
         whileHidden: breakdown(hidden.counts),
@@ -329,6 +342,9 @@ describe("the polling budget", () => {
       ...(r.energyReads > 0 ? [`${r.route}: ${r.energyReads} energy status reads over two minutes; it's read once and kept fresh by its event`] : []),
       ...(r.measured > (r.route === "/storage" ? STORAGE_LOOKS : 0) ? [`${r.route}: ${r.measured} WSL breakdowns over two minutes; only Storage measures WSL, ${STORAGE_LOOKS} looks as it opens`] : []),
       ...(r.route === "/storage" && r.measured === 0 ? [`${r.route}: no WSL breakdown, so the WSL sections didn't load`] : []),
+      ...(r.scans > (MODEL_ROUTES.has(r.route) ? maxScans : 0) ? [`${r.route}: ${r.scans} model server scans a minute; only Models and AI setup ask, one every ${SCAN_INTERVAL / 1000} s`] : []),
+      ...(r.hiddenScans > 0 ? [`${r.route}: ${r.hiddenScans} model server scans a minute while hidden`] : []),
+      ...(r.route === "/models" && r.scans === 0 ? [`${r.route}: no model server scans while showing`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);
