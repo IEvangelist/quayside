@@ -761,3 +761,30 @@ async fn call_any<S: rmcp::service::Service<rmcp::RoleClient>>(
     let text = result.content.iter().filter_map(|c| c.as_text()).map(|t| t.text.clone()).collect::<Vec<_>>().join("\n");
     (result.is_error == Some(true), text)
 }
+
+/// Tokio gives a runtime thread 2 MiB of stack, and a debug build gives every temporary of every
+/// branch a slot in its function's frame. When `dispatch` awaited each tool in place, a call that
+/// stopped at its arguments needed 1.6 MiB of it. Built and boxed one at a time, it needs under
+/// 100 KiB; a tool whose future is built in `dispatch`'s frame again fails here first.
+#[test]
+fn a_tool_call_leaves_a_runtime_thread_most_of_its_stack() {
+    std::thread::Builder::new()
+        .name("a tool call in 256 KiB of stack".into())
+        .stack_size(256 << 10)
+        .spawn(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            let ctx = super::tools::Ctx {
+                host: host(None),
+                session: 1,
+                client: "test".into(),
+                grants: Arc::default(),
+                progress: Arc::new(|_| Box::pin(async {})),
+                bound: None,
+            };
+            let outcome = runtime.block_on(super::tools::call(&ctx, "inspect", json!({ "bogus": true }).as_object().cloned()));
+            assert!(matches!(&outcome.result, Err(e) if e.contains("aren't valid")), "{:?}", outcome.result);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

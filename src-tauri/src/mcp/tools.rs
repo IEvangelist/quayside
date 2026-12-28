@@ -1182,8 +1182,7 @@ impl Stop {
 
 pub async fn call(ctx: &Ctx, name: &str, args: Option<JsonObject>) -> Outcome {
     let mut consent = None;
-    // Boxed: every tool's future is in one match, too large for a runtime thread's stack in debug builds.
-    let result = Box::pin(dispatch(ctx, name, Value::Object(args.unwrap_or_default()), &mut consent)).await;
+    let result = dispatch(ctx, name, Value::Object(args.unwrap_or_default()), &mut consent).await;
     Outcome { result: result.map_err(Stop::message), consent }
 }
 
@@ -1193,7 +1192,7 @@ pub async fn read(ctx: &Ctx, name: &str, args: Value) -> Result<String, String> 
         return Err(format!("{name} isn't a read tool."));
     }
     let mut consent = None;
-    Box::pin(dispatch(ctx, name, args, &mut consent)).await.map_err(Stop::message)
+    dispatch(ctx, name, args, &mut consent).await.map_err(Stop::message)
 }
 
 /// Masks secrets, then serializes compactly within the size cap.
@@ -1499,97 +1498,118 @@ struct ScaleArgs {
 /// The most pods scale_workload sets, as its schema says.
 const MAX_REPLICAS: u32 = 1000;
 
-async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Consent>) -> Result<String, Stop> {
+/// A tool's work, boxed so that whatever awaits it holds only a pointer.
+type ToolFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, Stop>> + Send + 'a>>;
+
+/// Builds a tool's future in a frame of its own and boxes it. Debug builds give every temporary of
+/// every branch a slot in its function's frame, so a `dispatch` that awaited each tool in place
+/// took 1.6 MiB of a runtime thread's 2 MiB stack before any tool ran. `Box::pin(tool(..))` alone
+/// doesn't help: `tool(..)` is still built in the caller's frame first.
+fn boxed<'a, F, Fut>(make: F) -> ToolFuture<'a>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<String, Stop>> + Send + 'a,
+{
+    Box::pin(make())
+}
+
+fn refused<'a>(stop: Stop) -> ToolFuture<'a> {
+    Box::pin(std::future::ready(Err(stop)))
+}
+
+/// Each tool's work. Every arm is `boxed(move || async move { .. })`, or a toolset's own function
+/// that returns a `ToolFuture`, so that no tool's future is built in this frame.
+fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Option<Consent>) -> ToolFuture<'a> {
     let Some(spec) = spec(name) else {
-        return Err(Stop::Invalid(format!("Quayside has no tool named {name}.")));
+        return refused(Stop::Invalid(format!("Quayside has no tool named {name}.")));
     };
     if let Some(feature) = feature_of(name).filter(|f| !crate::features::enabled(*f)) {
-        return Err(Stop::Invalid(crate::features::refusal(feature)));
+        return refused(Stop::Invalid(crate::features::refusal(feature)));
     }
     match name {
-        "get_engines" => {
+        "get_engines" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             engines(ctx).await.map(render)
-        }
-        "get_insights" => Box::pin(insights(ctx, parse(args)?)).await.map(render),
-        "list_containers" => list_containers(ctx, parse(args)?).await.map(render),
-        "list_images" => {
+        }),
+        "get_insights" => boxed(move || async move { insights(ctx, parse(args)?).await.map(render) }),
+        "list_containers" => boxed(move || async move { list_containers(ctx, parse(args)?).await.map(render) }),
+        "list_images" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
             Ok(render(json!({ "engine": backend.kind, "images": capped(backend.images().await?, MAX_ITEMS) })))
-        }
-        "list_volumes" => {
+        }),
+        "list_volumes" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
             Ok(render(json!({ "engine": backend.kind, "volumes": capped(backend.volumes().await?, MAX_ITEMS) })))
-        }
-        "list_networks" => {
+        }),
+        "list_networks" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
             Ok(render(json!({ "engine": backend.kind, "networks": capped(backend.networks().await?, MAX_ITEMS) })))
-        }
-        "list_endpoints" => list_endpoints(ctx, parse(args)?).await.map(render),
-        "inspect" => {
+        }),
+        "list_endpoints" => boxed(move || async move { list_endpoints(ctx, parse(args)?).await.map(render) }),
+        "inspect" => boxed(move || async move {
             let a: InspectArgs = parse(args)?;
             let id = operand(&a.id, "name or ID")?;
             Ok(render(ctx.host.backend()?.inspect(a.kind, &id).await?))
-        }
-        "get_logs" => logs(ctx, parse(args)?).await.map(render),
-        "list_apps" => {
+        }),
+        "get_logs" => boxed(move || async move { logs(ctx, parse(args)?).await.map(render) }),
+        "list_apps" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             list_apps(ctx).await.map(render)
-        }
-        "get_app" => {
+        }),
+        "get_app" => boxed(move || async move {
             let a: AppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Ok(render(json!(Box::pin(kube_app(ctx, &a.app)).await?.1)));
+                return Ok(render(json!(kube_app(ctx, &a.app).await?.1)));
             }
             let backend = ctx.host.backend()?;
             Ok(render(json!(find_app(ctx, &backend, &a.app).await?)))
-        }
-        "get_app_notes" => {
+        }),
+        "get_app_notes" => boxed(move || async move {
             let a: AppArgs = parse(args)?;
             let (app, engine) = notes_target(ctx, &a.app)?;
             let notes: Vec<Value> = crate::notes::list(&ctx.host.data_dir(), engine, &app).iter().map(note_json).collect();
             Ok(render(json!({ "app": app, "notes": notes })))
-        }
-        "add_app_note" => Box::pin(add_app_note(ctx, spec, parse(args)?, consent)).await,
-        "get_preflight" => preflight(ctx, parse(args)?).await.map(render),
-        "get_network_findings" => network_findings(ctx, parse(args)?).await.map(render),
-        "get_proxy_status" => {
+        }),
+        "add_app_note" => boxed(move || async move { add_app_note(ctx, spec, parse(args)?, consent).await }),
+        "get_preflight" => boxed(move || async move { preflight(ctx, parse(args)?).await.map(render) }),
+        "get_network_findings" => boxed(move || async move { network_findings(ctx, parse(args)?).await.map(render) }),
+        "get_proxy_status" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             proxy_status(ctx).await.map(render)
-        }
-        "list_scan_reports" => {
+        }),
+        "list_scan_reports" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
             Ok(render(json!({ "engine": backend.kind, "reports": capped(crate::security::reports(&ctx.host.data_dir(), backend.kind), MAX_ITEMS) })))
-        }
-        "get_scan_report" => scan_report(ctx, parse(args)?).await.map(render),
-        "get_container_stats" => container_stats(ctx, parse(args)?).await.map(render),
-        "get_gpus" => {
+        }),
+        "get_scan_report" => boxed(move || async move { scan_report(ctx, parse(args)?).await.map(render) }),
+        "get_container_stats" => boxed(move || async move { container_stats(ctx, parse(args)?).await.map(render) }),
+        "get_gpus" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             gpus(ctx).await.map(render)
-        }
-        "list_builds" => list_builds(ctx, parse(args)?).map(render),
-        "get_build" => get_build(ctx, parse(args)?).map(render),
-        "list_app_files" => list_app_files(ctx, parse(args)?).await.map(render),
-        "read_app_file" => read_app_file(ctx, parse(args)?).await,
-        "check_dockerfile" => check_dockerfile(ctx, parse(args)?).await,
-        "get_image_readiness" => Box::pin(image_readiness(ctx, parse(args)?)).await,
-        "get_disk_usage" => {
+        }),
+        "list_builds" => boxed(move || async move { list_builds(ctx, parse(args)?).map(render) }),
+        "get_build" => boxed(move || async move { get_build(ctx, parse(args)?).map(render) }),
+        "list_app_files" => boxed(move || async move { list_app_files(ctx, parse(args)?).await.map(render) }),
+        "read_app_file" => boxed(move || async move { read_app_file(ctx, parse(args)?).await }),
+        "check_dockerfile" => boxed(move || async move { check_dockerfile(ctx, parse(args)?).await }),
+        "get_image_readiness" => boxed(move || async move { image_readiness(ctx, parse(args)?).await }),
+        "get_disk_usage" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
-            let disk = Box::pin(backend.disk_overview()).await?;
+            let disk = backend.disk_overview().await?;
             // Engines without BuildKit, or a Buildx that fails, leave builders out rather than failing the call.
             let builders = if crate::engine::builders::clears_cache(backend.kind) { backend.builders().await.ok() } else { None };
             Ok(render(json!({ "engine": backend.kind, "disk": disk, "builders": builders })))
-        }
-        "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
-        "get_image_packages" => image_packages(ctx, parse(args)?).await.map(render),
-        "image_efficiency" => Box::pin(image_efficiency(ctx, parse(args)?)).await.map(render),
-        "compare_images" => Box::pin(compare_images(ctx, parse(args)?)).await.map(render),
-        "get_registry_manifest" => {
+        }),
+        "get_image_history" => boxed(move || async move { image_history(ctx, parse(args)?).await.map(render) }),
+        "get_image_packages" => boxed(move || async move { image_packages(ctx, parse(args)?).await.map(render) }),
+        "image_efficiency" => boxed(move || async move { image_efficiency(ctx, parse(args)?).await.map(render) }),
+        "compare_images" => boxed(move || async move { compare_images(ctx, parse(args)?).await.map(render) }),
+        "get_registry_manifest" => boxed(move || async move {
             let a: RegistryArgs = parse(args)?;
             let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
             let platform = a.platform.as_deref().map(|p| operand(p, "platform")).transpose()?;
@@ -1603,25 +1623,24 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
                 }
             }
             Ok(render(crate::layers::oci::summary(&reference, platform.as_deref()).await?))
-        }
-        "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
-        "remove_volume" => Box::pin(remove_volume(ctx, spec, parse(args)?, consent)).await,
-        "prune_build_cache" => {
+        }),
+        "remove_image" => boxed(move || async move { remove_image(ctx, spec, parse(args)?, consent).await }),
+        "remove_volume" => boxed(move || async move { remove_volume(ctx, spec, parse(args)?, consent).await }),
+        "prune_build_cache" => boxed(move || async move {
             parse::<NoArgs>(args)?;
-            Box::pin(prune_build_cache(ctx, spec, consent)).await
-        }
-        // Boxed: a build's future is large, and tool calls run on runtime threads with ordinary stacks.
-        "rebuild_image" => Box::pin(rebuild_image(ctx, spec, parse(args)?, consent)).await,
-        "edit_app_file" => Box::pin(edit_app_file(ctx, spec, parse(args)?, consent)).await,
-        "undo_app_file_edit" => Box::pin(undo_app_file_edit(ctx, spec, parse(args)?, consent)).await,
-        "restart_service" => {
+            prune_build_cache(ctx, spec, consent).await
+        }),
+        "rebuild_image" => boxed(move || async move { rebuild_image(ctx, spec, parse(args)?, consent).await }),
+        "edit_app_file" => boxed(move || async move { edit_app_file(ctx, spec, parse(args)?, consent).await }),
+        "undo_app_file_edit" => boxed(move || async move { undo_app_file_edit(ctx, spec, parse(args)?, consent).await }),
+        "restart_service" => boxed(move || async move {
             let a: ServiceArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), None, false, consent)).await;
+                return kube_action(ctx, spec, &a.app, Some(&a.service), None, false, consent).await;
             }
             restart_service(ctx, spec, a, consent).await
-        }
-        "scale_workload" => {
+        }),
+        "scale_workload" => boxed(move || async move {
             let a: ScaleArgs = parse(args)?;
             if a.replicas > MAX_REPLICAS {
                 return Err(Stop::Invalid(format!("replicas can be at most {MAX_REPLICAS}.")));
@@ -1629,67 +1648,67 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             if !is_kube(&a.app) {
                 return Err(Stop::Invalid("scale_workload works on Kubernetes apps (ids like k8s/<namespace>/<name>). For a Compose app, set replicas in its compose file and use apply_app_changes.".into()));
             }
-            Box::pin(kube_action(ctx, spec, &a.app, Some(&a.workload), Some(a.replicas), false, consent)).await
-        }
-        "rebuild_service" => rebuild_service(ctx, spec, parse(args)?, consent).await,
-        "start_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await,
-        "stop_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Stop, consent).await,
-        "restart_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Restart, consent).await,
-        "remove_container" => remove_container(ctx, spec, parse(args)?, consent).await,
-        "rename_container" => Box::pin(rename_container(ctx, spec, parse(args)?, consent)).await,
-        "commit_container" => Box::pin(commit_container(ctx, spec, parse(args)?, consent)).await,
-        "pull_image" => pull_image(ctx, spec, parse(args)?, consent).await,
-        "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => {
+            kube_action(ctx, spec, &a.app, Some(&a.workload), Some(a.replicas), false, consent).await
+        }),
+        "rebuild_service" => boxed(move || async move { rebuild_service(ctx, spec, parse(args)?, consent).await }),
+        "start_container" => boxed(move || async move { container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await }),
+        "stop_container" => boxed(move || async move { container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Stop, consent).await }),
+        "restart_container" => boxed(move || async move { container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Restart, consent).await }),
+        "remove_container" => boxed(move || async move { remove_container(ctx, spec, parse(args)?, consent).await }),
+        "rename_container" => boxed(move || async move { rename_container(ctx, spec, parse(args)?, consent).await }),
+        "commit_container" => boxed(move || async move { commit_container(ctx, spec, parse(args)?, consent).await }),
+        "pull_image" => boxed(move || async move { pull_image(ctx, spec, parse(args)?, consent).await }),
+        "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => boxed(move || async move {
             let a: AppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, None, false, consent)).await;
+                return kube_action(ctx, spec, &a.app, None, None, false, consent).await;
             }
             app_action(ctx, spec, &a.app, false, consent).await
-        }
-        "remove_app" => {
+        }),
+        "remove_app" => boxed(move || async move {
             let a: RemoveAppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, None, a.remove_volumes, consent)).await;
+                return kube_action(ctx, spec, &a.app, None, None, a.remove_volumes, consent).await;
             }
             app_action(ctx, spec, &a.app, a.remove_volumes, consent).await
-        }
-        "run_network_trace" => network_trace(ctx, spec, parse(args)?, consent).await,
-        "run_network_doctor" => network_doctor(ctx, spec, parse(args)?, consent).await,
-        "scan_image" => scan_image(ctx, spec, parse(args)?, consent).await,
-        "get_events" => recent_events(ctx, parse(args)?).map(render),
-        "get_timeline" => timeline(ctx, parse(args)?).await.map(render),
-        "show_in_quayside" => show_in_quayside(ctx, parse(args)?),
-        "exec_in_container" => Box::pin(exec_in_container(ctx, spec, parse(args)?, consent)).await,
-        "run_container" => Box::pin(run_container(ctx, spec, parse(args)?, consent)).await,
-        "open_app" => Box::pin(open_app(ctx, spec, parse(args)?, consent)).await,
-        "create_network" => Box::pin(create_network(ctx, spec, parse(args)?, consent)).await,
-        "list_sandboxes" => {
+        }),
+        "run_network_trace" => boxed(move || async move { network_trace(ctx, spec, parse(args)?, consent).await }),
+        "run_network_doctor" => boxed(move || async move { network_doctor(ctx, spec, parse(args)?, consent).await }),
+        "scan_image" => boxed(move || async move { scan_image(ctx, spec, parse(args)?, consent).await }),
+        "get_events" => boxed(move || async move { recent_events(ctx, parse(args)?).map(render) }),
+        "get_timeline" => boxed(move || async move { timeline(ctx, parse(args)?).await.map(render) }),
+        "show_in_quayside" => boxed(move || async move { show_in_quayside(ctx, parse(args)?) }),
+        "exec_in_container" => boxed(move || async move { exec_in_container(ctx, spec, parse(args)?, consent).await }),
+        "run_container" => boxed(move || async move { run_container(ctx, spec, parse(args)?, consent).await }),
+        "open_app" => boxed(move || async move { open_app(ctx, spec, parse(args)?, consent).await }),
+        "create_network" => boxed(move || async move { create_network(ctx, spec, parse(args)?, consent).await }),
+        "list_sandboxes" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             sandbox::list(ctx).await.map(render)
-        }
-        "get_sandbox" => sandbox::get(ctx, parse(args)?).await.map(render),
-        "start_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, true, consent)).await,
-        "stop_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, false, consent)).await,
-        "exec_in_sandbox" => Box::pin(sandbox::exec(ctx, spec, parse(args)?, consent)).await,
-        "list_templates" => {
+        }),
+        "get_sandbox" => boxed(move || async move { sandbox::get(ctx, parse(args)?).await.map(render) }),
+        "start_sandbox" => boxed(move || async move { sandbox::lifecycle(ctx, spec, parse(args)?, true, consent).await }),
+        "stop_sandbox" => boxed(move || async move { sandbox::lifecycle(ctx, spec, parse(args)?, false, consent).await }),
+        "exec_in_sandbox" => boxed(move || async move { sandbox::exec(ctx, spec, parse(args)?, consent).await }),
+        "list_templates" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             templates::list(ctx).await.map(render)
-        }
-        "launch_template" => Box::pin(templates::launch_template(ctx, spec, parse(args)?, consent)).await,
-        "propose_container_files" => {
+        }),
+        "launch_template" => boxed(move || async move { templates::launch_template(ctx, spec, parse(args)?, consent).await }),
+        "propose_container_files" => boxed(move || async move {
             let a = parse(args)?;
             tokio::task::spawn_blocking(move || craft::propose(a)).await.map_err(|e| Stop::Invalid(e.to_string()))?
-        }
-        "write_container_files" => Box::pin(craft::write(ctx, spec, parse(args)?, consent)).await,
-        "list_save_points" => savepoints::list(ctx, parse(args)?).await.map(render),
-        "take_save_point" => Box::pin(savepoints::take(ctx, spec, parse(args)?, consent)).await,
-        "restore_save_point" => Box::pin(savepoints::restore(ctx, spec, parse(args)?, consent)).await,
-        "list_remote_engines" => {
+        }),
+        "write_container_files" => boxed(move || async move { craft::write(ctx, spec, parse(args)?, consent).await }),
+        "list_save_points" => boxed(move || async move { savepoints::list(ctx, parse(args)?).await.map(render) }),
+        "take_save_point" => boxed(move || async move { savepoints::take(ctx, spec, parse(args)?, consent).await }),
+        "restore_save_point" => boxed(move || async move { savepoints::restore(ctx, spec, parse(args)?, consent).await }),
+        "list_remote_engines" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             remote::list(ctx).await.map(render)
-        }
-        "test_remote_engine" => remote::test(ctx, parse(args)?).await.map(render),
-        _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
+        }),
+        "test_remote_engine" => boxed(move || async move { remote::test(ctx, parse(args)?).await.map(render) }),
+        _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
 
