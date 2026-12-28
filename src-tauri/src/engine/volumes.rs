@@ -381,6 +381,7 @@ mod tests {
             created_at: None,
             containers: None,
             pin: None,
+            held: None,
         };
         assert_eq!(installed_helper(&[image("busybox", None)]), None, "an untagged busybox isn't busybox:latest");
         assert_eq!(installed_helper(&[image("busybox", None), image("docker.io/library/alpine", Some("latest"))]), Some("alpine:latest"));
