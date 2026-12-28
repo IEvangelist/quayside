@@ -153,7 +153,7 @@ The Models page and AI setup ask for a scan of this computer's [model servers](.
 
 A pull reports its progress to Activity at most every 100 ms, and Test sends the reply in 100 ms batches, so a fast model doesn't redraw the dialog on every token.
 
-The startup JavaScript grows by 1.5 KB (886 KB to 888 KB, against main's build) for the Models link in the sidebar and a model pull's progress in Activity. The Models page, its dialogs, AI setup's **Found on this PC** and an app's models load with the pages that show them.
+The startup JavaScript grows by 1 KB (859 KB to 860 KB, against main's build) for the `/models` route, the Models link in the sidebar and a model pull's progress in Activity. The Models page, its dialogs and glyph, AI setup's **Found on this PC** and an app's models load with the pages that show them.
 
 ## Installing and starting
 

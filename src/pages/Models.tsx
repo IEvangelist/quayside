@@ -57,7 +57,7 @@ const COLUMNS: (ColumnSpec & { id: ColumnId; label: string; className: string; s
   { id: "model", label: "Model", className: "", min: 168, max: 360, grow: 1, sortable: true },
   { id: "size", label: "Size", className: "", min: 72, max: 110, sortable: true, keep: true },
   { id: "context", label: "Context", className: "", min: 72, max: 100, hide: 2, sortable: true },
-  { id: "gpu", label: "GPU", className: "", min: 150, max: 260, grow: 1, sortable: true },
+  { id: "gpu", label: "GPU", className: "", min: 176, max: 260, grow: 1, sortable: true },
   { id: "loaded", label: "In memory", className: "", min: 96, max: 180, hide: 1, sortable: true },
   { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true, sortable: false },
 ];
