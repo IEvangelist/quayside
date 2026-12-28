@@ -33,6 +33,7 @@ export const APP_LINKS = {
   "Settings > Backup": "/settings?section=backup",
   "Settings > Labs": "/settings?section=labs",
   "Settings > Alert rules": "/settings?section=log-alerts",
+  "Settings > Resource saver": "/settings?section=resource-saver",
   "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
   "Storage > WSL disks": "/storage",

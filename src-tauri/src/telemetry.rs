@@ -1024,6 +1024,8 @@ pub async fn diagnostics_health(state: tauri::State<'_, crate::state::AppState>,
 async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck> {
     let engine = async {
         match engine {
+            // Checking a resting engine would wake it.
+            Some(kind) if crate::saver::resting(kind) => vec![crate::saver::resting_check(kind)],
             Some(kind) => engine_checks(kind).await,
             None => vec![check("engine", "Engine", Health::Warn, "No engine is selected.".into())],
         }
@@ -1042,6 +1044,7 @@ async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck>
     checks.extend(storage_checks(data_dir));
     checks.extend(crate::policy::health_checks());
     checks.extend(crate::features::health_checks());
+    checks.extend(crate::saver::health_checks());
     checks
 }
 

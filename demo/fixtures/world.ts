@@ -403,10 +403,11 @@ export function renameContainer(id: string, name: string) {
 const live = new Map<string, { state: ContainerState; health: Health | null; since: number }>();
 for (const c of DEFS) live.set(c.name, { state: c.state, health: c.health, since: ago(c.upFor) });
 
-export function setState(id: string, state: ContainerState) {
+/** Sets a container's state, as of `at` (Unix seconds) when given, else now. */
+export function setState(id: string, state: ContainerState, at?: number) {
   const def = DEFS.find((c) => containerId(c.name) === id || nameOf(c) === id);
   if (!def) return;
-  live.set(def.name, { state, health: state === "running" ? def.health : null, since: Math.floor(Date.now() / 1000) });
+  live.set(def.name, { state, health: state === "running" ? def.health : null, since: at ?? Math.floor(Date.now() / 1000) });
 }
 
 export function defOf(id: string) {

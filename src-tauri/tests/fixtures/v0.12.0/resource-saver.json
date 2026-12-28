@@ -1,0 +1,5 @@
+{
+  "minutes": { "docker": 15, "podman": 30 },
+  "awakeForCluster": true,
+  "awakeForWatch": false
+}

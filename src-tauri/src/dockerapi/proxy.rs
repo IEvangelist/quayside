@@ -52,6 +52,9 @@ pub struct Conn {
     pub target: Result<Arc<Target>, String>,
     /// The WSL distro the client runs in, when it came through Quayside's WSL bridge.
     pub origin: Option<String>,
+    /// A Docker client's connection to Quayside's endpoint: its requests wake a resting engine and
+    /// keep it in use (Resource saver). Quayside's own connections do neither.
+    client: bool,
     upstream: tokio::sync::Mutex<Option<SendRequest<Body>>>,
 }
 
@@ -61,7 +64,11 @@ impl Conn {
     }
 
     pub fn from_distro(target: Result<Arc<Target>, String>, origin: Option<String>) -> Arc<Self> {
-        Arc::new(Self { target, origin, upstream: tokio::sync::Mutex::new(None) })
+        Arc::new(Self { target, origin, client: false, upstream: tokio::sync::Mutex::new(None) })
+    }
+
+    fn client(target: Result<Arc<Target>, String>, origin: Option<String>) -> Arc<Self> {
+        Arc::new(Self { target, origin, client: true, upstream: tokio::sync::Mutex::new(None) })
     }
 
     async fn ready_sender<'a>(&self, slot: &'a mut Option<SendRequest<Body>>) -> Result<&'a mut SendRequest<Body>, String> {
@@ -345,19 +352,74 @@ where
 {
     use tokio::io::AsyncReadExt;
     match opening(&mut stream).await {
-        Opening::Distro(distro) => serve(stream, Conn::from_distro(target, Some(distro))).await,
+        Opening::Distro(distro) => serve(stream, Conn::client(target, Some(distro))).await,
         // The byte read to tell goes back in front of the rest.
         Opening::Request(first) => {
             let (reader, writer) = tokio::io::split(stream);
-            serve(tokio::io::join(std::io::Cursor::new([first]).chain(reader), writer), Conn::new(target)).await;
+            serve(tokio::io::join(std::io::Cursor::new([first]).chain(reader), writer), Conn::client(target, None)).await;
         }
         Opening::Closed => {}
     }
 }
 
+/// A response body that keeps the engine in use until it's all sent, or the client goes.
+struct Held {
+    body: Body,
+    _busy: crate::saver::Busy,
+}
+
+impl hyper::body::Body for Held {
+    type Data = Bytes;
+    type Error = hyper::Error;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, hyper::Error>>> {
+        hyper::body::Body::poll_frame(std::pin::Pin::new(&mut self.body), cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        hyper::body::Body::is_end_stream(&self.body)
+    }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        hyper::body::Body::size_hint(&self.body)
+    }
+}
+
+/// Resource saver's part in a client's request: it wakes a resting engine, waiting up to 30
+/// seconds, and keeps the engine in use until the answer is sent. Following events doesn't keep it
+/// in use: editors and other tools follow them for hours, only to hear about changes. With the
+/// saver off this holds nothing.
+async fn awake_for(req: &Request<Incoming>) -> Result<Option<crate::saver::Busy>, Response<Body>> {
+    if !crate::saver::on() {
+        return Ok(None);
+    }
+    if crate::saver::resting_now() {
+        let client = req.headers().get(header::USER_AGENT).and_then(|v| v.to_str().ok()).and_then(crate::saver::client_from_agent);
+        if let Err(why) = crate::saver::wake_for(crate::saver::Waker::Client(client), crate::saver::CLIENT_WAIT).await {
+            return Err(error(StatusCode::SERVICE_UNAVAILABLE, why));
+        }
+    }
+    if api_path(req.uri().path()) == "/events" {
+        crate::saver::touch();
+        return Ok(None);
+    }
+    Ok(crate::saver::request())
+}
+
 async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
     let scope = crate::telemetry::Scope::begin();
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
+    let busy = if conn.client { awake_for(&req).await } else { Ok(None) };
+    let busy = match busy {
+        Ok(busy) => busy,
+        Err(refused) => {
+            super::record(&scope, &method, &path, refused.status());
+            return refused;
+        }
+    };
     let response = scope
         .run(async {
             match conn.target.clone() {
@@ -374,7 +436,10 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
         })
         .await;
     super::record(&scope, &method, &path, response.status());
-    response
+    match busy {
+        Some(busy) => response.map(|body| Held { body, _busy: busy }.boxed()),
+        None => response,
+    }
 }
 
 #[cfg(test)]

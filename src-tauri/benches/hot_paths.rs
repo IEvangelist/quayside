@@ -365,7 +365,17 @@ fn log_queries(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake);
+/// Resource saver's idle clock, which every engine event and Docker API request updates while the
+/// flag is on: 10,000 container events, each with a request.
+fn saver(c: &mut Criterion) {
+    assert!(!bench::saver_idle(100), "nothing idles while containers come and go");
+    let mut group = c.benchmark_group("saver");
+    group.sample_size(50).throughput(Throughput::Elements(10_000));
+    group.bench_function("track_10k_events_and_requests", |b| b.iter(|| bench::saver_idle(black_box(10_000))));
+    group.finish();
+}
+
+criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver);
 criterion_main!(benches);
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,

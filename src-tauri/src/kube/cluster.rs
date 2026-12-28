@@ -285,6 +285,12 @@ fn runtime() -> std::sync::MutexGuard<'static, Running> {
     RUNTIME.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Whether Quayside's cluster is starting or running, from what Quayside started; asks nothing.
+pub fn running() -> bool {
+    let rt = runtime();
+    rt.starting || rt.child.is_some()
+}
+
 /// Whether the WSL distro cluster can run here.
 pub fn support() -> Support {
     if !cfg!(windows) {

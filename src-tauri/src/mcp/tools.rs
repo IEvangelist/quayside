@@ -67,6 +67,7 @@ mod podman;
 mod remote;
 mod sandbox;
 mod savepoints;
+mod saver;
 mod templates;
 mod wsl;
 
@@ -118,6 +119,11 @@ pub trait Host: Send + Sync + 'static {
     /// The Kubernetes port-forwards Quayside keeps running.
     fn forwards(&self) -> Vec<crate::kube::Forward> {
         Vec::new()
+    }
+    /// Before a tool that needs the engine: wakes it when Resource saver rested it, and counts the
+    /// call as use. The error says it didn't wake and why.
+    fn engine_needed(&self, _client: &str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + '_>> {
+        Box::pin(std::future::ready(Ok(())))
     }
 }
 
@@ -574,6 +580,8 @@ pub const SPECS: &[Spec] = &[
         "Get WSL Storage",
         "Windows: each WSL disk's size on the drive, what's used inside and what compacting frees, and the memory WSL's VMs hold.",
     ),
+    reader("get_resource_saver", "Get Resource Saver", "Whether the engine in use rests when idle, when it rests next, and its last rest and wake."),
+    changer("rest_engine", "Rest Engine", "Stops the idle engine in use to free memory; anything that needs it wakes it. Asks the user first.", false),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -689,6 +697,7 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset { name: "wsl", summary: "WSL disks and memory", tools: &["get_wsl_storage"] },
     Toolset { name: "podman", summary: "pods, Kubernetes YAML, secrets", tools: &["list_pods", "pod_action", "generate_kube", "play_kube", "list_secrets"] },
+    Toolset { name: "saver", summary: "rest the idle engine to free memory", tools: &["get_resource_saver", "rest_engine"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -697,8 +706,12 @@ pub fn toolset(name: &str) -> Option<&'static Toolset> {
 
 /// Tools that belong to a Labs feature: listed, and callable, only while it's on. A feature adds
 /// its tools here as it lands; they go in a toolset, never the core.
-pub const LABS: &[(&str, crate::features::FeatureId)] =
-    &[("get_timeline", crate::features::FeatureId::ChangeTimeline), ("get_log_alerts", crate::features::FeatureId::LogAlerts)];
+pub const LABS: &[(&str, crate::features::FeatureId)] = &[
+    ("get_timeline", crate::features::FeatureId::ChangeTimeline),
+    ("get_log_alerts", crate::features::FeatureId::LogAlerts),
+    ("get_resource_saver", crate::features::FeatureId::ResourceSaver),
+    ("rest_engine", crate::features::FeatureId::ResourceSaver),
+];
 
 /// The Labs feature a tool belongs to, if any.
 pub fn feature_of(name: &str) -> Option<crate::features::FeatureId> {
@@ -1353,15 +1366,45 @@ impl Stop {
 }
 
 pub async fn call(ctx: &Ctx, name: &str, args: Option<JsonObject>) -> Outcome {
+    if needs_engine(name)
+        && let Err(why) = ctx.host.engine_needed(&ctx.client).await
+    {
+        return Outcome { result: Err(why), consent: None };
+    }
     let mut consent = None;
     let result = dispatch(ctx, name, Value::Object(args.unwrap_or_default()), &mut consent).await;
     Outcome { result: result.map_err(Stop::message), consent }
+}
+
+/// Whether a tool reaches the engine, so a resting one wakes first. These read Quayside's own
+/// records, the registry or nothing at all.
+fn needs_engine(name: &str) -> bool {
+    !matches!(
+        name,
+        "get_engines"
+            | "show_in_quayside"
+            | "get_events"
+            | "get_app_notes"
+            | "list_builds"
+            | "get_build"
+            | "check_dockerfile"
+            | "get_registry_manifest"
+            | "list_scan_reports"
+            | "propose_container_files"
+            | "list_remote_engines"
+            | "test_remote_engine"
+            | "get_resource_saver"
+            | "rest_engine"
+    )
 }
 
 /// Only read tools: what `resources/read` may run.
 pub async fn read(ctx: &Ctx, name: &str, args: Value) -> Result<String, String> {
     if spec(name).is_none_or(|s| s.effect != Effect::Read) {
         return Err(format!("{name} isn't a read tool."));
+    }
+    if needs_engine(name) {
+        ctx.host.engine_needed(&ctx.client).await?;
     }
     let mut consent = None;
     dispatch(ctx, name, args, &mut consent).await.map_err(Stop::message)
@@ -1924,6 +1967,14 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "generate_kube" => boxed(move || async move { podman::generate(ctx, parse(args)?).await }),
         "pod_action" => boxed(move || async move { podman::pod_action(ctx, spec, parse(args)?, consent).await }),
         "play_kube" => boxed(move || async move { podman::play(ctx, spec, parse(args)?, consent).await }),
+        "get_resource_saver" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            saver::status(ctx).await.map(render)
+        }),
+        "rest_engine" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            saver::rest(ctx, spec, consent).await
+        }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

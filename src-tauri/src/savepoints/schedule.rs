@@ -94,8 +94,12 @@ pub enum JobEvent {
     Finished { job_id: String, engine: EngineKind, title: String, status: RunStatus, message: String, schedule: String, volume: String },
 }
 
-/// The engine's backend when it's ready, or why it isn't.
+/// The engine's backend when it's ready, or why it isn't. One that Resource saver rested wakes for
+/// the backup.
 async fn ready(kind: EngineKind) -> Result<engine::Backend, String> {
+    if crate::saver::resting(kind) {
+        crate::saver::wake_for(crate::saver::Waker::Schedule, Duration::from_secs(90)).await?;
+    }
     if let Some(state) = APP.get().and_then(|a| a.try_state::<AppState>())
         && let Ok(backend) = state.backend_for(kind)
     {

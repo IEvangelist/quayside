@@ -23262,3 +23262,50 @@ tr[data-expanded] .compat-chevron {
     outline: var(--ring) solid Highlight;
   }
 }
+
+/* ───────────── Resource saver ───────────── */
+
+/* The engine in use: its lamp, then Rest Now or Wake Now. */
+.saver-now {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+/* Each engine with how it rests, beside how long it sits idle first. */
+.saver-engines {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saver-engines > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  min-width: 0;
+}
+
+.saver-engine-name {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: var(--s1);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.saver-engine-name strong {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* A link inside the sentence carries an underline, so it doesn't rely on color alone. */
+.saver-engine-name .link {
+  text-decoration: underline;
+}

@@ -157,8 +157,8 @@ beforeAll(async () => {
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
-  // and Labs features with tabs or polling of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline");
+  // and Labs features with tabs, polling or background work of their own on, so their routes count too.
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.

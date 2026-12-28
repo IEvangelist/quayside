@@ -266,6 +266,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                 }
                 Signal::Line { stderr: false, text } => {
                     if let Some(event) = backend.parse_event(&text, generation) {
+                        crate::saver::on_engine_event(&event);
                         crate::watch::on_engine_event(&app, &event);
                         crate::cloudnet::on_engine_event(&app, &event);
                         crate::engine::debug::on_engine_event(&app, &event);

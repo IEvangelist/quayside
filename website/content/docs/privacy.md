@@ -42,6 +42,8 @@ The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, 
 
 To measure [WSL's disks and memory](/docs/storage#wsl-disks), Quayside reads each disk's size and runs `df` and reads the memory figures inside the running distros, except Docker Desktop's and other programs' own distros, as your user and changing nothing. It writes `.wslconfig` in your user folder only when you save a change you've seen as a diff. While **Compact Now** runs, it keeps the step it's on in the data folder's `wsl-compact` folder, and disks waiting for **Compact When Idle** are kept in Quayside's window storage on your PC.
 
+[Resource saver](/docs/engines#resource-saver) keeps its idle times and switches in `resource-saver.json` in the data folder. It notes the program that woke the engine, such as `docker`, from the process that opened the Docker API's pipe or socket, and keeps the last ten wakes in memory only.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.

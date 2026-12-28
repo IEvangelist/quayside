@@ -452,6 +452,19 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Idle engine calls | Unchanged | None more on any page: `app_portability` reads only the compose file, and nothing calls it on a timer |
 | Startup JavaScript | 900 KB | 888 KB, 2,443 bytes more than main's 885 KB: the question before switching engines, which the engine switcher and the command palette need at startup (`scripts/check-bundle.mjs`). The tab, the chips and Move's verdicts (15 KB) load with the app and Move pages |
 
+## Resource saver
+
+[Resource saver](../website/content/docs/engines.md#resource-saver) does nothing while its Labs flag is off: the Docker API proxy reads one flag per request, and nothing else runs. While it's on, it asks the engine nothing on a timer. Engine events, Docker API requests, actions in the window, agents and the command line move one idle clock in memory, and one task sleeps until the clock's deadline. Measured on the Windows 11 test PC while other builds ran on it:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Waking Docker Engine in a WSL distro | Under 5 s | 4.45, 4.56 and 4.81 s, median 4.56 s (`saver::live::own_distro_rests_and_wakes`): Docker Engine 29.10.2 in an Alpine 3.25 distro made for the test, woken by `docker ps` through Quayside's endpoint once the distro had stopped. dockerd took 2.85 s of it to start there, a second of that setting up its firewall without `nft`; booting the distro took about 0.5 s and listing its containers 0.6 s. Booting, starting Docker Engine and listing in one `wsl.exe` call, instead of three, brought it down from 5.5 to 6.1 s. A wake started while WSL was still taking the distro down took 8.5 s |
+| Waking a Podman machine or Apple's services | Under 15 s | Not measured: the test PC has no Podman, and GitHub's macOS runners can't run Apple's VMs. Diagnostics flags a wake over its budget |
+| Memory a rest gave back | | 150 MB for that distro with no containers: what its processes held just before it stopped (`/proc/*/statm`) |
+| Idle engine calls | Unchanged | None more on any page: the polling budget test runs with the flag on. While the engine rests, `src/test/perf/resting.dom.test.tsx` opens every page that test does, sits on each for 30 s and none reaches the engine |
+| The idle clock | Under 1 µs an event | 82 ns an event with its request: 822 µs (799 to 850 µs) for 10,000, from the `saver/track_10k_events_and_requests` bench |
+| Startup JavaScript | 900 KB, as for every page | 892 KB, 6 KB more than main's 886 KB (`scripts/check-bundle.mjs`): the gate every call passes and the banner. Its Settings section loads with Settings |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
@@ -471,3 +484,4 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | `log_queries/summary_100k_lines` | The Summary panel's sums for `level>=info` on the same view: levels over time, top values and percentiles | 17.5 ms |  | 5.72 million lines/s |
 | `bake/route_100k_lines` | 101,060 lines of a Bake run's plain output followed to their targets: 20 targets of 25 steps running side by side, 200 lines a step, then each export | 49.0 ms |  | 2.06 million lines/s |
 | `bake/read_print_50_targets` | `bake --print` for 50 targets, each with tags, platforms, arguments, a registry cache and a `target:` context, read into targets | 378 µs |  | 132,000 targets/s |
+| `saver/track_10k_events_and_requests` | 10,000 container events across 50 containers through Resource saver's idle clock, each with a Docker API request begun and ended and the deadline asked | 822 µs |  | 12.2 million events/s |

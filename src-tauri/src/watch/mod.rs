@@ -1129,6 +1129,11 @@ pub fn stop_all(app: &AppHandle, reason: &str) {
     }
 }
 
+/// Whether Watch follows any app now.
+pub fn any_running(app: &AppHandle) -> bool {
+    app.try_state::<Watches>().is_some_and(|w| !w.sessions.lock_safe().is_empty())
+}
+
 /// A container stopped somewhere on the engine: sessions on it check whether their app still runs.
 /// Costs nothing while nothing is watched.
 pub fn on_engine_event(app: &AppHandle, event: &EngineEvent) {

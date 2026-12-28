@@ -225,9 +225,19 @@ export function toEngineError(error: unknown): EngineErrorPayload {
   return { code: "io", message: error instanceof Error ? error.message : String(error), detail: null };
 }
 
+/** What a call waits for before it goes, if anything: Resource saver holds an engine's reads while it rests, and wakes it before an action (src/lib/resourceSaver.ts). */
+type CallGate = (command: string, args?: Record<string, unknown>) => Promise<void> | undefined;
+let gate: CallGate | null = null;
+
+export function setCallGate(next: CallGate | null) {
+  gate = next;
+}
+
 /** Every backend call goes through here, so Diagnostics records it. Each call is a span of its own:
  * its W3C `traceparent` goes along, so what the backend does for it records as its children. */
 export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const waitFor = gate?.(command, args);
+  if (waitFor) await waitFor;
   const at = Date.now();
   const started = performance.now();
   const span = newSpan();

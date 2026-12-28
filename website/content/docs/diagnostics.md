@@ -34,6 +34,7 @@ The **Overview** tab starts with health checks. Each check is a tile with a lamp
 | Quayside logs | How many log files there are, their size, and how many days and megabytes Quayside keeps |
 | Managed settings | Shown when your organization has a policy for Quayside: how many keys it sets and where, how long reading it took, and any key Quayside skipped and why. See [Managed settings](/docs/managed-settings) |
 | Labs | Shown while `QUAYSIDE_FEATURES` is set: which [Labs](/docs/labs) features it turns on, and any name it doesn't recognize |
+| Resource saver | Shown while [Resource saver](/docs/engines#resource-saver) is on: how the engine in use rests, and how long its last wake took, with the last ten wakes and what woke each. A WSL distro that took over 5 seconds, or a Podman machine over 15, needs attention. While the engine rests, its own tile says so instead of waking it to check |
 
 When a registry can't be reached, its tile says why in words, such as a proxy that asks for a sign-in or a proxy that doesn't answer. [Network settings](/docs/network-settings) has the fixes.
 

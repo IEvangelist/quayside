@@ -92,6 +92,30 @@ impl AppState {
         self.active.read_safe().as_ref().map(|(b, g)| ActiveEngine { kind: b.kind, generation: *g, remote: b.remote() })
     }
 
+    /// The active engine's backend, for Resource saver, which stops and starts it.
+    pub fn active_backend(&self) -> Option<Backend> {
+        self.active.read_safe().as_ref().map(|(b, _)| b.clone())
+    }
+
+    /// Stops following the engine's events while it rests: reconnecting would wake it.
+    pub fn pause_events(&self, generation: u64) {
+        if self.active.read_safe().as_ref().is_some_and(|(_, g)| *g == generation)
+            && let Some(events) = self.events.lock_safe().take()
+        {
+            events.cancel();
+        }
+    }
+
+    /// Follows the engine's events again once it's awake, unless another engine is in use by now.
+    pub fn resume_events(&self, app: &AppHandle, generation: u64) {
+        let Some(backend) = self.active.read_safe().as_ref().filter(|(_, g)| *g == generation).map(|(b, _)| b.clone()) else { return };
+        let cancel = CancellationToken::new();
+        if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {
+            previous.cancel();
+        }
+        streams::watch_events(app.clone(), backend, generation, cancel);
+    }
+
     /// Returns the backend for `engine` only if it is still the active engine, so a request
     /// issued before an engine switch can never run against the newly selected engine.
     pub fn backend_for(&self, engine: EngineKind) -> EngineResult<Backend> {
@@ -130,8 +154,9 @@ impl AppState {
         if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {
             previous.cancel();
         }
-        streams::watch_events(app.clone(), backend, generation, cancel);
+        streams::watch_events(app.clone(), backend.clone(), generation, cancel);
         self.save(Some(kind), remote.as_ref().map(|r| r.id.clone()));
+        crate::saver::activated(app, &backend, generation);
 
         let active = ActiveEngine { kind, generation, remote };
         let _ = app.emit(EVENT_ACTIVE, active.clone());

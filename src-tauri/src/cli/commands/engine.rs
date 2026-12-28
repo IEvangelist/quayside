@@ -1,32 +1,52 @@
 //! `quayside engine use <engine>`: switch the engine Quayside uses, as Settings > Engines does: one
 //! of this computer's, or a remote engine by the name it was saved under (Settings > Engines >
-//! Remote engines).
+//! Remote engines). `quayside engine rest` and `quayside engine wake` rest the engine in use now and
+//! wake it, as Resource saver does (Settings > Labs).
 
 use serde_json::{Value, json};
 
 use crate::{
     cli::{Arg, BoxFuture, Command, Complete, Ctx, Failure, Method, Parsed, Request, Tone, args, exit, names},
-    engine::remote::RemoteEngine,
+    engine::{error::EngineError, remote::RemoteEngine},
+    saver::{self, Waker},
     telemetry::Caller,
 };
 
-/// `quayside engine`, whose one command is `use`.
+/// `quayside engine`: `use`, `rest` and `wake`.
 pub const COMMAND: Command = Command {
     name: "engine",
-    summary: "Switch the engine Quayside uses",
+    summary: "Switch the engine Quayside uses, or rest and wake it",
     order: 21,
-    subcommands: &[Command {
-        name: "use",
-        summary: "Switch Quayside to another engine",
-        args: &[Arg::positional("engine", "The engine: wslc, docker, podman or apple, or a remote engine's name").complete(Complete::Engines)],
-        run: Some(switch),
-        methods: &[Method { name: "engine.use", handler: select }],
-        examples: &[
-            ("quayside engine use docker", "Use Docker Engine, as choosing it in Settings > Engines does"),
-            ("quayside engine use build-box", "Use the remote engine saved as build-box"),
-        ],
-        ..Command::EMPTY
-    }],
+    subcommands: &[
+        Command {
+            name: "use",
+            summary: "Switch Quayside to another engine",
+            args: &[Arg::positional("engine", "The engine: wslc, docker, podman or apple, or a remote engine's name").complete(Complete::Engines)],
+            run: Some(switch),
+            methods: &[Method { name: "engine.use", handler: select }],
+            examples: &[
+                ("quayside engine use docker", "Use Docker Engine, as choosing it in Settings > Engines does"),
+                ("quayside engine use build-box", "Use the remote engine saved as build-box"),
+            ],
+            ..Command::EMPTY
+        },
+        Command {
+            name: "rest",
+            summary: "Stop the engine in use now to free its memory, as Resource saver does when it's idle",
+            run: Some(rest_run),
+            methods: &[Method { name: "engine.rest", handler: rest }],
+            examples: &[("quayside engine rest", "Rest the idle engine; anything that needs it wakes it")],
+            ..Command::EMPTY
+        },
+        Command {
+            name: "wake",
+            summary: "Start the engine in use again if Resource saver rested it",
+            run: Some(wake_run),
+            methods: &[Method { name: "engine.wake", handler: wake }],
+            examples: &[("quayside engine wake", "Wake the resting engine and wait until it answers")],
+            ..Command::EMPTY
+        },
+    ],
     ..Command::EMPTY
 };
 
@@ -100,6 +120,62 @@ fn select(req: Request) -> BoxFuture<Result<Value, Failure>> {
             answer["remote"] = json!({ "name": remote.name, "host": remote.host });
         }
         Ok(answer)
+    })
+}
+
+fn rest_run(ctx: &mut Ctx, _: &Parsed) -> Result<i32, Failure> {
+    let answer = ctx.call("engine.rest", json!({}))?;
+    if ctx.json {
+        ctx.out.json(&answer);
+        return Ok(exit::OK);
+    }
+    let name = answer["name"].as_str().unwrap_or("The engine");
+    let freed = answer["freedBytes"].as_u64().map(|b| format!(" It was using about {}.", saver::bytes_text(b))).unwrap_or_default();
+    let line = ctx.out.lamp(Tone::Off, &format!("{name} is resting.{freed} Anything that needs it wakes it."));
+    ctx.out.say(line);
+    Ok(exit::OK)
+}
+
+fn wake_run(ctx: &mut Ctx, _: &Parsed) -> Result<i32, Failure> {
+    let answer = ctx.call("engine.wake", json!({}))?;
+    if ctx.json {
+        ctx.out.json(&answer);
+        return Ok(exit::OK);
+    }
+    let name = answer["name"].as_str().unwrap_or("The engine");
+    let text = match answer["tookMs"].as_u64() {
+        Some(ms) if answer["woke"] == Value::Bool(true) => format!("{name} is awake. It woke in {:.1} s.", ms as f64 / 1000.0),
+        _ => format!("{name} is awake."),
+    };
+    let line = ctx.out.lamp(Tone::Run, &text);
+    ctx.out.say(line);
+    Ok(exit::OK)
+}
+
+/// Remote engines never rest, so these act on the engine here that's in use.
+fn engine_in_use(req: &Request) -> Result<crate::engine::model::EngineKind, Failure> {
+    Ok(req.state().active().ok_or(EngineError::NoEngine)?.kind)
+}
+
+fn rest(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        let engine = engine_in_use(&req)?;
+        let view = saver::commands::rest(engine, Waker::CommandLine).await?;
+        let freed = view.last_rest.as_ref().and_then(|r| r.freed_bytes);
+        Ok(json!({ "engine": names::engine_id(engine), "name": engine.display_name(), "resting": true, "freedBytes": freed }))
+    })
+}
+
+fn wake(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        if !saver::on() {
+            return Err(Failure::unsupported(crate::features::refusal(crate::features::FeatureId::ResourceSaver)));
+        }
+        let engine = engine_in_use(&req)?;
+        let was = saver::resting(engine);
+        let view = saver::commands::wake(engine, Waker::CommandLine).await?;
+        let took = view.last_wake.as_ref().filter(|_| was).map(|w| w.took_ms);
+        Ok(json!({ "engine": names::engine_id(engine), "name": engine.display_name(), "woke": was, "tookMs": took }))
     })
 }
 

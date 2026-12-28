@@ -209,6 +209,16 @@ WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 
 
 Until then, tools that look for `\\.\pipe\docker_engine` by themselves reach the other program, and Quayside can't change that.
 
+## A resting engine doesn't wake
+
+When [Resource saver](/docs/engines#resource-saver) can't wake the engine, the banner says it didn't wake, gives the reason the engine reported and offers **Try Again**. A Docker client's request fails after 30 seconds with the same reason, and a `quayside` command or an agent's tool after a minute.
+
+- When it says the engine didn't wake within 30 seconds, the engine may still be starting. Try the request again in a moment, or select **Wake Now** in Quayside before a long test run.
+- For Docker Engine in a WSL distro, run `wsl -d <distro>` in a terminal to see the error that kept the distro from starting.
+- For a Podman machine, run `podman machine start` to see why it doesn't start.
+
+To keep an engine up through a long job, set a longer idle time in **Settings** > **Resource saver**, or turn Resource saver off in **Settings** > **Labs**.
+
 ## A remote engine won't connect
 
 **Test Connection** in Add Remote Engine, or in **Edit…** on the engine in **Settings** > **Remote engines**, names the step that fails. [Remote engines](/docs/engines#remote-engines) describes each step.

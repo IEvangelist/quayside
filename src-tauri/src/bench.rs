@@ -50,6 +50,24 @@ pub fn portability_findings(project: &crate::engine::compose::Project) -> usize 
     report.engines.iter().map(|e| e.findings.len()).sum()
 }
 
+/// Resource saver's idle clock through a busy stretch: `events` container starts and stops across
+/// 50 containers, each with a Docker API request begun and ended and the timer asking when the
+/// engine rests, as every engine event and request does while the flag is on. Returns whether
+/// the engine is due to rest at the end, which it isn't.
+pub fn saver_idle(events: usize) -> bool {
+    use crate::saver::idle::{Change, Idle};
+    let now = tokio::time::Instant::now();
+    let mut idle = Idle::new(std::time::Duration::from_secs(600), now);
+    let ids: Vec<String> = (0..50u64).map(|n| format!("{n:064x}")).collect();
+    for n in 0..events {
+        idle.event(&ids[n % ids.len()], if n % 2 == 0 { Change::Started } else { Change::Stopped }, now);
+        idle.begin(now);
+        idle.end(now);
+        std::hint::black_box(idle.deadline());
+    }
+    idle.due(now)
+}
+
 /// The `n`th of a run of change timeline entries, as one line of its file: engine events on the
 /// shop app's containers, with an Apply Changes now and then. `at` is in milliseconds since 1970.
 pub fn timeline_line(at: i64, n: u64) -> Vec<u8> {

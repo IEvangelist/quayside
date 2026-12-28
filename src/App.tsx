@@ -33,9 +33,11 @@ import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
+import { RestingBanner } from "./components/ResourceSaver";
 import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
 import { useSavePointBridge } from "./lib/savepoints";
+import { useResourceSaverBridge } from "./lib/resourceSaver";
 import { Splash } from "./components/Splash";
 
 /** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
@@ -417,6 +419,7 @@ function Workspace() {
   useTrayBridge();
   useOtelBridge();
   useSavePointBridge();
+  useResourceSaverBridge();
   usePreloadPages();
   // Labs flags, read once and kept fresh by their event, so nothing gated waits on them later.
   const features = useFeatures();
@@ -456,6 +459,7 @@ function Workspace() {
       </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />
+        <RestingBanner />
         <ErrorBoundary scope="view" resetKey={shown.pathname} fallback={(props) => <ViewCrash {...props} />}>
           <Suspense fallback={null}>
             <Routes location={shown}>

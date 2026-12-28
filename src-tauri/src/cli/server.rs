@@ -148,12 +148,26 @@ async fn serve(app: AppHandle, stream: pipe::ServerStream) {
     let served = scope
         .run(serve_one(stream, env!("CARGO_PKG_VERSION"), |method, params, notes, cancel| {
             let found = methods().get(method)?;
-            Some((found.handler)(Request { app, params, notes, cancel }))
+            let wakes = wakes_the_engine(method);
+            let work = (found.handler)(Request { app, params, notes, cancel });
+            Some(Box::pin(async move {
+                if wakes {
+                    crate::saver::wake_for(crate::saver::Waker::CommandLine, Duration::from_secs(60)).await.map_err(|why| Failure::new("notReady", why))?;
+                }
+                work.await
+            }) as BoxFuture<Result<Value, Failure>>)
         }))
         .await;
     if let Some(served) = served {
         record(&scope, served);
     }
+}
+
+/// Whether a method reaches the engine, so one Resource saver rested wakes first. These report on
+/// it, change Quayside's own settings, or rest and wake it themselves.
+fn wakes_the_engine(method: &str) -> bool {
+    !(matches!(method, "status" | "engines.list" | "engine.use" | "engine.rest" | "engine.wake" | "update.check" | "diagnose")
+        || method.starts_with("features."))
 }
 
 /// What one connection asked and what it got.

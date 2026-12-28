@@ -505,6 +505,8 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let engine = arg("engine").unwrap_or_else(|| "a remote engine".into());
             verb("Testing", "Tested", &format!("the connection to {engine}"))
         }
+        "get_resource_saver" => verb("Checking", "Checked", "when the engine rests"),
+        "rest_engine" => verb("Resting", "Rested", "the engine"),
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),

@@ -174,6 +174,36 @@ Switching to another engine on this computer asks first when an app on the engin
 
 ::shot switch-ask | Switching back to WSL Containers, which refuses the shop worker's init: true
 
+## Resource saver
+
+Resource saver stops the engine in use after it sits idle, so its memory goes back to the computer, and starts it again when something needs it. It's off until you turn it on in **Settings** > **Labs**. Then **Settings** > **Resource saver** sets how long each engine sits idle before it rests: 10 minutes unless you pick 5, 15, 30 or 60.
+
+::shot status-resting | Docker Engine resting: the banner says when it stopped and how much memory that freed, the status bar shows a moon, and the list shows the containers the engine had
+
+The engine is idle while no container runs on it, no [Docker API](/docs/docker-api) client is partway through a request, no agent or `quayside` command has called it, and you haven't started, stopped or changed anything on it in Quayside. Looking at pages doesn't count, so a window left open doesn't keep the engine up. Quayside learns all this from the engine's events and the requests it passes on, so it checks nothing on a timer. A running job keeps the engine awake too, and so do Watch following an app and Quayside's [Kubernetes](/docs/kubernetes) cluster, unless you turn those switches off in Settings.
+
+| Engine | Resting | Waking |
+|---|---|---|
+| WSL Containers | Quayside lets go of its session, and WSL Containers stops the session after its own idle timeout, 30 seconds unless **Settings** > **Engine resources** sets another | Starts a session, as any `wslc` command does |
+| Docker Engine in a WSL distro | Stops the distro with `wsl --terminate`, but only when nothing else runs in it | Starts the distro and Docker Engine in it |
+| Podman on Windows and macOS | Stops the Podman machine Quayside uses | Starts the machine |
+| Apple's containers | Stops Apple's container services | Starts them |
+
+A WSL distro should wake in under 5 seconds and a Podman machine or Apple's services in under 15. Docker Engine in Docker Desktop, Colima or OrbStack, Docker Engine and Podman on Linux, and [remote engines](#remote-engines) don't rest: something else looks after them, or there's no machine to stop. Settings says which applies.
+
+While the engine rests, the status bar shows a moon and a banner says when it stopped and how much memory that freed. Lists show what the engine had then. Opening a page doesn't wake it; the page waits until the engine is awake. These wake it:
+
+- Starting, stopping, creating or removing anything in Quayside, or **Wake Now** in the banner.
+- A request to the [Docker API](/docs/docker-api). The request waits up to 30 seconds while the engine wakes, then fails with a message that says the engine didn't wake and why.
+- An agent calling an [MCP server](/docs/mcp-server) tool that needs the engine, or a [`quayside` command](/docs/command-line) that does. Both wait up to a minute.
+- A [scheduled save point](/docs/volumes#save-points) coming due.
+
+A toast names the program that woke it, such as `docker` or Testcontainers, and how long waking took. **Rest Now** in Settings rests the engine at once when no container runs, and `quayside engine rest` does the same from a terminal.
+
+::shot settings-resource-saver | Resource saver in Settings: Docker Engine rests at 10:40 AM, each engine's idle time, the switches that keep it awake and its last wake
+
+When you use the WSL distro Docker Engine runs in, such as with a terminal open in it, Quayside leaves the distro running and says so in Settings. Docker Engine rests once those programs close. Turning Resource saver off wakes a resting engine.
+
 ## Remote engines
 
 Docker Engine or Podman on another computer works as an engine too, such as a Linux build server or a machine with a bigger GPU. Quayside reaches it over SSH with the OpenSSH client on this computer, and signs in the way `ssh` does in a terminal: with your SSH agent or a key file, and with what `~/.ssh/config` says for the host. It never asks for a password or a passphrase.

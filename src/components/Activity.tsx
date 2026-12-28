@@ -15,6 +15,7 @@ import { useAppVersion } from "./Splash";
 import { useAssist } from "./ai/Assist";
 import { aiStateLine, jobFacts, useAi } from "../lib/ai";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
+import { saverLamp, timeText, useSaverActive } from "../lib/resourceSaver";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -398,7 +399,9 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const { setShortcutsOpen } = useUi();
   const updates = useUpdates();
   const appVersion = useAppVersion();
-  const lamp = engineLamp(activeInfo?.state, connected);
+  const saver = useSaverActive(activeInfo?.kind);
+  const lamp = saverLamp(saver) ?? engineLamp(activeInfo?.state, connected);
+  const resting = saver && saver.phase === "resting" && !saver.error ? `Resting since ${timeText(saver.sinceMs)}. Quayside wakes it when something needs it.` : null;
   const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
 
@@ -415,7 +418,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </TooltipTrigger>
       )}
       {appVersion && <span className="statusbar-divider" aria-hidden="true" />}
-      <span className="statusbar-item" title={disconnectReason ?? undefined}>
+      <span className="statusbar-item" title={resting ?? disconnectReason ?? undefined}>
         <Lamp spec={lamp} size={12} hideLabel />
         <span className="truncate">
           {activeInfo ? `${activeInfo.displayName}${version ? ` ${version}` : ""}` : "No engine"} · {lamp.label}

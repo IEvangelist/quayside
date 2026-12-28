@@ -65,6 +65,7 @@ On Apple Containers, **Yes (CI)** means the **Apple containers** workflow (`.git
 | Tag and push with live progress | Yes | Yes | Yes | Tag: Yes (CI). Push: Built | Pushing to a local `registry:2`. Podman gets `--tls-verify=false` for registries on this computer, which Docker allows on its own; Docker Hub pushes without a namespace are caught before they fail |
 | Save, load and import image archives | Yes | Yes | Yes | Built (OCI archives; no import) | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
 | Docker-compatible API and Docker context | Yes (through Quayside) | Yes (native, and through Quayside) | Yes (machine pipe, and through Quayside) | Yes (CI, through Quayside) | Quayside's endpoint, `\\.\pipe\quayside-docker` and Windows' default `docker_engine` pipe when it's free, reaches the selected engine's own daemon; see [Docker API](#docker-api). `dockerapi::live::live_docker_cli_and_compose_on_wslc` runs the docker CLI 29.10.2, Buildx 0.39.1 and Compose 5.8.1 against it on WSL Containers. Settings also shows Podman's own `DOCKER_HOST` (`npipe:////./pipe/podman-machine-default`) |
+| Resource saver (Labs): rest the idle engine, and wake it for a Docker API request | Built (Quayside lets go; WSL Containers' own idle timeout stops the session. The live test skips while containers run, as they did on the test PC) | Docker Engine in a WSL distro: Yes (a distro the test made). Docker Desktop: doesn't rest (Yes). Linux: doesn't rest (CI) | Podman machine: Built. Linux: doesn't rest (CI) | Built | `saver::live::own_distro_rests_and_wakes`: Docker Engine 29.10.2 in an Alpine 3.25 distro made for the test. A program left running in the distro kept it up; then three rest and wake cycles, each woken by `docker ps` through Quayside's endpoint, freed 150 MB each and woke in 4.45, 4.56 and 4.81 s, under the 5 s budget. `rests_and_wakes_through_the_docker_api` keeps Docker Desktop 29.10.2 awake and answering, and Docker Engine and Podman on Linux (`live.yml`). `own_podman_machine_rests_and_wakes` makes, rests, wakes and removes a Podman machine of its own; the test PC has no Podman. See [Resting a WSL distro](#resting-a-wsl-distro) |
 | Remote engines over SSH: connection test, host-key trust, use, terminal context | No (this PC only) | Yes (Docker Engine 29.10.2 in `docker:29-dind`) | Yes (Podman 5.8.9 in `quay.io/podman/stable`) | No (this Mac only) | `engine::remote::live`: an sshd container published on 127.0.0.1, reached with a throwaway key and a `known_hosts` in a temporary folder. The connection test stops at the unknown host key and records nothing; once the key is trusted, all six steps pass. Quayside then lists containers, runs one and kills it (the kill reaches the event stream), reaches the engine through its Docker API endpoint, and adds and removes the terminal's Docker context or Podman connection in settings folders of the test's own. Both hosts ran on Docker Desktop 29.10.2 on the test PC; see [Remote engines over SSH](#remote-engines-over-ssh) |
 | Build images with step progress | Yes (ConPTY) | Yes (BuildKit plain) | Yes | Built (Apple's builder) | Success, cached steps and a failing `RUN`; one parser handles all three output formats |
 | Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Yes (`system df`) | Yes (`system df`) | Yes (CI: `system df`) | WSLc has no `system df`: Quayside sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
@@ -128,6 +129,26 @@ On Linux, the **Live engines** workflow (`.github/workflows/live.yml`, run from 
 
 An engine that isn't installed is skipped; set `QUAYSIDE_LIVE_STRICT=1` to fail instead. A stopped engine is started, and a Podman without a machine is set up, the same way the app's buttons do it. Each engine publishes its test ports in its own range, so a container left behind by a failed run on one engine can't block another. The engine update jobs (`docker_update_job`, `podman_update_job`) change what's installed, so they run only with `QUAYSIDE_LIVE_UPDATES=1`.
 
+Resource saver's live tests never stop an engine that was there before them. `saver::live::own_podman_machine_rests_and_wakes`, with `QUAYSIDE_LIVE_OWN_MACHINE=1`, makes a Podman machine of its own beside yours and removes it, also when it fails. `saver::live::own_distro_rests_and_wakes` stops and starts the WSL distro `QUAYSIDE_LIVE_REST_DISTRO` names, so give it one of its own:
+
+```powershell
+wsl --import quayside-rest-test C:\wsl\quayside-rest-test alpine-minirootfs-3.25.1-x86_64.tar.gz --version 2
+wsl -d quayside-rest-test -u root -- apk add --no-cache docker
+```
+
+Alpine has no service manager, so add `/usr/sbin/service` in the distro, which starts `dockerd` in a session of its own and returns once it answers, as `systemctl start docker` does:
+
+```sh
+#!/bin/sh
+[ "$1" = docker ] && [ "$2" = start ] || exit 1
+pgrep -x dockerd >/dev/null || setsid sh -c 'exec dockerd >/var/log/dockerd.log 2>&1 </dev/null' &
+i=0
+while [ $i -lt 150 ]; do docker version >/dev/null 2>&1 && exit 0; sleep 0.1; i=$((i+1)); done
+exit 1
+```
+
+Then run the test with `QUAYSIDE_LIVE_REST_DISTRO=quayside-rest-test`, and `wsl --unregister quayside-rest-test` afterwards.
+
 ## Platforms
 
 Everything above was verified on Windows. The macOS and Linux builds are previews. Platform differences live behind `cfg(windows)`, `cfg(unix)` and `cfg(target_os = ...)` in `src-tauri/src`, and `src/lib/platform.ts` in the UI.
@@ -160,6 +181,10 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 WSL stops an idle distro a few seconds after its last `wsl.exe` process exits, and that stops dockerd and every container in it, even under systemd. While Docker Engine in WSL is the engine in use, Quayside holds its distro up with a hidden `sleep` that owns a lock in the distro's `/run`; `flock`'s exit code says whether a distro is held, so a second Quayside never doubles it. The hold outlives Quayside, so containers keep running while it restarts or updates. Switching to another engine releases it, and stopping the distro clears it.
 
 Quayside remembers the distro it last found Docker Engine in (`docker-wsl.json` in its settings folder). When that distro is stopped, Docker Engine shows as stopped with a Start button instead of as missing.
+
+### Resting a WSL distro
+
+With Resource saver on, Quayside stops the distro after Docker Engine sits idle, but only when nothing else runs in it. It first closes what it holds open there: the hold, the event stream and the Docker API's ready `dial-stdio` connections. Then it counts WSL's sessions in the distro. Each `wsl.exe` session runs under a relay process named `Relay(<pid>)`, and a relay also adopts what its session left running: `dockerd` started by `service docker start` without systemd stays under the relay of the `wsl.exe` call that started it, long after that call exits. So Quayside counts the relays with anything but `dockerd` under them, its own probe included. A terminal, an editor's server or a program left running with `nohup` keeps the distro up, and Settings says so. Waking boots the distro, starts Docker Engine and lists its containers in one `wsl.exe` call, since each call costs about half a second; a distro with a data disk of its own attaches the disk first.
 
 ## Podman machines
 

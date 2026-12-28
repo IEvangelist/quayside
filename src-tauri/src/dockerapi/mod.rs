@@ -400,7 +400,8 @@ async fn serve_apple() {
 /// ready connections are opened now so the first client doesn't wait.
 pub fn engine_changed(app: &AppHandle) {
     let Some(api) = app.try_state::<DockerApi>() else { return };
-    if !api.settings.lock_safe().enabled {
+    // A resting engine gets its connections when a client wakes it, not now, which would wake it.
+    if !api.settings.lock_safe().enabled || crate::saver::resting_now() {
         return;
     }
     let app = app.clone();
@@ -515,6 +516,16 @@ fn stop(app: &AppHandle) {
 pub fn shut_down(app: &AppHandle) {
     if app.try_state::<DockerApi>().is_some() {
         stop(app);
+    }
+}
+
+/// While the engine rests, keeps no connections to it ready, since each would hold it up; once
+/// it's awake, readies them again (`upstream::Pool::rest`).
+pub(crate) fn rest_connections(app: &AppHandle, resting: bool) {
+    let Some(api) = app.try_state::<DockerApi>() else { return };
+    let pool = api.inner.lock_safe().pool.clone();
+    if let Some(pool) = pool {
+        pool.rest(resting);
     }
 }
 
@@ -819,10 +830,15 @@ async fn serve(app: AppHandle, mut listener: pipe::Listener, address: String, wh
         };
         let app = app.clone();
         let cancel = cancel.clone();
+        // A client reaching a resting engine waits here while it wakes, named by its program.
+        let client = crate::saver::resting_now().then(|| crate::saver::client_of(&stream)).flatten();
         tauri::async_runtime::spawn(async move {
             let api = app.state::<DockerApi>();
             api.connections.fetch_add(1, Ordering::Relaxed);
-            let target = target(&app).await;
+            let target = match crate::saver::wake_for(crate::saver::Waker::Client(client), crate::saver::CLIENT_WAIT).await {
+                Ok(()) => target(&app).await,
+                Err(why) => Err(why),
+            };
             tokio::select! {
                 _ = cancel.cancelled() => {}
                 _ = proxy::serve_client(stream, target) => {}

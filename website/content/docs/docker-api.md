@@ -97,6 +97,10 @@ Some differences from Docker stay visible:
 
 GitHub's macOS runners can't boot VMs, so the **Apple containers** workflow (`.github/workflows/apple-container.yml`) checks everything short of a running container on each change, with the real docker CLI and Compose: images, networks, volumes, creating containers and Compose projects. On a Mac that boots them, `cargo test --lib -- --ignored dockerapi::apple::live` runs the rest: starting, `exec`, copying, logs, stats and `docker run`.
 
+## While the engine rests
+
+With [Resource saver](/docs/engines#resource-saver) on, a request to a resting engine wakes it and waits up to 30 seconds, so `docker ps` or a test run works as though the engine had been up. A request keeps the engine awake until its response ends, apart from `docker events`, which a client can follow for hours. When the engine doesn't wake in time, the request fails with a message that says so and why.
+
 ## Diagnostics
 
 Each request from a Docker client is in **Diagnostics** under **Docker clients**, with its status and how long it took. Health checks and the inspects Compose repeats every second are left out so they don't bury the rest.

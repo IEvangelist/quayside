@@ -52,6 +52,7 @@ mod sbom;
 mod pty;
 mod sandbox;
 mod savepoints;
+mod saver;
 mod state;
 mod storage;
 mod streams;
@@ -145,6 +146,10 @@ async fn sample_for_metrics(handle: AppHandle) {
     });
     let Some(state) = handle.try_state::<state::AppState>() else { return };
     let Some(active) = state.active() else { return };
+    // A resting engine isn't sampled: asking it anything would wake it.
+    if saver::resting(active.kind) {
+        return;
+    }
     let Ok(backend) = state.backend_for(active.kind) else { return };
     let name = active.kind.display_name();
     match backend.containers().await {
@@ -243,6 +248,8 @@ pub fn run() {
             app.manage(ai);
             mcp::setup(app.handle(), data.clone());
             dockerapi::setup(app.handle(), data.clone());
+            // After Labs and the engine state: rests the engine in use while its flag is on.
+            saver::setup(app.handle(), &data);
             // Save points' records and limits, and the backup schedules, which wait until one is due.
             savepoints::init(data.clone(), app.handle().clone());
             // After every state the command line's methods read is managed.
@@ -713,6 +720,11 @@ pub fn run() {
             endpoints::inside::endpoints_inside,
             features::features_list,
             features::features_set,
+            saver::commands::resource_saver_status,
+            saver::commands::resource_saver_set,
+            saver::commands::resource_saver_touch,
+            saver::commands::engine_rest,
+            saver::commands::engine_wake,
             timeline::commands::timeline_list,
             timeline::commands::timeline_status,
             timeline::commands::timeline_clear,

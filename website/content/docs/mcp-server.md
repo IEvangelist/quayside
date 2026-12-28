@@ -65,6 +65,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `kubernetes` | [Helm releases](/docs/kubernetes#helm), their history, upgrades and rollbacks, and CPU and memory from the cluster's metrics API, in the context the Apps page shows |
 | `wsl` | `get_wsl_storage`: on Windows, each [WSL disk](/docs/storage#wsl-disks) with what it takes on the drive, what's used inside and what compacting frees, and the memory WSL's VMs hold. Compacting and restarting WSL stay with you |
 | `podman` | [Podman](/docs/podman)'s pods and starting or stopping them, Kubernetes YAML made from containers and playing it, and secrets by name, never their values |
+| `saver` | `get_resource_saver`: whether the engine in use rests when idle, when it rests next, and its last rest and wake. `rest_engine` rests it now, after asking you. Both are there while [Resource saver](/docs/engines#resource-saver) is on in [Labs](/docs/labs). A tool that needs a resting engine wakes it, so there's no tool to wake one |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -111,6 +112,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `helm_list`, `helm_history` | Helm releases in the Kubernetes context, and one release's revisions, the values it was given with secrets masked, and the objects it made |
 | `get_metrics` | CPU and memory each node and pod uses now, busiest pods first, or that the cluster has no metrics-server |
 | `list_bake_targets` | A Bake file's targets with their Dockerfiles, tags, platforms and what each builds on, its groups and the default group, and its variables as Bake reads them. Values of secret-looking variables and build arguments stay hidden |
+| `get_resource_saver` | Whether the engine in use rests when it sits idle and how, when it rests next, what keeps it awake now, and its last rest and wake, while [Resource saver](/docs/engines#resource-saver) is on |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes
@@ -176,6 +178,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
 | `bake_targets`, which names every target the run builds and the tags it replaces. Each target joins the build history, as a run from the Bake page does | |
 | `pod_action`, and `play_kube`, which names the pods, host ports, volumes and image pulls the YAML makes. It refuses YAML with a Secret in it, since the values would reach the call log: make the secret in Quayside and refer to it by name | |
+| `rest_engine`, which names the engine in use and how it rests, while [Resource saver](/docs/engines#resource-saver) is on. It rests only while no container runs, and the next tool that needs the engine wakes it | |
 
 Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 

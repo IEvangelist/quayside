@@ -35,7 +35,8 @@ pub mod volumes;
 pub mod wsl;
 mod wslc;
 
-pub(crate) use podman::machines as podman_machines;
+pub(crate) use podman::{NATIVE as PODMAN_NATIVE, machines as podman_machines};
+pub(crate) use wslc::containers as docker_style_containers;
 pub(crate) use wslc::note_renamed;
 pub(crate) use wslc::remember_renames;
 pub(crate) use wslc::restart_fallback_here;
@@ -328,6 +329,7 @@ pub struct Detection {
 impl Detection {
     pub fn info(&self) -> EngineInfo {
         let mut capabilities = capabilities(self.kind);
+        capabilities.push(crate::saver::capability(self.backend().as_ref(), self.kind));
         for note in &self.notes {
             capabilities.retain(|c| c.feature != note.feature);
             capabilities.push(note.clone());

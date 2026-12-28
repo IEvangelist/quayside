@@ -222,11 +222,14 @@ pub struct Pool {
     /// Set once the engine is no longer the target: a client still holding the old target gets an
     /// error and reconnects, instead of starting the old engine's processes again.
     closed: AtomicBool,
+    /// Set while the engine rests: no connections wait ready, since each one's process would hold
+    /// a WSL distro or session up. Clients still connect once it wakes.
+    resting: AtomicBool,
 }
 
 impl Pool {
     pub fn new(route: Route) -> Arc<Self> {
-        Arc::new(Self { route, idle: Mutex::new(Vec::new()), closed: AtomicBool::new(false) })
+        Arc::new(Self { route, idle: Mutex::new(Vec::new()), closed: AtomicBool::new(false), resting: AtomicBool::new(false) })
     }
 
     /// A connection to the daemon: a ready one when there is one, else a new one.
@@ -262,7 +265,7 @@ impl Pool {
     pub fn refill(&self) {
         let Route::Process { exe, args } = &self.route else { return };
         let mut idle = self.idle.lock_safe();
-        if self.closed.load(Ordering::Acquire) {
+        if self.closed.load(Ordering::Acquire) || self.resting.load(Ordering::Acquire) {
             return;
         }
         idle.retain_mut(ProcessIo::usable);
@@ -282,6 +285,17 @@ impl Pool {
         let mut idle = self.idle.lock_safe();
         self.closed.store(true, Ordering::Release);
         idle.clear();
+    }
+
+    /// While the engine rests, ends the ready connections and keeps none ready; once it's awake,
+    /// readies them again.
+    pub fn rest(&self, resting: bool) {
+        self.resting.store(resting, Ordering::Release);
+        if resting {
+            self.idle.lock_safe().clear();
+        } else {
+            self.refill();
+        }
     }
 }
 
@@ -319,6 +333,22 @@ mod tests {
         assert_eq!(e.kind(), io::ErrorKind::ConnectionAborted, "refused before trying to start anything: {e}");
         pool.refill();
         assert!(pool.idle.lock_safe().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_resting_engine_has_no_connections_waiting_and_gets_them_back_when_it_wakes() {
+        // Each ready connection is a process that would hold a WSL distro or session up.
+        let sort = if cfg!(windows) { PathBuf::from(r"C:\Windows\System32\sort.exe") } else { PathBuf::from("sort") };
+        let pool = Pool::new(Route::Process { exe: sort, args: Vec::new() });
+        pool.refill();
+        assert_eq!(pool.idle.lock_safe().len(), POOL_SIZE);
+        pool.rest(true);
+        assert!(pool.idle.lock_safe().is_empty());
+        pool.refill();
+        assert!(pool.idle.lock_safe().is_empty(), "nothing is readied while it rests");
+        pool.rest(false);
+        assert_eq!(pool.idle.lock_safe().len(), POOL_SIZE);
+        pool.drain();
     }
 
     #[tokio::test]

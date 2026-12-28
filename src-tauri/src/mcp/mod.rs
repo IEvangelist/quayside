@@ -456,6 +456,11 @@ impl tools::Host for AppHost {
     fn forwards(&self) -> Vec<crate::kube::Forward> {
         self.app.try_state::<crate::kube::Forwards>().map(|f| f.list()).unwrap_or_default()
     }
+
+    fn engine_needed(&self, client: &str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + '_>> {
+        let waker = crate::saver::Waker::Agent(client.to_string());
+        Box::pin(crate::saver::wake_for(waker, std::time::Duration::from_secs(60)))
+    }
 }
 
 #[crate::telemetry::command]

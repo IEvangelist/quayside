@@ -1,0 +1,15 @@
+[
+  {
+    "id": "status-resting",
+    "alt": "The Containers page while Docker Engine rests: a banner over the list says Quayside stopped it at 10:20 AM after 10 minutes idle and freed 1.4 GB, that lists show what it had then and that it wakes when you start something here or a Docker client calls it, with Wake Now. Every container in the list is stopped, and the status bar shows a moon beside Docker Engine 28.5.1, Resting.",
+    "route": "?flags=resource-saver&scenario=w2-resource-saver-resting&now=2026-12-21T16:30:00Z#/containers",
+    "settle": 1200
+  },
+  {
+    "id": "settings-resource-saver",
+    "alt": "Settings, Resource saver, with Docker Engine in use: it rests at 10:40 AM if nothing uses it before then, with an Awake lamp and Rest Now. Rest after lists WSL Containers, Docker Engine and Podman, each saying how it rests, with 5 min, 10 min, 15 min, 30 min and 1 h and 10 min chosen. Switches keep the engine awake while Quayside's Kubernetes cluster runs and while Watch follows an app, both on, and Waking says Docker Engine last woke at 9:45 AM in 3.6 s for docker, against 5 s it should take.",
+    "route": "?flags=resource-saver&scenario=w2-resource-saver-awake&now=2026-12-21T16:30:00Z#/settings?section=resource-saver",
+    "settle": 1200,
+    "height": 900
+  }
+]

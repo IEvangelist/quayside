@@ -30,6 +30,15 @@ pub fn shared() -> Option<String> {
     SHARED.lock_safe().clone()
 }
 
+/// Forgets that `distro`'s socket is shared, after it stopped (Resource saver rests it): the mount
+/// went with it, so following the engine again mounts it afresh.
+pub fn forget(distro: &str) {
+    let mut shared = SHARED.lock_safe();
+    if shared.as_deref() == Some(distro) {
+        *shared = None;
+    }
+}
+
 /// The distro whose socket to share for this engine: Docker Engine running in a WSL distro.
 pub fn distro_for(backend: &Backend) -> Option<String> {
     (backend.kind == EngineKind::Docker).then(|| crate::engine::wsl::distro_of(&backend.prefix).map(str::to_string)).flatten()
