@@ -118,6 +118,8 @@ Timed in `engine::ops::live` on the test PC, with WSL Containers 3.1.0 and Docke
 
 Before it copies anything, Duplicate reads the container, the container and volume lists, and the images for a helper to copy the volume with. Listing images alone took 2.1 s on Docker Desktop with 169 of them, so the reads now run together and the helper's name goes to the copy, which no longer lists the images a second time. An export streams in 256 KiB reads through a 1 MiB buffer and reports its bytes every 100 ms, so Activity redraws at most ten times a second however fast the engine writes.
 
+The same tests on GitHub's Ubuntu 24.04 runner (`live.yml`), with rootless Podman 6.2.1: the commit took 64 ms and the export streamed 75 MB in 0.67 s (112 MB/s). Podman holds the container's lock for a whole export and its `inspect --size` waits for that lock, so Quayside reads Podman's size before the export starts rather than alongside it. On the test PC with its CPU at 100% from other builds, the export took 4.4 s on WSL Containers and 15.2 s on Docker Desktop, and the commit 2.7 s and 4.3 s.
+
 ## The Flatpak's host bridge
 
 Inside the [Flatpak](releasing.md#flatpak), every engine command runs on the host through `host-run` and `flatpak-spawn --host`, which costs a round trip over D-Bus on each call. `packaging/flatpak/e2e.sh` times 20 `docker version` calls through the bridge against the same call made on the host, and fails above 50 ms added. On GitHub's runners, the range over four or five runs of the Flatpak workflow:

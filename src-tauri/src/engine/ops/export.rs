@@ -107,7 +107,17 @@ pub async fn export(
     let size = backend.args_export_size(id)?.map(|a| backend.argv(a));
     let partial = partial_of(path);
     let started = crate::telemetry::start();
-    let result = stream(backend, &args, size, path, &partial, token, progress).await;
+    // Podman holds a container's lock for the whole export and `inspect` waits for it, so the size
+    // there comes first. Elsewhere it's read alongside, and the export doesn't wait for it.
+    let (size, total) = if backend.kind == EngineKind::Podman {
+        tokio::select! {
+            _ = token.cancelled() => return Err(EngineError::Cancelled),
+            total = measure(&backend.exe, size) => (None, total),
+        }
+    } else {
+        (size, None)
+    };
+    let result = stream(backend, &args, size, total, path, token, progress).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, &backend.exe, &args, started, result.as_ref().map(|_| None));
     if result.is_err() {
         let _ = tokio::fs::remove_file(&partial).await;
@@ -124,12 +134,13 @@ async fn stream(
     backend: &Backend,
     args: &[String],
     size: Option<Vec<String>>,
+    total: Option<u64>,
     path: &Path,
-    partial: &Path,
     token: &CancellationToken,
     progress: &mut (dyn FnMut(ExportProgress) + Send),
 ) -> EngineResult<u64> {
-    let file = tokio::fs::File::create(partial).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", path.display())))?;
+    let partial = partial_of(path);
+    let file = tokio::fs::File::create(&partial).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", path.display())))?;
     let mut out = tokio::io::BufWriter::with_capacity(1 << 20, file);
     let mut child = cli::command(&backend.exe, args).spawn()?;
     cli::contain(&child);
@@ -153,10 +164,10 @@ async fn stream(
         String::from_utf8_lossy(&tail).into_owned()
     });
 
+    let mut sized = size.is_none();
     let measured = measure(&backend.exe, size);
     let mut measured = std::pin::pin!(measured);
-    let mut sized = false;
-    let mut status = ExportProgress { bytes: 0, total: None };
+    let mut status = ExportProgress { bytes: 0, total };
     let mut sent = Instant::now();
     let mut buf = vec![0u8; CHUNK];
     progress(status);
@@ -210,7 +221,7 @@ async fn stream(
     let file = out.into_inner();
     file.sync_all().await?;
     drop(file);
-    tokio::fs::rename(partial, path).await.map_err(|e| EngineError::Io(format!("Quayside couldn't save {}: {e}", path.display())))?;
+    tokio::fs::rename(&partial, path).await.map_err(|e| EngineError::Io(format!("Quayside couldn't save {}: {e}", path.display())))?;
     progress(status);
     Ok(status.bytes)
 }
