@@ -1,0 +1,24 @@
+# From the app service in compose.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels:
+    app.kubernetes.io/name: app
+    app.kubernetes.io/part-of: worker
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: app
+      app.kubernetes.io/part-of: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: app
+        app.kubernetes.io/part-of: worker
+    spec:
+      containers:
+        - name: app
+          image: worker-app

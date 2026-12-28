@@ -1,0 +1,89 @@
+# From the api service in compose.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/managed-by: quayside
+spec:
+  selector:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: shop
+  ports:
+    - name: tcp-3000
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+      app.kubernetes.io/part-of: shop
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/part-of: shop
+        network.quayside.dev/backend: 'true'
+        network.quayside.dev/frontend: 'true'
+      annotations:
+        quayside.dev/config: c7b9148418f6
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - '-c'
+            - until nc -z -w 2 db 5432; do echo waiting for db:5432; sleep 2; done
+        - name: wait-for-cache
+          image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - '-c'
+            - until nc -z -w 2 cache 6379; do echo waiting for cache:6379; sleep 2; done
+      containers:
+        - name: api
+          image: shop-api:latest
+          env:
+            - name: REDIS_URL
+              value: redis://cache:6379/0
+            - name: LOG_LEVEL
+              value: info
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: api-credentials
+                  key: DATABASE_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: api-credentials
+                  key: JWT_SECRET
+          ports:
+            - name: tcp-3000
+              containerPort: 3000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            limits:
+              cpu: 1500m
+              memory: 512Mi

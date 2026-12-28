@@ -1,0 +1,8 @@
+# The namespace the app's objects go in.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: worker
+  labels:
+    app.kubernetes.io/part-of: worker
+    app.kubernetes.io/managed-by: quayside

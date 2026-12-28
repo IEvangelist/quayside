@@ -1,0 +1,46 @@
+# From the web service in compose.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rust
+    app.kubernetes.io/managed-by: quayside
+spec:
+  selector:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rust
+  ports:
+    - name: tcp-8080
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rust
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+      app.kubernetes.io/part-of: rust
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: rust
+    spec:
+      containers:
+        - name: web
+          image: rust-web
+          ports:
+            - name: tcp-8080
+              containerPort: 8080
+              protocol: TCP

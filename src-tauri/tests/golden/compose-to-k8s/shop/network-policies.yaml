@@ -1,0 +1,38 @@
+# Keeps the app's Compose networks apart.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shop-frontend
+  labels:
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/managed-by: quayside
+spec:
+  podSelector:
+    matchLabels:
+      network.quayside.dev/frontend: 'true'
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              network.quayside.dev/frontend: 'true'
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shop-backend
+  labels:
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/managed-by: quayside
+spec:
+  podSelector:
+    matchLabels:
+      network.quayside.dev/backend: 'true'
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              network.quayside.dev/backend: 'true'

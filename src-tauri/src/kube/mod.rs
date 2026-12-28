@@ -5,6 +5,7 @@
 pub mod actions;
 pub mod browse;
 pub mod cluster;
+pub mod convert;
 pub mod helm;
 pub mod k3d;
 pub mod map;

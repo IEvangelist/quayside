@@ -1,0 +1,13 @@
+# Quayside wrote this from compose.yaml. Apply it with kubectl apply -k <this folder>.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shop
+resources:
+  - namespace.yaml
+  - web.yaml
+  - api.yaml
+  - worker.yaml
+  - db.yaml
+  - cache.yaml
+  - network-policies.yaml
+  - secrets.yaml

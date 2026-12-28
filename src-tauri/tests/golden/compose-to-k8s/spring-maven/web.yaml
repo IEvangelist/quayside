@@ -1,0 +1,46 @@
+# From the web service in compose.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: spring-maven
+    app.kubernetes.io/managed-by: quayside
+spec:
+  selector:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: spring-maven
+  ports:
+    - name: tcp-8081
+      port: 8081
+      targetPort: 8081
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: spring-maven
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+      app.kubernetes.io/part-of: spring-maven
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: spring-maven
+    spec:
+      containers:
+        - name: web
+          image: spring-maven-web
+          ports:
+            - name: tcp-8081
+              containerPort: 8081
+              protocol: TCP

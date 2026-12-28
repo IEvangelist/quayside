@@ -1,0 +1,46 @@
+# From the web service in compose.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rails
+    app.kubernetes.io/managed-by: quayside
+spec:
+  selector:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rails
+  ports:
+    - name: tcp-3000
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: rails
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+      app.kubernetes.io/part-of: rails
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: rails
+    spec:
+      containers:
+        - name: web
+          image: rails-web
+          ports:
+            - name: tcp-3000
+              containerPort: 3000
+              protocol: TCP

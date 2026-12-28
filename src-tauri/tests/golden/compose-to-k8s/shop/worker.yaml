@@ -1,0 +1,50 @@
+# From the worker service in compose.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels:
+    app.kubernetes.io/name: worker
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/managed-by: quayside
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+      app.kubernetes.io/part-of: shop
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker
+        app.kubernetes.io/part-of: shop
+        network.quayside.dev/backend: 'true'
+      annotations:
+        quayside.dev/config: 3c59e5b62dbf
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - '-c'
+            - until nc -z -w 2 db 5432; do echo waiting for db:5432; sleep 2; done
+        - name: wait-for-cache
+          image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - '-c'
+            - until nc -z -w 2 cache 6379; do echo waiting for cache:6379; sleep 2; done
+      containers:
+        - name: worker
+          image: shop-worker:latest
+          env:
+            - name: REDIS_URL
+              value: redis://cache:6379/1
+            - name: WORKER_CONCURRENCY
+              value: '4'
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: worker-credentials
+                  key: DATABASE_URL

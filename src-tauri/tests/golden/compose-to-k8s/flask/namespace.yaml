@@ -1,0 +1,8 @@
+# The namespace the app's objects go in.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flask
+  labels:
+    app.kubernetes.io/part-of: flask
+    app.kubernetes.io/managed-by: quayside
