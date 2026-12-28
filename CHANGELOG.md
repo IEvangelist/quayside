@@ -170,6 +170,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - A search in Settings that matches a word in a section's note, such as Labs' or Network's, marks the word inside its sentence. The rest of the note used to split around it.
 - On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
 - A row of tabs that doesn't fit, as at 200% text or in a narrow window, scrolls sideways. The last tabs used to run under the buttons beside them, such as **Focus on This Panel**.
+- On Linux, a D-Bus message with a header field Quayside's D-Bus library didn't know could stop notifications, links and the single-window handoff from working. The library is updated to zbus 5.19.1, which fixes it ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
 
 ### Other changes
 

@@ -106,7 +106,9 @@ fn drafts_match_the_golden_files() {
     for (name, ..) in SAMPLES {
         let p = propose_sample(name, &Choices::default());
         for f in &p.files {
-            let file = golden().join(name).join(f.name.trim_start_matches('.'));
+            // Kept as `Containerfile` so tools that audit the repository's own Dockerfiles skip these expected drafts.
+            let stored = if f.name == "Dockerfile" { "Containerfile" } else { f.name.trim_start_matches('.') };
+            let file = golden().join(name).join(stored);
             if update {
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
                 fs::write(&file, &f.text).unwrap();

@@ -120,12 +120,22 @@ for (const [name, hash] of routes) {
   console.log(JSON.stringify(results.at(-1)));
 }
 
+/** The report already at `file`, or an empty one when there isn't one yet. */
+function readPrevious(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    if (e.code === "ENOENT") return {};
+    throw e;
+  }
+}
+
 const report = { exe, features: key, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav }, pages: results };
 console.table(results.map(({ operations, ...r }) => r));
 console.log("startup", report.startup);
 if (out) {
   // Each feature set's run is kept under its own key; a file from before keys becomes the "none" run.
-  const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : {};
+  const previous = readPrevious(out);
   const runs = previous.runs ?? (previous.pages ? { none: previous } : {});
   runs[key] = report;
   writeFileSync(out, JSON.stringify({ runs }, null, 2));
