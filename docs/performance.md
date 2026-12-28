@@ -490,7 +490,7 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Engine calls on the Apps page | 16 a minute | 13, one of them `devcontainers_list` (the polling budget test) |
 | Engine calls on a dev container's page | 16 a minute | 5: `containers_list` 4 and `devcontainers_list` 1 |
 | Reading one devcontainer.json | Under 1 ms | 32.5 µs for 2.5 KB with comments, trailing commas and 12 features (`devcontainers/read_one_config` below) |
-| The list with 25 dev containers among 300 containers | Under 50 ms | 29.7 ms (26.3 to 33.4 ms) besides the container list call: each devcontainer.json opened and read, and its folder's git repository looked for (`devcontainers/list_25_among_300_containers`) |
+| The list with 25 dev containers among 300 containers | Under 50 ms | 29.7 ms (26.3 to 33.4 ms) besides the container list call: each devcontainer.json opened and read, and its folder's git repository looked for (`devcontainers/list_25_among_300_containers`). CI's Linux runner took 967 µs; on Windows, opening the files costs most of the time |
 | A devcontainer.json | 1 MB | A larger file isn't read, and its page says why |
 | Rebuild's steps and output | Batches every 100 ms | The CLI's JSON log is read as it comes and sent in 100 ms batches; a line is cut at 2,000 characters, and the page keeps the last 400 |
 | Rebuild of `samples/devcontainers/hello` | None | Docker Desktop 29.10.2: built in 71.6 s, rebuilt in 103.2 s. WSL Containers 3.1.0 through Quayside's Docker API, with other builds running: 297.1 s and 316.5 s (`devcontainers::live`, with `npx` starting the CLI each time) |
@@ -516,5 +516,5 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | `bake/route_100k_lines` | 101,060 lines of a Bake run's plain output followed to their targets: 20 targets of 25 steps running side by side, 200 lines a step, then each export | 49.0 ms |  | 2.06 million lines/s |
 | `bake/read_print_50_targets` | `bake --print` for 50 targets, each with tags, platforms, arguments, a registry cache and a `target:` context, read into targets | 378 µs |  | 132,000 targets/s |
 | `saver/track_10k_events_and_requests` | 10,000 container events across 50 containers through Resource saver's idle clock, each with a Docker API request begun and ended and the deadline asked | 822 µs | 397 µs (one run) | 12.2 million events/s |
-| `devcontainers/read_one_config` | A 2.5 KB devcontainer.json with comments, trailing commas, 12 features, lifecycle commands and VS Code settings, read as JSONC and summarized for its page | 32.5 µs |  | 76 MB/s |
-| `devcontainers/list_25_among_300_containers` | The Apps page's dev container list: 25 dev containers among 300 containers, each one's devcontainer.json read from disk and its git repository looked for | 29.7 ms |  | 840 dev containers/s |
+| `devcontainers/read_one_config` | A 2.5 KB devcontainer.json with comments, trailing commas, 12 features, lifecycle commands and VS Code settings, read as JSONC and summarized for its page | 32.5 µs | 17.6 µs (one run) | 76 MB/s |
+| `devcontainers/list_25_among_300_containers` | The Apps page's dev container list: 25 dev containers among 300 containers, each one's devcontainer.json read from disk and its git repository looked for | 29.7 ms | 967 µs (one run) | 840 dev containers/s |
