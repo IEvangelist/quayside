@@ -63,6 +63,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - Quayside takes a save point on its own before **Apply Changes**, an image update or an agent recreates a container that uses a volume, and a notification says so with **Restore…**. It keeps the newest 3 for each volume, skips volumes over 1 GB, stops at 10 GB in all, and never takes one that would leave less than 5% of the engine's disk free. **Settings** > **Save points and volume backups** changes the limits or turns them off.
 - **Backups** sends a volume to a folder as a `.tar.zst` archive with a checksum, or to a registry as an OCI artifact, optionally encrypted with an age passphrase kept in your system's credential store. Schedules back a volume up to a folder every hour, day or week and keep the newest few. **Import Backup…** reads one back, or a `.tar` from **Export…**, into a new volume or over this one.
 - Agents can list, take and restore save points through the MCP server's `system` toolset. Restoring always asks you first.
+- `quayside volumes` lists volumes with their save points from a terminal. `save-point`, `back-up` and `restore` do what the window does, and `restore` says what it replaces and asks unless given `--yes`. See [Volumes](https://ievangelist.github.io/quayside/docs/volumes#from-a-terminal).
 
 ### Labs and managed settings
 

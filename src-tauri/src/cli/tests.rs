@@ -474,6 +474,151 @@ fn a_reset_without_a_terminal_needs_yes() {
     assert_eq!(app.methods(), ["reset.preview", "reset.preview", "reset.run"]);
 }
 
+/// Volumes with their save points, and the jobs a save point, a backup and a restore run.
+fn volumes_app(tag: &str) -> Fake {
+    Fake::start(tag, |method, params, notes| {
+        let now = 1_800_000_000_000_u64;
+        let point = |id: &str, volume: &str, minutes: u64, trigger: Value| json!({ "id": id, "engine": "docker", "volume": volume, "createdMs": now - minutes * 60_000, "sizeBytes": 61_300_000, "trigger": trigger });
+        let newest = point("quayside-sp-shop_pgdata-20270115-084000", "shop_pgdata", 26, json!({ "kind": "applyChanges", "app": "shop" }));
+        match method {
+            "volumes.list" => {
+                let points = [
+                    newest,
+                    point("quayside-sp-shop_pgdata-20270112-090000", "shop_pgdata", 3 * 1_440, json!({ "kind": "manual" })),
+                    point("quayside-sp-old_data-20270101-120000", "old_data", 14 * 1_440, json!({ "kind": "manual" })),
+                ];
+                let mine: Vec<Value> = points.into_iter().filter(|p| params["volume"].is_null() || p["volume"] == params["volume"]).collect();
+                Ok(json!({
+                    "engine": "docker", "engineName": "Docker Engine", "now": now, "usedBytes": 183_900_000, "automatic": true,
+                    "volumes": ["shop_cache", "shop_pgdata"], "savePoints": mine,
+                }))
+            }
+            "volumes.savePoint" => {
+                notes.send(json!({ "line": "Copying shop_pgdata" }));
+                Ok(point("quayside-sp-shop_pgdata-20270115-090600", "shop_pgdata", 0, json!({ "kind": "manual" })))
+            }
+            "volumes.backUp" => {
+                notes.send(json!({ "line": "Compressing · 12 MB of 58 MB" }));
+                Ok(json!({
+                    "destination": { "kind": "folder", "file": "D:\\Backups\\shop_pgdata-20270115-091000.tar.zst" },
+                    "bytes": 14_200_000, "tarBytes": 61_300_000, "encrypted": false,
+                }))
+            }
+            "volumes.restorePlan" => Ok(json!({ "kind": "savePoint", "savePoint": newest, "missing": false, "stops": ["shop-db-1"], "now": now })),
+            "volumes.restore" => {
+                notes.send(json!({ "line": "Stopping shop-db-1" }));
+                Ok(json!({ "kept": [{ "id": "quayside-sp-shop_pgdata-20270115-090700" }] }))
+            }
+            other => Err(Failure::failed(format!("unexpected {other}"))),
+        }
+    })
+}
+
+#[test]
+fn volumes_list_each_volume_with_its_save_points_and_one_volumes_in_full() {
+    let app = volumes_app("volumes");
+    let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (code, out, _) = run(&app, "volumes", "");
+    assert_eq!(code, 0);
+    let rows: Vec<String> = out.lines().map(words).collect();
+    assert_eq!(
+        rows,
+        [
+            "VOLUME SAVE POINTS NEWEST WHY",
+            "old_data (gone) 1 · 58 MB 14 days ago taken by you",
+            "shop_cache none",
+            "shop_pgdata 2 · 117 MB 26 min ago before Apply Changes to shop",
+        ]
+    );
+    let (code, out, _) = run(&app, "volumes list shop_pgdata", "");
+    assert_eq!(code, 0);
+    let rows: Vec<String> = out.lines().map(words).collect();
+    assert_eq!(
+        rows,
+        [
+            "SAVE POINT TAKEN WHY SIZE",
+            "quayside-sp-shop_pgdata-20270115-084000 26 min ago before Apply Changes to shop 58 MB",
+            "quayside-sp-shop_pgdata-20270112-090000 3 days ago taken by you 58 MB",
+        ]
+    );
+    assert_eq!(app.params("volumes.list"), json!({ "volume": null }));
+    let (_, out, _) = run(&app, "volumes --json", "");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((answer["engine"].as_str(), answer["savePoints"].as_array().map(Vec::len)), (Some("docker"), Some(3)));
+}
+
+#[test]
+fn a_save_point_holds_the_containers_as_asked_and_names_what_it_took() {
+    let app = volumes_app("volumes-take");
+    let (code, out, err) = run(&app, "volumes save-point shop_pgdata --stop --note before-migration", "");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Took a save point of shop_pgdata: quayside-sp-shop_pgdata-20270115-090600 (58 MB).\n");
+    assert_eq!(err, "Copying shop_pgdata\n");
+    assert_eq!(app.params("volumes.savePoint"), json!({ "volume": "shop_pgdata", "hold": "stopped", "note": "before-migration" }));
+    let (code, _, err) = run(&app, "volumes save-point shop_pgdata --stop --pause", "");
+    assert_eq!((code, err.as_str()), (2, "Error: Choose --stop or --pause, not both.\n"));
+}
+
+#[test]
+fn a_backup_needs_one_place_to_go_and_reads_a_folder_from_where_its_typed() {
+    let app = volumes_app("volumes-backup");
+    let (code, _, err) = run(&app, "volumes back-up shop_pgdata", "");
+    assert_eq!((code, err.as_str()), (2, "Error: Say where the backup goes: --to <folder> or --registry <repository>.\n"));
+    let (code, _, _) = run(&app, "volumes back-up shop_pgdata --to backups --registry ghcr.io/you/backups", "");
+    assert_eq!(code, 2);
+    assert!(app.methods().is_empty(), "nothing reached the app");
+    let (code, out, err) = run(&app, "volumes back-up shop_pgdata --to backups", "");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Backed up shop_pgdata to D:\\Backups\\shop_pgdata-20270115-091000.tar.zst (14 MB, 58 MB before compression).\n");
+    let to = app.params("volumes.backUp")["to"].clone();
+    assert_eq!(to["kind"], "folder");
+    assert!(std::path::Path::new(to["folder"].as_str().unwrap()).is_absolute(), "the app runs elsewhere, so a relative folder is made whole: {to}");
+}
+
+#[test]
+fn a_restore_says_what_it_replaces_asks_and_stops_at_no() {
+    let app = volumes_app("volumes-restore-no");
+    let (code, _, err) = run(&app, "volumes restore shop_pgdata", "n\n");
+    assert_eq!(code, 7, "{err}");
+    assert!(
+        err.starts_with(
+            "Restoring shop_pgdata replaces everything in it with its save point from 26 min ago (before Apply Changes to shop, 58 MB).\n\
+             shop-db-1 stops while the data is copied, and starts again after.\n\
+             Quayside keeps a save point of what's there now first, so this can be undone.\n"
+        ),
+        "{err}"
+    );
+    assert!(err.ends_with("Restore shop_pgdata? [y/N] Error: Nothing was restored.\n"), "{err}");
+    assert_eq!(app.methods(), ["volumes.restorePlan"], "nothing was restored");
+}
+
+#[test]
+fn a_restore_runs_after_yes_and_names_the_save_point_that_undoes_it() {
+    let app = volumes_app("volumes-restore-yes");
+    let (code, out, err) = run(&app, "volumes restore shop_pgdata", "y\n");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Restored shop_pgdata. What was there before is in the save point quayside-sp-shop_pgdata-20270115-090700.\n");
+    assert!(err.ends_with("Restore shop_pgdata? [y/N] Stopping shop-db-1\n"), "{err}");
+    assert_eq!(
+        app.params("volumes.restore"),
+        json!({ "volume": "shop_pgdata", "savePoint": "quayside-sp-shop_pgdata-20270115-084000", "backup": null, "passphrase": null })
+    );
+}
+
+#[test]
+fn a_restore_without_a_terminal_needs_yes() {
+    let app = volumes_app("volumes-restore-script");
+    let (code, _, err) = run(&app, "volumes restore shop_pgdata", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("There's no terminal to answer a question in. Add --yes to go ahead without one."), "{err}");
+    assert_eq!(app.methods(), ["volumes.restorePlan"]);
+    let (code, out, _) = run(&app, "volumes restore shop_pgdata --yes --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["kept"][0]["id"], "quayside-sp-shop_pgdata-20270115-090700");
+    let (code, _, err) = run(&app, "volumes restore shop_pgdata --backup D:\\Backups\\gone.tar.zst --yes", "");
+    assert_eq!((code, err.as_str()), (5, "Error: There's no backup file at D:\\Backups\\gone.tar.zst.\n"));
+}
+
 #[test]
 fn a_sandbox_shows_what_it_reaches_before_its_first_start() {
     let app = Fake::start("sandbox", |method, params, _| match (method, params.get("approve").and_then(Value::as_str)) {

@@ -36,10 +36,16 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 
-pub use backup::rfc3339;
+pub use backup::{Into as ImportTo, rfc3339};
 pub use copy::{LABEL, is_save_point};
 pub use points::{Target, list, plan, restore, take_app, take_manual};
 pub use store::{Hold, SavePoint, Settings, Trigger};
+
+/// Whether the credential store keeps a backup passphrase for `volume`, so an encrypted backup
+/// needs none typed.
+pub fn kept_passphrase(data_dir: &std::path::Path, volume: &str) -> bool {
+    keys::latest_for(data_dir, volume).is_some()
+}
 
 use crate::{
     engine::{Backend, ContainerAction, ObjectType, model::EngineKind},

@@ -141,3 +141,30 @@ A backup leaves the engine: a compressed archive in a folder, or an artifact in 
 Schedules run while Quayside is open, in the window or [in the tray](/docs/settings#startup); a run that came due while it was closed starts a minute after it opens. Each run is a job in [Activity](/docs/activity). A missing folder, such as an unplugged drive, skips the run and says so, and a failed run tells you why. The schedule's row shows its last run, and its menu has **Change…**, **Turn Off** and **Remove…**. **Run Now** runs it at once.
 
 ::engines Volume backups
+
+## From a terminal
+
+[`quayside volumes`](/docs/command-line) lists each volume with how many save points it has and why the newest was taken. A volume that's gone shows as gone while its save points last. `quayside volumes list <volume>` lists one volume's save points by name.
+
+```text
+> quayside volumes
+VOLUME           SAVE POINTS  NEWEST      WHY
+shop_pgdata      4 · 312 MB   26 min ago  before Apply Changes to shop
+shop_redis-data  1 · 2.1 MB   26 min ago  before Apply Changes to shop
+wiki_data        none
+Save points use 314 MB on WSL Containers. Automatic save points are on.
+```
+
+`quayside volumes save-point <volume>` takes a save point. `--stop` or `--pause` holds the containers using the volume while it copies, and `--note` adds a note. `quayside volumes back-up <volume>` writes a backup `--to <folder>` or `--registry <repository>`. With `--encrypt`, it uses the passphrase in the `QUAYSIDE_BACKUP_PASSPHRASE` environment variable, or else the one this PC keeps for the volume. Restoring an encrypted backup whose passphrase this PC doesn't keep reads the passphrase from that variable too.
+
+`quayside volumes restore <volume>` puts back the volume's newest save point, the one `--save-point <name>` names, or a backup file or registry reference given with `--backup`. It says what it replaces and which containers stop, then asks:
+
+```text
+> quayside volumes restore shop_pgdata
+Restoring shop_pgdata replaces everything in it with its save point from 26 min ago (before Apply Changes to shop, 78 MB).
+shop-db-1 stops while the data is copied, and starts again after.
+Quayside keeps a save point of what's there now first, so this can be undone.
+Restore shop_pgdata? [y/N]
+```
+
+`--yes` goes ahead without asking, and a script with no terminal to ask in needs it. A backup restored for a volume that isn't there, as on a new PC, makes the volume. Each command takes `--json`.

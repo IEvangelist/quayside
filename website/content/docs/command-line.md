@@ -48,6 +48,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside init [<path>]` | Drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for a project folder, as [Containerize a folder](/docs/containerize) does, and writes them once you agree. `--overwrite` replaces files that differ after showing how, and `--dry-run` prints the drafts instead. It works without Quayside running |
 | `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
 | `quayside timeline <name>` | What changed on an app or a container and who did it, newest first, as its **Timeline** tab shows. `-n <n>` shows that many (50 unless you say), and `--app` reads the name as an app's when a container has it too. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
+| `quayside volumes` | Each volume with how many [save points](/docs/volumes#save-points) it has and why the newest was taken. `list <volume>` lists one volume's save points, `save-point <volume>` takes one, `back-up <volume>` writes a [backup](/docs/volumes#backups) to a folder or a registry, and `restore <volume>` puts back a save point or a backup. [Volumes](/docs/volumes#from-a-terminal) has the options |
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
 | `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
@@ -71,7 +72,7 @@ A container can be named by its name, its ID or the start of its ID. A word that
 
 ### Commands that ask first
 
-`quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on. `quayside init` names the files it's about to write, with how each one it replaces changes.
+`quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside volumes restore` names the save point or backup it puts back and the containers that stop while it copies. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on. `quayside init` names the files it's about to write, with how each one it replaces changes.
 
 Add `--yes` (`-y`) to go ahead without being asked, and `--accept-license` to accept a template's licenses. When there's no terminal to ask in, as in a script, these commands do nothing without them and exit with code 2. A feature your organization manages stays as its policy sets it.
 
@@ -112,7 +113,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
-| 5 | There's no container, sandbox, engine or page by that name |
+| 5 | There's no container, volume, sandbox, engine or page by that name |
 | 6 | The engine or this OS can't do it, or the Labs feature is off |
 | 7 | You answered no, or your organization's policy doesn't allow it |
 | 130 | It was cancelled before it finished |
@@ -121,7 +122,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 
 ## Tab completion
 
-Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, sandboxes and Labs features. Add the line for your shell to its profile, then open a new terminal:
+Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, volumes, sandboxes and Labs features. Add the line for your shell to its profile, then open a new terminal:
 
 | Shell | Line | Where |
 |---|---|---|
