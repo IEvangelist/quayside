@@ -138,7 +138,7 @@ Tab completes commands, options and engine names, and while Quayside runs, the n
 
 ## The connection to Quayside
 
-`quayside` reaches the running app the way the [MCP server](/docs/mcp-server) does, through a channel only your account can open: a named pipe on Windows, or a socket in a private folder on macOS and Linux. Nothing listens on the network. Each command that needs Quayside is one request, and the app answers it with the same code its window runs. Stopping a command with <kbd>Ctrl</kbd> <kbd>C</kbd> cancels what it asked for, such as following a container's logs or a command in a sandbox.
+`quayside` reaches the running app the way the [MCP server](/docs/mcp-server) does, through a channel only your account can open: a named pipe on Windows, or a socket in a private folder on macOS and Linux. Nothing listens on the network. Before it sends anything, `quayside` checks that the channel belongs to Quayside running as you, and on Windows not to a sandboxed program running as you that made a pipe by the same name. Each command that needs Quayside is one request, and the app answers it with the same code its window runs. Stopping a command with <kbd>Ctrl</kbd> <kbd>C</kbd> cancels what it asked for, such as following a container's logs or a command in a sandbox.
 
 Each request shows in **Diagnostics** > **Calls** as `CLI · <method>`, with the calls it made to the engine nested under it.
 

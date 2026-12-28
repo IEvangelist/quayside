@@ -1,7 +1,21 @@
 //! The local channel between `quayside mcp` and the running app: a named pipe on Windows that only
 //! the signed-in user can open, and a `0600` Unix socket in a private folder elsewhere. Nothing
-//! listens on the network. The relay also checks that the pipe's server runs as the same user, so
-//! another account can't stand in for Quayside.
+//! listens on the network. The relay also checks that the pipe's server runs as the same user, and
+//! on Windows at Medium integrity or higher, so neither another account nor a sandboxed program of
+//! the user's own can stand in for Quayside.
+
+/// Medium integrity, the level a signed-in user's programs run at.
+#[cfg_attr(not(windows), allow(dead_code))]
+const MEDIUM_INTEGRITY: u32 = 0x2000;
+
+/// Whether a pipe server at integrity level `server` can be Quayside for a client at `client`: at
+/// least Medium, or the client's own level when the client runs lower. A low-integrity program can
+/// make a pipe by Quayside's name while Quayside isn't holding it; an elevated terminal still reaches
+/// Quayside running normally.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn trusted_level(client: u32, server: u32) -> bool {
+    server >= client.min(MEDIUM_INTEGRITY)
+}
 
 /// The pipe for one user, keeping debug builds apart from the installed app as their data is.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -45,7 +59,8 @@ mod windows {
         Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, LocalFree},
         Security::{
             Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
-            GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+            TOKEN_USER, TokenIntegrityLevel, TokenUser,
         },
         System::{
             Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId},
@@ -53,7 +68,7 @@ mod windows {
         },
     };
 
-    use super::{control_pipe_name, pipe_name, pipe_sddl, valid_sid};
+    use super::{control_pipe_name, pipe_name, pipe_sddl, trusted_level, valid_sid};
 
     pub type ServerStream = NamedPipeServer;
 
@@ -110,6 +125,48 @@ mod windows {
     pub fn current_user_sid() -> io::Result<String> {
         // SAFETY: the pseudo handle for the current process needs no closing.
         process_sid(unsafe { GetCurrentProcess() })
+    }
+
+    /// A process's integrity level: its mandatory label's last RID, such as 0x1000 for Low and
+    /// 0x2000 for Medium.
+    fn process_integrity(process: HANDLE) -> io::Result<u32> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: `process` is a valid process handle and `token` receives a new handle on success.
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let token = Owned(token);
+        let mut len = 0u32;
+        // SAFETY: a null buffer of size 0 only asks for the size needed.
+        unsafe { GetTokenInformation(token.0, TokenIntegrityLevel, std::ptr::null_mut(), 0, &mut len) };
+        if len == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // u64s keep the buffer aligned for TOKEN_MANDATORY_LABEL.
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+        // SAFETY: `buf` holds at least `len` bytes.
+        if unsafe { GetTokenInformation(token.0, TokenIntegrityLevel, buf.as_mut_ptr().cast(), len, &mut len) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the call above filled `buf` with a TOKEN_MANDATORY_LABEL whose SID points into it.
+        let sid = unsafe { (*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL)).Label.Sid };
+        // SAFETY: `sid` is a valid SID in `buf`, which is alive for both calls.
+        let count = unsafe { *GetSidSubAuthorityCount(sid) };
+        if count == 0 {
+            return Err(io::Error::other("The process's integrity label has no level."));
+        }
+        // SAFETY: the index is within the SID's sub-authorities.
+        Ok(unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) })
+    }
+
+    fn integrity_of_pid(pid: u32) -> io::Result<u32> {
+        // SAFETY: opening with query-only rights; the handle is closed by `Owned`.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if process.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = Owned(process);
+        process_integrity(process.0)
     }
 
     fn sid_of_pid(pid: u32) -> io::Result<String> {
@@ -265,6 +322,11 @@ mod windows {
         let ok = unsafe { GetNamedPipeServerProcessId(client.as_raw_handle() as HANDLE, &mut pid) } != 0;
         if !ok || sid_of_pid(pid)? != sid {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The pipe doesn't belong to Quayside running as you."));
+        }
+        // SAFETY: the pseudo handle for the current process needs no closing.
+        let level = process_integrity(unsafe { GetCurrentProcess() })?;
+        if !trusted_level(level, integrity_of_pid(pid)?) {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The pipe belongs to a sandboxed program, not to Quayside."));
         }
         Ok(client)
     }
@@ -467,6 +529,16 @@ mod tests {
         assert!(!valid_sid("S-"));
         assert!(!valid_sid("S-1--5"));
         assert!(!valid_sid("WD"));
+    }
+
+    #[test]
+    fn a_pipe_server_below_medium_integrity_isnt_quayside() {
+        let (low, medium, high) = (0x1000, 0x2000, 0x3000);
+        assert!(trusted_level(medium, medium));
+        assert!(trusted_level(high, medium), "an elevated terminal reaches Quayside running normally");
+        assert!(!trusted_level(medium, low), "a sandboxed program can't stand in for Quayside");
+        assert!(!trusted_level(high, low));
+        assert!(trusted_level(low, low), "a low-integrity client can reach its own level");
     }
 
     #[cfg(windows)]

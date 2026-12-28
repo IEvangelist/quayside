@@ -167,7 +167,7 @@ pub struct Served {
 
 /// One request as the call log shows it, with anything secret-looking masked.
 fn record(scope: &telemetry::Scope, served: Served) {
-    let shown: String = crate::mcp::redact::line(&served.params.to_string()).chars().take(300).collect();
+    let shown: String = shown(&served.params).chars().take(300).collect();
     let outcome = match &served.result {
         _ if served.gone => Outcome::Cancelled,
         Ok(_) => Outcome::Ok,
@@ -188,6 +188,15 @@ fn record(scope: &telemetry::Scope, served: Served) {
         output: None,
         trace: None,
     });
+}
+
+/// A request's parameters for the call log. They're masked value by value, as MCP results are:
+/// on one line of JSON, the words of a command such as `sandbox exec`'s (`--password S3cret`,
+/// `-pS3cret`) are quoted and run together, and slip past masking by words.
+fn shown(params: &Value) -> String {
+    let mut params = params.clone();
+    crate::mcp::redact::json(&mut params);
+    crate::mcp::redact::line(&params.to_string())
 }
 
 /// One line of at most `max` bytes, without its end; `None` at the end of the stream.
@@ -266,4 +275,16 @@ where
         let _ = write.shutdown().await;
     }
     Some(Served { method, params, result, gone })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_commands_secrets_stay_out_of_the_call_log() {
+        let shown = super::shown(&json!({ "sandbox": "pr-42", "command": ["mysql", "-uroot", "-pS3cret", "--password", "Hunter2", "shop"], "workdir": null }));
+        assert!(!shown.contains("S3cret") && !shown.contains("Hunter2"), "{shown}");
+        assert!(shown.contains("pr-42") && shown.contains("mysql") && shown.contains("shop"), "{shown}");
+    }
 }
