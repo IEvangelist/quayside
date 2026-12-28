@@ -608,10 +608,13 @@ fn the_catalog_stays_within_its_budget() {
 
 /// 13,000 since toolsets (11.6 KB then): the core tools, load_toolset and the prompts.
 const CORE_BUDGET: usize = 13_000;
-/// 42,500 since the templates toolset (42.2 KB with it: list_templates and launch_template add about
-/// 1 KB after trimming compare_images and image_efficiency); 41,500 since list_endpoints (41.3 KB
-/// with it); 41,000 since check_dockerfile and get_image_readiness; 40,000 since the five sandbox tools.
-const CATALOG_BUDGET: usize = 42_500;
+/// The full catalog, every toolset loaded. 60,000 from the strategic backlog (docs/backlog.md),
+/// whose features each bring a toolset of their own; 42.4 KB when it was set. An agent pays for a
+/// toolset only once it loads it, so the core budget above stays the tight one. Fit a new toolset by
+/// trimming its own descriptions, never another feature's. History: 42,500 for the templates
+/// toolset; 41,500 for list_endpoints; 41,000 for check_dockerfile and get_image_readiness; 40,000
+/// for the five sandbox tools.
+const CATALOG_BUDGET: usize = 60_000;
 
 #[test]
 fn every_tool_is_core_or_in_exactly_one_toolset() {
