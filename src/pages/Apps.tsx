@@ -17,6 +17,7 @@ import { Rocket,
   HardDrive,
   Layers,
   Network as NetworkIcon,
+  PackageOpen,
   RefreshCw,
   RotateCw,
   ShipWheel,
@@ -46,6 +47,7 @@ import { useFileDrop } from "../lib/drop";
 import { useActiveKind } from "../lib/engine";
 import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
+import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -315,13 +317,19 @@ export function AppsPage() {
               art={<ContainerArt />}
               title="No apps yet"
               actions={
-                <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
-                  Open Compose File…
-                </Button>
+                <>
+                  <Button icon={PackageOpen} onPress={() => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked)))}>
+                    Containerize a Folder…
+                  </Button>
+                  <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
+                    Open Compose File…
+                  </Button>
+                </>
               }
             >
-              An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. Building with
-              Aspire? Publish your AppHost from Deploy and run it here. Apps on a Kubernetes cluster show here once you pick its kubectl context.
+              An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. No compose.yaml yet?
+              Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Apps on a Kubernetes cluster show here once you
+              pick its kubectl context.
             </EmptyState>
           }
         >

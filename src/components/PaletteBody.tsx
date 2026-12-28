@@ -1,7 +1,8 @@
 import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -98,6 +99,7 @@ export function PaletteBody({ close }: { close: () => void }) {
             );
           }),
       },
+      { id: "containerize", label: "Containerize a Folder…", icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
       ...(active ? [{ id: "check-port", label: "Check a Port…", icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),

@@ -56,6 +56,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `system` | Volumes, container stats, running and removing containers, and commands in containers |
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
+| `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -148,7 +149,8 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
-| `open_app`, which lists a compose file on the Apps page without starting it | |
+| `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
+| `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents)) | |
 
@@ -170,7 +172,7 @@ Reading a manifest from a registry none of your images come from asks under ever
 
 ## Undoing file changes
 
-Before an agent changes or creates an app's compose file, Dockerfile or `.dockerignore`, Quayside keeps a copy of what was there. **Recent file changes** in the Agents section lists the last 50 with the file, the app or build, the agent and when. **Undo Change** puts the old text back, or deletes a `.dockerignore` the agent created, as long as the file still holds exactly what Quayside wrote; if anything changed it since, the button is off and the file stays as it is. Agents can ask for the same with `undo_app_file_edit`, which asks you first.
+Before an agent changes or creates an app's compose file, Dockerfile or `.dockerignore`, with `edit_app_file` or `write_container_files`, Quayside keeps a copy of what was there. **Recent file changes** in the Agents section lists the last 50 with the file, the app or build, the agent and when. **Undo Change** puts the old text back, or deletes a `.dockerignore` the agent created, as long as the file still holds exactly what Quayside wrote; if anything changed it since, the button is off and the file stays as it is. Agents can ask for the same with `undo_app_file_edit`, which asks you first.
 
 > [!TIP]
 > Try asking your agent "Why can't the api in my shop app reach the database?" It can read the app, its logs and the network findings, and it asks you before running a trace.

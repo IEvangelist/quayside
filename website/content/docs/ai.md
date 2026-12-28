@@ -57,6 +57,7 @@ Beyond finding out what went wrong, a few buttons ask the assistant to improve t
 | **Harden This App** | An app's page | Adds health checks, restart policies, memory and CPU limits, pinned image tags, `depends_on` conditions, secrets out of plain environment values and read-only mounts to the compose file, then checks the app again |
 | **Free Up Space** | Storage | Lists what's safe to delete with the evidence for each (unnamed images, the build cache, long-stopped containers, unused images and volumes) and removes them one at a time as you approve |
 | **Why Is It Slow?** | A running container's Stats tab | Compares CPU and memory with the container's limits, reads its logs and its dependencies, and recommends or makes the change, then measures again |
+| **Refine with AI** | [Containerize a Folder](/docs/containerize#refine-with-ai) | Reads what Quayside found in the project and the files it drafted, and changes the drafts where the project needs more: a start command, a health endpoint it serves, system packages, files to leave out. Quayside checks the changed Dockerfile before you use the changes, and nothing is written until **Write Files** |
 
 Every change is a card you approve first, and a file change shows its diff.
 ## Insights

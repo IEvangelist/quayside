@@ -432,6 +432,9 @@ async fn agents_draft_container_files_and_write_them_after_the_user_sees_each_di
         std::fs::copy(sample.join(file), dir.join(file)).unwrap();
     }
     let host = host(Some(missing_engine()));
+    let data = dir.with_extension("data");
+    let _ = std::fs::remove_dir_all(&data);
+    *host.dir.lock_safe() = data.clone();
     let (client, stop) = connect(host.clone(), "craft").await;
     assert!(!call(&client, "load_toolset", json!({ "toolsets": ["craft"] })).await.0);
     let folder = dir.to_string_lossy().to_string();
@@ -468,9 +471,19 @@ async fn agents_draft_container_files_and_write_them_after_the_user_sees_each_di
         let asked = prompts.last().unwrap();
         assert!(asked.destructive && asked.files.len() == 1 && !asked.files[0].created, "{asked:?}");
     }
-    assert!(std::fs::read_to_string(dir.join("Dockerfile")).unwrap().contains("FROM node:26-slim AS deps"));
+    assert!(std::fs::read_to_string(dir.join("Dockerfile")).unwrap().contains("FROM node:26-slim\nWORKDIR /app"));
+
+    // Every file it wrote is in Recent file changes, and undoing the replacement brings the user's back.
+    assert_eq!(host.data_dir(), data);
+    let edits = super::undo::list(&data);
+    let made: Vec<(&str, bool)> = edits.iter().map(|e| (e.edit.shown.as_str(), e.edit.created)).collect();
+    assert_eq!(made, [("Dockerfile", false), ("compose.yaml", true), (".dockerignore", true), ("Dockerfile", true)], "newest first");
+    assert!(edits.iter().all(|e| e.edit.client == "Test Agent" && e.edit.build.is_none()), "{edits:?}");
+    super::undo::undo(&data, &edits[0].edit.id).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("Dockerfile")).unwrap(), "FROM node:20\nCMD node server.js\n");
     stop.cancel();
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&data);
 }
 
 #[tokio::test(flavor = "multi_thread")]

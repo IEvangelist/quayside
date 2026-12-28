@@ -41,6 +41,7 @@ const pages = {
   images: () => import("./pages/Images"),
   builds: () => import("./pages/Builds"),
   dockerfile: () => import("./pages/DockerfileWorkbench"),
+  containerize: () => import("./pages/Containerize"),
   apps: () => import("./pages/Apps"),
   kubeApp: () => import("./pages/KubeApp"),
   explore: () => import("./pages/Explore"),
@@ -74,6 +75,7 @@ const ImagesPage = page(pages.images, (m) => m.ImagesPage);
 const BuildsPage = page(pages.builds, (m) => m.BuildsPage);
 const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
 const DockerfileWorkbenchPage = page(pages.dockerfile, (m) => m.DockerfileWorkbenchPage);
+const ContainerizePage = page(pages.containerize, (m) => m.ContainerizePage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
 const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
@@ -444,6 +446,7 @@ function Workspace() {
               <Route path="/explore/manifest" element={<ExploreManifestPage />} />
               <Route path="/builds" element={<BuildsPage />} />
               <Route path="/builds/dockerfile" element={<DockerfileWorkbenchPage />} />
+              <Route path="/builds/containerize" element={<ContainerizePage />} />
           <Route path="/builds/:id" element={<BuildDetailPage />} />
               <Route path="/volumes" element={<VolumesPage />} />
               <Route path="/volumes/:name" element={<VolumeDetailPage />} />

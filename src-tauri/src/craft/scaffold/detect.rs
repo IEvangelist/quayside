@@ -98,6 +98,8 @@ pub struct NodeApp {
     /// Whether the run goes through the package manager, because Quayside couldn't tell what to run with node.
     pub via_script: bool,
     pub public: bool,
+    /// Whether package.json lists packages the app needs at run time; without any, nothing is installed.
+    pub runtime_deps: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -649,6 +651,7 @@ fn node(root: &Path, tree: &Tree) -> Option<Project> {
             run: Vec::new(),
             via_script: false,
             public: tree.has_dir("public"),
+            runtime_deps: ["dependencies", "optionalDependencies"].iter().any(|k| pkg.get(k).and_then(Value::as_object).is_some_and(|o| !o.is_empty())),
         }),
         version,
         fact(pm_name, tool_from),

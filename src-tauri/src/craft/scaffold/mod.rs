@@ -207,6 +207,21 @@ fn gaps(ctx: &context::ContextFacts, ignore: &str, at: &Path) -> Vec<String> {
     out
 }
 
+/// The workbench's view of a Dockerfile's text: Quayside's checks against the build folder as
+/// `ctx` describes it, with its instructions and stages.
+fn review(text: &str, ctx: &context::ContextFacts) -> Review {
+    let parsed = dockerfile::parse(text);
+    Review {
+        findings: rules::check(&parsed, ctx),
+        instructions: parsed
+            .instructions
+            .iter()
+            .map(|i| InstructionView { keyword: i.keyword.clone(), line: i.line, end_line: i.end_line, stage: i.stage })
+            .collect(),
+        stages: super::stage_views(&parsed),
+    }
+}
+
 /// Reads `folder` and drafts its container files with `choices`. Nothing is written.
 pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
     let folder = checked_folder(folder)?;
@@ -264,17 +279,8 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
     if !missing.is_empty() {
         ignore = generate::dockerignore(&project, &missing, existing_ignore.as_deref());
     }
-    let parsed = dockerfile::parse(&dockerfile_text);
     let checked_ctx = ctx.with_ignore(&ignore, &ignore_at);
-    let review = Review {
-        findings: rules::check(&parsed, &checked_ctx),
-        instructions: parsed
-            .instructions
-            .iter()
-            .map(|i| InstructionView { keyword: i.keyword.clone(), line: i.line, end_line: i.end_line, stage: i.stage })
-            .collect(),
-        stages: super::stage_views(&parsed),
-    };
+    let review = review(&dockerfile_text, &checked_ctx);
     let rules = watch::rules_for_draft(&folder, &folder, dockerfile_name, &dockerfile_text, &ignore);
     let develop = watch::develop_block(&rules, "    ", "  ");
     let service = generate::service_name(port);

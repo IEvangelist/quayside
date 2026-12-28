@@ -196,6 +196,16 @@ The [Templates page](../website/content/docs/templates.md) is a lazy chunk of 31
 | Launch Valkey with its download: pull, volume, start and ready | None | 37.8 s | 17.3 s |
 | Launch Valkey with its image already there | None | 8.4 s | 4.9 s |
 
+## Containerize a folder
+
+[Containerize a Folder](../website/content/docs/containerize.md) reads the folder when its page opens, again when a choice changes, and on **Read Again**; nothing polls, and the page calls the engine only for **Build and Run**. The read walks at most four levels and 20,000 entries, honors `.gitignore` and `.dockerignore`, never opens folders like `node_modules`, and reads only the manifests and entry points it needs. The page says how many files it read and how long that took.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Reading a 10,000-file Node.js project and finding its stack | 300 ms | 36 to 44 ms in a release build, from the `containerize/detect_10k_file_project` bench, on a Windows 11 PC while other builds ran |
+| The same, in a debug build | 1.5 s | Held by `craft::scaffold::tests::detection_reads_a_10000_file_repository_within_its_budget` |
+| Idle engine calls | Unchanged | None |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.

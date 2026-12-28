@@ -100,7 +100,8 @@ export type AssistKind =
   | "dockerfile"
   | "harden"
   | "space"
-  | "performance";
+  | "performance"
+  | "containerize";
 
 export interface JobFacts {
   kind: string;
@@ -173,7 +174,9 @@ export type AssistInput =
   /** What's safe to delete: Quayside reads disk use and what uses each image and volume itself. */
   | { assist: "space"; engine: EngineKind }
   /** Why a container is slow: Quayside reads its limits, a stats sample and its logs itself. */
-  | { assist: "performance"; engine: EngineKind; id: string };
+  | { assist: "performance"; engine: EngineKind; id: string }
+  /** Refine with AI on Containerize a Folder: the drafts as the page holds them; Quayside reads the folder again itself. */
+  | { assist: "containerize"; engine: EngineKind; folder: string; files: { name: string; text: string }[] };
 
 /** Where a question was asked: the page in words, its route, and the object on it. */
 export interface AskContext {
@@ -276,6 +279,8 @@ export interface FixProposal {
 export interface AssistAnswer {
   text: string;
   fix: FixProposal | null;
+  /** For Refine with AI, the drafts with the answer's changes made. */
+  refine?: import("./containerize").Refinement | null;
   /** Where follow-ups go while the conversation stays open. */
   conversation: string | null;
   /** Tool calls this turn. */
@@ -409,8 +414,9 @@ export function useAiUpdate() {
 
 /** The prose part of a Fix with AI answer while it streams: edit blocks are shown as a diff once done. */
 export function visibleAnswer(text: string, assist: AssistKind | AssistInput["assist"]): { text: string; editing: boolean } {
-  if (assist !== "fix") return { text, editing: false };
-  const at = text.search(/^\s*<{7}/m);
+  if (assist !== "fix" && assist !== "containerize") return { text, editing: false };
+  // Refine with AI names each file its blocks change on a `File:` line before them.
+  const at = text.search(assist === "containerize" ? /^\s*(?:<{7}|(?:\*\*)?File:)/m : /^\s*<{7}/m);
   if (at < 0) return { text, editing: false };
   const before = text.slice(0, at).replace(/\n\s*(```+|~~~+)[\w-]*\s*$/, "");
   return { text: before.trimEnd(), editing: true };

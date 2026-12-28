@@ -10,6 +10,12 @@ describe("AI assists", () => {
     expect(visibleAnswer("<<<<<<< FIND", "failure")).toEqual({ text: "<<<<<<< FIND", editing: false });
   });
 
+  it("holds back Refine with AI's File lines with its blocks, even before the block starts", () => {
+    expect(visibleAnswer("Ask the app in the health check.\n\n**File:** `Dockerf", "containerize")).toEqual({ text: "Ask the app in the health check.", editing: true });
+    expect(visibleAnswer("Two changes.\n\nFile: compose.yaml\n<<<<<<< FIND\n    init: true", "containerize")).toEqual({ text: "Two changes.", editing: true });
+    expect(visibleAnswer("The drafts are right as they are.", "containerize")).toEqual({ text: "The drafts are right as they are.", editing: false });
+  });
+
   it("sends a failed job's error, last output and failed build step", () => {
     const facts = jobFacts({
       kind: "build",

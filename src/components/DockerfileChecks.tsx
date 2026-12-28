@@ -230,18 +230,21 @@ export function FindingsList({
   selected,
   onSelect,
   onFix,
+  empty,
 }: {
   check: Pick<DockerfileCheck, "findings">;
   selected: string | null;
   onSelect: (id: string) => void;
   onFix?: (ids: string[]) => void;
+  /** What to say when there's nothing to fix; the workbench points at its Learn tab. */
+  empty?: string;
 }) {
   const counts = findingCounts(check.findings);
   const fixable = check.findings.filter((f) => f.fixable);
   if (check.findings.length === 0) {
     return (
       <Banner tone="ok" icon={Lightbulb} title="Nothing to fix">
-        Quayside's checks found nothing in this Dockerfile. The Learn tab explains what each instruction does.
+        {empty ?? "Quayside's checks found nothing in this Dockerfile. The Learn tab explains what each instruction does."}
       </Banner>
     );
   }

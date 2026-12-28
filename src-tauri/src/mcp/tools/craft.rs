@@ -9,7 +9,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Consent, Ctx, Effect, Spec, Stop, ask_files, bounded, confirm, render};
-use crate::craft::scaffold::{self, Choices, FileState, Proposal};
+use crate::{
+    craft::scaffold::{self, Choices, FileState, Proposal},
+    mcp::undo,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -130,8 +133,31 @@ pub(super) async fn write(ctx: &Ctx, spec: &Spec, a: WriteArgs, consent: &mut Op
     let title = format!("Write container files in {}?", p.name);
     ask_files(ctx, asked, engine, &confirm::engine_scope(engine), title, detail, None, files, consent).await?;
     let names: Vec<String> = chosen.iter().map(|f| f.name.clone()).collect();
+    // Each file goes in Recent file changes first, so Undo Change can put back what was there.
+    let data = ctx.host.data_dir();
+    let mut kept = Vec::new();
+    for f in &chosen {
+        let before = if f.state == FileState::New { None } else { std::fs::read_to_string(&f.path).ok() };
+        let new = undo::NewEdit { client: &ctx.client, engine, owner: &p.name, build: None, path: Path::new(&f.path), shown: &f.name };
+        match undo::keep(&data, new, before.as_deref(), &f.text) {
+            Ok(id) => kept.push(id),
+            Err(e) => {
+                kept.iter().for_each(|id| undo::discard(&data, id));
+                return Err(Stop::Invalid(e));
+            }
+        }
+    }
     let overwrite = a.overwrite;
-    let written = tokio::task::spawn_blocking(move || scaffold::write_proposal(&p, overwrite)).await.map_err(|e| Stop::Invalid(e.to_string()))??;
+    let written = match tokio::task::spawn_blocking(move || scaffold::write_proposal(&p, overwrite)).await {
+        Ok(Ok(written)) => written,
+        failed => {
+            kept.iter().for_each(|id| undo::discard(&data, id));
+            return Err(match failed {
+                Ok(Err(e)) => e.into(),
+                _ => Stop::Invalid("Quayside couldn't write the files.".into()),
+            });
+        }
+    };
     Ok(bounded(format!(
         "Wrote {} in {}.{} open_app opens {} as an app; start_app then builds the image and starts it.",
         names.join(", "),

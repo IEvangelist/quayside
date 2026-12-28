@@ -12,6 +12,8 @@ An app is a set of services described in a compose.yaml. The Apps page lists the
 
 Select **Open Compose File…** and choose a `.yaml` or `.yml` file, or drop a compose.yaml (or a folder with one in it) anywhere on the page. Quayside reads the file, adds the app to the list and opens it. If the file can't be read as an app, a notification says why.
 
+A project without a compose file yet can get one: **Containerize a Folder…**, on this page while it has no apps or in the command palette, drafts a `compose.yaml` with a Dockerfile, then builds and runs the app (see [Containerize a folder](/docs/containerize)).
+
 Apps you started with Compose outside Quayside appear too, found through their containers. When those containers don't record where the compose file is, the app's page says *Started outside Quayside* and offers **Open Compose File…**. Until you open the file, **Start** only starts the containers that already exist, and **Apply Changes** and **Pull Images** aren't available.
 
 ## The list

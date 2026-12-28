@@ -433,6 +433,14 @@ type AssistInput = {
 
 /** The answer each prepared request will stream, keyed by its id. */
 const assistAnswers = new Map<string, string>();
+/** What a feature's assist adds to its final answer (Refine with AI's changes), keyed by request id. */
+const assistResults = new Map<string, Record<string, unknown>>();
+
+/**
+ * An assist a feature file answers (its `assists` export, by assist kind): the request as previewed,
+ * the steps and text it streams, and what the final answer adds. Null leaves it to the defaults.
+ */
+type FeatureAssist = (input: never) => { name: string; system: string; prompt: string; steps: DemoStep[]; text: string; answer?: Record<string, unknown> } | null;
 
 /** About what a real answer of this length reports: the facts and tool results in, the answer out. */
 const demoUsage = (text: string, calls: number) => ({ inputTokens: 1800 * calls, outputTokens: Math.round(text.length / 4), credits: null });
@@ -518,6 +526,13 @@ let prepared = 0;
 
 function assistPreview(input: AssistInput) {
   const id = `assist-${++prepared}`;
+  const made = featureAssists[input.assist]?.(input as never);
+  if (made) {
+    assistAnswers.set(id, made.text);
+    assistSteps.set(id, made.steps);
+    if (made.answer) assistResults.set(id, made.answer);
+    return { id, assist: input.assist, name: made.name, provider: "GitHub Copilot", model: "Auto", system: made.system, prompt: made.prompt, redactions: 0, confirm: aiSettings.preview };
+  }
   const goal = goals[input.assist];
   if (goal || input.assist === "ask") {
     const asked = input.assist === "ask" ? askAnswer(input.question ?? "") : null;
@@ -1044,7 +1059,7 @@ export const handlers: Record<string, Handler> = {
       const prompt = { id: 9, client: "Quayside", tool: step.tool, title: "Change compose.yaml?", detail: "Raises api's memory limit from 512 MB to 1 GB in C:\\src\\shop\\compose.yaml.", destructive: true, engine: "wslc" as const, expiresMs: Date.now() + 120_000, diff };
       return timeline(a.jobId as string, 45, [...steps.slice(0, -chunks.length || undefined), () => send({ kind: "step", step }), () => send({ kind: "approval", step: step.id, prompt })], () => new Promise<never>(() => {}));
     }
-    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0, usage: demoUsage(text, planned.length + 1) }));
+    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0, usage: demoUsage(text, planned.length + 1), ...assistResults.get(a.id as string) }));
   },
   ai_assist_follow_up: (a) => {
     const send = sender<AssistEvent>(a.onEvent);
@@ -1474,7 +1489,7 @@ export const handlers: Record<string, Handler> = {
   "plugin:notification|is_permission_granted": () => false,
   "plugin:notification|request_permission": () => "denied",
   "plugin:notification|notify": noop,
-  "plugin:dialog|open": noop,
+  "plugin:dialog|open": (a) => dialogAnswers[(a.options as { title?: string } | undefined)?.title ?? ""]?.() ?? null,
   "plugin:dialog|save": noop,
   "plugin:dialog|message": noop,
   "plugin:dialog|ask": () => false,
@@ -1492,14 +1507,23 @@ export const handlers: Record<string, Handler> = {
  * Fixtures for one feature each, in ./features/<id>.ts, each exporting `handlers` and, when it adds
  * any, `scenarios` (`?scenario=` id → what it shows). Keeping them out of this file lets features
  * land without editing it. A command or scenario claimed twice keeps the first claim and is listed
- * in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty.
+ * in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty. A feature can also
+ * answer a folder or file picker by its title (`dialogs`), and an assist by its kind (`assists`).
  */
-const featureModules = import.meta.glob<{ handlers?: Record<string, Handler>; scenarios?: Record<string, string> }>("./features/*.ts", { eager: true });
+const featureModules = import.meta.glob<{
+  handlers?: Record<string, Handler>;
+  scenarios?: Record<string, string>;
+  dialogs?: Record<string, () => unknown>;
+  assists?: Record<string, FeatureAssist>;
+}>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
 export const scenarios: Record<string, string> = { ...BUILT_IN_SCENARIOS };
 /** Ids of feature files that declare no `scenarios`: any `?scenario=<id>-…` is taken to be one of theirs. */
 export const undeclaredScenarioPrefixes: string[] = [];
+/** What the open dialog returns, by its title; a picker no feature answers is cancelled. */
+const dialogAnswers: Record<string, () => unknown> = {};
+const featureAssists: Record<string, FeatureAssist> = {};
 for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
   for (const [cmd, handler] of Object.entries(mod.handlers ?? {})) {
     if (cmd in handlers) featureConflicts.push(`${path}: ${cmd}`);
@@ -1509,6 +1533,14 @@ for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.lo
   for (const [id, description] of Object.entries(mod.scenarios ?? {})) {
     if (id in scenarios) featureConflicts.push(`${path}: ?scenario=${id}`);
     else scenarios[id] = description;
+  }
+  for (const [title, answer] of Object.entries(mod.dialogs ?? {})) {
+    if (title in dialogAnswers) featureConflicts.push(`${path}: dialog "${title}"`);
+    else dialogAnswers[title] = answer;
+  }
+  for (const [kind, assist] of Object.entries(mod.assists ?? {})) {
+    if (kind in featureAssists || kind in goals) featureConflicts.push(`${path}: assist ${kind}`);
+    else featureAssists[kind] = assist;
   }
 }
 /** Plugin commands answered by family, for window and webview calls the app makes but doesn't read. */

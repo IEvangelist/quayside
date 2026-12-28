@@ -73,6 +73,14 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - The command palette has **Launch** followed by each template's name.
 - Agents can list templates and launch one through the MCP server's `templates` toolset. Quayside asks first, and agents see connection strings with the passwords masked.
 
+### Containerize a folder
+
+- A new page, **Containerize a Folder…**, reads a project folder and drafts a `Dockerfile`, a `.dockerignore` and a `compose.yaml` with watch rules for it. Open it on the Builds page, in the command palette, or on the Apps page while it has no apps; dropping a folder without a Dockerfile on the Builds page offers it too. It knows Node.js, Python, Go, .NET, Java, Rust, PHP and Ruby projects and their common frameworks, and a folder that holds several projects gets files for each. See [Containerize a folder](https://ievangelist.github.io/quayside/docs/containerize).
+- The page says what Quayside found and which file told it so, such as Express from `package.json` and port 3000 from `bin/www`, and lets you choose the base image and the port. Every Dockerfile it drafts passes Quayside's own checks with no problems or warnings. Dependencies install in their own cached stage and the app runs as a user that isn't root; Node.js, Python, PHP and Ruby servers get a health check too.
+- Nothing is written until you choose **Write Files**. A file that's already in the folder is replaced only after you've seen how it changes and ticked it, and nothing is written if a file changed since Quayside read the folder. **Build and Run** then starts the folder as an app on the active engine with Watch on.
+- With AI turned on, **Refine with AI** changes the drafts where the project needs something they can't know, such as a health endpoint the app already serves, says why for each change, and shows what Quayside's checks find with the changes made.
+- Agents get the same drafts from the MCP server's new `craft` toolset. `propose_container_files` drafts without writing anything, and `write_container_files` writes after you've seen each file and allowed it; **Undo Change** puts back what was there.
+
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.

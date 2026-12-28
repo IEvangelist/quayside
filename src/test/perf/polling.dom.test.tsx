@@ -49,6 +49,7 @@ const ROUTES = [
   "/images",
   "/images/shop-api%3Alatest",
   "/builds",
+  "/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
   "/volumes",
   "/volumes/shop_pgdata",
   "/networks",

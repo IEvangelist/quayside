@@ -6,13 +6,14 @@ import { Link } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
 import { aiApi, visibleAnswer, type AgentStep, type AssistAnswer, type AssistEvent, type AssistInput, type AssistPreview, type FixProposal } from "../../lib/ai";
+import type { Refinement } from "../../lib/containerize";
 import { recordExplanation } from "../../lib/aiHistory";
 import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
 import { formatCount, pluralize } from "../../lib/format";
 import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
-import { DiffView } from "./DiffView";
+import { DiffView, FileDiffs } from "./DiffView";
 import { FILE_EDITS_KEY } from "./FileChanges";
 import { HandOff } from "./HandOff";
 
@@ -110,7 +111,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
   const [armed, setArmed] = useState(false);
   const { prompt } = approval;
   // An edit shows exactly what it changes, so it reads as a normal change, not a deletion.
-  const danger = prompt.destructive && !prompt.diff?.length;
+  const danger = prompt.destructive && !prompt.diff?.length && !prompt.files?.length;
   useEffect(() => {
     // The assistant is waiting on this, so it takes focus; Deny comes first in tab order.
     ref.current?.focus();
@@ -126,6 +127,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
         {prompt.detail}
       </p>
       {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={prompt.diff} />}
+      {prompt.files && prompt.files.length > 0 && <FileDiffs files={prompt.files} />}
       <p className="assist-disclaimer">Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.</p>
       <div className="assist-actions">
         <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>
@@ -307,6 +309,8 @@ export interface AssistPanelOptions {
   followUpHint?: ReactNode;
   /** Where the follow-up field goes instead of under the answer: Ask Quayside's pinned footer. */
   composerSlot?: HTMLElement | null;
+  /** Refine with AI: the page takes the drafts with the answer's changes made. */
+  onRefine?: (refinement: Refinement) => void;
 }
 
 /**
@@ -327,10 +331,12 @@ export function AssistPanel({
   onConversationLost,
   followUpHint,
   composerSlot,
+  onRefine,
 }: { title: string; subject: string; input: AssistInput; onClose: () => void } & AssistPanelOptions) {
   const titleId = useId();
   const [session, dispatch] = useReducer(assistReducer, initialSession);
   const [applied, setApplied] = useState(false);
+  const [usedFor, setUsedFor] = useState<string | null>(null);
   const jobId = useRef<string | null>(null);
   const conversation = useRef<string | null>(null);
   const pending = useRef("");
@@ -525,6 +531,7 @@ export function AssistPanel({
     askFollowUp("Yes, do it.", `Yes, go ahead: ${offer}. Make the changes through Quayside's tools, one at a time, then check that it worked.`);
 
   const fix = turn?.answer?.fix ?? null;
+  const refine = turn?.answer?.refine ?? null;
   const apply = async (proposal: FixProposal) => {
     const name = fileName(proposal.file);
     const ok = await confirm({
@@ -673,6 +680,50 @@ export function AssistPanel({
               <div className="assist-actions">
                 <Button size="sm" variant="primary" isDisabled={applied} onPress={() => void apply(fix)}>
                   {applied ? `Applied to ${fileName(fix.file)}` : `Apply to ${fileName(fix.file)}`}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {refine && turn && (
+          <div className="assist-fix">
+            {refine.files.map((f) => (
+              <DiffView key={f.name} file={f.name} diff={f.diff} />
+            ))}
+            {refine.skipped.length > 0 && (
+              <div className="assist-note" data-tone="warn">
+                <p>{pluralize(refine.skipped.length, "change")} left out:</p>
+                <ul className="reset-list">
+                  {refine.skipped.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {refine.files.length > 0 && (
+              <p className="assist-note" data-tone={refine.problems ? "warn" : "ok"}>
+                {refine.problems + refine.warnings === 0 ? (
+                  <>
+                    <Check size={14} aria-hidden="true" /> Quayside's checks find no problems or warnings in the Dockerfile with these changes.
+                  </>
+                ) : (
+                  `Quayside's checks find ${[refine.problems && pluralize(refine.problems, "problem"), refine.warnings && pluralize(refine.warnings, "warning")].filter(Boolean).join(" and ")} in the Dockerfile with these changes.`
+                )}
+              </p>
+            )}
+            {onRefine && refine.files.length > 0 && (
+              <div className="assist-actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isDisabled={usedFor === turn.jobId}
+                  onPress={() => {
+                    onRefine(refine);
+                    setUsedFor(turn.jobId);
+                  }}
+                >
+                  {usedFor === turn.jobId ? "Using These Changes" : "Use These Changes"}
                 </Button>
               </div>
             )}

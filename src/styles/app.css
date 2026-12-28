@@ -16353,6 +16353,456 @@ tr[data-expanded] .compat-chevron {
   }
 }
 
+/* ───────────── Containerize a Folder ───────────── */
+
+/* The steps run down a spine: each step's state is a mark and a word, and the line to the next
+   step fills as a step is done. */
+.cz-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cz-steps[aria-busy] {
+  opacity: var(--opacity-strong);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.cz-step {
+  --cz-mark: 1.75rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cz-mark) minmax(0, 1fr);
+  gap: var(--s3);
+}
+
+.cz-step:not(:last-child)::before,
+.cz-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--cz-mark) + var(--s1-5));
+  bottom: var(--s1);
+  left: calc(var(--cz-mark) / 2 - var(--hairline));
+  border-inline-start: var(--stroke) solid var(--line);
+}
+
+.cz-step:not(:last-child)::after {
+  border-inline-start-color: var(--ok);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.cz-step[data-state="done"]:not(:last-child)::after {
+  transform: scaleY(1);
+}
+
+.cz-step-mark {
+  display: grid;
+  place-items: center;
+  width: var(--cz-mark);
+  height: var(--cz-mark);
+  color: var(--ink-3);
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.cz-step[data-state="done"] .cz-step-mark {
+  color: var(--ok);
+}
+
+.cz-step[data-state="current"] .cz-step-mark {
+  color: var(--accent);
+}
+
+.cz-step-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--s3);
+  min-width: 0;
+  padding-bottom: var(--s8);
+}
+
+.cz-step:last-child .cz-step-body {
+  padding-bottom: 0;
+}
+
+.cz-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: var(--cz-mark);
+}
+
+.cz-step-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.cz-step[data-state="waiting"] .cz-step-title {
+  color: var(--ink-2);
+}
+
+.cz-step-result {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.cz-step-actions {
+  display: inline-flex;
+  gap: var(--s2);
+  margin-inline-start: auto;
+}
+
+.cz-step-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.cz-foot-note,
+.cz-file-note,
+.cz-run-text {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.cz-run-text {
+  max-width: 72ch;
+  color: var(--ink-2);
+}
+
+.cz-subhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* What was found: fact tiles, then each file's evidence in a few words. */
+.cz-found {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.cz-fact {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.cz-fact-value {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.cz-fact-from {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.cz-evidence {
+  display: grid;
+  gap: var(--s2);
+}
+
+.cz-evidence-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+  gap: var(--s1-5) var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cz-evidence-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.cz-evidence-item svg {
+  flex: none;
+  align-self: center;
+  color: var(--ink-3);
+}
+
+.cz-evidence-item .mono {
+  flex: none;
+}
+
+.cz-evidence-says {
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Your choices: the base images as one plate of radio rows, and the port beside them. */
+.cz-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
+  align-items: start;
+  gap: var(--s4) var(--s6);
+}
+
+@container page (max-width: 44rem) {
+  .cz-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cz-bases {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.cz-base-list,
+.cz-sub-list,
+.cz-watch-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  list-style: none;
+  overflow: clip;
+}
+
+.cz-base {
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  cursor: pointer;
+  transition: background-color var(--dur-1);
+}
+
+.cz-base + .cz-base,
+.cz-sub + .cz-sub,
+.cz-watch-rule + .cz-watch-rule {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.cz-base[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.cz-base[data-selected] {
+  background: var(--accent-soft);
+}
+
+.cz-base[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+}
+
+.cz-base-mark {
+  flex: none;
+  pointer-events: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: var(--hairline);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r-round);
+  background: var(--surface-2);
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: var(--dur-1);
+}
+
+.cz-base[data-selected] .cz-base-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 calc(var(--s0) + var(--hairline)) var(--surface-2);
+}
+
+.cz-base-body {
+  display: grid;
+  gap: var(--s0-5);
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.cz-base-name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.cz-base-image {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.cz-port {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.cz-port .field {
+  width: 100%;
+}
+
+/* The files: the workbench's view of the Dockerfile, the others as code, Watch's rules under compose.yaml. */
+.cz-files .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+}
+
+.cz-files .tab-list {
+  flex-wrap: wrap;
+}
+
+.cz-files .tag {
+  gap: var(--s1);
+}
+
+.cz-file {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.cz-file-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  font-size: var(--text-sm);
+}
+
+.cz-code {
+  max-height: 28rem;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  --scroll-bg: var(--surface-1);
+}
+
+/* A long line scrolls sideways inside the box, as in an editor, rather than spilling out of its own line. */
+.cz-code .preview-code,
+.cz-code .preview-shiki,
+.cz-code pre,
+.cz-code .line {
+  width: max-content;
+  min-width: 100%;
+}
+
+.cz-watch {
+  display: grid;
+  gap: var(--s2);
+}
+
+.cz-watch-rule {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: var(--s0) var(--s4);
+  padding: var(--s2) var(--s3);
+  font-size: var(--text-sm);
+}
+
+.cz-watch-path {
+  grid-row: span 2;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.cz-watch-why {
+  font-size: var(--text-xs);
+}
+
+/* Write the files: what happens to each, and a replacement's changes under its box. */
+.cz-plan {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cz-plan-item {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.cz-plan-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.cz-plan-item[data-state="new"] .cz-plan-line svg {
+  color: var(--ok);
+}
+
+.cz-plan-item[data-state="same"] .cz-plan-line {
+  color: var(--ink-2);
+}
+
+/* A folder that holds several projects. */
+.cz-subprojects {
+  display: grid;
+  gap: var(--s3);
+}
+
+.cz-sub-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.cz-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+}
+
+.cz-sub-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.cz-sub-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+@media (forced-colors: active) {
+  .cz-step:not(:last-child)::before,
+  .cz-step:not(:last-child)::after {
+    border-inline-start-color: CanvasText;
+  }
+
+  .cz-base[data-selected] {
+    outline: var(--ring) solid Highlight;
+    outline-offset: calc(-1 * var(--ring));
+  }
+}
+
 /* ───────────── Network settings ───────────── */
 
 /* The proxy mode with its fields, the connection test and the added certificates, each under its row's text. */

@@ -136,7 +136,8 @@ fn every_draft_passes_the_dockerfile_checks_on_every_base() {
                 .map(|f| format!("{} on line {}: {}", f.rule, f.line, f.title))
                 .collect();
             assert!(left.is_empty(), "{name} on {}: {left:#?}\n\n{}", base.id, p.files[0].text);
-            assert!(review.stages.len() >= 2, "{name} on {} builds in stages", base.id);
+            // Everything that installs or compiles does it in a stage of its own.
+            assert!(review.stages.len() >= 2 || name == "node", "{name} on {} builds in stages", base.id);
         }
     }
 }
@@ -250,6 +251,48 @@ fn the_dockerignore_covers_what_the_check_would_flag() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// A Node.js server whose package.json lists no dependencies has nothing to install, and copying
+/// node_modules from an install stage would fail its build: `npm ci --omit=dev` makes no folder.
+#[test]
+fn a_node_server_without_dependencies_installs_nothing() {
+    let p = propose_sample("node", &Choices::default());
+    let dockerfile = &p.files[0].text;
+    assert_eq!(dockerfile.matches("\nFROM ").count(), 1, "{dockerfile}");
+    assert!(!dockerfile.contains("node_modules") && !dockerfile.contains("npm ci"), "{dockerfile}");
+    let with_deps = propose_sample("express", &Choices::default());
+    assert!(with_deps.files[0].text.contains("COPY --from=deps /app/node_modules ./node_modules"));
+}
+
+/// A draft refined with AI is written like any other: a file already in the folder gets its diff
+/// against what's there, and the Dockerfile is checked again as it would be.
+#[test]
+fn a_refined_draft_says_how_it_changes_the_folder() {
+    let root = temp("refine");
+    copy_tree(&samples().join("node"), &root);
+    fs::write(root.join("compose.yaml"), "services:\n  web:\n    build: .\n").unwrap();
+    let p = propose(&root, &Choices::default()).unwrap();
+    let drafts: Vec<refine::DraftFile> = p.files.iter().map(|f| refine::DraftFile { name: f.name.clone(), text: f.text.clone() }).collect();
+    let answer = "Uploads land in /data.\n\nFile: Dockerfile\n<<<<<<< FIND\nUSER node\n=======\nRUN mkdir -p /data && chown node:node /data\nUSER node\n>>>>>>> REPLACE\n\nFile: compose.yaml\n<<<<<<< FIND\n    build: .\n=======\n    build: .\n    volumes:\n      - uploads:/data\n>>>>>>> REPLACE\n<<<<<<< FIND\nservices:\n=======\nvolumes:\n  uploads:\n\nservices:\n>>>>>>> REPLACE\n";
+    let (_, refined) = refine::refine(&root, &drafts, &drafts, answer);
+    let (refined, _) = refined.unwrap();
+    assert!(refined.skipped.is_empty(), "{:?}", refined.skipped);
+    let [dockerfile, compose] = &refined.files[..] else { panic!("{:?}", refined.files.iter().map(|f| &f.name).collect::<Vec<_>>()) };
+    assert_eq!((dockerfile.state, dockerfile.current.as_ref(), dockerfile.replaces.len()), (FileState::New, None, 0), "no Dockerfile in the folder yet");
+    assert_eq!(compose.state, FileState::Changed);
+    assert_eq!(compose.current, p.files[2].current, "the fingerprint Write Files checks");
+    assert!(
+        compose.replaces.iter().any(|l| l.kind == crate::ai::fix::DiffKind::Add && l.text == "      - uploads:/data"),
+        "against the folder's own compose.yaml"
+    );
+    assert!(compose.replaces.iter().any(|l| l.kind == crate::ai::fix::DiffKind::Context && l.text == "    build: ."));
+    let review = refined.review.as_ref().unwrap();
+    assert!(
+        review.instructions.iter().any(|i| i.keyword == "RUN" && dockerfile.text.lines().nth(i.line - 1).is_some_and(|l| l.contains("chown node:node /data")))
+    );
+    assert_eq!((refined.problems, refined.warnings), (0, 0), "{:?}", review.findings.iter().map(|f| f.rule).collect::<Vec<_>>());
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// The detection budget: under 300 ms on a 10,000-file repository in a release build. A debug
 /// build gets more room, so the test still catches a walk that stops honoring its limits.
 #[test]
@@ -294,4 +337,69 @@ fn detection_reads_a_10000_file_repository_within_its_budget() {
     let budget = if cfg!(debug_assertions) { Duration::from_millis(1500) } else { Duration::from_millis(300) };
     println!("detection over {made} files took {best:?}");
     assert!(best < budget, "detection took {best:?}, over the {budget:?} budget");
+}
+
+crate::live::on_every_engine!(containerized_node_sample_runs);
+
+/// The Node sample, containerized as Quayside writes it, builds and runs on the engine: it answers
+/// on its published port, passes its health check where the engine reports one, and runs as a user
+/// that isn't root. The test publishes on 127.0.0.1, so Windows asks nothing; the compose.yaml as
+/// written publishes the way Compose's docs show.
+async fn containerized_node_sample_runs(b: crate::engine::Backend) {
+    use crate::engine::{
+        ObjectType,
+        model::{EngineKind, Health},
+    };
+    let root = temp(&format!("live-{}", format!("{:?}", b.kind).to_ascii_lowercase()));
+    copy_tree(&samples().join("node"), &root);
+    let p = propose(&root, &Choices::default()).unwrap();
+    let written = write_proposal(&p, false).unwrap();
+    assert_eq!(written.files.len(), 3, "{written:?}");
+    let file = PathBuf::from(written.compose.expect("a compose file"));
+    let port = 18_300
+        + match b.kind {
+            EngineKind::Wslc => 0,
+            EngineKind::Docker => 100,
+            EngineKind::Podman => 200,
+            EngineKind::Apple => 300,
+        };
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"3000:3000\""), "{text}");
+    fs::write(&file, text.replace("\"3000:3000\"", &format!("\"127.0.0.1:{port}:3000\""))).unwrap();
+    let project = compose::load(&file).unwrap();
+    let image = project.image(&project.services[0]);
+    let token = tokio_util::sync::CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let _ = crate::apps::down(&b, &project.name, Some(&project), true, &token, &mut log).await;
+
+    let started = Instant::now();
+    crate::apps::up(&b, &project, false, &token, &mut log).await.unwrap();
+    eprintln!("built and started {} in {:?}", project.name, started.elapsed());
+    let (status, body) = crate::live::http_get(&format!("http://127.0.0.1:{port}/health"), Duration::from_secs(60)).await;
+    assert_eq!((status, body.as_str()), (200, r#"{"ok":true}"#));
+    let (_, page) = crate::live::http_get(&format!("http://127.0.0.1:{port}/"), Duration::from_secs(10)).await;
+    assert!(page.contains("<html"), "{page}");
+
+    // The health check runs node inside the container, so passing it shows the image works as built.
+    let name = format!("{}-web-1", project.name);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let c = b.containers().await.unwrap().into_iter().find(|c| c.name == name);
+        match c.as_ref().map(|c| c.health) {
+            Some(Some(Health::Healthy)) => break,
+            Some(None) if started.elapsed() > Duration::from_secs(45) => {
+                eprintln!("{} reports no health for {name}", b.kind.display_name());
+                break;
+            }
+            _ => {}
+        }
+        assert!(Instant::now() < deadline, "{name} never became healthy: {c:?}");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    let user = crate::live::run(&b, &["exec", &name, "id", "-u"]).await;
+    assert_ne!(user.trim(), "0", "the app runs as a user that isn't root");
+
+    crate::apps::down(&b, &project.name, Some(&project), true, &token, &mut log).await.unwrap();
+    let _ = b.remove(ObjectType::Image, &image, true).await;
+    let _ = fs::remove_dir_all(&root);
 }

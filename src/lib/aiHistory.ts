@@ -118,6 +118,8 @@ export function hrefFor(input: AssistInput): string | null {
       return "/storage";
     case "performance":
       return `/containers/${encodeURIComponent(input.id)}?tab=stats`;
+    case "containerize":
+      return `/builds/containerize?${new URLSearchParams({ path: input.folder })}`;
     default:
       return null;
   }

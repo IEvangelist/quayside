@@ -84,10 +84,12 @@ struct FixSource {
     finding: String,
 }
 
-/// Containerize a Folder's drafts that Refine with AI changes, never on disk.
+/// Containerize a Folder's drafts that Refine with AI changes, never on disk: as the page sent
+/// them, and with every answer's changes so far, which the next answer builds on.
 #[derive(Clone)]
 struct RefineSource {
     folder: PathBuf,
+    sent: Vec<crate::craft::scaffold::refine::DraftFile>,
     drafts: Vec<crate::craft::scaffold::refine::DraftFile>,
 }
 
@@ -217,6 +219,14 @@ impl Ai {
         };
         for c in old {
             let _ = tokio::time::timeout(Duration::from_secs(3), c.session.disconnect()).await;
+        }
+    }
+
+    /// Refine with AI builds on its own answers: the conversation's next changes are made on these drafts.
+    async fn refined(&self, conversation: &str, drafts: Vec<crate::craft::scaffold::refine::DraftFile>) {
+        let mut list = self.0.conversations.lock().await;
+        if let Some(source) = list.iter_mut().find(|c| c.id == conversation).and_then(|c| c.refine.as_mut()) {
+            source.drafts = drafts;
         }
     }
 
@@ -725,7 +735,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             let (folder, drafts) = (PathBuf::from(folder), files.clone());
             let (at, kept) = (folder.clone(), drafts.clone());
             let facts = tokio::task::spawn_blocking(move || containerize_facts(&at, kept)).await.map_err(|e| EngineError::Io(e.to_string()))??;
-            refine_source = Some(RefineSource { folder, drafts });
+            refine_source = Some(RefineSource { folder, sent: drafts.clone(), drafts });
             context::containerize(engine, &facts)
         }
     };
@@ -1194,6 +1204,15 @@ fn record_turn(plan: &Plan, kind: AssistKind, background: bool, sent: usize, hid
     });
 }
 
+/// What a finished turn shows: the answer, Fix with AI's change, or Refine with AI's, with the
+/// drafts the next Refine with AI answer builds on.
+struct Finished {
+    text: String,
+    fix: Option<FixProposal>,
+    refine: Option<crate::craft::scaffold::refine::Refinement>,
+    drafts: Option<Vec<crate::craft::scaffold::refine::DraftFile>>,
+}
+
 /// The answer, with Fix with AI's edit blocks (if the model wrote any instead of using its tools)
 /// turned into a diff to apply, or Refine with AI's made on the drafts.
 async fn finish_answer(
@@ -1202,21 +1221,23 @@ async fn finish_answer(
     fix_source: Option<&FixSource>,
     refine_source: Option<&RefineSource>,
     text: String,
-) -> (String, Option<FixProposal>, Option<crate::craft::scaffold::refine::Refinement>) {
+) -> Finished {
+    let plain = |text: String| Finished { text, fix: None, refine: None, drafts: None };
     if let Some(source) = refine_source {
-        let (folder, drafts, answer) = (source.folder.clone(), source.drafts.clone(), text.clone());
-        return match tokio::task::spawn_blocking(move || crate::craft::scaffold::refine::refine(&folder, &drafts, &answer)).await {
-            Ok((prose, refinement)) => (prose, None, refinement),
-            Err(_) => (text, None, None),
+        let (folder, sent, drafts, answer) = (source.folder.clone(), source.sent.clone(), source.drafts.clone(), text.clone());
+        return match tokio::task::spawn_blocking(move || crate::craft::scaffold::refine::refine(&folder, &sent, &drafts, &answer)).await {
+            Ok((prose, Some((refinement, next)))) => Finished { text: prose, fix: None, refine: Some(refinement), drafts: Some(next) },
+            Ok((prose, None)) => plain(prose),
+            Err(_) => plain(text),
         };
     }
-    let Some(source) = fix_source else { return (text, None, None) };
+    let Some(source) = fix_source else { return plain(text) };
     let (prose, edits) = fix::split_answer(&text);
     if edits.is_empty() {
-        return (prose, None, None);
+        return plain(prose);
     }
     let proposal = propose_fix(state, engine, source, &edits).await;
-    (prose, Some(proposal), None)
+    Finished { text: prose, fix: Some(proposal), refine: None, drafts: None }
 }
 
 /// Sends a prepared request as the first turn of a conversation and streams the answer, with the
@@ -1281,8 +1302,11 @@ pub async fn ai_assist_run(
         None => None,
     };
     let text = result?;
-    let (text, fix, refine) = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, refine, conversation, steps, hidden, usage: used })
+    let done = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
+    if let (Some(id), Some(drafts)) = (&conversation, done.drafts) {
+        ai.refined(id, drafts).await;
+    }
+    Ok(AssistAnswer { text: done.text, fix: done.fix, refine: done.refine, conversation, steps, hidden, usage: used })
 }
 
 /// Only an answer opens a conversation. A stopped or failed first turn ends its session: the panel
@@ -1364,8 +1388,11 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
     let (steps, hidden, used) = (runner.steps(), runner.hidden() + asked.count, runner.usage());
     record_turn(&plan, kind, false, asked.text.len(), hidden, &runner, started, &result);
     let text = result?;
-    let (text, fix, refine) = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, refine, conversation: Some(conversation), steps, hidden, usage: used })
+    let done = finish_answer(&state, engine, fix_source.as_ref(), refine_source.as_ref(), text).await;
+    if let Some(drafts) = done.drafts {
+        ai.refined(&conversation, drafts).await;
+    }
+    Ok(AssistAnswer { text: done.text, fix: done.fix, refine: done.refine, conversation: Some(conversation), steps, hidden, usage: used })
 }
 
 /// A Copilot conversation follows the model chosen since it started (in Ask Quayside's model

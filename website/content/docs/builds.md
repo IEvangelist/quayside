@@ -6,6 +6,8 @@ share: Every build, with its steps, cache hits and log
 
 The Builds page is where you work on Dockerfiles and build images from them. It checks a Dockerfile before you build, and keeps a history of the images you build in Quayside, with each build's steps, cache hits, duration and output. Open it from **Builds** in the sidebar or with **Go to Builds** in the command palette.
 
+No Dockerfile yet? **Containerize a Folder…** reads a project folder and drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for it (see [Containerize a folder](/docs/containerize)).
+
 ::shot builds | Recent builds of shop-api and shop-worker
 
 ## Start a build
@@ -32,7 +34,7 @@ When the Dockerfile has problems or warnings, the dialog says how many under the
 
 ## Check a Dockerfile
 
-**Dockerfiles** at the top of the page lists the Dockerfiles you opened before, each with how many problems and warnings its last check found. **Open Dockerfile…**, **Open Folder…**, **Check a Dockerfile…** in the command palette, or dragging a Dockerfile or a folder with one in it from File Explorer onto the page opens it in the Dockerfile workbench. In a folder, Quayside looks for `Dockerfile`, `Containerfile` or `dockerfile`. A file without a `FROM` line isn't treated as a Dockerfile.
+**Dockerfiles** at the top of the page lists the Dockerfiles you opened before, each with how many problems and warnings its last check found. **Open Dockerfile…**, **Open Folder…**, **Check a Dockerfile…** in the command palette, or dragging a Dockerfile or a folder with one in it from File Explorer onto the page opens it in the Dockerfile workbench. In a folder, Quayside looks for `Dockerfile`, `Containerfile` or `dockerfile`; a folder without one offers **Containerize This Folder**. A file without a `FROM` line isn't treated as a Dockerfile.
 
 ::shot dockerfile-workbench | The Dockerfile workbench with a warning marked on each line it's about
 

@@ -568,6 +568,7 @@ const ASSIST_PLACES: { name: string; where: string; what: string }[] = [
   { name: "Diagnose (apps)", where: "An app that's unhealthy, partly running, or whose init step failed: next to its status", what: "Works out which service is at fault and why, from its logs, files and checks." },
   { name: "Diagnose (traces)", where: "A network trace that ends in a warning or failure", what: "Why the request didn't get through, from each step's evidence, and what to change." },
   { name: "Fix with AI", where: "Problems and warnings in an app's Checks tab", what: "Changes the compose file once you approve the diff, then checks the problem is gone." },
+  { name: "Refine with AI", where: "Containerize a Folder, on the Builds page", what: "Tailors the drafted Dockerfile, .dockerignore and compose.yaml to what your project needs, as diffs Quayside checks before you use them." },
   { name: "Explain (logs)", where: "Error and warning entries in container and app logs, once opened", what: "What the entry means, from its trace, fields and the lines around it." },
   { name: "Explain (vulnerabilities)", where: "Each finding in an image's Security tab", what: "What it means for this image, whether it's running, and the upgrade that fixes it." },
 ];

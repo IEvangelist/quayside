@@ -1,0 +1,32 @@
+[
+  {
+    "id": "containerize-detect",
+    "alt": "Containerize catalog, a page under Builds for C:\\src\\catalog, which says it read 214 files. The project step is done and shows Node.js and Express in five tiles, each with where it came from: Stack, Express on Node.js, from package.json; Runtime, Node.js 26, Quayside's default; Installs With, Yarn 1, from yarn.lock; Runs, node ./bin/www, from package.json; and Port, 3000, from bin/www. Evidence lists what package.json, yarn.lock and bin/www said. Below it, Your choices offers Debian slim, chosen, or Alpine as the base image, and Port 3000.",
+    "route": "#/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
+    "steps": [{ "waitFor": "#cz-files-title" }, { "wait": 400 }],
+    "settle": 700
+  },
+  {
+    "id": "containerize-preview",
+    "alt": "The files step of Containerize catalog says no problems or warnings, with Refine with AI on its right. Tabs for Dockerfile, .dockerignore and compose.yaml are each tagged New. The Dockerfile tab shows its two stages, deps and the final image that copies from it, then the Dockerfile with line numbers: production dependencies installed with Yarn in their own stage, a final stage that runs as the node user, exposes 3000 and has a health check. Two notes beside it say node:26-slim can change under the same tag, on lines 4 and 12, and the fix is to pin the digest.",
+    "route": "#/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
+    "steps": [{ "waitFor": "#cz-files-title" }, { "wait": 400 }, { "scroll": { "selector": "#main", "top": 725 } }, { "wait": 300 }],
+    "settle": 700
+  },
+  {
+    "id": "containerize-refine",
+    "alt": "Refine with AI under the drafted files of catalog. The answer says Express serves public/ and /api/products from one process on port 3000, that the health check only opens a connection, which succeeds even when Express is stuck, and that nothing restarts the app after a crash. Below it, diffs: the Dockerfile's health check now asks for /api/products, and compose.yaml gains restart: unless-stopped. Quayside's checks find no problems or warnings in the Dockerfile with these changes, and Use These Changes puts them in the drafts.",
+    "route": "#/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
+    "height": 900,
+    "steps": [
+      { "waitFor": "#cz-files-title" },
+      { "wait": 400 },
+      { "click": { "role": "button", "name": "Refine with AI", "exact": true } },
+      { "waitFor": ".assist-fix" },
+      { "wait": 600 },
+      { "scroll": { "selector": "#main", "top": 1520 } },
+      { "wait": 300 }
+    ],
+    "settle": 700
+  }
+]

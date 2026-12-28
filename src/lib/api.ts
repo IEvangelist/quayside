@@ -1841,6 +1841,8 @@ export interface McpPrompt {
   expiresMs: number;
   /** For a file edit, the change exactly as it will be written (secrets hidden). */
   diff?: import("./ai").DiffLine[] | null;
+  /** For a change that writes several files, each one as it will be written. */
+  files?: { path: string; created: boolean; diff: import("./ai").DiffLine[] }[];
 }
 
 /** An agent's action in the Activity panel. */

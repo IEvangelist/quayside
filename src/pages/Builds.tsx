@@ -17,6 +17,7 @@ import {
   Hammer,
   Layers,
   LoaderCircle,
+  PackageOpen,
   RotateCcw,
   ScrollText,
   SlidersHorizontal,
@@ -53,6 +54,7 @@ import { useAssist } from "../components/ai/Assist";
 import { buildFailureRequest } from "../lib/ai";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
 import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
+import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
@@ -184,17 +186,28 @@ export function BuildsPage() {
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
-  // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench.
+  // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench. A
+  // folder without one can be containerized instead.
   const openDockerfile = (path: string) =>
     api.buildResolveDrop(path).then(
       (t) => navigate(workbenchHref(t.file, t.context)),
-      (e: { message: string }) => notify({ tone: "danger", title: "That isn't a Dockerfile", description: e.message }, "failure"),
+      (e: { message: string }) =>
+        notify(
+          {
+            tone: "danger",
+            title: "That isn't a Dockerfile",
+            description: e.message,
+            action: e.message.startsWith("There's no Dockerfile in") ? { label: "Containerize This Folder", href: containerizeHref(path) } : undefined,
+          },
+          "failure",
+        ),
     );
   const dragging = useFileDrop((path) => void openDockerfile(path));
   const choose = async (directory: boolean) => {
     const picked = await open({ directory, multiple: false, title: directory ? "Choose a folder with a Dockerfile" : "Choose a Dockerfile" });
     if (typeof picked === "string") void openDockerfile(picked);
   };
+  const containerize = () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked)));
 
   const visible = useMemo(
     () =>
@@ -251,6 +264,9 @@ export function BuildsPage() {
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((b) => b.status !== "running")} onPress={() => void clearHistory()}>
             Clear History
           </Button>
+          <Button icon={PackageOpen} onPress={containerize}>
+            Containerize a Folder…
+          </Button>
           <Button variant="primary" icon={Hammer} onPress={() => startBuild()}>
             Build…
           </Button>
@@ -281,12 +297,18 @@ export function BuildsPage() {
               art={<ContainerArt />}
               title="No builds yet"
               actions={
-                <Button variant="primary" icon={Hammer} onPress={() => startBuild()}>
-                  Build…
-                </Button>
+                <>
+                  <Button icon={PackageOpen} onPress={containerize}>
+                    Containerize a Folder…
+                  </Button>
+                  <Button variant="primary" icon={Hammer} onPress={() => startBuild()}>
+                    Build…
+                  </Button>
+                </>
               }
             >
-              Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again.
+              Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again. No Dockerfile yet? Containerize the
+              folder and Quayside drafts one.
             </EmptyState>
           }
         >

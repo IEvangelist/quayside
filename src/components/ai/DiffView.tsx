@@ -1,5 +1,28 @@
 import { FileCode } from "lucide-react";
+import { Fragment } from "react";
 import type { DiffLine } from "../../lib/ai";
+
+/** Every file a change writes, each with its diff; a new one says it's new. */
+export function FileDiffs({ files }: { files: { path: string; created: boolean; diff: DiffLine[] }[] }) {
+  return (
+    <>
+      {files.map((f) => (
+        <Fragment key={f.path}>
+          {f.created && (
+            <p className="subtle">
+              Creates{" "}
+              <span className="mono" translate="no">
+                {f.path}
+              </span>
+              .
+            </p>
+          )}
+          <DiffView file={f.path} diff={f.diff} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /** A change to a file as a diff: a sign and a hidden word mark each line, the tint only repeats them. */
 export function DiffView({ file, diff }: { file: string; diff: DiffLine[] }) {

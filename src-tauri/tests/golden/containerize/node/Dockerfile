@@ -1,16 +1,9 @@
 # Quayside wrote this Dockerfile for a Node.js 26 app. Change anything you like.
 
-# Production dependencies install in their own stage, so editing code doesn't reinstall them.
-FROM node:26-slim AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev
-
+# package.json lists no dependencies, so there's nothing to install.
 FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 USER node
 EXPOSE 3000

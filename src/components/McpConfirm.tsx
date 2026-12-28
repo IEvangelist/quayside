@@ -11,6 +11,7 @@ import { Button } from "./ui";
 
 /** Only file edits show a diff, so it loads when one does. */
 const DiffView = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.DiffView })));
+const FileDiffs = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.FileDiffs })));
 
 /** Allow stays off this long after a request appears, so a click or key meant for something else can't answer it. */
 const ARMING_MS = 800;
@@ -105,6 +106,11 @@ export function McpConfirm() {
                     <DiffView file={current.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={current.diff} />
                   </Suspense>
                 )}
+                {current.files && current.files.length > 0 && (
+                  <Suspense fallback={null}>
+                    <FileDiffs files={current.files} />
+                  </Suspense>
+                )}
                 <p className="mcp-confirm-note">
                   {current.destructive
                     ? "Quayside asks every time an agent wants to delete or overwrite something."
@@ -122,7 +128,7 @@ export function McpConfirm() {
                     Allow for This Session
                   </Button>
                 )}
-                <Button variant={current.destructive && !current.diff?.length ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
+                <Button variant={current.destructive && !current.diff?.length && !current.files?.length ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
                   Allow
                 </Button>
               </div>

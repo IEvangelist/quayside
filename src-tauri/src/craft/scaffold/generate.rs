@@ -350,6 +350,24 @@ fn node(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
             }
             df.line(format!("CMD {}", exec(&runtime_words(app.pm, &app.run))));
         }
+        _ if !app.runtime_deps => {
+            df.line("# package.json lists no dependencies, so there's nothing to install.");
+            df.line(format!("FROM {}", base.image));
+            df.line("WORKDIR /app");
+            df.line("ENV NODE_ENV=production");
+            if app.via_script
+                && let Some(setup) = &setup
+            {
+                df.run(&[npm_cache], std::slice::from_ref(setup));
+            }
+            df.line("COPY . .");
+            df.line(format!("USER {user}"));
+            expose(df, port);
+            if let Some(port) = port {
+                healthcheck(df, &probe(port));
+            }
+            df.line(format!("CMD {}", exec(&runtime_words(app.pm, &app.run))));
+        }
         _ => {
             df.line("# Production dependencies install in their own stage, so editing code doesn't reinstall them.");
             df.line(format!("FROM {image} AS deps"));
@@ -822,10 +840,7 @@ pub fn compose(p: &Project, service: &str, port: Option<u16>, dockerfile: &str, 
     } else {
         out.extend(["    build:".to_string(), "      context: .".to_string(), format!("      dockerfile: {dockerfile}")]);
     }
-    // Node.js as process 1 ignores SIGTERM unless the app handles it; an init process passes it on.
-    if p.stack == Stack::Node && !matches!(&p.app, App::Node(app) if matches!(app.kind, NodeKind::Static { .. })) {
-        out.push("    init: true".into());
-    }
+    // No `init: true`: WSL Containers can't run an init process, and the file should start on every engine.
     if let Some(port) = port {
         out.extend(["    ports:".to_string(), format!("      - \"{port}:{port}\"")]);
     }
