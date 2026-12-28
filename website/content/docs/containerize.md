@@ -80,3 +80,7 @@ The changes show as diffs, with what Quayside's checks find in the Dockerfile wi
 ## Agents
 
 The `craft` [toolset](/docs/mcp-server#tools-load-as-the-agent-needs-them) gives agents the same drafts. `propose_container_files` reads a folder and returns what Quayside found, the base images to choose from, the three files and the Dockerfile's findings, and writes nothing. `write_container_files` writes them after you see each file's diff and allow it. It leaves a file that's already there alone unless the agent sets `overwrite`, and replacing one asks every time. Each file it writes is listed in **Recent file changes** in the [Agents section](/docs/mcp-server#undoing-file-changes), where **Undo Change** puts back what was there.
+
+## From a terminal
+
+[`quayside init`](/docs/command-line) drafts the same files for the folder you're in, or one you name. It says what Quayside found, the image the Dockerfile starts from and what Quayside's checks find, then writes the new files once you agree. A file that's already there and differs stays as it is unless you add `--overwrite`, which prints how each one changes before asking. `--port` and `--base` change the drafts, `--dry-run` prints them without writing anything, and `--json` gives a script the whole draft. Reading a folder needs no engine, so Quayside doesn't have to be running.
