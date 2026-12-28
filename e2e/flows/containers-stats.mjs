@@ -15,6 +15,9 @@ function cpuColumn(before) {
   return /\d/.test(column) && column !== before ? column : false;
 }
 
+// The insight mark arrives after the list, so wait for it: a row with a mark is laid out differently.
+export const a11y = [{ id: "containers-insight-mark", route: "#/containers", steps: [{ waitFor: ".insight-mark" }], probe: ".insight-mark" }];
+
 export const flows = [
   {
     id: "containers-stats-update",

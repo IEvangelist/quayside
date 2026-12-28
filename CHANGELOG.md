@@ -105,7 +105,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - Docker API clients that create a network with an IPv4 and an IPv6 subnet on Apple's containers get both. Only the first was used, and a gateway or IP range Apple doesn't take was dropped without a word; the reply now warns about it.
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
 - Typing quickly in a list's filter, on Containers, Images, Volumes, Networks or any other list, no longer drops letters. The filter is still kept in the page's address, so Back and links bring it back.
-- The Containers list's CPU and Memory columns update with each reading, and a container's insight mark appears as soon as the insight is found. Both used to keep what they showed when the page opened, often no readings at all.
+- The Containers list's CPU and Memory columns update with each reading, and a container's insight mark appears beside its name as soon as the insight is found. Both used to keep what they showed when the page opened, often no readings at all.
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.

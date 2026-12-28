@@ -1625,6 +1625,17 @@ a.port:hover {
   font-weight: var(--weight-emphasis);
 }
 
+/* A title with a mark beside it: the title shortens first, and the mark stays whole. */
+.cell-title-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell-title-line > .insight-mark {
+  flex: none;
+}
+
 .cell-sub {
   overflow: hidden;
   text-overflow: ellipsis;

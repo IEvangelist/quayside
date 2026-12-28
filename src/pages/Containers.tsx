@@ -218,14 +218,17 @@ function ContainerTable({
                       return (
                         <Cell textValue={c.name}>
                           <span className="cell-primary">
-                            <Link className="cell-title" href={`/containers/${encodeURIComponent(c.id)}`} style={{ color: "var(--ink)", textDecoration: "none" }}>
-                              <span title={c.name}>{c.name}</span>
-                            </Link>
+                            {/* The mark sits beside the name rather than under it, so the two links don't crowd each other's target. */}
+                            <span className="cell-title-line">
+                              <Link className="cell-title" href={`/containers/${encodeURIComponent(c.id)}`} style={{ color: "var(--ink)", textDecoration: "none" }}>
+                                <span title={c.name}>{c.name}</span>
+                              </Link>
+                              <InsightMark insight={mark} />
+                            </span>
                             <span className="cell-sub">
                               {c.composeService ? `${c.composeService} · ` : ""}
                               <IdCode id={c.id} length={8} />
                               <GpuChip gpus={gpus} engine={engine} />
-                              <InsightMark insight={mark} />
                             </span>
                           </span>
                         </Cell>
