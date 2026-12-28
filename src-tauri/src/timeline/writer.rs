@@ -30,7 +30,7 @@ const WAIT: Duration = Duration::from_secs(30);
 type Work = Box<dyn FnOnce(&Store) + Send>;
 
 enum Job {
-    Append { engine: EngineKind, subjects: Vec<Subject>, entry: Box<Entry> },
+    Append { engine: EngineKind, folder: String, subjects: Vec<Subject>, entry: Box<Entry> },
     Run(Work),
 }
 
@@ -55,6 +55,13 @@ pub fn root() -> Option<PathBuf> {
     WRITER.lock_safe().as_ref().map(|w| w.root.clone())
 }
 
+/// The engine in use when it's on another computer: its kind and id.
+pub fn remote_in_use() -> Option<(EngineKind, String)> {
+    use tauri::Manager;
+    let active = APP.get()?.try_state::<crate::state::AppState>()?.active()?;
+    Some((active.kind, active.remote?.id))
+}
+
 fn send(job: Job) {
     let mut guard = WRITER.lock_safe();
     let Some(writer) = guard.as_mut() else { return };
@@ -68,7 +75,8 @@ fn send(job: Job) {
 /// Adds an entry to each subject's timeline.
 pub fn append(engine: EngineKind, subjects: Vec<Subject>, entry: Entry) {
     if !subjects.is_empty() {
-        send(Job::Append { engine, subjects, entry: Box::new(entry) });
+        // The folder is settled now: by the time the writer gets to it, another engine may be in use.
+        send(Job::Append { engine, folder: store::engine_dir(engine), subjects, entry: Box::new(entry) });
     }
 }
 
@@ -139,14 +147,14 @@ fn work(rx: &Receiver<Job>, store: &Store) {
 }
 
 fn handle(store: &Store, job: Job, changed: &mut Vec<(EngineKind, Subject)>, memory: &mut Memory) {
-    let (engine, subjects, entry) = match job {
+    let (engine, folder, subjects, entry) = match job {
         Job::Run(work) => return work(store),
-        Job::Append { engine, subjects, entry } => (engine, subjects, entry),
+        Job::Append { engine, folder, subjects, entry } => (engine, folder, subjects, entry),
     };
     let Ok(line) = serde_json::to_vec(&*entry) else { return };
     let now = now_ms();
     for subject in subjects {
-        let path = store.path(engine, &subject);
+        let path = store.path_in(&folder, &subject);
         if memory.mended.len() > 10_000 {
             memory.mended.clear();
         }

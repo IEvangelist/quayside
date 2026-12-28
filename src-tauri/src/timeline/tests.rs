@@ -205,6 +205,27 @@ fn usage_counts_timelines_and_clearing_frees_them() {
     s.clear_all().unwrap();
 }
 
+#[test]
+fn a_remote_engine_in_use_keeps_timelines_of_its_own() {
+    let build_box = (EngineKind::Docker, "build-box".to_string());
+    assert_eq!(store::folder(EngineKind::Docker, None), "docker");
+    assert_eq!(store::folder(EngineKind::Docker, Some(&build_box)), "remote-build-box");
+    assert_eq!(store::folder(EngineKind::Podman, Some(&build_box)), "podman", "this computer's other engines keep theirs");
+    let odd = store::folder(EngineKind::Docker, Some(&(EngineKind::Docker, "../Lab".into())));
+    assert!(odd.starts_with("remote-~") && !odd.contains(['/', '\\', '.']), "{odd}");
+
+    let dir = temp("remote");
+    let s = Store::new(dir.clone());
+    let web = Subject::Container("web".into());
+    store::append(&s.path_in(&store::folder(EngineKind::Docker, Some(&build_box)), &web), &line(&entry(NOW, "there")), NOW).unwrap();
+    store::append(&s.path(EngineKind::Docker, &web), &line(&entry(NOW, "here")), NOW).unwrap();
+    let read = |path: PathBuf| store::read(&path, &Query { before: None, after: None, limit: 10 }, NOW).unwrap().entries;
+    assert_eq!(titles(&read(s.path(EngineKind::Docker, &web))), ["here"]);
+    assert_eq!(titles(&read(dir.join("remote-build-box").join("containers").join("web.jsonl"))), ["there"]);
+    assert_eq!(s.usage().files, 2, "what the timeline keeps, and Delete All, include a remote engine's");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 // ───────────── Engine events ─────────────
 
 const DOCKER_DIE: &str = r#"{"status":"die","id":"4f2c9a1b7e3d5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4","from":"shop-api:latest","Type":"container","Action":"die","Actor":{"ID":"4f2c9a1b7e3d5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4","Attributes":{"com.docker.compose.project":"shop","com.docker.compose.service":"api","exitCode":"1","image":"shop-api:latest","name":"shop-api-1"}},"scope":"local","time":1797870585,"timeNano":1797870585816243463}"#;

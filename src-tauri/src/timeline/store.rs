@@ -19,7 +19,21 @@ const SLACK: usize = 64;
 /// Recording periods kept in `state.json`.
 const MAX_PERIODS: usize = 50;
 
-pub fn engine_dir(engine: EngineKind) -> &'static str {
+/// The folder an engine's timelines go in. A remote engine in use gets one of its own, so another
+/// computer's Docker Engine doesn't share this computer's timelines.
+pub fn engine_dir(engine: EngineKind) -> String {
+    folder(engine, super::writer::remote_in_use().as_ref())
+}
+
+/// `engine_dir`, given the remote engine in use: its kind and id.
+pub(super) fn folder(engine: EngineKind, remote: Option<&(EngineKind, String)>) -> String {
+    match remote {
+        Some((kind, id)) if *kind == engine => format!("remote-{}", stem(id)),
+        _ => local_dir(engine).to_string(),
+    }
+}
+
+fn local_dir(engine: EngineKind) -> &'static str {
     match engine {
         EngineKind::Wslc => "wslc",
         EngineKind::Docker => "docker",
@@ -258,11 +272,16 @@ impl Store {
     }
 
     pub fn path(&self, engine: EngineKind, subject: &Subject) -> PathBuf {
+        self.path_in(&engine_dir(engine), subject)
+    }
+
+    /// `path` in a folder from `engine_dir`.
+    pub fn path_in(&self, folder: &str, subject: &Subject) -> PathBuf {
         let (dir, name) = match subject {
             Subject::App(n) => ("apps", n),
             Subject::Container(n) => ("containers", n),
         };
-        self.root.join(engine_dir(engine)).join(dir).join(format!("{}.jsonl", stem(name)))
+        self.root.join(folder).join(dir).join(format!("{}.jsonl", stem(name)))
     }
 
     /// Where an app's last-seen and last-applied compose files are kept, for the next diff.

@@ -75,7 +75,7 @@ Diffs mask environment values the same way the AI assistant does, so a password 
 
 ### Keeping and clearing
 
-Each app and each container has its own timeline in Quayside's data folder, up to 5 MB, and each entry stays 30 days. Past 5 MB, Quayside drops the oldest entries. **Clear…** deletes the timeline you're looking at, and recording goes on. Turning the change timeline off in Labs stops recording and offers to delete everything it kept. Nothing leaves your computer; [Privacy](/docs/privacy#data-on-your-pc) lists what's stored.
+Each app and each container has its own timeline in Quayside's data folder, up to 5 MB, and each entry stays 30 days. A [remote engine](/docs/engines#remote-engines)'s apps and containers have timelines apart from those on this computer's engine of the same kind. Past 5 MB, Quayside drops the oldest entries. **Clear…** deletes the timeline you're looking at, and recording goes on. Turning the change timeline off in Labs stops recording and offers to delete everything it kept. Nothing leaves your computer; [Privacy](/docs/privacy#data-on-your-pc) lists what's stored.
 
 ::engines Change timeline
 

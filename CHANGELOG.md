@@ -160,6 +160,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - On Windows, a stopped or disabled OpenSSH Authentication Agent service is named in the test, with the command an administrator can run to start it.
 - Agents can list remote engines and test one through the MCP server's new `remote` toolset.
 - `quayside status` names a remote engine in use, and `quayside engines` lists it on a row of its own, with its host. `quayside engine use` switches to a remote engine by its name or ID.
+- With the change timeline on, a remote engine's apps and containers keep timelines apart from those on this computer's engine of the same kind.
 
 ### Fixes
 
