@@ -359,10 +359,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.smoke == 'true'
     runs-on: windows-latest
-    # A healthy run takes 12 to 19 minutes. Now and then a runner stops answering during the first
-    # smoke pass and uploads no log at all; the job then ends at this timeout plus GitHub's grace,
-    # and a rerun passes.
-    timeout-minutes: 30
+    # A healthy run takes 15 to 27 minutes, 12 to 19 of them building the app; a build without
+    # main's cache takes longer. Now and then a runner stops answering during the first smoke pass
+    # and uploads no log at all, ignoring step timeouts; the job then ends at this timeout plus
+    # GitHub's grace, and a rerun passes.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -385,6 +386,7 @@ jobs:
       # The release profile as shipped, LTO included, so the binary under test is the one users get.
       # No bundle, so no installer and no updater signature.
       - name: Build the app
+        timeout-minutes: 35
         env:
           COPILOT_SKIP_CLI_DOWNLOAD: "1"
         run: pnpm tauri build --no-bundle
