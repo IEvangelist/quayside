@@ -393,8 +393,9 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
       const app = { name: project.name, file: project.file };
       const href = `/apps/${encodeURIComponent(app.name)}`;
-      runTask(engine, t("containerize.steps.start", "Start {{app}}", { app: app.name }), (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput), {
-        title: t("containerize.steps.started", "Started {{app}}", { app: app.name }),
+      // The Apps page's message, as the app shows it's busy while a job with its start title runs.
+      runTask(engine, t("apps.task.start", "Start {{app}}", { app: app.name }), (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput), {
+        title: t("apps.task.started", "Started {{app}}", { app: app.name }),
         action: { label: t("containerize.steps.viewApp", "View App"), href },
         invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
         after: () => void setWatching(engine, app, true, { notify, queryClient }),

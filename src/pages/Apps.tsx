@@ -56,13 +56,12 @@ import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp }
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind, useEngine } from "../lib/engine";
-import { useT } from "../lib/i18n";
+import { useLanguage, useT, type Translate } from "../lib/i18n";
 import { AppForward, type AppPorts } from "../components/RemotePorts";
 import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { hasWatchRules, watchLamp } from "../lib/watch";
@@ -84,19 +83,37 @@ import { CheckoutLine, StackBanners, StackLine, stackPortsFact, useStackActions,
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
 
-const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
-  { id: "services", label: "Services", className: "", min: 140, max: 480, grow: 1, hide: 1 },
-  { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
+type AppColumn = "name" | "status" | "services" | "actions";
+
+const APP_COLUMNS: (ColumnSpec & { id: AppColumn; className: string })[] = [
+  { id: "name", className: "", min: 160, max: 360, grow: 1 },
+  { id: "status", className: "col-status", min: 96, max: 200, keep: true },
+  { id: "services", className: "", min: 140, max: 480, grow: 1, hide: 1 },
+  { id: "actions", className: "col-actions-wide", fixed: true },
 ];
 
-const SERVICE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "name", label: "Service", className: "", min: 120, max: 280, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
-  { id: "image", label: "Image", className: "", min: 120, max: 360, grow: 1, hide: 2 },
-  { id: "ports", label: "Ports", className: "col-ports", min: 96, max: 260, hide: 1, keep: true },
+const appColumnLabels = (t: Translate): Record<AppColumn, string> => ({
+  name: t("apps.column.app", "App"),
+  status: t("apps.column.status", "Status"),
+  services: t("apps.column.services", "Services"),
+  actions: t("apps.column.actions", "Actions"),
+});
+
+type ServiceColumn = "name" | "status" | "image" | "ports";
+
+const SERVICE_COLUMNS: (ColumnSpec & { id: ServiceColumn; className: string })[] = [
+  { id: "name", className: "", min: 120, max: 280, grow: 1 },
+  { id: "status", className: "col-status", min: 96, max: 200, keep: true },
+  { id: "image", className: "", min: 120, max: 360, grow: 1, hide: 2 },
+  { id: "ports", className: "col-ports", min: 96, max: 260, hide: 1, keep: true },
 ];
+
+const serviceColumnLabels = (t: Translate): Record<ServiceColumn, string> => ({
+  name: t("apps.column.service", "Service"),
+  status: t("apps.column.status", "Status"),
+  image: t("apps.column.image", "Image"),
+  ports: t("apps.column.ports", "Ports"),
+});
 
 /** Compose files `aspire publish` wrote land in an aspire-output folder. */
 const isAspireOutput = (file: string | null | undefined) => !!file && /[\\/]aspire-output[\\/]/i.test(file);
@@ -107,18 +124,53 @@ function useApps() {
   return useQuery({ queryKey: [engine, "apps"], queryFn: () => api.apps(engine), refetchInterval: 30_000, staleTime: 5_000 });
 }
 
-const VERBS: Record<AppAction, [string, string]> = {
-  up: ["Start", "Started"],
-  start: ["Start", "Started"],
-  stop: ["Stop", "Stopped"],
-  restart: ["Restart", "Restarted"],
-  down: ["Remove", "Removed"],
-  pull: ["Pull images for", "Pulled images for"],
-  build: ["Build", "Built"],
+interface Task {
+  title: (t: Translate, app: string) => string;
+  done: (t: Translate, app: string) => string;
+  /** What the app's lamp says while the job runs. */
+  busy: (t: Translate) => string;
+}
+
+const START: Task = {
+  title: (t, app) => t("apps.task.start", "Start {{app}}", { app }),
+  done: (t, app) => t("apps.task.started", "Started {{app}}", { app }),
+  busy: (t) => t("apps.busy.start", "Start…"),
+};
+
+/** Each action's job. An app shows it's busy while a job with one of these titles runs, whichever screen started it. */
+const TASKS: Record<AppAction, Task> = {
+  up: START,
+  start: START,
+  stop: {
+    title: (t, app) => t("apps.task.stop", "Stop {{app}}", { app }),
+    done: (t, app) => t("apps.task.stopped", "Stopped {{app}}", { app }),
+    busy: (t) => t("apps.busy.stop", "Stop…"),
+  },
+  restart: {
+    title: (t, app) => t("apps.task.restart", "Restart {{app}}", { app }),
+    done: (t, app) => t("apps.task.restarted", "Restarted {{app}}", { app }),
+    busy: (t) => t("apps.busy.restart", "Restart…"),
+  },
+  down: {
+    title: (t, app) => t("apps.task.remove", "Remove {{app}}", { app }),
+    done: (t, app) => t("apps.task.removed", "Removed {{app}}", { app }),
+    busy: (t) => t("apps.busy.remove", "Remove…"),
+  },
+  pull: {
+    title: (t, app) => t("apps.task.pull", "Pull images for {{app}}", { app }),
+    done: (t, app) => t("apps.task.pulled", "Pulled images for {{app}}", { app }),
+    busy: (t) => t("apps.busy.pull", "Pull images for…"),
+  },
+  build: {
+    title: (t, app) => t("apps.task.build", "Build {{app}}", { app }),
+    done: (t, app) => t("apps.task.built", "Built {{app}}", { app }),
+    busy: (t) => t("apps.busy.build", "Build…"),
+  },
 };
 
 /** App actions run as Activity jobs, so their output streams and they can be cancelled. */
 export function useAppActions() {
+  const t = useT();
   const engine = useActiveKind();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -127,10 +179,10 @@ export function useAppActions() {
   const [checking, setChecking] = useState<string | null>(null);
 
   const start = (app: Pick<AppModel, "name" | "file">, action: AppAction, removeVolumes = false) => {
-    const [verb, done] = VERBS[action];
-    runTask(engine, `${verb} ${app.name}`, (id, onOutput) => api.appJob(engine, { action, name: app.name, file: app.file, removeVolumes }, id, onOutput), {
-      title: `${done} ${app.name}`,
-      action: action === "down" ? undefined : { label: "View App", href: `/apps/${encodeURIComponent(app.name)}` },
+    const task = TASKS[action];
+    runTask(engine, task.title(t, app.name), (id, onOutput) => api.appJob(engine, { action, name: app.name, file: app.file, removeVolumes }, id, onOutput), {
+      title: task.done(t, app.name),
+      action: action === "down" ? undefined : { label: t("apps.appActions.viewApp", "View App"), href: `/apps/${encodeURIComponent(app.name)}` },
       invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
     });
   };
@@ -151,9 +203,9 @@ export function useAppActions() {
     const problems = problemsIn(report?.findings);
     if (report && problems.length > 0) {
       const ok = await confirm({
-        title: `${app.name} has ${pluralize(problems.length, "problem")} to fix first`,
+        title: t("apps.appActions.hasFixFirst", { one: "{{app}} has {{count}} problem to fix first", other: "{{app}} has {{count}} problems to fix first" }, { count: problems.length, app: app.name }),
         body: <PreflightProblems name={app.name} findings={report.findings} />,
-        confirmLabel: "Start Anyway",
+        confirmLabel: t("apps.appActions.startAnyway", "Start Anyway"),
       });
       if (!ok) return;
     }
@@ -162,18 +214,20 @@ export function useAppActions() {
 
   /** The action running on an app right now, if any; its last line says what it's doing. */
   const busy = (name: string) => {
-    if (checking === name) return { title: `Checking ${name}`, step: null };
-    const job = jobs.find((j) => j.kind === "task" && j.status === "running" && j.engine === engine && Object.values(VERBS).some(([verb]) => j.title === `${verb} ${name}`));
-    if (!job) return null;
-    const last = job.output.at(-1);
-    return { title: job.title, step: last?.replace(" | ", ": ") ?? null };
+    if (checking === name) return { label: t("apps.busy.check", "Checking…"), step: null };
+    for (const job of jobs) {
+      if (job.kind !== "task" || job.status !== "running" || job.engine !== engine) continue;
+      const task = Object.values(TASKS).find((x) => x.title(t, name) === job.title);
+      if (task) return { label: task.busy(t), step: job.output.at(-1)?.replace(" | ", ": ") ?? null };
+    }
+    return null;
   };
 
   /** Opens a compose file, or a folder with one. Returns why it couldn't, or null once it's open (or the picker was cancelled). */
   const openFile = async (path?: string, quiet = false): Promise<string | null> => {
     const picked =
       path ??
-      (await open({ title: "Open a compose file", filters: [{ name: "Compose file", extensions: ["yaml", "yml"] }] }).then((p) => (typeof p === "string" ? p : null)));
+      (await open({ title: t("apps.appActions.openComposeFile", "Open a compose file"), filters: [{ name: t("apps.appActions.composeFile", "Compose file"), extensions: ["yaml", "yml"] }] }).then((p) => (typeof p === "string" ? p : null)));
     if (!picked) return null;
     try {
       const project = await api.appOpen(engine, picked);
@@ -182,18 +236,18 @@ export function useAppActions() {
       return null;
     } catch (e) {
       const why = (e as { message: string }).message;
-      if (!quiet) notify({ tone: "danger", title: "Quayside can't open that as an app", description: why }, "failure");
+      if (!quiet) notify({ tone: "danger", title: t("apps.appActions.quaysideCantOpenApp", "Quayside can't open that as an app"), description: why }, "failure");
       return why;
     }
   };
 
   const remove = async (app: Pick<AppModel, "name" | "file">, withVolumes = false) => {
     const ok = await confirm({
-      title: withVolumes ? `Remove ${app.name} and its data?` : `Remove ${app.name}?`,
+      title: withVolumes ? t("apps.appActions.removeData", "Remove {{name}} and its data?", { name: app.name }) : t("apps.appActions.removeTitle", "Remove {{name}}?", { name: app.name }),
       body: withVolumes
-        ? "Its containers, networks and volumes are deleted, including any data in those volumes. Images and the compose file stay. This can't be undone."
-        : "Its containers and networks are deleted. Volumes keep their data, and starting the app again recreates everything else.",
-      confirmLabel: withVolumes ? "Remove App and Data" : "Remove App",
+        ? t("apps.appActions.containersNetworksVolumesDeleted", "Its containers, networks and volumes are deleted, including any data in those volumes. Images and the compose file stay. This can't be undone.")
+        : t("apps.appActions.containersNetworksDeletedVolumes", "Its containers and networks are deleted. Volumes keep their data, and starting the app again recreates everything else."),
+      confirmLabel: withVolumes ? t("apps.appActions.removeAppData", "Remove App and Data") : t("apps.appActions.removeApp", "Remove App"),
     });
     if (ok) start(app, "down", withVolumes);
   };
@@ -203,7 +257,7 @@ export function useAppActions() {
       await api.appForget(engine, app.name);
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't forget ${app.name}`, description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("apps.appActions.couldntForget", "Couldn't forget {{name}}", { name: app.name }), description: (e as { message: string }).message }, "failure");
     }
   };
 
@@ -252,23 +306,30 @@ const DEV_PATH = /(?:^|[\\/])(?:\.?devcontainer\.json|\.devcontainer)[\\/]?$/i;
 
 /** Restart and Delete for a Kubernetes app in the list, as Activity jobs. */
 function useKubeListActions() {
+  const t = useT();
   const kubeJob = useKubeJob();
   const { confirm } = useUi();
   const restart = (app: AppModel) => {
     const kube = app.kube!;
     const workloads = app.workloads.filter(canRestart).map((w) => ({ kind: w.kind!, name: objectName(w.name) }));
-    kubeJob(kube.context, { action: "restart", namespace: kube.namespace, workloads }, `Restart ${app.name}`, `Restarted ${app.name}`, kubeHref(app));
+    kubeJob(kube.context, { action: "restart", namespace: kube.namespace, workloads }, TASKS.restart.title(t, app.name), TASKS.restart.done(t, app.name), kubeHref(app));
   };
   const remove = async (app: AppModel) => {
     const kube = app.kube!;
     const ok = await confirm({
-      title: `Delete ${app.name}?`,
-      body: `Deletes its ${pluralize(app.workloads.length, "workload")} and ${pluralize(kube.services.length, "Service")} from ${kube.namespace} on ${kube.context}. Its claims and their data stay.`,
-      confirmLabel: "Delete App",
+      title: t("apps.kubeListActions.deleteTitle", "Delete {{name}}?", { name: app.name }),
+      body: t("apps.kubeListActions.deleteBody", "Deletes its {{workloads}} and {{services}} from {{namespace}} on {{context}}. Its claims and their data stay.", {
+        workloads: t("apps.kubeListActions.workloads", { one: "{{count}} workload", other: "{{count}} workloads" }, { count: app.workloads.length }),
+        services: t("apps.kubeListActions.services", { one: "{{count}} Service", other: "{{count}} Services" }, { count: kube.services.length }),
+        namespace: kube.namespace,
+        context: kube.context,
+      }),
+      confirmLabel: t("apps.kubeListActions.deleteApp", "Delete App"),
     });
     if (!ok) return;
+    // i18n-ignore: Kubernetes kinds
     const objects = [...app.workloads.map((w) => ({ kind: w.kind ?? "Pod", name: objectName(w.name) })), ...kube.services.map((s) => ({ kind: "Service", name: s.name }))];
-    kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, `Remove ${app.name}`, `Removed ${app.name}`);
+    kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, TASKS.down.title(t, app.name), TASKS.down.done(t, app.name));
   };
   return { restart, remove };
 }
@@ -307,8 +368,10 @@ function AppsTable({
   stackActions: ReturnType<typeof useStackActions>;
   insights: ReturnType<typeof useInsights>["shown"];
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const columns = layout.columns;
+  const labels = useMemo(() => appColumnLabels(t), [t]);
   return (
     <TableFrame {...layout.containerProps}>
       <Table
@@ -321,14 +384,14 @@ function AppsTable({
           if (app) navigate(appHref(app));
         }}
       >
-        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+        <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
           {(col) => (
             <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
-              {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+              {col.id === "actions" ? <span className="visually-hidden">{labels.actions}</span> : labels[col.id]}
             </SortableColumn>
           )}
         </TableHeader>
-        <TableBody items={apps.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns]}>
+        <TableBody items={apps.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns, t]}>
           {(app) => {
             const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
             const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
@@ -340,9 +403,9 @@ function AppsTable({
             const lamp: LampSpec = dev
               ? (busyLamp(devRun) ?? devLamp(dev))
               : working
-                ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true }
+                ? { tone: "info", label: working.label, icon: LoaderCircle, spin: true }
                 : gone
-                  ? { tone: "warn", label: "Worktree missing", icon: TriangleExclamationPoint }
+                  ? { tone: "warn", label: t("apps.appsTable.worktreeMissing", "Worktree missing"), icon: TriangleExclamationPoint }
                   : appLamp(app);
             const services = appContainers(app);
             const created = services.some((s) => s.containerId);
@@ -363,13 +426,15 @@ function AppsTable({
                               </Link>
                               {stack && <WorktreeChip />}
                               {kubeInfo && (
-                                <span className="app-origin" title={`Kubernetes, in ${kubeInfo.namespace} on ${kubeInfo.context}`}>
+                                <span className="app-origin" title={t("apps.appsTable.kubernetesOn", "Kubernetes, in {{namespace}} on {{context}}", { namespace: kubeInfo.namespace, context: kubeInfo.context })}>
+                                  {/* i18n-ignore: a product name */}
                                   <ShipWheel size={11} aria-hidden="true" /> Kubernetes
                                 </span>
                               )}
                               {dev && <DevChip />}
                               {isAspireOutput(app.file) && (
-                                <span className="app-origin" title="Published by Aspire">
+                                <span className="app-origin" title={t("apps.appsTable.publishedAspire", "Published by Aspire")}>
+                                  {/* i18n-ignore: a product name */}
                                   <Rocket size={11} aria-hidden="true" /> Aspire
                                 </span>
                               )}
@@ -425,25 +490,25 @@ function AppsTable({
                               <IconButton
                                 size="sm"
                                 icon={SquareCode}
-                                label={`Open ${app.name} in VS Code`}
-                                tooltip={info.configMissing ? "Its devcontainer.json is missing" : "Open in VS Code"}
+                                label={t("apps.appsTable.openVsCodeLabel", "Open {{name}} in VS Code", { name: app.name })}
+                                tooltip={info.configMissing ? t("apps.appsTable.devcontainerJsonMissing", "Its devcontainer.json is missing") : t("apps.appsTable.openVsCode", "Open in VS Code")}
                                 isDisabled={info.configMissing || devBusy}
                                 onPress={() => void devActions.openInVsCode(dev)}
                               />
                               <ActionMenu
-                                label={`Actions for ${app.name}`}
+                                label={t("apps.appsTable.actions", "Actions for {{name}}", { name: app.name })}
                                 actions={[
                                   ...(created
-                                    ? [dev.running > 0 ? { id: "stop", label: "Stop", icon: StopIcon, disabled: devBusy } : { id: "start", label: "Start", icon: PlayIcon, disabled: devBusy }]
+                                    ? [dev.running > 0 ? { id: "stop", label: t("apps.appsTable.stop", "Stop"), icon: StopIcon, disabled: devBusy } : { id: "start", label: t("apps.appsTable.start", "Start"), icon: PlayIcon, disabled: devBusy }]
                                     : []),
-                                  { id: "rebuild", label: "Rebuild…", icon: Hammer, disabled: devBusy || !info.config },
-                                  ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                  { id: "copy", label: "Copy VS Code Command", icon: Copy, separatorBefore: true },
-                                  { id: "folder", label: "Show in Folder", icon: FolderOpen },
+                                  { id: "rebuild", label: t("apps.appsTable.rebuild", "Rebuild…"), icon: Hammer, disabled: devBusy || !info.config },
+                                  ...(web ? [{ id: "browse", label: t("apps.appsTable.openBrowser", "Open in Browser"), icon: ExternalLink }] : []),
+                                  { id: "copy", label: t("apps.appsTable.copyVsCodeCommand", "Copy VS Code Command"), icon: Copy, separatorBefore: true },
+                                  { id: "folder", label: t("apps.appsTable.showFolder", "Show in Folder"), icon: FolderOpen },
                                   ...(created
-                                    ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: devBusy }]
+                                    ? [{ id: "remove", label: t("apps.appsTable.remove", "Remove…"), icon: Trash, danger: true, separatorBefore: true, disabled: devBusy }]
                                     : info.openedMs != null
-                                      ? [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: devBusy }]
+                                      ? [{ id: "forget", label: t("apps.appsTable.forget", "Forget"), icon: Trash, separatorBefore: true, disabled: devBusy }]
                                       : []),
                                 ]}
                                 onAction={(id) => {
@@ -456,7 +521,7 @@ function AppsTable({
                                   else if (id === "forget") void devActions.forget(dev);
                                 }}
                                 trigger={
-                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("apps.appsTable.moreActions", "More actions for {{name}}", { name: app.name })}>
                                     <Ellipsis size={16} aria-hidden="true" />
                                   </AriaButton>
                                 }
@@ -473,23 +538,23 @@ function AppsTable({
                               <IconButton
                                 size="sm"
                                 icon={RotateCw}
-                                label={`Restart ${app.name}`}
-                                tooltip={restartable ? "Restart (rolls out new pods)" : "Nothing here rolls out new pods"}
+                                label={t("apps.appsTable.restartLabel", "Restart {{name}}", { name: app.name })}
+                                tooltip={restartable ? t("apps.appsTable.restartRollsOutNew", "Restart (rolls out new pods)") : t("apps.appsTable.nothingHereRollsOut", "Nothing here rolls out new pods")}
                                 isDisabled={!restartable || !!working}
                                 onPress={() => kubeActions.restart(app)}
                               />
                               <ActionMenu
-                                label={`Actions for ${app.name}`}
+                                label={t("apps.appsTable.actions", "Actions for {{name}}", { name: app.name })}
                                 actions={[
-                                  ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                  { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: !!web },
+                                  ...(web ? [{ id: "browse", label: t("apps.appsTable.openBrowser", "Open in Browser"), icon: ExternalLink }] : []),
+                                  { id: "remove", label: t("apps.appsTable.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: !!web },
                                 ]}
                                 onAction={(id) => {
                                   if (id === "browse" && web) openPort(web);
                                   else if (id === "remove") void kubeActions.remove(app);
                                 }}
                                 trigger={
-                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("apps.appsTable.moreActions", "More actions for {{name}}", { name: app.name })}>
                                     <Ellipsis size={16} aria-hidden="true" />
                                   </AriaButton>
                                 }
@@ -505,19 +570,19 @@ function AppsTable({
                               <IconButton
                                 size="sm"
                                 icon={Trash}
-                                label={`Remove ${app.name} and its volumes`}
-                                tooltip="Remove Stack and Its Volumes"
+                                label={t("apps.appsTable.removeVolumes", "Remove {{name}} and its volumes", { name: app.name })}
+                                tooltip={t("apps.appsTable.removeStackVolumesTooltip", "Remove Stack and Its Volumes")}
                                 isDisabled={!!working}
                                 onPress={() => void stackActions.remove(app)}
                               />
                               <ActionMenu
-                                label={`Actions for ${app.name}`}
-                                actions={[{ id: "remove-stack", label: "Remove Stack and Its Volumes…", icon: Trash, danger: true, disabled: !!working }]}
+                                label={t("apps.appsTable.actions", "Actions for {{name}}", { name: app.name })}
+                                actions={[{ id: "remove-stack", label: t("apps.appsTable.removeStackVolumes", "Remove Stack and Its Volumes…"), icon: Trash, danger: true, disabled: !!working }]}
                                 onAction={(id) => {
                                   if (id === "remove-stack") void stackActions.remove(app);
                                 }}
                                 trigger={
-                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("apps.appsTable.moreActions", "More actions for {{name}}", { name: app.name })}>
                                     <Ellipsis size={16} aria-hidden="true" />
                                   </AriaButton>
                                 }
@@ -530,30 +595,30 @@ function AppsTable({
                         <Cell>
                           <span className="cell-actions">
                             {allUp ? (
-                              <IconButton size="sm" icon={StopIcon} label={`Stop ${app.name}`} tooltip="Stop" isDisabled={!!working} onPress={() => actions.run(app, "stop")} />
+                              <IconButton size="sm" icon={StopIcon} label={t("apps.appsTable.stopLabel", "Stop {{name}}", { name: app.name })} tooltip={t("apps.appsTable.stop", "Stop")} isDisabled={!!working} onPress={() => actions.run(app, "stop")} />
                             ) : (
                               <IconButton
                                 size="sm"
                                 icon={PlayIcon}
-                                label={`Start ${app.name}`}
-                                tooltip={app.file ? "Start" : "Start (its compose file isn't known, so only existing containers start)"}
+                                label={t("apps.appsTable.startLabel", "Start {{name}}", { name: app.name })}
+                                tooltip={app.file ? t("apps.appsTable.start", "Start") : t("apps.appsTable.startComposeFileIsnt", "Start (its compose file isn't known, so only existing containers start)")}
                                 isDisabled={(app.missing && !created) || !!working}
                                 onPress={() => actions.run(app, app.file ? "up" : "start")}
                               />
                             )}
                             <ActionMenu
-                              label={`Actions for ${app.name}`}
+                              label={t("apps.appsTable.actions", "Actions for {{name}}", { name: app.name })}
                               actions={[
-                                ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                { id: "restart", label: "Restart", icon: RotateCw, disabled: !created || !!working },
-                                { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file || !!working },
-                                ...(app.dir ? [{ id: "folder", label: "Show in Folder", icon: FolderOpen }] : []),
-                                ...(app.file ? [{ id: "kubernetes", label: "Preview for Kubernetes…", icon: ShipWheel }] : []),
-                                ...(stack ? [{ id: "compose", label: "Copy Compose Command", icon: SquareTerminal, disabled: !app.file || app.missing }] : []),
+                                ...(web ? [{ id: "browse", label: t("apps.appsTable.openBrowser", "Open in Browser"), icon: ExternalLink }] : []),
+                                { id: "restart", label: t("apps.appsTable.restart", "Restart"), icon: RotateCw, disabled: !created || !!working },
+                                { id: "pull", label: t("apps.appsTable.pullImages", "Pull Images"), icon: Download, disabled: !app.file || !!working },
+                                ...(app.dir ? [{ id: "folder", label: t("apps.appsTable.showFolder", "Show in Folder"), icon: FolderOpen }] : []),
+                                ...(app.file ? [{ id: "kubernetes", label: t("apps.appsTable.previewKubernetes", "Preview for Kubernetes…"), icon: ShipWheel }] : []),
+                                ...(stack ? [{ id: "compose", label: t("apps.appsTable.copyComposeCommand", "Copy Compose Command"), icon: SquareTerminal, disabled: !app.file || app.missing }] : []),
                                 ...(created
-                                  ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
-                                  : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: !!working }]),
-                                ...(stack ? [{ id: "remove-stack", label: "Remove Stack and Its Volumes…", icon: Trash, danger: true, disabled: !!working }] : []),
+                                  ? [{ id: "remove", label: t("apps.appsTable.remove", "Remove…"), icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
+                                  : [{ id: "forget", label: t("apps.appsTable.forget", "Forget"), icon: Trash, separatorBefore: true, disabled: !!working }]),
+                                ...(stack ? [{ id: "remove-stack", label: t("apps.appsTable.removeStackVolumes", "Remove Stack and Its Volumes…"), icon: Trash, danger: true, disabled: !!working }] : []),
                               ]}
                               onAction={(id) => {
                                 if (id === "browse" && web) openPort(web);
@@ -567,7 +632,7 @@ function AppsTable({
                                 else if (id === "remove-stack") void stackActions.remove(app);
                               }}
                               trigger={
-                                <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("apps.appsTable.moreActions", "More actions for {{name}}", { name: app.name })}>
                                   <Ellipsis size={16} aria-hidden="true" />
                                 </AriaButton>
                               }
@@ -587,6 +652,7 @@ function AppsTable({
 }
 
 export function AppsPage() {
+  const t = useT();
   const navigate = useNavigate();
   const { data, isPending, error, refetch, isRefetching } = useApps();
   const actions = useAppActions();
@@ -610,7 +676,7 @@ export function AppsPage() {
     if (why === null) return;
     // A folder without a compose file can still hold a dev container.
     if (await devActions.openFolder(path, true)) return;
-    notify({ tone: "danger", title: "Quayside can't open that as an app", description: why }, "failure");
+    notify({ tone: "danger", title: t("apps.quaysideCantOpenApp", "Quayside can't open that as an app"), description: why }, "failure");
   };
   const dragging = useFileDrop((path) => void openDropped(path));
   const insights = useInsights().shown;
@@ -618,11 +684,11 @@ export function AppsPage() {
   const visible = useMemo(
     () =>
       sortBy(
-        all.filter((a) => matches(list.query, a.name, a.dir ?? "", a.kube?.namespace ?? "", isDevContainer(a) ? "dev container" : "", ...a.workloads.map((w) => w.name))),
+        all.filter((a) => matches(list.query, a.name, a.dir ?? "", a.kube?.namespace ?? "", isDevContainer(a) ? t("apps.devContainer", "dev container") : "", ...a.workloads.map((w) => w.name))),
         list.sort,
         { name: (a) => a.name, status: (a) => a.running, services: (a) => a.workloads.length },
       ),
-    [all, list.query, list.sort],
+    [all, list.query, list.sort, t],
   );
 
   const layout = useColumnLayout("apps", APP_COLUMNS, visible);
@@ -643,34 +709,34 @@ export function AppsPage() {
         <div className="drop-zone" aria-hidden="true">
           <span className="drop-zone-card">
             <Blocks size={28} />
-            <strong>Drop to open the app</strong>
-            <span>A compose.yaml or devcontainer.json, or a folder with one in it.</span>
+            <strong>{t("apps.dropOpenApp", "Drop to open the app")}</strong>
+            <span>{t("apps.composeYamlDevcontainerJson", "A compose.yaml or devcontainer.json, or a folder with one in it.")}</span>
           </span>
         </div>
       )}
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Apps</PageHeading>
-          {data && <span className="page-meta">{pluralize(all.length, "app")}</span>}
+          <PageHeading>{t("apps.title", "Apps")}</PageHeading>
+          {data && <span className="page-meta">{t("apps.count", { one: "{{count}} app", other: "{{count}} apps" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">
           <RefreshButton list="apps" />
           <KubeControls />
           <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
-            Publish from Aspire…
+            {t("apps.publishAspire", "Publish from Aspire…")}
           </Button>
           <Button variant="quiet" icon={FolderCode} onPress={() => void devActions.openFolder()}>
-            Open Dev Container…
+            {t("apps.openDevContainer", "Open Dev Container…")}
           </Button>
           <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
-            Open Compose File…
+            {t("apps.openComposeFile", "Open Compose File…")}
           </Button>
         </div>
       </header>
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter apps" value={list.query} onChange={list.setQuery} placeholder="Filter by app, folder, namespace or service…" />
+          <SearchFilter label={t("apps.filterApps", "Filter apps")} value={list.query} onChange={list.setQuery} placeholder={t("apps.filterAppFolderNamespace", "Filter by app, folder, namespace or service…")} />
         </div>
       )}
 
@@ -690,36 +756,34 @@ export function AppsPage() {
           empty={
             <EmptyState
               art={<ContainerArt />}
-              title="No apps yet"
+              title={t("apps.noAppsYet", "No apps yet")}
               actions={
                 <>
                   <Button icon={PackageOpen} onPress={() => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked)))}>
-                    Containerize a Folder…
+                    {t("apps.containerizeFolder", "Containerize a Folder…")}
                   </Button>
                   <Button icon={FolderCode} onPress={() => void devActions.openFolder()}>
-                    Open Dev Container…
+                    {t("apps.openDevContainer", "Open Dev Container…")}
                   </Button>
                   <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
-                    Open Compose File…
+                    {t("apps.openComposeFile", "Open Compose File…")}
                   </Button>
                 </>
               }
             >
-              An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. No compose.yaml yet?
-              Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Dev containers from VS Code show here on
-              their own, and Open Dev Container lists a folder's before it's built. Apps on a Kubernetes cluster show here once you pick its kubectl context.
+              {t("apps.appSetServicesDescribed", "An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. No compose.yaml yet? Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Dev containers from VS Code show here on their own, and Open Dev Container lists a folder's before it's built. Apps on a Kubernetes cluster show here once you pick its kubectl context.")}
             </EmptyState>
           }
         >
           {bays.length === 0 ? (
-            <AppsTable label="Apps" apps={visible} {...tableProps} />
+            <AppsTable label={t("apps.tableLabel", "Apps")} apps={visible} {...tableProps} />
           ) : (
             <>
               {bays.map((bay, i) => {
                 const open = !folded.has(bay.key);
                 const panelId = `repo-bay-${i}`;
                 return (
-                  <section key={bay.key} className="group bay app-bay" data-open={open || undefined} aria-label={`Repository ${bay.name}`}>
+                  <section key={bay.key} className="group bay app-bay" data-open={open || undefined} aria-label={t("apps.repository", "Repository {{name}}", { name: bay.name })}>
                     <div className="group-head">
                       <AriaButton className="group-toggle" aria-expanded={open} aria-controls={panelId} onPress={() => fold(bay.key)}>
                         <ChevronRight className="group-chevron" size={14} aria-hidden="true" />
@@ -729,28 +793,28 @@ export function AppsPage() {
                         </span>
                       </AriaButton>
                       <span className="group-meta">
-                        {pluralize(bay.stacks, "worktree stack")}
-                        {bay.running > 0 && ` · ${bay.running} running`}
+                        {t("apps.bay.stacks", { one: "{{count}} worktree stack", other: "{{count}} worktree stacks" }, { count: bay.stacks })}
+                        {bay.running > 0 && <> · {t("apps.bay.running", { one: "{{count}} running", other: "{{count}} running" }, { count: bay.running })}</>}
                       </span>
                       <span className="app-bay-repo mono" title={bay.repo} translate="no">
                         {bay.repo}
                       </span>
                     </div>
                     <div id={panelId} hidden={!open}>
-                      {open && <AppsTable label={`Apps in ${bay.name}`} apps={bay.apps} inBay {...tableProps} />}
+                      {open && <AppsTable label={t("apps.appsIn", "Apps in {{name}}", { name: bay.name })} apps={bay.apps} inBay {...tableProps} />}
                     </div>
                   </section>
                 );
               })}
               {rest.length > 0 && (
-                <section className="group bay" data-open aria-label="Other apps">
+                <section className="group bay" data-open aria-label={t("apps.otherApps", "Other apps")}>
                   <div className="group-head">
                     <span className="stencil" style={{ paddingLeft: "var(--s2)" }}>
-                      Other apps
+                      {t("apps.otherApps", "Other apps")}
                     </span>
-                    <span className="group-meta">{pluralize(rest.length, "app")}</span>
+                    <span className="group-meta">{t("apps.count", { one: "{{count}} app", other: "{{count}} apps" }, { count: rest.length })}</span>
                   </div>
-                  <AppsTable label="Other apps" apps={rest} {...tableProps} />
+                  <AppsTable label={t("apps.otherApps", "Other apps")} apps={rest} {...tableProps} />
                 </section>
               )}
             </>
@@ -766,30 +830,44 @@ export function AppsPage() {
 /** Every service's log in one stream, in time order, each line tagged with its service. */
 /** Turns Compose profiles on or off for an app. Apply Changes starts or removes their services. */
 function ProfilePicker({ project, file, isDisabled }: { project: ComposeProject; file: string; isDisabled?: boolean }) {
+  const t = useT();
+  const { tag } = useLanguage();
   const queryClient = useQueryClient();
   const engine = useActiveKind();
   const { notify } = useActivity();
   const active = project.activeProfiles.filter((p) => p !== "*");
-  const label = active.length ? `Profiles: ${active.join(", ")}` : "No profiles";
+  const label = active.length
+    ? t("apps.profilePicker.profiles", "Profiles: {{profiles}}", { profiles: new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(active) })
+    : t("apps.profilePicker.noProfiles", "No profiles");
   const choose = async (keys: Set<string>) => {
     try {
       const next = await api.appProfilesSet(file, [...keys]);
       queryClient.setQueryData(["compose", file], next);
       void queryClient.invalidateQueries({ queryKey: preflightKey(engine, file) });
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't change the profiles", description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("apps.profilePicker.couldntChangeProfiles", "Couldn't change the profiles"), description: (e as { message: string }).message }, "failure");
     }
   };
   return (
     <MenuTrigger>
-      <Button size="sm" variant="quiet" icon={Layers} isDisabled={isDisabled} aria-label={`${label}. ${pluralize(project.skipped.length, "service")} skipped. Choose profiles`}>
+      <Button
+        size="sm"
+        variant="quiet"
+        icon={Layers}
+        isDisabled={isDisabled}
+        aria-label={t(
+          "apps.profilePicker.skippedChooseProfiles",
+          { one: "{{label}}. {{count}} service skipped. Choose profiles", other: "{{label}}. {{count}} services skipped. Choose profiles" },
+          { count: project.skipped.length, label },
+        )}
+      >
         {label}
-        {project.skipped.length > 0 && ` · ${project.skipped.length} skipped`}
+        {project.skipped.length > 0 && <> · {t("apps.profilePicker.skipped", { one: "{{count}} skipped", other: "{{count}} skipped" }, { count: project.skipped.length })}</>}
       </Button>
       <Popover className="popover" placement="bottom start" offset={4}>
         <Menu
           className="menu"
-          aria-label="Profiles to turn on"
+          aria-label={t("apps.profilePicker.profilesTurnOn", "Profiles to turn on")}
           selectionMode="multiple"
           selectedKeys={active}
           onSelectionChange={(keys) => void choose(new Set(keys === "all" ? project.profiles : [...keys].map(String)))}
@@ -813,43 +891,47 @@ function ProfilePicker({ project, file, isDisabled }: { project: ComposeProject;
 }
 
 function AppLogs({ name, services }: { name: string; services: AppContainer[] }) {
+  const t = useT();
   const sources = useMemo(
     () => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.name, state: s.state, color: i % 8 }] : [])),
     [services],
   );
   const scope = useMemo(() => ({ kind: "app" as const, name }), [name]);
-  if (sources.length === 0) return <EmptyState title="Nothing to show yet">Start the app, and every service's output streams here together.</EmptyState>;
-  return <Logs sources={sources} label={name} initialTail={300} emptyText="Waiting for output…" saved={scope} alerts={scope} />;
+  if (sources.length === 0) return <EmptyState title={t("apps.appLogs.nothingShowYet", "Nothing to show yet")}>{t("apps.appLogs.startAppEveryServices", "Start the app, and every service's output streams here together.")}</EmptyState>;
+  return <Logs sources={sources} label={name} initialTail={300} emptyText={t("apps.appLogs.waitingOutput", "Waiting for output…")} saved={scope} alerts={scope} />;
 }
 
 // ───────────── Detail ─────────────
 
 export function ServicesTable({ app, services }: { app: AppModel; services: AppContainer[] }) {
+  const t = useT();
   const navigate = useNavigate();
+  const { tag } = useLanguage();
   const layout = useColumnLayout("app-services", SERVICE_COLUMNS, services);
   const columns = layout.columns;
+  const labels = useMemo(() => serviceColumnLabels(t), [t]);
   return (
     <TableFrame ref={layout.ref} {...layout.containerProps}>
       <Table
-        aria-label={`Services in ${app.name}`}
+        aria-label={t("apps.servicesTable.services", "Services in {{name}}", { name: app.name })}
         className="table"
         onRowAction={(key) => {
           const s = services.find((x) => x.name === key);
           if (s?.containerId) navigate(`/containers/${encodeURIComponent(s.containerId)}`);
         }}
       >
-        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+        <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
           {(col) => (
             <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "name"}>
-              {col.label}
+              {labels[col.id]}
             </SortableColumn>
           )}
         </TableHeader>
-        <TableBody items={services.map((s) => ({ ...s, id: s.name }))} dependencies={[columns, app.edges]}>
+        <TableBody items={services.map((s) => ({ ...s, id: s.name }))} dependencies={[columns, app.edges, t, tag]}>
           {(s) => {
             const lamp = serviceLamp(s);
             const waitsFor = app.edges.filter((e) => e.kind === "dependsOn" && e.to === s.name).map((e) => e.from);
-            const note = roleNote(s) ?? (waitsFor.length > 0 ? `After ${waitsFor.join(", ")}` : null);
+            const note = roleNote(s) ?? (waitsFor.length > 0 ? t("apps.servicesTable.after", "After {{services}}", { services: new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(waitsFor) }) : null);
             return (
               <Row id={s.name} columns={columns} className="react-aria-Row" data-role={s.role}>
                 {(col) => {
@@ -886,7 +968,7 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
                           <span className="code truncate" title={s.image ?? undefined} translate="no">
                             {s.build ? (
                               <>
-                                <Hammer size={12} aria-label="Built from source" /> {s.image}
+                                <Hammer size={12} aria-label={t("apps.servicesTable.builtSource", "Built from source")} /> {s.image}
                               </>
                             ) : (
                               s.image
@@ -898,7 +980,7 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
                       return (
                         <Cell>
                           {s.role === "sidecar" && s.ports.length === 0 && s.sidecarOf ? (
-                            <span className="subtle">Uses {s.sidecarOf}'s</span>
+                            <span className="subtle">{t("apps.servicesTable.uses", "Uses {{service}}'s", { service: s.sidecarOf })}</span>
                           ) : (
                             <Ports ports={s.ports} running={s.state === "running"} />
                           )}
@@ -916,6 +998,9 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
 }
 
 export function AppDetailPage() {
+  const t = useT();
+  const { tag } = useLanguage();
+  const list = (items: string[]) => new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(items);
   const { name: raw = "" } = useParams();
   const name = decodeURIComponent(raw);
   const navigate = useNavigate();
@@ -932,8 +1017,8 @@ export function AppDetailPage() {
   const engine = useActiveKind();
   const missing = useConfirmedMissing(apps, !!app, `${engine}/${name}`);
   const troubled = !!app && ["unhealthy", "failed", "partial"].includes(app.status.phase);
-  const explain = useAssist({ label: "Diagnose", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
-  const harden = useAssist({ label: "Harden This App", subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
+  const explain = useAssist({ label: t("apps.detail.diagnose", "Diagnose"), subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
+  const harden = useAssist({ label: t("apps.detail.hardenApp", "Harden This App"), subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
   const noteCount = useAppNoteCount(name);
   // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
   const timeline = useFeature("change-timeline") || tab === "timeline";
@@ -942,7 +1027,6 @@ export function AppDetailPage() {
   const live = useMemo(() => services.flatMap((s) => (s.containerId && s.containerName ? [{ name: s.containerName, id: s.containerId }] : [])), [services]);
   const [saving, setSaving] = useState(false);
   const appVolumes = useMemo(() => [...new Set(services.flatMap((s) => s.mounts.flatMap((m) => (m.kind === "volume" && m.volume ? [m.volume] : []))))].sort(), [services]);
-  const t = useT();
   // On a remote engine, the app's ports can be forwarded to this computer (Forward This App's Ports).
   const remote = useEngine().active?.remote ?? null;
   const forwardable = useMemo<AppPorts[]>(
@@ -953,7 +1037,7 @@ export function AppDetailPage() {
   if (missing === "checking") {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading app" />
+        <SkeletonRows rows={3} label={t("apps.detail.loadingApp", "Loading app")} />
       </div>
     );
   }
@@ -962,14 +1046,14 @@ export function AppDetailPage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This app isn't here anymore"
+          title={t("apps.detail.appIsntHereAnymore", "This app isn't here anymore")}
           actions={
             <Button variant="primary" onPress={() => navigate("/apps")}>
-              Back to Apps
+              {t("apps.detail.backApps", "Back to Apps")}
             </Button>
           }
         >
-          Its containers were removed and Quayside doesn't know its compose file. Open the file again to bring it back.
+          {t("apps.detail.containersWereRemovedQuayside", "Its containers were removed and Quayside doesn't know its compose file. Open the file again to bring it back.")}
         </EmptyState>
       </div>
     );
@@ -980,9 +1064,9 @@ export function AppDetailPage() {
   // The banner under the facts offers to remove it.
   const gone = !!app.stack?.missing && app.running === 0;
   const lamp: LampSpec = working
-    ? { tone: "info", label: `${working.title.replace(` ${name}`, "")}…`, icon: LoaderCircle, spin: true }
+    ? { tone: "info", label: working.label, icon: LoaderCircle, spin: true }
     : gone
-      ? { tone: "warn", label: "Worktree missing", icon: TriangleExclamationPoint }
+      ? { tone: "warn", label: t("apps.detail.worktreeMissing", "Worktree missing"), icon: TriangleExclamationPoint }
       : appLamp(app);
   const created = services.some((s) => s.containerId);
   const allUp = allRunning(app);
@@ -997,7 +1081,7 @@ export function AppDetailPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/apps">Apps</Link>
+            <Link href="/apps">{t("apps.detail.apps", "Apps")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{name}</Link>
@@ -1021,7 +1105,7 @@ export function AppDetailPage() {
               )}
               {watching && (
                 <MetaItem>
-                  <Link className="app-watch-lamp" href={`/apps/${encodeURIComponent(name)}?tab=watch`} aria-label={`${watching.label}. Open the Watch tab`}>
+                  <Link className="app-watch-lamp" href={`/apps/${encodeURIComponent(name)}?tab=watch`} aria-label={t("apps.detail.openWatchTab", "{{label}}. Open the Watch tab", { label: watching.label })}>
                     <Lamp spec={watching} />
                   </Link>
                 </MetaItem>
@@ -1035,11 +1119,11 @@ export function AppDetailPage() {
               ) : app.status.detail ? (
                 <MetaItem>{app.status.detail}</MetaItem>
               ) : (
-                <MetaItem>{pluralize(app.workloads.length, "service")}</MetaItem>
+                <MetaItem>{t("apps.detail.serviceCount", { one: "{{count}} service", other: "{{count}} services" }, { count: app.workloads.length })}</MetaItem>
               )}
               {!working && app.status.inits > 0 && (
-                <MetaItem title="Init containers run once, before what waits on them.">
-                  {app.status.initsDone} of {pluralize(app.status.inits, "init step")} done
+                <MetaItem title={t("apps.detail.initContainersRunOnce", "Init containers run once, before what waits on them.")}>
+                  {t("apps.detail.initsDone", { one: "{{done}} of {{count}} init step done", other: "{{done}} of {{count}} init steps done" }, { count: app.status.inits, done: app.status.initsDone })}
                 </MetaItem>
               )}
               {p && p.profiles.length > 0 && app.file ? (
@@ -1047,7 +1131,12 @@ export function AppDetailPage() {
                   <ProfilePicker project={p} file={app.file} isDisabled={!!working} />
                 </MetaItem>
               ) : (
-                p && p.skipped.length > 0 && <MetaItem title={p.skipped.join(", ")}>{pluralize(p.skipped.length, "profile service")} skipped</MetaItem>
+                p &&
+                p.skipped.length > 0 && (
+                  <MetaItem title={list(p.skipped)}>
+                    {t("apps.detail.skipped", { one: "{{count}} profile service skipped", other: "{{count}} profile services skipped" }, { count: p.skipped.length })}
+                  </MetaItem>
+                )
               )}
               {explain.button}
               {harden.button}
@@ -1055,31 +1144,31 @@ export function AppDetailPage() {
           }
           actions={
             <>
-              {created && <IconButton icon={Trash} label={`Remove ${name}`} tooltip="Remove app" isDisabled={!!working} onPress={() => void actions.remove(app)} />}
-              {created && appVolumes.length > 0 && <IconButton icon={Bookmark} label={`Take a save point of ${name}`} tooltip="Take save point" isDisabled={!!working} onPress={() => setSaving(true)} />}
-              {app.file && !gone && <IconButton icon={ShipWheel} label={`Preview ${name} for Kubernetes`} tooltip="Preview for Kubernetes" onPress={() => navigate(convertHref(name))} />}
+              {created && <IconButton icon={Trash} label={t("apps.detail.remove", "Remove {{name}}", { name })} tooltip={t("apps.detail.removeApp", "Remove app")} isDisabled={!!working} onPress={() => void actions.remove(app)} />}
+              {created && appVolumes.length > 0 && <IconButton icon={Bookmark} label={t("apps.detail.takeSavePoint", "Take a save point of {{name}}", { name })} tooltip={t("apps.detail.takeSavePointTooltip", "Take save point")} isDisabled={!!working} onPress={() => setSaving(true)} />}
+              {app.file && !gone && <IconButton icon={ShipWheel} label={t("apps.detail.previewKubernetes", "Preview {{name}} for Kubernetes", { name })} tooltip={t("apps.detail.previewKubernetesTooltip", "Preview for Kubernetes")} onPress={() => navigate(convertHref(name))} />}
               {hasWatchRules(app.watch) && <WatchToggle app={app} status={watchStatus} />}
-              <ButtonGroup label="App lifecycle">
+              <ButtonGroup label={t("apps.detail.appLifecycle", "App lifecycle")}>
                 <Button icon={StopIcon} isDisabled={app.running === 0 || !!working} onPress={() => actions.run(app, "stop")}>
-                  Stop
+                  {t("apps.detail.stop", "Stop")}
                 </Button>
                 <Button icon={RotateCw} isDisabled={!created || gone || !!working} onPress={() => actions.run(app, "restart")}>
-                  Restart
+                  {t("apps.detail.restart", "Restart")}
                 </Button>
                 {/* Before anything exists, the primary Start does the same job. */}
                 {app.file && created && !gone && (
                   <Button icon={RefreshCw} isDisabled={!!working} onPress={() => actions.run(app, "up")}>
-                    Apply Changes
+                    {t("apps.detail.applyChanges", "Apply Changes")}
                   </Button>
                 )}
               </ButtonGroup>
               {allUp && web ? (
                 <Button variant="primary" icon={ExternalLink} onPress={() => openPort(web)}>
-                  Open in Browser
+                  {t("apps.detail.openBrowser", "Open in Browser")}
                 </Button>
               ) : (
                 <Button variant="primary" icon={PlayIcon} isDisabled={allUp || gone || (!app.file && !created) || !!working} onPress={() => actions.run(app, app.file ? "up" : "start")}>
-                  Start
+                  {t("apps.detail.start", "Start")}
                 </Button>
               )}
             </>
@@ -1095,17 +1184,17 @@ export function AppDetailPage() {
           isOpen={saving}
           onClose={() => setSaving(false)}
         />
-        <Facts label={`About ${name}`}>
+        <Facts label={t("apps.detail.about", "About {{name}}", { name })}>
           {app.file && (
-            <Fact icon={FileText} label="Compose file" wide action={<CopyButton value={app.file} label="Copy compose file path" />}>
+            <Fact icon={FileText} label={t("apps.detail.composeFile", "Compose file")} wide action={<CopyButton value={app.file} label={t("apps.detail.copyComposeFilePath", "Copy compose file path")} />}>
               <span className="mono truncate fact-line" title={app.file} translate="no">
                 {app.file}
               </span>
             </Fact>
           )}
           {app.stack && worktreeFact(app.stack)}
-          <Fact icon={Blocks} label="Services">
-            {app.workloads.map((w) => w.name).join(", ")}
+          <Fact icon={Blocks} label={t("apps.detail.services", "Services")}>
+            {list(app.workloads.map((w) => w.name))}
           </Fact>
           {app.stack && stackPortsFact(app, app.stack, app.running > 0)}
           {remote && forwardable.length > 0 && (
@@ -1114,16 +1203,16 @@ export function AppDetailPage() {
             </Fact>
           )}
           {p && (
-            <Fact icon={NetworkIcon} label="Networks">
+            <Fact icon={NetworkIcon} label={t("apps.detail.networks", "Networks")}>
               <span className="mono truncate fact-line" translate="no">
-                {app.networks.map((n) => n.name).join(", ") || "—"}
+                {list(app.networks.map((n) => n.name)) || "—"}
               </span>
             </Fact>
           )}
           {p && (
-            <Fact icon={HardDrive} label="Volumes">
+            <Fact icon={HardDrive} label={t("apps.detail.volumes", "Volumes")}>
               <span className="mono truncate fact-line" translate="no">
-                {app.volumes.map((v) => v.name).join(", ") || <span className="subtle">None</span>}
+                {list(app.volumes.map((v) => v.name)) || <span className="subtle">{t("apps.detail.none", "None")}</span>}
               </span>
             </Fact>
           )}
@@ -1132,17 +1221,21 @@ export function AppDetailPage() {
 
       <StackBanners app={app} />
       {project.error && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't read this app's compose file">
-          {project.error.message} Running containers still work; Start, Pull and Apply Changes need the file.
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("apps.detail.quaysideCantReadApps", "Quayside can't read this app's compose file")}>
+          {t("apps.detail.runningContainersStillWork", "{{message}} Running containers still work; Start, Pull and Apply Changes need the file.", { message: project.error.message })}
         </Banner>
       )}
       {!app.file && created && (
-        <Banner tone="info" icon={FileStack} title="Started outside Quayside" actions={<Button size="sm" onPress={() => void actions.openFile()}>Open Compose File…</Button>}>
-          Its containers don't say where the compose file is. Open it to apply changes or pull images from here.
+        <Banner tone="info" icon={FileStack} title={t("apps.detail.startedOutsideQuayside", "Started outside Quayside")} actions={<Button size="sm" onPress={() => void actions.openFile()}>{t("apps.detail.openComposeFile", "Open Compose File…")}</Button>}>
+          {t("apps.detail.containersDontSayWhere", "Its containers don't say where the compose file is. Open it to apply changes or pull images from here.")}
         </Banner>
       )}
       {p && p.warnings.length > 0 && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title={`Quayside skips ${pluralize(p.warnings.length, "setting")} in this file`}>
+        <Banner
+          tone="warn"
+          icon={TriangleExclamationPoint}
+          title={t("apps.detail.quaysideSkipsFile", { one: "Quayside skips {{count}} setting in this file", other: "Quayside skips {{count}} settings in this file" }, { count: p.warnings.length })}
+        >
           <ul className="app-warnings">
             {p.warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -1153,50 +1246,51 @@ export function AppDetailPage() {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((x) => (x.set("tab", String(k)), x), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="App views">
+          <TabList className="tab-list" aria-label={t("apps.detail.appViews", "App views")}>
             <Tab id="graph" className="tab">
-              Graph
+              {t("apps.detail.graph", "Graph")}
             </Tab>
             <Tab id="services" className="tab">
-              Services ({services.length})
+              {t("apps.detail.servicesTab", "Services ({{count}})", { count: services.length })}
             </Tab>
             <Tab id="logs" className="tab">
-              Logs
+              {t("apps.detail.logs", "Logs")}
             </Tab>
             {timeline && (
               <Tab id="timeline" className="tab">
-                Timeline
+                {t("apps.detail.timeline", "Timeline")}
               </Tab>
             )}
             <Tab id="watch" className="tab">
-              Watch
+              {t("apps.detail.watch", "Watch")}
             </Tab>
             <Tab id="network" className="tab">
-              Network
+              {t("apps.detail.network", "Network")}
             </Tab>
             <Tab id="storage" className="tab">
-              Storage
+              {t("apps.detail.storage", "Storage")}
             </Tab>
             <Tab id="checks" className="tab">
-              Checks
+              {t("apps.detail.checks", "Checks")}
               {problems > 0 && (
-                <span className="tab-alert" title={`${pluralize(problems, "problem")} to fix before starting`}>
+                <span className="tab-alert" title={t("apps.detail.fixBeforeStarting", { one: "{{count}} problem to fix before starting", other: "{{count}} problems to fix before starting" }, { count: problems })}>
                   <TriangleExclamationPoint size={12} aria-hidden="true" />
                   <span>{problems}</span>
-                  <span className="visually-hidden"> {problems === 1 ? "problem" : "problems"}</span>
+                  <span className="visually-hidden"> {t("apps.detail.problemsWord", { one: "problem", other: "problems" }, { count: problems })}</span>
                 </span>
               )}
             </Tab>
             <Tab id="portability" className="tab">
-              Portability
+              {t("apps.detail.portability", "Portability")}
             </Tab>
             {p && (
               <Tab id="file" className="tab">
-                Compose File
+                {t("apps.detail.composeFile2", "Compose File")}
               </Tab>
             )}
             <Tab id="notes" className="tab">
-              Notes{noteCount > 0 && ` (${noteCount})`}
+              {t("apps.detail.notes", "Notes")}
+              {noteCount > 0 && ` (${noteCount})`}
             </Tab>
             {extensionTabs.map((entry) => (
               <Tab key={entry.key} id={entry.key} className="tab" aria-label={extensionTabName(entry)}>
@@ -1218,7 +1312,7 @@ export function AppDetailPage() {
         </TabPanel>
         {timeline && (
           <TabPanel id="timeline" className="tab-panel">
-            <Suspense fallback={<SkeletonRows rows={4} label="Loading the timeline" />}>
+            <Suspense fallback={<SkeletonRows rows={4} label={t("apps.detail.loadingTimeline", "Loading the timeline")} />}>
               <TimelinePanel subject={{ kind: "app", name: app.name }} file={app.file} live={live} diagnose={(e) => ({ assist: "app", engine, name: app.name, at: e.at })} />
             </Suspense>
           </TabPanel>
@@ -1247,7 +1341,7 @@ export function AppDetailPage() {
                 </span>
                 <span className="toolbar-spacer" />
                 <Button size="sm" icon={FolderOpen} onPress={() => void revealItemInDir(p.file)}>
-                  Show in Folder
+                  {t("apps.detail.showFolder", "Show in Folder")}
                 </Button>
               </div>
               <div className="build-dockerfile-body">
