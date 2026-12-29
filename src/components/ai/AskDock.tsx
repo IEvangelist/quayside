@@ -8,6 +8,7 @@ import { askContext, contextLabel, followUpText, starterQuestions } from "../../
 import { clampDockWidth, DOCK_DEFAULT_REM, DOCK_MIN_REM, saveDockLayout, savedDockLayout, type AskDockLayout } from "../../lib/askDock";
 import type { BuildRecord, Container, EngineKind } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
+import { T, useT } from "../../lib/i18n";
 import { shortcutText } from "../../lib/platform";
 import { Button, IconButton } from "../ui";
 import { AssistPanel } from "./AssistPanel";
@@ -47,9 +48,14 @@ function useAskContext(): AskContext {
 function AskingAbout() {
   const context = useAskContext();
   return (
-    <>
-      <span className="ask-dock-about-label">Asking about</span> <span className="ask-dock-about-what">{contextLabel(context)}</span>
-    </>
+    <T
+      id="askDock.about"
+      message="{{#label}}Asking about{{/label}} {{what}}"
+      values={{
+        label: (text) => <span className="ask-dock-about-label">{text}</span>,
+        what: <span className="ask-dock-about-what">{contextLabel(context)}</span>,
+      }}
+    />
   );
 }
 
@@ -67,9 +73,10 @@ const Docked = memo(function Docked({
   onLost: (question: string) => void;
   composerSlot: HTMLElement | null;
 }) {
+  const t = useT();
   return (
     <AssistPanel
-      title="Ask Quayside"
+      title={t("askDock.title", "Ask Quayside")}
       subject={conversation.question}
       input={conversation.input}
       onClose={closeAsk}
@@ -85,13 +92,16 @@ const Docked = memo(function Docked({
 });
 
 function Start({ context, onAsk }: { context: AskContext; onAsk: (question: string) => void }) {
+  const t = useT();
   return (
     <div className="ask-dock-start">
       <p className="ask-dock-lead">
-        Ask about anything here: why something is slow, what's using space, why one container can't reach another. Quayside looks into it with its own tools, and asks before changing
-        anything.
+        {t(
+          "askDock.start.lead",
+          "Ask about anything here: why something is slow, what's using space, why one container can't reach another. Quayside looks into it with its own tools, and asks before changing anything.",
+        )}
       </p>
-      <ul className="ask-dock-starters" aria-label="Suggested questions">
+      <ul className="ask-dock-starters" aria-label={t("askDock.start.suggestions", "Suggested questions")}>
         {starterQuestions(context).map((q) => (
           <li key={q}>
             <Button size="sm" variant="quiet" icon={Sparkles} className="ask-dock-starter" onPress={() => onAsk(q)}>
@@ -147,6 +157,7 @@ function useRoom(dock: MutableRefObject<HTMLElement | null>): Room {
 
 /** The dock's leading edge: drag it, or focus it and use the arrow keys, to change the dock's width. Double-click puts it back. */
 function ResizeEdge({ width, max, onResize, onCommit }: { width: number; max: number; onResize: (rem: number) => void; onCommit: (rem: number) => void }) {
+  const t = useT();
   const drag = useRef<{ x: number; width: number; rem: number; last: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const clamp = (rem: number) => clampDockWidth(rem, max);
@@ -184,11 +195,11 @@ function ResizeEdge({ width, max, onResize, onCommit }: { width: number; max: nu
       className="ask-dock-resize"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize Ask Quayside"
+      aria-label={t("askDock.resize.label", "Resize Ask Quayside")}
       aria-valuemin={DOCK_MIN_REM}
       aria-valuemax={Math.max(DOCK_MIN_REM, Math.floor(max))}
       aria-valuenow={Math.round(width)}
-      aria-valuetext={`${Math.round(width * rootRem())} pixels wide`}
+      aria-valuetext={t("askDock.resize.value", { one: "{{count}} pixel wide", other: "{{count}} pixels wide" }, { count: Math.round(width * rootRem()) })}
       tabIndex={0}
       data-resizing={dragging || undefined}
       onPointerDown={onPointerDown}
@@ -202,6 +213,7 @@ function ResizeEdge({ width, max, onResize, onCommit }: { width: number; max: nu
 }
 
 export function AskDock() {
+  const t = useT();
   const { open, request } = useAsk();
   const engine: EngineKind = useActiveKind();
   const context = useAskContext();
@@ -318,23 +330,57 @@ export function AskDock() {
       <header className="ask-dock-head">
         <Sparkles size={16} aria-hidden="true" className="assist-icon" />
         <h2 className="ask-dock-title" id={titleId}>
-          Ask Quayside
+          {t("askDock.title", "Ask Quayside")}
         </h2>
         <span className="ask-dock-tools">
-          {conversation && <IconButton size="sm" icon={MessageSquarePlus} label="New conversation" tooltip="New Conversation" onPress={newConversation} />}
-          {layout.full ? (
-            <IconButton size="sm" icon={Minimize2} label="Exit full screen" tooltip="Exit Full Screen" onPress={() => commitLayout({ full: false })} />
-          ) : (
-            <IconButton size="sm" icon={Maximize2} label="Full screen" tooltip="Full Screen" onPress={() => commitLayout({ full: true })} />
+          {conversation && (
+            <IconButton
+              size="sm"
+              icon={MessageSquarePlus}
+              label={t("askDock.newConversation.label", "New conversation")}
+              tooltip={t("askDock.newConversation.tooltip", "New Conversation")}
+              onPress={newConversation}
+            />
           )}
-          <IconButton size="sm" icon={X} label="Close Ask Quayside" tooltip={`Close (${shortcutText("Ctrl+J")})`} onPress={closeAsk} />
+          {layout.full ? (
+            <IconButton
+              size="sm"
+              icon={Minimize2}
+              label={t("askDock.exitFullScreen.label", "Exit full screen")}
+              tooltip={t("askDock.exitFullScreen.tooltip", "Exit Full Screen")}
+              onPress={() => commitLayout({ full: false })}
+            />
+          ) : (
+            <IconButton
+              size="sm"
+              icon={Maximize2}
+              label={t("askDock.fullScreen.label", "Full screen")}
+              tooltip={t("askDock.fullScreen.tooltip", "Full Screen")}
+              onPress={() => commitLayout({ full: true })}
+            />
+          )}
+          <IconButton
+            size="sm"
+            icon={X}
+            label={t("askDock.close.label", "Close Ask Quayside")}
+            tooltip={t("askDock.close.tooltip", "Close ({{key}})", { key: shortcutText("Ctrl+J") })}
+            onPress={closeAsk}
+          />
         </span>
       </header>
       <div className="ask-dock-body">
         {conversation ? <Docked key={conversation.key} conversation={conversation} controller={controller} decorate={decorate} onLost={start} composerSlot={composerSlot} /> : <Start context={context} onAsk={ask} />}
       </div>
       <footer className="ask-dock-composer" ref={setComposerSlot}>
-        {!conversation && <Composer label="Ask Quayside" placeholder="Ask a question…" hint={<AskingAbout />} inputId={inputId} onSubmit={(q) => ask(q)} />}
+        {!conversation && (
+          <Composer
+            label={t("askDock.title", "Ask Quayside")}
+            placeholder={t("askDock.composer.placeholder", "Ask a question…")}
+            hint={<AskingAbout />}
+            inputId={inputId}
+            onSubmit={(q) => ask(q)}
+          />
+        )}
       </footer>
     </aside>
   );

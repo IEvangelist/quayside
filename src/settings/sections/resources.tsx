@@ -1,24 +1,26 @@
 import { EngineResourcesPanel } from "../../components/EngineResources";
 import { useEngine } from "../../lib/engine";
+import { useT } from "../../lib/i18n";
 import type { SettingsSection } from "../types";
 
 export const id = "resources";
 export const order = 60;
 
 export function useSection(): SettingsSection | null {
+  const t = useT();
   const { engines, active } = useEngine();
   if (!active) return null;
-  const engineName = engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine";
+  const engineName = engines.find((e) => e.kind === active.kind)?.displayName ?? t("settings.resources.engineResources.unnamed", "The engine");
   return {
     id,
-    title: "Engine resources",
+    title: t("settings.resources.title", "Engine resources"),
     rows: [
       {
         id: "engine-resources",
         label: engineName,
-        tag: "In use",
-        hint: "The processors, memory and disk the engine in use may use. Changes apply when it restarts.",
-        keywords: "resources cpu cpus memory ram disk idle timeout restart engine ports network",
+        tag: t("settings.resources.engineResources.tag", "In use"),
+        hint: t("settings.resources.engineResources.hint", "The processors, memory and disk the engine in use may use. Changes apply when it restarts."),
+        keywords: t("settings.resources.engineResources.keywords", "resources cpu cpus memory ram disk idle timeout restart engine ports network"),
         wide: true,
         render: () => <EngineResourcesPanel engine={active.kind} engineName={engineName} />,
       },

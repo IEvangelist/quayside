@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 import { Input, Radio, RadioGroup, TextField } from "react-aria-components";
 import { formatCount } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { SettingLocked } from "../lib/policy";
 import type { Preferences } from "../lib/preferences";
 import type { SettingRow } from "./types";
@@ -55,6 +56,7 @@ export function NumberChoice({
   unit: string;
   onChange: (v: number) => void;
 }) {
+  const t = useT();
   const isPreset = presets.some((p) => p.value === value);
   const locked = useContext(SettingLocked);
   const [custom, setCustom] = useState(!isPreset);
@@ -90,11 +92,19 @@ export function NumberChoice({
           </Radio>
         ))}
         <Radio value="custom" className="segment">
-          Custom
+          {t("settings.controls.custom", "Custom")}
         </Radio>
       </RadioGroup>
       {custom && (
-        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} isDisabled={locked} onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}>
+        <TextField
+          className="number-choice-field"
+          aria-label={t("settings.controls.customLabel", "{{label}}, custom", { label })}
+          value={draft}
+          onChange={setDraft}
+          onBlur={commit}
+          isDisabled={locked}
+          onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}
+        >
           <Input className="input num" inputMode="numeric" />
           <span className="subtle">
             {unit} · {formatCount(min)}–{formatCount(max)}

@@ -1,7 +1,445 @@
 {
+	"aiSettings": {
+		"announce": {
+			"body": "Press Ctrl+J or select the sparkle by search to ask Quayside anything. Insights on the AI page list what needs attention, and Diagnose, Fix with AI and Optimize buttons appear next to what they can help with.",
+			"title": "AI is on"
+		},
+		"background": {
+			"hint": "Looks into each new problem Insights finds with read-only tools, using this provider. It never changes anything.",
+			"hintCopilot": "Looks into each new problem Insights finds with read-only tools, using Copilot AI credits. It never changes anything.",
+			"keywords": "background diagnose diagnosis insights problems automatic notify notification read only credits",
+			"label": "Diagnose new problems in the background"
+		},
+		"copilotModel": {
+			"auto": "Auto",
+			"hint": "Auto lets Copilot choose. The list is what your Copilot plan offers.",
+			"hintSignedOut": "Auto lets Copilot choose. The full list appears once you're signed in.",
+			"keywords": "model copilot claude gpt auto",
+			"select": "Copilot model"
+		},
+		"endpoint": {
+			"hint": "An OpenAI-compatible address, such as {{example}}, or an Azure OpenAI or Microsoft Foundry resource ({{path}}).",
+			"keywords": "endpoint url address azure openai foundry base",
+			"label": "Endpoint"
+		},
+		"endpointModel": {
+			"hint": "The model, or for Azure OpenAI and Foundry the deployment name.",
+			"keywords": "model deployment gpt name"
+		},
+		"github": {
+			"checkAgain": "Check Again",
+			"checking": "Checking…",
+			"forget": "Forget Token",
+			"forgetFailed": "Couldn't forget the token",
+			"hint": "Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in {{store}}.",
+			"keywords": "github sign in login token copilot cli gh auth account",
+			"label": "GitHub sign-in",
+			"noRuntime": "Download the runtime to check.",
+			"signInHow": "Run {{copilot}} or {{gh}} in a terminal, then Check Again, or use a token.",
+			"signedIn": "Signed in as {{login}} through {{source}}.",
+			"signedInAccount": "Signed in as your account through {{source}}.",
+			"signedOut": "Not signed in.",
+			"token": {
+				"hint": "A GitHub token for an account with Copilot. Quayside keeps it in {{store}} and uses it only to sign in to Copilot.",
+				"label": "Token",
+				"save": "Save Token",
+				"saveFailed": "Couldn't save the token",
+				"title": "Use a GitHub token"
+			},
+			"useToken": "Use a Token…"
+		},
+		"key": {
+			"forget": "Forget",
+			"forgetFailed": "Couldn't forget the key",
+			"hint": "Kept in {{store}}, never in Quayside's settings or logs, and sent only to the endpoint above.",
+			"hintNoStore": "Quayside can't keep keys on this system yet.",
+			"keywords": "api key secret credential token azure openai",
+			"label": "API key",
+			"placeholder": "Paste the key",
+			"replace": "Replace…",
+			"save": "Save Key",
+			"saveFailed": "Couldn't save the key",
+			"saved": "Saved"
+		},
+		"localAddress": {
+			"hint": "Where the server answers OpenAI-style requests. Leave it empty to use the usual address.",
+			"keywords": "address endpoint url port localhost",
+			"label": "Address"
+		},
+		"localFound": {
+			"hint": "Chat models the model servers on this computer keep. Choosing one fills in the server, address and model below.",
+			"keywords": "found local models ollama lm studio foundry model runner llama.cpp ai lab",
+			"label": "Found on this PC"
+		},
+		"localModel": {
+			"hint": "A model the server has loaded.",
+			"hintFoundry": "A downloaded model's id (not its alias), from {{command}}.",
+			"hintOllama": "A model you've pulled with {{command}}.",
+			"keywords": "model llama phi qwen mistral"
+		},
+		"localServer": {
+			"hint": "Choose what's serving the model on this PC.",
+			"hintFoundry": "Foundry Local picks its own port; Quayside asks it which, when its CLI is installed.",
+			"keywords": "ollama foundry local server preset",
+			"label": "Model server",
+			"otherServer": "Other"
+		},
+		"managed": {
+			"allows": {
+				"=1": "Your organization allows {{first}} here.",
+				"=2": "Your organization allows {{first}} or {{second}} here.",
+				"=3": "Your organization allows {{first}}, {{second}} or {{third}} here.",
+				"other": "Your organization allows {{first}}, {{second}}, {{third}} or {{fourth}} here."
+			},
+			"limited": "Limited by your organization",
+			"off": "Your organization turned off AI in Quayside.",
+			"set": "Set by your organization"
+		},
+		"model": {
+			"label": "Model",
+			"placeholder": "Model name",
+			"showList": "Show models"
+		},
+		"places": {
+			"ask": {
+				"name": "Ask Quayside",
+				"what": "Takes any question about what's on screen or the whole engine, looks into it with Quayside's tools, and keeps the conversation while you move around.",
+				"where": "Anywhere: the sparkle in the title bar, Ctrl+J, the AI page, or the command palette once you type."
+			},
+			"diagnoseApps": {
+				"name": "Diagnose (apps)",
+				"what": "Works out which service is at fault and why, from its logs, files and checks.",
+				"where": "An app that's unhealthy, partly running, or whose init step failed: next to its status."
+			},
+			"diagnoseContainers": {
+				"name": "Diagnose (containers)",
+				"what": "Reads its state, health checks, logs and stats to find the cause, and offers the fix.",
+				"where": "A container that exited with an error, ran out of memory, keeps restarting or fails its health check: its page and its row's menu."
+			},
+			"diagnoseFailures": {
+				"name": "Diagnose (failures)",
+				"what": "Finds out why it failed, from its error, the command and its output, and looks further when that isn't enough.",
+				"where": "Failed pulls, builds and app actions in Activity, a failed build's page, and a failed call in Diagnostics' call log."
+			},
+			"diagnoseTraces": {
+				"name": "Diagnose (traces)",
+				"what": "Why the request didn't get through, from each step's evidence, and what to change.",
+				"where": "A network trace that ends in a warning or failure."
+			},
+			"explainLogs": {
+				"name": "Explain (logs)",
+				"what": "What the entry means, from its trace, fields and the lines around it.",
+				"where": "Error and warning entries in container and app logs, once opened."
+			},
+			"explainVulnerabilities": {
+				"name": "Explain (vulnerabilities)",
+				"what": "What it means for this image, whether it's running, and the upgrade that fixes it.",
+				"where": "Each finding in an image's Security tab."
+			},
+			"fix": {
+				"name": "Fix with AI",
+				"what": "Changes the compose file once you approve the diff, then checks the problem is gone.",
+				"where": "Problems and warnings in an app's Checks tab."
+			},
+			"freeUpSpace": {
+				"name": "Free Up Space",
+				"what": "Lists what's safe to delete with the evidence for each, and removes it one item at a time once you approve.",
+				"where": "The Storage page."
+			},
+			"harden": {
+				"name": "Harden This App",
+				"what": "Adds health checks, restart policies, limits, pinned images and safer mounts to the compose file as diffs, then checks the app again.",
+				"where": "An app's page."
+			},
+			"optimize": {
+				"name": "Optimize Dockerfile",
+				"what": "Finds where the size and build time go, proposes a smaller, better-cached Dockerfile and .dockerignore as diffs, rebuilds, and reports the size before and after.",
+				"where": "A build's page, and an image built by Quayside."
+			},
+			"refine": {
+				"name": "Refine with AI",
+				"what": "Tailors the drafted Dockerfile, .dockerignore and compose.yaml to what your project needs, as diffs Quayside checks before you use them.",
+				"where": "Containerize a Folder, on the Builds page."
+			},
+			"slow": {
+				"name": "Why Is It Slow?",
+				"what": "Compares its CPU and memory with its limits, reads its logs, and recommends or makes the change.",
+				"where": "A running container's Stats tab."
+			}
+		},
+		"preview": {
+			"hint": "Off by default: Diagnose and Explain start right away, and each answer has What was sent. On, the panel first shows the instructions and facts, secrets already hidden, and waits for Send.",
+			"keywords": "preview privacy confirm request redact secrets show before sending",
+			"label": "Show each request before sending"
+		},
+		"provider": {
+			"choice": "AI provider",
+			"hintCopilot": "Assists ask GitHub Copilot, signed in with your GitHub account. Requests count toward your Copilot plan.",
+			"hintLocal": "Assists ask a model server running on this PC, so requests stay here. Nothing goes to GitHub.",
+			"hintOff": "AI is off. Quayside sends nothing to any model, and no assists appear, until you choose a provider.",
+			"hintOpenAi": "Assists ask the endpoint below with your key: OpenAI, Azure OpenAI, Microsoft Foundry, or anything that speaks the OpenAI API. Nothing goes to GitHub.",
+			"keywords": "ai artificial intelligence copilot openai azure foundry ollama local model llm assist explain provider ready status managed organization policy",
+			"label": "Provider",
+			"local": "Local Model",
+			"off": "Off",
+			"openAi": "OpenAI-Compatible"
+		},
+		"readiness": {
+			"off": "Off",
+			"runtime": "Almost ready: download the Copilot runtime below.",
+			"settings": "Almost ready: finish the settings below.",
+			"signIn": "Almost ready: sign in to GitHub below."
+		},
+		"runtime": {
+			"download": {
+				"done": "The Copilot runtime is ready",
+				"label": "Download Runtime",
+				"task": "Download the Copilot runtime"
+			},
+			"hint": "Every provider is reached through the GitHub Copilot SDK's runtime {{version}}. It starts when you ask for an explanation and stops after a few idle minutes.",
+			"hintDownload": "Every provider is reached through the GitHub Copilot SDK's runtime: a one-time {{size}} download from GitHub, checked against its published checksum and kept in Quayside's own folder.",
+			"hintDownloadAbout": "Every provider is reached through the GitHub Copilot SDK's runtime: a one-time about 120 MB download from GitHub, checked against its published checksum and kept in Quayside's own folder.",
+			"hintSdk": "Every provider is reached through the GitHub Copilot SDK's runtime {{version}}, from the copy a development build left on this PC. It starts when you ask for an explanation and stops after a few idle minutes.",
+			"hintUnsupported": "The Copilot runtime isn't available for this system, so assists can't run here yet.",
+			"installed": "Installed",
+			"keywords": "runtime download copilot sdk install remove",
+			"label": "Copilot runtime",
+			"remove": {
+				"body": "Quayside deletes its copy of the runtime. Your AI settings stay; the next explanation asks to download it again.",
+				"confirm": "Remove Runtime",
+				"failed": "Couldn't remove the runtime",
+				"label": "Remove",
+				"title": "Remove the Copilot runtime?"
+			}
+		},
+		"saveFailed": "Couldn't save the AI settings",
+		"test": {
+			"button": "Test Connection",
+			"failed": "Couldn't test the connection",
+			"hint": "Asks the endpoint which models it has. No prompt is sent.",
+			"keywords": "test connection check endpoint models",
+			"label": "Test connection"
+		},
+		"title": "AI",
+		"wireApi": {
+			"hint": "Most servers speak Chat Completions. Some newer OpenAI and Foundry models need Responses.",
+			"keywords": "api chat completions responses wire",
+			"label": "API"
+		}
+	},
+	"appModels": {
+		"columns": {
+			"model": "Model",
+			"name": "Name",
+			"servedBy": "Served by",
+			"usedBy": "Used by"
+		},
+		"context": "{{size}} context",
+		"off": {
+			"body": "Local models is off, so Quayside starts {{app}} without its models.",
+			"turnOn": "Turn On in Labs"
+		},
+		"table": {
+			"label": "Models in {{app}}"
+		},
+		"title": "Models"
+	},
+	"askDock": {
+		"about": "{{#label}}Asking about{{/label}} {{what}}",
+		"close": {
+			"label": "Close Ask Quayside",
+			"tooltip": "Close ({{key}})"
+		},
+		"composer": {
+			"placeholder": "Ask a question…"
+		},
+		"exitFullScreen": {
+			"label": "Exit full screen",
+			"tooltip": "Exit Full Screen"
+		},
+		"fullScreen": {
+			"label": "Full screen",
+			"tooltip": "Full Screen"
+		},
+		"newConversation": {
+			"label": "New conversation",
+			"tooltip": "New Conversation"
+		},
+		"resize": {
+			"label": "Resize Ask Quayside",
+			"value": {
+				"one": "{{count}} pixel wide",
+				"other": "{{count}} pixels wide"
+			}
+		},
+		"start": {
+			"lead": "Ask about anything here: why something is slow, what's using space, why one container can't reach another. Quayside looks into it with its own tools, and asks before changing anything.",
+			"suggestions": "Suggested questions"
+		},
+		"title": "Ask Quayside"
+	},
+	"assistDialog": {
+		"label": "{{assist}}: {{subject}}"
+	},
+	"assistPanel": {
+		"announce": {
+			"ready": "{{title}}: the answer is ready.",
+			"waiting": "The assistant is waiting for you to approve or deny a change."
+		},
+		"answer": {
+			"copied": "Copied the answer",
+			"copy": {
+				"label": "Copy the answer",
+				"tooltip": "Copy"
+			}
+		},
+		"approval": {
+			"approve": "Approve",
+			"deny": "Deny",
+			"disclaimer": "Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no."
+		},
+		"close": {
+			"label": "Close {{title}}",
+			"tooltip": "Close"
+		},
+		"error": {
+			"openSetup": "Open AI Setup",
+			"retry": "Try Again"
+		},
+		"facts": {
+			"hidden": {
+				"one": "{{count}} secret hidden",
+				"other": "{{count}} secrets hidden"
+			},
+			"label": "Facts from Quayside",
+			"title": "Started from what Quayside found"
+		},
+		"fix": {
+			"applied": "Applied to {{name}}",
+			"apply": "Apply to {{name}}",
+			"changed": {
+				"body": "Quayside is checking the app again.",
+				"title": "Changed {{name}}"
+			},
+			"confirm": {
+				"body": "Quayside saves {{name}} with the change shown, and leaves everything else in the file as it is, comments included. Undo it in your editor if you change your mind.",
+				"label": "Apply Change",
+				"title": "Apply this change to {{name}}?"
+			},
+			"failed": "Couldn't change {{name}}"
+		},
+		"followUp": {
+			"label": "Ask a follow-up about {{subject}}",
+			"placeholder": "Ask a follow-up…"
+		},
+		"instructions": "Instructions",
+		"offer": {
+			"accept": "Do It",
+			"decline": "No Thanks",
+			"disclaimer": "Each change shows exactly what happens and waits for you to approve it.",
+			"title": "Want Quayside to do this? {{offer}}.",
+			"yes": "Yes, do it."
+		},
+		"preparing": "Gathering the facts…",
+		"preview": {
+			"cancel": "Cancel",
+			"clean": "Nothing in it looked secret.",
+			"note": "This is what Quayside will send to {{provider}} to start, with the current date and time. The assistant may then read more through Quayside's tools, with secrets hidden the same way, and it asks you before changing anything.",
+			"redacted": {
+				"one": "{{count}} hidden as {{marker}}.",
+				"other": "{{count}} hidden as {{marker}}."
+			},
+			"send": "Send"
+		},
+		"refine": {
+			"both": "Quayside's checks find {{problems}} and {{warnings}} in the Dockerfile with these changes.",
+			"clean": "Quayside's checks find no problems or warnings in the Dockerfile with these changes.",
+			"problemCount": {
+				"one": "{{count}} problem",
+				"other": "{{count}} problems"
+			},
+			"problems": {
+				"one": "Quayside's checks find {{count}} problem in the Dockerfile with these changes.",
+				"other": "Quayside's checks find {{count}} problems in the Dockerfile with these changes."
+			},
+			"skipped": {
+				"one": "{{count}} change left out:",
+				"other": "{{count}} changes left out:"
+			},
+			"use": "Use These Changes",
+			"using": "Using These Changes",
+			"warningCount": {
+				"one": "{{count}} warning",
+				"other": "{{count}} warnings"
+			},
+			"warnings": {
+				"one": "Quayside's checks find {{count}} warning in the Dockerfile with these changes.",
+				"other": "Quayside's checks find {{count}} warnings in the Dockerfile with these changes."
+			}
+		},
+		"status": {
+			"answering": "Answering…",
+			"stop": "Stop",
+			"stopped": "Stopped.",
+			"stoppedIncomplete": "Stopped. The answer above is incomplete.",
+			"waiting": "Waiting for you to approve or deny",
+			"writing": "Writing the change…"
+		},
+		"step": {
+			"denied": "you declined",
+			"done": "done",
+			"evidence": "What {{step}} returned",
+			"failed": "didn't work",
+			"running": "working",
+			"unanswered": "not answered",
+			"waiting": "waiting for you"
+		},
+		"steps": {
+			"label": "What the assistant did"
+		},
+		"title": "{{title}}{{#hidden}}: {{subject}}{{/hidden}}",
+		"turn": {
+			"asked": "You asked:"
+		}
+	},
 	"calls": {
 		"kind": {
 			"extension": "Extension"
+		}
+	},
+	"composer": {
+		"dictate": {
+			"downloading": {
+				"label": "Downloading the speech model",
+				"tooltip": "Downloading the speech model (see Activity)"
+			},
+			"label": "Dictate",
+			"stop": {
+				"label": "Stop dictation",
+				"tooltip": "Stop (Esc discards)"
+			},
+			"tooltipDownload": "Dictate (downloads the speech model first)",
+			"transcribing": {
+				"label": "Transcribing",
+				"tooltip": "Turning what you said into text…"
+			}
+		},
+		"listening": {
+			"loadingModel": "Loading the speech model… Keep talking; your words appear when it's ready.",
+			"status": "Listening…"
+		},
+		"model": {
+			"auto": "Auto",
+			"empty": "No models listed.",
+			"error": "Couldn't list the models.",
+			"failed": "Couldn't change the model",
+			"label": "Model",
+			"loading": "Loading models…",
+			"placeholder": "Choose a model"
+		},
+		"send": {
+			"label": "Send",
+			"tooltip": "{{label}} (Enter)"
 		}
 	},
 	"diagnostics": {
@@ -10,6 +448,57 @@
 				"extensions": "Extensions"
 			}
 		}
+	},
+	"dictationSettings": {
+		"dictation": {
+			"hint": "The mic in Ask Quayside turns what you say into text in the question field; nothing is asked until you press Ask.",
+			"hintMac": "It uses macOS speech recognition, which may send audio to Apple.",
+			"hintModel": "It uses the on-device model below, so audio never leaves this computer."
+		},
+		"download": {
+			"cancel": "Cancel",
+			"label": "Downloading {{name}}",
+			"progress": "{{done}} of {{total}} MB",
+			"starting": "Starting the download…",
+			"unpacking": "Unpacking…"
+		},
+		"model": {
+			"about": "NVIDIA's speech model for English and many other languages, run by {{runtime}} on this computer. Audio never leaves it. Downloads come from GitHub and are checked against their published checksums.",
+			"download": "Download",
+			"inUse": "In Use",
+			"installed": "Installed",
+			"installedSize": "Installed · {{size}}",
+			"notInstalled": "Not installed",
+			"notInstalledSize": "Not installed · {{size}} download",
+			"remove": {
+				"label": "Remove {{name}}",
+				"tooltip": "Remove"
+			},
+			"show": {
+				"label": "Show {{name}} in its folder",
+				"tooltip": "Show in Folder"
+			},
+			"unsupported": "Not available for this system"
+		},
+		"option": {
+			"auto": "Auto",
+			"macos": "macOS Speech",
+			"model": "On-Device Model",
+			"off": "Off",
+			"windows": "Windows Speech"
+		},
+		"saveFailed": "Couldn't save the AI settings",
+		"title": "Dictation"
+	},
+	"diffView": {
+		"creates": "Creates {{path}}.",
+		"gap": "Unchanged lines left out",
+		"label": "Change to {{name}}",
+		"line": {
+			"added": "Added:",
+			"removed": "Removed:"
+		},
+		"lines": "Lines changed in {{name}}"
 	},
 	"dockerApi": {
 		"endpoint": {
@@ -197,6 +686,90 @@
 			"runsHere": "Runs Here"
 		}
 	},
+	"extensionFrame": {
+		"notify": {
+			"from": "From the {{name}} extension",
+			"withBody": "{{body}} · From the {{name}} extension"
+		},
+		"openFailed": "Couldn't open {{name}}",
+		"service": {
+			"title": "{{name}}, running in the background"
+		}
+	},
+	"extensionReview": {
+		"action": {
+			"allow": "Allow and Update",
+			"install": "Install",
+			"update": "Update"
+		},
+		"adds": {
+			"plain": "{{summary}}.",
+			"tools": "{{summary}}. Its tools take {{count}} bytes of an agent's context."
+		},
+		"backend": {
+			"dockerCli": "Needs the docker CLI and Compose, which Quayside downloads first",
+			"dockerSocket": "Mounts the engine's Docker socket, so it can control every container",
+			"hostAccess": "Reaches the host: {{access}}",
+			"ports": "Publishes {{ports}}",
+			"privileged": "Runs privileged",
+			"runs": "Runs containers with Docker Compose",
+			"runsImages": "Runs {{images}} with Docker Compose",
+			"title": "Its backend"
+		},
+		"cancel": "Cancel",
+		"from": {
+			"plain": "From {{publisher}}.",
+			"replacing": "From {{publisher}}, replacing {{replaces}}."
+		},
+		"kind": {
+			"act": "Acts",
+			"agents": "Agents",
+			"local": "This computer",
+			"network": "Network",
+			"notify": "Notifications",
+			"palette": "Palette",
+			"read": "Reads"
+		},
+		"later": "You can turn it off or remove it in Extensions at any time.",
+		"permissions": {
+			"kind": "{{kind}}:",
+			"new": "New",
+			"none": "It asks for nothing",
+			"pagesOnly": "It can show its pages and nothing else: no containers, no network, no tools.",
+			"title": "It can"
+		},
+		"signature": {
+			"failed": "Its signature didn't verify. Install it only if you trust where it came from.",
+			"unchecked": "Quayside couldn't check who signed it."
+		},
+		"source": {
+			"dev": "Dev",
+			"digest": "Digest {{digest}}"
+		},
+		"title": {
+			"allow": "Allow what {{name}} {{version}} asks for?",
+			"install": "Install {{name}} {{version}}?",
+			"update": "Update {{name}} to {{version}}?"
+		}
+	},
+	"extensionServices": {
+		"off": {
+			"body": "Turn it on in Extensions to use its commands.",
+			"title": "That extension is turned off"
+		},
+		"startFailed": "{{name}} didn't start",
+		"timeout": {
+			"one": "Its page didn't load within {{count}} second.",
+			"other": "Its page didn't load within {{count}} seconds."
+		}
+	},
+	"extensionTabs": {
+		"label": {
+			"title": "From the {{name}} extension"
+		},
+		"loading": "Loading {{title}}",
+		"name": "{{title}}, from the {{name}} extension"
+	},
 	"extensions": {
 		"card": {
 			"kindDocker": "Docker"
@@ -212,6 +785,67 @@
 		"subtitle": "Docker Desktop extensions, on every engine",
 		"subtitleQuayside": "Quayside and Docker Desktop extensions"
 	},
+	"fileChanges": {
+		"empty": "Nothing yet. Compose files, Dockerfiles and .dockerignore files that agents change show here, and you can undo each change.",
+		"owner": {
+			"build": "{{owner}} build",
+			"created": "{{owner}} · created"
+		},
+		"state": {
+			"changed": "Changed since, so it can't be undone",
+			"missing": "Deleted since, so there's nothing to undo"
+		},
+		"title": "Recent file changes",
+		"undo": {
+			"button": "Undo Change",
+			"changedBy": "{{owner}} · changed by {{client}}",
+			"deleted": "Deleted {{file}}",
+			"failed": "Couldn't undo the change to {{file}}",
+			"label": "Undo Change to {{file}}",
+			"labelWhy": "Undo Change to {{file}}. {{why}}",
+			"undone": "Undid the change to {{file}}"
+		}
+	},
+	"foundModels": {
+		"empty": {
+			"body": "No chat models on this computer's model servers.",
+			"open": "Open Models"
+		},
+		"label": "Found on this PC",
+		"loading": "Looking on this computer…",
+		"option": "{{model}} on {{server}}",
+		"placeholder": "Choose a model"
+	},
+	"handOff": {
+		"addFirst": {
+			"cli": "Add Quayside to the Copilot CLI on the AI page so it can use Quayside's tools.",
+			"vscode": "Add Quayside to VS Code on the AI page so it can use Quayside's tools."
+		},
+		"cli": {
+			"copied": "Copied the Copilot CLI command",
+			"label": "Copy Copilot CLI Command",
+			"paste": {
+				"other": "Paste it in a terminal.",
+				"windows": "Paste it in PowerShell."
+			}
+		},
+		"failed": "Couldn't open {{app}}",
+		"insiders": "Continue in VS Code Insiders",
+		"menu": {
+			"button": "Hand Off",
+			"label": "Hand off to your agent"
+		},
+		"opened": {
+			"check": "Check the prompt in its chat, then send it.",
+			"shortened": "The answer is shortened in the chat box; the whole prompt is on the clipboard.",
+			"title": "Opened {{app}}"
+		},
+		"prompt": {
+			"copied": "Copied the prompt",
+			"tooLong": "It's too long for a link to {{app}}. Paste it in its chat."
+		},
+		"vscode": "Continue in VS Code"
+	},
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
 	},
@@ -225,6 +859,233 @@
 			"container": "Container",
 			"image": "Image",
 			"pod": "Pod"
+		}
+	},
+	"installedExtension": {
+		"card": {
+			"dev": {
+				"label": "Dev",
+				"title": "Installed from a folder: it loads again when its files change"
+			},
+			"noDescription": "No description",
+			"open": "Open",
+			"reviewUpdate": "Review Update",
+			"turnOff": "Turn Off",
+			"turnOn": "Turn On"
+		},
+		"enabled": {
+			"off": "{{name}} is off",
+			"offFailed": "Couldn't turn off {{name}}",
+			"on": "{{name}} is on",
+			"onFailed": "Couldn't turn on {{name}}"
+		},
+		"folderButton": "Install from Folder…",
+		"install": {
+			"cancelled": "Not installed",
+			"docker": {
+				"action": {
+					"install": "Install",
+					"update": "Update"
+				},
+				"body": {
+					"plain": "This Docker Desktop extension, from {{image}}.",
+					"replaces": "This Docker Desktop extension, from {{image}}, replacing {{replaces}}.",
+					"vendor": "{{vendor}}'s Docker Desktop extension, from {{image}}.",
+					"vendorReplaces": "{{vendor}}'s Docker Desktop extension, from {{image}}, replacing {{replaces}}."
+				},
+				"found": "It's a Docker Desktop extension. Installing it as one.",
+				"title": {
+					"install": "Install {{name}}?",
+					"update": "Update {{name}}?"
+				}
+			},
+			"folder": {
+				"done": "Installed {{name}} in dev mode",
+				"pick": "Choose an extension's folder",
+				"task": "Install {{name}} from its folder"
+			},
+			"image": {
+				"done": "Installed {{image}}",
+				"task": "Install {{image}}"
+			},
+			"open": "Open It",
+			"problems": {
+				"one": "quayside-extension.json has a problem: {{first}}",
+				"other": "quayside-extension.json has {{count}} problems. The first: {{first}}"
+			}
+		},
+		"reload": {
+			"failed": "Couldn't read {{name}}'s folder"
+		},
+		"remove": {
+			"action": "Remove",
+			"confirm": {
+				"folder": "Quayside forgets it. Its folder stays where it is.",
+				"folderBackend": "Quayside stops its backend and forgets it. Its folder stays where it is.",
+				"image": "Quayside deletes its files and removes {{source}}.",
+				"imageBackend": "Quayside stops its backend, deletes its volumes, deletes its files and removes {{source}}.",
+				"title": "Remove {{name}}?"
+			},
+			"done": "Removed {{name}}",
+			"task": "Remove {{name}}"
+		},
+		"state": {
+			"off": "Off",
+			"on": "On",
+			"problems": {
+				"one": "{{count}} problem",
+				"other": "{{count}} problems"
+			},
+			"review": "Update to review"
+		},
+		"update": {
+			"done": "{{name}} {{version}} is in use",
+			"failed": "Couldn't update {{name}}"
+		}
+	},
+	"logSummary": {
+		"close": "Close Summary",
+		"empty": {
+			"noLines": "No lines yet.",
+			"noMatch": "Nothing matches the query yet."
+		},
+		"field": {
+			"placeholder": "Choose a field"
+		},
+		"histogram": {
+			"axis": {
+				"day": {
+					"one": "per day",
+					"other": "per {{count}} days"
+				},
+				"hour": {
+					"one": "per hour",
+					"other": "per {{count}} hours"
+				},
+				"minute": {
+					"one": "per minute",
+					"other": "per {{count}} minutes"
+				},
+				"second": {
+					"one": "per second",
+					"other": "per {{count}} seconds"
+				}
+			},
+			"bar": {
+				"counts": "{{from}} to {{to}}: {{counts}}",
+				"empty": "{{from}} to {{to}}: nothing"
+			},
+			"label": {
+				"day": {
+					"one": "Entries per day",
+					"other": "Entries per {{count}} days"
+				},
+				"hour": {
+					"one": "Entries per hour",
+					"other": "Entries per {{count}} hours"
+				},
+				"minute": {
+					"one": "Entries per minute",
+					"other": "Entries per {{count}} minutes"
+				},
+				"second": {
+					"one": "Entries per second",
+					"other": "Entries per {{count}} seconds"
+				}
+			}
+		},
+		"label": "Summary",
+		"level": {
+			"debug": {
+				"count": {
+					"one": "{{count}} debug",
+					"other": "{{count}} debug"
+				},
+				"label": "Debug"
+			},
+			"error": {
+				"count": {
+					"one": "{{count}} error",
+					"other": "{{count}} errors"
+				},
+				"label": "Errors"
+			},
+			"info": {
+				"count": {
+					"one": "{{count}} info",
+					"other": "{{count}} info"
+				},
+				"label": "Info"
+			},
+			"none": {
+				"count": {
+					"one": "{{count}} without a level",
+					"other": "{{count}} without a level"
+				},
+				"label": "No level"
+			},
+			"warn": {
+				"count": {
+					"one": "{{count}} warning",
+					"other": "{{count}} warnings"
+				},
+				"label": "Warnings"
+			}
+		},
+		"loading": "Adding up…",
+		"matches": {
+			"one": "{{entries}} of {{count}} entry matches",
+			"other": "{{entries}} of {{count}} entries match"
+		},
+		"spread": {
+			"label": "Spread",
+			"labelOf": "Spread {{#of}}of {{field}}{{/of}}",
+			"mark": {
+				"label": "{{mark}}: {{value}}. Show entries at or above it",
+				"title": "Show entries where {{field}} is at least {{value}}"
+			},
+			"none": "No numeric field, such as a duration, in what matches.",
+			"note": {
+				"one": "{{count}} value · mean {{mean}}",
+				"other": "{{count}} values · mean {{mean}}"
+			},
+			"picker": "Numeric field"
+		},
+		"time": {
+			"label": "Over time",
+			"none": "These lines have no timestamps to place them in time.",
+			"untimed": {
+				"one": "{{count}} entry has no time",
+				"other": "{{count}} entries have no time"
+			}
+		},
+		"top": {
+			"capped": "More than {{count}} values",
+			"distinct": {
+				"one": "{{count}} value",
+				"other": "{{count}} different values"
+			},
+			"label": "Top values",
+			"labelOf": "Top values {{#of}}of {{field}}{{/of}}",
+			"missing": "{{count}} without it",
+			"none": "No fields yet. JSON, logfmt and other structured lines have them.",
+			"others": {
+				"one": "{{count}} more entry with others",
+				"other": "{{count}} more entries with others"
+			},
+			"picker": "Field to count",
+			"value": {
+				"empty": "empty",
+				"title": "Show only entries where {{field}} is {{value}}"
+			}
+		},
+		"total": {
+			"one": "{{count}} entry",
+			"other": "{{count}} entries"
+		},
+		"unavailable": {
+			"gone": "The summary isn't available: the view went away.",
+			"reason": "The summary isn't available: {{reason}}"
 		}
 	},
 	"logs": {
@@ -302,6 +1163,12 @@
 			}
 		}
 	},
+	"main": {
+		"disconnect": {
+			"body": "Quayside keeps trying to reconnect.",
+			"title": "Can't reach {{engine}}"
+		}
+	},
 	"mcp": {
 		"confirm": {
 			"host": {
@@ -310,6 +1177,92 @@
 			"note": {
 				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers."
 			}
+		}
+	},
+	"modelDialogs": {
+		"cancel": "Cancel",
+		"close": "Close",
+		"pull": {
+			"activity": "The download shows in Activity, where you can cancel it.",
+			"alreadyHas": "{{server}} already has {{model}}.",
+			"done": "Pulled {{model}} into {{server}}",
+			"into": {
+				"label": "Into"
+			},
+			"model": {
+				"hintModelRunner": "A name from Docker Hub's {{namespace}} namespace, such as {{example}}, or an {{host}} name.",
+				"hintOllama": "A name from Ollama's library, such as {{example}}.",
+				"label": "Model",
+				"labelFor": "Model for {{server}}"
+			},
+			"noServers": "Quayside pulls into Ollama and Docker Model Runner, and neither is running on this computer. Start one, and this page lists it. LM Studio, Foundry Local and Podman AI Lab get their own models.",
+			"submit": "Pull",
+			"suggest": {
+				"label": "Small models",
+				"title": "Small ones to start with",
+				"use": "Use {{model}}"
+			},
+			"title": "Pull a Model",
+			"viewModels": "View Models"
+		},
+		"test": {
+			"again": "Test Again",
+			"failed": "{{model}} didn't answer",
+			"firstToken": "First token",
+			"intro": "{{server}} at {{address}}. Quayside sends this one prompt and nothing else.",
+			"loading": "Loading",
+			"noReply": "No reply.",
+			"prompt": "Prompt",
+			"reply": "Reply",
+			"speed": {
+				"label": "Speed",
+				"value": "{{speed}} tokens/s"
+			},
+			"status": {
+				"answered": "Answered in {{time}}.",
+				"answering": "Answering…",
+				"cutShort": "Answered in {{time}}. It stopped at Test's {{tokens}}-token limit.",
+				"stopped": "Stopped.",
+				"waiting": "Waiting for the first token. A model that isn't in memory loads first."
+			},
+			"stop": "Stop",
+			"title": "Test {{model}}",
+			"tokens": "Tokens",
+			"use": "Use for Quayside AI…"
+		},
+		"use": {
+			"auto": "Auto",
+			"blocked": "Quayside's AI can't use it",
+			"body": "Diagnose, Explain, the other assists and Ask Quayside send their questions to this model on {{server}}, on this computer.",
+			"copilotAddress": "GitHub's service",
+			"done": "Quayside's AI now uses {{model}}",
+			"doneDetail": "{{server}} at {{address}}.",
+			"failed": "Couldn't save the AI settings",
+			"inUse": "In Use",
+			"noTools": {
+				"body": "The assists read logs and inspect containers through tools, so its answers may stop before they find the cause. A model that calls tools, such as qwen3 or llama3.2, does better.",
+				"title": "{{model}} wasn't trained to call tools"
+			},
+			"none": "None",
+			"openAiSetup": "Open AI Setup",
+			"provider": {
+				"local": "Local Model",
+				"off": "Off",
+				"openAi": "OpenAI-Compatible"
+			},
+			"runtime": "AI setup also downloads the Copilot runtime the assists run on, once.",
+			"submit": "Use This Model",
+			"table": {
+				"address": "Address",
+				"after": "After",
+				"label": "What changes in AI setup",
+				"model": "Model",
+				"now": "Now",
+				"provider": "Provider",
+				"setting": "Setting"
+			},
+			"title": "Use {{model}} for Quayside AI?",
+			"usualAddress": "The usual address"
 		}
 	},
 	"nav": {
@@ -378,6 +1331,271 @@
 			"devices": "Go to Devices",
 			"engines": "Go to Engines"
 		}
+	},
+	"podmanDialogs": {
+		"checkpoint": {
+			"body": {
+				"running": "CRIU writes the container's memory and processes to disk. Restore picks up where it left off, open connections aside.",
+				"stops": "CRIU writes the container's memory and processes to disk, then stops it. Restore picks up where it left off, open connections aside."
+			},
+			"done": "Checkpointed {{name}}",
+			"export": {
+				"hint": "To restore on another computer",
+				"label": "Also save it to a file"
+			},
+			"leaveRunning": {
+				"label": "Leave it running"
+			},
+			"saveTitle": "Save {{name}}'s Checkpoint",
+			"submit": "Checkpoint",
+			"title": "Checkpoint {{name}}"
+		},
+		"common": {
+			"cancel": "Cancel",
+			"checkpointFilter": "Checkpoint",
+			"close": "Close",
+			"name": "Name",
+			"notOnPodman": "Not on this Podman",
+			"showInFolder": "Show in Folder",
+			"viewPod": "View Pod",
+			"yamlFilter": "Kubernetes YAML"
+		},
+		"createPod": {
+			"containers": {
+				"label": "Containers",
+				"required": "Choose at least one container."
+			},
+			"description": "Containers in a pod share one network, so they reach each other on localhost, and start and stop together. Podman can't move a container into a pod, so Quayside makes a copy of each in the pod and keeps the original, stopped, until you remove it.",
+			"done": "Made pod {{name}}",
+			"loading": "Loading containers",
+			"nameFirst": "Name the pod to see what changes.",
+			"noContainers": "Every container is already in a pod. Run one first, then make a pod from it.",
+			"plan": {
+				"anyPort": "any",
+				"makes": "Makes the pod {{name}}",
+				"makesAndStarts": "Makes the pod {{name}} and starts it",
+				"member": {
+					"running": "{{name}} moves in: Quayside stops it, keeps it as {{kept}} and copies it into the pod under its own name",
+					"stopped": "{{name}} moves in: Quayside keeps it as {{kept}} and copies it into the pod under its own name"
+				},
+				"networks": "On {{networks}}",
+				"ports": "The pod publishes {{ports}}",
+				"problems": "Quayside can't make this pod yet",
+				"title": "What changes"
+			},
+			"planFailed": "Couldn't plan the pod",
+			"reading": "Reading the containers' settings",
+			"submit": "Make Pod",
+			"task": "Make pod {{name}}",
+			"title": "Create a Pod"
+		},
+		"generate": {
+			"copied": "Copied the Kubernetes YAML",
+			"copy": "Copy",
+			"description": "What {{command}} writes, to keep, share or play on another computer or a cluster.",
+			"envWarning": "Environment variables come along with their values, so read it before you share it.",
+			"failed": "Couldn't write YAML for {{name}}",
+			"kind": {
+				"label": "Write it as"
+			},
+			"retry": "Try Again",
+			"save": "Save…",
+			"saveFailed": "Couldn't save the YAML",
+			"saveTitle": "Save {{name}}'s Kubernetes YAML",
+			"saved": "Saved {{file}}",
+			"service": {
+				"label": "Add a Service for its ports"
+			},
+			"title": "Kubernetes YAML for {{name}}",
+			"writing": "Writing the YAML"
+		},
+		"play": {
+			"description": "Podman runs Pods, Deployments, DaemonSets and Jobs as pods, with the volumes, ConfigMaps and Secrets they use. Quayside reads the YAML first and says what it makes; nothing runs until you press Play.",
+			"done": {
+				"pod": "Played {{pod}}",
+				"pods": {
+					"one": "Played {{count}} pod",
+					"other": "Played {{count}} pods"
+				},
+				"yaml": "Played the Kubernetes YAML"
+			},
+			"openFailed": "Couldn't open the file",
+			"openFile": "Open File…",
+			"openTitle": "Open Kubernetes YAML",
+			"plan": {
+				"count": {
+					"containers": {
+						"one": "{{count}} container",
+						"other": "{{count}} containers"
+					},
+					"pods": {
+						"one": "{{count}} pod",
+						"other": "{{count}} pods"
+					},
+					"volumes": {
+						"one": "{{count}} volume",
+						"other": "{{count}} volumes"
+					}
+				},
+				"empty": "Paste YAML, open a file or use the example. What it makes shows here as you type.",
+				"exists": "Exists",
+				"from": "from {{kind}} {{source}}",
+				"init": "Runs first",
+				"portTaken": "{{container}} has it",
+				"ports": "Ports {{pod}} publishes",
+				"problems": "Podman can't play this yet",
+				"readFailed": "Couldn't read the YAML",
+				"reading": "Reading the YAML",
+				"replaces": "Replaces the one that exists",
+				"step": {
+					"configMaps": {
+						"one": "Gives the containers the ConfigMap {{names}}",
+						"other": "Gives the containers the ConfigMaps {{names}}"
+					},
+					"pulls": "Pulls {{images}}",
+					"secretExists": "Makes the secret {{name}}, which exists",
+					"secretMakes": "Makes the secret {{name}}",
+					"secretReplaces": "Replaces the secret {{name}}",
+					"volumeCreates": "Creates the volume {{name}}",
+					"volumeUses": "Uses the volume {{name}}"
+				},
+				"summary": {
+					"pods": "Makes {{pods}} with {{containers}}.",
+					"podsAndVolumes": "Makes {{pods}} with {{containers}} and {{volumes}}.",
+					"volumes": "Makes {{volumes}}."
+				},
+				"title": "What it makes"
+			},
+			"replace": {
+				"hint": "Removes them first, then makes them again",
+				"label": "Replace pods that already exist"
+			},
+			"start": {
+				"label": "Start the pods once they're made"
+			},
+			"submit": "Play",
+			"task": "Play {{pod}}",
+			"title": "Play Kubernetes YAML",
+			"tooBig": "Quayside plays YAML of 1 MB or less.",
+			"useExample": "Use an Example",
+			"viewPods": "View Pods"
+		},
+		"ports": {
+			"to": "to"
+		},
+		"quadlet": {
+			"atLogin": {
+				"label": "Start it {{when}}"
+			},
+			"checkFailed": "Couldn't check for systemd",
+			"checking": "Checking for systemd",
+			"container": {
+				"label": "Container"
+			},
+			"description": "Quadlet turns a unit file into a systemd service that runs the container, so it starts {{when}} and comes back when it stops the way its restart policy says, with or without Quayside.",
+			"done": {
+				"running": "{{container}} runs as {{service}}",
+				"written": "Wrote {{file}}"
+			},
+			"leftOut": "Left out",
+			"previewFailed": "Couldn't write the unit",
+			"problems": "Quayside won't write this unit",
+			"replace": {
+				"hint": "Stops the container and keeps it",
+				"hintFor": "Stops {{name}} and keeps it as {{kept}}",
+				"label": "Run it as a service now"
+			},
+			"submit": {
+				"start": "Write and Start",
+				"write": "Write Unit"
+			},
+			"summary": {
+				"local": "Writes {{path}}, which systemd runs as {{service}}.",
+				"machine": "Writes {{path}} in the Podman machine {{machine}}, which systemd runs as {{service}}.",
+				"machineReplace": "Writes {{path}} in the Podman machine {{machine}}, replacing the file there, which systemd runs as {{service}}.",
+				"replace": "Writes {{path}}, replacing the file there, which systemd runs as {{service}}."
+			},
+			"task": "Run {{container}} as {{service}}",
+			"title": "Run a Container as a systemd Service",
+			"titleFor": "Run {{name}} as a systemd Service",
+			"unavailable": "Quadlet isn't available here",
+			"unit": {
+				"code": "{{file}} as Quayside writes it",
+				"label": "The unit"
+			},
+			"viewUnits": "View Units",
+			"writing": "Writing the unit"
+		},
+		"restore": {
+			"chooseFile": "Choose File…",
+			"done": "Restored {{name}}",
+			"fileRequired": "Choose a checkpoint file.",
+			"from": {
+				"file": "A checkpoint file, as a new container",
+				"label": "Restore from",
+				"own": "Its last checkpoint"
+			},
+			"name": {
+				"label": "New container's name"
+			},
+			"openTitle": "Open a Checkpoint",
+			"submit": "Restore",
+			"title": "Restore {{name}}",
+			"viewContainer": "View Container"
+		},
+		"secret": {
+			"created": "Created secret {{name}}",
+			"failed": "Couldn't create the secret",
+			"submit": "Create Secret",
+			"title": "New Secret",
+			"usage": "Give it to a container in the Run dialog, as a file in {{path}} or an environment variable.",
+			"value": {
+				"hide": "Hide the value",
+				"hint": "Quayside hands it to Podman once and keeps no copy: not in its logs, its call log or Diagnostics. Podman's file driver stores it unencrypted where Podman keeps its data.",
+				"label": "Value",
+				"required": "Enter the secret's value.",
+				"show": "Show the value",
+				"tooBig": "Podman takes secrets of 500 KB or less."
+			}
+		}
+	},
+	"podmanMenu": {
+		"checkpoint": {
+			"label": "Checkpoint…",
+			"notRunning": "Not running"
+		},
+		"kube": {
+			"label": "Generate Kubernetes YAML…"
+		},
+		"quadlet": {
+			"label": "Run as systemd Service…"
+		},
+		"restore": {
+			"label": "Restore…"
+		}
+	},
+	"queryField": {
+		"clear": "Clear query",
+		"example": {
+			"compare": "A numeric field above a value: {{operators}}",
+			"contains": "A field that holds the value; a number matches the whole number",
+			"equals": "A field that is exactly the value; {{any}} matches anything",
+			"level": "Warnings, errors and fatal entries",
+			"not": "Entries without the word",
+			"or": "Either; group terms with {{parens}}",
+			"phrase": "The phrase",
+			"regex": "A field that matches a regular expression",
+			"service": "One service's entries in an app's logs",
+			"time": "Written in the last 15 minutes; {{window}} for a window",
+			"word": "Entries with the word anywhere, in any case: the line, its message, fields and stack trace"
+		},
+		"help": {
+			"label": "Query help",
+			"lead": "Terms that all have to match, separated by spaces. Choose one to try it.",
+			"title": "Query logs"
+		},
+		"placeholder": "Search or query logs: {{example}}",
+		"suggestions": "Suggestions"
 	},
 	"refresh": {
 		"busy": "Refreshing…",
@@ -593,7 +1811,74 @@
 			"proxy": "Start its egress proxy"
 		}
 	},
+	"savedQueries": {
+		"button": "Saved",
+		"empty": "None yet. Name the query in the field to keep it here.",
+		"failed": "Quayside couldn't save it.",
+		"invalid": "Fix the query to save it.",
+		"name": {
+			"label": "Save the current query as",
+			"placeholder": "Name, such as Slow checkouts",
+			"placeholderNoQuery": "Write a query first"
+		},
+		"remove": "Remove {{name}}",
+		"save": "Save",
+		"title": {
+			"app": "Saved queries for the {{name}} app",
+			"container": "Saved queries for {{name}}"
+		}
+	},
+	"secretsField": {
+		"add": "Add Secret",
+		"as": {
+			"file": "File",
+			"label": "Give it as",
+			"variable": "Variable"
+		},
+		"hint": "Podman's secrets, as files in {{path}} or environment variables. Only their names pass through Quayside.",
+		"label": "Secrets",
+		"none": "There are none yet. {{#make}}Make one{{/make}}.",
+		"remove": "Remove secret",
+		"secret": {
+			"label": "Secret",
+			"placeholder": "Secret…"
+		},
+		"target": {
+			"fileLabel": "File path",
+			"variableLabel": "Variable name"
+		}
+	},
 	"settings": {
+		"about": {
+			"managed": {
+				"hint": {
+					"one": "Your organization sets {{count}} key in Quayside's policy. Settings it locks show a lock.",
+					"other": "Your organization sets {{count}} keys in Quayside's policy. Settings it locks show a lock."
+				},
+				"keywords": "about managed organization policy group policy intune mdm configuration profile locked it administrator",
+				"label": "Managed by your organization"
+			},
+			"quayside": {
+				"keywords": "about version release notes report bug github tauri webview platform",
+				"label": "About Quayside"
+			},
+			"title": "About"
+		},
+		"ai": {
+			"aiPage": {
+				"hint": "The AI provider and model, GitHub sign-in, what Quayside can explain right now, and the MCP server that lets agents use Quayside are all on the AI page.",
+				"keywords": "ai artificial intelligence assist explain copilot github sign in token openai azure foundry ollama local model llm provider api key endpoint runtime preview mcp model context protocol server agent agents claude vscode tools",
+				"label": "AI and agents",
+				"open": "Open AI"
+			},
+			"status": {
+				"almost": "AI is almost ready.",
+				"mcp": "{{status}}.",
+				"off": "AI is off.",
+				"ready": "AI is {{state}}."
+			},
+			"title": "AI and Agents"
+		},
 		"appearance": {
 			"accent": {
 				"hint": "Used for primary actions, selection and progress.",
@@ -697,6 +1982,251 @@
 			},
 			"title": "Appearance"
 		},
+		"backup": {
+			"export": {
+				"copied": "Copied settings as JSON",
+				"copy": "Copy Settings",
+				"hint": "Settings are copied as JSON you can save or share. Importing replaces your current appearance, notification and log settings.",
+				"import": "Import from Clipboard",
+				"importFailed": {
+					"description": "Copy settings JSON from Quayside first, then try again.",
+					"title": "Couldn't import settings"
+				},
+				"imported": "Imported settings",
+				"keywords": "export import backup restore json",
+				"label": "Copy or import settings"
+			},
+			"title": "Backup"
+		},
+		"commandLine": {
+			"completion": {
+				"copy": "Copy the line for {{shell}}",
+				"hint": "Tab completes quayside's commands and options, and the names of your containers, apps, sandboxes and builders while Quayside runs. Add this line to {{profile}} for {{shell}}; {{command}} also covers bash, zsh, fish and PowerShell.",
+				"keywords": "tab completion complete autocomplete shell bash zsh fish powershell profile",
+				"label": "Tab completion"
+			},
+			"path": {
+				"add": "Add to PATH",
+				"addConfirm": {
+					"body": "Quayside adds a link at {{target}} to this app, so any terminal can run quayside. macOS asks for your password to change /usr/local/bin.",
+					"confirm": "Add Link",
+					"title": "Add quayside to /usr/local/bin?"
+				},
+				"addLabel": "Add to PATH for quayside",
+				"added": {
+					"description": "Open a new terminal and type {{command}}.",
+					"title": "Added quayside to your PATH"
+				},
+				"copyFlatpak": "Copy the Flatpak command",
+				"failed": "Couldn't change your PATH",
+				"keywords": "cli command line terminal shell path quayside status ps logs script json automation",
+				"label": "quayside command",
+				"remove": "Remove",
+				"removeLabel": "Remove quayside from PATH",
+				"removed": "Took quayside off your PATH"
+			},
+			"title": "Command line"
+		},
+		"controls": {
+			"custom": "Custom",
+			"customLabel": "{{label}}, custom"
+		},
+		"devContainers": {
+			"title": "Dev containers",
+			"tools": {
+				"checkAgain": "Check Again",
+				"checking": "Checking for the Dev Container CLI and VS Code",
+				"failed": "Quayside couldn't check.",
+				"hint": "Dev containers from VS Code show on the Apps page. Rebuild runs the Dev Container CLI, the tool VS Code uses, against the engine Quayside uses; Open in VS Code needs VS Code with the Dev Containers extension.",
+				"keywords": "dev container devcontainer devcontainers cli npm node nodejs vs code visual studio code rebuild open docker api",
+				"label": "Rebuild and Open in VS Code",
+				"list": "What dev containers use"
+			}
+		},
+		"dockerApi": {
+			"cli": {
+				"keywords": "docker cli compose buildx install download path terminal command line plugin",
+				"label": "docker CLI, Compose and Buildx"
+			},
+			"context": {
+				"keywords": "docker context use switch current default",
+				"label": "Docker context"
+			},
+			"endpoints": {
+				"hint": {
+					"other": "Set DOCKER_HOST to one of these, or use the quayside context.",
+					"windows": "Set DOCKER_HOST to one of these, or use the quayside context. Windows' default pipe works with no setup at all, when Docker Desktop and Podman aren't using it."
+				},
+				"keywords": "docker_host npipe pipe socket address endpoint default docker_engine",
+				"label": "Where clients connect"
+			},
+			"on": {
+				"hint": "Lets Docker clients (the docker CLI, Compose, Testcontainers, VS Code's container tools) use the engine selected here, WSL Containers included. Only you can connect, and anything that can connect can run containers as you.",
+				"keywords": "docker api socket pipe named pipe docker_engine docker_host compose testcontainers devcontainers vscode client daemon dockerd emulation"
+			},
+			"taken": {
+				"keywords": "docker pipe taken held another account sandbox sandboxed program security warning docker_engine quayside-docker docker_host context"
+			},
+			"title": "Docker API"
+		},
+		"engines": {
+			"dataLocation": {
+				"button": "Open Storage",
+				"hint": "See which folder and drive Quayside and each engine keep their data on, and move it to a drive with more room.",
+				"keywords": "storage location folder drive disk space move data vhdx path",
+				"label": "Where data lives"
+			},
+			"default": {
+				"hint": "Quayside opens with the engine you last used. If it isn't ready, Quayside asks you instead of switching on its own.",
+				"keywords": "default engine startup",
+				"label": "Which engine opens"
+			},
+			"elsewhere": {
+				"keywords": "engine wsl apple container mac windows unavailable"
+			},
+			"engine": {
+				"keywords": "engine wsl docker podman machine default version update install upgrade reset clean delete everything factory"
+			},
+			"gpus": {
+				"hint": "This computer's GPUs and what each engine can give containers. Check GPU runs a container to prove it.",
+				"keywords": "gpu gpus graphics nvidia cuda amd radeon intel directx directml dxg dri vulkan toolkit cdi nvidia-smi machine learning ai",
+				"label": "GPUs"
+			},
+			"move": {
+				"button": "Move…",
+				"hint": "Bring apps, containers, volumes and images from one engine to another, like from Docker Desktop to WSL Containers or Podman. Nothing is deleted from the engine they come from.",
+				"keywords": "move migrate transfer docker desktop copy containers volumes images",
+				"label": "Move to another engine"
+			},
+			"title": "Engines"
+		},
+		"images": {
+			"checkNow": {
+				"button": "Check Images",
+				"checking": "Checking…",
+				"keywords": "image update check now registry last checked",
+				"label": "Last check",
+				"never": "Images on this engine haven't been checked yet.",
+				"progress": "Checking {{done}} of {{total}}…",
+				"upToDate": "Last checked {{when}}. Every image is up to date.",
+				"updatable": {
+					"one": "Last checked {{when}}. {{count}} tag can be updated.",
+					"other": "Last checked {{when}}. {{count}} tags can be updated."
+				}
+			},
+			"signatures": {
+				"get": "Get cosign",
+				"hint": "The Updates tab checks who signed an image with cosign, the Sigstore project's tool. Keyless checks contact Sigstore's public services.",
+				"keywords": "cosign sigstore signature signed verify trust provenance slsa attestation rekor fulcio",
+				"label": "Signature checks",
+				"managed": "Quayside's own copy, {{version}}, in its tools folder.",
+				"managedNoVersion": "Quayside's own copy, pinned, in its tools folder.",
+				"missing": "Not here yet. Get cosign downloads {{version}} from its GitHub release and checks it against the published checksum.",
+				"remove": "Remove",
+				"unavailable": "No cosign release is published for this computer. Put cosign on your PATH to check signatures.",
+				"using": "Using {{path}}."
+			},
+			"title": "Images",
+			"updateChecks": {
+				"daily": "Daily",
+				"hint": "Quayside asks each image's registry whether its tag points at a newer image, while the window is idle. Nothing is downloaded. Off makes no requests; you can still check from the Images page.",
+				"keywords": "image update updates check automatic daily weekly registry digest outdated newer tag schedule background",
+				"label": "Check for image updates",
+				"off": "Off",
+				"weekly": "Weekly"
+			}
+		},
+		"keyboard": {
+			"shortcut": {
+				"keywords": "shortcut hotkey"
+			},
+			"title": "Keyboard"
+		},
+		"kubernetes": {
+			"autostart": {
+				"keywords": "kubernetes cluster start automatically startup",
+				"label": "Start the cluster with Quayside"
+			},
+			"cluster": {
+				"keywords": "kubernetes k8s k3s k3d cluster local kind minikube wsl distro docker podman kubeconfig helm",
+				"label": "Quayside's cluster"
+			},
+			"context": {
+				"hint": "kubectl, Helm and your editor reach the cluster as quayside. It's added each time the cluster starts.",
+				"hintNotAdded": "It's added the next time the cluster starts.",
+				"keywords": "kubeconfig context kubectl helm",
+				"label": "Add the quayside context to your kubeconfig"
+			},
+			"helm": {
+				"keywords": "helm charts releases upgrade rollback install download"
+			},
+			"kubectl": {
+				"keywords": "kubectl kubernetes cli download install"
+			},
+			"metrics": {
+				"keywords": "metrics-server cpu memory usage top kubernetes",
+				"label": "Run metrics-server"
+			},
+			"version": {
+				"keywords": "kubernetes k3s version upgrade end of life support",
+				"label": "Kubernetes version"
+			}
+		},
+		"labs": {
+			"empty": {
+				"hint": "No features in Labs right now"
+			},
+			"environment": {
+				"hint": "QUAYSIDE_FEATURES turns on {{features}} while Quayside runs, so those switches stay on. Start Quayside without it to change them.",
+				"hintNone": "QUAYSIDE_FEATURES is set to {{value}} but turns no feature here on.",
+				"keywords": "environment variable"
+			},
+			"hidden": {
+				"hint": {
+					"one": "Your organization hides {{count}} more feature here.",
+					"other": "Your organization hides {{count}} more features here."
+				},
+				"keywords": "organization policy managed hidden",
+				"label": "Hidden by your organization"
+			},
+			"keywords": "labs preview experimental feature flag opt in turn on beta early",
+			"title": "Labs"
+		},
+		"localDomains": {
+			"authority": {
+				"hint": "It signs a certificate for each name, and only for names under .localhost. Its key stays in {{store}}. Remove takes it out of this computer's trusted roots and deletes it.",
+				"keywords": "remove delete fingerprint sha-256 keychain credential manager",
+				"label": "Certificate authority"
+			},
+			"hosts": {
+				"button": "Show Hosts Lines…",
+				"hint": "Browsers and curl send every .localhost name to this computer. Programs that ask the system may not know them; the hosts file tells it, and needs an administrator to change.",
+				"keywords": "hosts etc resolver dns getaddrinfo sdk node python dotnet",
+				"label": "Other programs"
+			},
+			"keywords": "local domains localhost https tls ssl certificate authority ca trust names proxy reverse proxy port 80 443 hosts file dev.quayside.domain label",
+			"loading": {
+				"hint": "Starting…"
+			},
+			"names": {
+				"hint": "Every running container that publishes a web port gets one. A dev.quayside.domain label adds your own, such as docs.localhost, or *.docs.localhost for every name under it.",
+				"keywords": "wildcard service app container",
+				"label": "Names"
+			},
+			"off": {
+				"hint": "Opens each container that publishes a web port at a name such as web.shop.localhost, over HTTPS, through Quayside on this computer. It's in Labs.",
+				"keywords": "labs",
+				"locked": "Your organization's policy keeps local domains off, so they can't be turned on here.",
+				"tag": "Off",
+				"turnOn": "Turn On Local Domains…",
+				"unavailable": "Local domains can't run here: {{reason}}."
+			},
+			"setup": {
+				"hint": "Quayside listens on this computer only, makes a certificate authority, and opens each name through its own listener.",
+				"label": "Setup"
+			},
+			"title": "Local domains"
+		},
 		"lockedBy": "your organization's policy",
 		"logAlerts": {
 			"empty": "No rules yet. Add one with Rules on the Logs tab of a container, an app, a pod, a dev container or a Kubernetes app.",
@@ -711,9 +2241,165 @@
 				"hint": "Each rule follows the logs of what it watches while that runs: a container, an app, a pod, a dev container or a Kubernetes app. Turn one off here, or open its Logs tab to edit it."
 			}
 		},
+		"logs": {
+			"diagnostics": {
+				"days": {
+					"label": "Days kept",
+					"preset": {
+						"one": "{{count}} day",
+						"other": "{{count}} days"
+					},
+					"unit": "days"
+				},
+				"hint": "The Diagnostics call log on disk. Older days are removed first, and today's log is always kept.",
+				"keywords": "diagnostics logs retention days size disk cap",
+				"label": "Quayside's own logs",
+				"size": {
+					"label": "Up to",
+					"preset": "{{count}} MB",
+					"unit": "MB"
+				}
+			},
+			"maxLines": {
+				"hint": "Quayside keeps the newest lines and trims older ones as new lines arrive, so long-running containers stay fast. The engine still has the full log.",
+				"kept": "Lines kept",
+				"keywords": "log logs cap limit lines history window trim buffer",
+				"label": "Container log history",
+				"preset": {
+					"one": "{{count}} line",
+					"other": "{{count}} lines"
+				},
+				"unit": "lines"
+			},
+			"openTelemetry": {
+				"hint": "Send the Diagnostics call log to a collector such as the Aspire dashboard as traces, metrics and logs. Turn it on and pick what to send on the Diagnostics page.",
+				"keywords": "opentelemetry otel otlp telemetry traces spans metrics logs collector aspire dashboard jaeger observability export",
+				"open": "Open Diagnostics"
+			},
+			"timestamps": {
+				"hint": "Prefix each log line with the time it was written.",
+				"label": "Show timestamps"
+			},
+			"title": "Logs",
+			"wrap": {
+				"hint": "Turn off to scroll long lines horizontally.",
+				"label": "Wrap long lines"
+			}
+		},
+		"machines": {
+			"folder": {
+				"empty": "In {{folder}}, compressed with zstd. Lima keeps its own inside each instance.",
+				"hint": {
+					"one": "{{count}} snapshot, {{size}}, in {{folder}}. Lima keeps its own inside each instance.",
+					"other": "{{count}} snapshots, {{size}}, in {{folder}}. Lima keeps its own inside each instance."
+				},
+				"keywords": "folder data disk space zstd",
+				"label": "Where snapshots go",
+				"show": "Show in Folder"
+			},
+			"keep": {
+				"failed": "Couldn't save how many snapshots to keep",
+				"hint": "For each machine, newest first. Taking one more removes the oldest. A machine's Snapshots tab can set its own.",
+				"keywords": "newest oldest",
+				"label": "Snapshots to keep"
+			},
+			"keywords": "linux machines machine wsl distro lima apple container machine podman snapshot snapshots restore keep retention backup",
+			"off": {
+				"hint": "Turned on, Quayside lists your WSL distros, Podman machines, Lima instances and Apple container machines, makes new ones and keeps snapshots of them. It's in Labs.",
+				"label": "Linux machines is off",
+				"turnOn": "Turn On in Labs"
+			},
+			"page": {
+				"hint": "Start, stop, copy and delete machines, and take and restore snapshots, on the Machines page.",
+				"label": "Machines",
+				"open": "Open Machines"
+			},
+			"title": "Linux machines"
+		},
+		"network": {
+			"certificates": {
+				"empty": "None yet. Quayside trusts the certificates your system trusts. Add your company's root certificate when its network inspects HTTPS.",
+				"hint": "Quayside trusts these alongside your system's certificates, and gives the tools it runs a bundle of both.",
+				"keywords": "certificate certificates ca root authority pem crt cer der tls ssl trust ssl_cert_file bundle",
+				"label": "Added certificates"
+			},
+			"containerCertificates": {
+				"keywords": "certificate certificates ca root trust java",
+				"label": "Trust added certificates in new containers"
+			},
+			"containerManifest": {
+				"hint": "Each proxy variable comes in lower case too. A container that sets one of these keeps its own, and containers made earlier keep what they had.",
+				"label": "What new containers get"
+			},
+			"containerProxy": {
+				"keywords": "proxy",
+				"label": "Pass the proxy to new containers"
+			},
+			"containers": {
+				"keywords": "container containers new run compose app docker api environment variables http_proxy https_proxy no_proxy ssl_cert_file requests_ca_bundle curl_ca_bundle git_ssl_cainfo node_extra_ca_certs bundle mount"
+			},
+			"engines": {
+				"hint": "Engines pull images through proxy settings of their own. Apply gives an engine Quayside's proxy and added certificates where Quayside runs it; the others say where to change theirs.",
+				"keywords": "engine engines docker podman wsl containers dockerd daemon systemd drop-in containers.conf apply restart pull pulls proxy certificate certificates trust store",
+				"label": "Engines"
+			},
+			"inspection": {
+				"keywords": "https tls ssl inspection intercept certificate zscaler netskope company root ca trust",
+				"label": "HTTPS inspection",
+				"untrusted": "Not trusted"
+			},
+			"newContainers": {
+				"failed": "Quayside couldn't read what new containers get.",
+				"label": "New containers",
+				"reading": "Reading what new containers get…"
+			},
+			"proxy": {
+				"keywords": "proxy http_proxy https_proxy no_proxy pac wpad auto-config autoconfig script corporate company firewall vpn bypass internet network",
+				"label": "Proxy",
+				"readFailed": "Couldn't read the network settings: {{reason}}",
+				"reading": "Reading the network settings…"
+			},
+			"signIn": {
+				"hint": "For proxies that ask for a user name and password. Windows sign-in (NTLM or Kerberos) needs a relay such as Px.",
+				"keywords": "proxy password user name username credentials sign in 407 basic ntlm kerberos negotiate px",
+				"label": "Proxy sign-in",
+				"noStore": "Quayside can't keep passwords on this system yet.",
+				"signedIn": "Signed in as {{user}}. Quayside signs in to proxies that ask, with Basic sign-in."
+			},
+			"test": {
+				"hint": "Finds the proxy for Docker Hub, GitHub Container Registry and Quayside's updates, then connects to each.",
+				"keywords": "test check connection reachable proxy diagnose offline",
+				"label": "Test the connection"
+			},
+			"title": "Network",
+			"tools": {
+				"hint": "{{tools}} get the same proxy and certificates, through HTTP_PROXY, HTTPS_PROXY, NO_PROXY and SSL_CERT_FILE.",
+				"keywords": "docker kubectl helm trivy grype syft cosign environment variables tools cli",
+				"label": "Tools"
+			}
+		},
 		"noResults": {
 			"clear": "Clear Search",
 			"hint": "Try a different word, like “theme”, “font” or “notifications”."
+		},
+		"notifications": {
+			"desktopNotifications": {
+				"hint": "Show a {{os}} notification when Quayside is in the background. In-app notifications always appear.",
+				"label": "{{os}} notifications"
+			},
+			"notifyOnDisconnect": {
+				"hint": "Quayside keeps retrying and tells you when it's back.",
+				"label": "When the engine stops responding"
+			},
+			"notifyOnFailure": {
+				"hint": "Pulls, setup and actions that end in an error.",
+				"label": "When a job fails"
+			},
+			"notifyOnSuccess": {
+				"hint": "Pulls and engine setup that complete successfully.",
+				"label": "When a job finishes"
+			},
+			"title": "Notifications"
 		},
 		"organization": {
 			"bundles": {
@@ -752,9 +2438,249 @@
 						"note": "With key {{key}}, the one your organization's policy names. Quayside checked it before reading anything else in the bundle."
 					}
 				}
-			}
+			},
+			"keywords": "organization company enterprise it admin administrator policy managed",
+			"orgBundles": {
+				"hint": "A bundle carries Quayside's tools, the scanners and their databases, and the images Quayside runs to a computer without internet. Create one here and install it there.",
+				"keywords": "offline bundle bundles air gap airgapped disconnected install create zip manifest checksums scanners databases k3s helper images sign signed signature key bundles.publicKey",
+				"label": "Offline bundles"
+			},
+			"orgMirror": {
+				"hint": "Quayside downloads the docker CLI, the scanners, cosign and Kubernetes' tools from {{mirror}}, and checks each against the checksum it ships with.",
+				"keywords": "mirror tools.mirror download downloads internal artifactory proxy offline",
+				"label": "Tool downloads"
+			},
+			"orgPolicy": {
+				"error": "Quayside couldn't read what your organization sets: {{error}}",
+				"keywords": "view policy registry key group policy intune mdm profile",
+				"label": "Policy",
+				"managed": "Your organization manages Quayside on this computer. View Policy lists every key it sets and where.",
+				"reading": "Reading what your organization sets…",
+				"unmanaged": "No policy from your organization is in effect here. IT can deploy one with the templates at the end of this section."
+			},
+			"orgRegistries": {
+				"any": "Quayside uses any registry. Your organization's policy can limit them with registries.allow.",
+				"hint": "Quayside pulls, pushes, builds and runs only from these: in the app, through the Docker API and for agents. Images already on an engine still run.",
+				"keywords": "registries registry allow allowlist allowed blocked refused docker hub mcr ghcr quay wsl containers intune check image",
+				"label": "Registries"
+			},
+			"orgReporting": {
+				"hint": "Quayside sends its version, engines, flags, counts and vulnerability totals {{interval}}. Names stay on this computer.",
+				"hintNames": "Quayside sends its version, engines, flags, counts and vulnerability totals {{interval}}. Names go too, as your organization's policy asks.",
+				"keywords": "reporting report reports opentelemetry otlp collector metrics telemetry compliance inventory what was sent labs",
+				"label": "Organization reporting",
+				"labs": "Sends a summary of this Quayside to {{endpoint}} {{interval}}. It's in Labs.",
+				"lockedOff": "Your organization's policy keeps reporting off.",
+				"noCollector": "Your organization's policy names no collector (reporting.endpoint), so there's nothing to send to.",
+				"tag": "Off",
+				"turnOn": "Turn On in Labs"
+			},
+			"orgSigned": {
+				"any": "A container starts only from an image with a signature cosign can verify through Sigstore's public log.",
+				"hint": "A container starts only from an image one of these signed. Quayside checks with cosign before the first start, and again after 7 days.",
+				"keywords": "signed signature signatures cosign sigstore keyless verify verified identity key requireSigned",
+				"label": "Signed images"
+			},
+			"orgTemplates": {
+				"hint": "Group Policy templates (ADMX and ADML), a macOS configuration profile, a Linux policy file and the MSI's properties, for every key Quayside reads.",
+				"keywords": "admx adml group policy gpo intune mobileconfig macos profile linux policy.json msi properties wix deploy",
+				"label": "Templates for IT"
+			},
+			"title": "Organization"
+		},
+		"registries": {
+			"registry": {
+				"browse": "Browse",
+				"keywords": "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli",
+				"signedIn": "Signed in.",
+				"signedInExpires": "Signed in. The token expires after a few hours; sign in again when pulls or pushes start failing.",
+				"signedInHow": "Signed in {{how}}.",
+				"signedInHowExpires": "Signed in {{how}}. The token expires after a few hours; sign in again when pulls or pushes start failing."
+			},
+			"registryAdd": {
+				"anotherLabel": "Another registry",
+				"hint": "Private images, pushes and private tabs in Explore need you to be signed in. GitHub, Azure, AWS and Google registries sign in with their own CLI, so there's nothing to type. The engine keeps your token; Quayside only remembers which registries you used.",
+				"keywords": "registry sign in login docker hub ghcr acr ecr gcr artifact credentials token cli oauth",
+				"label": "Sign in to a registry",
+				"noEngine": "Choose an engine first. Each engine keeps its own sign-ins.",
+				"signIn": "Sign In…"
+			},
+			"registryMirrorEngines": {
+				"hint": "Engines pull through mirrors from their own settings. Apply writes Quayside's mirrors where Quayside runs the engine, without stopping containers; the others say where to add them.",
+				"keywords": "engine engines docker podman wsl daemon.json registries.conf apply reload",
+				"label": "Mirrors in engines"
+			},
+			"registryMirrors": {
+				"hint": "Images come from the first mirror that has them, then from the registry itself. Quayside's own registry reads, such as Explore's, use them at once; engines get them when you apply them below.",
+				"keywords": "mirror mirrors registry-mirrors pull-through cache artifactory harbor nexus mirror.gcr.io docker hub rate limit toomanyrequests slow pulls",
+				"label": "Mirrors"
+			},
+			"title": "Registries"
+		},
+		"remoteEngines": {
+			"keywords": "remote engine ssh host server another computer docker context podman connection build box latency known_hosts key agent",
+			"remoteEngine": {
+				"inUseHint": "{{engine}}. Switch to another engine to change or remove it.",
+				"tag": "In use"
+			},
+			"remoteEnginesAdd": {
+				"hint": "Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, never with a password, and trusts a host key only after you compare its fingerprint.",
+				"keywords": "add new",
+				"label": "Engines on other computers"
+			},
+			"remoteEnginesSsh": {
+				"found": {
+					"hint": "{{version}}, at {{path}}.",
+					"keywords": "openssh client version path",
+					"lamp": "Found"
+				},
+				"label": "SSH client",
+				"missing": {
+					"hint": {
+						"other": "Remote engines need the OpenSSH client. Install it with your package manager.",
+						"windows": "Remote engines need Windows' OpenSSH Client. Turn it on in Settings > System > Optional features."
+					},
+					"keywords": "openssh client missing install",
+					"lamp": "Not installed"
+				}
+			},
+			"title": "Remote engines"
 		},
 		"reset": "Reset {{section}}",
+		"resourceSaver": {
+			"keywords": "resource saver rest resting sleep idle wake memory ram stop engine distro machine battery",
+			"saveFailed": "Couldn't save Resource saver's settings",
+			"saverCluster": {
+				"hint": "The cluster runs in its own WSL distro and loads the images you build from the engine. Clusters that run as containers, such as kind and k3d, keep the engine awake anyway.",
+				"keywords": "kubernetes cluster k3s",
+				"label": "Stay awake while Quayside's Kubernetes cluster runs"
+			},
+			"saverMinutes": {
+				"choice": "Rest {{engine}} after",
+				"hint": "How long each engine sits with no running containers, no Docker API requests and nothing from Quayside, agents or the command line before it rests.",
+				"hours": "{{count}} h",
+				"how": "{{how}}.",
+				"keywords": "minutes idle time",
+				"label": "Rest after",
+				"minutes": "{{count}} min",
+				"noRest": "Doesn't rest",
+				"ownTimeout": "Its own timeout is in {{#link}}Engine resources{{/link}}."
+			},
+			"saverNow": {
+				"awake": "{{engine}} is awake.",
+				"didntWake": "{{engine}} didn't wake: {{error}}",
+				"inUse": "{{inUse}}, so {{engine}} stays awake.",
+				"keywords": "now status rest now wake now",
+				"noRest": "{{how}}, so it doesn't rest.",
+				"rest": "Rest Now",
+				"restFailed": "{{engine}} stays awake",
+				"resting": "{{engine}} is resting. {{rest}}",
+				"restsAt": "{{engine}} rests at {{time}} if nothing uses it before then.",
+				"stopping": "{{engine}} is going to rest.",
+				"tag": "In use",
+				"tryAgain": "Try Again",
+				"wake": "Wake Now",
+				"wakeFailed": "{{engine}} didn't wake",
+				"waking": "{{engine}} is waking.",
+				"wakingFor": "{{engine}} is waking for {{waker}}."
+			},
+			"saverOff": {
+				"hint": "Turned on, it stops the engine in use after it sits idle and starts it again when Quayside, a Docker client or an agent needs it. It's in Labs.",
+				"label": "Resource saver is off",
+				"turnOn": "Turn On in Labs"
+			},
+			"saverWakes": {
+				"hint": "A Docker client waits up to 30 seconds while the engine wakes, and an action in Quayside wakes it first. A WSL distro should wake in under 5 s and a Podman machine in under 15 s.",
+				"keywords": "wake time diagnostics",
+				"label": "Waking",
+				"last": "{{engine}} last woke at {{time}}. {{wake}} Diagnostics lists the last ten.",
+				"lastBudget": "{{engine}} last woke at {{time}}. {{wake}} It should take under {{seconds}} s. Diagnostics lists the last ten."
+			},
+			"saverWatch": {
+				"hint": "Watch rebuilds an app as its files change, so the engine stays up while it follows one.",
+				"keywords": "watch rebuild",
+				"label": "Stay awake while Watch follows an app"
+			},
+			"title": "Resource saver"
+		},
+		"resources": {
+			"engineResources": {
+				"hint": "The processors, memory and disk the engine in use may use. Changes apply when it restarts.",
+				"keywords": "resources cpu cpus memory ram disk idle timeout restart engine ports network",
+				"tag": "In use",
+				"unnamed": "The engine"
+			},
+			"title": "Engine resources"
+		},
+		"savePoints": {
+			"automatic": {
+				"hint": "Before Apply Changes, an image update or an agent recreates a container that uses a volume, Quayside copies the volume first. A toast says so, with Restore.",
+				"keywords": "save point snapshot automatic backup volume restore undo apply changes",
+				"label": "Take save points on their own"
+			},
+			"keep": {
+				"hint": "Older ones go. The ones you take yourself stay until you delete them.",
+				"keywords": "save point keep retention count",
+				"label": "Automatic save points to keep for each volume"
+			},
+			"loading": "Loading…",
+			"maxTotal": {
+				"hint": "Every save point on an engine together. When a new automatic one won't fit, the oldest automatic ones go first, and each volume keeps its newest.",
+				"keywords": "save point space disk cap total limit",
+				"label": "Room for save points"
+			},
+			"maxVolume": {
+				"hint": "A gigabyte copies in seconds on an SSD. A volume over the limit gets no automatic save point, and the toast says why.",
+				"keywords": "save point size limit large volume skip",
+				"label": "Skip volumes larger than"
+			},
+			"passphrases": {
+				"confirm": {
+					"action": "Forget Passphrase",
+					"body": "It's removed from {{store}}. Backups encrypted with it can still be restored, but only by typing it.",
+					"title": "Forget the passphrase for {{volume}}?"
+				},
+				"empty": "None kept.",
+				"forget": "Forget the passphrase for {{volume}}",
+				"forgetFailed": "Couldn't forget the passphrase",
+				"forgetTooltip": "Forget",
+				"hint": "Kept in {{store}}, so encrypted backups restore on this PC without asking. Settings never hold them.",
+				"kept": "kept {{when}}",
+				"keywords": "backup passphrase encryption age keyring credential",
+				"label": "Backup passphrases",
+				"volume": "For {{volume}}"
+			},
+			"room": {
+				"hint": "Quayside doesn't take a save point, automatic or not, that would leave less than 5% of the engine's disk free (at least 2 GB, at most 10 GB), checking the engine's own disk and the drive it's kept on.",
+				"keywords": "save point disk full free space reserve",
+				"label": "Never fills the disk"
+			},
+			"saveFailed": "Couldn't save the save point settings",
+			"schedules": {
+				"backedUp": "Backed up {{when}}",
+				"empty": "None yet. Set one up from a volume's Backups tab.",
+				"hint": "Each backs one volume up to a folder every hour, day or week. Nothing runs between backups.",
+				"keywords": "backup schedule hourly daily weekly folder",
+				"label": "Backup schedules",
+				"lastTime": "{{status}} last time",
+				"off": "Off"
+			},
+			"title": "Save points and volume backups",
+			"usage": {
+				"count": {
+					"one": "{{count}} save point · {{size}}",
+					"other": "{{count}} save points · {{size}}"
+				},
+				"error": "Couldn't list them: {{error}}",
+				"hint": "Each is a hidden volume on the engine's disk. Delete them from a volume's Save Points tab.",
+				"keywords": "save point usage space size hidden volume",
+				"label": "Save points",
+				"labelEngine": "Save points on {{engine}}",
+				"measuring": "Measuring…",
+				"noEngine": "No engine in use.",
+				"none": "None yet"
+			}
+		},
 		"search": {
 			"label": "Search settings",
 			"placeholder": "Search settings…"
@@ -786,7 +2712,178 @@
 			},
 			"title": "Startup"
 		},
-		"title": "Settings"
+		"tests": {
+			"keywords": "testcontainers tests test sessions session ryuk reaper keep containers stable ports fixed port record history junit pytest go test dotnet test",
+			"testsHistory": {
+				"clear": "Clear History",
+				"clearFailed": "Couldn't clear the history",
+				"hint": {
+					"one": "{{count}} session kept, {{ended}} of them ended.",
+					"other": "{{count}} sessions kept, {{ended}} of them ended."
+				},
+				"label": "History",
+				"reading": "Reading…"
+			},
+			"testsKeep": {
+				"failed": "Couldn't change Keep Containers",
+				"hint": "Holds back removals from test runs until you release them on the Tests page. A run waits at its first removal, so its containers stay for you to look inside.",
+				"label": "Keep containers",
+				"needsRecording": "Needs recording on: Quayside has to know which containers a test run made."
+			},
+			"testsLabsOff": {
+				"hint": "Keep Containers holds back a test run's removals so you can look inside its containers, and Stable Ports gives a container port a fixed address on this computer. They're in Labs.",
+				"label": "Keep containers and stable ports",
+				"locked": "Your organization's policy keeps these off, so they can't be turned on here.",
+				"tag": "Off",
+				"turnOn": "Turn On in Labs"
+			},
+			"testsRecord": {
+				"failed": "Couldn't change recording",
+				"hint": "Testcontainers runs that go through Quayside's Docker API show on the Tests page: each container, its image and ports, and when it started, was ready and went. Quayside keeps the last 50 in its data folder.",
+				"label": "Record test sessions"
+			},
+			"testsStablePorts": {
+				"add": "Add Stable Port…",
+				"elsewhere": "Stable ports need an engine on this computer; the one in use runs elsewhere.",
+				"empty": "None yet. Add one here, or from a session's Ports tab with Keep at a Fixed Port.",
+				"hint": "While a test container from an image runs, its port also listens on 127.0.0.1 at the port you pick, forwarded to the random one Testcontainers published.",
+				"label": "Stable ports",
+				"listening": {
+					"one": "{{port}} on {{address}} · listening for {{count}} container",
+					"other": "{{port}} on {{address}} · listening for {{count}} containers"
+				},
+				"port": "{{port}} on {{address}}",
+				"remove": "Stop keeping {{image}}'s {{port}} at {{hostPort}}",
+				"removeFailed": "Couldn't remove the stable port",
+				"removeTooltip": "Remove"
+			},
+			"title": "Test sessions"
+		},
+		"title": "Settings",
+		"updates": {
+			"title": "Updates",
+			"updateChannel": {
+				"choice": "Update channel",
+				"hint": "Preview gets new features first, as soon as they're built. Stable gets them once they've settled.",
+				"keywords": "channel preview beta stable insider prerelease",
+				"label": "Channel",
+				"preview": "Preview",
+				"stable": "Stable"
+			},
+			"updateCheck": {
+				"downloading": "Downloading…",
+				"get": "Get {{version}}",
+				"keywords": "update upgrade new version latest release check",
+				"label": "Check for updates",
+				"now": "Check Now",
+				"restart": "Restart to Update",
+				"status": {
+					"available": "Quayside {{version}} is available; you have {{current}}.",
+					"checking": "Checking…",
+					"current": "You have {{version}}. Last checked {{when}}.",
+					"currentNotChecked": "You have {{version}}. Not checked yet.",
+					"downloading": "Downloading {{version}}…",
+					"latest": "You're on the latest version, {{version}}. Last checked {{when}}.",
+					"latestNotChecked": "You're on the latest version, {{version}}. Not checked yet.",
+					"ready": "{{version}} is downloaded and ready. Restart to finish."
+				}
+			},
+			"updateMode": {
+				"auto": "Automatic",
+				"hint": "Automatic downloads in the background and asks before restarting. Notify only tells you. Manual waits for you to check.",
+				"keywords": "automatic auto background download notify manual",
+				"label": "Install updates",
+				"managed": {
+					"hint": "Notify Me checks in the background and tells you. Manual waits for you to check.",
+					"keywords": "automatic auto background notify manual",
+					"label": "New versions"
+				},
+				"manual": "Manual",
+				"notify": "Notify Me"
+			},
+			"updateSource": {
+				"keywords": "flatpak flathub bundle scoop package manager installed update command"
+			}
+		},
+		"windowsContainers": {
+			"keywords": "windows containers windows server nanoserver servercore iis hyper-v isolation process dockerd service engine labs",
+			"title": "Windows containers",
+			"windowsElsewhere": {
+				"hint": "Quayside runs them with Docker's Windows engine, which needs Windows 10 or 11 Pro, Enterprise or Education, or Windows Server.",
+				"label": "Windows containers run on Windows"
+			},
+			"windowsOff": {
+				"hint": "Turned on, Quayside sets up Docker's Windows engine as a service of its own, so Windows containers run beside your Linux engine. It's in Labs.",
+				"label": "Windows containers are off",
+				"turnOn": "Turn On in Labs"
+			},
+			"windowsState": {
+				"checking": "Checking this PC…",
+				"error": "Quayside couldn't check this PC. Open the setup page to try again.",
+				"label": "Docker's Windows engine",
+				"open": "Open Setup",
+				"setUp": "Set Up…"
+			}
+		},
+		"wslDistros": {
+			"keywords": "wsl distro distros linux ubuntu debian fedora alpine docker relay socket context docker_host testcontainers interop integration",
+			"title": "WSL distros",
+			"wslDistro": {
+				"keywords": "default",
+				"off": "Off",
+				"on": "On"
+			},
+			"wslDistroMissing": {
+				"hint": "WSL no longer has this distro, though Quayside still lists Docker in it as turned on. Forget it to drop it from the list.",
+				"keywords": "missing removed unregistered forget"
+			},
+			"wslDistrosAbout": {
+				"hint": "Turn a distro on, and docker, Docker Compose and Testcontainers in it reach the engine selected in Quayside. Quayside lists each change before it makes it, and turning the distro off undoes them.",
+				"label": "Docker inside WSL distros"
+			},
+			"wslDistrosApiOff": {
+				"hint": "Distros reach Quayside through its Docker API, which is off, so Docker in them gets an error until you turn it on.",
+				"keywords": "docker api off",
+				"label": "Docker API is off",
+				"open": "Docker API Settings"
+			},
+			"wslDistrosFastPath": {
+				"hint": "Docker Engine in {{distro}} is the engine, so Quayside shares its socket at /mnt/wsl/quayside/docker.sock, and WSL 2 distros whose user can open it reach it there directly. Those calls aren't in Quayside's call log.",
+				"keywords": "fast path mnt wsl call log direct",
+				"label": "Straight to Docker Engine",
+				"lamp": "Direct"
+			},
+			"wslDistrosLoading": {
+				"error": "Couldn't list WSL's distros: {{error}}",
+				"hint": "Reading WSL's distros…",
+				"retry": "Try Again"
+			},
+			"wslDistrosNone": {
+				"label": "No WSL distros yet"
+			},
+			"wslDistrosUnavailable": {
+				"lamp": "Not available"
+			}
+		},
+		"wslMemory": {
+			"keywords": "wsl memory wslconfig .wslconfig vmmem vmmemwsl ram limit reclaim cache automemoryreclaim",
+			"memory": {
+				"label": "Memory for WSL"
+			},
+			"title": "WSL memory",
+			"wslMemoryNow": {
+				"hint": "Storage shows the memory each WSL VM holds and the distros running in it, and Reclaim Now gives its cache back.",
+				"label": "What WSL holds now",
+				"open": "Open Storage"
+			},
+			"wslMemoryReading": {
+				"hint": "Reading .wslconfig…"
+			},
+			"wslMemoryUnavailable": {
+				"hint": "WSL runs only on Windows.",
+				"lamp": "Not available"
+			}
+		}
 	},
 	"tests": {
 		"containers": {

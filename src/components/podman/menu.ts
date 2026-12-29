@@ -1,5 +1,6 @@
 import { FileCode, RotateCcw, ServerCog, Snowflake } from "lucide-react";
 import type { Container, EngineInfo } from "../../lib/api";
+import { t } from "../../lib/i18n";
 import { podmanSupport, shortReason, type QuadletStatus } from "../../lib/podman";
 import { openPodmanDialog } from "../../lib/podmanOpen";
 import type { MenuAction } from "../ui";
@@ -17,16 +18,35 @@ export function podmanMenu(info: EngineInfo | undefined, container: Container, q
   const checkpoint = podmanSupport(info, "checkpoint");
   const running = container.state === "running";
   return [
-    { id: "podman-kube", label: "Generate Kubernetes YAML…", icon: FileCode, separatorBefore: true, disabled: !kube.ok, hint: kube.ok ? undefined : shortReason(info, kube.reason) },
-    { id: "podman-quadlet", label: "Run as systemd Service…", icon: ServerCog, disabled: !!unitReason, hint: unitReason ? shortReason(info, unitReason) : undefined },
+    {
+      id: "podman-kube",
+      label: t("podmanMenu.kube.label", "Generate Kubernetes YAML…"),
+      icon: FileCode,
+      separatorBefore: true,
+      disabled: !kube.ok,
+      hint: kube.ok ? undefined : shortReason(info, kube.reason),
+    },
+    {
+      id: "podman-quadlet",
+      label: t("podmanMenu.quadlet.label", "Run as systemd Service…"),
+      icon: ServerCog,
+      disabled: !!unitReason,
+      hint: unitReason ? shortReason(info, unitReason) : undefined,
+    },
     {
       id: "podman-checkpoint",
-      label: "Checkpoint…",
+      label: t("podmanMenu.checkpoint.label", "Checkpoint…"),
       icon: Snowflake,
       disabled: !checkpoint.ok || !running,
-      hint: !checkpoint.ok ? shortReason(info, checkpoint.reason) : running ? undefined : "Not running",
+      hint: !checkpoint.ok ? shortReason(info, checkpoint.reason) : running ? undefined : t("podmanMenu.checkpoint.notRunning", "Not running"),
     },
-    { id: "podman-restore", label: "Restore…", icon: RotateCcw, disabled: !checkpoint.ok, hint: checkpoint.ok ? undefined : shortReason(info, checkpoint.reason) },
+    {
+      id: "podman-restore",
+      label: t("podmanMenu.restore.label", "Restore…"),
+      icon: RotateCcw,
+      disabled: !checkpoint.ok,
+      hint: checkpoint.ok ? undefined : shortReason(info, checkpoint.reason),
+    },
   ];
 }
 

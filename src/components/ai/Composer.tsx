@@ -6,6 +6,7 @@ import { useActivity } from "../../lib/activity";
 import { aiApi, useAi, useAiUpdate, type AiSettings, type ProviderKind } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useDictation } from "../../lib/dictation";
+import { useT } from "../../lib/i18n";
 import { IconButton } from "../ui";
 
 /** Which setting holds the model for each provider. */
@@ -20,6 +21,7 @@ const MODEL_FIELD: Record<Exclude<ProviderKind, "off">, "copilotModel" | "endpoi
  * The list loads when it's opened, so a closed picker sends nothing to the provider.
  */
 function ModelPicker() {
+  const t = useT();
   const ai = useAi();
   const update = useAiUpdate();
   const { notify } = useActivity();
@@ -39,23 +41,42 @@ function ModelPicker() {
   const copilot = provider === "copilot";
   const current = settings[field] || (copilot ? "auto" : "");
   const listed = (models.data ?? []).filter((m) => m.id && (!copilot || m.id !== "auto"));
-  const items = [...(copilot ? [{ id: "auto", name: "Auto" }] : []), ...listed];
+  const items = [...(copilot ? [{ id: "auto", name: t("composer.model.auto", "Auto") }] : []), ...listed];
   if (current && !items.some((m) => m.id === current)) items.unshift({ id: current, name: current });
   const save = (key: Key | null) => {
     if (key == null) return;
     const value = copilot && key === "auto" ? "" : String(key);
     if (value === settings[field]) return;
     const next: AiSettings = { ...settings, [field]: value };
-    void update(aiApi.save(next)).catch((e: EngineErrorPayload) => notify({ tone: "danger", title: "Couldn't change the model", description: e.message }, "failure"));
+    void update(aiApi.save(next)).catch((e: EngineErrorPayload) => notify({ tone: "danger", title: t("composer.model.failed", "Couldn't change the model"), description: e.message }, "failure"));
   };
   return (
-    <Select className="ask-model" aria-label="Model" selectedKey={current || null} onSelectionChange={save} onOpenChange={(open) => open && setOpened(true)} placeholder="Choose a model">
+    <Select
+      className="ask-model"
+      aria-label={t("composer.model.label", "Model")}
+      selectedKey={current || null}
+      onSelectionChange={save}
+      onOpenChange={(open) => open && setOpened(true)}
+      placeholder={t("composer.model.placeholder", "Choose a model")}
+    >
       <AriaButton className="btn btn-sm btn-quiet ask-model-trigger">
         <SelectValue className="truncate" />
         <ChevronDown size={12} aria-hidden="true" />
       </AriaButton>
       <Popover className="popover" placement="top start">
-        <ListBox className="menu" items={items} renderEmptyState={() => <p className="menu-empty">{models.isFetching ? "Loading models…" : models.isError ? "Couldn't list the models." : "No models listed."}</p>}>
+        <ListBox
+          className="menu"
+          items={items}
+          renderEmptyState={() => (
+            <p className="menu-empty">
+              {models.isFetching
+                ? t("composer.model.loading", "Loading models…")
+                : models.isError
+                  ? t("composer.model.error", "Couldn't list the models.")
+                  : t("composer.model.empty", "No models listed.")}
+            </p>
+          )}
+        >
           {(m) => (
             <ListBoxItem id={m.id} className="menu-item" textValue={m.name}>
               <span className="menu-item-label">{m.name}</span>
@@ -131,12 +152,49 @@ function MicLevel() {
 
 /** Starts and stops dictation; shows what it's doing. */
 function DictateButton({ dictation }: { dictation: ReturnType<typeof useDictation> }) {
+  const t = useT();
   if (!dictation.available) return null;
-  if (dictation.state === "transcribing") return <IconButton size="sm" icon={LoaderCircle} label="Transcribing" tooltip="Turning what you said into text…" isDisabled />;
-  if (dictation.state === "listening") return <IconButton size="sm" variant="primary" icon={Square} label="Stop dictation" tooltip="Stop (Esc discards)" onPress={() => dictation.stop(true)} />;
+  if (dictation.state === "transcribing")
+    return (
+      <IconButton
+        size="sm"
+        icon={LoaderCircle}
+        label={t("composer.dictate.transcribing.label", "Transcribing")}
+        tooltip={t("composer.dictate.transcribing.tooltip", "Turning what you said into text…")}
+        isDisabled
+      />
+    );
+  if (dictation.state === "listening")
+    return (
+      <IconButton
+        size="sm"
+        variant="primary"
+        icon={Square}
+        label={t("composer.dictate.stop.label", "Stop dictation")}
+        tooltip={t("composer.dictate.stop.tooltip", "Stop (Esc discards)")}
+        onPress={() => dictation.stop(true)}
+      />
+    );
   if (dictation.needsModel && dictation.downloading)
-    return <IconButton size="sm" icon={Download} label="Downloading the speech model" tooltip="Downloading the speech model (see Activity)" isDisabled />;
-  return <IconButton size="sm" icon={Mic} label="Dictate" tooltip={dictation.needsModel ? "Dictate (downloads the speech model first)" : "Dictate"} onPress={() => void dictation.start()} />;
+    return (
+      <IconButton
+        size="sm"
+        icon={Download}
+        label={t("composer.dictate.downloading.label", "Downloading the speech model")}
+        tooltip={t("composer.dictate.downloading.tooltip", "Downloading the speech model (see Activity)")}
+        isDisabled
+      />
+    );
+  const dictate = t("composer.dictate.label", "Dictate");
+  return (
+    <IconButton
+      size="sm"
+      icon={Mic}
+      label={dictate}
+      tooltip={dictation.needsModel ? t("composer.dictate.tooltipDownload", "Dictate (downloads the speech model first)") : dictate}
+      onPress={() => void dictation.start()}
+    />
+  );
 }
 
 /**
@@ -148,7 +206,7 @@ export function Composer({
   placeholder,
   hint,
   inputId,
-  submitLabel = "Send",
+  submitLabel,
   canSubmit = true,
   onSubmit,
 }: {
@@ -156,13 +214,15 @@ export function Composer({
   placeholder: string;
   hint?: ReactNode;
   inputId?: string;
-  /** The send button's name for screen readers and its tooltip. */
+  /** The send button's name for screen readers and its tooltip; Send by default. */
   submitLabel?: string;
   /** False while an answer is running: typing still works, asking waits. */
   canSubmit?: boolean;
   /** Returns false when the question couldn't be asked, so the field keeps it. */
   onSubmit: (question: string) => boolean | void;
 }) {
+  const t = useT();
+  const send = submitLabel ?? t("composer.send.label", "Send");
   const [draft, setDraft] = useState("");
   const dictation = useDictation((text) => setDraft((d) => joinSpoken(d, text)));
   const listening = dictation.state !== "idle";
@@ -198,7 +258,9 @@ export function Composer({
       </TextField>
       {dictation.state === "listening" && (
         <p className="ask-composer-listening" role="status">
-          {dictation.loading ? "Loading the speech model… Keep talking; your words appear when it's ready." : "Listening…"}
+          {dictation.loading
+            ? t("composer.listening.loadingModel", "Loading the speech model… Keep talking; your words appear when it's ready.")
+            : t("composer.listening.status", "Listening…")}
         </p>
       )}
       <div className="ask-composer-row">
@@ -206,7 +268,15 @@ export function Composer({
         <span className="ask-composer-actions">
           {dictation.state === "listening" && <MicLevel />}
           <DictateButton dictation={dictation} />
-          <IconButton size="sm" type="submit" variant="primary" icon={ArrowUp} label={submitLabel} tooltip={`${submitLabel} (Enter)`} isDisabled={!ready} />
+          <IconButton
+            size="sm"
+            type="submit"
+            variant="primary"
+            icon={ArrowUp}
+            label={send}
+            tooltip={t("composer.send.tooltip", "{{label}} (Enter)", { label: send })}
+            isDisabled={!ready}
+          />
         </span>
       </div>
     </form>

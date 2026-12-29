@@ -3,21 +3,24 @@ import { CircleHelp, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { formatCount } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { applySuggestion, lex, logQueryApi, suggest, suggestContext, type QueryError, type Suggestion, type Token } from "../../lib/logquery";
 
-/** Examples in the help, each with what it finds. Choosing one puts it in the field. */
-const EXAMPLES: [string, string][] = [
-  ["timeout", "Entries with the word anywhere, in any case: the line, its message, fields and stack trace"],
-  ['"connection refused"', "The phrase"],
-  ["-health", "Entries without the word"],
-  ["level>=warn", "Warnings, errors and fatal entries"],
-  ["service:api", "One service's entries in an app's logs"],
-  ["req.url:/checkout", "A field that holds the value; a number matches the whole number"],
-  ["status=500", "A field that is exactly the value; * matches anything"],
-  ["msg~^time(d)?out", "A field that matches a regular expression"],
-  ["responseTime>500", "A numeric field above a value: > >= < <="],
-  ["@-15m", "Written in the last 15 minutes; @-1h..-30m for a window"],
-  ["timeout OR refused", "Either; group terms with ( )"],
+/** Examples in the help, each with what it finds. Choosing one puts it in the field. Query syntax goes in as values, so it stays as it's typed. */
+const examples = (): [string, string][] => [
+  ["timeout", t("queryField.example.word", "Entries with the word anywhere, in any case: the line, its message, fields and stack trace")],
+  // i18n-ignore: a query
+  ['"connection refused"', t("queryField.example.phrase", "The phrase")],
+  ["-health", t("queryField.example.not", "Entries without the word")],
+  ["level>=warn", t("queryField.example.level", "Warnings, errors and fatal entries")],
+  ["service:api", t("queryField.example.service", "One service's entries in an app's logs")],
+  ["req.url:/checkout", t("queryField.example.contains", "A field that holds the value; a number matches the whole number")],
+  ["status=500", t("queryField.example.equals", "A field that is exactly the value; {{any}} matches anything", { any: "*" })],
+  ["msg~^time(d)?out", t("queryField.example.regex", "A field that matches a regular expression")],
+  ["responseTime>500", t("queryField.example.compare", "A numeric field above a value: {{operators}}", { operators: "> >= < <=" })],
+  ["@-15m", t("queryField.example.time", "Written in the last 15 minutes; {{window}} for a window", { window: "@-1h..-30m" })],
+  // i18n-ignore: a query
+  ["timeout OR refused", t("queryField.example.or", "Either; group terms with {{parens}}", { parens: "( )" })],
 ];
 
 const KIND_CLASS: Record<Token["kind"], string> = {
@@ -52,10 +55,10 @@ function Highlight({ query, error }: { query: string; error: QueryError | null }
         out.push({ text: query.slice(a, b), className, error: error !== null && a >= errorFrom && b <= errorTo });
       }
     };
-    for (const t of tokens) {
-      if (t.at > at) push(at, t.at);
-      push(t.at, t.at + t.len, KIND_CLASS[t.kind]);
-      at = t.at + t.len;
+    for (const token of tokens) {
+      if (token.at > at) push(at, token.at);
+      push(token.at, token.at + token.len, KIND_CLASS[token.kind]);
+      at = token.at + token.len;
     }
     if (at < query.length) push(at, query.length);
     // An error at the very end (something missing) marks a space after the text.
@@ -97,6 +100,7 @@ export function QueryField({
   view: string;
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
+  const t = useT();
   const ownRef = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownRef;
   const layer = useRef<HTMLSpanElement>(null);
@@ -115,7 +119,8 @@ export function QueryField({
     enabled: focused && open,
     staleTime: 5_000,
   });
-  const suggestions = useMemo(() => (open ? suggest(ctx, catalog.data, formatCount) : []), [open, ctx, catalog.data]);
+  // `t` too: the suggestions' details are in the window's language.
+  const suggestions = useMemo(() => (open ? suggest(ctx, catalog.data, formatCount) : []), [open, ctx, catalog.data, t]);
   const showing = open && suggestions.length > 0;
   const activeIndex = Math.min(active, suggestions.length - 1);
 
@@ -198,7 +203,7 @@ export function QueryField({
           aria-activedescendant={showing ? `${listId}-${activeIndex}` : undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          placeholder="Search or query logs: level>=warn timeout"
+          placeholder={t("queryField.placeholder", "Search or query logs: {{example}}", { example: "level>=warn timeout" })}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
@@ -224,24 +229,24 @@ export function QueryField({
           }}
         />
         {value !== "" && (
-          <AriaButton className="btn btn-icon btn-quiet btn-sm query-clear" aria-label="Clear query" onPress={() => onChange("")}>
+          <AriaButton className="btn btn-icon btn-quiet btn-sm query-clear" aria-label={t("queryField.clear", "Clear query")} onPress={() => onChange("")}>
             <X size={14} aria-hidden="true" />
           </AriaButton>
         )}
         <DialogTrigger>
-          <AriaButton className="btn btn-icon btn-quiet btn-sm query-help-button" aria-label="Query help">
+          <AriaButton className="btn btn-icon btn-quiet btn-sm query-help-button" aria-label={t("queryField.help.label", "Query help")}>
             <CircleHelp size={14} aria-hidden="true" />
           </AriaButton>
           <Popover className="popover query-help" placement="bottom end" offset={6}>
-            <Dialog className="query-help-dialog" aria-label="Query help">
+            <Dialog className="query-help-dialog" aria-label={t("queryField.help.label", "Query help")}>
               {({ close }) => (
                 <>
                   <Heading slot="title" className="query-help-title">
-                    Query logs
+                    {t("queryField.help.title", "Query logs")}
                   </Heading>
-                  <p className="query-help-lead">Terms that all have to match, separated by spaces. Choose one to try it.</p>
+                  <p className="query-help-lead">{t("queryField.help.lead", "Terms that all have to match, separated by spaces. Choose one to try it.")}</p>
                   <ul className="query-help-list">
-                    {EXAMPLES.map(([example, what]) => (
+                    {examples().map(([example, what]) => (
                       <li key={example}>
                         <AriaButton
                           className="query-help-example"
@@ -264,7 +269,7 @@ export function QueryField({
         </DialogTrigger>
       </span>
       {showing && (
-        <div className="query-suggestions" role="listbox" id={listId} aria-label="Suggestions" data-overlay>
+        <div className="query-suggestions" role="listbox" id={listId} aria-label={t("queryField.suggestions", "Suggestions")} data-overlay>
           {suggestions.map((s, i) => (
             <div
               key={`${s.kind}:${s.label}`}

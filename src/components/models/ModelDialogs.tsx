@@ -12,6 +12,7 @@ import { aiApi, useAi, useAiUpdate, type AiSettings } from "../../lib/ai";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
 import { formatCount } from "../../lib/format";
+import { T, useT, type Translate } from "../../lib/i18n";
 import {
   aiBlock,
   aiPatch,
@@ -41,38 +42,40 @@ export interface ModelTarget {
 
 /** Starts a pull as an Activity job with the layer progress image pulls have, and Cancel. */
 export function usePullModel() {
+  const t = useT();
   const { runTask } = useActivity();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   return (server: Server, model: string) =>
     runTask(engine, pullTitle(model, server), (jobId, _output, _transfer, onProgress) => modelsApi.pull(refOf(server), model, jobId, onProgress), {
-      title: `Pulled ${model} into ${server.name}`,
+      title: t("modelDialogs.pull.done", "Pulled {{model}} into {{server}}", { model, server: server.name }),
       invalidate: [],
       after: () => void queryClient.invalidateQueries({ queryKey: MODELS_KEY }),
-      action: { label: "View Models", href: "/models" },
+      action: { label: t("modelDialogs.pull.viewModels", "View Models"), href: "/models" },
     });
 }
 
 /** Pull a Model: a name, the server it goes into, and where the server downloads it from. */
 export function PullModelDialog({ isOpen, targets, initial, onClose }: { isOpen: boolean; targets: Server[]; initial: Provider | null; onClose: () => void }) {
+  const t = useT();
   const pull = usePullModel();
   const [provider, setProvider] = useState<Provider | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!isOpen) return;
-    setProvider(initial && targets.some((t) => t.provider === initial) ? initial : (targets[0]?.provider ?? null));
+    setProvider(initial && targets.some((target) => target.provider === initial) ? initial : (targets[0]?.provider ?? null));
     setName("");
     setError(null);
     // Opening picks the server; the list refreshing while it's open doesn't change the choice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initial]);
-  const server = targets.find((t) => t.provider === provider) ?? null;
+  const server = targets.find((target) => target.provider === provider) ?? null;
 
   const submit = () => {
     if (!server) return;
     const model = name.trim();
-    const problem = nameProblem(model) ?? (server.models.some((m) => m.id === model) ? `${server.name} already has ${model}.` : null);
+    const problem = nameProblem(model) ?? (server.models.some((m) => m.id === model) ? t("modelDialogs.pull.alreadyHas", "{{server}} already has {{model}}.", { server: server.name, model }) : null);
     if (problem) {
       setError(problem);
       return;
@@ -93,42 +96,52 @@ export function PullModelDialog({ isOpen, targets, initial, onClose }: { isOpen:
             }}
           >
             <Heading slot="title" className="dialog-title">
-              Pull a Model
+              {t("modelDialogs.pull.title", "Pull a Model")}
             </Heading>
             {targets.length === 0 ? (
               <p className="muted">
-                Quayside pulls into Ollama and Docker Model Runner, and neither is running on this computer. Start one, and this page lists it. LM Studio, Foundry Local and Podman AI Lab get their
-                own models.
+                {t(
+                  "modelDialogs.pull.noServers",
+                  "Quayside pulls into Ollama and Docker Model Runner, and neither is running on this computer. Start one, and this page lists it. LM Studio, Foundry Local and Podman AI Lab get their own models.",
+                )}
               </p>
             ) : (
               <>
                 {targets.length > 1 && (
                   <RadioGroup className="models-pull-into" orientation="horizontal" value={provider} onChange={(v) => (setProvider(v as Provider), setError(null))}>
-                    <Label className="field-label">Into</Label>
+                    <Label className="field-label">{t("modelDialogs.pull.into.label", "Into")}</Label>
                     <div className="models-pull-choices">
-                      {targets.map((t) => (
-                        <Radio key={t.provider} value={t.provider} className="radio-chip">
-                          {t.name}
+                      {targets.map((target) => (
+                        <Radio key={target.provider} value={target.provider} className="radio-chip">
+                          {target.name}
                         </Radio>
                       ))}
                     </div>
                   </RadioGroup>
                 )}
                 <TextField className="field" value={name} onChange={(v) => (setName(v), setError(null))} isInvalid={!!error} autoFocus name="model-name">
-                  <Label className="field-label">{targets.length > 1 ? "Model" : `Model for ${server?.name}`}</Label>
+                  <Label className="field-label">
+                    {targets.length > 1 ? t("modelDialogs.pull.model.label", "Model") : t("modelDialogs.pull.model.labelFor", "Model for {{server}}", { server: server?.name ?? "" })}
+                  </Label>
                   <Input className="input mono" placeholder={SUGGESTED[provider ?? "ollama"]?.[0]} spellCheck={false} autoComplete="off" />
                   <Text slot="description" className="field-description">
-                    {provider === "modelRunner" ? "A name from Docker Hub's ai namespace, such as ai/smollm2, or an hf.co name." : "A name from Ollama's library, such as qwen3:0.6b."}
+                    {provider === "modelRunner"
+                      ? t("modelDialogs.pull.model.hintModelRunner", "A name from Docker Hub's {{namespace}} namespace, such as {{example}}, or an {{host}} name.", {
+                          namespace: "ai",
+                          example: "ai/smollm2",
+                          host: "hf.co",
+                        })
+                      : t("modelDialogs.pull.model.hintOllama", "A name from Ollama's library, such as {{example}}.", { example: "qwen3:0.6b" })}
                   </Text>
                   <FieldError className="field-error">{error}</FieldError>
                 </TextField>
                 {provider && SUGGESTED[provider] && (
                   <div className="models-suggest">
-                    <span className="subtle">Small ones to start with</span>
-                    <ul className="models-suggest-list" aria-label="Small models">
+                    <span className="subtle">{t("modelDialogs.pull.suggest.title", "Small ones to start with")}</span>
+                    <ul className="models-suggest-list" aria-label={t("modelDialogs.pull.suggest.label", "Small models")}>
                       {SUGGESTED[provider]!.map((s) => (
                         <li key={s}>
-                          <Button size="sm" variant="quiet" className="mono" onPress={() => (setName(s), setError(null))} aria-label={`Use ${s}`}>
+                          <Button size="sm" variant="quiet" className="mono" onPress={() => (setName(s), setError(null))} aria-label={t("modelDialogs.pull.suggest.use", "Use {{model}}", { model: s })}>
                             {s}
                           </Button>
                         </li>
@@ -136,14 +149,18 @@ export function PullModelDialog({ isOpen, targets, initial, onClose }: { isOpen:
                     </ul>
                   </div>
                 )}
-                {provider && <p className="subtle models-pull-source">{PULL_SOURCE[provider]} The download shows in Activity, where you can cancel it.</p>}
+                {provider && (
+                  <p className="subtle models-pull-source">
+                    {PULL_SOURCE[provider]} {t("modelDialogs.pull.activity", "The download shows in Activity, where you can cancel it.")}
+                  </p>
+                )}
               </>
             )}
             <div className="dialog-actions">
-              <Button onPress={onClose}>{targets.length === 0 ? "Close" : "Cancel"}</Button>
+              <Button onPress={onClose}>{targets.length === 0 ? t("modelDialogs.close", "Close") : t("modelDialogs.cancel", "Cancel")}</Button>
               {targets.length > 0 && (
                 <Button type="submit" variant="primary">
-                  Pull
+                  {t("modelDialogs.pull.submit", "Pull")}
                 </Button>
               )}
             </div>
@@ -165,6 +182,7 @@ interface TestState {
 
 /** Test: sends the one fixed prompt to the model and shows the reply as it streams, then how fast it came. */
 export function TestModelDialog({ target, canUse, onClose, onUse }: { target: ModelTarget | null; canUse: boolean; onClose: () => void; onUse: () => void }) {
+  const t = useT();
   const [run, setRun] = useState(0);
   const [state, setState] = useState<TestState>({ phase: "running", text: "", result: null, error: null });
   const job = useRef<string | null>(null);
@@ -193,12 +211,14 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
   const status =
     state.phase === "running"
       ? state.text
-        ? "Answering…"
-        : "Waiting for the first token. A model that isn't in memory loads first."
+        ? t("modelDialogs.test.status.answering", "Answering…")
+        : t("modelDialogs.test.status.waiting", "Waiting for the first token. A model that isn't in memory loads first.")
       : state.phase === "stopped"
-        ? "Stopped."
+        ? t("modelDialogs.test.status.stopped", "Stopped.")
         : state.phase === "done" && r
-          ? `Answered in ${seconds(r.totalMs)}.${r.cutShort ? ` It stopped at Test's ${TEST_TOKENS}-token limit.` : ""}`
+          ? r.cutShort
+            ? t("modelDialogs.test.status.cutShort", "Answered in {{time}}. It stopped at Test's {{tokens}}-token limit.", { time: seconds(r.totalMs), tokens: TEST_TOKENS })
+            : t("modelDialogs.test.status.answered", "Answered in {{time}}.", { time: seconds(r.totalMs) })
           : "";
 
   return (
@@ -208,24 +228,28 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
           {target && (
             <>
               <Heading slot="title" className="dialog-title">
-                Test <span className="mono">{target.model.id}</span>
+                <T id="modelDialogs.test.title" message="Test {{model}}" values={{ model: <span className="mono">{target.model.id}</span> }} />
               </Heading>
               <div className="dialog-body models-test-body">
                 <p className="subtle">
-                  {target.server.name} at <span className="mono">{hostPort(target.server.address)}</span>. Quayside sends this one prompt and nothing else.
+                  <T
+                    id="modelDialogs.test.intro"
+                    message="{{server}} at {{address}}. Quayside sends this one prompt and nothing else."
+                    values={{ server: target.server.name, address: <span className="mono">{hostPort(target.server.address)}</span> }}
+                  />
                 </p>
                 <p className="models-test-prompt">
-                  <span className="subtle">Prompt</span>
+                  <span className="subtle">{t("modelDialogs.test.prompt", "Prompt")}</span>
                   <q>{r?.prompt ?? TEST_PROMPT}</q>
                 </p>
-                <div className="models-test-reply" aria-label="Reply" aria-busy={state.phase === "running"} role="region" tabIndex={0}>
-                  {state.text || <span className="subtle">{state.phase === "running" ? "…" : "No reply."}</span>}
+                <div className="models-test-reply" aria-label={t("modelDialogs.test.reply", "Reply")} aria-busy={state.phase === "running"} role="region" tabIndex={0}>
+                  {state.text || <span className="subtle">{state.phase === "running" ? "…" : t("modelDialogs.test.noReply", "No reply.")}</span>}
                 </div>
                 <p className="models-test-status" role="status">
                   {status}
                 </p>
                 {state.phase === "error" && state.error && (
-                  <Banner tone="danger" icon={TriangleExclamationPoint} title={`${target.model.id} didn't answer`}>
+                  <Banner tone="danger" icon={TriangleExclamationPoint} title={t("modelDialogs.test.failed", "{{model}} didn't answer", { model: target.model.id })}>
                     {state.error.message}
                   </Banner>
                 )}
@@ -233,25 +257,25 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
                   <dl className="models-test-facts">
                     {r.tokensPerSecond != null && (
                       <div>
-                        <dt className="stencil">Speed</dt>
-                        <dd className="num">{formatCount(Math.round(r.tokensPerSecond))} tokens/s</dd>
+                        <dt className="stencil">{t("modelDialogs.test.speed.label", "Speed")}</dt>
+                        <dd className="num">{t("modelDialogs.test.speed.value", "{{speed}} tokens/s", { speed: formatCount(Math.round(r.tokensPerSecond)) })}</dd>
                       </div>
                     )}
                     {r.firstTokenMs != null && (
                       <div>
-                        <dt className="stencil">First token</dt>
+                        <dt className="stencil">{t("modelDialogs.test.firstToken", "First token")}</dt>
                         <dd className="num">{seconds(r.firstTokenMs)}</dd>
                       </div>
                     )}
                     {r.loadMs != null && r.loadMs > 0 && (
                       <div>
-                        <dt className="stencil">Loading</dt>
+                        <dt className="stencil">{t("modelDialogs.test.loading", "Loading")}</dt>
                         <dd className="num">{seconds(r.loadMs)}</dd>
                       </div>
                     )}
                     {r.tokens != null && (
                       <div>
-                        <dt className="stencil">Tokens</dt>
+                        <dt className="stencil">{t("modelDialogs.test.tokens", "Tokens")}</dt>
                         <dd className="num">{formatCount(r.tokens)}</dd>
                       </div>
                     )}
@@ -261,17 +285,17 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
               <div className="dialog-actions">
                 {state.phase === "running" ? (
                   <Button icon={CircleStop} onPress={stop}>
-                    Stop
+                    {t("modelDialogs.test.stop", "Stop")}
                   </Button>
                 ) : (
                   <Button icon={RotateCw} onPress={() => setRun((n) => n + 1)}>
-                    Test Again
+                    {t("modelDialogs.test.again", "Test Again")}
                   </Button>
                 )}
-                <Button onPress={onClose}>Close</Button>
+                <Button onPress={onClose}>{t("modelDialogs.close", "Close")}</Button>
                 {canUse && state.phase === "done" && (
                   <Button variant="primary" icon={Sparkles} onPress={onUse}>
-                    Use for Quayside AI…
+                    {t("modelDialogs.test.use", "Use for Quayside AI…")}
                   </Button>
                 )}
               </div>
@@ -283,24 +307,33 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
   );
 }
 
-const PROVIDER_NAMES: Record<AiSettings["provider"], string> = { off: "Off", copilot: "GitHub Copilot", openAi: "OpenAI-Compatible", local: "Local Model" };
+/** The providers' names, as AI setup lists them. */
+const providerNames = (t: Translate): Record<AiSettings["provider"], string> => ({
+  off: t("modelDialogs.use.provider.off", "Off"),
+  copilot: "GitHub Copilot",
+  openAi: t("modelDialogs.use.provider.openAi", "OpenAI-Compatible"),
+  local: t("modelDialogs.use.provider.local", "Local Model"),
+});
 
-/** What Quayside's AI uses now, in the three rows Use for Quayside AI changes, and whether the address is one. */
-function nowRows(s: AiSettings): [string, string, string, boolean] {
+/** What Quayside's AI uses now, in the three rows Use for Quayside AI changes, and whether the address and the model are set rather than a word standing in for them. */
+function nowRows(s: AiSettings, t: Translate): [string, string, string, boolean, boolean] {
+  const names = providerNames(t);
+  const none = t("modelDialogs.use.none", "None");
   switch (s.provider) {
     case "off":
-      return ["Off", "None", "None", false];
+      return [names.off, none, none, false, false];
     case "copilot":
-      return [PROVIDER_NAMES.copilot, "GitHub's service", s.copilotModel || "Auto", false];
+      return [names.copilot, t("modelDialogs.use.copilotAddress", "GitHub's service"), s.copilotModel || t("modelDialogs.use.auto", "Auto"), false, !!s.copilotModel];
     case "openAi":
-      return [PROVIDER_NAMES.openAi, s.endpoint || "None", s.endpointModel || "None", !!s.endpoint];
+      return [names.openAi, s.endpoint || none, s.endpointModel || none, !!s.endpoint, !!s.endpointModel];
     default:
-      return [PROVIDER_NAMES.local, s.localEndpoint || "The usual address", s.localModel || "None", !!s.localEndpoint];
+      return [names.local, s.localEndpoint || t("modelDialogs.use.usualAddress", "The usual address"), s.localModel || none, !!s.localEndpoint, !!s.localModel];
   }
 }
 
 /** Use for Quayside AI: the AI setup rows now and after, then Cancel (focused) or Use This Model. */
 export function UseForAiDialog({ target, onClose }: { target: ModelTarget | null; onClose: () => void }) {
+  const t = useT();
   const ai = useAi();
   const update = useAiUpdate();
   const { notify } = useActivity();
@@ -315,18 +348,23 @@ export function UseForAiDialog({ target, onClose }: { target: ModelTarget | null
     try {
       await update(aiApi.save({ ...view.settings, ...aiPatch(target.server, target.model.id) }));
       notify(
-        { tone: "ok", title: `Quayside's AI now uses ${target.model.id}`, description: `${target.server.name} at ${hostPort(target.server.address)}.`, action: { label: "Open AI Setup", href: "/ai" } },
+        {
+          tone: "ok",
+          title: t("modelDialogs.use.done", "Quayside's AI now uses {{model}}", { model: target.model.id }),
+          description: t("modelDialogs.use.doneDetail", "{{server}} at {{address}}.", { server: target.server.name, address: hostPort(target.server.address) }),
+          action: { label: t("modelDialogs.use.openAiSetup", "Open AI Setup"), href: "/ai" },
+        },
         "success",
       );
       onClose();
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't save the AI settings", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("modelDialogs.use.failed", "Couldn't save the AI settings"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setSaving(false);
     }
   };
 
-  const now = view ? nowRows(view.settings) : null;
+  const now = view ? nowRows(view.settings, t) : null;
   return (
     <ModalOverlay className="modal-overlay" isOpen={!!target} onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal className="modal modal-wide">
@@ -335,59 +373,65 @@ export function UseForAiDialog({ target, onClose }: { target: ModelTarget | null
             target && (
               <>
                 <Heading slot="title" className="dialog-title">
-                  Use <span className="mono">{target.model.id}</span> for Quayside AI?
+                  <T id="modelDialogs.use.title" message="Use {{model}} for Quayside AI?" values={{ model: <span className="mono">{target.model.id}</span> }} />
                 </Heading>
                 <div className="dialog-body models-use">
-                  <p>Diagnose, Explain, the other assists and Ask Quayside send their questions to this model on {target.server.name}, on this computer.</p>
+                  <p>
+                    {t("modelDialogs.use.body", "Diagnose, Explain, the other assists and Ask Quayside send their questions to this model on {{server}}, on this computer.", {
+                      server: target.server.name,
+                    })}
+                  </p>
                   {now && (
-                    <table className="kv models-use-change" aria-label="What changes in AI setup">
+                    <table className="kv models-use-change" aria-label={t("modelDialogs.use.table.label", "What changes in AI setup")}>
                       <thead>
                         <tr>
                           <th scope="col">
-                            <span className="visually-hidden">Setting</span>
+                            <span className="visually-hidden">{t("modelDialogs.use.table.setting", "Setting")}</span>
                           </th>
-                          <th scope="col">Now</th>
-                          <th scope="col">After</th>
+                          <th scope="col">{t("modelDialogs.use.table.now", "Now")}</th>
+                          <th scope="col">{t("modelDialogs.use.table.after", "After")}</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr>
-                          <th scope="row">Provider</th>
+                          <th scope="row">{t("modelDialogs.use.table.provider", "Provider")}</th>
                           <td>{now[0]}</td>
-                          <td>{PROVIDER_NAMES.local}</td>
+                          <td>{providerNames(t).local}</td>
                         </tr>
                         <tr>
-                          <th scope="row">Address</th>
+                          <th scope="row">{t("modelDialogs.use.table.address", "Address")}</th>
                           <td className={now[3] ? "mono" : undefined}>{now[1]}</td>
                           <td className="mono">{target.server.api}</td>
                         </tr>
                         <tr>
-                          <th scope="row">Model</th>
-                          <td className={now[2] === "Auto" || now[2] === "None" ? undefined : "mono"}>{now[2]}</td>
+                          <th scope="row">{t("modelDialogs.use.table.model", "Model")}</th>
+                          <td className={now[4] ? "mono" : undefined}>{now[2]}</td>
                           <td className="mono">{target.model.id}</td>
                         </tr>
                       </tbody>
                     </table>
                   )}
                   {blocked ? (
-                    <Banner tone="info" icon={Lock} title="Quayside's AI can't use it" quiet>
+                    <Banner tone="info" icon={Lock} title={t("modelDialogs.use.blocked", "Quayside's AI can't use it")} quiet>
                       {blocked}
                     </Banner>
                   ) : target.model.tools === false ? (
-                    <Banner tone="warn" icon={TriangleExclamationPoint} title={`${target.model.id} wasn't trained to call tools`} quiet>
-                      The assists read logs and inspect containers through tools, so its answers may stop before they find the cause. A model that calls tools, such as qwen3 or llama3.2, does
-                      better.
+                    <Banner tone="warn" icon={TriangleExclamationPoint} title={t("modelDialogs.use.noTools.title", "{{model}} wasn't trained to call tools", { model: target.model.id })} quiet>
+                      {t(
+                        "modelDialogs.use.noTools.body",
+                        "The assists read logs and inspect containers through tools, so its answers may stop before they find the cause. A model that calls tools, such as qwen3 or llama3.2, does better.",
+                      )}
                     </Banner>
                   ) : null}
-                  {view && !view.runtime.installed && !blocked && <p className="subtle">AI setup also downloads the Copilot runtime the assists run on, once.</p>}
+                  {view && !view.runtime.installed && !blocked && <p className="subtle">{t("modelDialogs.use.runtime", "AI setup also downloads the Copilot runtime the assists run on, once.")}</p>}
                 </div>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
-                    Cancel
+                    {t("modelDialogs.cancel", "Cancel")}
                   </Button>
                   {!blocked && (
                     <Button variant="primary" isPending={saving} isDisabled={!view || !!already} onPress={() => void confirm()}>
-                      {already ? "In Use" : "Use This Model"}
+                      {already ? t("modelDialogs.use.inUse", "In Use") : t("modelDialogs.use.submit", "Use This Model")}
                     </Button>
                   )}
                 </div>
