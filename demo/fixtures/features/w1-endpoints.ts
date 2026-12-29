@@ -8,6 +8,8 @@ import type { Answer, Endpoint, Owner, Probe, Reach, Reserved, ReservedRange } f
 import { kubeForwards, kubeForwardStart } from "../kube";
 import type { Handler } from "../plumbing";
 import { containerList, onLinux, onMac, scenario } from "../world";
+// Quayside's own listeners join the list while local domains are on, as endpoints.rs adds them.
+import { domainAnswer, domainEndpoints, domainOwners } from "./w3-local-domains";
 
 const ID = "w1-endpoints";
 
@@ -71,6 +73,7 @@ function build(kind: EngineKind, containers: Container[]): Endpoint[] {
       check: f.state === "running" ? `127.0.0.1:${f.localPort}` : null,
     });
   }
+  out.push(...domainEndpoints());
   return out.sort((a, b) => a.hostPort - b.hostPort || a.protocol.localeCompare(b.protocol));
 }
 
@@ -78,6 +81,8 @@ const http = (status: number, title: string | null, more: Partial<Extract<Answer
 
 function answerFor(check: string): Answer {
   const port = Number(check.slice(check.lastIndexOf(":") + 1));
+  const ours = domainAnswer(port);
+  if (ours) return ours;
   if (kubeForwards().some((f) => f.localPort === port)) return http(200, "Welcome to nginx!");
   switch (port) {
     case 8080:
@@ -142,6 +147,7 @@ function owners(ports: number[]): Owner[] {
     if (is("conflict") && port === 3000) out.push({ port, protocol: "tcp", address: "127.0.0.1", pid: 4812, process: "node.exe", role: null });
     if (port === 5432 && !onMac) out.push({ port, protocol: "tcp", address: "0.0.0.0", pid: 4120, process: onLinux ? "postgres" : "postgres.exe", role: null });
   }
+  out.push(...domainOwners(ports));
   return out;
 }
 

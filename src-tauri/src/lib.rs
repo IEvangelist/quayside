@@ -17,6 +17,7 @@ mod devcontainers;
 pub mod distros;
 mod dockerapi;
 mod dockertools;
+mod domains;
 mod endpoints;
 mod energy;
 pub mod engine;
@@ -99,6 +100,7 @@ fn shut_down(app: &AppHandle) {
     // Held removals go on to the engine before its endpoint closes.
     testsessions::shut_down();
     dockerapi::shut_down(app);
+    domains::shut_down();
     engine::remote::commands::shut_down();
     kube::cluster::shut_down();
     if let Some(state) = app.try_state::<state::AppState>() {
@@ -260,6 +262,8 @@ pub fn run() {
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
             app.manage(kube::Forwards::default());
+            // After AppState: local domains read the active engine's containers while the flag is on.
+            domains::init(app.handle(), &data);
             let ai = ai::Ai::new(data.clone());
             // After an update that moved the Copilot runtime on, the old one goes, off the startup path.
             let pruner = ai.clone();
@@ -764,6 +768,12 @@ pub fn run() {
             podman::commands::podman_checkpoint,
             podman::commands::podman_restore,
             endpoints::inside::endpoints_inside,
+            domains::local_domains_status,
+            domains::local_domains_trust,
+            domains::local_domains_remove_authority,
+            domains::local_domains_create_authority,
+            domains::local_domains_check,
+            domains::local_domains_hosts,
             features::features_list,
             features::features_set,
             saver::commands::resource_saver_status,

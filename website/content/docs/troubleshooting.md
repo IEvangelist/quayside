@@ -91,6 +91,20 @@ On Podman the line under it can read *Nothing listens inside the container*: Pod
 
 **Copy Compose Command** on a [stack's](/docs/apps#parallel-stacks) page copies a `docker compose` command that merges an override file after the app's own files. The override replaces the stack's ports with Compose's `!override` tag, which Docker Compose reads from version 2.24, so an older Compose stops before it starts anything. `docker compose version` shows which one you have. Update it, or start the stack from the Apps page, which doesn't use the override.
 
+## A local domain doesn't open
+
+**Settings** > **Local domains** has a checklist that stops at the step that fails, and **Check** opens a name through Quayside to show what answers. For [local domains](/docs/local-domains):
+
+| You see | Do this |
+|---|---|
+| The browser warns about the certificate | Your computer doesn't trust Quayside's certificate authority yet: select **Trust…**, or on Linux run the commands the checklist shows. Restart a browser that was open while you trusted it. Firefox on Linux needs the command for its profiles |
+| *Quayside couldn't keep the certificate authority's key in the credential store* | On Linux, Quayside keeps the key with a Secret Service, such as GNOME Keyring or KWallet, which has to be running and unlocked. Once it is, select **Make One** |
+| Names open at port 8080 or 8443 | Another program holds port 80 or 443, and the first step names it. Close that program, or stop it listening on 80 or 443, then turn local domains off and on again |
+| On Linux, HTTP doesn't listen | Linux lets a program use ports below 1024 only with a capability. Run the `setcap` command the first step shows, then turn local domains off and on again |
+| *No container answers to* the name | Nothing has that name: the container stopped, publishes no web port, or another container got the name first. **Names** lists every name and what got in the way of others |
+| *isn't answering* | The container has the name, but nothing answered at the port it publishes. Check its logs: the app may still be starting, or listen on another port |
+| A program, such as an SDK, can't find the name | It asks the system, which may not know names under `.localhost`. **Show Hosts Lines…** gives the lines for the hosts file and the command that adds them |
+
 ## Corporate networks and VPNs
 
 When containers can't reach something your computer can, run [Network Doctor](/docs/diagnostics#network-doctor) from **Diagnostics** > **Network Doctor**, or select **Run Network Doctor** on the pull or Explore error. It follows the way out from a container to the host and stops at the hop that breaks:

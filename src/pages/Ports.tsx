@@ -11,6 +11,7 @@ import {
   Copy,
   Ellipsis,
   ExternalLink,
+  Globe,
   Group,
   Info,
   LoaderCircle,
@@ -27,7 +28,7 @@ import {
   Unplug,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button as AriaButton, Cell, Dialog, Heading, Input, Label, Link, Modal, ModalOverlay, Row, Table, TableBody, TableHeader, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -68,11 +69,12 @@ import {
   type Reserved,
 } from "../lib/endpoints";
 import { kubeApi } from "../lib/kube";
+import { routesOfEndpoint, useListening, useRoutes, type DomainRoute } from "../lib/localDomains";
 import { looksInfra, podOfEndpoint, useNothingInside, usePods, type Pod } from "../lib/podman";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import { formatCount, pluralize } from "../lib/format";
 
-type ColumnId = "address" | "status" | "target" | "holder" | "engine" | "actions";
+type ColumnId = "address" | "name" | "status" | "target" | "holder" | "engine" | "actions";
 
 const COLUMNS: (ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean })[] = [
   { id: "address", label: "Address", className: "", min: 128, max: 240, grow: 1, sortable: true },
@@ -82,6 +84,10 @@ const COLUMNS: (ColumnSpec & { id: ColumnId; label: string; className: string; s
   { id: "engine", label: "Engine", className: "", min: 96, max: 200, hide: 1, sortable: true },
   { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true, sortable: false },
 ];
+
+/** With local domains on, each port's name follows its address. */
+// With names on, the address keeps room for a five-digit port such as localhost:18888.
+const NAMED_COLUMNS: typeof COLUMNS = [{ ...COLUMNS[0], min: 156 }, { id: "name", label: "Name", className: "", min: 128, max: 260, grow: 1, sortable: true }, ...COLUMNS.slice(1)];
 
 type Show = "all" | "web" | "problems";
 
@@ -132,6 +138,8 @@ function targetHref(e: Endpoint, pod?: Pick<Pod, "name">): string | null {
       return "/sandboxes";
     case "forward":
       return "/kubernetes";
+    case "domains":
+      return "/settings?section=local-domains";
     default:
       return null;
   }
@@ -149,6 +157,8 @@ function targetText(e: Endpoint, pod?: Pick<Pod, "name">): string {
       return t.name;
     case "forward":
       return `${t.resource} ${t.namespace} ${t.context}`;
+    case "domains":
+      return "Local domains";
     default:
       return e.address;
   }
@@ -160,7 +170,7 @@ function containerNameOf(e: Endpoint): string | null {
 }
 
 function engineText(e: Endpoint): string {
-  return e.engine ? engineNames[e.engine] : "Kubernetes";
+  return e.engine ? engineNames[e.engine] : e.target.kind === "domains" ? "Quayside" : "Kubernetes";
 }
 
 function needsLook(e: Endpoint, probe: Probe | undefined, owners: Owner[] | undefined, emptyInside = false): boolean {
@@ -214,9 +224,43 @@ function Target({ e, pod }: { e: Endpoint; pod?: Pick<Pod, "name"> }) {
           <span translate="no">{t.namespace}</span> on <span translate="no">{t.context}</span> {to}
         </>
       ));
+    case "domains":
+      return title(Globe, "Local domains", targetHref(e), <>{`${pluralize(t.names, "name")} · ${t.https ? "HTTPS" : "HTTP"}`}</>);
     default:
       return <span className="subtle">{e.address}</span>;
   }
+}
+
+/** A port's local domain names: the first opens in the browser, and the rest are counted. */
+function NameCell({ e, names, openable }: { e: Endpoint; names: DomainRoute[]; openable: boolean }) {
+  if (e.target.kind === "domains") return <span className="subtle">Every name</span>;
+  const shown = names.find((r) => r.url) ?? names[0];
+  if (!shown) {
+    return (
+      <span className="subtle" title="No name opens this port">
+        —
+      </span>
+    );
+  }
+  const more = names.length - 1;
+  return (
+    <span className="cell-primary">
+      {shown.url && openable ? (
+        <AriaButton className="cell-title cell-link mono ports-address" onPress={() => openPort(shown.url!)}>
+          <span title={`Open ${shown.url} in your browser`} translate="no">
+            {shown.name}
+          </span>
+        </AriaButton>
+      ) : (
+        <span className="cell-title mono" translate="no" title={shown.name}>
+          {shown.name}
+        </span>
+      )}
+      <span className="cell-sub" title={more > 0 ? names.map((r) => r.name).join("\n") : undefined}>
+        {more > 0 ? `and ${pluralize(more, "more name")}` : shown.url?.startsWith("https:") ? "HTTPS" : "HTTP"}
+      </span>
+    </span>
+  );
 }
 
 function Holder({ e, owners, isError }: { e: Endpoint; owners: Owner[] | undefined; isError: boolean }) {
@@ -231,13 +275,16 @@ function Holder({ e, owners, isError }: { e: Endpoint; owners: Owner[] | undefin
   }
   const clash = others[0];
   const relay = isRelay(shown, e);
+  const ours = e.target.kind === "domains";
   const pid = shown.pid != null ? `PID ${shown.pid}` : "PID unknown";
-  const role = relay ? (e.target.kind === "forward" ? "Port-forward" : "Engine relay") : null;
-  const explain = relay
-    ? e.target.kind === "forward"
-      ? `kubectl forwards ${e.address} to ${e.target.resource}.`
-      : `${engineText(e)} forwards ${e.address} to the container through ${shown.process ?? "this program"}.`
-    : programName(shown);
+  const role = ours ? "Local domains" : relay ? (e.target.kind === "forward" ? "Port-forward" : "Engine relay") : null;
+  const explain = ours
+    ? `Quayside listens on ${e.address} for local domains, and opens each name's container.`
+    : relay
+      ? e.target.kind === "forward"
+        ? `kubectl forwards ${e.address} to ${e.target.resource}.`
+        : `${engineText(e)} forwards ${e.address} to the container through ${shown.process ?? "this program"}.`
+      : programName(shown);
   return (
     <span className="cell-primary">
       <span className="cell-title mono ports-program" translate="no" title={explain}>
@@ -274,6 +321,18 @@ export function PortsPage() {
   const [checking, setChecking] = useState(false);
   const all = useMemo(() => endpoints ?? [], [endpoints]);
   const show = (list.filter as Show) ?? "all";
+  // Local domains, while they're on: each container port's names.
+  const routes = useRoutes();
+  const namesOf = (e: Endpoint) => routesOfEndpoint(routes, e);
+  const namedUrl = (e: Endpoint) => namesOf(e).find((r) => r.url)?.url ?? null;
+  // Quayside's own listeners are rows too: list again as soon as they start, move or stop.
+  const listening = useListening();
+  const listened = useRef(listening);
+  useEffect(() => {
+    if (listened.current === listening) return;
+    listened.current = listening;
+    void queryClient.invalidateQueries({ queryKey: [engine, "endpoints"] });
+  }, [listening, engine, queryClient]);
 
   const probeOf = (e: Endpoint) => (e.check ? probes.byCheck.get(e.check) : undefined);
   // Podman: a pod's ports belong to its infra container, shown as the pod; and ports its forwarder
@@ -292,10 +351,12 @@ export function PortsPage() {
       if (show === "problems" && !needsLook(e, probe, owners.data, emptyInside.has(e.id))) return false;
       const title = probe?.answer.kind === "http" || probe?.answer.kind === "https" ? probe.answer.title : null;
       const { shown, others } = holdersOf(e, owners.data);
-      return matches(list.query, e.address, String(e.hostPort), targetText(e, podOfEndpoint(e, pods)), engineText(e), title, shown?.process, ...others.map((o) => o.process));
+      const names = routesOfEndpoint(routes, e).map((r) => r.name);
+      return matches(list.query, e.address, String(e.hostPort), targetText(e, podOfEndpoint(e, pods)), engineText(e), title, shown?.process, ...others.map((o) => o.process), ...names);
     });
     return sortBy(filtered, list.sort, {
       address: (e) => e.hostPort * 2 + (e.protocol === "udp" ? 1 : 0),
+      name: (e) => routesOfEndpoint(routes, e)[0]?.name ?? null,
       status: (e) => {
         const answer = e.check ? probes.byCheck.get(e.check)?.answer : undefined;
         const kind = answer?.kind === "tcp" && emptyInside.has(e.id) ? "noReply" : answer?.kind;
@@ -305,9 +366,9 @@ export function PortsPage() {
       holder: (e) => holdersOf(e, owners.data).shown?.process ?? "",
       engine: (e) => engineText(e),
     });
-  }, [all, show, list.query, list.sort, probes.byCheck, owners.data, emptyInside, pods]);
+  }, [all, show, list.query, list.sort, probes.byCheck, owners.data, emptyInside, pods, routes]);
 
-  const layout = useColumnLayout("ports", COLUMNS, [visible, probes.byCheck, owners.data], visible.map((e) => e.id).join(","));
+  const layout = useColumnLayout("ports", routes ? NAMED_COLUMNS : COLUMNS, [visible, probes.byCheck, owners.data, routes], visible.map((e) => e.id).join(","));
   const columns = layout.columns;
 
   const checkAgain = async () => {
@@ -346,15 +407,17 @@ export function PortsPage() {
     const container = name ? containers.data?.find((c) => c.name === name) : undefined;
     const several = container ? webPorts(container.ports).length > 1 : false;
     const isDefault = name ? saved[name] === e.target.port : false;
-    const goto: Record<string, string> = { container: "Open Container", service: "Open App", sandbox: "Open Sandboxes", forward: "Open Kubernetes" };
+    const goto: Record<string, string> = { container: "Open Container", service: "Open App", sandbox: "Open Sandboxes", forward: "Open Kubernetes", domains: "Open Local Domains" };
     const pod = podFor(e);
+    const named = namedUrl(e);
+    const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    const gotoIcon = pod ? Group : e.target.kind === "service" ? Blocks : e.target.kind === "forward" ? ShipWheel : e.target.kind === "domains" ? Globe : Box;
     return [
-      { id: "open", label: "Open in Browser", icon: ExternalLink, disabled: !openable },
+      { id: "open", label: "Open in Browser", icon: ExternalLink, disabled: !openable, hint: named ? bare(named) : undefined },
+      ...(named ? [{ id: "open-address", label: `Open ${e.address}`, icon: ExternalLink, disabled: !openable }] : []),
       { id: "copy", label: "Copy Address", icon: Copy, separatorBefore: true },
-      { id: "copy-url", label: "Copy URL", icon: Copy, hint: urlOf(e, probe?.answer).replace(/\/$/, "") },
-      ...(targetHref(e, pod)
-        ? [{ id: "goto", label: pod ? "Open Pod" : (goto[e.target.kind] ?? "Open"), icon: pod ? Group : e.target.kind === "service" ? Blocks : e.target.kind === "forward" ? ShipWheel : Box, separatorBefore: true }]
-        : []),
+      { id: "copy-url", label: "Copy URL", icon: Copy, hint: (named ?? urlOf(e, probe?.answer)).replace(/\/$/, "") },
+      ...(targetHref(e, pod) ? [{ id: "goto", label: pod ? "Open Pod" : (goto[e.target.kind] ?? "Open"), icon: gotoIcon, separatorBefore: true }] : []),
       ...(e.target.kind === "container" || e.target.kind === "service" ? [{ id: "trace", label: "Trace a Request…", icon: Route, disabled: e.phase !== "live" }] : []),
       ...(several
         ? [isDefault ? { id: "undefault", label: "Stop Opening This Port First", icon: StarOff } : { id: "default", label: "Open This Port First", icon: Star, hint: name ?? undefined }]
@@ -368,13 +431,16 @@ export function PortsPage() {
     const name = containerNameOf(e);
     switch (id) {
       case "open":
+        openPort(namedUrl(e) ?? urlOf(e, probe?.answer));
+        break;
+      case "open-address":
         openPort(urlOf(e, probe?.answer));
         break;
       case "copy":
         copy(e.address, "address");
         break;
       case "copy-url":
-        copy(urlOf(e, probe?.answer), "URL");
+        copy(namedUrl(e) ?? urlOf(e, probe?.answer), "URL");
         break;
       case "goto": {
         const href = targetHref(e, podFor(e));
@@ -505,16 +571,24 @@ export function PortsPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, probes.byCheck, owners.data, owners.isError, saved, emptyInside, pods]}>
+              <TableBody items={visible} dependencies={[columns, probes.byCheck, owners.data, owners.isError, saved, emptyInside, pods, routes]}>
                 {(e) => {
                   const probe = probeOf(e);
                   const status = statusOf(e, probe, emptyInside.has(e.id));
                   const openable = e.protocol === "tcp" && e.phase === "live";
                   const url = urlOf(e, probe?.answer);
+                  const names = namesOf(e);
+                  const named = names.find((r) => r.url);
                   return (
-                    <Row id={e.id} columns={columns} dependencies={[probe, owners.data, owners.isError, saved, emptyInside]} className="react-aria-Row row-enter">
+                    <Row id={e.id} columns={columns} dependencies={[probe, owners.data, owners.isError, saved, emptyInside, routes]} className="react-aria-Row row-enter">
                       {(col) => {
                         switch (col.id) {
+                          case "name":
+                            return (
+                              <Cell textValue={e.target.kind === "domains" ? "Every name" : names.map((r) => r.name).join(", ")}>
+                                <NameCell e={e} names={names} openable={openable} />
+                              </Cell>
+                            );
                           case "address":
                             return (
                               <Cell textValue={e.address}>
@@ -579,7 +653,14 @@ export function PortsPage() {
                             return (
                               <Cell>
                                 <span className="cell-actions">
-                                  <IconButton size="sm" icon={ExternalLink} label={`Open ${e.address} in your browser`} tooltip="Open in Browser" isDisabled={!openable} onPress={() => openPort(url)} />
+                                  <IconButton
+                                    size="sm"
+                                    icon={ExternalLink}
+                                    label={`Open ${named?.name ?? e.address} in your browser`}
+                                    tooltip="Open in Browser"
+                                    isDisabled={!openable}
+                                    onPress={() => openPort(named?.url ?? url)}
+                                  />
                                   <IconButton size="sm" icon={Copy} label={`Copy ${e.address}`} tooltip="Copy Address" onPress={() => copy(e.address, "address")} />
                                   <ActionMenu
                                     label={`Actions for ${e.address}`}

@@ -26049,3 +26049,106 @@ button.flight-row-head[data-focus-visible] {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ───────────── Local domains ───────────── */
+
+/* Settings > Local domains: the verdict over the setup steps, laid out as Trace a Request's. */
+.domains-setup {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.domains-asks {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  color: var(--ink-2);
+}
+
+.domains-command,
+.domains-fingerprint {
+  overflow-wrap: anywhere;
+}
+
+.domains-authority {
+  display: grid;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+.domains-authority-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.domains-names {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.domains-name-list,
+.domains-problems {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.domains-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.domains-name-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.domains-name-to {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A wildcard is text, not a link; it lines up with the names, which sit inside small buttons. */
+.domains-name-text {
+  padding: 0 var(--s2);
+  font-size: var(--text-sm);
+}
+
+.domains-details > summary {
+  cursor: pointer;
+}
+
+/* The checklist's commands wrap rather than scroll, so a long one reads whole without a scrollable region to tab to. */
+.domains-setup .trace-command code {
+  overflow-x: visible;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A node's name on the app graph, under its image. The node is the link, so this is text. */
+.graph-node-domain {
+  display: flex;
+  align-items: center;
+  gap: var(--s0-5);
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.graph-node-domain-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

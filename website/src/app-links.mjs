@@ -34,6 +34,7 @@ export const APP_LINKS = {
   "Settings > Backup": "/settings?section=backup",
   "Settings > Labs": "/settings?section=labs",
   "Settings > Organization": "/settings?section=organization",
+  "Settings > Local domains": "/settings?section=local-domains",
   "Settings > Alert rules": "/settings?section=log-alerts",
   "Settings > Resource saver": "/settings?section=resource-saver",
   "Settings > Test sessions": "/settings?section=tests",

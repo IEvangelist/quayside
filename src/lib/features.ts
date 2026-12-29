@@ -33,7 +33,7 @@ export type EffectKind = "listens" | "downloads" | "installs" | "admin" | "backg
 
 export interface FeatureEffect {
   kind: EffectKind;
-  /** A few words: "Listens on 127.0.0.1 ports 80 and 443". */
+  /** A few words: "Listens on 127.0.0.1 and ::1, ports 80 and 443". */
   text: string;
 }
 

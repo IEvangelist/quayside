@@ -10,7 +10,7 @@ Some features change your system, need administrator rights, open a listener or 
 
 ## Turn a feature on
 
-Open **Settings** > **Labs**, or type "Turn On" and the feature's name in the [command palette](/docs/command-palette). Each feature shows its name with a **PREVIEW** chip, a sentence on what it does, and **What changes**, which lists each change with an icon, such as "Listens on 127.0.0.1 ports 80 and 443" or "Asks for administrator rights once". **Docs** opens its own page on this site.
+Open **Settings** > **Labs**, or type "Turn On" and the feature's name in the [command palette](/docs/command-palette). Each feature shows its name with a **PREVIEW** chip, a sentence on what it does, and **What changes**, which lists each change with an icon, such as "Listens on 127.0.0.1 and ::1, ports 80 and 443" or "Asks for administrator rights once". **Docs** opens its own page on this site.
 
 ::shot settings-labs-confirm | Turning on the change timeline the first time: what it changes, with Cancel and Turn On
 
@@ -61,3 +61,4 @@ The variable never overrides managed settings. While it's set, Labs names the fe
 | [Local models](/docs/local-models) | `local-models` | Lists the model servers on this computer and their models, asking each on 127.0.0.1 only while the Models page or AI setup is open. Pulls the models you choose and the ones a compose file declares, and runs Ollama in a container for apps with models where Docker Model Runner isn't running. Off, nothing asks the servers, and apps start without their models |
 | [Parallel stacks](/docs/apps#parallel-stacks) | `parallel-stacks` | Runs a compose file in a linked git worktree as a stack of its own, named after its branch, with its own host ports on 127.0.0.1, networks and volumes, so branches run side by side. Off, a worktree's file runs as written, and stacks you have keep their names and ports until you remove them |
 | [Keep test containers and stable ports](/docs/testcontainers#keep-containers) | `testcontainers-control` | Holds back removals from Testcontainers runs until you release them, so their containers stay to look inside, and listens on the `127.0.0.1` ports you pick for test containers. Off, every held removal goes on to the engine and the ports close |
+| [Local domains and HTTPS](/docs/local-domains) | `local-domains` | Opens each container that publishes a web port at a name such as `web.shop.localhost`, over HTTPS. Listens on 127.0.0.1 and ::1, ports 80 and 443, keeps a certificate authority's key in the credential store, and adds it to your trusted roots once you choose **Trust**. Off, nothing listens, and the certificate authority stays until you remove it |

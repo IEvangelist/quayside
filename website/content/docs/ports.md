@@ -20,6 +20,8 @@ The Ports page lists every port published on your computer by containers, Compos
 
 Selecting a row opens what's behind the port: the container, the app, Sandboxes or Kubernetes. Each row has **Open in Browser** and **Copy Address**, and its **More actions** menu adds **Copy URL**, **Trace a Request…** for a container, **Open This Port First** for a container with more than one port, and **Stop Forwarding** for a port-forward.
 
+With [local domains](/docs/local-domains) on, a **Name** column shows the name each port opens at, such as `web.shop.localhost`, and **Open in Browser** opens the name. Quayside's own ports for local domains, 80 and 443 or the ports it took instead, are rows of their own, going to *Local domains*.
+
 **All**, **Web** and **Problems** narrow the list. **Web** keeps the ports that answer over HTTP or HTTPS. **Problems** keeps the ports that need a look: those nothing answers behind, and those another program listens on too. The filter box matches addresses, ports, containers, apps, page titles and programs.
 
 ::engines Ports page

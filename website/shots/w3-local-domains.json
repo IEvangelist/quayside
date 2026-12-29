@@ -1,0 +1,54 @@
+[
+  {
+    "id": "local-domains",
+    "alt": "Settings > Local domains. A banner says names open over HTTPS without a warning and plain HTTP redirects to HTTPS. The checklist passes every step: HTTP on port 80 and HTTPS on port 443 at 127.0.0.1 and ::1, the certificate authority Quayside local domains 1a2b3c4d, Windows trusts it, and api.shop.localhost answered HTTP 200. Names lists each name with the container and port it opens: api.shop.localhost, aspire-dashboard.localhost, docs.localhost and every name under it from the docs-site container's label, and web.shop.localhost, with each container's own name.",
+    "route": "?flags=local-domains&scenario=w3-local-domains-trusted#/settings?section=local-domains",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Check", "exact": true } }, { "wait": 900 }],
+    "height": 1000,
+    "settle": 700,
+    "mac": {
+      "alt": "Settings > Local domains on macOS. Every step passes: HTTP on port 80 and HTTPS on port 443, the certificate authority, macOS trusts it, and api.shop.localhost answered HTTP 200, with every name listed under it."
+    },
+    "linux": {
+      "alt": "Settings > Local domains on Linux. HTTPS listens on port 8443, since Linux lets only programs with the CAP_NET_BIND_SERVICE capability use ports below 1024, and the first step shows the setcap command that gives Quayside that capability. The certificate authority is made, and the trust step lists the commands that trust it in the system's store, in Chrome and Chromium, and in every Firefox profile, each under a comment saying what it does, with Check Again above.",
+      "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Check Again" } }, { "wait": 900 }]
+    }
+  },
+  {
+    "id": "local-domains-setup",
+    "alt": "Trust Quayside's certificate authority? over the setup checklist. Quayside local domains 1a2b3c4d signs only names under .localhost, and trusting it lets browsers open names such as api.shop.localhost over HTTPS without a warning. What will change: it adds it to Trusted Root Certification Authorities, for your account only, Cert:\\CurrentUser\\Root. Windows shows a security warning and asks whether to install it. The SHA-256 fingerprint is under it, with Cancel focused and Trust.",
+    "route": "?flags=local-domains&scenario=w3-local-domains-untrusted#/settings?section=local-domains",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Trust…" } }, { "wait": 500 }],
+    "settle": 700,
+    "mac": {
+      "alt": "Trust Quayside's certificate authority? on macOS. What will change: it adds it to your login keychain, trusted for SSL, with security add-trusted-cert. macOS asks for your password to change certificate trust settings. Cancel is focused, beside Trust."
+    }
+  },
+  {
+    "id": "local-domains-ports",
+    "alt": "The Ports page with local domains on. A Name column shows web.shop.localhost and 1 more name for localhost:8080, api.shop.localhost for localhost:3000 and aspire-dashboard.localhost for localhost:18888. Quayside's own ports, localhost:80 and localhost:443, go to Local domains with 5 names over HTTP and HTTPS, held by quayside.exe.",
+    "route": "?flags=local-domains#/ports",
+    "steps": [{ "wait": 800 }],
+    "settle": 700
+  },
+  {
+    "id": "local-domains-graph",
+    "alt": "The shop app's graph with local domains on. Under each service's image, its name: web.shop.localhost on web and api.shop.localhost on api.",
+    "route": "?flags=local-domains#/apps/shop?tab=graph",
+    "steps": [{ "wait": 900 }],
+    "settle": 800
+  },
+  {
+    "id": "local-domains-hosts",
+    "alt": "Names for other programs. Browsers and curl find every .localhost name on their own; programs that ask the system need the names in the hosts file, which needs an administrator to change, so Quayside shows the lines and never edits the file. web.shop.localhost is already in C:\\Windows\\System32\\drivers\\etc\\hosts, and the command that adds the other 4 names is ready to copy, for PowerShell opened as an administrator.",
+    "route": "?flags=local-domains#/settings?section=local-domains",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Show Hosts Lines…" } }, { "wait": 500 }],
+    "settle": 700,
+    "mac": {
+      "alt": "Names for other programs on macOS. web.shop.localhost is already in /etc/hosts, and the command that adds the other 4 names with sudo tee, then flushes the DNS cache, is ready to copy."
+    },
+    "linux": {
+      "alt": "Names for other programs on Linux. web.shop.localhost is already in /etc/hosts, and the command that adds the other 4 names with sudo tee is ready to copy."
+    }
+  }
+]

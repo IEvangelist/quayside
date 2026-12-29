@@ -41,7 +41,7 @@ A feature gets a flag when it changes the system, needs administrator rights, op
 | Flag | Feature | What turning it on does |
 |---|---|---|
 | `resource-saver` | Resource saver | Stops idle engines in the background and starts them on demand |
-| `local-domains` | Local domains and HTTPS | Listens on 127.0.0.1 ports 80 and 443 and creates a local certificate authority you trust once |
+| `local-domains` | Local domains and HTTPS | Listens on 127.0.0.1 and ::1, ports 80 and 443, and creates a local certificate authority you trust once |
 | `mcp-gateway` | MCP gateway | Runs third-party MCP servers in sandboxes and offers their tools to agents |
 | `microvm-sandboxes` | microVM sandboxes on Windows | Downloads a VM runtime of about 25 MB; needs Windows Hypervisor Platform |
 | `windows-containers` | Windows containers | Installs Docker's Windows engine as a service; asks for administrator rights |

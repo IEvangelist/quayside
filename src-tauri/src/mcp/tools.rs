@@ -64,6 +64,7 @@ mod bake;
 mod convert;
 mod craft;
 mod devcontainers;
+mod domains;
 mod energy;
 mod kubernetes;
 mod models;
@@ -656,6 +657,11 @@ pub const SPECS: &[Spec] = &[
         "Testcontainers runs through Quayside's Docker API, newest first, with each one's outcome. Give session for one run's containers: when each was ready, what removed it, its ports.",
     ),
     changer("release_test_session", "Release Test Session", "Lets a run Keep Containers holds go on: its held removals reach the engine. Asks the user first.", false),
+    reader(
+        "list_local_domains",
+        "List Local Domains",
+        "Names such as web.shop.localhost that open containers through Quayside, with each one's URL, container and port, and whether HTTPS is trusted here.",
+    ),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -783,6 +789,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "models", summary: "model servers on this computer, their models and pulls", tools: &["list_models", "pull_model"] },
     Toolset { name: "stacks", summary: "the stack a git worktree runs as", tools: &["get_stack"] },
     Toolset { name: "tests", summary: "Testcontainers runs, and releasing kept ones", tools: &["list_test_sessions", "release_test_session"] },
+    Toolset { name: "domains", summary: "names that open containers over HTTPS", tools: &["list_local_domains"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -801,6 +808,7 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("pull_model", crate::features::FeatureId::LocalModels),
     ("get_stack", crate::features::FeatureId::ParallelStacks),
     ("release_test_session", crate::features::FeatureId::TestcontainersControl),
+    ("list_local_domains", crate::features::FeatureId::LocalDomains),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -2101,6 +2109,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             parse::<NoArgs>(args)?;
             wsl::storage(ctx).await.map(render)
         }),
+        "list_local_domains" => boxed(move || async move { domains::list(ctx, parse(args)?).await.map(render) }),
         "list_pods" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             podman::list_pods(ctx).await.map(render)

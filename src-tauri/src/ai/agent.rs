@@ -561,6 +561,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             None => verb("Listing", "Listed", "test runs"),
         },
         "release_test_session" => verb("Releasing", "Released", &arg("session").map_or("a kept test run".into(), |s| format!("the test run {s}"))),
+        "list_local_domains" => verb("Listing", "Listed", "the names that open containers"),
         "list_apps" => verb("Listing", "Listed", "apps"),
         "get_app" => pair(format!("Looking at {app}"), format!("Looked at {app}'s services and how they connect")),
         "get_app_notes" => verb("Reading", "Read", &format!("the notes saved about {app}")),

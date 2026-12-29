@@ -163,6 +163,10 @@ pub fn target(e: &Value) -> String {
         Some("service") => format!("{} in {} ({}{port})", s("service"), s("app"), s("container")),
         Some("sandbox") => format!("sandbox {}{port}", s("name")),
         Some("forward") => format!("{}{port} in {} ({})", s("resource"), s("namespace"), s("context")),
+        Some("domains") => {
+            let names = t["names"].as_u64().unwrap_or(0);
+            format!("local domains, {names} name{}", if names == 1 { "" } else { "s" })
+        }
         _ => String::new(),
     }
 }
@@ -170,6 +174,7 @@ pub fn target(e: &Value) -> String {
 fn engine(e: &Value) -> String {
     match e["engine"].as_str() {
         Some(id) => names::engine_named(id).map(|k| k.display_name().to_string()).unwrap_or_else(|_| id.to_string()),
+        None if e["target"]["kind"] == "domains" => "Quayside".into(),
         None => "Kubernetes".into(),
     }
 }
@@ -298,5 +303,7 @@ mod tests {
         let forward = json!({ "target": { "kind": "forward", "resource": "svc/web", "namespace": "default", "context": "kind-dev", "port": 80 } });
         assert_eq!(target(&forward), "svc/web:80 in default (kind-dev)");
         assert_eq!(engine(&forward), "Kubernetes");
+        let domains = json!({ "target": { "kind": "domains", "names": 3, "https": true } });
+        assert_eq!((target(&domains), engine(&domains)), ("local domains, 3 names".to_string(), "Quayside".to_string()));
     }
 }

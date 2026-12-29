@@ -109,6 +109,9 @@ pub enum Target {
     Sandbox { id: String, name: String, container_id: String, port: u16 },
     /// A `kubectl port-forward` Quayside keeps running.
     Forward { id: String, context: String, namespace: String, resource: String, port: u16 },
+    /// Quayside's own listener for local domains (`crate::domains`), which opens containers by
+    /// name. `port` is the listener's own.
+    Domains { names: usize, https: bool, port: u16 },
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -310,7 +313,8 @@ pub async fn collect(backend: Option<&Backend>, data_dir: &Path, forwards: &[For
         Some(b) => b.containers().await?,
         None => Vec::new(),
     };
-    let endpoints = build(backend.map(|b| b.kind), &containers, &crate::sandbox::load(data_dir), forwards);
+    let mut endpoints = build(backend.map(|b| b.kind), &containers, &crate::sandbox::load(data_dir), forwards);
+    crate::domains::add_endpoints(&mut endpoints);
     Ok(described(endpoints).await)
 }
 
@@ -410,7 +414,9 @@ pub fn endpoints_list(state: State<'_, AppState>, forwards: State<'_, Forwards>,
         return Err(EngineError::InvalidInput(format!("Quayside lists the ports of at most {MAX_CONTAINERS} containers at once.")));
     }
     let containers: Vec<Container> = containers.into_iter().map(Listed::into_container).collect();
-    Ok(build(Some(engine), &containers, &crate::sandbox::load(&state.data_dir()), &forwards.list()))
+    let mut list = build(Some(engine), &containers, &crate::sandbox::load(&state.data_dir()), &forwards.list());
+    crate::domains::add_endpoints(&mut list);
+    Ok(list)
 }
 
 /// What answers at each of `checks` (loopback addresses from `Endpoint::check`). Answers from the

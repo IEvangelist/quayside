@@ -23,7 +23,7 @@ export const flows = [
       { click: flagSwitch("Local domains and HTTPS") },
       { expect: { role: "group", name: "Turn on Local domains and HTTPS?" } },
       { expect: { role: "button", name: "Cancel" }, state: "focused" },
-      { expect: { text: "Listens on 127.0.0.1 ports 80 and 443" } },
+      { expect: { text: "Listens on 127.0.0.1 and ::1, ports 80 and 443" } },
       { click: { role: "button", name: "Turn On", exact: true } },
       { expectIpc: { command: "features_set", args: { id: "local-domains", on: true } } },
       { expectIpc: { command: "features_list", count: 0 } },

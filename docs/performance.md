@@ -570,6 +570,19 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 | Startup JavaScript | 900 KB | 857 KB, none of it Parallel stacks': the bays, tiles and banners load with the Apps page, whose file is 45 KB |
 | Starting a stack | None | One container list and one lookup of what holds the stack's ports and its block of 100, before the first container starts |
 
+## Local domains
+
+[Local domains](../website/content/docs/local-domains.md) run only while the `local-domains` flag is on. Quayside's listeners wait on their ports: no timer runs, kept connections hold no timer, and the pooled connections to containers keep none either. The route table follows the window's own `containers_list` and the engine's events, so the feature adds no polling. Measured in a debug build on the Windows 11 test PC while other sessions' Rust builds kept it busy:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Added to a request, at the median | 2 ms | 0.53 ms over HTTP/1.1 and 1.17 ms over HTTPS with HTTP/2, on kept connections, against 0.43 ms straight to the container (`domains::tests::the_proxy_adds_under_two_milliseconds_at_p50`, beside the module's other tests). In the whole suite on 8 threads: 0.69 ms and 1.66 ms. The test takes requests straight, through HTTP and through HTTPS in turn, so load slows all three alike, and keeps the best of up to three medians |
+| CPU while idle | None | 0 ms in 10 s with both listeners and a kept connection open (`idle_proxy_uses_no_cpu`, run alone) |
+| A name's certificate | Made once, then from memory | 31 to 36 ms for the first connection to a name, then 1,000 lookups in 2.9 to 5.5 ms (`certificates_for_a_name_are_made_once_while_a_browser_keeps_asking`). Each lasts 90 days and is made again in its last week; up to 512 are kept |
+| Engine calls | None on a timer | One `inspect` per new container ID, for its `dev.quayside.domain` label, kept by ID. Engine events read the window's list again after a 400 ms pause, and a request for a name nobody has reads it again at most every 2 s |
+| A request on a real engine | None | nginx on WSL Containers 3.1.0 answered `docs.localhost` over HTTPS and `en.docs.localhost` over HTTP through the listeners (`domains::live`, on the test PC) |
+| Startup JavaScript | 900 KB | 66 bytes more than without it: the preload list naming the module. The Settings section, its checklist and dialogs load with the Settings page, and the names with the Ports page, a container's page or an app's graph |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

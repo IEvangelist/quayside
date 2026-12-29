@@ -42,7 +42,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Planned |
 | Labs and big bets | [microVM sandboxes on Windows](specs/w3-microvm-windows.md) | `microvm-sandboxes` | Planned |
 | Labs and big bets | [An MCP gateway with approvals](specs/w3-mcp-gateway.md) | `mcp-gateway` | Planned |
-| Labs and big bets | [Local domains with HTTPS](specs/w3-local-domains.md) | `local-domains` | Planned |
+| Labs and big bets | [Local domains with HTTPS](specs/w3-local-domains.md) | `local-domains` | Done |
 | Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Planned |
 | Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Planned |
 | Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Planned |

@@ -51,8 +51,9 @@ export const SAMPLE_FLAGS: DemoFlag[] = [
     title: "Local domains and HTTPS",
     summary: "Opens containers at names such as web.shop.localhost over HTTPS, with a certificate authority that signs only .localhost names.",
     effects: [
-      { kind: "listens", text: "Listens on 127.0.0.1 ports 80 and 443" },
-      { kind: "installs", text: "Adds a local certificate authority you trust once" },
+      { kind: "listens", text: "Listens on 127.0.0.1 and ::1, ports 80 and 443" },
+      { kind: "writes", text: "Keeps a certificate authority's key in the credential store" },
+      { kind: "installs", text: "Adds it to your trusted roots once you choose Trust" },
     ],
     docs: "local-domains",
   },

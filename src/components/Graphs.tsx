@@ -10,6 +10,7 @@ import {
   FileCode,
   Focus,
   Folder,
+  Globe,
   Hammer,
   HardDrive,
   ImageDown,
@@ -38,7 +39,8 @@ import { appModelLamp, contextText, servedByText } from "../lib/models";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { containerLamp, openPort } from "./status";
-import { browserUrl, savedBrowserPorts } from "../lib/endpoints";
+import { chosenWebPort, savedBrowserPorts } from "../lib/endpoints";
+import { routesOfContainer, useNamedUrl, useRoutes } from "../lib/localDomains";
 import { ActionMenu, IconButton, PlayIcon, StopIcon, type MenuAction } from "./ui";
 
 const CONDITIONS: Record<string, string> = {
@@ -366,11 +368,15 @@ function useContainerNodeMenu() {
   const navigate = useNavigate();
   const action = useContainerAction();
   const { notify } = useActivity();
+  const named = useNamedUrl();
   return (t: ContainerTarget, copyLabel: string, pinned: boolean, onPin: () => void): MenuSpec => {
     const created = !!t.id;
     const running = t.state === "running";
     const active = running || t.state === "restarting" || t.state === "paused";
-    const url = running ? browserUrl(t.name, t.ports, savedBrowserPorts()) : null;
+    // The remembered port, else the first; its name while local domains are on.
+    const { choices, chosen } = chosenWebPort(t.name, t.ports, savedBrowserPorts());
+    const port = chosen ?? choices[0];
+    const url = running && port ? (named({ id: t.id ?? undefined, name: t.name }, port.containerPort)?.url ?? port.url) : null;
     const actions: MenuAction[] = [
       { id: "open", label: "Open Container", icon: Box, disabled: !created },
       { id: "logs", label: "View Logs", icon: ScrollText, disabled: !created },
@@ -439,6 +445,8 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
   const navigate = useNavigate();
   const { notify } = useActivity();
   const modelsOn = useFeature("local-models");
+  // While local domains are on, each container's names.
+  const routes = useRoutes();
 
   const model = useMemo(() => {
     const layout = layoutAppGraph(app);
@@ -463,6 +471,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
       binds: binds.length === 0 ? null : binds.length === 1 ? baseName(binds[0].source!) : `${binds.length} folders`,
       bindTitle: binds.map((m) => `${m.source} → ${m.target}${m.readOnly ? " (read-only)" : ""}`).join("\n"),
       dots: c.networks.map((n) => model.networkKeys.indexOf(n)).filter((i) => i >= 0),
+      names: c.containerId || c.containerName ? routesOfContainer(routes, { id: c.containerId, name: c.containerName }).filter((r) => r.url) : [],
     };
   };
   const box = (name: string) => model.pos.get(name)!;
@@ -498,16 +507,20 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
     ],
     nodes: [
       ...model.containers.map((c) => {
-        const { ports, volumes, binds, dots } = facts(c);
+        const { ports, volumes, binds, dots, names } = facts(c);
         const lamp = serviceLamp(c);
         const meta = [c.role === "init" ? lamp.label : "", ports.length ? `:${ports.join(", :")}` : "", [...volumes, binds ?? ""].filter(Boolean).join(", ")].filter(Boolean).join("  ·  ");
+        const image = { text: c.image ?? "", mono: true, muted: true };
         return {
           id: c.name,
           ...box(c.name),
           title: c.name,
           badge: roleTag(c) ?? undefined,
           lamp: lamp.tone,
-          lines: c.role === "sidecar" ? [{ text: c.image ?? "", mono: true, muted: true }] : [{ text: c.image ?? "", mono: true, muted: true }, ...(meta || dots.length ? [{ text: meta, dots }] : [])],
+          lines:
+            c.role === "sidecar"
+              ? [image]
+              : [image, ...(names.length ? [{ text: names[0].name, mono: true }] : []), ...(meta || dots.length ? [{ text: meta, dots }] : [])],
         };
       }),
       ...model.models.map(({ id, info }) => ({
@@ -675,7 +688,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
           );
         })}
         {model.containers.map((c) => {
-          const { ports, volumes, binds, bindTitle } = facts(c);
+          const { ports, volumes, binds, bindTitle, names } = facts(c);
           const p = box(c.name);
           const lamp = serviceLamp(c);
           const tag = roleTag(c);
@@ -694,6 +707,13 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
               <span className="graph-node-image mono subtle" translate="no">
                 {c.image}
               </span>
+              {!sidecar && names.length > 0 && (
+                <span className="graph-node-domain mono" translate="no" title={names.map((r) => r.name).join("\n")}>
+                  <Globe size={11} aria-hidden="true" />
+                  <span className="graph-node-domain-name">{names[0].name}</span>
+                  {names.length > 1 && <span className="subtle">+{names.length - 1}</span>}
+                </span>
+              )}
               {!sidecar && (
                 <span className="graph-node-meta">
                   {c.role === "init" && <span className="graph-state" data-tone={lamp.tone}>{lamp.label}</span>}
@@ -719,6 +739,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 {sidecar ? `, shares ${c.sidecarOf}'s network` : ""}
                 {waits.length ? `, starts after ${waits.join(" and ")}` : ""}
                 {volumes.length ? `, mounts ${volumes.join(" and ")}` : ""}
+                {!sidecar && names.length ? `, opens at ${names.map((r) => r.name).join(" and ")}` : ""}
               </span>
             </>
           );

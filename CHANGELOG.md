@@ -77,6 +77,16 @@ Each run of Testcontainers through Quayside's Docker API shows up on the new **T
 - `quayside tests` lists the sessions, and `quayside tests release` lets a kept one go. Agents get `list_test_sessions` and `release_test_session` in the MCP server's new `tests` toolset.
 - Recording reads request headers and the engine's small answers, never request bodies, and adds a few microseconds to a request. **Settings** > **Test sessions** turns it off.
 
+### Local domains with HTTPS (Labs)
+
+Containers open at names such as `web.shop.localhost` as well as at port numbers, over HTTPS without a certificate warning. It's in **Settings** > **Labs**, off until you turn it on.
+
+- Every running container that publishes a web port gets a name: `<service>.<app>.localhost` for a service of a Compose app and `<container>.localhost` for any container. A `dev.quayside.domain` label adds names of your own, such as `docs.localhost`, or `*.docs.localhost` for every name under one.
+- Quayside listens on ports 80 and 443 of `127.0.0.1` and `::1` only, and passes each request to the container's published port with WebSockets, HTTP/2 and gRPC intact. When another program holds a port, it takes 8080 or 8443 and names the program.
+- It makes a certificate authority that can sign only names under `.localhost`, keeps its key in the credential store, and signs each name's certificate when a browser first asks. **Trust…** lists what changes before your system asks: your account's trusted roots on Windows, your login keychain on macOS, and the commands to run on Linux. **Remove…** takes it out again.
+- **Settings** > **Local domains** walks through setup as a checklist, with **Check** to open a name through Quayside, and shows every name and what it opens. The Ports page gets a **Name** column, Open in Browser and app graphs open containers at their names, and **Show Hosts Lines…** gives the hosts-file lines for programs that don't find `.localhost` names.
+- `quayside domains` lists the names in a terminal, and agents read them with the MCP server's `list_local_domains` tool, in the new `domains` toolset.
+
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

@@ -18,12 +18,14 @@ export type Protocol = "tcp" | "udp";
 export type Reach = "everywhere" | "thisComputer" | "address";
 export type Phase = "live" | "paused" | "restarting" | "starting";
 
-/** What's behind a port. Later kinds (a local domain name) arrive as other `kind`s and show by address alone. */
+/** What's behind a port. A kind this version doesn't know shows by its address alone. */
 export type Target =
   | { kind: "container"; id: string; name: string; image: string; port: number }
   | { kind: "service"; app: string; service: string; containerId: string; container: string; image: string; port: number }
   | { kind: "sandbox"; id: string; name: string; containerId: string; port: number }
-  | { kind: "forward"; id: string; context: string; namespace: string; resource: string; port: number };
+  | { kind: "forward"; id: string; context: string; namespace: string; resource: string; port: number }
+  /** Quayside's own listener for local domains; `port` is the listener's. */
+  | { kind: "domains"; names: number; https: boolean; port: number };
 
 export interface Endpoint {
   id: string;

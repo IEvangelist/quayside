@@ -77,8 +77,9 @@ copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runt
 async-trait = "0.1"
 regex = "1"
 # The Docker Engine API endpoint (src/dockerapi): HTTP/1.1 with upgrades, proxied to the engine.
-hyper = { version = "1.13", features = ["http1", "server", "client"] }
-hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+# Local domains (src/domains) serve HTTP/2 too, and pass requests on through a pooled client.
+hyper = { version = "1.13", features = ["http1", "http2", "server", "client"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio", "server-auto", "client-legacy", "http1", "http2"] }
 http-body-util = "0.1.5"
 http = "1"
 bytes = "1"
@@ -87,6 +88,9 @@ bytes = "1"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 getrandom = "0.4"
 base64 = "0.23"
+# Local domains' certificate authority (src/domains/ca.rs), name-constrained to .localhost, and the
+# certificate it signs for each name. The HTTP layer's tests make certificates with it too.
+rcgen = "0.14"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -110,8 +114,6 @@ tauri = { version = "2", features = ["tray-icon", "test"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
-# Certificates for the HTTP layer's tests: a root Quayside is told to trust and one it isn't.
-rcgen = "0.14"
 # Reads the managed-preferences fixture on every OS, so the macOS policy reader is tested everywhere.
 plist = "1"
 
@@ -129,8 +131,9 @@ harness = false
 # the command line writes to the terminal it runs in (src/cli/term.rs). SystemInformation (Wdk) and
 # WindowsProgramming: the memory each WSL VM holds (src/wsldoctor/memory.rs). Power: the battery's
 # charge and discharge rate for energy estimates (src/energy/probe/windows.rs). Threading (Wdk): the
-# folder a Testcontainers test process runs in (src/testsessions/client.rs).
-windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinHttp", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_Debug", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_Ndis", "Win32_System_Console", "Wdk_System_SystemInformation", "Wdk_System_Threading", "Win32_System_WindowsProgramming", "Win32_System_Power"] }
+# folder a Testcontainers test process runs in (src/testsessions/client.rs). Cryptography: Trust in
+# local domains adds their certificate authority to the user's trusted roots (src/domains/trust.rs).
+windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinHttp", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_Debug", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_Ndis", "Win32_System_Console", "Wdk_System_SystemInformation", "Wdk_System_Threading", "Win32_System_WindowsProgramming", "Win32_System_Power", "Win32_Security_Cryptography"] }
 # Windows speech recognition for dictation (docs/ai.md), and the GPUs DXGI lists (host/gpu.rs). Same version wry uses.
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Media_SpeechRecognition", "Win32_Foundation", "Win32_Graphics_Dxgi"] }
 # WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.

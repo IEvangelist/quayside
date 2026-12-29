@@ -242,6 +242,7 @@ pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> 
     let list = backend.containers().await?;
     crate::timeline::saw(engine, &list);
     crate::energy::saw(&backend, &list);
+    crate::domains::saw(engine, &list);
     Ok(list)
 }
 

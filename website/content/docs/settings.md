@@ -201,6 +201,10 @@ Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script
 
 ::shot settings-network | A manual proxy with its sign-in, the connection test and two added certificates
 
+## Local domains
+
+With **Local domains and HTTPS** on in [Labs](/docs/labs), this section sets up names such as `web.shop.localhost` for your containers: a checklist for listening, the certificate authority and trusting it, with **Trust…** and **Check**, then every name and what it opens, the certificate authority with **Copy Certificate** and **Remove…**, and **Show Hosts Lines…** for programs that don't find the names. While the flag is off, the section has **Turn On in Labs**, and **Remove…** for a certificate authority made before. See [Local domains](/docs/local-domains).
+
 ## Kubernetes
 
 Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses whether its `quayside` context goes into your kubeconfig and whether it starts with Quayside, and downloads kubectl when it isn't on your PATH. See [Kubernetes apps](/docs/kubernetes#quaysides-cluster).

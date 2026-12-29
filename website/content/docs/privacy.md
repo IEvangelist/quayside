@@ -46,6 +46,8 @@ The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, 
 
 [Energy estimates](/docs/container-details#energy), with **Energy estimates** on in Labs, read counters this computer keeps: the name and CPU time of each running process, of which Quayside keeps only the engines', the battery's charge and discharge rate, and the processor's or a process's energy where the OS counts it. Quayside reads them as your user, keeps the last hour of figures in memory and writes nothing down. While the flag is off, nothing is read.
 
+[Local domains](/docs/local-domains), once you turn them on in Labs, keep their certificate authority's certificate and when it was made in `local-domains.json` in the data folder, and the certificate again as `local-domains-ca.pem`. Its key goes to the credential store and is never written to a file. Quayside adds the certificate to your system's trusted roots only when you select **Trust…** and agree, and **Remove…** takes it out of them, then deletes its key and its certificate. Certificates for each name are signed in memory and never saved.
+
 [Quayside's cluster](/docs/kubernetes#quaysides-cluster) keeps how you set it up in `kube-cluster.json` in the data folder: where it runs, its k3s version, its engine, agents and ports. The k3d and Helm it downloads go in Quayside's tools folder, and charts Helm reads for a preview or a values check are cached in the data folder's `helm-charts` folder. Helm keeps its own repository list and cache where it always does.
 
 To measure [WSL's disks and memory](/docs/storage#wsl-disks), Quayside reads each disk's size and runs `df` and reads the memory figures inside the running distros, except Docker Desktop's and other programs' own distros, as your user and changing nothing. It writes `.wslconfig` in your user folder only when you save a change you've seen as a diff. While **Compact Now** runs, it keeps the step it's on in the data folder's `wsl-compact` folder, and disks waiting for **Compact When Idle** are kept in Quayside's window storage on your PC.
@@ -114,6 +116,8 @@ Quayside finds your [GPUs](/docs/gpus) on your PC, from Windows' list of graphic
 The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
 
 While the [Ports](/docs/ports) page is open, Quayside connects to the ports your containers and port-forwards publish, on your PC's loopback address only, to see what answers. Those connections don't leave your PC and don't go through a proxy.
+
+With [local domains](/docs/local-domains) on, Quayside listens on ports 80 and 443 (or 8080 and 8443) of your PC's loopback addresses, `127.0.0.1` and `::1`, so programs on other computers can't reach it. It passes each request to the port a container publishes, on the same loopback address, and logs nothing about the requests. **Check** in **Settings** > **Local domains** opens one name through it, on your PC.
 
 ## This website
 
