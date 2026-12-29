@@ -1,26 +1,28 @@
-//! `quayside sandbox`: list, start and stop sandboxes, and run commands in them. Starting one for
-//! the first time shows what it can reach and asks, as the review on the Sandboxes page does.
+//! `quayside sandbox`: list, make, start and stop sandboxes, run commands in them, open their ports
+//! and read their flight records. Starting one for the first time shows what it can reach and
+//! asks, as the review on the Sandboxes page does.
 
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 
 use crate::{
     cli::{Arg, BoxFuture, Cell, Command, Complete, Ctx, Failure, Method, Parsed, Request, Tone, exit},
-    engine::model::EngineKind,
-    sandbox::{self, Sandbox, Status},
+    engine::{error::EngineError, model::EngineKind},
+    sandbox::{self, Sandbox, Status, flight, isolation, presets},
     telemetry::{self, CallKind, Caller},
 };
 
 pub const COMMAND: Command = Command {
     name: "sandbox",
-    summary: "List, start and stop sandboxes, and run commands in them",
+    summary: "List, make, start and stop sandboxes, run commands in them and read their flight records",
     order: 60,
     default: Some("list"),
-    subcommands: &[LIST, START, STOP, EXEC],
+    subcommands: &[LIST, START, STOP, EXEC, PRESETS, NEW, EXPOSE, RECORD],
     ..Command::EMPTY
 };
 
 const NAME: Arg = Arg::positional("sandbox", "The sandbox's name").complete(Complete::App("sandbox.names"));
+const PRESET_IDS: &[&str] = &["claude-code", "codex", "copilot", "opencode", "gemini", "aider"];
 
 const LIST: Command = Command {
     name: "list",
@@ -70,6 +72,67 @@ const EXEC: Command = Command {
 /// The most a command to run can be: as many arguments, and bytes, as an agent's exec_in_sandbox takes.
 const MAX_ARGS: usize = 64;
 const MAX_ARG_BYTES: usize = 16 << 10;
+
+const PRESETS: Command = Command {
+    name: "presets",
+    summary: "List the agent presets a sandbox can start from",
+    run: Some(presets_run),
+    methods: &[Method { name: "sandbox.presets", handler: presets_list }],
+    examples: &[("quayside sandbox presets", "Each agent with its image, hosts and keys")],
+    ..Command::EMPTY
+};
+
+const NEW: Command = Command {
+    name: "new",
+    summary: "Make a sandbox, from an agent preset or not; nothing runs until you start it",
+    args: &[
+        Arg::positional("name", "What to call it"),
+        Arg::value("preset", Some('p'), "<preset>", "Start from an agent preset, such as claude-code").complete(Complete::Choices(PRESET_IDS)),
+        Arg::value("folder", Some('f'), "<path>", "A project folder to share: read-write at /workspace with a preset, read-only at /work without")
+            .complete(Complete::Files),
+        Arg::value("image", Some('i'), "<image>", "The image, if not the preset's (ubuntu:24.04 without one)"),
+    ],
+    run: Some(new_run),
+    methods: &[Method { name: "sandbox.new", handler: create }],
+    examples: &[
+        ("quayside sandbox new claude-shop --preset claude-code --folder .", "A Claude Code sandbox for the project here"),
+        ("quayside sandbox new scratch", "An Ubuntu sandbox with no network and no folders"),
+    ],
+    ..Command::EMPTY
+};
+
+const EXPOSE: Command = Command {
+    name: "expose",
+    summary: "Open a sandbox's port on 127.0.0.1, or close it",
+    args: &[
+        NAME,
+        Arg::positional("port", "The port a program in the sandbox listens on"),
+        Arg::value("host-port", None, "<port>", "Answer at this port on 127.0.0.1 instead of the same one"),
+        Arg::flag("close", None, "Close the port"),
+    ],
+    run: Some(expose_run),
+    methods: &[Method { name: "sandbox.expose", handler: expose }],
+    examples: &[("quayside sandbox expose claude-shop 5173", "Reach its dev server at http://127.0.0.1:5173")],
+    ..Command::EMPTY
+};
+
+const RECORD: Command = Command {
+    name: "record",
+    summary: "Show what happened in a sandbox: commands, agents, requests, files and use",
+    args: &[
+        NAME,
+        Arg::value("last", Some('n'), "<n>", "Show this many events (20 unless you say)"),
+        Arg::flag("markdown", None, "Print the whole record as Markdown"),
+    ],
+    run: Some(record_run),
+    methods: &[Method { name: "sandbox.record", handler: record }],
+    examples: &[
+        ("quayside sandbox record claude-shop", "Its summary and the last 20 events"),
+        ("quayside sandbox record claude-shop --markdown > record.md", "The whole record, to keep or share"),
+        ("quayside sandbox record claude-shop --json", "Every event, as the JSON export"),
+    ],
+    ..Command::EMPTY
+};
 
 fn lamp(status: &str) -> (Tone, &'static str) {
     match status {
@@ -122,7 +185,12 @@ fn list_run(ctx: &mut Ctx, _: &Parsed) -> Result<i32, Failure> {
 
 fn start_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let name = parsed.required("sandbox");
-    let mut answer = ctx.call("sandbox.start", json!({ "sandbox": name }))?;
+    let json = ctx.json;
+    let mut answer = ctx.follow("sandbox.start", json!({ "sandbox": name }), |out, note| {
+        if !json {
+            show_step(out, &note);
+        }
+    })?;
     if answer["needsReview"] == Value::Bool(true) {
         let shown = answer["name"].as_str().unwrap_or(name).to_string();
         if !ctx.json {
@@ -134,7 +202,12 @@ fn start_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         if !parsed.flag("yes") && !ctx.confirm("Approve this and start it?", "--yes")? {
             return Err(Failure::declined(format!("{shown} wasn't started.")));
         }
-        answer = ctx.call("sandbox.start", json!({ "sandbox": name, "approve": answer["fingerprint"] }))?;
+        let json = ctx.json;
+        answer = ctx.follow("sandbox.start", json!({ "sandbox": name, "approve": answer["fingerprint"] }), |out, note| {
+            if !json {
+                show_step(out, &note);
+            }
+        })?;
     }
     if ctx.json {
         ctx.out.json(&answer);
@@ -142,7 +215,38 @@ fn start_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         let line = ctx.out.lamp(Tone::Run, &format!("Started {}.", answer["sandbox"]["name"].as_str().unwrap_or(name)));
         ctx.out.say(line);
     }
+    if let Some(error) = answer["installError"].as_str() {
+        return Err(Failure::failed(format!("Its install command didn't finish: {error}"))
+            .with_hint(format!("Run it again from Quayside's Sandboxes page, or with quayside sandbox exec {name} -- sh -c '<command>'.")));
+    }
     Ok(exit::OK)
+}
+
+/// What a stage of starting says on standard error, and the lines a build or an install prints.
+fn step_text(step: &str, state: &str) -> Option<&'static str> {
+    match (step, state) {
+        ("build", "running") => Some("Building the devcontainer's Dockerfile…"),
+        ("pull", "running") => Some("Pulling the image…"),
+        ("gateway", "running") => Some("Starting the egress gateway…"),
+        ("container", "running") => Some("Starting the sandbox…"),
+        ("ports", "running") => Some("Opening its ports…"),
+        ("install", "running") => Some("Running its install command…"),
+        _ => None,
+    }
+}
+
+fn show_step(out: &mut crate::cli::Out, note: &Value) {
+    let (step, state) = (note["step"].as_str().unwrap_or_default(), note["state"].as_str().unwrap_or_default());
+    match note["text"].as_str() {
+        Some(text) if state == "running" && matches!(step, "build" | "install") => out.tell(out.dim(&format!("  {text}"))),
+        Some(text) if state == "failed" => out.tell(format!("  {text}")),
+        Some(_) => {}
+        None => {
+            if let Some(line) = step_text(step, state) {
+                out.tell(line);
+            }
+        }
+    }
 }
 
 fn stop_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
@@ -222,7 +326,7 @@ fn names(req: Request) -> BoxFuture<Result<Value, Failure>> {
 fn start(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         let params: Named = req.params()?;
-        let (kind, _) = req.engine().await?;
+        let (kind, backend) = req.engine().await?;
         let s = find(&req, &params.sandbox)?;
         on_engine(kind, &s)?;
         let fingerprint = sandbox::fingerprint(&s);
@@ -235,18 +339,31 @@ fn start(req: Request) -> BoxFuture<Result<Value, Failure>> {
             }
             return Ok(json!({ "needsReview": true, "name": s.name, "fingerprint": fingerprint, "reach": sandbox::reach(&s) }));
         }
-        let view = sandbox::sandbox_start(req.state(), kind, s.id, params.approve, Caller::current()).await?;
-        Ok(json!({ "started": true, "sandbox": view }))
+        let dir = req.state().data_dir();
+        if let Some(reviewed) = &params.approve {
+            sandbox::approve(&dir, &s.id, reviewed)?;
+        }
+        let s = find(&req, &params.sandbox)?;
+        let notes = req.notes.clone();
+        let progress = move |step: sandbox::Step| {
+            notes.send(serde_json::to_value(&step).unwrap_or_default());
+        };
+        let started = sandbox::start_with(&backend, &dir, &s, sandbox::BY_CLI, &progress, &req.cancel).await?;
+        let view = sandbox::view_of(&backend, &dir, &s.id).await?;
+        Ok(json!({ "started": true, "sandbox": view, "installError": started.install_error }))
     })
 }
 
 fn stop(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         let params: Named = req.params()?;
-        let (kind, _) = req.engine().await?;
+        let (kind, backend) = req.engine().await?;
         let s = find(&req, &params.sandbox)?;
         on_engine(kind, &s)?;
-        let view = sandbox::sandbox_stop(req.state(), kind, s.id, Caller::current()).await?;
+        let dir = req.state().data_dir();
+        sandbox::stop(&backend, &s).await?;
+        sandbox::note(&dir, &s.id, sandbox::BY_CLI, "Stopped it");
+        let view = sandbox::view_of(&backend, &dir, &s.id).await?;
         Ok(json!({ "stopped": true, "sandbox": view }))
     })
 }
@@ -307,6 +424,7 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
         }
         let args = backend.argv(sandbox::exec_args(&s, &params.command, params.workdir.as_deref()));
         let started = telemetry::start();
+        let began = std::time::Instant::now();
         let mut child = crate::engine::cli::command(&backend.exe, &args).spawn().map_err(|e| Failure::failed(format!("Couldn't run the command: {e}")))?;
         crate::engine::cli::contain(&child);
         let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
@@ -316,8 +434,18 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
         let (mut out_buf, mut err_buf) = (vec![0u8; 8192], vec![0u8; 8192]);
         let mut carry = [Vec::new(), Vec::new()];
         let (mut out_done, mut err_done) = (false, false);
-        let send = |stream: usize, carry: &mut Vec<u8>| {
+        // The end of the output, for the flight record.
+        let mut tail = String::new();
+        let send = |stream: usize, carry: &mut Vec<u8>, tail: &mut String| {
             let text = text(carry);
+            tail.push_str(&text);
+            if tail.len() > 8192 {
+                let mut cut = tail.len() - 4096;
+                while !tail.is_char_boundary(cut) {
+                    cut += 1;
+                }
+                tail.drain(..cut);
+            }
             text.is_empty() || req.notes.send(json!({ "stream": (if stream == 0 { "stdout" } else { "stderr" }), "text": text }))
         };
         while !(out_done && err_done) {
@@ -334,7 +462,7 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
                 Ok(0) | Err(_) => err_done = true,
                 Ok(n) => {
                     carry[stream].extend_from_slice(if stream == 0 { &out_buf[..n] } else { &err_buf[..n] });
-                    if !send(stream, &mut carry[stream]) {
+                    if !send(stream, &mut carry[stream], &mut tail) {
                         let _ = child.kill().await;
                         return Err(Failure::interrupted());
                     }
@@ -349,7 +477,298 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
         }
         let status = child.wait().await.map_err(|e| Failure::failed(format!("Couldn't wait for the command: {e}")))?;
         telemetry::process(CallKind::Stream, &backend.exe, &args, started, Ok(status.code()));
+        let output = tail;
+        let ran = sandbox::Ran { by: sandbox::BY_CLI, command: &params.command, exit_code: status.code(), began, stdout: &output, stderr: "" };
+        sandbox::record_command(&req.state().data_dir(), &s, ran);
         Ok(json!({ "sandbox": s.name, "exitCode": status.code() }))
+    })
+}
+
+// ───────────── Presets, new sandboxes, ports and flight records ─────────────
+
+fn presets_run(ctx: &mut Ctx, _: &Parsed) -> Result<i32, Failure> {
+    let answer = ctx.call("sandbox.presets", json!({}))?;
+    if ctx.json {
+        ctx.out.json(&answer);
+        return Ok(exit::OK);
+    }
+    let rows: Vec<Vec<Cell>> = answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            let keys: Vec<String> = p["saved"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|k| format!("{}{}", k["name"].as_str().unwrap_or_default(), if k["saved"] == Value::Bool(true) { " (saved)" } else { "" }))
+                .collect();
+            let hosts: Vec<&str> = p["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            vec![
+                Cell::from(p["id"].as_str().unwrap_or_default()),
+                Cell::from(p["name"].as_str().unwrap_or_default()),
+                Cell::from(p["image"].as_str().unwrap_or_default()),
+                Cell::from(keys.join(", ")),
+                Cell::from(hosts.join(", ")),
+            ]
+        })
+        .collect();
+    ctx.out.table(&["PRESET", "AGENT", "IMAGE", "KEYS", "HOSTS"], &rows, Some(4));
+    ctx.out.tell("Make one with quayside sandbox new <name> --preset <preset> --folder <path>.");
+    Ok(exit::OK)
+}
+
+fn presets_list(_req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move { Ok(serde_json::to_value(sandbox::sandbox_presets(Caller::current()).await?).unwrap_or_default()) })
+}
+
+/// A folder as the app needs it: a full path, from where the command runs.
+fn full_path(folder: &str) -> Result<String, Failure> {
+    let path = std::path::Path::new(folder);
+    let full = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| Failure::failed(e.to_string()))?.join(path) };
+    let full = full.canonicalize().map_err(|_| Failure::not_found(format!("There's no folder at {folder}.")))?;
+    let text = full.display().to_string();
+    Ok(text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text))
+}
+
+fn new_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let folder = parsed.value("folder").map(full_path).transpose()?;
+    let params = json!({ "name": parsed.required("name"), "preset": parsed.value("preset"), "folder": folder, "image": parsed.value("image") });
+    let json = ctx.json;
+    let answer = ctx.follow("sandbox.new", params, |out, note| {
+        if !json && let Some(text) = note["text"].as_str() {
+            out.tell(text);
+        }
+    })?;
+    if json {
+        ctx.out.json(&answer);
+        return Ok(exit::OK);
+    }
+    let name = answer["sandbox"]["name"].as_str().unwrap_or_default().to_string();
+    let line = match answer["sandbox"]["preset"].as_str().and_then(presets::preset) {
+        Some(p) => format!("Made {name} from the {} preset.", p.name),
+        None => format!("Made {name}."),
+    };
+    ctx.out.say(line);
+    for key in answer["missingKeys"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        ctx.out.tell(format!("{key} isn't saved yet. Save it on Quayside's Sandboxes page, or sign the agent in inside the sandbox."));
+    }
+    ctx.out.tell(format!("Nothing runs until you approve what it can reach: quayside sandbox start {name}"));
+    Ok(exit::OK)
+}
+
+fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        #[derive(serde::Deserialize)]
+        struct Params {
+            name: String,
+            preset: Option<String>,
+            folder: Option<String>,
+            image: Option<String>,
+        }
+        let p: Params = req.params()?;
+        let (kind, backend) = req.engine().await?;
+        let preset = match p.preset.as_deref() {
+            Some(id) => Some(
+                presets::preset(id)
+                    .ok_or_else(|| Failure::usage(format!("There's no preset named {id}.")).with_hint("Run quayside sandbox presets to see them."))?,
+            ),
+            None => None,
+        };
+        // A runtime that isolates here: one checked already, or the first offered, checked now.
+        let offered = isolation::isolation(&backend).await?;
+        if let Some(reason) = offered.reason {
+            return Err(EngineError::Unsupported(reason).into());
+        }
+        let runtime = match offered.runtimes.iter().find(|r| r.check.as_ref().is_some_and(|c| c.ok)) {
+            Some(r) => r.name.clone(),
+            None => {
+                let first = offered.runtimes.first().ok_or_else(|| Failure::unsupported("This engine offers no runtime that isolates."))?;
+                req.notes.send(
+                    json!({ "text": format!("Checking that {} gives a container its own kernel…", first.name.as_deref().unwrap_or("Apple's container VM")) }),
+                );
+                let check = isolation::boot_check(&backend, first.name.as_deref()).await?;
+                if !check.ok {
+                    return Err(Failure::unsupported(check.message));
+                }
+                first.name.clone()
+            }
+        };
+        let mut new = sandbox::NewSandbox::plain(
+            &p.name,
+            p.image.as_deref().or(preset.map(|pr| pr.image)).unwrap_or("ubuntu:24.04"),
+            runtime.as_deref(),
+            preset.map_or(sandbox::egress::Network::Off, |pr| sandbox::egress::Network::Allow { hosts: pr.hosts.iter().map(|h| h.to_string()).collect() }),
+            Vec::new(),
+        );
+        if let Some(folder) = &p.folder {
+            let (target, writable) = if preset.is_some() { (presets::WORKSPACE, true) } else { ("/work", false) };
+            new.shares.push(sandbox::Share { host: folder.clone(), target: target.into(), writable });
+        }
+        if let Some(pr) = preset {
+            new.preset = Some(pr.id.into());
+            new.keys = pr.keys.iter().map(|k| k.to_string()).collect();
+            new.install = Some(pr.install.into());
+            new.workdir = Some(presets::WORKSPACE.into());
+            // Apple's containers take CPU and memory limits only.
+            new.limits = if kind == EngineKind::Apple { sandbox::Limits { swap_mb: None, pids: None, ..pr.limits } } else { pr.limits };
+            if let Some(reason) = sandbox::keys::refusal(&backend) {
+                new.keys.clear();
+                req.notes.send(json!({ "text": reason }));
+            }
+        }
+        let dir = req.state().data_dir();
+        let made = sandbox::change(&dir, |list| {
+            let s = sandbox::validate(kind, new, list, |runtime| isolation::verified(kind, runtime).is_some(), |path| std::path::Path::new(path).is_dir())?;
+            list.push(s.clone());
+            Ok(s)
+        })?;
+        sandbox::note(&dir, &made.id, sandbox::BY_CLI, "Made it");
+        let missing: Vec<&String> = made.keys.iter().filter(|k| !sandbox::keys::saved_cached(k)).collect();
+        let view = sandbox::view_of(&backend, &dir, &made.id).await?;
+        Ok(json!({ "sandbox": view, "missingKeys": missing }))
+    })
+}
+
+fn expose_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let port: u16 = parsed.required("port").parse().map_err(|_| Failure::usage("The port is a number from 1 to 65535."))?;
+    let host_port = parsed.value("host-port").map(|p| p.parse::<u16>().map_err(|_| Failure::usage("--host-port is a number from 1 to 65535."))).transpose()?;
+    let close = parsed.flag("close");
+    let answer = ctx.call("sandbox.expose", json!({ "sandbox": parsed.required("sandbox"), "port": port, "hostPort": host_port, "close": close }))?;
+    if ctx.json {
+        ctx.out.json(&answer);
+        return Ok(exit::OK);
+    }
+    let name = answer["sandbox"].as_str().unwrap_or_default();
+    if close {
+        ctx.out.say(format!("Closed port {port} of {name}."));
+    } else {
+        let url = answer["url"].as_str().unwrap_or_default();
+        ctx.out.say(format!("Port {port} of {name} answers at {url}"));
+        if answer["open"] == Value::Bool(false) {
+            ctx.out.tell(format!("It opens when {name} starts."));
+        }
+        ctx.out.tell("A server in the sandbox has to listen on 0.0.0.0, not 127.0.0.1, to be reached.");
+    }
+    Ok(exit::OK)
+}
+
+fn expose(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Params {
+            sandbox: String,
+            port: u16,
+            host_port: Option<u16>,
+            #[serde(default)]
+            close: bool,
+        }
+        let p: Params = req.params()?;
+        let (kind, backend) = req.engine().await?;
+        let s = find(&req, &p.sandbox)?;
+        on_engine(kind, &s)?;
+        let dir = req.state().data_dir();
+        if p.close {
+            sandbox::unexpose(&backend, &dir, &s, p.port, sandbox::BY_CLI).await?;
+            return Ok(json!({ "sandbox": s.name, "port": p.port, "closed": true }));
+        }
+        let port = sandbox::expose(&backend, &dir, &s, sandbox::ports::NewPort { port: p.port, host_port: p.host_port }, sandbox::BY_CLI).await?;
+        let open = sandbox::status_of(&s, kind, &backend.containers().await?) == Status::Running;
+        Ok(json!({ "sandbox": s.name, "port": port.port, "hostPort": port.host_port, "url": format!("http://127.0.0.1:{}", port.host_port), "open": open }))
+    })
+}
+
+fn record_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let format = if parsed.flag("markdown") {
+        "markdown"
+    } else if ctx.json {
+        "json"
+    } else {
+        "summary"
+    };
+    let last = parsed.number("last", 20, 2000)?;
+    let answer = ctx.call("sandbox.record", json!({ "sandbox": parsed.required("sandbox"), "format": format, "last": last }))?;
+    match format {
+        "markdown" => {
+            ctx.out.raw(answer["markdown"].as_str().unwrap_or_default(), false);
+            return Ok(exit::OK);
+        }
+        "json" => {
+            ctx.out.json(&answer);
+            return Ok(exit::OK);
+        }
+        _ => {}
+    }
+    for line in summary_lines(&answer) {
+        ctx.out.say(line);
+    }
+    let events: Vec<flight::Event> = serde_json::from_value(answer["events"].clone()).unwrap_or_default();
+    let rows: Vec<Vec<Cell>> = events
+        .iter()
+        .filter_map(|e| {
+            let (who, what) = flight::describe(e)?;
+            let time = flight::stamp(e.at_ms());
+            Some(vec![Cell::from(time.split(' ').nth(1).unwrap_or_default()), Cell::from(who), Cell::from(what)])
+        })
+        .collect();
+    if !rows.is_empty() {
+        ctx.out.say("");
+        ctx.out.table(&["TIME (UTC)", "WHO", "WHAT"], &rows, Some(2));
+    }
+    Ok(exit::OK)
+}
+
+/// The summary of a flight record, in a few lines.
+fn summary_lines(answer: &Value) -> Vec<String> {
+    let s = &answer["summary"];
+    let n = |k: &str| s[k].as_u64().unwrap_or_default();
+    let recording = if answer["recording"] == Value::Bool(true) { "recording now" } else { "not recording: it isn't running" };
+    let mut lines = vec![
+        format!("{}: {recording}.", answer["sandbox"].as_str().unwrap_or_default()),
+        format!("{} commands ({} failed), {} agent tool calls.", n("commands"), n("failedCommands"), n("toolCalls")),
+        format!("{} requests through the gateway, {} refused. {} file changes.", n("requests"), n("denied"), n("filesChanged")),
+    ];
+    let hosts: Vec<String> = s["hosts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(5)
+        .map(|h| format!("{} ({})", h["host"].as_str().unwrap_or_default(), h["requests"].as_u64().unwrap_or_default()))
+        .collect();
+    if !hosts.is_empty() {
+        lines.push(format!("Busiest hosts: {}.", hosts.join(", ")));
+    }
+    lines
+}
+
+fn record(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        #[derive(serde::Deserialize)]
+        struct Params {
+            sandbox: String,
+            format: String,
+            #[serde(default)]
+            last: Option<usize>,
+        }
+        let p: Params = req.params()?;
+        let s = find(&req, &p.sandbox)?;
+        let dir = req.state().data_dir();
+        let recording = sandbox::recorder::recording(&s.id);
+        tokio::task::spawn_blocking(move || match p.format.as_str() {
+            "markdown" => Ok(json!({ "markdown": sandbox::export_text(&dir, &s, true) })),
+            "json" => serde_json::from_str::<Value>(&sandbox::export_text(&dir, &s, false)).map_err(|e| Failure::failed(e.to_string())),
+            _ => {
+                let events = flight::read(&dir, &s.id);
+                let summary = flight::summarize(&events);
+                let last = p.last.unwrap_or(20).min(2000);
+                let shown: Vec<&flight::Event> = events.iter().filter(|e| !matches!(e, flight::Event::Sample { .. })).collect();
+                let shown = &shown[shown.len().saturating_sub(last)..];
+                Ok(json!({ "sandbox": s.name, "recording": recording, "summary": summary, "events": shown }))
+            }
+        })
+        .await
+        .map_err(|e| Failure::failed(e.to_string()))?
     })
 }
 

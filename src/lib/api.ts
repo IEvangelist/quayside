@@ -567,7 +567,6 @@ export const api = {
   sandboxCheck: (engine: EngineKind, runtime: string | null) => call<SandboxIsolation>("sandbox_check", { engine, runtime }),
   sandboxes: (engine: EngineKind) => call<Sandbox[]>("sandboxes_list", { engine }),
   sandboxCreate: (engine: EngineKind, sandbox: NewSandbox) => call<Sandbox>("sandbox_create", { engine, sandbox }),
-  sandboxStart: (engine: EngineKind, id: string, approve: string | null = null) => call<Sandbox>("sandbox_start", { engine, id, approve }),
   sandboxStop: (engine: EngineKind, id: string) => call<Sandbox>("sandbox_stop", { engine, id }),
   sandboxRemove: (engine: EngineKind, id: string) => call<void>("sandbox_remove", { engine, id }),
   sandboxHandOff: (engine: EngineKind, id: string, agent: SandboxAgent) => call<{ key: string; sandbox: Sandbox }>("sandbox_hand_off", { engine, id, agent }),
@@ -2008,9 +2007,35 @@ export interface NewSandbox {
   runtime: string | null;
   network: SandboxNetwork;
   shares: SandboxShare[];
+  /** The agent preset it starts from (`src/lib/sandboxes.ts`). */
+  preset?: string | null;
+  /** Keys it gets from the credential store, by name. */
+  keys?: string[];
+  env?: { key: string; value: string }[];
+  install?: string | null;
+  workdir?: string | null;
+  ports?: { port: number; hostPort?: number | null }[];
+  limits?: SandboxLimits;
+  devcontainer?: { file: string } | null;
 }
 
 export type SandboxAgent = "vscode" | "cli" | "claude";
+
+/** What a sandbox may use; unset is the engine's default. Swap is on top of memory, 0 for none. */
+export interface SandboxLimits {
+  cpus?: number;
+  memoryMb?: number;
+  swapMb?: number;
+  pids?: number;
+}
+
+export interface SandboxSnapshot {
+  id: string;
+  image: string;
+  note: string;
+  createdMs: number;
+  sizeBytes: number | null;
+}
 
 export interface Sandbox {
   id: string;
@@ -2030,4 +2055,29 @@ export interface Sandbox {
   /** What it can reach and change, in sentences. */
   reach: string[];
   agent: { agent: SandboxAgent; sinceMs: number } | null;
+  preset: string | null;
+  /** The command that runs its agent, from its preset. */
+  command: string | null;
+  keys: { name: string; saved: boolean }[];
+  env: { key: string; value: string }[];
+  install: string | null;
+  installed: boolean;
+  workdir: string | null;
+  ports: { port: number; hostPort: number; open: boolean }[];
+  limits: SandboxLimits;
+  /** Its running container couldn't take its limits, so it gets them before it next starts. */
+  limitsPending: boolean;
+  devcontainer: { file: string; dockerfile?: string; context?: string; sha256?: string; features?: string[] } | null;
+  snapshots: SandboxSnapshot[];
+  restored: string | null;
+  /** Its flight recorder is following it now. */
+  recording: boolean;
+  /** What this engine can't do for it, with the reason. */
+  unsupported: { ports: string | null; snapshots: string | null; keys: string | null };
+}
+
+export interface SandboxStarted {
+  sandbox: Sandbox;
+  /** Why its install command didn't finish, when it ran and didn't. */
+  installError: string | null;
 }

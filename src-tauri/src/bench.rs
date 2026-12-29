@@ -103,6 +103,22 @@ pub fn timeline_append(path: &Path, line: &[u8], now: i64) -> io::Result<()> {
     timeline::append(path, line, now)
 }
 
+/// A sandbox's flight recorder handling one batch of its egress gateway's access log: reads each
+/// line, turns requests into events, works out which hosts to ask about, and hands the batch on
+/// (here, to nowhere). Returns how long that took.
+pub fn sandbox_access_batch(lines: &[String]) -> std::time::Duration {
+    struct Discard;
+    impl crate::sandbox::recorder::Sink for Discard {
+        fn batch(&mut self, _: &str, _: &[crate::sandbox::flight::Event]) {}
+    }
+    let s: crate::sandbox::Sandbox = serde_json::from_value(serde_json::json!({
+        "id": "bench0001", "name": "bench", "engine": "docker", "image": "node:22-bookworm", "runtime": "runsc", "isolation": "gvisor",
+        "network": { "mode": "allow", "hosts": ["registry.npmjs.org", "github.com", "api.anthropic.com"] }, "createdMs": 0
+    }))
+    .unwrap_or_else(|_| unreachable!("a fixed sandbox reads"));
+    crate::sandbox::recorder::handle_lines(&s, lines, &mut Discard)
+}
+
 /// Reads the newest `limit` entries of a timeline file, as the Timeline tab's first page does,
 /// and returns how many it read.
 pub fn timeline_read(path: &Path, limit: usize, now: i64) -> io::Result<usize> {

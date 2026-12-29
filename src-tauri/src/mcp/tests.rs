@@ -282,13 +282,13 @@ fn the_on_switch_saved_by_0_1_2_still_loads() {
 fn sandbox_dir(tag: &str, key: Option<&str>) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("quayside-mcp-sandbox-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let new = crate::sandbox::NewSandbox {
-        name: "web-dev".into(),
-        image: "ubuntu:24.04".into(),
-        runtime: Some("runsc".into()),
-        network: crate::sandbox::egress::Network::Allow { hosts: vec!["github.com".into()] },
-        shares: Vec::new(),
-    };
+    let new = crate::sandbox::NewSandbox::plain(
+        "web-dev",
+        "ubuntu:24.04",
+        Some("runsc"),
+        crate::sandbox::egress::Network::Allow { hosts: vec!["github.com".into()] },
+        Vec::new(),
+    );
     let mut s = crate::sandbox::validate(EngineKind::Docker, new, &[], |_| true, |_| true).unwrap();
     s.approved = Some(crate::sandbox::fingerprint(&s));
     s.handoff = key.map(|k| crate::sandbox::Handoff { key_sha256: crate::sandbox::hash_key(k), agent: "cli".into(), since_ms: 1 });

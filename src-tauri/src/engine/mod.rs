@@ -113,6 +113,16 @@ pub struct RunSpec {
     pub restart: Option<String>,
     pub cpus: Option<f64>,
     pub memory_bytes: Option<u64>,
+    /// Memory and swap together (`--memory-swap`); the same as `memory_bytes` means no swap.
+    #[serde(default)]
+    pub memory_swap_bytes: Option<u64>,
+    /// The most processes the container may run (`--pids-limit`).
+    #[serde(default)]
+    pub pids_limit: Option<u32>,
+    /// Variables passed by name only (`--env NAME`): the engine's CLI reads each value from its own
+    /// environment, so a secret never appears in an argument (`sandbox::keys`).
+    #[serde(skip)]
+    pub env_from_host: Vec<String>,
     #[serde(default)]
     pub labels: Vec<EnvVar>,
     pub network: Option<String>,
@@ -630,6 +640,19 @@ impl Backend {
         Ok(if docker_style(self.kind) { wslc::stats(&out) } else { podman::stats(&out) })
     }
 
+    /// `stats` for one running container, for something that samples it on its own.
+    pub async fn stats_of(&self, container: &str) -> EngineResult<Option<ContainerStats>> {
+        let name = operand(container, "container")?;
+        let mut args = match self.kind {
+            EngineKind::Wslc => return Ok(self.stats().await?.into_iter().find(|s| s.name == name)),
+            EngineKind::Docker | EngineKind::Apple => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
+            EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
+        };
+        args.push(name);
+        let out = self.run(args, QUERY_TIMEOUT).await?;
+        Ok(if docker_style(self.kind) { wslc::stats(&out) } else { podman::stats(&out) }.into_iter().next())
+    }
+
     pub async fn inspect(&self, object: ObjectType, id: &str) -> EngineResult<Value> {
         let id = operand(id, "name or ID")?;
         let args = if docker_style(self.kind) {
@@ -762,6 +785,12 @@ impl Backend {
             }
             args.extend(["--env".into(), format!("{key}={}", var.value)]);
         }
+        for name in &spec.env_from_host {
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || name.starts_with(|c: char| c.is_ascii_digit()) {
+                return Err(EngineError::InvalidInput(format!("“{name}” isn't a valid variable name.")));
+            }
+            args.extend(["--env".into(), name.clone()]);
+        }
         for volume in &spec.volumes {
             let target = volume.target.trim();
             if !target.starts_with('/') || target.contains(':') {
@@ -801,6 +830,18 @@ impl Backend {
                 return Err(EngineError::InvalidInput("Memory must be at least 6 MB.".into()));
             }
             args.extend(["--memory".into(), format!("{}m", memory.div_ceil(1024 * 1024))]);
+        }
+        if let Some(total) = spec.memory_swap_bytes {
+            if spec.memory_bytes.is_none_or(|memory| total < memory) {
+                return Err(EngineError::InvalidInput("Memory and swap together can't be less than memory alone.".into()));
+            }
+            args.extend(["--memory-swap".into(), format!("{}m", total.div_ceil(1024 * 1024))]);
+        }
+        if let Some(pids) = spec.pids_limit {
+            if pids < 8 {
+                return Err(EngineError::InvalidInput("Allow at least 8 processes.".into()));
+            }
+            args.extend(["--pids-limit".into(), pids.to_string()]);
         }
         for label in &spec.labels {
             let key = label.key.trim();

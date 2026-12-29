@@ -144,9 +144,29 @@ pub(crate) fn open_session(
     on_event: Channel<TerminalEvent>,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> EngineResult<()> {
+    open_session_with(app, terminals, exe, args, &[], session_id, cols, rows, on_event, on_exit)
+}
+
+/// `open_session`, with `env` set on that one process: values that mustn't be on its command line.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn open_session_with(
+    app: AppHandle,
+    terminals: &Terminals,
+    exe: &Path,
+    args: &[String],
+    env: &[(String, String)],
+    session_id: String,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    on_exit: impl FnOnce() + Send + 'static,
+) -> EngineResult<()> {
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
     let mut command = CommandBuilder::new(exe);
     command.args(args);
+    for (name, value) in env {
+        command.env(name, value);
+    }
     // Docker Desktop's CLI prints "What's next" suggestions after a command fails; in a terminal
     // they'd read as the shell's own output.
     command.env("DOCKER_CLI_HINTS", "false");

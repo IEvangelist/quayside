@@ -434,7 +434,29 @@ fn devcontainers(c: &mut Criterion) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers);
+/// A sandbox's flight recorder handling its egress gateway's access log: 10,000 requests, about what
+/// a large `npm install` makes, mixed with refused hosts and the gateway's own log, in one batch.
+/// The recorder handles a batch every 250 ms, so this is far more than one batch ever holds.
+fn sandbox_recorder(c: &mut Criterion) {
+    let hosts = ["registry.npmjs.org", "github.com", "api.anthropic.com", "pypi.org", "objects.githubusercontent.com"];
+    let lines: Vec<String> = (0..10_000u64)
+        .map(|n| {
+            let host = hosts[(n % hosts.len() as u64) as usize];
+            let at = 1_798_491_581.0 + n as f64 / 100.0;
+            match n % 10 {
+                9 => "2026/12/28 20:59:46| Accepting HTTP Socket connections at conn16 local=[::]:3128".to_string(),
+                _ if host == "pypi.org" => format!("{at:.3}      0 172.20.0.3 TCP_DENIED/403 1559 CONNECT {host}:443 - HIER_NONE/- text/html"),
+                _ => format!("{at:.3}    {} 172.20.0.3 TCP_TUNNEL/200 {} CONNECT {host}:443 - HIER_DIRECT/151.101.0.223 -", 20 + n % 400, 4_096 + n * 13),
+            }
+        })
+        .collect();
+    let mut group = c.benchmark_group("sandbox_recorder");
+    group.sample_size(30).throughput(Throughput::Elements(lines.len() as u64));
+    group.bench_function("handle_10k_access_lines", |b| b.iter(|| bench::sandbox_access_batch(black_box(&lines))));
+    group.finish();
+}
+
+criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers, sandbox_recorder);
 criterion_main!(benches);
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,

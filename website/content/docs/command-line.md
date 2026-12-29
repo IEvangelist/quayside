@@ -61,7 +61,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
 | `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
-| `quayside sandbox` | Lists [sandboxes](/docs/sandboxes). `start`, `stop` and `exec` work on one by name |
+| `quayside sandbox` | Lists [sandboxes](/docs/sandboxes). `presets` lists the agent presets and `new <name>` makes a sandbox, from one or not. `start`, `stop` and `exec` work on one by name, `expose <name> <port>` opens one of its ports on 127.0.0.1, and `record <name>` prints its [flight record](/docs/sandboxes#flight-recorder). [Sandboxes](/docs/sandboxes#from-a-terminal) has the options |
 | `quayside update check` | Whether a newer Quayside is out. `--channel preview` checks preview builds |
 | `quayside features` | Lists [Labs](/docs/labs) features. `on <feature>` and `off <feature>` turn one on or off |
 | `quayside policy check <image>` | Whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the engine in use, and why not. It exits with code 7 when they don't. `policy templates <folder>` writes the [templates for IT](/docs/managed-settings#templates-for-it) there, without Quayside running |

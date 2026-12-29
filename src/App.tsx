@@ -71,6 +71,7 @@ const pages = {
   networkDetail: () => import("./pages/NetworkDetail"),
   ports: () => import("./pages/Ports"),
   sandboxes: () => import("./pages/Sandboxes"),
+  sandboxDetail: () => import("./pages/SandboxDetail"),
   templates: () => import("./pages/Templates"),
   pods: () => import("./pages/Pods"),
   models: () => import("./pages/Models"),
@@ -116,6 +117,7 @@ const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 const PortsPage = page(pages.ports, (m) => m.PortsPage);
 const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
+const SandboxDetailPage = page(pages.sandboxDetail, (m) => m.SandboxDetailPage);
 const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
 const PodsPage = page(pages.pods, (m) => m.PodsPage);
 const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
@@ -127,6 +129,8 @@ const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
 /** Alert rules' notifications load only while the `log-alerts` flag is on. */
 const LogAlertsListener = lazy(() => import("./components/logs/LogAlertsListener"));
+/** Hosts a sandbox asks for while it runs: a toast, a desktop notification and the cards' data. */
+const SandboxEgressListener = lazy(() => import("./components/SandboxEgressListener"));
 /** Automatic image update checks load only while Settings > Images turns them on, so Off costs nothing. */
 const UpdatesRunner = lazy(() => import("./lib/updatesRunner"));
 
@@ -469,6 +473,7 @@ function Workspace() {
         <InsightsRunner />
         <BackgroundDiagnosis />
         {alertsOn && <LogAlertsListener />}
+        <SandboxEgressListener />
         <UpdatesSchedule />
         <WslCompactWatcher />
       </Suspense>
@@ -512,6 +517,7 @@ function Workspace() {
               <Route path="/pods/:name" element={<PodDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
+              <Route path="/sandboxes/:id" element={<SandboxDetailPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/models" element={<ModelsPage />} />
               <Route path="/move" element={<MovePage />} />

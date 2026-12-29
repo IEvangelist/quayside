@@ -1,0 +1,11 @@
+{"kind":"note","atMs":1767225600000,"by":"You","text":"Started it"}
+{"kind":"command","atMs":1767225601000,"by":"Install","command":"npm install -g @anthropic-ai/claude-code","exitCode":0,"durationMs":41200,"output":"added 3 packages in 41s"}
+{"kind":"command","atMs":1767225700000,"by":"Claude Code","command":"npm test","exitCode":1,"durationMs":5300,"output":"Tests  2 failed | 40 passed (42)"}
+{"kind":"command","atMs":1767225710000,"by":"quayside sandbox exec","command":"sleep 600","exitCode":null,"durationMs":300000}
+{"kind":"tool","atMs":1767225702000,"by":"Claude Code","tool":"exec_in_sandbox","ok":true,"consent":"Allowed by your policy"}
+{"kind":"tool","atMs":1767225703000,"by":"Claude Code","tool":"expose_port","ok":false}
+{"kind":"egress","atMs":1767225704000,"host":"api.anthropic.com","port":443,"method":"CONNECT","allowed":true,"status":200,"bytes":318734,"durationMs":21400}
+{"kind":"egress","atMs":1767225705000,"host":"pypi.org","port":null,"method":"GET","allowed":false,"status":403,"bytes":3812,"durationMs":2}
+{"kind":"files","atMs":1767225706000,"folder":"/workspace","created":1,"changed":2,"removed":0,"paths":["src/app.ts","src/app.test.ts","notes.md"]}
+{"kind":"sample","atMs":1767225707000,"cpuPct":37.5,"memoryBytes":1288490188,"memoryLimitBytes":4294967296,"pids":84,"netInBytes":4194304,"netOutBytes":524288}
+{"kind":"sample","atMs":1767225737000,"cpuPct":1.2,"memoryBytes":644245094,"netInBytes":4194304,"netOutBytes":524288}

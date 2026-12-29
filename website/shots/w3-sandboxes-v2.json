@@ -1,0 +1,21 @@
+[
+  {
+    "id": "sandbox-presets",
+    "alt": "New Sandbox on Docker Engine asking what the sandbox starts from: An empty sandbox, selected, then cards for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI and Aider, each with its maker, the hosts it reaches and the key it reads, and From a devcontainer.json, with Cancel and Next.",
+    "route": "?scenario=w3-sandboxes-v2-empty#/sandboxes",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "New Sandbox" } }, { "wait": 500 }]
+  },
+  {
+    "id": "sandbox-flight-recorder",
+    "alt": "The flight recorder of claude-shop, a running Claude Code sandbox: Recording, its totals of commands, requests, refused requests and file changes with Export Markdown and Export JSON, lanes of commands, network requests and file changes over three hours above a CPU line, then the hosts it reached with their requests, refusals and data, and its events newest first.",
+    "route": "?scenario=w3-sandboxes-v2#/sandboxes/c1a0de5b",
+    "height": 900,
+    "steps": [{ "waitFor": ".flight-events" }, { "wait": 300 }, { "scroll": { "selector": ".main", "top": 488 } }, { "wait": 300 }]
+  },
+  {
+    "id": "sandbox-egress-request",
+    "alt": "The Sandboxes page with a card at the top saying claude-shop tried to reach pypi.org: CONNECT pypi.org:443 was refused 3 times and isn't one of the hosts the sandbox reaches, with Deny, Allow Once and Always for This Sandbox. Below it gVisor checked with its own kernel, and claude-shop's row tagged Asking for pypi.org.",
+    "route": "?scenario=w3-sandboxes-v2#/sandboxes",
+    "steps": [{ "wait": 900 }]
+  }
+]

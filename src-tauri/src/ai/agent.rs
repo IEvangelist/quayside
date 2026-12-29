@@ -490,12 +490,17 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             }
         }
         "list_sandboxes" => verb("Listing", "Listed", "sandboxes"),
-        "get_sandbox" | "start_sandbox" | "stop_sandbox" | "exec_in_sandbox" => {
+        "get_sandbox" | "start_sandbox" | "stop_sandbox" | "exec_in_sandbox" | "expose_port" | "get_flight_record" => {
             let sandbox = arg("sandbox").unwrap_or_else(|| "the sandbox".into());
             match name {
                 "get_sandbox" => pair(format!("Reading {sandbox}"), format!("Read {sandbox}")),
                 "start_sandbox" => pair(format!("Starting {sandbox}"), format!("Started {sandbox}")),
                 "stop_sandbox" => pair(format!("Stopping {sandbox}"), format!("Stopped {sandbox}")),
+                "expose_port" => {
+                    let port = args.get("port").and_then(Value::as_u64).map_or_else(|| "a port".to_string(), |p| format!("port {p}"));
+                    pair(format!("Opening {port} of {sandbox}"), format!("Opened {port} of {sandbox}"))
+                }
+                "get_flight_record" => pair(format!("Reading what happened in {sandbox}"), format!("Read what happened in {sandbox}")),
                 _ => pair(format!("Starting a command in {sandbox}"), format!("Ran a command in {sandbox}")),
             }
         }
@@ -995,6 +1000,8 @@ mod tests {
         assert_eq!(describe("get_portability", &json!({ "app": "shop", "engine": "wslc" })).1, "Checked how shop runs on WSL Containers");
         assert_eq!(describe("convert_to_kubernetes", &json!({ "app": "shop", "context": "quayside" })).1, "Converted shop to Kubernetes objects");
         assert_eq!(describe("pull_model", &json!({ "model": "llama3.2:1b", "server": "ollama" })).1, "Pulled llama3.2:1b into Ollama");
+        assert_eq!(describe("expose_port", &json!({ "sandbox": "claude-shop", "port": 5173 })).1, "Opened port 5173 of claude-shop");
+        assert_eq!(describe("get_flight_record", &json!({ "sandbox": "claude-shop" })).1, "Read what happened in claude-shop");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

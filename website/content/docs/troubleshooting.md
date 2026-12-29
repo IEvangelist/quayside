@@ -282,6 +282,17 @@ A [template](/docs/templates) that fails removes what it made and keeps the imag
 | MongoDB stops at once on an x64 PC | MongoDB 8 needs a processor with AVX, which some virtual machines don't pass through |
 | The download fails | Your engine pulls the images. Behind a proxy, check **Settings** > **Network** with **Test**, as above |
 
+## Something in a sandbox doesn't work
+
+| You see | Do this |
+|---|---|
+| An install command or a download in a [sandbox](/docs/sandboxes) fails with 403 | The sandbox's list doesn't have the host, so its gateway refused the request and Quayside [asks you](/docs/sandboxes#hosts-a-sandbox-asks-for) about it on a card. For a registry, which gets many requests, choose **Always for This Sandbox**. Then use **Run Install** on the sandbox's page, or run the command again |
+| A server in the sandbox doesn't answer at its port on 127.0.0.1 | The server listens on 127.0.0.1 inside the sandbox, where the port's forwarder can't reach it. Start it on `0.0.0.0`, such as `npm run dev -- --host 0.0.0.0` |
+| It takes these limits when it next starts | Its runtime can't change them while it runs. Stop the sandbox and start it again |
+| _Dockerfile_ changed since you approved _name_ | Choose **What It Can Reach** in the sandbox's menu, read what it builds and approve it again |
+| The agent asks you to sign in | Its key isn't saved, or the engine is Apple's containers or a remote engine, which get no keys. Save the key on the **Ports and Limits** tab and open the terminal again, or sign in inside the sandbox |
+| Podman can't unpack the gateway's image, past the user IDs your account maps | Rootless Podman maps 65,536 user IDs unless told more. Map more in `/etc/subuid` and `/etc/subgid`, such as `yourname:100000:1000000`, run `podman system migrate`, then start the sandbox again |
+
 ## A container with a GPU won't start
 
 When NVIDIA's container toolkit stops a container from starting, Quayside says why, with the toolkit's own message under it. **Check GPU** in **Settings** > **Engines** shows what the engine can give; see [GPUs](/docs/gpus).

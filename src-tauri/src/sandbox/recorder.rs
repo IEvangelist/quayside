@@ -1,0 +1,819 @@
+//! The flight recorder at work, and live egress requests.
+//!
+//! While a sandbox runs, Quayside follows three things for its record (`flight`): its egress
+//! gateway's access log (`logs --follow`, handled in 250 ms batches), its writable folders (the
+//! OS's own change notifications), and its CPU and memory every 30 seconds. Which sandboxes to
+//! follow is worked out from the engine's event stream Quayside already reads, as alert rules do,
+//! so nothing runs while no sandbox does.
+//!
+//! When the gateway refuses a host that isn't on the sandbox's list, Quayside asks you: the window
+//! shows a card and a notification. Allow Once puts the host on the gateway's running list until a
+//! request to it finishes, or 2 minutes pass. Always for This Sandbox adds it to the sandbox's own
+//! list. Deny keeps it out without asking again until the sandbox stops. Unanswered, it stays
+//! refused. The gateway takes each new list without restarting (`egress::reload_args`).
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    Sandbox, change_one, container_name,
+    egress::{self, Access, Network},
+    flight::{self, Event},
+    gateway_name, load, note, now_ms, reload_gateway,
+};
+use crate::{
+    engine::{
+        Backend,
+        error::{EngineError, EngineResult},
+        model::{ContainerState, EngineEvent, EngineKind},
+    },
+    locks::LockExt,
+    state::AppState,
+    streams::{Signal, stream_lines},
+};
+
+/// Batches of new events for an open Flight Recorder tab.
+pub const EVENT_FLIGHT: &str = "sandbox://flight";
+/// The requests waiting for an answer changed.
+pub const EVENT_EGRESS: &str = "sandbox://egress";
+/// How often what's been read is handled and written.
+pub const BATCH: Duration = Duration::from_millis(250);
+/// Each sample is a `stats` command, which on Windows costs about a tenth of a second of CPU.
+const SAMPLE_EVERY: Duration = Duration::from_secs(30);
+/// How long an Allow Once lasts when the sandbox doesn't try again.
+pub const ONCE_FOR_MS: u64 = 120_000;
+/// Events come in bursts (a sandbox starting); what to follow is worked out once they settle.
+const SETTLE: Duration = Duration::from_millis(500);
+/// Requests waiting at once, across sandboxes; the oldest go first.
+const MAX_REQUESTS: usize = 50;
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Once,
+    Always,
+    Deny,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum RequestState {
+    Waiting,
+    /// Allowed once, until it's used or `until_ms`.
+    AllowedOnce,
+}
+
+/// A host a sandbox tried to reach and couldn't.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EgressRequest {
+    pub sandbox: String,
+    pub sandbox_name: String,
+    pub engine: EngineKind,
+    pub host: String,
+    pub port: Option<u16>,
+    pub method: String,
+    pub first_ms: u64,
+    pub last_ms: u64,
+    /// How many requests it refused.
+    pub count: u32,
+    pub state: RequestState,
+    pub until_ms: Option<u64>,
+}
+
+/// What the window hears when requests change.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct EgressChange {
+    pub requests: Vec<EgressRequest>,
+    /// A request that's new, for its notification.
+    pub raised: Option<EgressRequest>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FlightBatch {
+    pub sandbox: String,
+    pub events: Vec<Event>,
+}
+
+struct Recording {
+    token: CancellationToken,
+    serial: u64,
+}
+
+#[derive(Default)]
+struct Runtime {
+    engine: Option<EngineKind>,
+    recordings: HashMap<String, Recording>,
+    requests: Vec<EgressRequest>,
+    /// Hosts you denied, by sandbox, until it stops.
+    denied: HashMap<String, HashSet<String>>,
+    /// Hosts allowed once, by sandbox, with when each allowance ends.
+    once: HashMap<String, HashMap<String, u64>>,
+}
+
+static RUNTIME: LazyLock<Mutex<Runtime>> = LazyLock::new(Default::default);
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static PENDING: AtomicU64 = AtomicU64::new(0);
+static SERIAL: AtomicU64 = AtomicU64::new(0);
+
+pub fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+fn emit<T: Serialize + Clone>(event: &str, payload: T) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(event, payload);
+    }
+}
+
+// ───────────── Requests ─────────────
+
+/// What one access log line did to the requests.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Outcome {
+    pub raised: Option<EgressRequest>,
+    /// A host allowed once that's been used, so the gateway's list shrinks again.
+    pub used: Option<String>,
+    pub changed: bool,
+}
+
+/// Works out what an access to `host` means for the requests, for a sandbox with these hosts.
+fn on_access(rt: &mut Runtime, s: &Sandbox, a: &Access) -> Outcome {
+    let mut out = Outcome::default();
+    let listed = match &s.network {
+        Network::Allow { hosts } => hosts.as_slice(),
+        Network::Off => &[],
+    };
+    if a.allowed {
+        let once = rt.once.get_mut(&s.id);
+        if once.is_some_and(|hosts| hosts.remove(&a.host).is_some()) {
+            rt.requests.retain(|r| !(r.sandbox == s.id && r.host == a.host));
+            out.used = Some(a.host.clone());
+            out.changed = true;
+        }
+        return out;
+    }
+    if egress::allows_host(listed, &a.host) || rt.denied.get(&s.id).is_some_and(|d| d.contains(&a.host)) {
+        return out;
+    }
+    if let Some(r) = rt.requests.iter_mut().find(|r| r.sandbox == s.id && r.host == a.host) {
+        r.last_ms = r.last_ms.max(a.at_ms);
+        r.count += 1;
+        out.changed = true;
+        return out;
+    }
+    let request = EgressRequest {
+        sandbox: s.id.clone(),
+        sandbox_name: s.name.clone(),
+        engine: s.engine,
+        host: a.host.clone(),
+        port: a.port,
+        method: a.method.clone(),
+        first_ms: a.at_ms,
+        last_ms: a.at_ms,
+        count: 1,
+        state: RequestState::Waiting,
+        until_ms: None,
+    };
+    rt.requests.push(request.clone());
+    if rt.requests.len() > MAX_REQUESTS {
+        rt.requests.remove(0);
+    }
+    out.raised = Some(request);
+    out.changed = true;
+    out
+}
+
+/// Allowances past their time, by sandbox, which come off the gateway's list.
+fn expire(rt: &mut Runtime, now: u64) -> Vec<String> {
+    let mut sandboxes = Vec::new();
+    for (id, hosts) in &mut rt.once {
+        let before = hosts.len();
+        hosts.retain(|_, until| *until > now);
+        if hosts.len() != before {
+            sandboxes.push(id.clone());
+        }
+    }
+    rt.requests.retain(|r| r.state != RequestState::AllowedOnce || r.until_ms.is_some_and(|u| u > now));
+    sandboxes
+}
+
+/// The hosts a sandbox has been allowed once and hasn't used yet.
+pub fn allowed_once(id: &str) -> Vec<String> {
+    let now = now_ms();
+    let mut hosts: Vec<String> =
+        RUNTIME.lock_safe().once.get(id).map(|h| h.iter().filter(|(_, until)| **until > now).map(|(host, _)| host.clone()).collect()).unwrap_or_default();
+    hosts.sort();
+    hosts
+}
+
+pub fn requests() -> Vec<EgressRequest> {
+    RUNTIME.lock_safe().requests.clone()
+}
+
+fn changed_requests(raised: Option<EgressRequest>) {
+    emit(EVENT_EGRESS, EgressChange { requests: requests(), raised });
+}
+
+/// Answers a request for a host, and gives the gateway its new list.
+pub async fn answer(backend: &Backend, dir: &Path, s: &Sandbox, host: &str, answer: Answer, by: &str) -> EngineResult<()> {
+    let host = match egress::parse_host(host)? {
+        egress::Host::Domain(d) => d,
+        egress::Host::Range(r) => r.split('/').next().unwrap_or_default().to_string(),
+        egress::Host::Wildcard(_) => return Err(EngineError::InvalidInput("Answer for one host, not a wildcard.".into())),
+    };
+    if matches!(s.network, Network::Off) && answer != Answer::Deny {
+        return Err(EngineError::InvalidInput(format!("{} has no network, so it can't reach {host}.", s.name)));
+    }
+    match answer {
+        Answer::Once => {
+            let until = now_ms() + ONCE_FOR_MS;
+            {
+                let mut rt = RUNTIME.lock_safe();
+                rt.once.entry(s.id.clone()).or_default().insert(host.clone(), until);
+                for r in rt.requests.iter_mut().filter(|r| r.sandbox == s.id && r.host == host) {
+                    r.state = RequestState::AllowedOnce;
+                    r.until_ms = Some(until);
+                }
+            }
+            reload_gateway(backend, s, &allowed_once(&s.id)).await?;
+            note(dir, &s.id, by, &format!("Allowed {host} once"));
+        }
+        Answer::Always => {
+            let updated = change_one(dir, &s.id, |saved| {
+                let Network::Allow { hosts } = &saved.network else {
+                    return Err(EngineError::InvalidInput(format!("{} has no network.", saved.name)));
+                };
+                let was_approved = !super::needs_review(saved);
+                let mut hosts = hosts.clone();
+                hosts.push(host.clone());
+                saved.network = egress::normalize(&Network::Allow { hosts })?;
+                // You approved this host yourself, so the rest of what you approved still stands.
+                if was_approved {
+                    saved.approved = Some(super::fingerprint(saved));
+                }
+                Ok(saved.clone())
+            })?;
+            {
+                let mut rt = RUNTIME.lock_safe();
+                rt.requests.retain(|r| !(r.sandbox == s.id && r.host == host));
+                if let Some(once) = rt.once.get_mut(&s.id) {
+                    once.remove(&host);
+                }
+            }
+            reload_gateway(backend, &updated, &allowed_once(&s.id)).await?;
+            note(dir, &s.id, by, &format!("Added {host} to its hosts"));
+        }
+        Answer::Deny => {
+            let was_open = {
+                let mut rt = RUNTIME.lock_safe();
+                rt.denied.entry(s.id.clone()).or_default().insert(host.clone());
+                rt.requests.retain(|r| !(r.sandbox == s.id && r.host == host));
+                rt.once.get_mut(&s.id).is_some_and(|once| once.remove(&host).is_some())
+            };
+            // Denying a host allowed once ends that allowance at once.
+            if was_open {
+                reload_gateway(backend, s, &allowed_once(&s.id)).await?;
+            }
+            note(dir, &s.id, by, &format!("Kept {host} out"));
+        }
+    }
+    changed_requests(None);
+    Ok(())
+}
+
+// ───────────── Following a sandbox ─────────────
+
+/// One thing a recording heard, on its way to the next batch.
+enum Heard {
+    Access(Access),
+    File { folder: String, path: String, kind: FileChange },
+    Sample(Event),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum FileChange {
+    Created,
+    Changed,
+    Removed,
+}
+
+/// Files changed in one folder since the last batch, each path once.
+#[derive(Default)]
+pub(crate) struct FileBatch {
+    seen: HashMap<String, FileChange>,
+}
+
+impl FileBatch {
+    pub(crate) fn add(&mut self, path: String, kind: FileChange) {
+        let entry = self.seen.entry(path).or_insert(kind);
+        // A file made in this batch stays made however often it's written; a removal wins.
+        if kind == FileChange::Removed || *entry != FileChange::Created {
+            *entry = kind;
+        }
+    }
+
+    pub(crate) fn event(self, folder: &str, at_ms: u64) -> Option<Event> {
+        if self.seen.is_empty() {
+            return None;
+        }
+        let count = |k: FileChange| self.seen.values().filter(|v| **v == k).count() as u32;
+        let (created, changed, removed) = (count(FileChange::Created), count(FileChange::Changed), count(FileChange::Removed));
+        let mut paths: Vec<String> = self.seen.into_keys().collect();
+        paths.sort();
+        paths.truncate(flight::MAX_PATHS);
+        Some(Event::Files { at_ms, folder: folder.into(), created, changed, removed, paths })
+    }
+}
+
+/// A path inside a shared folder, as the sandbox sees it, relative to the share.
+fn relative(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?;
+    let text = rel.to_string_lossy().replace('\\', "/");
+    (!text.is_empty()).then_some(text)
+}
+
+fn file_change(kind: &notify::EventKind) -> Option<FileChange> {
+    use notify::EventKind;
+    match kind {
+        EventKind::Create(_) => Some(FileChange::Created),
+        EventKind::Modify(notify::event::ModifyKind::Metadata(_)) => None,
+        EventKind::Modify(_) => Some(FileChange::Changed),
+        EventKind::Remove(_) => Some(FileChange::Removed),
+        _ => None,
+    }
+}
+
+/// Watches the sandbox's writable folders on this computer. Read-only ones can't change from inside.
+fn watch_folders(s: &Sandbox, tx: &UnboundedSender<Heard>) -> Vec<notify::RecommendedWatcher> {
+    use notify::Watcher;
+    let mut watchers = Vec::new();
+    for share in s.shares.iter().filter(|sh| sh.writable) {
+        let (root, folder, tx) = (PathBuf::from(&share.host), share.target.clone(), tx.clone());
+        let base = root.clone();
+        let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+            let Ok(event) = result else { return };
+            let Some(kind) = file_change(&event.kind) else { return };
+            for path in &event.paths {
+                if let Some(rel) = relative(&base, path) {
+                    let _ = tx.send(Heard::File { folder: folder.clone(), path: rel, kind });
+                }
+            }
+        });
+        if let Ok(mut watcher) = watcher
+            && watcher.watch(&root, notify::RecursiveMode::Recursive).is_ok()
+        {
+            watchers.push(watcher);
+        }
+    }
+    watchers
+}
+
+/// `logs --follow` for the gateway, from just after the last request recorded.
+fn follow_args(backend: &Backend, s: &Sandbox, since_ms: u64) -> Vec<String> {
+    let mut args = vec!["logs".to_string(), "--follow".to_string()];
+    if backend.kind != EngineKind::Apple {
+        let since = if since_ms == 0 { now_ms() / 1000 } else { since_ms / 1000 };
+        args.extend(["--since".into(), since.to_string()]);
+    }
+    args.push(gateway_name(&s.id));
+    backend.argv(args)
+}
+
+async fn follow_gateway(backend: Backend, s: Sandbox, since_ms: u64, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let mut since = since_ms;
+    while !token.is_cancelled() {
+        let mut newest = since;
+        let _ = stream_lines(&backend.exe, &follow_args(&backend, &s, since), token.child_token(), |signal| {
+            if let Signal::Line { text, .. } = signal
+                && let Some(a) = egress::parse_access(&text)
+                && a.at_ms > since
+            {
+                newest = newest.max(a.at_ms);
+                let _ = tx.send(Heard::Access(a));
+            }
+        })
+        .await;
+        since = newest;
+        // The gateway stopped or restarted; follow it again while the sandbox is recorded.
+        tokio::select! {
+            _ = token.cancelled() => return,
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+        }
+    }
+}
+
+async fn sample(backend: Backend, s: Sandbox, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let mut every = tokio::time::interval(SAMPLE_EVERY);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = token.cancelled() => return,
+            _ = every.tick() => {}
+        }
+        if let Ok(Some(stats)) = backend.stats_of(&container_name(&s.id)).await {
+            let _ = tx.send(Heard::Sample(Event::Sample {
+                at_ms: now_ms(),
+                cpu_pct: stats.cpu_percent.unwrap_or_default(),
+                memory_bytes: stats.memory_used_bytes,
+                memory_limit_bytes: Some(stats.memory_limit_bytes).filter(|l| *l > 0),
+                pids: Some(stats.pids).filter(|p| *p > 0),
+                net_in_bytes: stats.net_rx_bytes,
+                net_out_bytes: stats.net_tx_bytes,
+            }));
+        }
+    }
+}
+
+/// Where a recording's batches go: the data folder, and the window when there is one.
+pub trait Sink: Send + 'static {
+    fn batch(&mut self, sandbox: &str, events: &[Event]);
+
+    /// The sandbox as it's saved now, whose list may have grown since the recording began.
+    fn current(&self, _id: &str) -> Option<Sandbox> {
+        None
+    }
+}
+
+pub struct ToDisk {
+    pub dir: PathBuf,
+}
+
+impl Sink for ToDisk {
+    fn batch(&mut self, sandbox: &str, events: &[Event]) {
+        if let Err(e) = flight::append(&self.dir, sandbox, events) {
+            crate::telemetry::warn("record a sandbox", sandbox, &format!("Couldn't write the flight record: {e}"));
+        }
+        emit(EVENT_FLIGHT, FlightBatch { sandbox: sandbox.to_string(), events: events.to_vec() });
+    }
+
+    fn current(&self, id: &str) -> Option<Sandbox> {
+        load(&self.dir).into_iter().find(|s| s.id == id)
+    }
+}
+
+/// Handles one batch: writes its events and answers what its requests changed. Returns hosts that
+/// were allowed once and used, whose allowance ends now.
+fn handle(s: &Sandbox, accesses: Vec<Access>, files: &mut HashMap<String, FileBatch>, samples: Vec<Event>, sink: &mut dyn Sink) -> Vec<String> {
+    let now = now_ms();
+    let mut events: Vec<Event> = Vec::with_capacity(accesses.len() + samples.len() + files.len());
+    let mut used = Vec::new();
+    let mut raised = Vec::new();
+    let mut changed = false;
+    {
+        let mut rt = RUNTIME.lock_safe();
+        for a in &accesses {
+            let outcome = on_access(&mut rt, s, a);
+            changed |= outcome.changed;
+            raised.extend(outcome.raised);
+            used.extend(outcome.used);
+        }
+    }
+    events.extend(accesses.into_iter().map(|a| Event::Egress {
+        at_ms: a.at_ms,
+        host: a.host,
+        port: a.port,
+        method: a.method,
+        allowed: a.allowed,
+        status: a.status,
+        bytes: a.bytes,
+        duration_ms: a.duration_ms,
+    }));
+    for (folder, batch) in files.drain() {
+        events.extend(batch.event(&folder, now));
+    }
+    events.extend(samples);
+    events.sort_by_key(Event::at_ms);
+    if !events.is_empty() {
+        sink.batch(&s.id, &events);
+    }
+    if changed {
+        let first = raised.first().cloned();
+        changed_requests(first);
+    }
+    used
+}
+
+/// Records a running sandbox until `token` is cancelled: its gateway's log, its folders and its use.
+pub async fn record(backend: Backend, s: Sandbox, since_ms: u64, mut sink: impl Sink, token: CancellationToken) {
+    let (tx, mut rx): (UnboundedSender<Heard>, UnboundedReceiver<Heard>) = unbounded_channel();
+    let mut tasks = Vec::new();
+    if matches!(s.network, Network::Allow { .. }) {
+        tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, tx.clone(), token.clone())));
+    }
+    tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), tx.clone(), token.clone())));
+    let _watchers = if backend.remote().is_none() { watch_folders(&s, &tx) } else { Vec::new() };
+    drop(tx);
+    let (mut accesses, mut files, mut samples): (Vec<Access>, HashMap<String, FileBatch>, Vec<Event>) = (Vec::new(), HashMap::new(), Vec::new());
+    let mut due: Option<tokio::time::Instant> = None;
+    let mut expiry = tokio::time::interval(Duration::from_secs(5));
+    expiry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let flush_at = due;
+        tokio::select! {
+            _ = token.cancelled() => break,
+            heard = rx.recv() => {
+                let Some(heard) = heard else { break };
+                match heard {
+                    Heard::Access(a) => accesses.push(a),
+                    Heard::File { folder, path, kind } => files.entry(folder).or_default().add(path, kind),
+                    Heard::Sample(e) => samples.push(e),
+                }
+                due.get_or_insert_with(|| tokio::time::Instant::now() + BATCH);
+            }
+            _ = async { tokio::time::sleep_until(flush_at.unwrap_or_else(tokio::time::Instant::now)).await }, if flush_at.is_some() => {
+                due = None;
+                let used = handle(&s, std::mem::take(&mut accesses), &mut files, std::mem::take(&mut samples), &mut sink);
+                if !used.is_empty() {
+                    let now = sink.current(&s.id).unwrap_or_else(|| s.clone());
+                    let _ = reload_gateway(&backend, &now, &allowed_once(&s.id)).await;
+                }
+            }
+            _ = expiry.tick() => {
+                let expired = expire(&mut RUNTIME.lock_safe(), now_ms());
+                if expired.contains(&s.id) {
+                    let now = sink.current(&s.id).unwrap_or_else(|| s.clone());
+                    let _ = reload_gateway(&backend, &now, &allowed_once(&s.id)).await;
+                    changed_requests(None);
+                }
+            }
+        }
+    }
+    if !accesses.is_empty() || !files.is_empty() || !samples.is_empty() {
+        handle(&s, accesses, &mut files, samples, &mut sink);
+    }
+    // The followers see the same token: a moment lets them end and reap their processes.
+    for mut task in tasks {
+        if tokio::time::timeout(Duration::from_secs(5), &mut task).await.is_err() {
+            task.abort();
+        }
+    }
+}
+
+// ───────────── Which sandboxes are followed ─────────────
+
+/// Whether a sandbox's recorder is following it now.
+pub fn recording(id: &str) -> bool {
+    RUNTIME.lock_safe().recordings.contains_key(id)
+}
+
+/// A sandbox started, stopped or changed: work out what to follow once things settle.
+pub fn changed() {
+    if APP.get().is_none() {
+        return;
+    }
+    let generation = PENDING.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SETTLE).await;
+        if PENDING.load(Ordering::SeqCst) == generation {
+            reconcile().await;
+        }
+    });
+}
+
+/// Engine events for a sandbox's containers: one starting, stopping or going away.
+pub fn on_engine_event(event: &EngineEvent) {
+    if event.object_type != "container" || !event.name.as_deref().is_some_and(|n| n.starts_with("quayside-sbx-")) {
+        return;
+    }
+    let verb = event.action.split([':', ' ']).next().unwrap_or_default().to_ascii_lowercase();
+    if matches!(verb.as_str(), "start" | "die" | "stop" | "kill" | "destroy" | "remove" | "restart") {
+        changed();
+    }
+}
+
+/// An engine's event stream connected: Quayside started, or switched engines.
+pub fn on_connected() {
+    changed();
+}
+
+/// The sandbox was deleted: its requests and allowances go with it.
+pub fn forget(id: &str) {
+    let mut rt = RUNTIME.lock_safe();
+    if let Some(r) = rt.recordings.remove(id) {
+        r.token.cancel();
+    }
+    rt.requests.retain(|r| r.sandbox != id);
+    rt.denied.remove(id);
+    rt.once.remove(id);
+}
+
+/// Quayside is closing: every recording stops.
+pub fn shut_down() {
+    let mut rt = RUNTIME.lock_safe();
+    for r in rt.recordings.values() {
+        r.token.cancel();
+    }
+    rt.recordings.clear();
+}
+
+fn last_egress(dir: &Path, id: &str) -> u64 {
+    flight::read(dir, id).iter().rev().find_map(|e| if let Event::Egress { at_ms, .. } = e { Some(*at_ms) } else { None }).unwrap_or(0)
+}
+
+async fn reconcile() {
+    let Some(app) = APP.get() else { return };
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let backend = state.active().and_then(|a| state.backend_for(a.kind).ok());
+    let dir = state.data_dir();
+    let Some(backend) = backend else {
+        stop_all_recordings();
+        return;
+    };
+    let Ok(containers) = backend.containers().await else { return };
+    let sandboxes: Vec<Sandbox> = load(&dir).into_iter().filter(|s| s.engine == backend.kind).collect();
+    let running: Vec<Sandbox> =
+        sandboxes.into_iter().filter(|s| containers.iter().any(|c| c.name == container_name(&s.id) && c.state == ContainerState::Running)).collect();
+    let mut start = Vec::new();
+    {
+        let mut rt = RUNTIME.lock_safe();
+        if rt.engine != Some(backend.kind) {
+            for r in rt.recordings.values() {
+                r.token.cancel();
+            }
+            rt.recordings.clear();
+            rt.engine = Some(backend.kind);
+        }
+        let ids: HashSet<&str> = running.iter().map(|s| s.id.as_str()).collect();
+        let stopped: Vec<String> = rt.recordings.keys().filter(|id| !ids.contains(id.as_str())).cloned().collect();
+        for id in stopped {
+            if let Some(r) = rt.recordings.remove(&id) {
+                r.token.cancel();
+            }
+            // A stopped sandbox starts over: what you denied is asked again, and allowances end.
+            rt.denied.remove(&id);
+            rt.once.remove(&id);
+            rt.requests.retain(|r| r.sandbox != id);
+        }
+        for s in running {
+            if !rt.recordings.contains_key(&s.id) {
+                let token = CancellationToken::new();
+                let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+                rt.recordings.insert(s.id.clone(), Recording { token: token.clone(), serial });
+                start.push((s, token, serial));
+            }
+        }
+    }
+    for (s, token, serial) in start {
+        let (backend, dir) = (backend.clone(), dir.clone());
+        tauri::async_runtime::spawn(async move {
+            let since = tokio::task::spawn_blocking({
+                let (dir, id) = (dir.clone(), s.id.clone());
+                move || last_egress(&dir, &id)
+            })
+            .await
+            .unwrap_or(0);
+            let id = s.id.clone();
+            record(backend, s, since, ToDisk { dir }, token).await;
+            let mut rt = RUNTIME.lock_safe();
+            if rt.recordings.get(&id).is_some_and(|r| r.serial == serial) {
+                rt.recordings.remove(&id);
+            }
+        });
+    }
+    changed_requests(None);
+}
+
+fn stop_all_recordings() {
+    let mut rt = RUNTIME.lock_safe();
+    for r in rt.recordings.values() {
+        r.token.cancel();
+    }
+    rt.recordings.clear();
+}
+
+/// How long a batch of `lines` access log lines takes to read, parse and handle, for the bench and
+/// the CPU budget's test.
+pub fn handle_lines(s: &Sandbox, lines: &[String], sink: &mut dyn Sink) -> Duration {
+    let started = Instant::now();
+    let accesses: Vec<Access> = lines.iter().filter_map(|l| egress::parse_access(l)).collect();
+    handle(s, accesses, &mut HashMap::new(), Vec::new(), sink);
+    started.elapsed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sandbox::tests::sample as sandbox;
+
+    fn access(host: &str, allowed: bool, at_ms: u64) -> Access {
+        Access {
+            at_ms,
+            duration_ms: 0,
+            allowed,
+            status: if allowed { 200 } else { 403 },
+            bytes: 10,
+            method: "CONNECT".into(),
+            host: host.into(),
+            port: Some(443),
+        }
+    }
+
+    fn open() -> Sandbox {
+        Sandbox { network: Network::Allow { hosts: vec!["github.com".into(), "*.npmjs.org".into()] }, ..sandbox() }
+    }
+
+    #[test]
+    fn a_refused_host_becomes_one_request_and_listed_hosts_never_do() {
+        let (mut rt, s) = (Runtime::default(), open());
+        let first = on_access(&mut rt, &s, &access("pypi.org", false, 10));
+        let raised = first.raised.expect("a new host raises a request");
+        assert_eq!((raised.host.as_str(), raised.count, raised.state), ("pypi.org", 1, RequestState::Waiting));
+        let again = on_access(&mut rt, &s, &access("pypi.org", false, 20));
+        assert!(again.raised.is_none() && again.changed, "the same host counts, without a second notification");
+        assert_eq!((rt.requests[0].count, rt.requests[0].last_ms), (2, 20));
+        assert_eq!(on_access(&mut rt, &s, &access("github.com", false, 30)), Outcome::default(), "a listed host on another port isn't a request");
+        assert_eq!(on_access(&mut rt, &s, &access("registry.npmjs.org", true, 40)), Outcome::default());
+        rt.denied.entry(s.id.clone()).or_default().insert("evil.example".into());
+        assert_eq!(on_access(&mut rt, &s, &access("evil.example", false, 50)), Outcome::default(), "a host you denied isn't asked about again");
+        assert_eq!(rt.requests.len(), 1);
+    }
+
+    #[test]
+    fn allow_once_ends_with_the_next_request_or_its_time() {
+        let (mut rt, s) = (Runtime::default(), open());
+        on_access(&mut rt, &s, &access("pypi.org", false, 10));
+        rt.once.entry(s.id.clone()).or_default().insert("pypi.org".into(), 1_000);
+        rt.requests[0].state = RequestState::AllowedOnce;
+        rt.requests[0].until_ms = Some(1_000);
+        let used = on_access(&mut rt, &s, &access("pypi.org", true, 20));
+        assert_eq!(used.used.as_deref(), Some("pypi.org"), "the first request through uses it");
+        assert!(rt.requests.is_empty() && rt.once[&s.id].is_empty());
+        assert!(on_access(&mut rt, &s, &access("pypi.org", false, 30)).raised.is_some(), "after that it's refused and asked about again");
+
+        rt.once.entry(s.id.clone()).or_default().insert("files.pythonhosted.org".into(), 500);
+        rt.requests[0].state = RequestState::AllowedOnce;
+        rt.requests[0].until_ms = Some(500);
+        assert!(expire(&mut rt, 400).is_empty());
+        assert_eq!(expire(&mut rt, 600), vec![s.id.clone()], "an unused allowance runs out");
+        assert!(rt.requests.is_empty());
+    }
+
+    #[test]
+    fn file_changes_count_each_path_once_per_batch() {
+        let mut batch = FileBatch::default();
+        batch.add("src/app.ts".into(), FileChange::Changed);
+        batch.add("src/app.ts".into(), FileChange::Changed);
+        batch.add("new.txt".into(), FileChange::Created);
+        batch.add("new.txt".into(), FileChange::Changed);
+        batch.add("old.txt".into(), FileChange::Changed);
+        batch.add("old.txt".into(), FileChange::Removed);
+        let Some(Event::Files { created, changed, removed, paths, folder, .. }) = batch.event("/workspace", 1) else { panic!("a batch with changes") };
+        assert_eq!((created, changed, removed), (1, 1, 1));
+        assert_eq!(paths, ["new.txt", "old.txt", "src/app.ts"]);
+        assert_eq!(folder, "/workspace");
+        assert!(FileBatch::default().event("/w", 1).is_none());
+        let root = std::env::temp_dir();
+        assert_eq!(relative(&root, &root.join("a").join("b.txt")).as_deref(), Some("a/b.txt"));
+        assert_eq!(relative(&root, &root), None);
+    }
+
+    struct Collect(Vec<Event>);
+    impl Sink for Collect {
+        fn batch(&mut self, _: &str, events: &[Event]) {
+            self.0.extend_from_slice(events);
+        }
+    }
+
+    #[test]
+    fn a_batch_writes_requests_in_order_and_raises_new_hosts() {
+        let s = Sandbox { id: "batch001".into(), ..open() };
+        let lines: Vec<String> = [
+            "1798491581.784      0 172.20.0.3 TCP_DENIED/403 1559 CONNECT pypi.org:443 - HIER_NONE/- text/html",
+            "2026/12/28 20:59:46| Accepting HTTP Socket connections",
+            "1798491579.062    334 172.20.0.3 TCP_TUNNEL/200 5415 CONNECT github.com:443 - HIER_DIRECT/1.2.3.4 -",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut sink = Collect(Vec::new());
+        handle_lines(&s, &lines, &mut sink);
+        assert_eq!(sink.0.len(), 2, "only access log lines become events");
+        assert!(matches!(&sink.0[0], Event::Egress { host, allowed: true, .. } if host == "github.com"), "oldest first");
+        assert!(requests().iter().any(|r| r.sandbox == "batch001" && r.host == "pypi.org"));
+        forget("batch001");
+        assert!(!requests().iter().any(|r| r.sandbox == "batch001"));
+    }
+
+    #[test]
+    fn the_gateway_is_followed_from_the_last_request_recorded() {
+        let s = open();
+        let backend = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        assert_eq!(follow_args(&backend, &s, 1_798_491_581_784), ["logs", "--follow", "--since", "1798491581", &gateway_name(&s.id)]);
+        let apple = Backend { kind: EngineKind::Apple, exe: "docker".into(), prefix: Vec::new() };
+        assert!(!follow_args(&apple, &s, 5).contains(&"--since".to_string()));
+    }
+}

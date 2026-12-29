@@ -189,7 +189,9 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], sandboxes: &[
                 ContainerState::Restarting => Phase::Restarting,
                 _ => continue,
             };
-            let sandbox = sandboxes.iter().find(|s| s.engine == engine && crate::sandbox::container_name(&s.id) == c.name);
+            let sandbox = sandboxes
+                .iter()
+                .find(|s| s.engine == engine && (crate::sandbox::container_name(&s.id) == c.name || crate::sandbox::ports::forwards_for(&s.id, &c.name)));
             for p in c.ports.iter().take(MAX_PORTS) {
                 let (Some(host_port), Some(protocol)) = (p.host_port, Protocol::parse(&p.protocol)) else { continue };
                 // Engines list one binding per address family; they're one endpoint.
@@ -439,7 +441,6 @@ pub async fn excluded_port_ranges(refresh: Option<bool>) -> EngineResult<reserve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sandbox::{egress::Network, isolation::IsolationKind};
 
     fn binding(ip: Option<&str>, host: Option<u16>, container: u16, protocol: &str) -> PortBinding {
         PortBinding { host_ip: ip.map(str::to_string), host_port: host, container_port: container, protocol: protocol.into() }
@@ -462,19 +463,10 @@ mod tests {
     }
 
     fn sandbox(id: &str, name: &str) -> Sandbox {
-        Sandbox {
-            id: id.into(),
-            name: name.into(),
-            engine: EngineKind::Docker,
-            image: "python:3.13-slim".into(),
-            runtime: Some("runsc".into()),
-            isolation: IsolationKind::Gvisor,
-            network: Network::Off,
-            shares: Vec::new(),
-            created_ms: 0,
-            approved: None,
-            handoff: None,
-        }
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "engine": "docker", "image": "python:3.13-slim", "runtime": "runsc", "isolation": "gvisor", "network": { "mode": "off" }, "createdMs": 0
+        }))
+        .unwrap()
     }
 
     fn forward(id: &str, local: Option<u16>, state: ForwardState) -> Forward {

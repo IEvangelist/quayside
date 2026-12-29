@@ -1,0 +1,82 @@
+import { listen } from "@tauri-apps/api/event";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useActivity, type ToastContent } from "../lib/activity";
+import { pluralize } from "../lib/format";
+import { bindListener } from "../lib/listen";
+import { usePreferences } from "../lib/preferences";
+import { EGRESS_EVENT, EGRESS_KEY, egressSentence, sandboxApi, type EgressRequest } from "../lib/sandboxes";
+
+/** How recent a waiting request must be to announce when Quayside starts. */
+const RECENT_MS = 120_000;
+const WAITING = "The gateway refused it and is waiting for you: allow it once, always for this sandbox, or deny it.";
+
+/** What a new request says in a toast and a notification. */
+export function egressNotice(r: EgressRequest): { title: string; body: string } {
+  return { title: egressSentence(r), body: WAITING };
+}
+
+/** Whether the sandbox's request cards are already on screen, so a toast would only repeat them. */
+function cardsShown(r: EgressRequest): boolean {
+  const path = decodeURIComponent(window.location.hash.replace(/^#/, "").split("?")[0]);
+  return path === "/sandboxes" || path === `/sandboxes/${r.sandbox}`;
+}
+
+/**
+ * Tells you when a sandbox tries a host it isn't allowed: a toast with Review, unless its cards are
+ * already on screen, and a desktop notification while Quayside is in the background and desktop
+ * notifications are on. Requests raised before it was listening, such as while Quayside started,
+ * are announced once when it mounts. Keeps the requests every card reads current. Renders nothing.
+ */
+export default function SandboxEgressListener(): null {
+  const { notify } = useActivity();
+  const client = useQueryClient();
+  const { preferences } = usePreferences();
+  const prefs = useRef(preferences);
+  prefs.current = preferences;
+
+  useEffect(() => {
+    const announce = (toast: ToastContent | null, desktop: { title: string; body: string }) => {
+      if (toast) notify(toast, "info");
+      if (!prefs.current.desktopNotifications || document.hasFocus()) return;
+      void (async () => {
+        let granted = await isPermissionGranted();
+        if (!granted) granted = (await requestPermission()) === "granted";
+        if (granted) sendNotification(desktop);
+      })();
+    };
+    const one = (r: EgressRequest) => {
+      const notice = egressNotice(r);
+      const href = `/sandboxes/${encodeURIComponent(r.sandbox)}`;
+      announce(cardsShown(r) ? null : { tone: "warn", title: notice.title, description: notice.body, action: { label: "Review", href } }, notice);
+    };
+    let live = true;
+    void sandboxApi.egressRequests().then(
+      (requests) => {
+        if (!live || !requests) return;
+        client.setQueryData(EGRESS_KEY, requests);
+        const waiting = requests.filter((r) => r.state === "waiting" && Date.now() - r.lastMs < RECENT_MS && !cardsShown(r));
+        if (waiting.length === 1) one(waiting[0]);
+        else if (waiting.length > 1) {
+          const title = `Sandboxes asked for ${pluralize(waiting.length, "host")}`;
+          const body = "Each is waiting for you to allow it or deny it.";
+          announce({ tone: "warn", title, description: body, action: { label: "Review", href: "/sandboxes" } }, { title, body });
+        }
+      },
+      () => undefined,
+    );
+    const off = bindListener(
+      listen<{ requests: EgressRequest[]; raised: EgressRequest | null }>(EGRESS_EVENT, ({ payload }) => {
+        client.setQueryData(EGRESS_KEY, payload.requests);
+        if (payload.raised) one(payload.raised);
+      }),
+      EGRESS_EVENT,
+    );
+    return () => {
+      live = false;
+      off();
+    };
+  }, [notify, client]);
+  return null;
+}

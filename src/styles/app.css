@@ -19756,6 +19756,515 @@ tr[data-expanded] .compat-chevron {
   gap: var(--s3);
 }
 
+/* A sandbox's name links to its page; the agent it runs reads as a quiet chip beside the image. */
+.sandbox-link {
+  justify-self: start;
+  border-radius: var(--r1);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sandbox-link[data-hovered] {
+  color: var(--accent-2);
+  text-decoration: underline;
+}
+
+.sandbox-link[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.sandbox-image {
+  max-width: 22rem;
+  font-size: var(--text-xs);
+}
+
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* New Sandbox: what it starts from as choice cards, two across when the dialog has room. */
+.sandbox-starts {
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+
+.folder-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.devcontainer-plan {
+  display: grid;
+  gap: var(--s2);
+}
+
+.devcontainer-plan-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.devcontainer-plan-line svg {
+  flex: none;
+  margin-top: var(--s0-5);
+}
+
+.run-more {
+  display: grid;
+  gap: var(--s3);
+}
+
+.run-more-panel {
+  display: grid;
+  gap: var(--s5);
+  padding-inline-start: var(--s4);
+  border-inline-start: var(--hairline) solid var(--line);
+}
+
+.sandbox-port-row {
+  grid-template-columns: 7rem auto 7rem auto;
+  justify-content: start;
+}
+
+.sandbox-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: end;
+  gap: var(--s3);
+  width: 100%;
+}
+
+.sandbox-limits > .btn {
+  justify-self: start;
+}
+
+/* Keys an agent reads: the name, saved or not, and a field to save it. A saved value never shows again. */
+.key-rows-plain {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.key-rows > .key-row {
+  padding: var(--s3) var(--s4);
+}
+
+.key-rows > .key-row + .key-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.key-row-name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.key-row-users {
+  font-size: var(--text-xs);
+}
+
+.key-row-form,
+.key-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-inline-start: auto;
+}
+
+.key-row-form > .field {
+  width: min(18rem, 100%);
+}
+
+/* A host a sandbox tried and isn't allowed: an approval plate with what happened, then Deny, Allow Once or Always. */
+.egress-requests {
+  display: grid;
+  gap: var(--s2);
+}
+
+.egress-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+}
+
+.egress-card[data-state="allowedOnce"] {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line));
+  background: var(--info-soft);
+}
+
+.egress-card-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.egress-card-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.egress-card-detail {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.egress-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+@container page (max-width: 52rem) {
+  .egress-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .egress-card-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+/* A sandbox's page: its settings stack as sections, its snapshots and terminal fill the tab. */
+.sandbox-settings,
+.sandbox-snapshots {
+  display: grid;
+  gap: var(--s5);
+}
+
+.sandbox-snapshots {
+  gap: var(--s3);
+}
+
+.sandbox-port > .port-list {
+  flex: 1 1 auto;
+}
+
+.sandbox-port-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+}
+
+.sandbox-port-form > .field {
+  width: 11rem;
+}
+
+.sandbox-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--s3);
+  min-height: 0;
+}
+
+.toolbar-text {
+  max-width: 64ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.sandbox-steps {
+  width: 100%;
+}
+
+/* The flight recorder: a bar with the recording lamp and the exports, four swimlanes, the hosts and the events. */
+.flight {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.flight-bar,
+.flight-list-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.flight-list-bar > .search {
+  flex: 1 1 14rem;
+}
+
+.flight-summary {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.recording-lamp .lamp-icon {
+  animation: terminal-pulse var(--loop-pulse) ease-in-out infinite;
+}
+
+:root[data-motion="reduced"] .recording-lamp .lamp-icon {
+  animation: none;
+}
+
+.flight-lanes {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+}
+
+.flight-lane,
+.flight-lanes-axis {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.flight-lane-label {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.flight-lane-track {
+  grid-column: 2 / -1;
+  width: 100%;
+  height: 2rem;
+  overflow: visible;
+}
+
+.flight-lane-rule {
+  stroke: var(--line);
+  stroke-width: var(--hairline);
+}
+
+.flight-mark {
+  fill: var(--ink-3);
+}
+
+.flight-lane[data-lane="network"] .flight-mark[data-flag] {
+  fill: var(--warn);
+}
+
+.flight-lane[data-lane="commands"] .flight-mark[data-flag] {
+  fill: var(--danger);
+}
+
+.flight-lane-cpu {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: var(--stroke);
+}
+
+.flight-lanes-axis {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.flight-lanes-axis > :first-child {
+  grid-column: 2;
+}
+
+@container page (max-width: 44rem) {
+  .flight-lane,
+  .flight-lanes-axis {
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  }
+
+  .flight-lane-label {
+    white-space: normal;
+  }
+}
+
+.flight-hosts {
+  overflow-x: auto;
+}
+
+.flight-hosts-table thead th {
+  width: auto;
+  padding-block: var(--s1-5);
+  background: var(--surface-1);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.flight-hosts-table :is(th, td).num {
+  width: 1%;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.flight-events,
+.flight-events-scroll {
+  max-height: 32rem;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.flight-events-virtual {
+  position: relative;
+  width: 100%;
+}
+
+.flight-events-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.flight-row {
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.flight-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s1-5) var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+button.flight-row-head {
+  cursor: pointer;
+}
+
+button.flight-row-head[data-hovered] {
+  background: var(--surface-hover);
+}
+
+button.flight-row-head[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(var(--ring) * -1);
+}
+
+.flight-row-head[aria-expanded="true"] .step-chevron {
+  transform: rotate(90deg);
+}
+
+.flight-row-time {
+  flex: none;
+  width: 6.5rem;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.flight-row-head > svg {
+  flex: none;
+}
+
+.flight-row-who {
+  flex: none;
+  width: 10rem;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight-row-what {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.flight-row[data-kind="sample"] .flight-row-what {
+  color: var(--ink-2);
+}
+
+.flight-row-detail {
+  max-height: 16rem;
+  margin: 0 var(--s3) var(--s2);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+@container page (max-width: 44rem) {
+  .flight-row-who {
+    width: 7rem;
+  }
+
+  .flight-row-time {
+    width: 5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-lamp .lamp-icon {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .egress-card {
+    border-color: CanvasText;
+  }
+
+  .flight-mark,
+  .flight-mark[data-flag] {
+    fill: CanvasText;
+  }
+
+  .flight-lane-cpu {
+    stroke: Highlight;
+  }
+
+  .agent-chip {
+    border: var(--hairline) solid CanvasText;
+  }
+}
+
 /* Dockerfile workbench (Builds › a Dockerfile): the file with findings marked on its lines, beside the findings, base image advice and Learn. */
 .df-recent {
   display: grid;

@@ -1,0 +1,111 @@
+{
+  "sandboxes": [
+    {
+      "id": "c1a0de42",
+      "name": "claude-shop",
+      "engine": "docker",
+      "image": "docker.io/library/node:22-bookworm",
+      "runtime": "runsc",
+      "isolation": "gvisor",
+      "network": {
+        "mode": "allow",
+        "hosts": [
+          "api.anthropic.com",
+          "registry.npmjs.org",
+          "github.com"
+        ]
+      },
+      "shares": [
+        {
+          "host": "C:\\src\\shop",
+          "target": "/workspace",
+          "writable": true
+        }
+      ],
+      "createdMs": 1798491500000,
+      "approved": "ef2cb1a7b579d854e7e8fa42967f467f",
+      "handoff": null,
+      "preset": "claude-code",
+      "keys": [
+        "ANTHROPIC_API_KEY"
+      ],
+      "install": "npm install -g @anthropic-ai/claude-code",
+      "installedMs": 1798491700000,
+      "workdir": "/workspace",
+      "ports": [
+        {
+          "port": 5173,
+          "hostPort": 5173
+        }
+      ],
+      "limits": {
+        "memoryMb": 4096,
+        "swapMb": 0,
+        "pids": 2048
+      },
+      "snapshots": [
+        {
+          "id": "1",
+          "image": "quayside-sbx-c1a0de42:snap-1",
+          "note": "Before the refactor",
+          "createdMs": 1798491900000,
+          "sizeBytes": 1288490188
+        }
+      ]
+    },
+    {
+      "id": "de7c0a11",
+      "name": "api-devcontainer",
+      "engine": "podman",
+      "image": "quayside-sbx-de7c0a11:devcontainer",
+      "runtime": "krun",
+      "isolation": "krun",
+      "network": {
+        "mode": "allow",
+        "hosts": [
+          "registry.npmjs.org"
+        ]
+      },
+      "shares": [
+        {
+          "host": "C:\\src\\api",
+          "target": "/workspaces/api",
+          "writable": true
+        }
+      ],
+      "createdMs": 1798492000000,
+      "approved": "0aad2dba9d33d5f20c94e064e1efc4dc",
+      "handoff": null,
+      "env": [
+        {
+          "key": "NODE_ENV",
+          "value": "development"
+        }
+      ],
+      "install": "npm ci",
+      "workdir": "/workspaces/api",
+      "ports": [
+        {
+          "port": 3000,
+          "hostPort": 3000
+        }
+      ],
+      "devcontainer": {
+        "file": "C:\\src\\api\\.devcontainer\\devcontainer.json",
+        "dockerfile": "C:\\src\\api\\.devcontainer\\Dockerfile",
+        "context": "C:\\src\\api",
+        "buildArgs": [
+          {
+            "key": "VARIANT",
+            "value": "22"
+          }
+        ],
+        "sha256": "5d41402abc4b2a76b9719d911017c592ddc87f6e6e6c1f22d4e1e8a2a0b5f3c1",
+        "features": [
+          "ghcr.io/devcontainers/features/github-cli:1"
+        ]
+      },
+      "restored": null
+    }
+  ]
+}

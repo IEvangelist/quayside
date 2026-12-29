@@ -497,6 +497,17 @@ pub const SPECS: &[Spec] = &[
         "Runs one command in a running sandbox and returns its exit code and output. For a pipeline, use [\"sh\", \"-c\", \"...\"]. Files stay on its disk between calls. Asks the user first unless they allowed changes in this sandbox.",
         false,
     ),
+    changer(
+        "expose_port",
+        "Expose Sandbox Port",
+        "Opens a sandbox's port on 127.0.0.1 so programs here reach a server in it, which must listen on 0.0.0.0. Asks the user first unless they allowed changes in this sandbox.",
+        false,
+    ),
+    reader(
+        "get_flight_record",
+        "Get Flight Record",
+        "What happened in a sandbox, oldest first: commands, agents' calls, requests through its gateway (allowed or refused), changed files and resource use.",
+    ),
     reader(
         "list_templates",
         "List Templates",
@@ -727,7 +738,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset {
         name: "sandbox",
         summary: "sandboxes the user made",
-        tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"],
+        tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox", "expose_port", "get_flight_record"],
     },
     Toolset { name: "templates", summary: "databases, brokers and emulators from templates", tools: &["list_templates", "launch_template"] },
     Toolset { name: "bake", summary: "Bake files' targets, and baking them", tools: &["list_bake_targets", "bake_targets"] },
@@ -870,7 +881,7 @@ pub fn loaded_reply(sets: &[&Toolset]) -> String {
 }
 
 /// The tools a connection handed one sandbox gets, and nothing else.
-pub const BOUND_TOOLS: [&str; 4] = ["get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"];
+pub const BOUND_TOOLS: [&str; 6] = ["get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox", "expose_port", "get_flight_record"];
 
 /// The sandbox a handed-off connection works on, and the key it presented, checked again on every call.
 pub struct Bound {
@@ -1012,6 +1023,23 @@ fn schema(name: &str) -> Value {
                 "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "Default 300." }
             }),
             &["sandbox", "command"],
+        ),
+        "expose_port" => object(
+            json!({
+                "sandbox": sandbox(),
+                "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                "host_port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Default: the same." }
+            }),
+            &["sandbox", "port"],
+        ),
+        "get_flight_record" => object(
+            json!({
+                "sandbox": sandbox(),
+                "since_minutes": { "type": "integer", "minimum": 1, "maximum": 10080 },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": ["command", "tool", "egress", "files", "sample", "note"] } },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Newest events. Default 50." }
+            }),
+            &["sandbox"],
         ),
         "run_container" => object(
             json!({
@@ -2018,6 +2046,8 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "start_sandbox" => boxed(move || async move { sandbox::lifecycle(ctx, spec, parse(args)?, true, consent).await }),
         "stop_sandbox" => boxed(move || async move { sandbox::lifecycle(ctx, spec, parse(args)?, false, consent).await }),
         "exec_in_sandbox" => boxed(move || async move { sandbox::exec(ctx, spec, parse(args)?, consent).await }),
+        "expose_port" => boxed(move || async move { sandbox::expose(ctx, spec, parse(args)?, consent).await }),
+        "get_flight_record" => boxed(move || async move { sandbox::flight_record(ctx, parse(args)?).await.map(render) }),
         "list_templates" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             templates::list(ctx).await.map(render)

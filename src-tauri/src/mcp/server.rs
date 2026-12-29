@@ -36,8 +36,9 @@ Tools that change something wait until the user allows them in Quayside's own wi
 the tool says so and nothing happens, so don't retry on your own. Environment values and other secrets are masked in results.";
 
 const SANDBOX_INSTRUCTIONS: &str = "The user handed you one sandbox in Quayside: a Linux environment with its own kernel that reaches only the hosts and folders they allowed. \
-get_sandbox says what it can reach and whether it's running; start_sandbox and stop_sandbox start and stop it; exec_in_sandbox runs one command in it at a time. \
-These tools work on that sandbox only and take no sandbox name. Files stay on its disk between commands. If the user revokes your access, calls fail and say so.";
+get_sandbox says what it can reach and whether it's running; start_sandbox and stop_sandbox start and stop it; exec_in_sandbox runs one command in it at a time; \
+expose_port opens a server in it on 127.0.0.1; get_flight_record lists what ran and what it reached. \
+These tools work on that sandbox only and take no sandbox name. Files stay on its disk between commands. A host it can't reach is refused; the user can allow it in Quayside. If the user revokes your access, calls fail and say so.";
 
 /// What a connection's client calls itself, made safe to show: no control characters, not too long.
 pub fn display_name(name: &str, title: Option<&str>) -> String {

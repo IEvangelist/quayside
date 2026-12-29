@@ -1,20 +1,28 @@
 //! The sandbox tools. A connection handed one sandbox (`Ctx::bound`) names none: it works on that
 //! one for as long as its key still opens it, checked on every call. Other agents name a sandbox.
 //! Either way a change asks under the sandbox's own grant scope and policy, never the engine's.
+//! What an agent does in a sandbox goes in its flight record, under the agent's name.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 use super::{Consent, Ctx, Job, MAX_EXEC_OUTPUT, Spec, Stop, ask_with, command_args, confirm, exec_output, operand, render, shell_word, still_active};
 use crate::{
     engine::{Backend, error::EngineError},
-    sandbox::{self as sbx, Sandbox, Status},
+    sandbox::{
+        self as sbx, Sandbox, Status,
+        flight::{self, Event},
+        ports::NewPort,
+    },
 };
 
 const DEFAULT_TIMEOUT: u64 = 300;
 const MAX_TIMEOUT: u64 = 3600;
+const FLIGHT_DEFAULT: usize = 50;
+const FLIGHT_MAX: usize = 200;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +37,29 @@ pub(super) struct ExecArgs {
     command: Vec<String>,
     workdir: Option<String>,
     timeout_seconds: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ExposeArgs {
+    sandbox: Option<String>,
+    port: u16,
+    host_port: Option<u16>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FlightArgs {
+    sandbox: Option<String>,
+    since_minutes: Option<u64>,
+    kinds: Option<Vec<String>>,
+    limit: Option<usize>,
+}
+
+/// Records an agent's call that changed the sandbox.
+fn record_tool(ctx: &Ctx, s: &Sandbox, tool: &str, ok: bool, consent: &Option<Consent>) {
+    let event = Event::Tool { at_ms: sbx::now_ms(), by: ctx.client.clone(), tool: tool.into(), ok, consent: consent.map(|c| c.label().to_string()) };
+    let _ = flight::append(&ctx.host.data_dir(), &s.id, &[event]);
 }
 
 /// The sandbox a call is about: the handed-over one, or the one it names.
@@ -112,11 +143,20 @@ pub(super) async fn lifecycle(ctx: &Ctx, spec: &Spec, a: SandboxArgs, start: boo
     let backend = still_active(ctx, s.engine)?;
     // The key may have been revoked while the user was asked.
     let s = target(ctx, a.sandbox.as_deref())?;
+    let dir = ctx.host.data_dir();
     if start {
-        sbx::start(&backend, &s).await?;
-        Ok(format!("Started the sandbox {}.", s.name))
+        let started = sbx::start_with(&backend, &dir, &s, &ctx.client, &|_| {}, &CancellationToken::new()).await;
+        record_tool(ctx, &s, "start_sandbox", started.is_ok(), consent);
+        let started = started?;
+        Ok(match started.install_error {
+            Some(error) => format!("Started the sandbox {}, but its install command didn't finish: {error}", s.name),
+            None => format!("Started the sandbox {}.", s.name),
+        })
     } else {
-        sbx::stop(&backend, &s).await?;
+        let stopped = sbx::stop(&backend, &s).await;
+        record_tool(ctx, &s, "stop_sandbox", stopped.is_ok(), consent);
+        stopped?;
+        sbx::note(&dir, &s.id, &ctx.client, "Stopped it");
         Ok(format!("Stopped the sandbox {}.", s.name))
     }
 }
@@ -146,8 +186,15 @@ pub(super) async fn exec(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Opti
     let backend = still_active(ctx, s.engine)?;
     let s = target(ctx, a.sandbox.as_deref())?;
     let job = Job::start(ctx, s.engine, "task", format!("Run a command in the sandbox {}", s.name), format!("Ran a command in the sandbox {}", s.name))?;
+    let began = Instant::now();
     let result = sbx::exec(&backend, &s, &command, workdir.as_deref(), timeout).await;
     job.finish(&result);
+    let failure = result.as_ref().err().map(ToString::to_string).unwrap_or_default();
+    let (code, stdout, stderr) = match &result {
+        Ok((out, code)) => (*code, out.stdout.as_str(), out.stderr.as_str()),
+        Err(_) => (None, "", failure.as_str()),
+    };
+    sbx::record_command(&ctx.host.data_dir(), &s, sbx::Ran { by: &ctx.client, command: &command, exit_code: code, began, stdout, stderr });
     let (out, code) = match result {
         Err(EngineError::Timeout(secs)) => {
             return Err(Stop::Invalid(format!("Quayside stopped waiting after {secs} seconds. The command may still be running in {}.", s.name)));
@@ -161,4 +208,61 @@ pub(super) async fn exec(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Opti
         value["note"] = json!(format!("Only the last {} KB of each stream is shown.", MAX_EXEC_OUTPUT >> 10));
     }
     Ok(render(value))
+}
+
+pub(super) async fn expose(ctx: &Ctx, spec: &Spec, a: ExposeArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let s = target(ctx, a.sandbox.as_deref())?;
+    on_engine(ctx, &s)?;
+    let asked = NewPort { port: a.port, host_port: a.host_port };
+    sbx::ports::checked(&[asked])?;
+    let host_port = a.host_port.unwrap_or(a.port);
+    let detail = format!(
+        "Programs on this computer can reach port {} in {} at 127.0.0.1:{host_port}. What the sandbox itself can reach doesn't change.",
+        a.port, s.name
+    );
+    ask_with(ctx, spec, s.engine, &confirm::sandbox_scope(&s.id), format!("Open port {} of the sandbox {}?", a.port, s.name), detail, None, consent).await?;
+    let backend = still_active(ctx, s.engine)?;
+    let s = target(ctx, a.sandbox.as_deref())?;
+    let opened = sbx::expose(&backend, &ctx.host.data_dir(), &s, asked, &ctx.client).await;
+    record_tool(ctx, &s, "expose_port", opened.is_ok(), consent);
+    let port = opened?;
+    let running = status(ctx, &s).await == Status::Running;
+    Ok(render(json!({
+        "sandbox": s.name,
+        "port": port.port,
+        "url": format!("http://127.0.0.1:{}", port.host_port),
+        "open": running,
+        "note": if running { "A server in the sandbox has to listen on 0.0.0.0, not 127.0.0.1, to be reached." } else { "It opens when the sandbox starts." },
+    })))
+}
+
+pub(super) async fn flight_record(ctx: &Ctx, a: FlightArgs) -> Result<Value, Stop> {
+    let s = target(ctx, a.sandbox.as_deref())?;
+    let kinds = a.kinds.unwrap_or_default();
+    if let Some(bad) = kinds.iter().find(|k| !["command", "tool", "egress", "files", "sample", "note"].contains(&k.as_str())) {
+        return Err(Stop::Invalid(format!("{} isn't a kind of event. Use command, tool, egress, files, sample or note.", operand(bad, "kind")?)));
+    }
+    let since = a.since_minutes.map(|m| sbx::now_ms().saturating_sub(m.min(10_080) * 60_000));
+    let limit = a.limit.unwrap_or(FLIGHT_DEFAULT).clamp(1, FLIGHT_MAX);
+    let dir = ctx.host.data_dir();
+    let id = s.id.clone();
+    let events = tokio::task::spawn_blocking(move || flight::read(&dir, &id)).await.map_err(|e| Stop::Invalid(e.to_string()))?;
+    let summary = flight::summarize(&events);
+    let wanted: Vec<Value> = events
+        .iter()
+        .filter(|e| since.is_none_or(|t| e.at_ms() >= t))
+        .map(|e| serde_json::to_value(e).unwrap_or_default())
+        .filter(|e| kinds.is_empty() || e["kind"].as_str().is_some_and(|k| kinds.iter().any(|w| w == k)))
+        .collect();
+    let omitted = wanted.len().saturating_sub(limit);
+    let mut value = json!({
+        "sandbox": s.name,
+        "recording": sbx::recorder::recording(&s.id),
+        "summary": summary,
+        "events": wanted[omitted..],
+    });
+    if omitted > 0 {
+        value["omitted"] = json!(omitted);
+    }
+    Ok(value)
 }

@@ -101,6 +101,7 @@ fn shut_down(app: &AppHandle) {
         state.cancel_all();
     }
     logalerts::shut_down();
+    sandbox::recorder::shut_down();
     streams::wait_idle(EXIT_GRACE);
 }
 
@@ -222,6 +223,8 @@ pub fn run() {
             energy::init(app.handle());
             // Organization reporting's schedule, and cosign ahead of a policy that needs signatures.
             org::init(app.handle(), &data);
+            // Sandboxes' flight recorders follow the sandboxes that run.
+            sandbox::recorder::init(app.handle());
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -661,6 +664,23 @@ pub fn run() {
             sandbox::sandbox_remove,
             sandbox::sandbox_hand_off,
             sandbox::sandbox_revoke,
+            sandbox::sandbox_install,
+            sandbox::sandbox_presets,
+            sandbox::sandbox_devcontainer_read,
+            sandbox::sandbox_keys,
+            sandbox::sandbox_key_set,
+            sandbox::sandbox_key_delete,
+            sandbox::sandbox_expose,
+            sandbox::sandbox_unexpose,
+            sandbox::sandbox_limits_set,
+            sandbox::sandbox_snapshot_take,
+            sandbox::sandbox_snapshot_restore,
+            sandbox::sandbox_snapshot_delete,
+            sandbox::sandbox_flight,
+            sandbox::sandbox_flight_export,
+            sandbox::sandbox_egress_requests,
+            sandbox::sandbox_egress_answer,
+            sandbox::sandbox_terminal_open,
             templates::templates_catalog,
             templates::templates_plan,
             templates::templates_launch,

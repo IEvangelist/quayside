@@ -126,6 +126,8 @@ export const flows = [
       { click: { role: "button", name: "Approve and Start" } },
       // Starting needs the fingerprint of what was reviewed, so a sandbox changed since can't start on an old approval.
       { expectIpc: { cmd: "sandbox_start", args: { engine: "docker", id: "5e6f7a8b", approve: /^[0-9a-f]{32}$/ } } },
+      { expect: { role: "dialog", name: "Started untrusted-pr" }, text: "untrusted-pr is running" },
+      { click: { role: "button", name: "Done" } },
       { expect: { role: "listitem", hasText: "untrusted-pr" }, text: "Running" },
       { expect: { role: "button", name: "Stop", within: { role: "listitem", hasText: "untrusted-pr" } } },
     ],

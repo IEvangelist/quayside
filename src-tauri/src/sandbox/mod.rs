@@ -6,25 +6,40 @@
 //! The isolation comes from the engine Quayside already runs (docs/sandboxes.md, option 1). The
 //! definitions, the review, the egress policy and the hand-off don't depend on that, so a
 //! sandbox backed by a VM Quayside runs itself can use them unchanged.
+//!
+//! For coding agents (docs/specs/w3-sandboxes-v2.md): a sandbox can start from an agent preset or a
+//! `devcontainer.json`, get keys from the credential store in its environment, open ports on
+//! 127.0.0.1, run under CPU, memory, swap and process limits, keep snapshots of its disk, and record
+//! what happens in it (`flight`, `recorder`), with a request to you when it tries a host it can't reach.
 
+pub mod devcontainer;
 pub mod egress;
+pub mod flight;
 pub mod isolation;
+pub mod keys;
 #[cfg(test)]
 mod live;
+pub mod ports;
+pub mod presets;
+pub mod recorder;
+pub mod snapshots;
 
 use std::{
     path::{Component, Path},
     sync::Mutex,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, ipc::Channel};
+use tokio_util::sync::CancellationToken;
 
+pub use self::{devcontainer::EnvPair, ports::Port, snapshots::Snapshot};
 use self::{
     egress::Network,
+    flight::{Event, Masker},
     isolation::{Isolation, IsolationKind},
 };
 use crate::{
@@ -36,6 +51,7 @@ use crate::{
     locks::LockExt,
     persist,
     state::AppState,
+    streams::{Signal, stream_lines},
 };
 
 const FILE: &str = "sandboxes.json";
@@ -44,10 +60,21 @@ pub const LABEL: &str = "dev.quayside.sandbox";
 pub const LABEL_EGRESS: &str = "dev.quayside.sandbox-egress";
 const MAX_SANDBOXES: usize = 100;
 const MAX_SHARES: usize = 16;
+const MAX_ENV: usize = 32;
+const MAX_INSTALL: usize = 2_000;
 /// The sandbox's first process: it waits, and exits as soon as it's asked to stop. Needs `/bin/sh`.
 const KEEP_ALIVE: &str = "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done";
 /// Where an agent's MCP relay finds its hand-off key.
 pub const KEY_ENV: &str = "QUAYSIDE_SANDBOX_KEY";
+/// How long an install command may run.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// How long a devcontainer's Dockerfile may take to build.
+const BUILD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
+/// Who did something, as the flight record names them.
+pub const BY_YOU: &str = "You";
+pub const BY_CLI: &str = "You, from the command line";
+pub const BY_INSTALL: &str = "Quayside's install step";
 
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
@@ -77,6 +104,135 @@ pub struct Handoff {
     pub since_ms: u64,
 }
 
+/// What a sandbox may use. Unset is the engine's default.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Limits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+    /// Swap on top of memory: 0 is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap_mb: Option<u64>,
+    /// The most processes it runs at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pids: Option<u32>,
+}
+
+fn megabytes(mb: u64) -> String {
+    if mb >= 1024 && mb.is_multiple_of(1024) { format!("{} GB", mb / 1024) } else { format!("{mb} MB") }
+}
+
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first, second] => format!("{first} and {second}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+    }
+}
+
+impl Limits {
+    pub fn is_empty(&self) -> bool {
+        *self == Limits::default()
+    }
+
+    pub fn validate(&self, engine: EngineKind) -> EngineResult<()> {
+        let bad = |m: &str| Err(EngineError::InvalidInput(m.into()));
+        if self.cpus.is_some_and(|c| !(0.1..=256.0).contains(&c)) {
+            return bad("CPUs run from 0.1 to 256.");
+        }
+        if self.memory_mb.is_some_and(|m| !(64..=1 << 20).contains(&m)) {
+            return bad("Memory runs from 64 MB to 1 TB.");
+        }
+        if self.swap_mb.is_some() && self.memory_mb.is_none() {
+            return bad("Set memory before swap: swap is counted on top of it.");
+        }
+        if self.swap_mb.is_some_and(|s| s > 1 << 20) {
+            return bad("Swap can be at most 1 TB.");
+        }
+        if self.pids.is_some_and(|p| !(16..=4_194_304).contains(&p)) {
+            return bad("Allow from 16 to 4,194,304 processes.");
+        }
+        if engine == EngineKind::Apple && (self.swap_mb.is_some() || self.pids.is_some()) {
+            return Err(EngineError::Unsupported("Apple's containers take CPU and memory limits only.".into()));
+        }
+        Ok(())
+    }
+
+    fn apply(&self, spec: &mut RunSpec) {
+        spec.cpus = self.cpus;
+        spec.memory_bytes = self.memory_mb.map(|m| m << 20);
+        spec.memory_swap_bytes = match (self.memory_mb, self.swap_mb) {
+            (Some(memory), Some(swap)) => Some((memory + swap) << 20),
+            _ => None,
+        };
+        spec.pids_limit = self.pids;
+    }
+
+    /// The limits in a sentence, for the review.
+    pub fn sentence(&self) -> Option<String> {
+        let mut uses = Vec::new();
+        if let Some(cpus) = self.cpus {
+            uses.push(format!("up to {} CPU{}", (cpus * 100.0).round() / 100.0, if cpus == 1.0 { "" } else { "s" }));
+        }
+        if let Some(memory) = self.memory_mb {
+            let swap = match self.swap_mb {
+                Some(0) => " with no swap".to_string(),
+                Some(swap) => format!(" plus {} of swap", megabytes(swap)),
+                None => String::new(),
+            };
+            uses.push(format!("{} of memory{swap}", megabytes(memory)));
+        }
+        let processes = self.pids.map(|p| format!("run at most {p} processes"));
+        match (uses.is_empty(), processes) {
+            (true, None) => None,
+            (true, Some(p)) => Some(format!("It can {p}.")),
+            (false, None) => Some(format!("It can use {}.", and_list(&uses))),
+            (false, Some(p)) => Some(format!("It can use {}, and {p}.", and_list(&uses))),
+        }
+    }
+
+    /// `update` arguments that put these limits on an existing container. An unset limit stays as it is.
+    pub fn update_args(&self, container: &str) -> Vec<String> {
+        let mut args = vec!["update".to_string()];
+        if let Some(cpus) = self.cpus {
+            args.extend(["--cpus".into(), format!("{}", (cpus * 1000.0).round() / 1000.0)]);
+        }
+        if let Some(memory) = self.memory_mb {
+            args.extend(["--memory".into(), format!("{memory}m")]);
+            if let Some(swap) = self.swap_mb {
+                args.extend(["--memory-swap".into(), format!("{}m", memory + swap)]);
+            }
+        }
+        if let Some(pids) = self.pids {
+            args.extend(["--pids-limit".into(), pids.to_string()]);
+        }
+        args.push(container.to_string());
+        args
+    }
+}
+
+/// Where a sandbox made from a devcontainer.json came from, and the Dockerfile it builds, if any.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DevSource {
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dockerfile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub build_args: Vec<EnvPair>,
+    /// SHA-256 of the Dockerfile that was reviewed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// Features it asked for, which weren't installed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Sandbox {
@@ -98,6 +254,38 @@ pub struct Sandbox {
     pub approved: Option<String>,
     #[serde(default)]
     pub handoff: Option<Handoff>,
+    /// The agent preset it started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Environment variables it gets from the credential store when its container is made. Only the
+    /// names are kept here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<String>,
+    /// Ordinary environment variables, such as a devcontainer.json's containerEnv.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<EnvPair>,
+    /// Runs once inside it, after its first start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_ms: Option<u64>,
+    /// Where its commands start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workdir: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<Port>,
+    #[serde(default, skip_serializing_if = "Limits::is_empty")]
+    pub limits: Limits,
+    /// Limits its running container couldn't take, which it gets before it next starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub limits_pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devcontainer: Option<DevSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snapshots: Vec<Snapshot>,
+    /// The snapshot its container was last made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -122,6 +310,11 @@ pub fn change<T>(dir: &Path, f: impl FnOnce(&mut Vec<Sandbox>) -> EngineResult<T
     Ok(out)
 }
 
+/// Changes one saved sandbox, by id.
+pub fn change_one<T>(dir: &Path, id: &str, f: impl FnOnce(&mut Sandbox) -> EngineResult<T>) -> EngineResult<T> {
+    change(dir, |list| f(list.iter_mut().find(|s| s.id == id).ok_or_else(|| EngineError::InvalidInput("That sandbox was deleted.".into()))?))
+}
+
 /// A sandbox by its id or name.
 pub fn find<'a>(list: &'a [Sandbox], query: &str) -> EngineResult<&'a Sandbox> {
     let query = query.trim();
@@ -133,9 +326,29 @@ pub fn find<'a>(list: &'a [Sandbox], query: &str) -> EngineResult<&'a Sandbox> {
 
 // ───────────── The policy and its review ─────────────
 
+/// What a sandbox reaches beyond the first version's policy: keys from the credential store and a
+/// Dockerfile built outside it. Null for a sandbox with neither, so a fingerprint from before them
+/// reads the same.
+fn wider(s: &Sandbox) -> Value {
+    let mut extra = serde_json::Map::new();
+    if !s.keys.is_empty() {
+        let mut keys = s.keys.clone();
+        keys.sort();
+        extra.insert("keys".into(), serde_json::json!(keys));
+    }
+    if let Some(dev) = s.devcontainer.as_ref().filter(|d| d.dockerfile.is_some()) {
+        extra.insert("build".into(), serde_json::json!([dev.dockerfile, dev.context, dev.sha256, dev.build_args]));
+    }
+    if extra.is_empty() { Value::Null } else { Value::Object(extra) }
+}
+
 /// Everything the review screen shows, so approving one policy never approves another.
 pub fn fingerprint(s: &Sandbox) -> String {
-    let policy = serde_json::json!([s.engine, s.image, s.runtime, s.isolation, s.network, s.shares]);
+    let mut policy = serde_json::json!([s.engine, s.image, s.runtime, s.isolation, s.network, s.shares]);
+    let extra = wider(s);
+    if let (Value::Array(items), false) = (&mut policy, extra.is_null()) {
+        items.push(extra);
+    }
     Sha256::digest(policy.to_string().as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -169,11 +382,46 @@ pub fn reach(s: &Sandbox) -> Vec<String> {
             format!("Reads {} as {} (read-only).", share.host, share.target)
         });
     }
+    if !s.keys.is_empty() {
+        lines.push(format!(
+            "Gets {} from {} in its environment, for programs in it to use.",
+            and_list(&s.keys),
+            if cfg!(windows) {
+                "Windows Credential Manager"
+            } else if cfg!(target_os = "macos") {
+                "your Keychain"
+            } else {
+                "your keyring"
+            }
+        ));
+    }
+    if let Some(dev) = s.devcontainer.as_ref()
+        && let Some(dockerfile) = &dev.dockerfile
+    {
+        lines.push(format!("Before it first starts, {engine}'s builder builds {dockerfile} outside the sandbox, with the network open."));
+    }
+    if let Some(install) = s.install.as_deref().filter(|_| s.installed_ms.is_none()) {
+        lines.push(format!("The first time it starts, runs {install} inside it."));
+    }
+    for p in &s.ports {
+        lines.push(format!("Programs on this computer reach its port {} at 127.0.0.1:{}.", p.port, p.host_port));
+    }
+    if let Some(limits) = s.limits.sentence() {
+        lines.push(limits);
+    }
     lines.push(match &s.handoff {
-        Some(_) => "One agent holds a key to it: it can start and stop it and run commands in it, and nothing else in Quayside.".into(),
+        Some(_) => "One agent holds a key to it: it can start and stop it, run commands in it, open its ports and read its flight record, and nothing else in Quayside.".into(),
         None => "No agent has been given a key to it.".into(),
     });
     lines
+}
+
+/// A devcontainer.json to make the sandbox from.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewDevSource {
+    /// The project folder, or the devcontainer.json itself.
+    pub file: String,
 }
 
 /// A new sandbox as the user describes it.
@@ -188,6 +436,47 @@ pub struct NewSandbox {
     pub network: Network,
     #[serde(default)]
     pub shares: Vec<Share>,
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub keys: Vec<String>,
+    #[serde(default)]
+    pub env: Vec<EnvPair>,
+    #[serde(default)]
+    pub install: Option<String>,
+    #[serde(default)]
+    pub workdir: Option<String>,
+    #[serde(default)]
+    pub ports: Vec<ports::NewPort>,
+    #[serde(default)]
+    pub limits: Limits,
+    #[serde(default)]
+    pub devcontainer: Option<NewDevSource>,
+    /// The devcontainer.json as Quayside read it, filled in before checking (never from the window).
+    #[serde(skip)]
+    pub plan: Option<devcontainer::Plan>,
+}
+
+impl NewSandbox {
+    /// A sandbox with only the first version's settings.
+    pub fn plain(name: &str, image: &str, runtime: Option<&str>, network: Network, shares: Vec<Share>) -> NewSandbox {
+        NewSandbox {
+            name: name.into(),
+            image: image.into(),
+            runtime: runtime.map(str::to_string),
+            network,
+            shares,
+            preset: None,
+            keys: Vec::new(),
+            env: Vec::new(),
+            install: None,
+            workdir: None,
+            ports: Vec::new(),
+            limits: Limits::default(),
+            devcontainer: None,
+            plan: None,
+        }
+    }
 }
 
 fn name_ok(name: &str) -> bool {
@@ -203,6 +492,11 @@ fn target_ok(target: &str) -> bool {
         && !target.contains([':', '\\', '\0', ','])
         && !target.split('/').any(|part| part == "..")
         && !reserved.iter().any(|r| target == *r || target.starts_with(&format!("{r}/")))
+}
+
+/// Variables Quayside sets itself, which a sandbox's own can't replace.
+fn reserved_env(name: &str) -> bool {
+    egress::proxy_env().iter().any(|(k, _)| k.eq_ignore_ascii_case(name)) || name == KEY_ENV
 }
 
 /// Checks a new sandbox against the engine, its verified runtimes and the folders on this computer.
@@ -223,7 +517,13 @@ pub fn validate(
     if existing.len() >= MAX_SANDBOXES {
         return Err(EngineError::InvalidInput(format!("Quayside keeps at most {MAX_SANDBOXES} sandboxes. Delete one first.")));
     }
-    let image = crate::mcp::tools::image_reference(new.image.trim()).map_err(EngineError::InvalidInput)?;
+    let id = new_id()?;
+    let built = new.plan.as_ref().and_then(|p| p.dockerfile.clone());
+    let image = if built.is_some() {
+        format!("quayside-sbx-{id}:devcontainer")
+    } else {
+        crate::mcp::tools::image_reference(new.image.trim()).map_err(EngineError::InvalidInput)?
+    };
     let runtime = new.runtime.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
     let isolation = match (engine, runtime.as_deref()) {
         (EngineKind::Wslc, _) => return Err(EngineError::Unsupported(isolation::offer(engine, &[], &Default::default()).reason.unwrap_or_default())),
@@ -269,7 +569,93 @@ pub fn validate(
         }
         shares.push(Share { host, target, writable: share.writable });
     }
-    Ok(Sandbox { id: new_id()?, name, engine, image, runtime, isolation, network, shares, created_ms: now_ms(), approved: None, handoff: None })
+    let preset = match new.preset.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(id) => Some(presets::preset(id).ok_or_else(|| EngineError::InvalidInput(format!("Quayside has no agent preset named {id}.")))?.id.to_string()),
+        None => None,
+    };
+    let mut keys: Vec<String> = Vec::new();
+    for key in new.keys.iter().map(|k| k.trim()) {
+        if !keys::name_ok(key) {
+            return Err(EngineError::InvalidInput(format!("“{key}” isn't a key name like ANTHROPIC_API_KEY.")));
+        }
+        if reserved_env(key) {
+            return Err(EngineError::InvalidInput(format!("Quayside sets {key} itself.")));
+        }
+        if !keys.iter().any(|k| k == key) {
+            keys.push(key.to_string());
+        }
+    }
+    if keys.len() > keys::MAX_KEYS {
+        return Err(EngineError::InvalidInput(format!("A sandbox can get at most {} keys.", keys::MAX_KEYS)));
+    }
+    if !keys.is_empty() && engine == EngineKind::Apple {
+        return Err(EngineError::Unsupported(keys::refusal(&Backend { kind: engine, exe: Default::default(), prefix: Vec::new() }).unwrap_or_default()));
+    }
+    if new.env.len() > MAX_ENV {
+        return Err(EngineError::InvalidInput(format!("A sandbox can set at most {MAX_ENV} variables.")));
+    }
+    let mut env: Vec<EnvPair> = Vec::new();
+    for var in new.env {
+        let key = var.key.trim().to_string();
+        let name_fine =
+            !key.is_empty() && key.len() <= 255 && !key.starts_with(|c: char| c.is_ascii_digit()) && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !name_fine || var.value.contains(['\n', '\r', '\0']) {
+            return Err(EngineError::InvalidInput(format!("“{key}” isn't a variable Quayside can set.")));
+        }
+        if reserved_env(&key) || keys.contains(&key) {
+            return Err(EngineError::InvalidInput(format!("{key} is set another way already.")));
+        }
+        env.retain(|e| e.key != key);
+        env.push(EnvPair { key, value: var.value });
+    }
+    let install = new.install.map(|i| i.trim().to_string()).filter(|i| !i.is_empty());
+    if install.as_deref().is_some_and(|i| i.chars().count() > MAX_INSTALL || i.contains('\0')) {
+        return Err(EngineError::InvalidInput(format!("Keep the install command under {MAX_INSTALL} characters.")));
+    }
+    let workdir = new.workdir.map(|w| w.trim().trim_end_matches('/').to_string()).filter(|w| !w.is_empty());
+    if workdir.as_deref().is_some_and(|w| !target_ok(w)) {
+        return Err(EngineError::InvalidInput("The folder commands start in is a full path like /workspace, outside /proc, /sys and /dev.".into()));
+    }
+    let ports = ports::checked(&new.ports)?;
+    if !ports.is_empty()
+        && let Some(reason) = ports::refusal(engine)
+    {
+        return Err(EngineError::Unsupported(reason));
+    }
+    new.limits.validate(engine)?;
+    let devcontainer = new.plan.as_ref().map(|plan| DevSource {
+        file: plan.file.clone(),
+        dockerfile: plan.dockerfile.clone(),
+        context: plan.context.clone(),
+        build_args: plan.build_args.clone(),
+        sha256: plan.dockerfile_sha256.clone(),
+        features: plan.features.clone(),
+    });
+    Ok(Sandbox {
+        id,
+        name,
+        engine,
+        image,
+        runtime,
+        isolation,
+        network,
+        shares,
+        created_ms: now_ms(),
+        approved: None,
+        handoff: None,
+        preset,
+        keys,
+        env,
+        install,
+        installed_ms: None,
+        workdir,
+        ports,
+        limits: new.limits,
+        limits_pending: false,
+        devcontainer,
+        snapshots: Vec::new(),
+        restored: None,
+    })
 }
 
 fn random_hex(bytes: usize) -> EngineResult<String> {
@@ -326,17 +712,17 @@ pub fn container_name(id: &str) -> String {
     format!("quayside-sbx-{id}")
 }
 
-fn gateway_name(id: &str) -> String {
+pub fn gateway_name(id: &str) -> String {
     format!("quayside-sbx-{id}-egress")
 }
 
 /// The sandbox's own network: internal, so it has no route out.
-fn inner_network(id: &str) -> String {
+pub(crate) fn inner_network(id: &str) -> String {
     format!("quayside-sbx-{id}")
 }
 
-/// The gateway's way out.
-fn outer_network(id: &str) -> String {
+/// The gateway's way out, and where ports are published from.
+pub(crate) fn outer_network(id: &str) -> String {
     format!("quayside-sbx-{id}-out")
 }
 
@@ -346,24 +732,54 @@ fn hostname(name: &str) -> String {
     if host.is_empty() { "sandbox".into() } else { host }
 }
 
-/// The sandbox's container.
-pub fn sandbox_spec(s: &Sandbox, gateway_ip: Option<&str>) -> RunSpec {
+/// The image the sandbox's container is made from: the snapshot it was restored to, or its own.
+pub fn base_image(s: &Sandbox) -> String {
+    s.restored.as_ref().and_then(|id| s.snapshots.iter().find(|snap| &snap.id == id)).map(|snap| snap.image.clone()).unwrap_or_else(|| s.image.clone())
+}
+
+/// The sandbox's container. `keys` are the names whose values the engine's CLI gets in its
+/// environment when the container is made.
+pub fn sandbox_spec(s: &Sandbox, gateway_ip: Option<&str>, keys: &[String]) -> RunSpec {
     let allow = matches!(s.network, Network::Allow { .. });
-    let network = if allow || s.engine == EngineKind::Apple { inner_network(&s.id) } else { "none".into() };
-    RunSpec {
-        image: s.image.clone(),
+    // Ports need a network to arrive on; without them and without hosts, there's none at all.
+    let networked = allow || s.engine == EngineKind::Apple || !s.ports.is_empty();
+    let network = if networked { inner_network(&s.id) } else { "none".into() };
+    let mut env: Vec<EnvVar> = s.env.iter().map(|e| EnvVar { key: e.key.clone(), value: e.value.clone() }).collect();
+    if allow {
+        env.extend(egress::proxy_env().into_iter().map(|(key, value)| EnvVar { key, value }));
+    }
+    let mut spec = RunSpec {
+        image: base_image(s),
         name: Some(container_name(&s.id)),
         volumes: s.shares.iter().map(|sh| VolumeSpec { source: sh.host.clone(), target: sh.target.clone(), read_only: !sh.writable }).collect(),
         labels: vec![EnvVar { key: LABEL.into(), value: s.id.clone() }],
         network: Some(network),
         hostname: Some(hostname(&s.name)),
+        workdir: s.workdir.clone(),
         entrypoint: Some("/bin/sh".into()),
         args: Some(vec!["-c".into(), KEEP_ALIVE.into()]),
         runtime: s.runtime.clone(),
-        env: if allow { egress::proxy_env().into_iter().map(|(key, value)| EnvVar { key, value }).collect() } else { Vec::new() },
+        env,
+        env_from_host: keys.to_vec(),
         extra_hosts: gateway_ip.map(|ip| vec![(egress::GATEWAY_HOST.to_string(), ip.to_string())]).unwrap_or_default(),
         ..Default::default()
+    };
+    s.limits.apply(&mut spec);
+    spec
+}
+
+/// The hosts the gateway allows now: the sandbox's own, and any allowed once.
+pub fn gateway_hosts(s: &Sandbox, extra: &[String]) -> Vec<String> {
+    let mut hosts = match &s.network {
+        Network::Allow { hosts } => hosts.clone(),
+        Network::Off => Vec::new(),
+    };
+    for host in extra {
+        if !hosts.contains(host) {
+            hosts.push(host.clone());
+        }
     }
+    hosts
 }
 
 /// The egress gateway's container, created on its way-out network.
@@ -414,18 +830,30 @@ fn engine_of(backend: &Backend, s: &Sandbox) -> EngineResult<()> {
     Ok(())
 }
 
-async fn ensure_network(backend: &Backend, name: &str, internal: bool) -> EngineResult<()> {
+pub(crate) async fn ensure_network(backend: &Backend, name: &str, internal: bool) -> EngineResult<()> {
     if !backend.networks().await?.iter().any(|n| n.name == name) {
         backend.create_network(name, internal).await?;
     }
     Ok(())
 }
 
-async fn ensure_image(backend: &Backend, image: &str) -> EngineResult<()> {
+pub(crate) async fn ensure_image(backend: &Backend, image: &str) -> EngineResult<()> {
     if backend.inspect(ObjectType::Image, image).await.is_err() {
-        backend.run(vec!["pull".into(), cli::operand(image, "image")?], PULL_TIMEOUT).await?;
+        backend.run(vec!["pull".into(), cli::operand(image, "image")?], PULL_TIMEOUT).await.map_err(|e| unpack_refusal(image, e))?;
     }
     Ok(())
+}
+
+/// Rootless Podman maps 65,536 user IDs unless told more, and can't unpack an image with files owned
+/// by a user past them, such as Canonical's Squid, the egress gateway's image, whose user is 584792.
+fn unpack_refusal(image: &str, e: EngineError) -> EngineError {
+    let short = matches!(&e, EngineError::Command { message, detail } if message.contains("insufficient UIDs or GIDs") || detail.as_deref().is_some_and(|d| d.contains("insufficient UIDs or GIDs")));
+    if !short {
+        return e;
+    }
+    EngineError::Unsupported(format!(
+        "Podman can't unpack {image}: it has files owned by a user ID past the ones your account maps. Map more in /etc/subuid and /etc/subgid, such as yourname:100000:1000000, then run podman system migrate."
+    ))
 }
 
 /// The gateway's address on the sandbox's network, from container inspect.
@@ -439,10 +867,22 @@ pub fn points_at(inspect: &Value, ip: &str) -> bool {
     inspect.pointer("/HostConfig/ExtraHosts").and_then(Value::as_array).is_some_and(|hosts| hosts.iter().any(|h| h.as_str() == Some(want.as_str())))
 }
 
-/// Starts the gateway (making it first, and its networks) and returns its address.
+/// Gives a running gateway a new list without restarting it.
+pub async fn reload_gateway(backend: &Backend, s: &Sandbox, extra: &[String]) -> EngineResult<()> {
+    let hosts = gateway_hosts(s, extra);
+    if hosts.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["exec".to_string(), gateway_name(&s.id)];
+    args.extend(egress::reload_args(&egress::squid_config(&hosts)?));
+    backend.run(args, ACTION_TIMEOUT).await.map(drop)
+}
+
+/// Starts the gateway (making it first, and its networks) and returns its address. A gateway that
+/// was already there gets the sandbox's list again, which may have grown since it was made.
 async fn start_gateway(backend: &Backend, s: &Sandbox, containers: &[Container]) -> EngineResult<Option<String>> {
     let Some(spec) = gateway_spec(s)? else {
-        if s.engine == EngineKind::Apple {
+        if s.engine == EngineKind::Apple || !s.ports.is_empty() {
             ensure_network(backend, &inner_network(&s.id), true).await?;
         }
         return Ok(None);
@@ -457,8 +897,12 @@ async fn start_gateway(backend: &Backend, s: &Sandbox, containers: &[Container])
             backend.network_connect(&inner, &name, None).await?;
             backend.container_action(&name, ContainerAction::Start).await?;
         }
-        Some(c) if c.state != ContainerState::Running => backend.container_action(&name, ContainerAction::Start).await?,
-        Some(_) => {}
+        Some(c) => {
+            if c.state != ContainerState::Running {
+                backend.container_action(&name, ContainerAction::Start).await?;
+            }
+            reload_gateway(backend, s, &recorder::allowed_once(&s.id)).await?;
+        }
     }
     let inspect = backend.inspect(ObjectType::Container, &name).await?;
     address_on(&inspect, &inner)
@@ -466,59 +910,301 @@ async fn start_gateway(backend: &Backend, s: &Sandbox, containers: &[Container])
         .ok_or_else(|| EngineError::Command { message: "The sandbox's egress gateway started without an address.".into(), detail: None })
 }
 
-/// Starts a reviewed sandbox, creating its container (and gateway) the first time.
+/// One stage of starting a sandbox, for the window's step timeline and the command line.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum StepKind {
+    Build,
+    Pull,
+    Gateway,
+    Container,
+    Ports,
+    Install,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum StepState {
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub step: StepKind,
+    pub state: StepState,
+    /// A line of output while it runs, or why it failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl Step {
+    fn new(step: StepKind, state: StepState) -> Step {
+        Step { step, state, text: None }
+    }
+
+    fn line(step: StepKind, text: String) -> Step {
+        Step { step, state: StepState::Running, text: Some(text) }
+    }
+}
+
+type Progress<'a> = &'a (dyn Fn(Step) + Send + Sync);
+
+/// Runs `work` as one step, telling `progress` it started and how it ended.
+async fn step<T>(progress: Progress<'_>, kind: StepKind, work: impl std::future::Future<Output = EngineResult<T>>) -> EngineResult<T> {
+    progress(Step::new(kind, StepState::Running));
+    let result = work.await;
+    progress(match &result {
+        Ok(_) => Step::new(kind, StepState::Done),
+        Err(e) => Step { step: kind, state: StepState::Failed, text: Some(e.to_string()) },
+    });
+    result
+}
+
+/// Streams an engine command's output as a step's lines, within `timeout`.
+async fn streamed(
+    backend: &Backend,
+    args: Vec<String>,
+    kind: StepKind,
+    progress: Progress<'_>,
+    cancel: &CancellationToken,
+    timeout: Duration,
+) -> EngineResult<Vec<String>> {
+    let mut tail: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+    let argv = backend.argv(args);
+    let run = stream_lines(&backend.exe, &argv, cancel.child_token(), |signal| {
+        if let Signal::Line { text, .. } = signal {
+            let text = text.trim_end().to_string();
+            if !text.is_empty() {
+                progress(Step::line(kind, text.clone()));
+                if tail.len() == 40 {
+                    tail.pop_front();
+                }
+                tail.push_back(text);
+            }
+        }
+    });
+    match tokio::time::timeout(timeout, run).await {
+        Ok(Ok(())) => Ok(tail.into()),
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err(EngineError::Timeout(timeout.as_secs())),
+    }
+}
+
+/// `build` arguments for a devcontainer's Dockerfile.
+pub fn build_args(backend: &Backend, s: &Sandbox, dev: &DevSource) -> EngineResult<Vec<String>> {
+    let (Some(dockerfile), Some(context)) = (&dev.dockerfile, &dev.context) else {
+        return Err(EngineError::InvalidInput("This sandbox has no Dockerfile to build.".into()));
+    };
+    let mut args = vec!["build".to_string()];
+    if backend.kind == EngineKind::Docker {
+        args.extend(["--progress".into(), "plain".into()]);
+    }
+    args.extend(["-f".into(), backend.engine_path(dockerfile.clone())?, "-t".into(), s.image.clone()]);
+    for arg in &dev.build_args {
+        if !keys::name_ok(&arg.key.to_ascii_uppercase()) || arg.value.contains(['\n', '\0']) {
+            return Err(EngineError::InvalidInput(format!("The build argument {} can't be passed on.", arg.key)));
+        }
+        args.extend(["--build-arg".into(), format!("{}={}", arg.key, arg.value)]);
+    }
+    args.push("--".into());
+    args.push(backend.engine_path(context.clone())?);
+    Ok(args)
+}
+
+/// Gets the gateway, the image, the container and its ports going.
+async fn bring_up(backend: &Backend, s: &Sandbox, keys: &[(String, String)], progress: Progress<'_>, cancel: &CancellationToken) -> EngineResult<()> {
+    let containers = backend.containers().await?;
+    let name = container_name(&s.id);
+    let existing = containers.iter().find(|c| c.name == name).cloned();
+    if existing.is_none() {
+        let image = base_image(s);
+        if let Some(dev) = s.devcontainer.as_ref().filter(|d| d.dockerfile.is_some() && s.restored.is_none()) {
+            if backend.inspect(ObjectType::Image, &image).await.is_err() {
+                let args = build_args(backend, s, dev)?;
+                step(progress, StepKind::Build, streamed(backend, args, StepKind::Build, progress, cancel, BUILD_TIMEOUT)).await?;
+            }
+        } else if backend.inspect(ObjectType::Image, &image).await.is_err() {
+            let args = vec!["pull".to_string(), cli::operand(&image, "image")?];
+            step(progress, StepKind::Pull, streamed(backend, args, StepKind::Pull, progress, cancel, PULL_TIMEOUT)).await?;
+        }
+    }
+    let ip = if matches!(s.network, Network::Allow { .. }) {
+        step(progress, StepKind::Gateway, start_gateway(backend, s, &containers)).await?
+    } else {
+        start_gateway(backend, s, &containers).await?
+    };
+    step(progress, StepKind::Container, async {
+        match &existing {
+            None => {
+                let spec = sandbox_spec(s, ip.as_deref(), &keys.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
+                let args = backend.args_run(&spec)?;
+                keys::run_with(backend, args, keys, ACTION_TIMEOUT).await?;
+                crate::engine::hosts::write_soon(backend, &name);
+            }
+            Some(c) => {
+                if let Some(ip) = &ip
+                    && !points_at(&backend.inspect(ObjectType::Container, &name).await?, ip)
+                {
+                    return Err(EngineError::Command {
+                        message: format!(
+                            "{}'s egress gateway came back on a new address ({ip}), so the sandbox can't reach it. Delete the sandbox and make it again.",
+                            s.name
+                        ),
+                        detail: None,
+                    });
+                }
+                if c.state != ContainerState::Running {
+                    if s.limits_pending && !s.limits.is_empty() {
+                        backend.run(s.limits.update_args(&name), ACTION_TIMEOUT).await?;
+                    }
+                    backend.container_action(&name, ContainerAction::Start).await?;
+                }
+            }
+        }
+        Ok(())
+    })
+    .await?;
+    if !s.ports.is_empty() {
+        step(progress, StepKind::Ports, async {
+            let containers = backend.containers().await?;
+            for p in &s.ports {
+                ports::open(backend, s, *p, &containers).await?;
+            }
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// Starts a reviewed sandbox, creating its container (and gateway) the first time. Keys come from
+/// the credential store; nothing is recorded and no install runs (`start_with` does both).
+#[cfg(test)]
 pub async fn start(backend: &Backend, s: &Sandbox) -> EngineResult<()> {
     engine_of(backend, s)?;
     if needs_review(s) {
         return Err(EngineError::InvalidInput(format!("{} hasn't been reviewed. Review it on Quayside's Sandboxes page first.", s.name)));
     }
-    let containers = backend.containers().await?;
-    let ip = start_gateway(backend, s, &containers).await?;
-    let name = container_name(&s.id);
-    match containers.iter().find(|c| c.name == name) {
-        None => {
-            backend.run_container(&sandbox_spec(s, ip.as_deref())).await?;
-        }
-        Some(c) => {
-            if let Some(ip) = &ip
-                && !points_at(&backend.inspect(ObjectType::Container, &name).await?, ip)
-            {
-                return Err(EngineError::Command {
-                    message: format!(
-                        "{}'s egress gateway came back on a new address ({ip}), so the sandbox can't reach it. Delete the sandbox and make it again.",
-                        s.name
-                    ),
-                    detail: None,
-                });
-            }
-            if c.state != ContainerState::Running {
-                backend.container_action(&name, ContainerAction::Start).await?;
-            }
-        }
-    }
-    Ok(())
+    bring_up(backend, s, &keys::values(&s.keys), &|_| {}, &CancellationToken::new()).await
 }
 
-/// Stops the sandbox and its gateway. Its files stay on its disk.
+/// How a start went beyond the sandbox itself running.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Started {
+    /// Why the install step didn't finish, when it ran and didn't.
+    pub install_error: Option<String>,
+}
+
+/// Starts a reviewed sandbox all the way: it builds a devcontainer's Dockerfile the first time,
+/// passes its keys, opens its ports, runs its install command once, and records who started it.
+pub async fn start_with(backend: &Backend, dir: &Path, s: &Sandbox, by: &str, progress: Progress<'_>, cancel: &CancellationToken) -> EngineResult<Started> {
+    engine_of(backend, s)?;
+    if needs_review(s) {
+        return Err(EngineError::InvalidInput(format!("{} hasn't been reviewed. Review it on Quayside's Sandboxes page first.", s.name)));
+    }
+    if let Some(dev) = &s.devcontainer
+        && let (Some(dockerfile), Some(reviewed)) = (&dev.dockerfile, &dev.sha256)
+        && s.restored.is_none()
+        && backend.inspect(ObjectType::Image, &s.image).await.is_err()
+        && devcontainer::sha256_of(Path::new(dockerfile)).as_ref() != Some(reviewed)
+    {
+        let now = devcontainer::sha256_of(Path::new(dockerfile));
+        change_one(dir, &s.id, |saved| {
+            if let Some(d) = saved.devcontainer.as_mut() {
+                d.sha256 = now;
+            }
+            Ok(())
+        })?;
+        return Err(EngineError::InvalidInput(format!("{dockerfile} changed since you approved {}. Review it again before it's built.", s.name)));
+    }
+    if !s.keys.is_empty()
+        && let Some(reason) = keys::refusal(backend)
+    {
+        return Err(EngineError::Unsupported(reason));
+    }
+    let values = keys::values(&s.keys);
+    bring_up(backend, s, &values, progress, cancel).await?;
+    if s.limits_pending {
+        change_one(dir, &s.id, |saved| {
+            saved.limits_pending = false;
+            Ok(())
+        })?;
+    }
+    note(dir, &s.id, by, "Started it");
+    recorder::changed();
+    let mut started = Started::default();
+    if let Some(install) = s.install.as_deref().filter(|_| s.installed_ms.is_none())
+        && let Err(e) = run_install(backend, dir, s, install, &values, progress, cancel).await
+    {
+        started.install_error = Some(e.to_string());
+    }
+    Ok(started)
+}
+
+/// Runs the sandbox's install command inside it, records it, and marks it installed when it works.
+pub async fn run_install(
+    backend: &Backend,
+    dir: &Path,
+    s: &Sandbox,
+    install: &str,
+    keys: &[(String, String)],
+    progress: Progress<'_>,
+    cancel: &CancellationToken,
+) -> EngineResult<()> {
+    let command = vec!["sh".to_string(), "-c".to_string(), install.to_string()];
+    let began = Instant::now();
+    let at_ms = now_ms();
+    let result = step(progress, StepKind::Install, streamed(backend, exec_args(s, &command, None), StepKind::Install, progress, cancel, INSTALL_TIMEOUT)).await;
+    let masker = Masker::new(keys.iter().map(|(_, v)| v.clone()));
+    let (exit_code, output) = match &result {
+        Ok(tail) => (Some(0), flight::output_tail(&masker, &tail.join("\n"), "")),
+        Err(e) => (None, Some(masker.text(&e.to_string()))),
+    };
+    let event =
+        Event::Command { at_ms, by: BY_INSTALL.into(), command: masker.text(install), exit_code, duration_ms: began.elapsed().as_millis() as u64, output };
+    let _ = flight::append(dir, &s.id, &[event]);
+    result?;
+    change_one(dir, &s.id, |saved| {
+        saved.installed_ms = Some(now_ms());
+        Ok(())
+    })
+}
+
+/// Stops the sandbox, its gateway and its ports. Its files stay on its disk.
 pub async fn stop(backend: &Backend, s: &Sandbox) -> EngineResult<()> {
     engine_of(backend, s)?;
     let containers = backend.containers().await?;
-    for name in [container_name(&s.id), gateway_name(&s.id)] {
+    let mut names = vec![container_name(&s.id), gateway_name(&s.id)];
+    names.extend(ports::forwarders(s, &containers).iter().map(|c| c.name.clone()));
+    for name in names {
         if containers.iter().any(|c| c.name == name && c.state == ContainerState::Running) {
             backend.container_action(&name, ContainerAction::Stop).await?;
         }
     }
+    recorder::changed();
     Ok(())
 }
 
-/// Deletes the sandbox's container, gateway and networks, with everything on its disk.
+/// Deletes the sandbox's container, gateway, ports, snapshots and networks, with everything on its disk.
 pub async fn remove(backend: &Backend, s: &Sandbox) -> EngineResult<()> {
     engine_of(backend, s)?;
     let containers = backend.containers().await?;
-    for name in [container_name(&s.id), gateway_name(&s.id)] {
+    let mut names = vec![container_name(&s.id), gateway_name(&s.id)];
+    names.extend(ports::forwarders(s, &containers).iter().map(|c| c.name.clone()));
+    for name in names {
         if containers.iter().any(|c| c.name == name) {
             backend.remove(ObjectType::Container, &name, true).await?;
         }
+    }
+    for snap in &s.snapshots {
+        let _ = backend.untag(&snap.image).await;
+    }
+    if s.devcontainer.as_ref().is_some_and(|d| d.dockerfile.is_some()) {
+        let _ = backend.untag(&s.image).await;
     }
     let networks = backend.networks().await?;
     for name in [inner_network(&s.id), outer_network(&s.id)] {
@@ -526,13 +1212,14 @@ pub async fn remove(backend: &Backend, s: &Sandbox) -> EngineResult<()> {
             backend.remove(ObjectType::Network, &name, false).await?;
         }
     }
+    recorder::forget(&s.id);
     Ok(())
 }
 
-/// `exec` arguments for one command in a sandbox.
+/// `exec` arguments for one command in a sandbox. Without a folder, it starts in the sandbox's own.
 pub fn exec_args(s: &Sandbox, command: &[String], workdir: Option<&str>) -> Vec<String> {
     let mut args = vec!["exec".to_string()];
-    if let Some(w) = workdir {
+    if let Some(w) = workdir.or(s.workdir.as_deref()) {
         args.extend(["-w".into(), w.into()]);
     }
     args.push(container_name(&s.id));
@@ -545,6 +1232,48 @@ pub async fn exec(backend: &Backend, s: &Sandbox, command: &[String], workdir: O
     cli::capture_with_code(&backend.exe, &backend.argv(exec_args(s, command, workdir)), timeout).await
 }
 
+/// One word of a command as it's shown, quoted when it has to be.
+pub fn shown_word(word: &str) -> String {
+    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:@,+%".contains(c)) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+/// One command that ran in a sandbox, for its flight record.
+pub struct Ran<'a> {
+    pub by: &'a str,
+    pub command: &'a [String],
+    pub exit_code: Option<i32>,
+    pub began: Instant,
+    pub stdout: &'a str,
+    pub stderr: &'a str,
+}
+
+/// Records a command that ran in the sandbox, masked.
+pub fn record_command(dir: &Path, s: &Sandbox, ran: Ran<'_>) {
+    let masker = Masker::new(keys::values(&s.keys).into_iter().map(|(_, v)| v));
+    let shown = ran.command.iter().map(|w| shown_word(w)).collect::<Vec<_>>().join(" ");
+    let elapsed = ran.began.elapsed().as_millis() as u64;
+    let event = Event::Command {
+        at_ms: now_ms().saturating_sub(elapsed),
+        by: ran.by.into(),
+        command: masker.text(&shown),
+        exit_code: ran.exit_code,
+        duration_ms: elapsed,
+        output: flight::output_tail(&masker, ran.stdout, ran.stderr),
+    };
+    if let Err(e) = flight::append(dir, &s.id, &[event]) {
+        crate::telemetry::warn("record a sandbox command", &s.name, &format!("Couldn't write the flight record: {e}"));
+    }
+}
+
+/// Records something that happened to the sandbox.
+pub fn note(dir: &Path, id: &str, by: &str, text: &str) {
+    let _ = flight::append(dir, id, &[Event::note(by, text)]);
+}
+
 // ───────────── What the Sandboxes page reads ─────────────
 
 #[derive(Serialize, Clone, Debug)]
@@ -552,6 +1281,31 @@ pub async fn exec(backend: &Backend, s: &Sandbox, command: &[String], workdir: O
 pub struct AgentView {
     pub agent: String,
     pub since_ms: u64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyView {
+    pub name: String,
+    pub saved: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PortView {
+    pub port: u16,
+    pub host_port: u16,
+    /// Its forwarder is running.
+    pub open: bool,
+}
+
+/// What this engine can't do for sandboxes, each with its reason.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Unsupported {
+    pub ports: Option<String>,
+    pub snapshots: Option<String>,
+    pub keys: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -572,9 +1326,29 @@ pub struct View {
     pub fingerprint: String,
     pub reach: Vec<String>,
     pub agent: Option<AgentView>,
+    pub preset: Option<String>,
+    /// The command that runs its agent, from its preset.
+    pub command: Option<String>,
+    pub keys: Vec<KeyView>,
+    pub env: Vec<EnvPair>,
+    pub install: Option<String>,
+    pub installed: bool,
+    pub workdir: Option<String>,
+    pub ports: Vec<PortView>,
+    pub limits: Limits,
+    /// Its running container couldn't take its limits, so it gets them before it next starts.
+    pub limits_pending: bool,
+    pub devcontainer: Option<DevSource>,
+    pub snapshots: Vec<Snapshot>,
+    pub restored: Option<String>,
+    /// Its flight recorder is following it now.
+    pub recording: bool,
+    pub unsupported: Unsupported,
 }
 
-pub fn view(s: &Sandbox, status: Status) -> View {
+pub fn view(s: &Sandbox, status: Status, containers: &[Container], backend: Option<&Backend>) -> View {
+    let open = |p: &Port| containers.iter().any(|c| c.name == ports::forwarder_name(&s.id, p.port) && c.state == ContainerState::Running);
+    let own = Backend { kind: s.engine, exe: Default::default(), prefix: Vec::new() };
     View {
         id: s.id.clone(),
         name: s.name.clone(),
@@ -591,18 +1365,38 @@ pub fn view(s: &Sandbox, status: Status) -> View {
         fingerprint: fingerprint(s),
         reach: reach(s),
         agent: s.handoff.as_ref().map(|h| AgentView { agent: h.agent.clone(), since_ms: h.since_ms }),
+        preset: s.preset.clone(),
+        command: s.preset.as_deref().and_then(presets::preset).map(|p| p.command.to_string()),
+        keys: s.keys.iter().map(|k| KeyView { name: k.clone(), saved: keys::saved_cached(k) }).collect(),
+        env: s.env.clone(),
+        install: s.install.clone(),
+        installed: s.installed_ms.is_some(),
+        workdir: s.workdir.clone(),
+        ports: s.ports.iter().map(|p| PortView { port: p.port, host_port: p.host_port, open: open(p) }).collect(),
+        limits: s.limits,
+        limits_pending: s.limits_pending,
+        devcontainer: s.devcontainer.clone(),
+        snapshots: s.snapshots.clone(),
+        restored: s.restored.clone(),
+        recording: recorder::recording(&s.id),
+        unsupported: Unsupported { ports: ports::refusal(s.engine), snapshots: snapshots::refusal(s.engine), keys: keys::refusal(backend.unwrap_or(&own)) },
     }
 }
 
 async fn views(backend: &Backend, list: &[Sandbox]) -> EngineResult<Vec<View>> {
     let containers = backend.containers().await?;
-    Ok(list.iter().map(|s| view(s, status_of(s, backend.kind, &containers))).collect())
+    Ok(list.iter().map(|s| view(s, status_of(s, backend.kind, &containers), &containers, Some(backend))).collect())
 }
 
 async fn one(backend: &Backend, dir: &Path, id: &str) -> EngineResult<View> {
     let s = find(&load(dir), id)?.clone();
     let containers = backend.containers().await?;
-    Ok(view(&s, status_of(&s, backend.kind, &containers)))
+    Ok(view(&s, status_of(&s, backend.kind, &containers), &containers, Some(backend)))
+}
+
+/// One sandbox as the Sandboxes page shows it, for callers outside the window.
+pub async fn view_of(backend: &Backend, dir: &Path, id: &str) -> EngineResult<View> {
+    one(backend, dir, id).await
 }
 
 #[crate::telemetry::command]
@@ -624,38 +1418,99 @@ pub async fn sandboxes_list(state: State<'_, AppState>, engine: EngineKind) -> E
     views(&backend, &load(&state.data_dir())).await
 }
 
+/// Reads a devcontainer.json into a new sandbox, when one is given.
+fn with_plan(mut sandbox: NewSandbox) -> EngineResult<NewSandbox> {
+    if let Some(dev) = &sandbox.devcontainer {
+        sandbox.plan = Some(devcontainer::read(Path::new(dev.file.trim()))?);
+    }
+    Ok(sandbox)
+}
+
 /// Saves a new sandbox. Nothing runs until the user approves its review.
 #[crate::telemetry::command]
 pub async fn sandbox_create(state: State<'_, AppState>, engine: EngineKind, sandbox: NewSandbox) -> EngineResult<View> {
     let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
+    let sandbox = tokio::task::spawn_blocking(move || with_plan(sandbox)).await.map_err(|e| EngineError::Io(e.to_string()))??;
+    if !sandbox.keys.is_empty()
+        && let Some(reason) = keys::refusal(&backend)
+    {
+        return Err(EngineError::Unsupported(reason));
+    }
     let made = change(&dir, |list| {
         let s = validate(engine, sandbox, list, |runtime| isolation::verified(engine, runtime).is_some(), |path| Path::new(path).is_dir())?;
         list.push(s.clone());
         Ok(s)
     })?;
+    note(&dir, &made.id, BY_YOU, "Made it");
     let containers = backend.containers().await?;
-    Ok(view(&made, status_of(&made, engine, &containers)))
+    Ok(view(&made, status_of(&made, engine, &containers), &containers, Some(&backend)))
+}
+
+/// Records the approval of a review, but only if that's still the sandbox's policy.
+pub fn approve(dir: &Path, id: &str, reviewed: &str) -> EngineResult<()> {
+    change_one(dir, id, |s| {
+        if fingerprint(s) != reviewed {
+            return Err(EngineError::InvalidInput("The sandbox changed after you reviewed it. Review it again.".into()));
+        }
+        s.approved = Some(reviewed.to_string());
+        Ok(())
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartedView {
+    pub sandbox: View,
+    pub install_error: Option<String>,
 }
 
 /// Starts a sandbox. With `approve`, the fingerprint of the review the user just read, it records
-/// their approval first, and only if that's still the sandbox's policy.
+/// their approval first, and only if that's still the sandbox's policy. Each stage goes to
+/// `on_progress`, and `job_id` can cancel a build or an install.
 #[crate::telemetry::command]
-pub async fn sandbox_start(state: State<'_, AppState>, engine: EngineKind, id: String, approve: Option<String>) -> EngineResult<View> {
+pub async fn sandbox_start(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    approve: Option<String>,
+    job_id: String,
+    on_progress: Channel<Step>,
+) -> EngineResult<StartedView> {
     let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     if let Some(reviewed) = approve {
-        change(&dir, |list| {
-            let s = list.iter_mut().find(|s| s.id == id).ok_or_else(|| EngineError::InvalidInput("That sandbox was deleted.".into()))?;
-            if fingerprint(s) != reviewed {
-                return Err(EngineError::InvalidInput("The sandbox changed after you reviewed it. Review it again.".into()));
-            }
-            s.approved = Some(reviewed);
-            Ok(())
-        })?;
+        self::approve(&dir, &id, &reviewed)?;
     }
     let s = find(&load(&dir), &id)?.clone();
-    start(&backend, &s).await?;
+    let cancel = state.start_job(&job_id)?;
+    let progress = move |s: Step| {
+        let _ = on_progress.send(s);
+    };
+    let result = start_with(&backend, &dir, &s, BY_YOU, &progress, &cancel).await;
+    state.finish_job(&job_id);
+    let started = result?;
+    Ok(StartedView { sandbox: one(&backend, &dir, &id).await?, install_error: started.install_error })
+}
+
+/// Runs a sandbox's install command again, after it failed.
+#[crate::telemetry::command]
+pub async fn sandbox_install(state: State<'_, AppState>, engine: EngineKind, id: String, job_id: String, on_progress: Channel<Step>) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    let install = s.install.clone().ok_or_else(|| EngineError::InvalidInput(format!("{} has no install command.", s.name)))?;
+    if status_of(&s, engine, &backend.containers().await?) != Status::Running {
+        return Err(EngineError::InvalidInput(format!("Start {} first.", s.name)));
+    }
+    let cancel = state.start_job(&job_id)?;
+    let progress = move |s: Step| {
+        let _ = on_progress.send(s);
+    };
+    let result = run_install(&backend, &dir, &s, &install, &keys::values(&s.keys), &progress, &cancel).await;
+    state.finish_job(&job_id);
+    result?;
     one(&backend, &dir, &id).await
 }
 
@@ -665,6 +1520,7 @@ pub async fn sandbox_stop(state: State<'_, AppState>, engine: EngineKind, id: St
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
     stop(&backend, &s).await?;
+    note(&dir, &s.id, BY_YOU, "Stopped it");
     one(&backend, &dir, &id).await
 }
 
@@ -679,6 +1535,7 @@ pub async fn sandbox_remove(app: AppHandle, state: State<'_, AppState>, engine: 
         list.retain(|x| x.id != s.id);
         Ok(())
     })?;
+    flight::remove(&dir, &s.id);
     crate::mcp::forget_scope(&app, &crate::mcp::confirm::sandbox_scope(&s.id));
     Ok(())
 }
@@ -699,6 +1556,7 @@ pub async fn sandbox_hand_off(app: AppHandle, state: State<'_, AppState>, engine
     let dir = state.data_dir();
     let key = change(&dir, |list| hand_off(list, &id, &agent))?;
     crate::mcp::allow_changes_unless_set(&app, &crate::mcp::confirm::sandbox_scope(&id))?;
+    note(&dir, &id, BY_YOU, "Handed it to an agent");
     Ok(HandOff { key, sandbox: one(&backend, &dir, &id).await? })
 }
 
@@ -707,16 +1565,427 @@ pub async fn sandbox_hand_off(app: AppHandle, state: State<'_, AppState>, engine
 pub async fn sandbox_revoke(state: State<'_, AppState>, engine: EngineKind, id: String) -> EngineResult<View> {
     let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
-    change(&dir, |list| {
-        let s = list.iter_mut().find(|s| s.id == id).ok_or_else(|| EngineError::InvalidInput("That sandbox was deleted.".into()))?;
+    change_one(&dir, &id, |s| {
         s.handoff = None;
         Ok(())
     })?;
+    note(&dir, &id, BY_YOU, "Revoked the agent's key");
     one(&backend, &dir, &id).await
 }
 
+// ───────────── Presets, devcontainers and keys ─────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetView {
+    #[serde(flatten)]
+    pub preset: presets::Preset,
+    /// Each key it reads, and whether it's saved.
+    pub saved: Vec<KeyView>,
+}
+
+/// The agent presets, with which of their keys are saved.
+#[crate::telemetry::command]
+pub async fn sandbox_presets() -> EngineResult<Vec<PresetView>> {
+    tokio::task::spawn_blocking(|| {
+        presets::PRESETS
+            .iter()
+            .map(|p| PresetView { preset: *p, saved: p.keys.iter().map(|k| KeyView { name: (*k).to_string(), saved: keys::saved_cached(k) }).collect() })
+            .collect()
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// What a sandbox made from this folder's devcontainer.json would get.
+#[crate::telemetry::command]
+pub async fn sandbox_devcontainer_read(path: String) -> EngineResult<devcontainer::Plan> {
+    tokio::task::spawn_blocking(move || devcontainer::read(Path::new(path.trim()))).await.map_err(|e| EngineError::Io(e.to_string()))?
+}
+
+/// Every key a preset or a sandbox names, whether it's saved, and who gets it.
+#[crate::telemetry::command]
+pub async fn sandbox_keys(state: State<'_, AppState>) -> EngineResult<Vec<keys::KeyStatus>> {
+    let list = load(&state.data_dir());
+    tokio::task::spawn_blocking(move || {
+        let mut names: Vec<String> = presets::PRESETS.iter().flat_map(|p| p.keys.iter().map(|k| k.to_string())).collect();
+        names.extend(list.iter().flat_map(|s| s.keys.iter().cloned()));
+        names.sort();
+        names.dedup();
+        names
+            .into_iter()
+            .map(|name| keys::KeyStatus {
+                saved: keys::saved_cached(&name),
+                used_by: list.iter().filter(|s| s.keys.contains(&name)).map(|s| s.name.clone()).collect(),
+                name,
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// Saves a key's value in the credential store. Sandboxes get it the next time their container is made.
+#[crate::telemetry::command]
+pub async fn sandbox_key_set(name: String, value: String) -> EngineResult<()> {
+    tokio::task::spawn_blocking(move || keys::set(&name, &value)).await.map_err(|e| EngineError::Io(e.to_string()))?
+}
+
+#[crate::telemetry::command]
+pub async fn sandbox_key_delete(name: String) -> EngineResult<()> {
+    tokio::task::spawn_blocking(move || keys::delete(&name)).await.map_err(|e| EngineError::Io(e.to_string()))?
+}
+
+// ───────────── Ports, limits and snapshots ─────────────
+
+/// Opens a port of the sandbox on 127.0.0.1, at once if it's running.
+pub async fn expose(backend: &Backend, dir: &Path, s: &Sandbox, asked: ports::NewPort, by: &str) -> EngineResult<Port> {
+    engine_of(backend, s)?;
+    if let Some(reason) = ports::refusal(backend.kind) {
+        return Err(EngineError::Unsupported(reason));
+    }
+    let containers = backend.containers().await?;
+    if containers.iter().any(|c| c.name == container_name(&s.id))
+        && ports::without_network(&backend.inspect(ObjectType::Container, &container_name(&s.id)).await?)
+    {
+        return Err(EngineError::InvalidInput(format!(
+            "{} was made with no network at all, so nothing can reach it. Ports for a sandbox without a network are set when it's made.",
+            s.name
+        )));
+    }
+    let mut wanted: Vec<ports::NewPort> =
+        s.ports.iter().filter(|p| p.port != asked.port).map(|p| ports::NewPort { port: p.port, host_port: Some(p.host_port) }).collect();
+    wanted.push(asked);
+    let port = *ports::checked(&wanted)?.last().ok_or_else(|| EngineError::InvalidInput("Give a port.".into()))?;
+    if let Some(old) = s.ports.iter().find(|p| p.port == port.port && p.host_port != port.host_port) {
+        ports::close(backend, s, old.port, &containers).await?;
+    }
+    if status_of(s, backend.kind, &containers) == Status::Running {
+        let containers = backend.containers().await?;
+        ports::open(backend, s, port, &containers).await?;
+    }
+    change_one(dir, &s.id, |saved| {
+        saved.ports.retain(|p| p.port != port.port);
+        saved.ports.push(port);
+        saved.ports.sort_by_key(|p| p.port);
+        Ok(())
+    })?;
+    note(dir, &s.id, by, &format!("Opened port {} at 127.0.0.1:{}", port.port, port.host_port));
+    Ok(port)
+}
+
+pub async fn unexpose(backend: &Backend, dir: &Path, s: &Sandbox, port: u16, by: &str) -> EngineResult<()> {
+    engine_of(backend, s)?;
+    let containers = backend.containers().await?;
+    ports::close(backend, s, port, &containers).await?;
+    change_one(dir, &s.id, |saved| {
+        saved.ports.retain(|p| p.port != port);
+        Ok(())
+    })?;
+    note(dir, &s.id, by, &format!("Closed port {port}"));
+    Ok(())
+}
+
+#[crate::telemetry::command]
+pub async fn sandbox_expose(state: State<'_, AppState>, engine: EngineKind, id: String, port: u16, host_port: Option<u16>) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    expose(&backend, &dir, &s, ports::NewPort { port, host_port }, BY_YOU).await?;
+    one(&backend, &dir, &id).await
+}
+
+#[crate::telemetry::command]
+pub async fn sandbox_unexpose(state: State<'_, AppState>, engine: EngineKind, id: String, port: u16) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    unexpose(&backend, &dir, &s, port, BY_YOU).await?;
+    one(&backend, &dir, &id).await
+}
+
+/// Changes a sandbox's limits. An existing container takes them through `update`; a running one
+/// whose runtime can't change them live gets them before it next starts.
+#[crate::telemetry::command]
+pub async fn sandbox_limits_set(state: State<'_, AppState>, engine: EngineKind, id: String, limits: Limits) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    limits.validate(engine)?;
+    if engine == EngineKind::Apple {
+        return Err(EngineError::Unsupported("Apple's containers can't change their limits once they're made.".into()));
+    }
+    let containers = backend.containers().await?;
+    let container = containers.iter().find(|c| c.name == container_name(&s.id));
+    let mut pending = false;
+    if let Some(c) = container
+        && !limits.is_empty()
+        && let Err(e) = backend.run(limits.update_args(&c.name), ACTION_TIMEOUT).await
+    {
+        if c.state != ContainerState::Running {
+            return Err(e);
+        }
+        pending = true;
+    }
+    change_one(&dir, &id, |saved| {
+        saved.limits = limits;
+        saved.limits_pending = pending;
+        Ok(())
+    })?;
+    let sentence = limits.sentence().unwrap_or_else(|| "Cleared its limits".into());
+    note(&dir, &id, BY_YOU, &if pending { format!("{sentence} It takes them when it next starts.") } else { sentence });
+    one(&backend, &dir, &id).await
+}
+
+/// Takes a snapshot of a running sandbox's disk.
+#[crate::telemetry::command]
+pub async fn sandbox_snapshot_take(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    note: String,
+    job_id: String,
+    on_progress: Channel<u64>,
+) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    let note_text = snapshots::note_ok(&note)?;
+    if s.snapshots.len() >= snapshots::MAX_SNAPSHOTS {
+        return Err(EngineError::InvalidInput(format!("{} has {} snapshots already. Delete one first.", s.name, snapshots::MAX_SNAPSHOTS)));
+    }
+    if status_of(&s, engine, &backend.containers().await?) != Status::Running {
+        return Err(EngineError::InvalidInput(format!("Start {} first: a snapshot is read from inside it.", s.name)));
+    }
+    let number = snapshots::next_number(&s);
+    let reference = snapshots::image_ref(&s.id, number);
+    let cancel = state.start_job(&job_id)?;
+    let result = snapshots::take(&backend, &s, &base_image(&s), &reference, &cancel, |bytes| {
+        let _ = on_progress.send(bytes);
+    })
+    .await;
+    state.finish_job(&job_id);
+    result?;
+    let size = backend.inspect(ObjectType::Image, &reference).await.ok().as_ref().and_then(snapshots::size_of);
+    change_one(&dir, &id, |saved| {
+        saved.snapshots.push(Snapshot { id: number.to_string(), image: reference.clone(), note: note_text.clone(), created_ms: now_ms(), size_bytes: size });
+        Ok(())
+    })?;
+    self::note(&dir, &id, BY_YOU, &format!("Took snapshot {number}"));
+    one(&backend, &dir, &id).await
+}
+
+/// Makes the sandbox's container again from a snapshot. What changed on its disk since is lost.
+#[crate::telemetry::command]
+pub async fn sandbox_snapshot_restore(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    snapshot: String,
+    job_id: String,
+    on_progress: Channel<Step>,
+) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    if let Some(reason) = snapshots::refusal(engine) {
+        return Err(EngineError::Unsupported(reason));
+    }
+    let snap = s.snapshots.iter().find(|x| x.id == snapshot).cloned().ok_or_else(|| EngineError::InvalidInput("That snapshot was deleted.".into()))?;
+    let containers = backend.containers().await?;
+    if containers.iter().any(|c| c.name == container_name(&s.id)) {
+        backend.remove(ObjectType::Container, &container_name(&s.id), true).await?;
+    }
+    let restored = change_one(&dir, &id, |saved| {
+        saved.restored = Some(snap.id.clone());
+        Ok(saved.clone())
+    })?;
+    note(&dir, &id, BY_YOU, &format!("Restored snapshot {}", snap.id));
+    let cancel = state.start_job(&job_id)?;
+    let progress = move |s: Step| {
+        let _ = on_progress.send(s);
+    };
+    let result = start_with(&backend, &dir, &restored, BY_YOU, &progress, &cancel).await;
+    state.finish_job(&job_id);
+    result?;
+    one(&backend, &dir, &id).await
+}
+
+#[crate::telemetry::command]
+pub async fn sandbox_snapshot_delete(state: State<'_, AppState>, engine: EngineKind, id: String, snapshot: String) -> EngineResult<View> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    let snap = s.snapshots.iter().find(|x| x.id == snapshot).cloned().ok_or_else(|| EngineError::InvalidInput("That snapshot was deleted.".into()))?;
+    if s.restored.as_deref() == Some(snap.id.as_str()) && backend.containers().await?.iter().any(|c| c.name == container_name(&s.id)) {
+        return Err(EngineError::InvalidInput(format!("{} runs from this snapshot. Restore another one first, or delete the sandbox.", s.name)));
+    }
+    let _ = backend.untag(&snap.image).await;
+    change_one(&dir, &id, |saved| {
+        saved.snapshots.retain(|x| x.id != snap.id);
+        if saved.restored.as_deref() == Some(snap.id.as_str()) {
+            saved.restored = None;
+        }
+        Ok(())
+    })?;
+    note(&dir, &id, BY_YOU, &format!("Deleted snapshot {}", snap.id));
+    one(&backend, &dir, &id).await
+}
+
+// ───────────── The flight record ─────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlightView {
+    pub events: Vec<Event>,
+    pub summary: flight::Summary,
+    pub recording: bool,
+    /// Events older than these were left out.
+    pub truncated: bool,
+}
+
+/// The most events the window gets at once; the exports have them all.
+const FLIGHT_PAGE: usize = 2_000;
+
+/// What the flight recorder has for a sandbox. It reads the data folder, not the engine.
+#[crate::telemetry::command]
+pub async fn sandbox_flight(state: State<'_, AppState>, id: String) -> EngineResult<FlightView> {
+    let dir = state.data_dir();
+    find(&load(&dir), &id)?;
+    let recording = recorder::recording(&id);
+    tokio::task::spawn_blocking(move || {
+        let events = flight::read(&dir, &id);
+        let summary = flight::summarize(&events);
+        let truncated = events.len() > FLIGHT_PAGE;
+        let events = events[events.len().saturating_sub(FLIGHT_PAGE)..].to_vec();
+        FlightView { events, summary, recording, truncated }
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// A sandbox's flight record as JSON or Markdown.
+pub fn export_text(dir: &Path, s: &Sandbox, markdown: bool) -> String {
+    let events = flight::read(dir, &s.id);
+    let kernel = match &s.runtime {
+        Some(runtime) => format!("{} ({runtime})", s.isolation.label()),
+        None => s.isolation.label().to_string(),
+    };
+    let about = flight::About { name: &s.name, id: &s.id, engine: s.engine.display_name(), image: &s.image, kernel: &kernel };
+    if markdown {
+        flight::export_markdown(&about, &events)
+    } else {
+        serde_json::to_string_pretty(&flight::export_json(&about, &events, now_ms())).unwrap_or_default()
+    }
+}
+
+/// Writes a sandbox's flight record to a file the user chose.
+#[crate::telemetry::command]
+pub async fn sandbox_flight_export(state: State<'_, AppState>, id: String, format: String, destination: String) -> EngineResult<()> {
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    let markdown = match format.as_str() {
+        "markdown" => true,
+        "json" => false,
+        _ => return Err(EngineError::InvalidInput("Export as json or markdown.".into())),
+    };
+    let path = std::path::PathBuf::from(destination.trim());
+    if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) || path.file_name().is_none() {
+        return Err(EngineError::InvalidInput("Choose where to save it, as a full path.".into()));
+    }
+    tokio::task::spawn_blocking(move || {
+        let text = export_text(&dir, &s, markdown);
+        std::fs::write(&path, text).map_err(|e| EngineError::Io(format!("Couldn't write {}: {e}", path.display())))
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))?
+}
+
+// ───────────── Egress requests ─────────────
+
+/// Hosts sandboxes tried to reach and couldn't, waiting for an answer.
+#[crate::telemetry::command]
+pub fn sandbox_egress_requests() -> Vec<recorder::EgressRequest> {
+    recorder::requests()
+}
+
+/// Answers a sandbox's request for a host: once, always for that sandbox, or no.
+#[crate::telemetry::command]
+pub async fn sandbox_egress_answer(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    host: String,
+    answer: recorder::Answer,
+) -> EngineResult<Vec<recorder::EgressRequest>> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    recorder::answer(&backend, &dir, &s, &host, answer, BY_YOU).await?;
+    Ok(recorder::requests())
+}
+
+// ───────────── A terminal in the sandbox ─────────────
+
+/// Opens a terminal in a running sandbox, in its folder, running its agent first when asked.
+#[crate::telemetry::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn sandbox_terminal_open(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    terminals: State<'_, crate::terminal::Terminals>,
+    engine: EngineKind,
+    id: String,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+    agent: bool,
+    on_event: Channel<crate::terminal::TerminalEvent>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    engine_of(&backend, &s)?;
+    let command = agent.then(|| s.preset.as_deref().and_then(presets::preset).map(|p| p.command)).flatten();
+    if agent && command.is_none() {
+        return Err(EngineError::InvalidInput(format!("{} has no agent to run.", s.name)));
+    }
+    // The agent's command comes from Quayside's own presets, never from the window.
+    let script = match command {
+        Some(program) => format!("{program}; {}", crate::terminal::SHELL_PICKER),
+        None => crate::terminal::SHELL_PICKER.to_string(),
+    };
+    // The keys saved now: a key saved or replaced since the container was made reaches the agent this way.
+    let values = if keys::refusal(&backend).is_none() {
+        let names = s.keys.clone();
+        tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut args = vec!["exec".to_string(), "-it".to_string()];
+    for (name, _) in &values {
+        args.extend(["--env".into(), name.clone()]);
+    }
+    if let Some(w) = &s.workdir {
+        args.extend(["-w".into(), w.clone()]);
+    }
+    args.extend([container_name(&s.id), "sh".into(), "-c".into(), script]);
+    let argv = backend.argv(args);
+    let what = command.map_or_else(|| "Opened a terminal".to_string(), |c| format!("Opened a terminal running {c}"));
+    note(&dir, &s.id, BY_YOU, &what);
+    let (closed_dir, closed_id) = (dir.clone(), s.id.clone());
+    crate::terminal::open_session_with(app, &terminals, &backend.exe, &argv, &keys::child_env(&backend, &values), session_id, cols, rows, on_event, move || {
+        note(&closed_dir, &closed_id, BY_YOU, "Closed the terminal");
+    })
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn folder() -> String {
@@ -724,11 +1993,18 @@ mod tests {
     }
 
     fn new(name: &str) -> NewSandbox {
-        NewSandbox { name: name.into(), image: "ubuntu:24.04".into(), runtime: Some("runsc".into()), network: Network::Off, shares: Vec::new() }
+        NewSandbox::plain(name, "ubuntu:24.04", Some("runsc"), Network::Off, Vec::new())
     }
 
     fn make(engine: EngineKind, n: NewSandbox) -> EngineResult<Sandbox> {
         validate(engine, n, &[], |_| true, |p| Path::new(p).is_dir())
+    }
+
+    /// A reviewed Docker sandbox, for other modules' tests.
+    pub(crate) fn sample() -> Sandbox {
+        let mut s = make(EngineKind::Docker, new("web dev")).unwrap();
+        s.approved = Some(fingerprint(&s));
+        s
     }
 
     #[test]
@@ -781,6 +2057,46 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_sandbox_gets_its_preset_keys_ports_limits_and_install() {
+        let p = presets::preset("claude-code").unwrap();
+        let agent = NewSandbox {
+            preset: Some("claude-code".into()),
+            network: Network::Allow { hosts: p.hosts.iter().map(|h| h.to_string()).collect() },
+            keys: vec!["ANTHROPIC_API_KEY".into(), "ANTHROPIC_API_KEY".into()],
+            env: vec![EnvPair { key: "NODE_ENV".into(), value: "development".into() }],
+            install: Some(format!("  {}  ", p.install)),
+            workdir: Some("/workspace/".into()),
+            ports: vec![ports::NewPort { port: 3000, host_port: None }],
+            limits: p.limits,
+            shares: vec![Share { host: folder(), target: presets::WORKSPACE.into(), writable: true }],
+            ..new("claude")
+        };
+        let s = make(EngineKind::Docker, agent.clone()).unwrap();
+        assert_eq!((s.preset.as_deref(), s.keys.clone(), s.install.as_deref()), (Some("claude-code"), vec!["ANTHROPIC_API_KEY".to_string()], Some(p.install)));
+        assert_eq!((s.workdir.as_deref(), s.ports.clone()), (Some("/workspace"), vec![Port { port: 3000, host_port: 3000 }]));
+
+        assert!(make(EngineKind::Docker, NewSandbox { preset: Some("cursor".into()), ..agent.clone() }).unwrap_err().to_string().contains("no agent preset"));
+        assert!(make(EngineKind::Docker, NewSandbox { keys: vec!["lower".into()], ..agent.clone() }).is_err());
+        assert!(
+            make(EngineKind::Docker, NewSandbox { keys: vec!["HTTPS_PROXY".into()], ..agent.clone() }).unwrap_err().to_string().contains("sets HTTPS_PROXY")
+        );
+        assert!(make(EngineKind::Docker, NewSandbox { keys: (0..9).map(|i| format!("KEY_{i}")).collect(), ..agent.clone() }).is_err());
+        assert!(make(EngineKind::Docker, NewSandbox { env: vec![EnvPair { key: "ANTHROPIC_API_KEY".into(), value: "x".into() }], ..agent.clone() }).is_err());
+        assert!(make(EngineKind::Docker, NewSandbox { env: vec![EnvPair { key: "A".into(), value: "two\nlines".into() }], ..agent.clone() }).is_err());
+        assert!(make(EngineKind::Docker, NewSandbox { install: Some("x".repeat(MAX_INSTALL + 1)), ..agent.clone() }).is_err());
+        assert!(make(EngineKind::Docker, NewSandbox { workdir: Some("relative".into()), ..agent.clone() }).is_err());
+        assert!(
+            make(EngineKind::Docker, NewSandbox { limits: Limits { swap_mb: Some(0), ..Limits::default() }, ..agent.clone() })
+                .unwrap_err()
+                .to_string()
+                .contains("Set memory before swap")
+        );
+        let apple = NewSandbox { runtime: None, keys: Vec::new(), limits: Limits::default(), ..agent.clone() };
+        assert!(matches!(make(EngineKind::Apple, apple.clone()), Err(EngineError::Unsupported(r)) if r.contains("Apple")), "Apple has no forwarders");
+        assert!(matches!(make(EngineKind::Apple, NewSandbox { ports: Vec::new(), keys: vec!["GH_TOKEN".into()], ..apple }), Err(EngineError::Unsupported(_))));
+    }
+
+    #[test]
     fn approving_one_policy_never_approves_another() {
         let mut s = make(EngineKind::Docker, new("a")).unwrap();
         s.approved = Some(fingerprint(&s));
@@ -794,6 +2110,29 @@ mod tests {
         let mut handed = s.clone();
         handed.handoff = Some(Handoff { key_sha256: "x".into(), agent: "cli".into(), since_ms: 1 });
         assert!(!needs_review(&handed), "handing it to an agent doesn't change what it can reach");
+        let mut keyed = s.clone();
+        keyed.keys = vec!["GH_TOKEN".into()];
+        assert!(needs_review(&keyed), "a key it gets is part of what it can reach");
+        let mut built = s.clone();
+        built.devcontainer = Some(DevSource {
+            file: "f".into(),
+            dockerfile: Some("D".into()),
+            context: Some(".".into()),
+            build_args: Vec::new(),
+            sha256: Some("1".into()),
+            features: Vec::new(),
+        });
+        assert!(needs_review(&built), "a Dockerfile built outside it needs a review");
+        let mut changed_dockerfile = built.clone();
+        changed_dockerfile.approved = Some(fingerprint(&built));
+        changed_dockerfile.devcontainer.as_mut().unwrap().sha256 = Some("2".into());
+        assert!(needs_review(&changed_dockerfile), "so does a changed one");
+        let mut roomy = s.clone();
+        roomy.ports = vec![Port { port: 80, host_port: 8080 }];
+        roomy.limits = Limits { cpus: Some(2.0), ..Limits::default() };
+        roomy.install = Some("npm i".into());
+        roomy.snapshots = vec![Snapshot { id: "1".into(), image: "x".into(), note: String::new(), created_ms: 1, size_bytes: None }];
+        assert!(!needs_review(&roomy), "ports, limits, an install step and snapshots don't widen what it reaches");
     }
 
     #[test]
@@ -809,6 +2148,24 @@ mod tests {
         assert!(open[1].contains("github.com, *.npmjs.org") && open[1].contains("ports 80 and 443"), "{open:?}");
         assert!(open.iter().any(|l| l.starts_with("Reads ") && l.contains("/src (read-only)")));
         assert!(open.iter().any(|l| l.starts_with("Reads and changes") && l.contains("/out")));
+
+        s.keys = vec!["ANTHROPIC_API_KEY".into(), "OPENAI_API_KEY".into()];
+        s.install = Some("npm install -g @anthropic-ai/claude-code".into());
+        s.ports = vec![Port { port: 3000, host_port: 13000 }];
+        s.limits = Limits { cpus: Some(2.0), memory_mb: Some(4096), swap_mb: Some(0), pids: Some(2048) };
+        let agent = reach(&s);
+        assert!(agent.iter().any(|l| l.starts_with("Gets ANTHROPIC_API_KEY and OPENAI_API_KEY from ")), "{agent:?}");
+        assert!(agent.iter().any(|l| l == "The first time it starts, runs npm install -g @anthropic-ai/claude-code inside it."));
+        assert!(agent.iter().any(|l| l == "Programs on this computer reach its port 3000 at 127.0.0.1:13000."));
+        assert!(agent.iter().any(|l| l == "It can use up to 2 CPUs and 4 GB of memory with no swap, and run at most 2048 processes."), "{agent:?}");
+        s.installed_ms = Some(1);
+        assert!(!reach(&s).iter().any(|l| l.contains("first time")), "an install that ran isn't promised again");
+        assert_eq!(
+            Limits { memory_mb: Some(512), swap_mb: Some(1024), ..Limits::default() }.sentence().as_deref(),
+            Some("It can use 512 MB of memory plus 1 GB of swap.")
+        );
+        assert_eq!(Limits { pids: Some(64), ..Limits::default() }.sentence().as_deref(), Some("It can run at most 64 processes."));
+        assert_eq!(Limits::default().sentence(), None);
     }
 
     #[test]
@@ -838,7 +2195,7 @@ mod tests {
         let mut s = make(EngineKind::Docker, new("Web Dev")).unwrap();
         s.shares = vec![Share { host: folder(), target: "/src".into(), writable: false }];
         let backend = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
-        let args = backend.args_run(&sandbox_spec(&s, None)).unwrap();
+        let args = backend.args_run(&sandbox_spec(&s, None, &[])).unwrap();
         let has = |pair: &[&str]| args.windows(pair.len()).any(|w| w == pair);
         assert!(has(&["--runtime", "runsc"]) && has(&["--network", "none"]) && has(&["--hostname", "web-dev"]), "{args:?}");
         assert!(has(&["--volume", &format!("{}:/src:ro", folder())]));
@@ -847,7 +2204,7 @@ mod tests {
         assert_eq!(gateway_spec(&s).unwrap().map(|g| g.name), None, "no gateway either");
 
         s.network = Network::Allow { hosts: vec!["github.com".into()] };
-        let args = backend.args_run(&sandbox_spec(&s, Some("172.22.0.2"))).unwrap();
+        let args = backend.args_run(&sandbox_spec(&s, Some("172.22.0.2"), &[])).unwrap();
         let has = |pair: &[&str]| args.windows(pair.len()).any(|w| w == pair);
         assert!(has(&["--network", &inner_network(&s.id)]) && has(&["--add-host", "quayside-egress:172.22.0.2"]), "{args:?}");
         assert!(has(&["--env", "HTTPS_PROXY=http://quayside-egress:3128"]));
@@ -858,7 +2215,50 @@ mod tests {
         assert!(!gateway.iter().any(|a| a == "--runtime"), "the gateway runs outside the sandbox's kernel");
 
         let apple = Sandbox { engine: EngineKind::Apple, runtime: None, isolation: IsolationKind::AppleVm, network: Network::Off, ..s.clone() };
-        assert_eq!(sandbox_spec(&apple, None).network, Some(inner_network(&s.id)), "Apple's containers get an internal network of their own");
+        assert_eq!(sandbox_spec(&apple, None, &[]).network, Some(inner_network(&s.id)), "Apple's containers get an internal network of their own");
+    }
+
+    #[test]
+    fn keys_limits_ports_and_its_folder_reach_the_container_but_no_key_value_does() {
+        let mut s = make(EngineKind::Docker, new("agent")).unwrap();
+        s.keys = vec!["ANTHROPIC_API_KEY".into()];
+        s.env = vec![EnvPair { key: "NODE_ENV".into(), value: "development".into() }];
+        s.workdir = Some("/workspace".into());
+        s.limits = Limits { cpus: Some(1.5), memory_mb: Some(2048), swap_mb: Some(512), pids: Some(256) };
+        s.ports = vec![Port { port: 3000, host_port: 3000 }];
+        let backend = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        let args = backend.args_run(&sandbox_spec(&s, None, &s.keys.clone())).unwrap();
+        let has = |pair: &[&str]| args.windows(pair.len()).any(|w| w == pair);
+        assert!(has(&["--env", "ANTHROPIC_API_KEY"]), "the key goes by name: {args:?}");
+        assert!(has(&["--env", "NODE_ENV=development"]));
+        assert!(has(&["--cpus", "1.5"]) && has(&["--memory", "2048m"]) && has(&["--memory-swap", "2560m"]) && has(&["--pids-limit", "256"]), "{args:?}");
+        assert!(has(&["--workdir", "/workspace"]));
+        assert!(has(&["--network", &inner_network(&s.id)]), "ports need a network to arrive on, even with the network off");
+        assert!(!has(&["--env", "HTTPS_PROXY=http://quayside-egress:3128"]), "and it still has no way out");
+        assert_eq!(exec_args(&s, &["ls".into()], None), ["exec", "-w", "/workspace", &container_name(&s.id), "ls"]);
+        assert_eq!(s.limits.update_args("c"), ["update", "--cpus", "1.5", "--memory", "2048m", "--memory-swap", "2560m", "--pids-limit", "256", "c"]);
+        s.restored = Some("2".into());
+        s.snapshots = vec![Snapshot { id: "2".into(), image: snapshots::image_ref(&s.id, 2), note: String::new(), created_ms: 1, size_bytes: None }];
+        assert_eq!(sandbox_spec(&s, None, &[]).image, snapshots::image_ref(&s.id, 2), "a restored sandbox is made from its snapshot");
+    }
+
+    #[test]
+    fn a_devcontainer_dockerfile_builds_inside_its_context() {
+        let mut s = sample();
+        s.image = format!("quayside-sbx-{}:devcontainer", s.id);
+        let dev = DevSource {
+            file: "/p/.devcontainer/devcontainer.json".into(),
+            dockerfile: Some("/p/.devcontainer/Dockerfile".into()),
+            context: Some("/p".into()),
+            build_args: vec![EnvPair { key: "VARIANT".into(), value: "24".into() }],
+            sha256: Some("x".into()),
+            features: Vec::new(),
+        };
+        let backend = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        let args = build_args(&backend, &s, &dev).unwrap();
+        assert_eq!(args, ["build", "--progress", "plain", "-f", "/p/.devcontainer/Dockerfile", "-t", &s.image, "--build-arg", "VARIANT=24", "--", "/p"]);
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman".into(), prefix: Vec::new() };
+        assert!(!build_args(&podman, &s, &dev).unwrap().contains(&"--progress".to_string()));
     }
 
     #[test]
@@ -870,6 +2270,8 @@ mod tests {
         assert!(points_at(&sbx, "172.22.0.2"));
         assert!(!points_at(&sbx, "172.22.0.3"));
         assert!(!points_at(&serde_json::json!({}), "172.22.0.2"));
+        let s = Sandbox { network: Network::Allow { hosts: vec!["github.com".into()] }, ..sample() };
+        assert_eq!(gateway_hosts(&s, &["pypi.org".into(), "github.com".into()]), ["github.com", "pypi.org"]);
     }
 
     #[test]
@@ -897,6 +2299,12 @@ mod tests {
         assert_eq!(status_of(&s, EngineKind::Docker, &[c(ContainerState::Exited)]), Status::Stopped);
         assert_eq!(status_of(&s, EngineKind::Podman, &[c(ContainerState::Running)]), Status::OtherEngine);
         assert_eq!(exec_args(&s, &["sh".into(), "-c".into(), "ls".into()], Some("/work")), ["exec", "-w", "/work", &container_name(&s.id), "sh", "-c", "ls"]);
+        let mut forwarder = c(ContainerState::Running);
+        forwarder.name = ports::forwarder_name(&s.id, 3000);
+        let mut with_port = s.clone();
+        with_port.ports = vec![Port { port: 3000, host_port: 3000 }, Port { port: 4000, host_port: 4000 }];
+        let shown = view(&with_port, Status::Running, &[forwarder], None);
+        assert_eq!(shown.ports.iter().map(|p| (p.port, p.open)).collect::<Vec<_>>(), [(3000, true), (4000, false)]);
     }
 
     #[test]
@@ -910,5 +2318,35 @@ mod tests {
         assert_eq!(web.approved.as_deref(), Some(fingerprint(web).as_str()), "the fingerprint of a reviewed policy never changes");
         let mac = find(&saved.sandboxes, "scratch").unwrap();
         assert_eq!((mac.isolation, mac.network.clone(), mac.approved.clone()), (IsolationKind::AppleVm, Network::Off, None));
+        assert!(web.keys.is_empty() && web.ports.is_empty() && web.limits.is_empty() && web.snapshots.is_empty());
+    }
+
+    #[test]
+    fn reads_agent_sandboxes_saved_by_0_12_0() {
+        let saved: Saved = persist::fixtures::load("v0.12.0/sandboxes.json");
+        let claude = find(&saved.sandboxes, "claude-shop").unwrap();
+        assert_eq!((claude.preset.as_deref(), claude.keys.as_slice()), (Some("claude-code"), ["ANTHROPIC_API_KEY".to_string()].as_slice()));
+        assert_eq!(claude.ports, vec![Port { port: 5173, host_port: 5173 }]);
+        assert_eq!(claude.limits, Limits { cpus: None, memory_mb: Some(4096), swap_mb: Some(0), pids: Some(2048) });
+        assert_eq!((claude.workdir.as_deref(), claude.installed_ms), (Some("/workspace"), Some(1798491700000)));
+        assert_eq!(claude.snapshots.len(), 1);
+        assert_eq!(claude.approved.as_deref(), Some(fingerprint(claude).as_str()), "a fingerprint with keys never changes either");
+        let dev = find(&saved.sandboxes, "api-devcontainer").unwrap();
+        let source = dev.devcontainer.as_ref().unwrap();
+        assert_eq!((source.dockerfile.as_deref(), source.features.len()), (Some("C:\\src\\api\\.devcontainer\\Dockerfile"), 1));
+        assert_eq!(dev.approved.as_deref(), Some(fingerprint(dev).as_str()));
+        assert_eq!(dev.env, vec![EnvPair { key: "NODE_ENV".into(), value: "development".into() }]);
+    }
+
+    #[test]
+    fn rootless_podman_short_of_user_ids_says_how_to_map_more() {
+        let podman = EngineError::Command {
+            message: "Unable to copy from source docker://ubuntu/squid@sha256:ce85: unpacking failed (error: exit status 1; output: potentially insufficient UIDs or GIDs available in user namespace (requested 584792:584792 for /run))".into(),
+            detail: None,
+        };
+        let said = unpack_refusal(egress::GATEWAY_IMAGE, podman).to_string();
+        assert!(said.contains("/etc/subuid") && said.contains("podman system migrate"), "{said}");
+        let other = unpack_refusal("alpine:3.21", EngineError::Command { message: "manifest unknown".into(), detail: None });
+        assert!(matches!(other, EngineError::Command { message, .. } if message == "manifest unknown"), "other failures stay as they were");
     }
 }

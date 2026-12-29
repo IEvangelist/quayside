@@ -90,6 +90,10 @@ jobs:
           mkdir -p ~/.config/containers
           printf '[engine]\nruntime = "crun"\n[engine.runtimes]\ncrun = ["%s/bin/crun"]\n' "$(brew --prefix)" > ~/.config/containers/containers.conf
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+          # Canonical's Squid, the sandbox gateway's image, has files owned by user 584792, past the
+          # 65,536 user IDs an account maps by default, which rootless Podman can't unpack.
+          echo "$(id -un):100000:1000000" | sudo tee /etc/subuid /etc/subgid
+          "$(brew --prefix)/bin/podman" system migrate
           # `podman compose` hands off to docker-compose, which talks to Podman's API socket.
           mkdir -p "$XDG_RUNTIME_DIR/podman"
           nohup "$(brew --prefix)/bin/podman" system service --time=0 "unix://$XDG_RUNTIME_DIR/podman/podman.sock" > /dev/null 2>&1 &
@@ -123,6 +127,24 @@ jobs:
           docker version
           docker compose version
           podman version
+      # gVisor for the sandbox tests: a pinned release, checked against its hash, registered as a
+      # Docker runtime. With QUAYSIDE_LIVE_GVISOR set, the sandbox tests fail rather than skip when
+      # it doesn't give containers their own kernel (src-tauri/src/sandbox/live.rs).
+      - name: gVisor
+        if: inputs.engine == 'docker' && inputs.cluster == 'none'
+        env:
+          GVISOR_URL: https://storage.googleapis.com/gvisor/releases/release/20261228.0/x86_64/gvisor.tar.zstd
+          GVISOR_SHA512: 4f1d599f3e72167a983111f6754be2915d649c90efba0dcd647b9096a8ba11132ea4a7f0ff956415e1a3315f41ac2e81fe231a8ac588da30cb5089c3a1c0b4a8
+        run: |
+          curl -fsSL -o gvisor.tar.zstd "$GVISOR_URL"
+          echo "$GVISOR_SHA512  gvisor.tar.zstd" | sha512sum -c -
+          sudo tar --zstd -xf gvisor.tar.zstd -C /usr/local/bin
+          rm gvisor.tar.zstd
+          sudo /usr/local/bin/runsc install
+          # A reload only signals dockerd; a restart returns once it's ready with the new runtime.
+          sudo systemctl restart docker
+          docker run --rm --runtime=runsc alpine:3.21 uname -r
+          echo "QUAYSIDE_LIVE_GVISOR=1" >> "$GITHUB_ENV"
       # Keys Quayside keeps, such as the Aspire dashboard's, go to the Secret Service, as on a Linux
       # desktop: here an unlocked GNOME Keyring on the runner's own session bus. Not a bus of its own:
       # rootless Podman asks systemd for each container's cgroup over that bus.

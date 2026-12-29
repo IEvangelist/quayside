@@ -43,6 +43,7 @@ export const APP_LINKS = {
   "Ports > Reserved by Windows": "/ports",
   "Pods > Secrets": "/pods?tab=secrets",
   "Pods > systemd Units": "/pods?tab=units",
+  "Sandboxes > New Sandbox": "/sandboxes",
 };
 
 const CHAIN = /<strong>[^<]+<\/strong>(?:\s*&gt;\s*<strong>[^<]+<\/strong>)+/g;

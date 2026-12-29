@@ -15,5 +15,5 @@ Why: [docker/desktop-feedback#466](https://github.com/docker/desktop-feedback/is
 - Live egress requests: a denied host raises a notification and an in-page card, "The sandbox tried to reach pypi.org", with Allow Once, Always for This Sandbox and Deny. The gateway reloads its list without a restart.
 - Sandboxes from a `devcontainer.json` (image or Dockerfile; features are unsupported this round, and the UI says so).
 - MCP sandbox tools gain `expose_port` and `get_flight_record`. CLI `quayside sandbox ...`.
-- Tests: unit; live with gVisor (installed by a `live.yml` step on Linux, and locally in Docker Engine in WSL); flows; DOM. Performance: the recorder costs under 2% CPU; the access log is read in 250 ms batches.
+- Tests: unit; live with gVisor (installed by a `live.yml` step on CI's Linux runners only; local live tests use the runtimes the engines already have); flows; DOM. Performance: the recorder costs under 2% CPU; the access log is read in 250 ms batches.
 - Docs: `sandboxes.md`. Shots `sandbox-presets`, `sandbox-flight-recorder`, `sandbox-egress-request`. CHANGELOG.

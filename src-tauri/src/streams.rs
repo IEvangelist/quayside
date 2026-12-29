@@ -262,6 +262,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                     crate::engine::debug::on_connected(&app, &backend);
                     crate::timeline::following(backend.kind);
                     crate::logalerts::on_connected(&backend);
+                    crate::sandbox::recorder::on_connected();
                     let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: true, reason: None, code: None });
                 }
                 Signal::Line { stderr: false, text } => {
@@ -275,6 +276,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                         crate::mcp::events::publish(&event);
                         crate::timeline::on_engine_event(&backend, &event);
                         crate::logalerts::on_engine_event(&event);
+                        crate::sandbox::recorder::on_engine_event(&event);
                         let _ = app.emit(EVENT_ENGINE, event);
                     }
                 }

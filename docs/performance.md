@@ -361,7 +361,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Kubernetes, on Helm releases | 8 (`kube_helm_releases` 4, `containers_list` 4) | 0 | 0 |
 | A Helm release | 4 (`containers_list`) | 0 | 0 |
 | Images, an image, Settings, an app's Preview for Kubernetes | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
-| Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
+| Sandboxes, and a sandbox's page with its Flight Recorder, Ports and Limits and Snapshots tabs | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
@@ -535,6 +535,17 @@ The [registry allowlist](../website/content/docs/managed-settings.md#allowed-reg
 | Idle engine calls | Unchanged | Settings > Organization, Explore and the Pull and Run dialogs read `org_status` when they open, kept for a minute, and again on `org-report`, `features-changed` and `policy-changed`. It reads Quayside's own files, not the engine; the polling budget test covers Settings and Explore |
 | Installing an offline bundle | Every checksum checked before anything is written | Each file streams through SHA-256 in 1 MiB pieces on a blocking thread, with progress for each, and nothing is written until all of them match (`org::bundle::tests::a_changed_byte_installs_nothing`) |
 
+## Sandboxes
+
+A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-recorder) follows it only while it runs. For each running sandbox, Quayside runs one `logs --follow` on its egress gateway and handles what it reads in 250 ms batches, watches its writable folders through the OS's change notifications, and runs `stats` every 30 seconds. While no sandbox runs, the recorder reads nothing.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Following a busy sandbox, the engine commands it runs included | Under 2% of one core | Over it at these rates. `sandbox::live::recorder_cpu` follows a sandbox for a minute while four loops make requests through its gateway as fast as they can, half of them refused, and change files in its project folder. A release build on the test PC with Docker Desktop 29.10.2 followed 1,086 requests (18 a second) with 2.42% of one core: 0.81% in Quayside's own process and 1.61% in the `docker` commands it ran, a `logs --follow` and a `stats` sample every 30 seconds, each sample 0.08 to 0.2 s of CPU on Windows. On GitHub's Ubuntu runner, in the debug build the live suite runs, Docker Engine 28.0.4 with gVisor took 2.67% for 3,599 requests (60 a second), 0.51% of it in its commands, and rootless Podman 6.2.1 took 2.32% for 5,226 (87 a second), 0.86% in its commands. Reading the gateway's log and the samples through the engine's API instead of its command line would take most of the engine commands' share away on Windows. The test holds the budget only with `QUAYSIDE_LIVE_BUDGETS=1` |
+| Handling the access log | 250 ms batches | 12.2 ms for 10,000 lines in a release build, about 1.2 µs a line (`sandbox_recorder/handle_10k_access_lines` below), so a batch at 60 requests a second takes about 20 µs |
+| Idle engine calls | Unchanged | The Sandboxes page and a sandbox's page read `sandboxes_list` and the container list, 8 a minute while they show and none while hidden, as the polling budget test counts. The flight record comes from Quayside's own file and its events, so its tab adds no engine calls |
+| Startup JavaScript | 900 KB | 860 KB (`scripts/check-bundle.mjs`), under a kilobyte more than main's: the routes and the lazy listener in `App.tsx`. A sandbox's page, its flight recorder and the listener for host requests load when they're first needed |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
@@ -557,3 +568,4 @@ The [registry allowlist](../website/content/docs/managed-settings.md#allowed-reg
 | `saver/track_10k_events_and_requests` | 10,000 container events across 50 containers through Resource saver's idle clock, each with a Docker API request begun and ended and the deadline asked | 822 µs | 397 µs (one run) | 12.2 million events/s |
 | `devcontainers/read_one_config` | A 2.5 KB devcontainer.json with comments, trailing commas, 12 features, lifecycle commands and VS Code settings, read as JSONC and summarized for its page | 32.5 µs | 17.6 µs (one run) | 76 MB/s |
 | `devcontainers/list_25_among_300_containers` | The Apps page's dev container list: 25 dev containers among 300 containers, each one's devcontainer.json read from disk and its git repository looked for | 29.7 ms | 967 µs (one run) | 840 dev containers/s |
+| `sandbox_recorder/handle_10k_access_lines` | 10,000 lines of a sandbox gateway's access log, a tenth of them the gateway's own log and some to hosts it refused, read and handled as one batch of the flight recorder: requests counted, hosts it asks for raised and events made | 12.2 ms |  | 822,000 lines/s |

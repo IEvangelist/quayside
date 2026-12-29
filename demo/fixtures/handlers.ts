@@ -120,7 +120,8 @@ let activeKind: EngineKind | null =
       scenario === "w1-debug-shell-readonly" ||
       scenario.startsWith("w2-kube-everywhere-") ||
       (scenario.startsWith("w2-builds-bake") && scenario !== "w2-builds-bake-wslc") ||
-      (scenario.startsWith("w2-resource-saver") && !onMac)
+      (scenario.startsWith("w2-resource-saver") && !onMac) ||
+      (scenario.startsWith("w3-sandboxes-v2") && scenario !== "w3-sandboxes-v2-apple")
         ? "docker"
         : onMac
           ? "apple"

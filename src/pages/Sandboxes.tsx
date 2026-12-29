@@ -1,22 +1,52 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Box, Check, CircleCheck, CircleDashed, CircleX, Cpu, FolderLock, FolderOpen, Globe, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ShieldCheck, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
-import { useState } from "react";
-import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextArea, TextField } from "react-aria-components";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { useId, useState } from "react";
+import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Link, Modal, ModalOverlay, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { PageHeading } from "../components/PageHeading";
+import { EgressCards, KeyRow } from "../components/SandboxParts";
+import { ReviewDialog, useStartSandbox, useStopSandbox } from "../components/SandboxStart";
 import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import { useActivity } from "../lib/activity";
-import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type Sandbox, type SandboxAgent, type SandboxIsolation } from "../lib/api";
+import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxIsolation, type SandboxLimits } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative, pluralize } from "../lib/format";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies, useMcpStatus } from "../lib/mcp";
 import { mcpDefault, usePolicy } from "../lib/policy";
 import { platform } from "../lib/platform";
-import { hostProblem, isolationKey, networkSummary, parseHosts, runtimeLabel, sandboxesKey, sandboxSnippet, useSandboxes, useSandboxIsolation } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
+import {
+  CHOOSE_DEVCONTAINER,
+  CHOOSE_PROJECT,
+  devcontainerSandbox,
+  freeName,
+  hostProblem,
+  installHosts,
+  isolationKey,
+  keysRefusal,
+  limitsFor,
+  limitsProblem,
+  networkSummary,
+  parseHosts,
+  portProblem,
+  portsRefusal,
+  presetSandbox,
+  runtimeLabel,
+  sandboxApi,
+  sandboxesKey,
+  sandboxSnippet,
+  useEgressRequests,
+  useSandboxes,
+  useSandboxIsolation,
+  useSandboxPresets,
+  WORKSPACE,
+  type DevcontainerPlan,
+  type SandboxPreset,
+} from "../lib/sandboxes";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
@@ -92,28 +122,188 @@ function IsolationSection({ isolation, loading }: { isolation: SandboxIsolation 
 }
 
 type ShareRow = { id: number; host: string; target: string; writable: boolean };
+type PortRow = { id: number; port: string; hostPort: string };
 let nextRow = 1;
 
+/** Where a new sandbox starts from: nothing, an agent preset or a devcontainer.json. */
+type Start = { kind: "blank" } | { kind: "preset"; preset: SandboxPreset } | { kind: "devcontainer" };
+
+function startLine(p: SandboxPreset) {
+  const [first, ...rest] = p.hosts;
+  return `${p.vendor}. Reaches ${first}${rest.length ? ` and ${pluralize(rest.length, "more host")}` : ""}; reads ${p.keys.join(" or ")}.`;
+}
+
+/** Step one: what the sandbox starts from, as choice cards. */
+function StartPicker({ value, onChange, presets }: { value: string; onChange: (v: string) => void; presets: SandboxPreset[] }) {
+  return (
+    <RadioGroup className="choice-list sandbox-starts" value={value} onChange={onChange} aria-label="Start from">
+      <Radio value="blank" className="choice">
+        <span className="choice-mark" aria-hidden="true" />
+        <span className="choice-text">
+          <span className="choice-title">An empty sandbox</span>
+          <span className="subtle">Ubuntu 24.04 with no network and no folders, for code you don't trust.</span>
+        </span>
+      </Radio>
+      {presets.map((p) => (
+        <Radio key={p.id} value={p.id} className="choice">
+          <span className="choice-mark" aria-hidden="true" />
+          <span className="choice-text">
+            <span className="choice-title">{p.name}</span>
+            <span className="subtle">{startLine(p)}</span>
+          </span>
+        </Radio>
+      ))}
+      <Radio value="devcontainer" className="choice">
+        <span className="choice-mark" aria-hidden="true" />
+        <span className="choice-text">
+          <span className="choice-title">From a devcontainer.json</span>
+          <span className="subtle">A project's Dev Container: its image or Dockerfile, ports and post-create command.</span>
+        </span>
+      </Radio>
+    </RadioGroup>
+  );
+}
+
+/** What Quayside read from a devcontainer.json, and what it leaves out. */
+function PlanSummary({ plan }: { plan: DevcontainerPlan }) {
+  const guessed = installHosts(plan.install);
+  const facts = [
+    plan.dockerfile ? `Builds ${plan.dockerfile.split(/[\\/]/).slice(-2).join("/")}` : `Starts from ${plan.image}`,
+    plan.ports.length ? `opens ${plan.ports.length === 1 ? "port" : "ports"} ${plan.ports.join(", ")}` : null,
+    plan.env.length ? `sets ${pluralize(plan.env.length, "variable")}` : null,
+    plan.install ? `runs ${plan.install} once` : null,
+  ].filter(Boolean);
+  return (
+    <div className="devcontainer-plan">
+      <p className="devcontainer-plan-line">
+        <FileCode size={14} aria-hidden="true" className="subtle" />
+        <span>
+          <span className="mono">{plan.name ?? plan.file.split(/[\\/]/).slice(-2).join("/")}</span>: {facts.join(", ")}. The project folder appears at <span className="mono">{plan.workspace}</span>.
+        </span>
+      </p>
+      {guessed.length > 0 && <p className="field-description">{`Network lists ${guessed.join(" and ")}, where ${plan.install} downloads from. Add any other host it needs.`}</p>}
+      {plan.features.length > 0 && (
+        <Banner tone="warn" icon={TriangleExclamationPoint} title="Features aren't installed yet">
+          {`It asks for ${plan.features.join(", ")}. Sandboxes don't install Dev Container features yet, so it starts without them.`}
+        </Banner>
+      )}
+      {plan.skipped.length > 0 && <p className="field-description">Also left out: {plan.skipped.join("; ")}.</p>}
+    </div>
+  );
+}
+
+const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Number(v));
+
 /** Describes a new sandbox. Saving it opens the review; nothing runs before that. */
-function NewSandboxDialog({ isolation, onClose, onCreated }: { isolation: SandboxIsolation; onClose: () => void; onCreated: (s: Sandbox) => void }) {
+function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation: SandboxIsolation; taken: string[]; onClose: () => void; onCreated: (s: Sandbox) => void }) {
   const engine = useActiveKind();
+  const { active } = useEngine();
+  const client = useQueryClient();
+  const presets = useSandboxPresets();
   const verified = isolation.runtimes.filter((r) => r.check?.ok);
+  const refusedKeys = keysRefusal(engine, !!active?.remote);
+  const refusedPorts = portsRefusal(engine);
+  const apple = engine === "apple";
+  const [step, setStep] = useState<"pick" | "details">("pick");
+  const [choice, setChoice] = useState("blank");
+  const [start, setStart] = useState<Start>({ kind: "blank" });
   const [name, setName] = useState("");
   const [image, setImage] = useState("ubuntu:24.04");
   const [runtime, setRuntime] = useState(verified[0]?.name ?? "");
   const [mode, setMode] = useState<"off" | "allow">("off");
   const [hosts, setHosts] = useState("");
+  const [folder, setFolder] = useState("");
+  const [install, setInstall] = useState("");
+  const [plan, setPlan] = useState<DevcontainerPlan | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [shares, setShares] = useState<ShareRow[]>([]);
+  const [ports, setPorts] = useState<PortRow[]>([]);
+  const [limits, setLimits] = useState({ cpus: "", memory: "", swap: "", pids: "" });
+  const [more, setMore] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const moreId = useId();
 
+  const preset = start.kind === "preset" ? (presets.data?.find((p) => p.id === start.preset.id) ?? start.preset) : null;
+  const built = start.kind === "devcontainer" && !!plan?.dockerfile;
   const hostList = parseHosts(hosts);
   const hostErrors = hostList.map(hostProblem).filter(Boolean) as string[];
   const nameProblem = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(name.trim()) ? null : "Use up to 40 letters, numbers, spaces, _ . or -, starting with a letter or number.";
-  const networkProblem = mode === "allow" && hostList.length === 0 ? "List at least one host, or turn the network off." : hostErrors[0] ?? null;
+  const networkProblem = mode === "allow" && hostList.length === 0 ? "List at least one host, or turn the network off." : (hostErrors[0] ?? null);
   const shareProblem = (row: ShareRow) => (!row.host.trim() ? "Choose a folder on this computer." : !row.target.trim().startsWith("/") || row.target.trim() === "/" ? "Use a full path in the sandbox, like /work." : null);
-  const problems = [nameProblem, networkProblem, image.trim() ? null : "Enter an image.", ...shares.map(shareProblem)].filter(Boolean);
+  const portRows = ports.map((p) => ({ port: Number(p.port), hostPort: p.hostPort.trim() ? Number(p.hostPort) : Number(p.port) }));
+  const portRowProblem = (row: PortRow, i: number) => (row.port.trim() ? portProblem(portRows[i].port, portRows[i].hostPort, portRows.filter((_, j) => j !== i)) : "Give the port a program in the sandbox listens on.");
+  const limitValues: SandboxLimits = { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory), swapMb: numberOrUndefined(limits.swap), pids: numberOrUndefined(limits.pids) };
+  const limitProblem = limitsProblem(limitValues);
+  const folderProblem = start.kind === "devcontainer" && !plan ? "Choose a folder with a devcontainer.json." : null;
+  const problems = [
+    nameProblem,
+    networkProblem,
+    built || image.trim() ? null : "Enter an image.",
+    folderProblem,
+    limitProblem,
+    ...shares.map(shareProblem),
+    ...ports.map(portRowProblem),
+  ].filter(Boolean);
+
+  const pick = () => {
+    const p = presets.data?.find((x) => x.id === choice);
+    const next: Start = p ? { kind: "preset", preset: p } : choice === "devcontainer" ? { kind: "devcontainer" } : { kind: "blank" };
+    setStart(next);
+    setName(freeName(p ? p.id : choice === "devcontainer" ? "devcontainer" : "sandbox", taken));
+    if (next.kind === "preset") {
+      setImage(next.preset.image);
+      setMode("allow");
+      setHosts(next.preset.hosts.join("\n"));
+      setInstall(next.preset.install);
+      const l = limitsFor(engine, next.preset.limits);
+      setLimits({ cpus: l.cpus?.toString() ?? "", memory: l.memoryMb?.toString() ?? "", swap: l.swapMb?.toString() ?? "", pids: l.pids?.toString() ?? "" });
+    } else if (next.kind === "blank") {
+      setImage("ubuntu:24.04");
+      setMode("off");
+      setHosts("");
+      setInstall("");
+      setLimits({ cpus: "", memory: "", swap: "", pids: "" });
+    } else {
+      setMode("off");
+      setHosts("");
+    }
+    setStep("details");
+  };
+
+  const readPlan = async (path: string) => {
+    setReading(true);
+    setPlanError(null);
+    try {
+      const read = await sandboxApi.devcontainer(path);
+      const guessed = installHosts(read.install);
+      setPlan(read);
+      setFolder(read.folder);
+      setImage(read.image ?? "");
+      setInstall(read.install ?? "");
+      setPorts(refusedPorts ? [] : read.ports.map((port) => ({ id: nextRow++, port: String(port), hostPort: "" })));
+      if (guessed.length) {
+        setMode("allow");
+        setHosts(guessed.join("\n"));
+      }
+      if (!taken.length || name.startsWith("devcontainer")) setName(freeName(read.name ?? read.folder.split(/[\\/]/).pop() ?? "devcontainer", taken));
+    } catch (e) {
+      setPlan(null);
+      setPlanError((e as EngineErrorPayload).message);
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const chooseFolder = async () => {
+    const devcontainer = start.kind === "devcontainer";
+    const path = await openDialog({ title: devcontainer ? CHOOSE_DEVCONTAINER : CHOOSE_PROJECT, directory: true });
+    if (typeof path !== "string") return;
+    if (devcontainer) void readPlan(path);
+    else setFolder(path);
+  };
 
   const submit = async () => {
     setSubmitted(true);
@@ -121,14 +311,26 @@ function NewSandboxDialog({ isolation, onClose, onCreated }: { isolation: Sandbo
     setPending(true);
     setError(null);
     try {
-      const made = await api.sandboxCreate(engine, {
-        name: name.trim(),
-        image: image.trim(),
-        runtime: engine === "apple" ? null : runtime,
-        network: mode === "off" ? { mode: "off" } : { mode: "allow", hosts: hostList },
-        shares: shares.map((s) => ({ host: s.host.trim(), target: s.target.trim(), writable: s.writable })),
-      });
-      onCreated(made);
+      const network = mode === "off" ? ({ mode: "off" } as const) : ({ mode: "allow", hosts: hostList } as const);
+      const chosenRuntime = engine === "apple" ? null : runtime;
+      let spec: NewSandbox =
+        start.kind === "preset"
+          ? presetSandbox(start.preset, name.trim(), chosenRuntime, folder)
+          : start.kind === "devcontainer" && plan
+            ? devcontainerSandbox(plan, name.trim(), chosenRuntime, hostList)
+            : { name: name.trim(), image: image.trim(), runtime: chosenRuntime, network, shares: [] };
+      spec = {
+        ...spec,
+        image: built ? "" : image.trim(),
+        network,
+        keys: refusedKeys ? [] : spec.keys,
+        install: install.trim() || null,
+        shares: [...spec.shares, ...shares.map((s) => ({ host: s.host.trim(), target: s.target.trim(), writable: s.writable }))],
+        ports: refusedPorts ? [] : ports.map((p, i) => ({ port: portRows[i].port, hostPort: p.hostPort.trim() ? portRows[i].hostPort : null })),
+        limits: limitsFor(engine, limitValues),
+      };
+      onCreated(await api.sandboxCreate(engine, spec));
+      void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
     } catch (e) {
       setError((e as EngineErrorPayload).message);
     } finally {
@@ -136,6 +338,7 @@ function NewSandboxDialog({ isolation, onClose, onCreated }: { isolation: Sandbo
     }
   };
 
+  const title = step === "pick" ? "New Sandbox" : preset ? `New ${preset.name} Sandbox` : start.kind === "devcontainer" ? "New Sandbox from devcontainer.json" : "New Sandbox";
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && !pending && onClose()} isDismissable={!pending}>
       <Modal className="modal modal-wide">
@@ -144,174 +347,242 @@ function NewSandboxDialog({ isolation, onClose, onCreated }: { isolation: Sandbo
             className="run-form"
             onSubmit={(event) => {
               event.preventDefault();
-              void submit();
+              if (step === "pick") pick();
+              else void submit();
             }}
           >
             <div>
               <Heading slot="title" className="dialog-title">
-                New Sandbox
+                {title}
               </Heading>
-              <p className="muted">On {engineNames[engine]}. You review what it can reach before it starts.</p>
+              <p className="muted">
+                On {engineNames[engine]}. {step === "pick" ? "Start from an agent, a devcontainer.json or nothing." : "You review what it can reach before it starts."}
+              </p>
             </div>
-            {error && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title="The sandbox wasn't saved">
-                {error}
-              </Banner>
-            )}
-            <TextField className="field" value={name} onChange={setName} name="sandbox-name" autoFocus>
-              <Label className="field-label">Name</Label>
-              <Input className="input" placeholder="web-dev…" spellCheck={false} autoComplete="off" />
-              {submitted && nameProblem && <Text slot="errorMessage" className="field-error">{nameProblem}</Text>}
-            </TextField>
-            <TextField className="field" value={image} onChange={setImage} name="sandbox-image">
-              <Label className="field-label">Image</Label>
-              <Input className="input mono" spellCheck={false} autoComplete="off" />
-              <Text slot="description" className="field-description">
-                Any image with /bin/sh. The sandbox keeps its own disk until you delete it.
-              </Text>
-            </TextField>
-            {engine !== "apple" && (
-              <div className="field">
-                <span className="field-label">Kernel</span>
-                <Segmented label="Runtime" value={runtime} onChange={setRuntime} options={verified.map((r) => ({ id: r.name ?? "", label: runtimeLabel(r.kind, r.name) }))} />
-              </div>
-            )}
-            <fieldset className="run-section">
-              <legend className="field-label">Network</legend>
-              <Segmented<"off" | "allow">
-                label="Network"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { id: "off", label: "Off" },
-                  { id: "allow", label: "Only Listed Hosts" },
-                ]}
-              />
-              {mode === "allow" && (
-                <TextField className="field" value={hosts} onChange={setHosts} name="sandbox-hosts">
-                  <Label className="field-label-sm">Allowed hosts</Label>
-                  <TextArea className="input mono" rows={4} placeholder={"github.com\n*.npmjs.org\n140.82.112.0/20"} spellCheck={false} />
-                  <Text slot="description" className="field-description">
-                    One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's egress gateway.
-                  </Text>
+            {step === "pick" ? (
+              presets.isPending ? (
+                <SkeletonRows rows={3} label="Reading the agent presets" />
+              ) : (
+                <StartPicker value={choice} onChange={setChoice} presets={presets.data ?? []} />
+              )
+            ) : (
+              <>
+                {error && (
+                  <Banner tone="danger" icon={TriangleExclamationPoint} title="The sandbox wasn't saved">
+                    {error}
+                  </Banner>
+                )}
+                <TextField className="field" value={name} onChange={setName} name="sandbox-name" autoFocus>
+                  <Label className="field-label">Name</Label>
+                  <Input className="input" placeholder="web-dev…" spellCheck={false} autoComplete="off" />
+                  {submitted && nameProblem && <Text slot="errorMessage" className="field-error">{nameProblem}</Text>}
                 </TextField>
-              )}
-              {(submitted || hosts) && networkProblem && <p className="field-error">{networkProblem}</p>}
-            </fieldset>
-            <fieldset className="run-section">
-              <legend className="field-label">Folders</legend>
-              <Text className="field-description">Share a folder like {FOLDER_EXAMPLE}. It's read-only unless you mark it writable.</Text>
-              {shares.map((row) => {
-                const problem = submitted || row.host || row.target ? shareProblem(row) : null;
-                const update = (patch: Partial<ShareRow>) => setShares((list) => list.map((s) => (s.id === row.id ? { ...s, ...patch } : s)));
-                return (
-                  <div key={row.id} className="run-row-wrap">
-                    <div className="run-row run-row-volume">
-                      <Input className="input mono" aria-label="Folder on this computer" placeholder="Folder…" value={row.host} onChange={(e) => update({ host: e.target.value })} spellCheck={false} />
-                      <span className="subtle" aria-hidden="true">
-                        →
-                      </span>
-                      <Input className="input mono" aria-label="Path in the sandbox" placeholder="/work…" value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
-                      <Checkbox className="checkbox" isSelected={row.writable} onChange={(writable) => update({ writable })}>
-                        {({ isSelected }) => (
-                          <>
-                            <span className="checkbox-box" aria-hidden="true">
-                              {isSelected && <Check size={12} strokeWidth={3} />}
-                            </span>
-                            Writable
-                          </>
-                        )}
-                      </Checkbox>
-                      <IconButton size="sm" label="Remove folder" icon={X} onPress={() => setShares((list) => list.filter((s) => s.id !== row.id))} />
+                {start.kind !== "blank" && (
+                  <div className="field">
+                    <span className="field-label">{start.kind === "devcontainer" ? "Project with a devcontainer.json" : "Project folder"}</span>
+                    <div className="folder-pick">
+                      <Input className="input mono" aria-label={start.kind === "devcontainer" ? "Project with a devcontainer.json" : "Project folder"} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={`${FOLDER_EXAMPLE}…`} spellCheck={false} />
+                      <Button icon={FolderOpen} isPending={reading} onPress={() => void chooseFolder()}>
+                        Choose…
+                      </Button>
+                      {start.kind === "devcontainer" && (
+                        <Button variant="quiet" isDisabled={!folder.trim() || reading} onPress={() => void readPlan(folder.trim())}>
+                          Read
+                        </Button>
+                      )}
                     </div>
-                    {problem && <p className="field-error">{problem}</p>}
+                    <Text className="field-description">
+                      {start.kind === "devcontainer"
+                        ? "Quayside reads its .devcontainer/devcontainer.json. The folder is shared read-write."
+                        : `Shared read-write at ${WORKSPACE}, where ${preset?.name ?? "the agent"} starts. Leave it empty to share nothing.`}
+                    </Text>
+                    {planError && <p className="field-error">{planError}</p>}
+                    {submitted && folderProblem && !planError && <p className="field-error">{folderProblem}</p>}
                   </div>
-                );
-              })}
-              <Button size="sm" variant="quiet" icon={Plus} onPress={() => setShares((list) => [...list, { id: nextRow++, host: "", target: "", writable: false }])}>
-                Add Folder
-              </Button>
-            </fieldset>
+                )}
+                {plan && start.kind === "devcontainer" && <PlanSummary plan={plan} />}
+                {!built && (
+                  <TextField className="field" value={image} onChange={setImage} name="sandbox-image">
+                    <Label className="field-label">Image</Label>
+                    <Input className="input mono" spellCheck={false} autoComplete="off" />
+                    <Text slot="description" className="field-description">
+                      Any image with /bin/sh. The sandbox keeps its own disk until you delete it.
+                    </Text>
+                  </TextField>
+                )}
+                {engine !== "apple" && (
+                  <div className="field">
+                    <span className="field-label">Kernel</span>
+                    <Segmented label="Runtime" value={runtime} onChange={setRuntime} options={verified.map((r) => ({ id: r.name ?? "", label: runtimeLabel(r.kind, r.name) }))} />
+                  </div>
+                )}
+                <fieldset className="run-section">
+                  <legend className="field-label">Network</legend>
+                  <Segmented<"off" | "allow">
+                    label="Network"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { id: "off", label: "Off" },
+                      { id: "allow", label: "Only Listed Hosts" },
+                    ]}
+                  />
+                  {mode === "allow" && (
+                    <TextField className="field" value={hosts} onChange={setHosts} name="sandbox-hosts">
+                      <Label className="field-label-sm">Allowed hosts</Label>
+                      <TextArea className="input mono" rows={4} placeholder={"github.com\n*.npmjs.org\n140.82.112.0/20"} spellCheck={false} />
+                      <Text slot="description" className="field-description">
+                        One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's egress gateway. A host it tries
+                        and can't reach asks you while it runs.
+                      </Text>
+                    </TextField>
+                  )}
+                  {(submitted || hosts) && networkProblem && <p className="field-error">{networkProblem}</p>}
+                </fieldset>
+                {preset && preset.saved.length > 0 && (
+                  <fieldset className="run-section">
+                    <legend className="field-label">Keys</legend>
+                    {refusedKeys ? (
+                      <Banner tone="info" icon={KeyRound} title={`${preset.name} signs in inside the sandbox here`}>
+                        {refusedKeys}
+                      </Banner>
+                    ) : (
+                      <>
+                        <Text className="field-description">
+                          {`${preset.name} reads ${preset.keys.join(" or ")} from its environment. A key you save here stays in your credential store and reaches the sandbox when it starts. Without one, ${preset.name} asks you to sign in.`}
+                        </Text>
+                        <ul className="key-rows-plain" aria-label="Keys it reads">
+                          {preset.saved.map((k) => (
+                            <KeyRow key={k.name} name={k.name} saved={k.saved} />
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </fieldset>
+                )}
+                {start.kind !== "blank" && (
+                  <TextField className="field" value={install} onChange={setInstall} name="sandbox-install">
+                    <Label className="field-label">Install command</Label>
+                    <Input className="input mono" spellCheck={false} autoComplete="off" />
+                    <Text slot="description" className="field-description">
+                      Runs once inside the sandbox, the first time it starts, through its network.
+                    </Text>
+                  </TextField>
+                )}
+                <div className="run-more">
+                  <AriaButton className="netc-disclosure" aria-expanded={more} aria-controls={more ? moreId : undefined} onPress={() => setMore((m) => !m)}>
+                    <ChevronRight size={14} aria-hidden="true" className="netc-chevron" />
+                    More: ports, limits and folders
+                  </AriaButton>
+                  {more && (
+                    <div id={moreId} className="run-more-panel">
+                      <fieldset className="run-section">
+                        <legend className="field-label">Ports on 127.0.0.1</legend>
+                        {refusedPorts && <Text className="field-description">{refusedPorts}</Text>}
+                        {!refusedPorts &&
+                          ports.map((row, i) => {
+                          const problem = submitted || row.port ? portRowProblem(row, i) : null;
+                          const update = (patch: Partial<PortRow>) => setPorts((list) => list.map((p) => (p.id === row.id ? { ...p, ...patch } : p)));
+                          return (
+                            <div key={row.id} className="run-row-wrap">
+                              <div className="run-row sandbox-port-row">
+                                <Input className="input mono" aria-label="Port in the sandbox" placeholder="5173" inputMode="numeric" value={row.port} onChange={(e) => update({ port: e.target.value })} />
+                                <span className="subtle" aria-hidden="true">
+                                  at 127.0.0.1:
+                                </span>
+                                <Input className="input mono" aria-label="Port on this computer" placeholder={row.port || "Same"} inputMode="numeric" value={row.hostPort} onChange={(e) => update({ hostPort: e.target.value })} />
+                                <IconButton size="sm" label="Remove port" icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
+                              </div>
+                              {problem && <p className="field-error">{problem}</p>}
+                            </div>
+                          );
+                        })}
+                        {!refusedPorts && (
+                          <Button size="sm" variant="quiet" icon={Plus} onPress={() => setPorts((list) => [...list, { id: nextRow++, port: "", hostPort: "" }])}>
+                            Add Port
+                          </Button>
+                        )}
+                      </fieldset>
+                      <fieldset className="run-section">
+                        <legend className="field-label">Limits</legend>
+                        <div className="sandbox-limits">
+                          {(
+                            [
+                              ["cpus", "CPUs", "Like 2"],
+                              ["memory", "Memory (MB)", "Like 4096"],
+                              ["swap", "Swap (MB)", "0 for none"],
+                              ["pids", "Processes", "Like 2048"],
+                            ] as const
+                          )
+                            .filter(([key]) => !apple || key === "cpus" || key === "memory")
+                            .map(([key, label, hint]) => (
+                            <TextField key={key} className="field" value={limits[key]} onChange={(v) => setLimits((l) => ({ ...l, [key]: v }))} name={`sandbox-limit-${key}`}>
+                              <Label className="field-label-sm">{label}</Label>
+                              <Input className="input mono" inputMode="decimal" placeholder="No limit" />
+                              <Text slot="description" className="field-description">
+                                {hint}
+                              </Text>
+                            </TextField>
+                          ))}
+                        </div>
+                        {limitProblem && <p className="field-error">{limitProblem}</p>}
+                      </fieldset>
+                      <fieldset className="run-section">
+                        <legend className="field-label">More folders</legend>
+                        <Text className="field-description">Share a folder like {FOLDER_EXAMPLE}. It's read-only unless you mark it writable.</Text>
+                        {shares.map((row) => {
+                          const problem = submitted || row.host || row.target ? shareProblem(row) : null;
+                          const update = (patch: Partial<ShareRow>) => setShares((list) => list.map((s) => (s.id === row.id ? { ...s, ...patch } : s)));
+                          return (
+                            <div key={row.id} className="run-row-wrap">
+                              <div className="run-row run-row-volume">
+                                <Input className="input mono" aria-label="Folder on this computer" placeholder="Folder…" value={row.host} onChange={(e) => update({ host: e.target.value })} spellCheck={false} />
+                                <span className="subtle" aria-hidden="true">
+                                  →
+                                </span>
+                                <Input className="input mono" aria-label="Path in the sandbox" placeholder="/work…" value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
+                                <Checkbox className="checkbox" isSelected={row.writable} onChange={(writable) => update({ writable })}>
+                                  {({ isSelected }) => (
+                                    <>
+                                      <span className="checkbox-box" aria-hidden="true">
+                                        {isSelected && <Check size={12} strokeWidth={3} />}
+                                      </span>
+                                      Writable
+                                    </>
+                                  )}
+                                </Checkbox>
+                                <IconButton size="sm" label="Remove folder" icon={X} onPress={() => setShares((list) => list.filter((s) => s.id !== row.id))} />
+                              </div>
+                              {problem && <p className="field-error">{problem}</p>}
+                            </div>
+                          );
+                        })}
+                        <Button size="sm" variant="quiet" icon={Plus} onPress={() => setShares((list) => [...list, { id: nextRow++, host: "", target: "", writable: false }])}>
+                          Add Folder
+                        </Button>
+                      </fieldset>
+                    </div>
+                  )}
+                </div>
+                {submitted && problems.length > 0 && !more && (limitProblem || ports.some((p, i) => portRowProblem(p, i)) || shares.some(shareProblem)) && (
+                  <p className="field-error">Check More: something there needs fixing.</p>
+                )}
+              </>
+            )}
             <div className="dialog-actions">
+              {step === "details" && (
+                <Button variant="quiet" onPress={() => setStep("pick")} isDisabled={pending}>
+                  Back
+                </Button>
+              )}
               <Button onPress={onClose} isDisabled={pending}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" isPending={pending}>
-                Review
+              <Button type="submit" variant="primary" isPending={pending} isDisabled={step === "pick" && presets.isPending}>
+                {step === "pick" ? "Next" : "Review"}
               </Button>
             </div>
           </form>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
-  );
-}
-
-/** Everything the sandbox can reach and change, approved as one policy before it first starts. */
-function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }) {
-  const engine = useActiveKind();
-  const refresh = useRefresh();
-  const { notify } = useActivity();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const approve = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      await api.sandboxStart(engine, sandbox.id, sandbox.fingerprint);
-      notify({ tone: "ok", title: `Started the sandbox ${sandbox.name}` }, "success");
-      refresh();
-      onClose();
-    } catch (e) {
-      setError((e as EngineErrorPayload).message);
-      refresh();
-    } finally {
-      setPending(false);
-    }
-  };
-  const icons = [Cpu, Globe, ...(sandbox.shares.length ? sandbox.shares.map((s) => (s.writable ? FolderOpen : FolderLock)) : [FolderLock]), KeyRound];
-  return (
-    <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && !pending && onClose()} isDismissable={!pending}>
-      <Modal className="modal">
-        <Dialog className="dialog">
-          <Heading slot="title" className="dialog-title">
-            {sandbox.needsReview ? `Review ${sandbox.name}` : `What ${sandbox.name} Can Reach`}
-          </Heading>
-          <div className="dialog-body">
-            <p className="muted">
-              <span className="mono">{sandbox.image}</span> on {engineNames[sandbox.engine]}. This is everything it can reach and change:
-            </p>
-            <ul className="sandbox-reach">
-              {sandbox.reach.map((line, i) => {
-                const Icon = icons[i] ?? Info;
-                return (
-                  <li key={line}>
-                    <Icon size={16} aria-hidden="true" className="subtle" />
-                    <span>{line}</span>
-                  </li>
-                );
-              })}
-            </ul>
-            {error && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title="The sandbox didn't start">
-                {error}
-              </Banner>
-            )}
-          </div>
-          <div className="dialog-actions">
-            {sandbox.needsReview ? (
-              <>
-                <Button onPress={onClose} isDisabled={pending}>
-                  Cancel
-                </Button>
-                <Button variant="primary" icon={PlayIcon} isPending={pending} onPress={() => void approve()}>
-                  Approve and Start
-                </Button>
-              </>
-            ) : (
-              <Button onPress={onClose}>Close</Button>
-            )}
-          </div>
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -375,7 +646,8 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
           </Heading>
           <div className="dialog-body sandbox-handoff">
             <p className="muted">
-              The agent gets four tools for this sandbox (read it, start it, stop it, run commands in it) and nothing else in Quayside. Its key replaces any earlier one.
+              The agent gets six tools for this sandbox (read it, start it, stop it, run commands in it, open its ports and read its flight record) and nothing else in Quayside. Its key replaces any
+              earlier one.
             </p>
             {!status.data?.enabled && (
               <Banner tone="warn" icon={Info} title="The MCP server is off">
@@ -409,7 +681,7 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
             <div className="field">
               <span className="field-label">Changes inside it</span>
               <Segmented<McpPolicyLevel> label={`Agents in ${sandbox.name}`} value={level} options={MCP_POLICY_LEVELS} onChange={(l) => void setLevel(l)} />
-              <Text className="field-description">Allow Changes lets the agent start, stop and run commands without a dialog. It applies to this sandbox only.</Text>
+              <Text className="field-description">Allow Changes lets the agent start, stop, open ports and run commands without a dialog. It applies to this sandbox only.</Text>
             </div>
           </div>
           <div className="dialog-actions">
@@ -426,24 +698,23 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
   );
 }
 
-function SandboxRow({ sandbox, onReview, onHandOff }: { sandbox: Sandbox; onReview: () => void; onHandOff: () => void }) {
+function SandboxRow({ sandbox, asking, agentName, onReview, onHandOff }: { sandbox: Sandbox; asking: string[]; agentName: string | null; onReview: () => void; onHandOff: () => void }) {
   const engine = useActiveKind();
   const refresh = useRefresh();
   const navigate = useNavigate();
+  const start = useStartSandbox();
+  const stop = useStopSandbox();
   const { notify } = useActivity();
   const { confirm } = useUi();
   const [pending, setPending] = useState(false);
   const here = sandbox.status !== "otherEngine";
   const running = sandbox.status === "running";
+  const href = `/sandboxes/${encodeURIComponent(sandbox.id)}`;
 
-  const run = async (verb: string, action: () => Promise<unknown>) => {
+  const act = async (work: () => Promise<void>) => {
     setPending(true);
     try {
-      await action();
-      refresh();
-    } catch (e) {
-      notify({ tone: "danger", title: `Couldn't ${verb} ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
-      refresh();
+      await work();
     } finally {
       setPending(false);
     }
@@ -451,29 +722,48 @@ function SandboxRow({ sandbox, onReview, onHandOff }: { sandbox: Sandbox; onRevi
   const remove = async () => {
     const ok = await confirm({
       title: `Delete ${sandbox.name}?`,
-      body: "Its container, its disk and everything on it are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+      body: "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
       confirmLabel: "Delete Sandbox",
     });
-    if (ok) await run("delete", () => api.sandboxRemove(engine, sandbox.id));
+    if (!ok) return;
+    try {
+      await api.sandboxRemove(engine, sandbox.id);
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't delete ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
+    } finally {
+      refresh();
+    }
   };
 
   return (
     <li className="storage-row sandbox-row">
       <span className="fact-icon" aria-hidden="true">
-        <Box size={16} />
+        {agentName ? <Sparkles size={16} /> : <Box size={16} />}
       </span>
       <span className="storage-row-text">
-        <span className="storage-row-title">{sandbox.name}</span>
+        <Link className="storage-row-title sandbox-link" href={href}>
+          {sandbox.name}
+        </Link>
         <span className="sandbox-tags">
-          <span className="mono subtle" translate="no">
+          {agentName && <span className="agent-chip">{agentName}</span>}
+          <span className="mono subtle truncate sandbox-image" translate="no" title={sandbox.image}>
             {sandbox.image}
           </span>
           <span className="tag">{runtimeLabel(sandbox.isolation, sandbox.runtime)}</span>
           <span className="tag">{networkSummary(sandbox.network)}</span>
           <span className="tag">{sandbox.shares.length ? pluralize(sandbox.shares.length, "folder") : "No folders"}</span>
+          {sandbox.ports.map((p) => (
+            <span key={p.port} className="tag mono">{`127.0.0.1:${p.hostPort}`}</span>
+          ))}
           {sandbox.agent && <span className="tag" data-tone="warn">{`Handed to an agent ${formatRelative(sandbox.agent.sinceMs / 1000)}`}</span>}
+          {asking.length > 0 && (
+            <span className="tag" data-tone="warn">
+              {asking.length === 1 ? `Asking for ${asking[0]}` : `Asking for ${pluralize(asking.length, "host")}`}
+            </span>
+          )}
         </span>
       </span>
+      {running && sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
       <Lamp spec={sandboxLamp(sandbox)} />
       {here &&
         (sandbox.needsReview ? (
@@ -481,24 +771,28 @@ function SandboxRow({ sandbox, onReview, onHandOff }: { sandbox: Sandbox; onRevi
             Review and Start
           </Button>
         ) : running ? (
-          <Button size="sm" icon={StopIcon} isPending={pending} onPress={() => void run("stop", () => api.sandboxStop(engine, sandbox.id))}>
+          <Button size="sm" icon={StopIcon} isPending={pending} onPress={() => void act(() => stop(sandbox))}>
             Stop
           </Button>
         ) : (
-          <Button size="sm" icon={PlayIcon} isPending={pending} onPress={() => void run("start", () => api.sandboxStart(engine, sandbox.id))}>
+          <Button size="sm" icon={PlayIcon} isPending={pending} onPress={() => void act(() => start(sandbox))}>
             Start
           </Button>
         ))}
       <ActionMenu
         label={`${sandbox.name} actions`}
         actions={[
-          { id: "terminal", label: "Open Terminal", icon: SquareTerminal, disabled: !running },
+          { id: "open", label: "Open Sandbox", icon: Box },
+          { id: "terminal", label: agentName ? `Run ${agentName}` : "Open Terminal", icon: SquareTerminal, disabled: !running },
+          { id: "snapshots", label: "Snapshots", icon: Camera, disabled: !here },
           { id: "review", label: "What It Can Reach", icon: ShieldCheck },
           { id: "agent", label: "Hand to Agent", icon: KeyRound, disabled: !here || sandbox.needsReview },
           { id: "delete", label: "Delete Sandbox", icon: Trash2, danger: true, disabled: !here, separatorBefore: true },
         ]}
         onAction={(id) => {
-          if (id === "terminal") navigate(`/containers/${encodeURIComponent(sandbox.container)}?tab=terminal`);
+          if (id === "open") navigate(href);
+          else if (id === "terminal") navigate(agentName ? `${href}?tab=terminal&run=agent` : `${href}?tab=terminal`);
+          else if (id === "snapshots") navigate(`${href}?tab=snapshots`);
           else if (id === "review") onReview();
           else if (id === "agent") onHandOff();
           else if (id === "delete") void remove();
@@ -513,6 +807,8 @@ export function SandboxesPage() {
   const { active } = useEngine();
   const sandboxes = useSandboxes();
   const isolation = useSandboxIsolation(active?.kind ?? null);
+  const presets = useSandboxPresets();
+  const egress = useEgressRequests();
   const refresh = useRefresh();
   const [creating, setCreating] = useState(false);
   const [reviewing, setReviewing] = useState<Sandbox | null>(null);
@@ -520,6 +816,8 @@ export function SandboxesPage() {
   const canCreate = !!isolation.data && !isolation.data.reason && isolation.data.runtimes.some((r) => r.check?.ok);
   const list = sandboxes.data ?? [];
   const current = (s: Sandbox | null) => (s ? (list.find((x) => x.id === s.id) ?? s) : null);
+  const requests = (egress.data ?? []).filter((r) => list.some((s) => s.id === r.sandbox));
+  const agentName = (s: Sandbox) => (s.preset ? (presets.data?.find((p) => p.id === s.preset)?.name ?? null) : null);
 
   return (
     <div className="page">
@@ -538,9 +836,11 @@ export function SandboxesPage() {
         </div>
       </header>
       <p className="muted page-lede">
-        A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. You approve what it can reach before it starts, and you can hand it to one agent.
+        A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight
+        recorder keeps what happens in it.
       </p>
 
+      <EgressCards requests={requests} />
       <IsolationSection isolation={isolation.data} loading={isolation.isPending} />
       {!canCreate && isolation.data && !isolation.data.reason && <p className="setting-hint">Check a runtime above before making a sandbox with it.</p>}
 
@@ -552,11 +852,20 @@ export function SandboxesPage() {
             {sandboxes.error.message}
           </Banner>
         ) : list.length === 0 ? (
-          <EmptyState title="No sandboxes yet">{canCreate ? "Make one with New Sandbox." : "Sandboxes need a runtime that gives containers their own kernel."}</EmptyState>
+          <EmptyState title="No sandboxes yet">
+            {canCreate ? "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty." : "Sandboxes need a runtime that gives containers their own kernel."}
+          </EmptyState>
         ) : (
           <ul className="storage-rows" aria-label="Sandboxes">
             {list.map((s) => (
-              <SandboxRow key={s.id} sandbox={s} onReview={() => setReviewing(s)} onHandOff={() => setHanding(s)} />
+              <SandboxRow
+                key={s.id}
+                sandbox={s}
+                agentName={agentName(s)}
+                asking={requests.filter((r) => r.sandbox === s.id).map((r) => r.host)}
+                onReview={() => setReviewing(s)}
+                onHandOff={() => setHanding(s)}
+              />
             ))}
           </ul>
         )}
@@ -565,6 +874,7 @@ export function SandboxesPage() {
       {creating && isolation.data && (
         <NewSandboxDialog
           isolation={isolation.data}
+          taken={list.map((s) => s.name)}
           onClose={() => setCreating(false)}
           onCreated={(s) => {
             setCreating(false);

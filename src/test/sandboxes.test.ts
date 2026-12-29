@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyBatch,
+  applyStep,
+  devcontainerSandbox,
+  freeName,
+  installHosts,
+  laneMarks,
+  limitsProblem,
+  portProblem,
+  presetSandbox,
+  type DevcontainerPlan,
+  type FlightEvent,
+  type FlightRecord,
+  type SandboxPreset,
+} from "../lib/sandboxes";
+
+const claude: SandboxPreset = {
+  id: "claude-code",
+  name: "Claude Code",
+  vendor: "Anthropic",
+  image: "docker.io/library/node:22-bookworm",
+  hosts: ["api.anthropic.com", "registry.npmjs.org", "github.com"],
+  keys: ["ANTHROPIC_API_KEY"],
+  install: "npm install -g @anthropic-ai/claude-code",
+  command: "claude",
+  limits: { memoryMb: 4096, swapMb: 0, pids: 2048 },
+  saved: [{ name: "ANTHROPIC_API_KEY", saved: true }],
+};
+
+const empty: FlightRecord = {
+  events: [],
+  summary: { commands: 0, failedCommands: 0, toolCalls: 0, requests: 0, denied: 0, bytes: 0, hosts: [], filesChanged: 0, peakCpuPct: null, peakMemoryBytes: null, firstMs: null, lastMs: null },
+  recording: true,
+  truncated: false,
+};
+
+const egress = (atMs: number, host: string, allowed: boolean, bytes = 0): FlightEvent => ({ kind: "egress", atMs, host, port: 443, method: "CONNECT", allowed, status: allowed ? 200 : 403, bytes, durationMs: 10 });
+
+describe("a sandbox's start, step by step", () => {
+  it("folds each message into its step: running, its lines, then how it ended", () => {
+    let steps = applyStep([], { step: "pull", state: "running" }, 1_000);
+    steps = applyStep(steps, { step: "pull", state: "running", text: "Pulling fs layer" }, 1_100);
+    steps = applyStep(steps, { step: "pull", state: "done" }, 2_000);
+    steps = applyStep(steps, { step: "install", state: "running" }, 2_100);
+    steps = applyStep(steps, { step: "install", state: "failed", text: "npm error 403 Forbidden" }, 3_000);
+    expect(steps.map((s) => [s.step, s.status, s.endedMs])).toEqual([
+      ["pull", "pass", 2_000],
+      ["install", "fail", 3_000],
+    ]);
+    expect(steps[0].lines).toEqual(["Pulling fs layer"]);
+    expect(steps[1].error).toBe("npm error 403 Forbidden");
+  });
+
+  it("keeps only the newest 40 lines of a long build", () => {
+    let steps = applyStep([], { step: "build", state: "running" }, 0);
+    for (let i = 1; i <= 100; i++) steps = applyStep(steps, { step: "build", state: "running", text: `#${i}` }, i);
+    expect(steps[0].lines).toHaveLength(40);
+    expect(steps[0].lines.at(-1)).toBe("#100");
+  });
+});
+
+describe("the flight record, live", () => {
+  it("counts a batch the way the recorder summarizes it", () => {
+    const batch: FlightEvent[] = [
+      { kind: "command", atMs: 10, by: "You", command: "npm test", exitCode: 1, durationMs: 900 },
+      egress(20, "pypi.org", false),
+      egress(30, "api.anthropic.com", true, 2_048),
+      egress(40, "api.anthropic.com", true, 1_024),
+      { kind: "files", atMs: 50, folder: "/workspace", created: 1, changed: 2, removed: 0, paths: ["src/a.ts"] },
+      { kind: "sample", atMs: 60, cpuPct: 42.5, memoryBytes: 900, netInBytes: 0, netOutBytes: 0 },
+    ];
+    const { summary } = applyBatch(empty, batch);
+    expect(summary).toMatchObject({ commands: 1, failedCommands: 1, requests: 3, denied: 1, bytes: 3_072, filesChanged: 3, peakCpuPct: 42.5, peakMemoryBytes: 900, firstMs: 10, lastMs: 60 });
+    expect(summary.hosts).toEqual([
+      { host: "api.anthropic.com", requests: 2, denied: 0, bytes: 3_072 },
+      { host: "pypi.org", requests: 1, denied: 1, bytes: 0 },
+    ]);
+  });
+
+  it("keeps the newest 2,000 events on screen and says the rest were left out", () => {
+    const many = Array.from({ length: 2_100 }, (_, i) => egress(i, "github.com", true));
+    const record = applyBatch(empty, many);
+    expect(record.events).toHaveLength(2_000);
+    expect(record.events[0].atMs).toBe(100);
+    expect(record.truncated).toBe(true);
+  });
+
+  it("places marks by time on their lanes, flagging refused requests and failed commands", () => {
+    const marks = laneMarks([egress(0, "github.com", true), egress(50, "pypi.org", false), { kind: "command", atMs: 100, by: "You", command: "make", exitCode: 2, durationMs: 1 }], 0, 100);
+    expect(marks.map((m) => [m.lane, m.at, m.flag])).toEqual([
+      ["network", 0, false],
+      ["network", 0.5, true],
+      ["commands", 1, true],
+    ]);
+  });
+});
+
+describe("new sandboxes", () => {
+  it("shares the project folder read-write at /workspace for an agent, and nothing without one", () => {
+    const made = presetSandbox(claude, "claude-shop", "runsc", "  C:\\src\\shop ");
+    expect(made).toMatchObject({ preset: "claude-code", workdir: "/workspace", keys: ["ANTHROPIC_API_KEY"], install: claude.install, network: { mode: "allow", hosts: claude.hosts } });
+    expect(made.shares).toEqual([{ host: "C:\\src\\shop", target: "/workspace", writable: true }]);
+    expect(presetSandbox(claude, "x", "runsc", " ").shares).toEqual([]);
+    // Editing the new sandbox's lists leaves the preset as it was.
+    if (made.network.mode === "allow") made.network.hosts.push("pypi.org");
+    made.limits!.memoryMb = 1;
+    expect(claude.hosts).toHaveLength(3);
+    expect(claude.limits.memoryMb).toBe(4096);
+  });
+
+  it("starts a devcontainer.json's sandbox with no network unless hosts are given", () => {
+    const plan: DevcontainerPlan = {
+      file: "C:\\src\\api\\.devcontainer\\devcontainer.json",
+      folder: "C:\\src\\api",
+      name: "api",
+      image: "mcr.microsoft.com/devcontainers/dotnet:10.0",
+      dockerfile: null,
+      context: null,
+      dockerfileSha256: null,
+      buildArgs: [],
+      ports: [8080],
+      env: [{ key: "ASPNETCORE_ENVIRONMENT", value: "Development" }],
+      workspace: "/workspaces/api",
+      install: "dotnet restore",
+      features: [],
+      skipped: [],
+    };
+    expect(devcontainerSandbox(plan, "api", "runsc", []).network).toEqual({ mode: "off" });
+    expect(devcontainerSandbox(plan, "api", "runsc", ["api.nuget.org"])).toMatchObject({
+      network: { mode: "allow", hosts: ["api.nuget.org"] },
+      shares: [{ host: "C:\\src\\api", target: "/workspaces/api", writable: true }],
+      ports: [{ port: 8080 }],
+      devcontainer: { file: plan.file },
+    });
+  });
+
+  it("names the registries an install command downloads from", () => {
+    expect(installHosts("npm ci && npm run build")).toEqual(["registry.npmjs.org"]);
+    expect(installHosts("pip install -r requirements.txt")).toEqual(["pypi.org", "files.pythonhosted.org"]);
+    expect(installHosts("dotnet restore")).toEqual(["api.nuget.org"]);
+    expect(installHosts("cargo fetch; npm install")).toEqual(["registry.npmjs.org", "index.crates.io", "static.crates.io"]);
+    expect(installHosts("make setup")).toEqual([]);
+    expect(installHosts(null)).toEqual([]);
+  });
+
+  it("finds a free name, numbering after one that's taken", () => {
+    expect(freeName("Claude Code", [])).toBe("claude-code");
+    expect(freeName("claude-code", ["Claude-Code", "claude-code-2"])).toBe("claude-code-3");
+  });
+
+  it("checks limits and ports as Quayside does before saving", () => {
+    expect(limitsProblem({ memoryMb: 4096, swapMb: 0, pids: 2048 })).toBeNull();
+    expect(limitsProblem({ swapMb: 512 })).toBe("Set memory before swap: swap is counted on top of it.");
+    expect(limitsProblem({ cpus: 0.05 })).toBe("CPUs run from 0.1 to 256.");
+    expect(limitsProblem({ pids: 8 })).toBe("Allow from 16 to 4,194,304 processes.");
+    expect(portProblem(5173, 5173, [])).toBeNull();
+    expect(portProblem(70_000, 70_000, [])).toBe("Port numbers run from 1 to 65535.");
+    expect(portProblem(3000, 8080, [{ port: 8080, hostPort: 8080 }])).toBe("Another port already answers at 127.0.0.1:8080.");
+    expect(portProblem(8080, 8080, [{ port: 8080, hostPort: 8080 }])).toBeNull();
+  });
+});

@@ -152,7 +152,16 @@ pub fn gateway_args(config: &[String]) -> Vec<String> {
     args
 }
 
-/// The proxy settings a sandbox's programs read.
+/// What the gateway runs to take a new list without a restart: it writes the configuration its
+/// arguments carry, then tells Squid, its first process, to read it again. `kill` is the shell's own.
+pub fn reload_args(config: &[String]) -> Vec<String> {
+    let mut args = vec!["sh".to_string(), "-c".to_string(), "printf '%s\\n' \"$@\" > /tmp/squid.conf && kill -HUP 1".to_string(), "sh".to_string()];
+    args.extend(config.iter().cloned());
+    args
+}
+
+/// The proxy settings a sandbox's programs read. Node reads the proxy from the environment only when
+/// asked to, with `NODE_USE_ENV_PROXY`.
 pub fn proxy_env() -> Vec<(String, String)> {
     let url = format!("http://{GATEWAY_HOST}:{GATEWAY_PORT}");
     let no = "localhost,127.0.0.1,::1".to_string();
@@ -163,7 +172,96 @@ pub fn proxy_env() -> Vec<(String, String)> {
         ("https_proxy".into(), url),
         ("NO_PROXY".into(), no.clone()),
         ("no_proxy".into(), no),
+        ("NODE_USE_ENV_PROXY".into(), "1".into()),
     ]
+}
+
+fn in_range(ip: IpAddr, range: &str) -> bool {
+    let Some((base, bits)) = range.split_once('/') else { return false };
+    let (Ok(base), Ok(bits)) = (base.parse::<IpAddr>(), bits.parse::<u32>()) else { return false };
+    match (ip, base) {
+        (IpAddr::V4(ip), IpAddr::V4(base)) if bits <= 32 => {
+            let mask = if bits == 0 { 0 } else { u32::MAX << (32 - bits) };
+            u32::from(ip) & mask == u32::from(base) & mask
+        }
+        (IpAddr::V6(ip), IpAddr::V6(base)) if bits <= 128 => {
+            let mask = if bits == 0 { 0 } else { u128::MAX << (128 - bits) };
+            u128::from(ip) & mask == u128::from(base) & mask
+        }
+        _ => false,
+    }
+}
+
+/// Whether a list lets a host through, port aside: a request to a listed host on another port is
+/// refused for its port, and allowing the host again wouldn't change that.
+pub fn allows_host(hosts: &[String], host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.').trim_matches(['[', ']']).to_ascii_lowercase();
+    let ip: Option<IpAddr> = host.parse().ok();
+    hosts.iter().filter_map(|h| parse_host(h).ok()).any(|entry| match (entry, ip) {
+        (Host::Domain(d), None) => d == host,
+        (Host::Wildcard(d), None) => covered(&host, &d),
+        (Host::Range(r), Some(ip)) => in_range(ip, &r),
+        _ => false,
+    })
+}
+
+/// One request in the gateway's access log, in Squid's own format:
+/// `time elapsed client code/status bytes method url ident hierarchy type`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Access {
+    pub at_ms: u64,
+    pub duration_ms: u64,
+    /// False when the gateway refused it.
+    pub allowed: bool,
+    pub status: u16,
+    pub bytes: u64,
+    pub method: String,
+    pub host: String,
+    pub port: Option<u16>,
+}
+
+/// The host and port a request went to: `host:port` for a tunnel, a URL otherwise.
+fn target(url: &str) -> Option<(String, Option<u16>)> {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
+    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
+        let (host, after) = v6.split_once(']')?;
+        (host.to_string(), after.strip_prefix(':').and_then(|p| p.parse().ok()))
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) => (host.to_string(), Some(port.parse().ok()?)),
+            None => (authority.to_string(), None),
+        }
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let ok = !host.is_empty() && host.len() <= 253 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:_".contains(c));
+    ok.then_some((host, port))
+}
+
+/// Reads one line of the access log. Anything else the gateway prints, such as its own log, isn't one.
+pub fn parse_access(line: &str) -> Option<Access> {
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    if fields.len() < 7 {
+        return None;
+    }
+    let at: f64 = fields[0].parse().ok().filter(|t: &f64| t.is_finite() && *t > 0.0)?;
+    let duration_ms: u64 = fields[1].parse().ok()?;
+    let (code, status) = fields[3].split_once('/')?;
+    if !code.chars().all(|c| c.is_ascii_uppercase() || c == '_') {
+        return None;
+    }
+    let (host, port) = target(fields[6])?;
+    Some(Access {
+        at_ms: (at * 1000.0) as u64,
+        duration_ms,
+        allowed: !code.contains("DENIED"),
+        status: status.parse().unwrap_or_default(),
+        bytes: fields[4].parse().unwrap_or_default(),
+        method: fields[5].chars().take(16).collect(),
+        host,
+        port,
+    })
 }
 
 #[cfg(test)]
@@ -209,6 +307,67 @@ mod tests {
         assert!(deny < allow, "the port rule comes before any allow");
         assert!(config.iter().all(|l| !l.contains('\n')), "one directive per argument");
         assert!(!squid_config(&["10.0.0.0/8".into()]).unwrap().iter().any(|l| l.contains("dstdomain")));
+    }
+
+    #[test]
+    fn the_access_log_says_who_went_where_and_what_was_refused() {
+        // Lines from ubuntu/squid 7.2's stdout, as the gateway runs it.
+        let tunnel = parse_access("1798491598.956   9430 172.20.0.3 TCP_TUNNEL/200 50815714 CONNECT pypi.org:443 - HIER_DIRECT/151.101.0.223 -").unwrap();
+        assert_eq!(
+            tunnel,
+            Access {
+                at_ms: 1_798_491_598_956,
+                duration_ms: 9430,
+                allowed: true,
+                status: 200,
+                bytes: 50_815_714,
+                method: "CONNECT".into(),
+                host: "pypi.org".into(),
+                port: Some(443)
+            }
+        );
+        let denied = parse_access("1798491581.784      0 172.20.0.3 TCP_DENIED/403 1559 CONNECT PyPI.org.:443 - HIER_NONE/- text/html").unwrap();
+        assert!(!denied.allowed && denied.status == 403 && denied.host == "pypi.org");
+        let plain =
+            parse_access("1798491600.001     21 172.20.0.3 TCP_MISS/200 612 GET http://example.com/index.html?x=1 - HIER_DIRECT/1.2.3.4 text/html").unwrap();
+        assert_eq!((plain.host.as_str(), plain.port, plain.method.as_str()), ("example.com", None, "GET"));
+        let v6 = parse_access("1798491600.001 1 172.20.0.3 TCP_TUNNEL/200 1 CONNECT [2606:4700::1111]:443 - HIER_DIRECT/x -").unwrap();
+        assert_eq!((v6.host.as_str(), v6.port), ("2606:4700::1111", Some(443)));
+        for noise in [
+            "2026/12/28 20:59:46| Processing Configuration File: /tmp/squid.conf (depth 0)",
+            "    listening port: 3128",
+            "1798491600.001 0 172.20.0.3 NONE_NONE/000 0 - error:transaction-end-before-headers - HIER_NONE/- -",
+            "",
+        ] {
+            assert_eq!(parse_access(noise), None, "{noise:?}");
+        }
+    }
+
+    #[test]
+    fn a_listed_host_on_another_port_isnt_a_host_to_allow() {
+        let hosts = ["github.com", "*.npmjs.org", "140.82.112.0/20", "2606:4700::/32"].map(String::from);
+        for (host, allowed) in [
+            ("github.com", true),
+            ("GitHub.com.", true),
+            ("api.github.com", false),
+            ("registry.npmjs.org", true),
+            ("npmjs.org", true),
+            ("evilnpmjs.org", false),
+            ("140.82.113.4", true),
+            ("140.82.128.1", false),
+            ("[2606:4700::1111]", true),
+            ("pypi.org", false),
+        ] {
+            assert_eq!(allows_host(&hosts, host), allowed, "{host}");
+        }
+    }
+
+    #[test]
+    fn a_reload_rewrites_the_config_and_signals_squid_without_a_shell_string() {
+        let args = reload_args(&["http_access deny all".into()]);
+        assert_eq!(&args[..2], ["sh", "-c"]);
+        assert!(args[2].contains("\"$@\"") && args[2].ends_with("kill -HUP 1"));
+        assert_eq!(&args[3..], ["sh", "http_access deny all"]);
     }
 
     #[test]

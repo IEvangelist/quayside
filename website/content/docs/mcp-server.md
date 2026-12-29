@@ -55,7 +55,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `network` | Networks and creating them, ports, network findings, request traces, Network Doctor, the proxy and registry mirrors |
 | `system` | Volumes and their save points, container stats, GPUs, running and removing containers, and commands in containers |
 | `containers` | Renaming a container, and committing one to an image |
-| `sandbox` | The sandboxes you made |
+| `sandbox` | The sandboxes you made: starting and stopping one, commands in it, opening its ports on 127.0.0.1, and its [flight record](/docs/sandboxes#flight-recorder) |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
 | `bake` | [Bake](/docs/builds#bake): a `docker-bake.hcl`, `docker-bake.json` or Compose file's targets, groups and variables, and baking them |
@@ -114,6 +114,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_events` | What happened on the engine in the last hour: containers that started, died, were killed for memory or changed health, and images, volumes and networks that came or went |
 | `list_templates` | The [template](/docs/templates) catalog, with any that can't launch on this engine and why, and what's been launched from it with its ports and connection strings. Passwords stay masked |
 | `list_remote_engines`, `test_remote_engine` | The [remote engines](/docs/engines#remote-engines) you added, with each one's host, state and round trip, and which is in use. The test signs in over SSH and runs the same six steps as **Test Connection**, with the fix for the first that fails. A host key nobody has trusted yet stops it: only you trust one, in Quayside |
+| `list_sandboxes`, `get_sandbox`, `get_flight_record` | The [sandboxes](/docs/sandboxes) you made, each with its kernel, its state and the hosts and folders it can reach, and one sandbox's flight record, oldest first: commands, agents' calls, requests through its gateway with those it refused, changed files and its CPU and memory. Key values stay hidden |
 | `helm_list`, `helm_history` | Helm releases in the Kubernetes context, and one release's revisions, the values it was given with secrets masked, and the objects it made |
 | `get_metrics` | CPU and memory each node and pod uses now, busiest pods first, or that the cluster has no metrics-server |
 | `list_bake_targets` | A Bake file's targets with their Dockerfiles, tags, platforms and what each builds on, its groups and the default group, and its variables as Bake reads them. Values of secret-looking variables and build arguments stay hidden |
@@ -180,7 +181,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
 | `create_network`, which makes bridge networks only. Given `free` as the subnet, it picks one no network or route here uses, VPNs included; a subnet the agent picks that a route or VPN covers is named in the request, and one another network uses is refused | |
 | `rename_container`, which says when the container's app finds it by name, and `commit_container`, which names the image and says when it pauses the container | |
-| `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
+| `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, and `expose_port`, which opens a sandbox's port on 127.0.0.1 only and leaves what the sandbox can reach as it was. Each asks under the sandbox's own policy (see [Sandboxes](/docs/sandboxes#hand-a-sandbox-to-an-agent)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
 | `bake_targets`, which names every target the run builds and the tags it replaces. Each target joins the build history, as a run from the Bake page does | |
 | `pod_action`, and `play_kube`, which names the pods, host ports, volumes and image pulls the YAML makes. It refuses YAML with a Secret in it, since the values would reach the call log: make the secret in Quayside and refer to it by name | |

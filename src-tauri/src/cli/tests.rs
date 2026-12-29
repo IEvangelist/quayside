@@ -775,6 +775,94 @@ fn a_sandbox_shows_what_it_reaches_before_its_first_start() {
 }
 
 #[test]
+fn a_start_shows_each_step_and_fails_when_its_install_does() {
+    let app = Fake::start("sandbox-install", |method, _, notes| match method {
+        "sandbox.start" => {
+            for (step, state) in [("pull", "running"), ("pull", "done"), ("install", "running")] {
+                notes.send(json!({ "step": step, "state": state }));
+            }
+            notes.send(json!({ "step": "install", "state": "running", "text": "npm error code E403" }));
+            notes.send(json!({ "step": "install", "state": "failed", "text": "npm error 403 Forbidden" }));
+            Ok(json!({ "started": true, "sandbox": { "name": "claude-review", "status": "running" }, "installError": "npm error 403 Forbidden" }))
+        }
+        _ => Err(Failure::failed("unexpected")),
+    });
+    let (code, out, err) = run(&app, "sandbox start claude-review", "");
+    assert_eq!((code, out.as_str()), (1, "Started claude-review.\n"));
+    assert!(err.contains("Pulling the image…\nRunning its install command…\n  npm error code E403\n  npm error 403 Forbidden\n"), "{err}");
+    assert!(err.contains("Its install command didn't finish: npm error 403 Forbidden"), "{err}");
+}
+
+#[test]
+fn a_new_sandbox_from_a_preset_says_what_it_needs_before_it_starts() {
+    let app = Fake::start("sandbox-new", |method, params, notes| match method {
+        "sandbox.new" => {
+            notes.send(json!({ "text": "Checking that runsc gives a container its own kernel…" }));
+            Ok(json!({ "sandbox": { "name": params["name"], "preset": params["preset"] }, "missingKeys": ["ANTHROPIC_API_KEY"] }))
+        }
+        _ => Err(Failure::failed("unexpected")),
+    });
+    let (code, out, err) = run(&app, "sandbox new claude-shop --preset claude-code --folder .", "");
+    assert_eq!((code, out.as_str()), (0, "Made claude-shop from the Claude Code preset.\n"));
+    assert!(err.contains("Checking that runsc gives a container its own kernel…"), "{err}");
+    assert!(err.contains("ANTHROPIC_API_KEY isn't saved yet.") && err.contains("quayside sandbox start claude-shop"), "{err}");
+    let folder = app.params("sandbox.new")["folder"].as_str().unwrap().to_string();
+    assert!(std::path::Path::new(&folder).is_absolute() && !folder.starts_with(r"\\?\"), "the app gets a full path: {folder}");
+    let (code, _, err) = run(&app, "sandbox new scratch --folder no-such-folder-here", "");
+    assert_eq!(code, protocol::exit::NOT_FOUND);
+    assert!(err.contains("There's no folder at no-such-folder-here."), "{err}");
+    assert_eq!(app.methods(), ["sandbox.new"], "a missing folder stops before the app is asked");
+}
+
+#[test]
+fn expose_prints_the_address_to_open() {
+    let app = Fake::start("sandbox-expose", |method, params, _| match method {
+        "sandbox.expose" if params["close"] == json!(true) => Ok(json!({ "sandbox": "claude-shop", "port": 5173, "closed": true })),
+        "sandbox.expose" => Ok(json!({ "sandbox": "claude-shop", "port": 5173, "hostPort": 15173, "url": "http://127.0.0.1:15173", "open": false })),
+        _ => Err(Failure::failed("unexpected")),
+    });
+    let (code, out, err) = run(&app, "sandbox expose claude-shop 5173 --host-port 15173", "");
+    assert_eq!((code, out.as_str()), (0, "Port 5173 of claude-shop answers at http://127.0.0.1:15173\n"));
+    assert!(err.contains("It opens when claude-shop starts.") && err.contains("listen on 0.0.0.0"), "{err}");
+    assert_eq!(app.params("sandbox.expose"), json!({ "sandbox": "claude-shop", "port": 5173, "hostPort": 15173, "close": false }));
+    let (code, out, _) = run(&app, "sandbox expose claude-shop 5173 --close", "");
+    assert_eq!((code, out.as_str()), (0, "Closed port 5173 of claude-shop.\n"));
+    let (code, _, err) = run(&app, "sandbox expose claude-shop http", "");
+    assert_eq!(code, protocol::exit::USAGE);
+    assert!(err.contains("The port is a number from 1 to 65535."), "{err}");
+}
+
+#[test]
+fn a_flight_record_prints_its_summary_then_markdown_or_json_when_asked() {
+    let app = Fake::start("sandbox-record", |method, params, _| match (method, params["format"].as_str()) {
+        ("sandbox.record", Some("summary")) => Ok(json!({
+            "sandbox": "claude-shop",
+            "recording": true,
+            "summary": { "commands": 2, "failedCommands": 1, "toolCalls": 3, "requests": 40, "denied": 2, "bytes": 9, "hosts": [{ "host": "api.anthropic.com", "requests": 38, "denied": 0, "bytes": 9 }], "filesChanged": 7 },
+            "events": [{ "kind": "command", "atMs": 1_798_491_581_000u64, "by": "You, from the command line", "command": "npm test", "exitCode": 1, "durationMs": 1400 }],
+        })),
+        ("sandbox.record", Some("markdown")) => Ok(json!({ "markdown": "# claude-shop\n" })),
+        ("sandbox.record", Some("json")) => Ok(json!({ "sandbox": "claude-shop", "events": [] })),
+        _ => Err(Failure::failed("unexpected")),
+    });
+    let (code, out, _) = run(&app, "sandbox record claude-shop -n 5", "");
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with(
+            "claude-shop: recording now.\n2 commands (1 failed), 3 agent tool calls.\n40 requests through the gateway, 2 refused. 7 file changes.\nBusiest hosts: api.anthropic.com (38).\n"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("npm test"), "{out}");
+    assert_eq!(app.params("sandbox.record")["last"], 5);
+    let (code, out, _) = run(&app, "sandbox record claude-shop --markdown", "");
+    assert_eq!((code, out.as_str()), (0, "# claude-shop\n"));
+    let (code, out, _) = run(&app, "sandbox record claude-shop --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["sandbox"], "claude-shop");
+}
+
+#[test]
 fn exec_passes_output_through_and_exits_with_the_commands_code() {
     let app = Fake::start("exec", |_, params, notes| {
         assert_eq!(params["command"], json!(["sh", "-c", "echo hi; exit 3"]));
