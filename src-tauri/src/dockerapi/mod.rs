@@ -832,6 +832,8 @@ async fn serve(app: AppHandle, mut listener: pipe::Listener, address: String, wh
         let cancel = cancel.clone();
         // A client reaching a resting engine waits here while it wakes, named by its program.
         let client = crate::saver::resting_now().then(|| crate::saver::client_of(&stream)).flatten();
+        // Which process connected, so a test session ends when its process does (the Tests page).
+        let pid = crate::testsessions::peer_pid(&stream);
         tauri::async_runtime::spawn(async move {
             let api = app.state::<DockerApi>();
             api.connections.fetch_add(1, Ordering::Relaxed);
@@ -841,7 +843,7 @@ async fn serve(app: AppHandle, mut listener: pipe::Listener, address: String, wh
             };
             tokio::select! {
                 _ = cancel.cancelled() => {}
-                _ = proxy::serve_client(stream, target) => {}
+                _ = proxy::serve_client_from(stream, target, pid) => {}
             }
             api.connections.fetch_sub(1, Ordering::Relaxed);
         });

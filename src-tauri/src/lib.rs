@@ -65,6 +65,7 @@ mod subnets;
 mod telemetry;
 mod templates;
 mod terminal;
+mod testsessions;
 mod timeline;
 mod tray;
 mod updates;
@@ -95,6 +96,8 @@ fn shut_down(app: &AppHandle) {
     if let Some(ai) = app.try_state::<ai::Ai>() {
         ai.force_stop();
     }
+    // Held removals go on to the engine before its endpoint closes.
+    testsessions::shut_down();
     dockerapi::shut_down(app);
     engine::remote::commands::shut_down();
     kube::cluster::shut_down();
@@ -226,6 +229,8 @@ pub fn run() {
             org::init(app.handle(), &data);
             // Sandboxes' flight recorders follow the sandboxes that run.
             sandbox::recorder::init(app.handle());
+            // Test sessions: Keep Containers and Stable Ports follow theirs.
+            testsessions::init(app.handle(), &data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -780,6 +785,14 @@ pub fn run() {
             devcontainers::commands::devcontainer_config_text,
             devcontainers::commands::devcontainer_job,
             devcontainers::commands::devcontainer_terminal_open,
+            testsessions::commands::tests_list,
+            testsessions::commands::tests_session,
+            testsessions::commands::tests_check,
+            testsessions::commands::tests_release,
+            testsessions::commands::tests_settings_set,
+            testsessions::commands::tests_stable_port,
+            testsessions::commands::tests_clear,
+            testsessions::commands::tests_remove_leftovers,
             policy::policy_get,
             org::org_status,
             org::org_check_image,

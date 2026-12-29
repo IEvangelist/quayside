@@ -55,6 +55,8 @@ pub struct Conn {
     /// A Docker client's connection to Quayside's endpoint: its requests wake a resting engine and
     /// keep it in use (Resource saver). Quayside's own connections do neither.
     client: bool,
+    /// What the Tests page knows about the client: its test session and process.
+    pub tests: crate::testsessions::Client,
     upstream: tokio::sync::Mutex<Option<SendRequest<Body>>>,
 }
 
@@ -64,11 +66,11 @@ impl Conn {
     }
 
     pub fn from_distro(target: Result<Arc<Target>, String>, origin: Option<String>) -> Arc<Self> {
-        Arc::new(Self { target, origin, client: false, upstream: tokio::sync::Mutex::new(None) })
+        Arc::new(Self { target, origin, client: false, tests: Default::default(), upstream: tokio::sync::Mutex::new(None) })
     }
 
     fn client(target: Result<Arc<Target>, String>, origin: Option<String>) -> Arc<Self> {
-        Arc::new(Self { target, origin, client: true, upstream: tokio::sync::Mutex::new(None) })
+        Arc::new(Self { target, origin, client: true, tests: Default::default(), upstream: tokio::sync::Mutex::new(None) })
     }
 
     async fn ready_sender<'a>(&self, slot: &'a mut Option<SendRequest<Body>>) -> Result<&'a mut SendRequest<Body>, String> {
@@ -346,7 +348,16 @@ pub async fn opening<S: AsyncRead + Unpin>(stream: &mut S) -> Opening {
 }
 
 /// Serves a connection to Quayside's pipe, which the WSL bridge opens with the client's distro.
-pub async fn serve_client<S>(mut stream: S, target: Result<Arc<Target>, String>)
+#[cfg(test)]
+pub async fn serve_client<S>(stream: S, target: Result<Arc<Target>, String>)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    serve_client_from(stream, target, None).await
+}
+
+/// `serve_client` for a client whose process Quayside knows, for the Tests page.
+pub async fn serve_client_from<S>(mut stream: S, target: Result<Arc<Target>, String>, pid: Option<u32>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -355,8 +366,10 @@ where
         Opening::Distro(distro) => serve(stream, Conn::client(target, Some(distro))).await,
         // The byte read to tell goes back in front of the rest.
         Opening::Request(first) => {
+            let conn = Conn::client(target, None);
+            conn.tests.set_pid(pid);
             let (reader, writer) = tokio::io::split(stream);
-            serve(tokio::io::join(std::io::Cursor::new([first]).chain(reader), writer), Conn::client(target, None)).await;
+            serve(tokio::io::join(std::io::Cursor::new([first]).chain(reader), writer), conn).await;
         }
         Opening::Closed => {}
     }
@@ -431,8 +444,19 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
             return refused;
         }
     };
+    // Testcontainers' requests, for the Tests page: read before the engine sees them, and held back
+    // while Keep Containers keeps their session. One the policy refused never reaches the engine.
+    let engine = conn.target.as_ref().ok().map(|t| t.kind);
+    let seen = match &screened {
+        Screened::Pass(req) => crate::testsessions::seen(&conn.tests, conn.origin.as_deref(), engine, req),
+        Screened::Send(req) => crate::testsessions::seen(&conn.tests, conn.origin.as_deref(), engine, req),
+        Screened::Answer(_) => None,
+    };
     let response = scope
         .run(async {
+            if let Some(seen) = &seen {
+                seen.hold().await;
+            }
             match conn.target.clone() {
                 Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
                 Ok(target) => match screened {
@@ -456,6 +480,10 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
             }
         })
         .await;
+    let response = match seen {
+        Some(seen) => seen.done(&conn.tests, response).await,
+        None => response,
+    };
     super::record(&scope, &method, &path, response.status());
     match busy {
         Some(busy) => response.map(|body| Held { body, _busy: busy }.boxed()),

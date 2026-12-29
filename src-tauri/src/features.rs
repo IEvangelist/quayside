@@ -312,7 +312,7 @@ pub const CATALOG: [Meta; 16] = [
         needs_policy: None,
         docs: "testcontainers",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::LocalModels,

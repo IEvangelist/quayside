@@ -47,6 +47,7 @@ import {
   Stethoscope,
   Telescope,
   Terminal,
+  TestTubeDiagonal,
   LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
@@ -98,6 +99,7 @@ export const docsNav: NavGroup[] = [
       { slug: "ports", title: "Ports", icon: EthernetPort },
       { slug: "storage", title: "Storage", icon: Database },
       { slug: "sandboxes", title: "Sandboxes", icon: Box },
+      { slug: "testcontainers", title: "Test sessions", icon: TestTubeDiagonal },
       { slug: "security", title: "Security", icon: ShieldCheck },
     ],
   },

@@ -66,7 +66,7 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
 }
 
 /// How long ago `at` was, as a person says it.
-fn ago(at: i64, now: i64) -> String {
+pub(super) fn ago(at: i64, now: i64) -> String {
     let secs = (now - at).max(0) / 1000;
     match secs {
         0..45 => "just now".into(),

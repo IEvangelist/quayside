@@ -67,6 +67,16 @@ Several branches of one app can run at the same time, each from its own git work
 - Agents can give `start_app` a path in their worktree to start its stack, and the new `get_stack` tool, in the `stacks` toolset, says where a worktree's stack listens.
 - `samples/shop` is a small app to try it with.
 
+### Test sessions
+
+Each run of Testcontainers through Quayside's Docker API shows up on the new **Tests** page, with every container it made ([rancher-sandbox/rancher-desktop#2609](https://github.com/rancher-sandbox/rancher-desktop/issues/2609)).
+
+- A session's page puts its containers on one time axis, with when each was created, started, became ready and was removed, and how long it took to be ready. Its **Logs** tab follows the containers that are still there, and **Ports** lists what they published.
+- Sessions go by their project's folder. Testcontainers for Go sends it, and for Java, .NET, Node.js and Python Quayside reads where the test process runs, on Windows and Linux. Each session says whether the tests removed their containers, Ryuk cleaned up after them, or containers were left behind, which **Remove Leftovers** removes.
+- **Keep test containers and stable ports** in Labs adds Keep Containers, which holds back a run's removals, Ryuk's included, until you press **Release**, so you can look inside its containers after a failing test. A stable port gives a container port from an image the same address on `127.0.0.1` every run.
+- `quayside tests` lists the sessions, and `quayside tests release` lets a kept one go. Agents get `list_test_sessions` and `release_test_session` in the MCP server's new `tests` toolset.
+- Recording reads request headers and the engine's small answers, never request bodies, and adds a few microseconds to a request. **Settings** > **Test sessions** turns it off.
+
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

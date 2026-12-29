@@ -75,6 +75,7 @@ mod savepoints;
 mod saver;
 mod stacks;
 mod templates;
+mod testsessions;
 mod wsl;
 
 // ───────────── What the server needs from the app ─────────────
@@ -649,6 +650,12 @@ pub const SPECS: &[Spec] = &[
         "Get Stack",
         "The stack a git worktree's compose file runs as: its app name, state and the ports its services listen on. Give a path in the worktree.",
     ),
+    reader(
+        "list_test_sessions",
+        "List Test Sessions",
+        "Testcontainers runs through Quayside's Docker API, newest first, with each one's outcome. Give session for one run's containers: when each was ready, what removed it, its ports.",
+    ),
+    changer("release_test_session", "Release Test Session", "Lets a run Keep Containers holds go on: its held removals reach the engine. Asks the user first.", false),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -775,6 +782,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "organization", summary: "the registries the organization's policy allows", tools: &["check_image_allowed"] },
     Toolset { name: "models", summary: "model servers on this computer, their models and pulls", tools: &["list_models", "pull_model"] },
     Toolset { name: "stacks", summary: "the stack a git worktree runs as", tools: &["get_stack"] },
+    Toolset { name: "tests", summary: "Testcontainers runs, and releasing kept ones", tools: &["list_test_sessions", "release_test_session"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -792,6 +800,7 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("list_models", crate::features::FeatureId::LocalModels),
     ("pull_model", crate::features::FeatureId::LocalModels),
     ("get_stack", crate::features::FeatureId::ParallelStacks),
+    ("release_test_session", crate::features::FeatureId::TestcontainersControl),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1284,6 +1293,8 @@ fn schema(name: &str) -> Value {
             }),
             &["dev_container"],
         ),
+        "list_test_sessions" => object(json!({ "session": { "type": "string", "description": "A run's folder name or id." } }), &[]),
+        "release_test_session" => object(json!({ "session": { "type": "string", "description": "A run's folder name or id." } }), &["session"]),
         _ => object(json!({}), &[]),
     }
 }
@@ -2123,6 +2134,8 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         }),
         "pull_model" => boxed(move || async move { models::pull(ctx, spec, parse(args)?, consent).await }),
         "get_stack" => boxed(move || async move { stacks::get_stack(ctx, parse(args)?).await.map(render) }),
+        "list_test_sessions" => boxed(move || async move { testsessions::list(parse(args)?).map(render) }),
+        "release_test_session" => boxed(move || async move { testsessions::release(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

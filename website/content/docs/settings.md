@@ -183,6 +183,10 @@ Whatever the settings, Quayside doesn't take a save point that would leave less 
 
 **Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).
 
+## Test sessions
+
+**Record test sessions** (on by default) lists each Testcontainers run through the Docker API on the Tests page. With **Keep test containers and stable ports** on in [Labs](/docs/labs), the section also has **Keep containers** and the stable ports you added, with **Add Stable Port…**. **Clear History** forgets the runs that ended. See [Test sessions](/docs/testcontainers).
+
 ## WSL distros
 
 On Windows, **WSL distros** lists each WSL distro with a switch that turns Docker on in it, so docker, Docker Compose and Testcontainers there use the engine selected in Quayside. Quayside lists each change before it makes it, **Test** checks a distro from the inside, and turning it off undoes the changes. See [Docker inside WSL distros](/docs/wsl-integration).

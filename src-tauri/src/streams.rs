@@ -277,6 +277,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                         crate::timeline::on_engine_event(&backend, &event);
                         crate::logalerts::on_engine_event(&event);
                         crate::sandbox::recorder::on_engine_event(&event);
+                        crate::testsessions::on_engine_event(&event);
                         let _ = app.emit(EVENT_ENGINE, event);
                     }
                 }

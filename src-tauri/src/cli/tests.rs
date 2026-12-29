@@ -377,6 +377,48 @@ fn models_lists_each_model_and_warns_about_a_server_open_to_the_network() {
 }
 
 #[test]
+fn tests_lists_sessions_and_releases_a_kept_one() {
+    let app = Fake::start("tests", |method, params, _| {
+        let now = 1_800_000_000_000_i64;
+        match method {
+            "tests.list" => Ok(json!({
+                "record": true, "keep": true, "keeping": true, "labs": true, "here": true, "held": 1, "now": now, "stablePorts": [],
+                "sessions": [
+                    { "id": "93eeda7e-d9e6-4e4e-b870-110ba1f97e0c", "lang": "java", "version": "1.21.3", "folder": "C:\\Users\\dev\\src\\orders", "started": now - 125_000, "lastSeen": now, "outcome": "running", "containers": 2, "left": 2, "held": 1, "ryukHeld": true },
+                    { "id": "4b1f0e2d-7c3a-4d5e-9f10-2a3b4c5d6e7f", "lang": "python", "version": "4.8.2", "folder": "/home/dev/src/catalog-api", "started": now - 26 * 3_600_000, "lastSeen": now - 25 * 3_600_000, "ended": now - 25 * 3_600_000, "outcome": "leftBehind", "containers": 1, "left": 1 },
+                ],
+            })),
+            "tests.release" if params["session"] == "off" => {
+                Err(Failure::new("featureOff", "Keep test containers and stable ports is off. The user can turn it on in Quayside under Settings > Labs.")
+                    .with_hint("Run quayside features on testcontainers-control to turn it on."))
+            }
+            "tests.release" if params["session"] == "nothing" => Err(Failure::not_found("There's no test session named nothing.")),
+            "tests.release" => Ok(json!({ "released": 1, "session": { "id": "93eeda7e-d9e6-4e4e-b870-110ba1f97e0c", "title": "orders" }, "held": 0 })),
+            other => Err(Failure::failed(format!("unexpected {other}"))),
+        }
+    });
+    let (code, out, _) = run(&app, "tests", "");
+    assert_eq!(code, 0);
+    let lines: Vec<Vec<&str>> = out.lines().map(|l| l.split("  ").map(str::trim).filter(|c| !c.is_empty()).collect()).collect();
+    assert_eq!(lines[0], ["SESSION", "LIBRARY", "OUTCOME", "CONTAINERS", "DURATION", "STARTED"], "{out}");
+    assert_eq!(lines[1], ["orders", "Java 1.21.3", "kept", "2", "2 min 5 s", "2 min ago"], "kept comes before running: {out}");
+    assert_eq!(lines[2], ["catalog-api", "Python 4.8.2", "left behind", "1 of 1 left", "1 h", "26 h ago"], "{out}");
+    let (_, out, _) = run(&app, "tests --json", "");
+    let sessions: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(sessions.as_array().map(Vec::len), Some(2), "a list prints one JSON array: {out}");
+
+    let (code, out, _) = run(&app, "tests release orders", "");
+    assert_eq!((code, out.trim()), (0, "Released orders: 1 held removal went on to the engine, and Ryuk cleans up the rest."));
+    assert_eq!(app.params("tests.release"), json!({ "session": "orders" }));
+    let (code, _, err) = run(&app, "tests release", "");
+    assert_eq!(code, 2, "a session or --all: {err}");
+    assert_eq!(run(&app, "tests release nothing", "").0, 5);
+    let (code, _, err) = run(&app, "tests release off", "");
+    assert_eq!(code, 6, "Keep Containers is a Labs feature: {err}");
+    assert!(err.contains("Run quayside features on testcontainers-control"), "{err}");
+}
+
+#[test]
 fn ports_list_what_answers_and_check_one_port() {
     let app = Fake::start("ports", |_, params, _| {
         Ok(match params["port"].as_u64() {

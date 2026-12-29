@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -84,6 +84,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-explore", label: "Explore Registries", icon: Telescope, run: () => navigate("/explore") },
       { id: "go-templates", label: "Go to Templates", icon: LayoutTemplate, run: () => navigate("/templates") },
       ...(isOn(features, "local-models") ? [{ id: "go-models", label: "Go to Models", icon: BrainCircuit, run: () => navigate("/models") }] : []),
+      { id: "go-tests", label: "Go to Tests", icon: TestTubeDiagonal, run: () => navigate("/tests") },
       { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
       { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
       { id: "go-kubernetes", label: "Browse Kubernetes", icon: ShipWheel, run: () => navigate("/kubernetes") },

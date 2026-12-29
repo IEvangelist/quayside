@@ -21,6 +21,7 @@ const pages: [prefix: string, page: string][] = [
   ["/security", "security"],
   ["/kubernetes", "kubernetes#the-cluster-browser"],
   ["/extensions", "extensions"],
+  ["/tests", "testcontainers"],
   ["/settings", "settings"],
   ["/diagnostics", "diagnostics"],
   ["/compatibility", "compatibility"],

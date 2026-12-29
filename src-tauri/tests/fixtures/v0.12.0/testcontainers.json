@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "record": true,
+  "keep": true,
+  "stablePorts": [
+    {
+      "image": "postgres",
+      "containerPort": 5432,
+      "hostPort": 15432
+    }
+  ],
+  "sessions": [
+    {
+      "id": "93eeda7e-d9e6-4e4e-b870-110ba1f97e0c",
+      "engine": "wslc",
+      "lang": "java",
+      "version": "1.21.3",
+      "started": 1797516000000,
+      "lastSeen": 1797516041000,
+      "ended": 1797516052000,
+      "outcome": "finished",
+      "requests": 212,
+      "containers": [
+        {
+          "id": "3a8e1f0c5b7d4e2a9c6b1d0e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a",
+          "name": "testcontainers-ryuk-93eeda7e",
+          "image": "testcontainers/ryuk:0.14.0",
+          "ryuk": true,
+          "created": 1797516000400,
+          "started": 1797516000900,
+          "ready": 1797516001100,
+          "readyBy": "wait",
+          "exited": 1797516052000,
+          "removed": 1797516052000,
+          "removedBy": "ryuk",
+          "ports": [
+            {
+              "port": 8080,
+              "protocol": "tcp",
+              "hostPort": 32801
+            }
+          ]
+        },
+        {
+          "id": "5f0c7a1d2e3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+          "name": "sweet_turing",
+          "image": "postgres:17-alpine",
+          "created": 1797516001300,
+          "started": 1797516001800,
+          "ready": 1797516004200,
+          "readyBy": "log",
+          "exited": 1797516040500,
+          "exitCode": 0,
+          "removed": 1797516040800,
+          "removedBy": "test",
+          "ports": [
+            {
+              "port": 5432,
+              "protocol": "tcp",
+              "hostPort": 32818
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5d2c4a1e-3b6f-4e8a-9c7d-0e1f2a3b4c5d",
+      "engine": "docker",
+      "lang": "python",
+      "version": "4.15.0",
+      "folder": "/home/dev/inventory",
+      "distro": "Ubuntu-24.04",
+      "started": 1797512400000,
+      "lastSeen": 1797512460000,
+      "ended": 1797512465000,
+      "outcome": "leftBehind",
+      "requests": 48,
+      "containers": [
+        {
+          "id": "9c1f6f02c7e04d2a8b31e5d4c7a60f1b2d3e4f5061728394a5b6c7d8e9f0a1b2",
+          "name": "inventory-kafka",
+          "image": "apache/kafka:4.1.0",
+          "created": 1797512401000,
+          "started": 1797512402000,
+          "ready": 1797512409000,
+          "readyBy": "healthCheck",
+          "ports": [
+            {
+              "port": 9092,
+              "protocol": "tcp",
+              "hostPort": 32790
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

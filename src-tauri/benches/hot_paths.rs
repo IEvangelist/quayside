@@ -1,7 +1,8 @@
 //! Benches for the hot paths that run on a user's data: reading log lines and querying them,
 //! parsing a Compose file and making a git worktree's copy of one its own stack, indexing an image
 //! layer, checking a Dockerfile, reading a project folder to containerize it, recording and reading
-//! the change timeline, and following a Bake run and reading its definition.
+//! the change timeline, following a Bake run and reading its definition, and test sessions' hook on
+//! Docker API requests.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
@@ -478,8 +479,38 @@ fn sandbox_recorder(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, portability, stacks, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers, sandbox_recorder);
+criterion_group!(
+    benches,
+    logs,
+    log_queries,
+    compose_files,
+    portability,
+    stacks,
+    layers,
+    dockerfiles,
+    containerize,
+    subnets,
+    timelines,
+    bake,
+    saver,
+    devcontainers,
+    sandbox_recorder,
+    test_sessions
+);
 criterion_main!(benches);
+
+/// Test sessions' hook on the Docker API's request path (the spec's budget is 0.5 ms a request): a
+/// docker CLI request, which it only reads the headers of, and an inspect from Testcontainers,
+/// recorded with the engine's answer.
+fn test_sessions(c: &mut Criterion) {
+    let hook = bench::TestsHook::default();
+    assert!(!hook.run(&bench::HookRequest::Cli), "the docker CLI isn't recorded");
+    assert!(hook.run(&bench::HookRequest::Inspect), "Testcontainers is");
+    let mut group = c.benchmark_group("test_sessions");
+    group.bench_function("hook_docker_cli_request", |b| b.iter(|| hook.run(black_box(&bench::HookRequest::Cli))));
+    group.bench_function("hook_testcontainers_inspect", |b| b.iter(|| hook.run(black_box(&bench::HookRequest::Inspect))));
+    group.finish();
+}
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,
 /// running side by side, so each step's header and lines come in turn with the other targets',

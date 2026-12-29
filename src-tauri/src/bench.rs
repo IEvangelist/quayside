@@ -228,6 +228,70 @@ impl DevContainerList {
     }
 }
 
+/// One Docker API request through test sessions' hook (`testsessions::hook`), as
+/// `dockerapi::proxy::handle` runs it before the request goes to the engine.
+pub enum HookRequest {
+    /// `docker ps`: the hook reads its headers and lets it go.
+    Cli,
+    /// Testcontainers for .NET inspecting its container, with the engine's answer read.
+    Inspect,
+}
+
+/// Test sessions' hook with a session under way, for [`HookRequest`]s.
+pub struct TestsHook {
+    tests: crate::testsessions::Client,
+    other: crate::testsessions::Client,
+    session: String,
+    cli: http::Request<()>,
+    inspect: http::Request<()>,
+}
+
+/// An inspect's answer as the engine sends it, for a container of the bench's session.
+const INSPECT: &str = r#"{"Id":"5f0c7a1d2e3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d","Name":"/sweet_turing","State":{"Status":"running","Running":true,"Health":{"Status":"healthy"}},"Config":{"Image":"postgres:17-alpine","Labels":{"org.testcontainers":"true","org.testcontainers.lang":"dotnet","org.testcontainers.version":"4.17.0","org.testcontainers.session-id":"b7e1c0de-0000-4000-8000-00000000be4c"}},"NetworkSettings":{"Ports":{"5432/tcp":[{"HostIp":"0.0.0.0","HostPort":"32818"},{"HostIp":"::","HostPort":"32818"}]}}}"#;
+
+impl Default for TestsHook {
+    fn default() -> Self {
+        let session = "b7e1c0de-0000-4000-8000-00000000be4c".to_string();
+        let tests = |path: &str| {
+            http::Request::builder()
+                .uri(path)
+                .header(http::header::USER_AGENT, "Docker.DotNet, tc-dotnet/4.17.0")
+                .header("x-tc-sid", &session)
+                .body(())
+                .expect("a request")
+        };
+        TestsHook {
+            tests: crate::testsessions::Client::default(),
+            other: crate::testsessions::Client::default(),
+            cli: http::Request::builder()
+                .uri("/v1.44/containers/json")
+                .header(http::header::USER_AGENT, "Docker-Client/29.1.0 (windows)")
+                .body(())
+                .expect("a request"),
+            inspect: tests("/v1.44/containers/5f0c7a1d2e3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d/json"),
+            session,
+        }
+    }
+}
+
+impl TestsHook {
+    /// Runs one request through the hook, and its answer for an inspect; whether it was recorded.
+    pub fn run(&self, request: &HookRequest) -> bool {
+        use crate::testsessions::{RECORDER, hook};
+        match request {
+            HookRequest::Cli => hook::seen(&self.other, None, None, &self.cli).is_some(),
+            HookRequest::Inspect => {
+                let seen = hook::seen(&self.tests, None, None, &self.inspect).is_some();
+                if let Some(found) = hook::inspected(INSPECT.as_bytes()) {
+                    let from = hook::From { lang: Some("dotnet".into()), ..Default::default() };
+                    RECORDER.inspected(Some(&self.session), &from, &found, crate::testsessions::now_ms());
+                }
+                seen
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -256,6 +256,18 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 | Idle engine calls | Unchanged | None more on any page: the polling budget test counts an app's and a container's Timeline tab, and `timeline_list` reads only Quayside's files |
 | Startup JavaScript | 900 KB | 861 KB, half a kilobyte more than without the timeline (its tab in the two pages, its Labs card and palette wiring). The tab (24 KB), its helpers (9 KB) and the card Labs shows when the flag goes off (2 KB) load when they're first needed |
 
+## Test sessions
+
+[Test sessions](../website/content/docs/testcontainers.md) sit on the Docker API's request path: before each request goes to the engine, the hook reads its headers, method and path, and for Testcontainers' requests the small JSON answers that say which containers a session made. Request bodies pass through untouched, and nothing is read while recording is off. The file is written off the request path, at most every 2 seconds, and the window reads sessions again only when `tests://changed` says to. Measured in a release build on a Windows 11 PC (build 26300) while other builds ran:
+
+| Measure | Budget | Now |
+|---|---|---|
+| The hook, on a request from anything but Testcontainers | Under 0.5 ms | 101 ns (99 to 103 ns), from the `test_sessions/hook_docker_cli_request` bench: a few header lookups |
+| The hook, on an inspect from Testcontainers with the answer recorded | Under 0.5 ms | 10.6 µs (10.2 to 11.0 µs), from the `test_sessions/hook_testcontainers_inspect` bench. In a debug build, with every other test running beside it, the median of 3,000 mixed requests is 5.6 µs and the 95th percentile 73 µs (`testsessions::tests::the_hook_adds_well_under_half_a_millisecond_per_request`, which holds the median under 0.5 ms) |
+| Reading a test process's folder, once per connection | None | One `OpenProcess`, `NtQueryInformationProcess` and three small `ReadProcessMemory` calls on Windows, or a `readlink` of `/proc/<pid>/cwd` on Linux, the first time a Testcontainers request on the connection needs it |
+| Idle engine calls | Unchanged | None while no session runs. While one does, Quayside looks every 5 seconds at its test processes without calling the engine, and lists containers once for a session that went quiet for 2 minutes with no process to watch. The Tests page lists containers once as it opens and on Check Again; the polling budget test counts the page, a session and its Logs tab |
+| Startup JavaScript | 900 KB | A few hundred bytes more, for the sidebar item, the page's title and its palette command; the page itself is a lazy chunk of 25 KB, loaded when it first opens |
+
 ## The command line
 
 [`quayside`](../website/content/docs/command-line.md) is the app's own binary: `main.rs` hands the arguments to `cli::run` before Tauri starts, so a command pays for a process start and one request over the control pipe, and nothing else. The app answers on a pipe it opens at startup and does nothing between requests. Measured with `node` timing 15 runs of each command against a debug build on a Windows 11 PC (build 26300), with WSL Containers 3.1.0 as the engine and other builds running:

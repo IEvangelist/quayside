@@ -408,6 +408,18 @@ A rule's query is checked as the Logs tab checks it: open the Logs tab, type the
 
 A webhook that didn't take a call says so under its rule. Quayside calls HTTPS addresses only, through your [proxy and certificate settings](/docs/network-settings), waits 10 seconds and doesn't follow redirects, so use the address the service gives for incoming webhooks rather than one that redirects. **Send Test** in the rule's editor tries it again.
 
+## A test run doesn't show on the Tests page
+
+[Test sessions](/docs/testcontainers) record only what goes through Quayside's Docker API. Testcontainers logs the Docker endpoint it found as it starts: it has to be Quayside's pipe, Windows' default pipe while Quayside serves it, or the `unix://` address **Settings** > **Docker API** shows. A banner on the Tests page says when recording is off in **Settings** > **Test sessions**.
+
+## A test run stops and waits
+
+Keep Containers is holding its first removal, and the test waits for the answer. The Tests page says how many removals it holds; **Release** on the session, or `quayside tests release <session>`, lets them go. A test framework with its own timeout fails the test when the wait runs past it, and Release then removes the containers.
+
+## A stable port doesn't listen
+
+A session's **Ports** tab says why next to the port. Another program or another test container already has it: pick a different port with **Keep at a Fixed Port…**, or stop what holds it, and Quayside listens again on the next container from that image. Stable ports listen only for an engine on this computer.
+
 ## Quayside's cluster won't set up
 
 [Quayside's cluster](/docs/kubernetes#quaysides-cluster) lists what stops it under **What will change** before it starts, and a setup that fails removes what it made. The dialog says what happened:

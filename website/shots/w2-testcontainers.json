@@ -1,0 +1,21 @@
+[
+  {
+    "id": "tests-sessions",
+    "alt": "Tests page with 5 sessions, newest first: orders in Java running, inventory in Go finished, payments in .NET cleaned up by Ryuk, Python session 5d2c4a1e with 1 of 1 container left behind, and web in Node.js finished. Each row has a language mark, the library and its images, the outcome, how many containers, how long it took and when it started, under Clear History, Check Again, a row saying Keep containers after a run is in Labs with Turn On in Labs, and a filter.",
+    "route": "?now=2026-12-21T16:30:00Z#/tests",
+    "settle": 900
+  },
+  {
+    "id": "tests-swimlane",
+    "alt": "The inventory session from Testcontainers for Go 0.45.0, finished in 41 seconds, with its folder, engine and 3 containers as fact tiles. Its Timeline tab puts Ryuk, practical_hodgkin (redis), zealous_payne (postgres) and eager_lamport (nginx) on one time axis from 0 to 50 seconds, each lane marked where it was created, started, became healthy or ready and was removed, with a dashed line where the tests ended at 41 seconds and a legend, over a table of how long each took to be ready and what removed it.",
+    "route": "?now=2026-12-21T16:30:00Z#/tests/c525bce85f6cb8f29e8f3b4810177f085345e6f6be64605746841eb665183721",
+    "settle": 900,
+    "height": 960
+  },
+  {
+    "id": "tests-kept",
+    "alt": "The orders session kept by Keep Containers, with Release in the header and a banner saying 1 removal held and Ryuk waits: the tests wait at their first removal until you release them, Quayside holds Ryuk too, and Stop silly_hopper waits for it. Below, its fact tiles and the timeline of Ryuk, silly_hopper and bold_meitner still running.",
+    "route": "?flags=testcontainers-control&scenario=w2-testcontainers-kept&now=2026-12-21T16:30:00Z#/tests/93eeda7e-d9e6-4e4e-b870-110ba1f97e0c",
+    "settle": 900
+  }
+]

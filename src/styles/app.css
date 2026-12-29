@@ -25638,3 +25638,414 @@ button.flight-row-head[data-focus-visible] {
   margin: 0;
   font-size: var(--text-sm);
 }
+
+/* ───────────── Tests: Testcontainers' sessions (pages/Tests.tsx, components/TestSwimlane.tsx) ───────────── */
+
+/* A session's language as an icon: its short mark in a well tinted with one of the service colors. */
+.lang-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: var(--hairline) solid color-mix(in oklab, var(--svc), transparent 55%);
+  border-radius: var(--r2);
+  background: color-mix(in oklab, var(--svc), transparent 88%);
+  /* Toward ink, so the mark reads at 4.5:1 or more on its own tint in either theme. */
+  color: color-mix(in oklab, var(--svc), var(--ink) 30%);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-none);
+}
+
+.lang-mark[data-size="sm"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: var(--text-4xs);
+}
+
+.tests-session-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.tests-session-text {
+  display: grid;
+  min-width: 0;
+}
+
+.tests-session-sub {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.tests-status {
+  display: grid;
+  gap: var(--s0);
+}
+
+.tests-status-sub {
+  font-size: var(--text-xs);
+}
+
+.tests-left {
+  color: var(--warn);
+}
+
+/* Keep Containers: one strip under the header, its switch first. */
+.tests-keep {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.tests-keep[data-held] {
+  border-color: color-mix(in oklab, var(--info), transparent 50%);
+  background: var(--info-soft);
+}
+
+.tests-keep-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.tests-keep-text {
+  display: grid;
+  flex: 1;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.tests-keep-title {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.tests-keep > .btn {
+  flex: none;
+}
+
+/* The empty state's DOCKER_HOST, to copy. */
+.tests-connect {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  margin-top: var(--s3);
+}
+
+.tests-connect-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tests-connect-line code {
+  min-width: 0;
+  padding: var(--s0) var(--s2);
+  overflow: hidden;
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tests-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.tests-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
+}
+
+.tests-grid {
+  margin-top: var(--s4);
+}
+
+.tests-grid thead th {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.tests-grid .truncate {
+  display: block;
+  max-width: 24rem;
+}
+
+.tests-ports-note {
+  margin: 0 0 var(--s3);
+  font-size: var(--text-sm);
+}
+
+.tests-stable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tests-stable-reason {
+  display: block;
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.tests-port-input {
+  max-width: 9rem;
+}
+
+.tests-kept-text {
+  margin: 0;
+}
+
+.tests-holds {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tests-holds li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+}
+
+/* The swimlane: a name column, then each container's life along one shared time axis. */
+.swimlane {
+  --lane-name: 13rem;
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.swimlane-axis,
+.lane {
+  display: grid;
+  grid-template-columns: var(--lane-name) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s3);
+}
+
+.swimlane-axis {
+  padding: 0 var(--s4) 0 var(--s3);
+}
+
+.swimlane-axis .lane-track {
+  position: relative;
+  height: 1.25rem;
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.swimlane-tick {
+  position: absolute;
+  bottom: var(--s1);
+  left: var(--x);
+  transform: translateX(-50%);
+  color: var(--ink-3);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.swimlane-tick:first-child {
+  transform: none;
+}
+
+.swimlane-lanes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+}
+
+.lane {
+  min-height: var(--row);
+  padding: var(--s1) var(--s4) var(--s1) var(--s3);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.lane:first-child {
+  border-top: 0;
+}
+
+.lane-name {
+  display: grid;
+  min-width: 0;
+  line-height: var(--leading-tight);
+}
+
+.lane-image {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.lane-track {
+  position: relative;
+  min-height: 1.25rem;
+}
+
+/* Lanes stretch so the line where the tests ended runs from row to row. */
+.lane {
+  align-items: stretch;
+}
+
+.lane > .lane-name {
+  align-self: center;
+}
+
+.lane-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--x);
+  border-left: var(--hairline) dashed var(--ink-3);
+}
+
+.lane-end-key {
+  display: inline-block;
+  width: 0;
+  height: 0.875rem;
+  border-left: var(--hairline) dashed var(--ink-3);
+}
+
+.lane-stretch {
+  position: absolute;
+  top: 50%;
+  left: var(--from);
+  width: calc(var(--to) - var(--from));
+  height: 0.375rem;
+  transform: translateY(-50%);
+  border-radius: var(--r0);
+}
+
+.lane-stretch[data-kind="creating"],
+.lane-stretch[data-kind="stopped"] {
+  height: var(--ring);
+  background: var(--line-strong);
+}
+
+.lane-stretch[data-kind="starting"],
+.lane-stretch-key {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--info), transparent 45%) 0 3px, transparent 3px 6px);
+}
+
+.lane-stretch[data-kind="up"] {
+  background: color-mix(in oklab, var(--ok), transparent 35%);
+}
+
+.lane[data-ryuk] .lane-stretch[data-kind="up"] {
+  background: color-mix(in oklab, var(--ink-3), transparent 55%);
+}
+
+.lane-mark {
+  position: absolute;
+  top: 50%;
+  left: var(--x);
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  transform: translate(-50%, -50%);
+  border-radius: var(--r-round);
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+
+.lane-mark[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.swimlane-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.swimlane-legend-band {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.lane-stretch-key {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0.375rem;
+  border-radius: var(--r0);
+}
+
+@media (forced-colors: active) {
+  .lane-stretch,
+  .lane-stretch-key {
+    border: var(--hairline) solid CanvasText;
+    background: Canvas;
+  }
+
+  .lane-stretch[data-kind="up"] {
+    background: CanvasText;
+  }
+
+  .lang-mark {
+    border-color: CanvasText;
+  }
+}
+
+/* Settings > Test sessions: the stable port rules. */
+.settings-stable-ports {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.settings-stable-list {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-stable-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.settings-stable-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

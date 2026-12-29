@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -75,6 +75,7 @@ const pages = {
   templates: () => import("./pages/Templates"),
   pods: () => import("./pages/Pods"),
   models: () => import("./pages/Models"),
+  tests: () => import("./pages/Tests"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -124,6 +125,8 @@ const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
 const ModelsPage = page(pages.models, (m) => m.ModelsPage);
 /** Models' sidebar glyph loads with its code, so the Labs page adds only its route to startup. */
 const ModelsIcon = lazy(() => import("./lib/models").then((m) => ({ default: m.ModelsIcon })));
+const TestsPage = page(pages.tests, (m) => m.TestsPage);
+const TestSessionPage = page(pages.tests, (m) => m.TestSessionPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -236,6 +239,8 @@ const titles: [RegExp, string][] = [
   [/^\/sandboxes/, "Sandboxes"],
   [/^\/templates/, "Templates"],
   [/^\/models/, "Models"],
+  [/^\/tests\/.+/, "Test Session"],
+  [/^\/tests/, "Tests"],
   [/^\/extensions\/.+/, "Extension"],
   [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
@@ -329,6 +334,7 @@ function Sidebar() {
           <NavItem to="/deploy" icon={Rocket} label="Deploy" />
           <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
           <NavItem to="/sandboxes" icon={Box} label="Sandboxes" />
+          <NavItem to="/tests" icon={TestTubeDiagonal} label="Tests" />
           <NavItem to="/security" icon={ShieldCheck} label="Security" />
           <NavItem to="/storage" icon={Database} label="Storage" />
         </ul>
@@ -520,6 +526,8 @@ function Workspace() {
               <Route path="/sandboxes/:id" element={<SandboxDetailPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/models" element={<ModelsPage />} />
+              <Route path="/tests" element={<TestsPage />} />
+              <Route path="/tests/:id" element={<TestSessionPage />} />
               <Route path="/move" element={<MovePage />} />
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />

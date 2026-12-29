@@ -18,6 +18,8 @@ const PAGES: [RegExp, string][] = [
   [/^\/storage/, "Storage"],
   [/^\/security/, "Security"],
   [/^\/explore/, "Explore"],
+  [/^\/tests\/.+/, "Test session"],
+  [/^\/tests/, "Tests"],
   [/^\/deploy/, "Deploy"],
   [/^\/ai/, "AI"],
   [/^\/diagnostics/, "Diagnostics"],

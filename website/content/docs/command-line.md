@@ -53,6 +53,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
 | `quayside timeline <name>` | What changed on an app or a container and who did it, newest first, as its **Timeline** tab shows. `-n <n>` shows that many (50 unless you say), and `--app` reads the name as an app's when a container has it too. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside models` | The [models](/docs/local-models) on the model servers that answer on this computer, with each one's size, context, GPU lamp and whether it's loaded, and a warning for a server open to your network. `--all` adds the servers that don't answer, and `--json` prints everything. Like `timeline`, it's a [Labs](/docs/labs) feature |
+| `quayside tests` | The [test sessions](/docs/testcontainers) Testcontainers ran through Quayside, newest first, with how each ended. `release <session>` lets a run that Keep Containers holds go on, named by its folder or the start of its ID, and `--all` releases every one. Keep Containers is a Labs feature: while it's off, `release` exits with code 6 |
 | `quayside volumes` | Each volume with how many [save points](/docs/volumes#save-points) it has and why the newest was taken. `list <volume>` lists one volume's save points, `save-point <volume>` takes one, `back-up <volume>` writes a [backup](/docs/volumes#backups) to a folder or a registry, and `restore <volume>` puts back a save point or a backup. [Volumes](/docs/volumes#from-a-terminal) has the options |
 | `quayside storage` | On Windows, each [WSL disk](/docs/storage#wsl-disks) with what it takes on the drive, what's used inside and about how much compacting frees, then the memory WSL's VMs hold |
 | `quayside check [<app>]` | How an app runs on each engine, as its [Portability tab](/docs/app-details#portability) shows. Give an app's name, its compose file or the folder it's in; the folder you're in unless you say. A file or folder is checked without Quayside running, so it fits a CI job. `--engine <engine>` lists what to change on that engine and exits with 1 when something stops the app there |
@@ -142,7 +143,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
-| 5 | There's no container, image, volume, sandbox, engine or page by that name, or Quayside's cluster isn't set up |
+| 5 | There's no container, image, volume, sandbox, test session, engine or page by that name, or Quayside's cluster isn't set up |
 | 6 | The engine or this OS can't do it, or the Labs feature is off |
 | 7 | You answered no, or your organization's policy doesn't allow it |
 | 130 | It was cancelled before it finished |
