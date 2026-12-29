@@ -3,7 +3,7 @@ import { Check, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { useT } from "../lib/i18n";
+import { T, useT } from "../lib/i18n";
 import { openAddRemote, REMOTE_KEY, remoteApi, type RemoteView } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { useUseRemote } from "./RemoteEngines";
@@ -57,8 +57,8 @@ export function RemoteEngineActions({ view }: { view: RemoteView }) {
           <Check size={14} aria-hidden="true" /> {t("remoteEngineSettings.inUse", "In use")}
         </span>
       ) : (
-        <Button size="sm" variant="primary" aria-label={t("remoteEngineSettings.use.label", "Use {{name}}", { name: view.name })} isPending={pending === view.id} onPress={() => void use(view)}>
-          {t("remoteEngineSettings.use.button", "Use")}
+        <Button size="sm" variant="primary" isPending={pending === view.id} onPress={() => void use(view)}>
+          <T id="remoteEngineSettings.use.label" message="Use {{#more}}{{name}}{{/more}}" values={{ more: (rest) => <span className="visually-hidden">{rest}</span>, name: view.name }} />
         </Button>
       )}
     </span>

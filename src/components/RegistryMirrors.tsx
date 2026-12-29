@@ -296,8 +296,8 @@ function MirrorRow({
         )}
       </span>
       <span className="network-cert-actions">
-        <Button size="sm" icon={PlugZap} isDisabled={testing} aria-label={t("registryMirrors.row.test", "Test {{name}}", { name })} onPress={() => setTesting(true)}>
-          {t("registryMirrors.testButton", "Test")}
+        <Button size="sm" icon={PlugZap} isDisabled={testing} onPress={() => setTesting(true)}>
+          <T id="registryMirrors.row.test" message="Test {{#more}}{{name}}{{/more}}" values={{ more: (rest) => <span className="visually-hidden">{rest}</span>, name }} />
         </Button>
         {!registry.locked && (
           <>
@@ -364,8 +364,8 @@ function AddMirror({ registry, view }: { registry: MirrorRegistry; view: Mirrors
         <Label className="field-label">{t("registryMirrors.add.label", "Add a mirror for {{registry}}", { registry: registry.label })}</Label>
         <div className="mirror-add-control">
           <Input className="input mono" placeholder={registry.upstream === "docker.io" ? "https://mirror.gcr.io" : "https://harbor.contoso.com/project"} spellCheck={false} autoComplete="off" />
-          <Button size="sm" icon={PlugZap} isDisabled={!text.trim() || busy} aria-label={t("registryMirrors.add.test", "Test the new mirror for {{registry}}", { registry: registry.label })} onPress={() => setTesting(text.trim())}>
-            {t("registryMirrors.testButton", "Test")}
+          <Button size="sm" icon={PlugZap} isDisabled={!text.trim() || busy} onPress={() => setTesting(text.trim())}>
+            <T id="registryMirrors.add.test" message="Test {{#more}}the new mirror for {{registry}}{{/more}}" values={{ more: (rest) => <span className="visually-hidden">{rest}</span>, registry: registry.label }} />
           </Button>
           <Button size="sm" variant="primary" icon={Plus} type="submit" isPending={busy} isDisabled={!text.trim()}>
             {t("registryMirrors.add.submit", "Add")}

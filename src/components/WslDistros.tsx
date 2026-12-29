@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { BookOpen, Check, ChevronRight, CircleCheck, CircleDashed, CircleSlash, CircleX, Info, LoaderCircle, PlugZap, RefreshCw, Settings2, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Checkbox, Link, Switch } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useActivity } from "../lib/activity";
 import { api, toEngineError } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import {
   DEFAULT_OPTIONS,
   distroHint,
@@ -36,6 +36,9 @@ const stepLamp = (t: Translate): Record<WslStepStatus, LampSpec> => ({
 
 const verdictTone = { pass: "ok", warn: "warn", fail: "danger" } as const;
 const verdictIcon = { pass: CircleCheck, warn: TriangleExclamationPoint, fail: CircleX } as const;
+
+/** The rest of a button's name, for screen readers: the visible words come first in the same message, so they stay part of the name in every language. */
+const hidden = (rest: ReactNode) => <span className="visually-hidden">{rest}</span>;
 
 const listLabel = (t: Translate, action: WslAction, distro: string) =>
   t("wslDistros.timeline.steps", { turnOn: "Steps turning it on for {{distro}}", turnOff: "Steps turning it off for {{distro}}", other: "Test steps for {{distro}}" }, { select: action, distro });
@@ -381,24 +384,17 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
         <div className="wsl-distro-controls">
           <Lamp spec={lamp} />
           {repair && !panel && (
-            <Button
-              size="sm"
-              variant="primary"
-              icon={RefreshCw}
-              aria-label={
-                repair === "update"
-                  ? t("wslDistros.repair.updateIn", "Update Relay in {{distro}}", { distro: distro.name })
-                  : t("wslDistros.repair.setUpIn", "Set Up Again in {{distro}}", { distro: distro.name })
-              }
-              isDisabled={busy}
-              onPress={() => turnOn(distro.options ?? DEFAULT_OPTIONS)}
-            >
-              {repair === "update" ? t("wslDistros.repair.update", "Update Relay") : t("wslDistros.repair.setUp", "Set Up Again")}
+            <Button size="sm" variant="primary" icon={RefreshCw} isDisabled={busy} onPress={() => turnOn(distro.options ?? DEFAULT_OPTIONS)}>
+              {repair === "update" ? (
+                <T id="wslDistros.repair.updateIn" message="Update Relay {{#more}}in {{distro}}{{/more}}" values={{ more: hidden, distro: distro.name }} />
+              ) : (
+                <T id="wslDistros.repair.setUpIn" message="Set Up Again {{#more}}in {{distro}}{{/more}}" values={{ more: hidden, distro: distro.name }} />
+              )}
             </Button>
           )}
           {distro.enabled && (
-            <Button size="sm" icon={PlugZap} aria-label={t("wslDistros.row.testLabel", "Test {{distro}}", { distro: distro.name })} isDisabled={busy} onPress={test}>
-              {t("wslDistros.row.test", "Test")}
+            <Button size="sm" icon={PlugZap} isDisabled={busy} onPress={test}>
+              <T id="wslDistros.row.testLabel" message="Test {{#more}}{{distro}}{{/more}}" values={{ more: hidden, distro: distro.name }} />
             </Button>
           )}
           <Switch
@@ -420,18 +416,17 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
         {distro.enabled && distro.changes.length > 0 && (
           <AriaButton
             className="labs-disclosure"
-            aria-label={t("wslDistros.row.changesLabel", "What Quayside changed in {{distro}}", { distro: distro.name })}
             aria-expanded={open}
             aria-controls={open ? changesId : undefined}
             onPress={() => setOpen((o) => !o)}
           >
             <ChevronRight size={14} className="labs-disclosure-chevron" aria-hidden="true" />
-            {t("wslDistros.row.changes", "What Quayside changed")}
+            <T id="wslDistros.row.changesLabel" message="What Quayside changed {{#more}}in {{distro}}{{/more}}" values={{ more: hidden, distro: distro.name }} />
           </AriaButton>
         )}
-        <Link className="link labs-docs" aria-label={t("wslDistros.row.docsLabel", "Docs for Docker inside {{distro}}", { distro: distro.name })} onPress={() => void openUrl(`${DOCS_URL}wsl-integration`)}>
+        <Link className="link labs-docs" onPress={() => void openUrl(`${DOCS_URL}wsl-integration`)}>
           <BookOpen size={14} aria-hidden="true" />
-          {t("wslDistros.row.docs", "Docs")}
+          <T id="wslDistros.row.docsLabel" message="Docs {{#more}}for Docker inside {{distro}}{{/more}}" values={{ more: hidden, distro: distro.name }} />
         </Link>
       </div>
       {open && (
@@ -473,8 +468,8 @@ export function MissingDistro({ name }: { name: string }) {
     }
   };
   return (
-    <Button size="sm" isPending={busy} aria-label={t("wslDistros.missing.forgetLabel", "Forget {{distro}}", { distro: name })} onPress={() => void forget()}>
-      {t("wslDistros.missing.forget", "Forget")}
+    <Button size="sm" isPending={busy} onPress={() => void forget()}>
+      <T id="wslDistros.missing.forgetLabel" message="Forget {{#more}}{{distro}}{{/more}}" values={{ more: hidden, distro: name }} />
     </Button>
   );
 }
