@@ -407,7 +407,8 @@ function main(argv) {
     const text = catalogText(catalog);
     let current = "";
     try {
-      current = readFileSync(englishFile, "utf8");
+      // A Windows checkout may hold the file with CRLF line ends.
+      current = readFileSync(englishFile, "utf8").replace(/\r\n/g, "\n");
     } catch {
       // Written below.
     }
@@ -438,7 +439,7 @@ function main(argv) {
       return 0;
     }
     const { rose, fell, added } = compareCounts(counts, readBaseline());
-    for (const r of rose) console.error(`${r.file}: ${r.count} untranslated strings, up from ${r.baseline}`);
+    for (const r of rose) console.error(`${r.file}: ${r.count} untranslated strings, up from ${r.baseline}. Put new text through t() or <T> and run extract, or mark text people don't read with // i18n-ignore (docs/localization.md).`);
     for (const f of fell) console.log(`${f.file}: ${f.count}, down from ${f.baseline}`);
     for (const a of added) console.log(`${a.file}: ${a.count} (new file, not in the baseline yet)`);
     console.log(`${total} untranslated strings in src/.`);

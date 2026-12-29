@@ -66,8 +66,8 @@ describe("the untranslated text ratchet", () => {
     const { rose } = compareCounts(countUntranslated(scans), readBaseline());
     const advice = rose.map(
       (r) =>
-        `${r.file} has ${r.count} untranslated strings, up from ${r.baseline}. Put new text people read through t() or <T> (docs/localization.md), ` +
-        `or mark text they don't with // i18n-ignore. \`node scripts/i18n.mjs ratchet --list ${r.file}\` lists them.`,
+        `${r.file} has ${r.count} untranslated strings, up from ${r.baseline}. Put new text people read through t() or <T> and run node scripts/i18n.mjs extract ` +
+        `(docs/localization.md), or mark text they don't read with // i18n-ignore. \`node scripts/i18n.mjs ratchet --list ${r.file}\` lists them.`,
     );
     expect(advice).toEqual([]);
   });
