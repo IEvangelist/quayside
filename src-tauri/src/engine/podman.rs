@@ -193,9 +193,9 @@ fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_
     }
 }
 
-/// The pod each container is in, by container ID, from the same `podman ps --format json` the
-/// containers come from (its `PodName`, and `IsInfra` for the container that holds a pod's
-/// namespaces). Containers outside a pod aren't listed.
+/// The pod each container is in, by container ID, from the same `podman ps --pod --format json`
+/// the containers come from (its `PodName`, which Podman fills in only with `--pod`, and `IsInfra`
+/// for the container that holds a pod's namespaces). Containers outside a pod aren't listed.
 pub fn pods_of(out: &str) -> std::collections::HashMap<String, PodOf> {
     json_records(out)
         .into_iter()
