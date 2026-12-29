@@ -1,14 +1,15 @@
 //! The USB devices tools, listed while the `usb-devices` Labs flag is on: what's plugged in and
 //! where each device is, and attaching one to WSL or detaching it. Sharing a device needs
-//! administrator rights, so it stays on Quayside's Devices page, where Windows asks.
+//! administrator rights, so it stays on Quayside's Devices page, where Windows asks. Attaching asks
+//! every time, as does `run_container` with a device: no policy or earlier answer covers either.
 
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Consent, Ctx, Spec, Stop, ask};
+use super::{Consent, Ctx, Spec, Stop, ask, ask_reaching};
 use crate::{
     engine::error::EngineError,
-    usb::{self, Device, DeviceState, Platform},
+    usb::{self, Device, DeviceState, Node, Platform},
 };
 
 #[derive(Deserialize)]
@@ -60,11 +61,8 @@ pub(super) async fn attach(ctx: &Ctx, spec: &Spec, a: BusArgs, consent: &mut Opt
         _ => {}
     }
     let engine = ctx.host.active().ok_or(Stop::Engine(EngineError::NoEngine))?;
-    let detail = format!(
-        "usbipd-win attaches {name} ({bus}) to WSL, where {}'s containers can have it. Windows can't use it until it's detached.",
-        engine.display_name()
-    );
-    ask(ctx, spec, engine, format!("Attach {name} to WSL?"), detail, consent).await?;
+    let (title, detail, reaches) = attach_prompt(name, &bus, engine.display_name());
+    ask_reaching(ctx, spec, engine, title, detail, reaches, consent).await?;
     let backend = ctx.host.backend().ok();
     usb::attach(backend.as_ref(), &bus).await?;
     Ok(format!("{name} is attached to WSL. list_usb_devices shows its paths there, such as /dev/ttyUSB0, for run_container's devices."))
@@ -81,4 +79,91 @@ pub(super) async fn detach(ctx: &Ctx, spec: &Spec, a: BusArgs, consent: &mut Opt
     ask(ctx, spec, engine, format!("Detach {name} from WSL?"), detail, consent).await?;
     usb::detach(&bus).await?;
     Ok(format!("{name} is detached and back with Windows."))
+}
+
+/// What attaching asks: the question, what it does, and what reaches this computer. A device
+/// reaches past every container, so the last is never empty and it asks every time, whatever the
+/// policy or an earlier answer.
+fn attach_prompt(name: &str, bus: &str, on: &str) -> (String, String, Vec<String>) {
+    (
+        format!("Attach {name} to WSL?"),
+        format!("usbipd-win attaches {name} ({bus}) to WSL, where {on}'s containers can have it. Windows can't use it until it's detached."),
+        vec![format!("{name} goes from Windows to WSL, where containers can talk to it directly.")],
+    )
+}
+
+/// What reaches this computer when an agent gives a container `devices`, one sentence each, for the
+/// prompt's host list, so it asks every time. Each device must be a node of a USB device attached
+/// now, by the path or the stable name `list_usb_devices` shows (`attached`); anything else, a disk,
+/// /dev/mem or a whole bus, is refused with the reason.
+pub(super) fn for_container(devices: &[String], attached: Result<Vec<(Node, String)>, String>) -> Result<Vec<String>, String> {
+    let attached = attached.map_err(|why| format!("Agents can give a container only a USB device attached now, and Quayside can't read which are: {why}"))?;
+    let mut out = Vec::new();
+    for device in devices {
+        let mut parts = device.split(':');
+        let host = parts.next().unwrap_or_default();
+        let Some((node, name)) = attached.iter().find(|(n, _)| n.path == host || n.by_id.as_deref() == Some(host)) else {
+            let paths: Vec<&str> = attached.iter().map(|(n, _)| n.path.as_str()).collect();
+            let now = if paths.is_empty() { "No USB device is attached now.".to_string() } else { format!("Attached now: {}.", paths.join(", ")) };
+            return Err(format!(
+                "{host} isn't a USB device attached now. Agents can give a container only the paths list_usb_devices shows for attached devices (serial ports and /dev/bus/usb/…), never a disk, memory or a whole bus. {now}"
+            ));
+        };
+        let inside = parts.next().filter(|c| *c != host).map(|c| format!(" as {c}")).unwrap_or_default();
+        out.push(format!("The container gets {name} at {}{inside} and can talk to the device directly.", node.path));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mcp::{confirm::Grants, policy},
+        usb::nodes::NodeKind,
+    };
+
+    fn arduino() -> Vec<(Node, String)> {
+        vec![
+            (Node { path: "/dev/ttyACM0".into(), kind: NodeKind::Serial, by_id: Some("/dev/serial/by-id/usb-Arduino_Uno-if00".into()) }, "Arduino Uno".into()),
+            (Node { path: "/dev/bus/usb/001/004".into(), kind: NodeKind::Usb, by_id: None }, "Arduino Uno".into()),
+        ]
+    }
+
+    #[test]
+    fn an_agent_gets_only_the_usb_devices_attached_now() {
+        for refused in ["/dev/sda", "/dev/mem", "/dev/bus/usb", "/dev/nvme0n1:/dev/disk", "/dev/ttyUSB0"] {
+            let why = for_container(&[refused.to_string()], Ok(arduino())).unwrap_err();
+            assert!(
+                why.starts_with(&format!("{} isn't a USB device attached now", refused.split(':').next().unwrap())) && why.contains("/dev/ttyACM0"),
+                "{why}"
+            );
+        }
+        let why = for_container(&["/dev/ttyACM0".into()], Ok(Vec::new())).unwrap_err();
+        assert!(why.contains("No USB device is attached now"), "{why}");
+        let why = for_container(&["/dev/ttyACM0".into()], Err("docker-desktop isn't running".into())).unwrap_err();
+        assert!(why.contains("docker-desktop isn't running"), "{why}");
+
+        let host =
+            for_container(&["/dev/ttyACM0".into(), "/dev/serial/by-id/usb-Arduino_Uno-if00:/dev/board".into(), "/dev/bus/usb/001/004".into()], Ok(arduino()))
+                .unwrap();
+        assert_eq!(
+            host,
+            [
+                "The container gets Arduino Uno at /dev/ttyACM0 and can talk to the device directly.",
+                "The container gets Arduino Uno at /dev/ttyACM0 as /dev/board and can talk to the device directly.",
+                "The container gets Arduino Uno at /dev/bus/usb/001/004 and can talk to the device directly.",
+            ]
+        );
+        // Each one goes in the prompt's host list, so it asks every time: Allow Changes doesn't
+        // answer for it, and neither does an earlier Allow for This Session. Attaching is the same.
+        let (_, _, attaching) = attach_prompt("Arduino Uno", "2-1", "Docker Engine");
+        assert_eq!(attaching, ["Arduino Uno goes from Windows to WSL, where containers can talk to it directly."]);
+        for always in [!host.is_empty(), !attaching.is_empty()] {
+            assert_eq!(policy::decide_call(policy::Level::AllowChanges, super::super::Effect::Change, always), policy::Verdict::Ask);
+            let mut grants = Grants::default();
+            grants.record("run_container", "engine:Docker", crate::mcp::confirm::Decision::AllowSession, always);
+            assert!(!grants.covers("run_container", "engine:Docker", always));
+        }
+    }
 }

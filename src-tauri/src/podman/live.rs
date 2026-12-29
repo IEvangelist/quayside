@@ -242,6 +242,58 @@ async fn kube_play_holds_to_the_policy(b: Backend) {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
+/// Kubernetes YAML is read as Podman reads it: what security review 5 played past the check is
+/// named setting by setting (and so refused for an agent), and Podman plays the YAML Quayside read,
+/// a merge key and fields in other cases included.
+mod kube_play_reads_yaml_as_podman_does {
+    #[tokio::test]
+    #[ignore = "live: needs Podman"]
+    async fn podman() {
+        if let Some(b) = crate::live::backend(crate::engine::model::EngineKind::Podman).await {
+            super::kube_play_reads_yaml_as_podman_does(b).await
+        }
+    }
+}
+
+async fn kube_play_reads_yaml_as_podman_does(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    // Planned only: nothing here is played.
+    let review = format!(
+        "kind: Pod\nmetadata:\n  name: quayside-live-review\n  annotations: {{io.podman.annotations.volumes-from/tool: other, seccomp.security.alpha.kubernetes.io/pod: unconfined}}\nSpec:\n  HostNetwork: true\n  Containers:\n    - &tool\n      Name: tool\n      Image: docker.io/library/{ALPINE}\n      SecurityContext: {{Privileged: true}}\n      Resources: {{Limits: {{podman.io/device=/dev/sda: 1}}}}\n    - {{<<: *tool, Name: copy}}\n---\nkind: PersistentVolumeClaim\nmetadata:\n  name: quayside-live-review\n  annotations: {{volume.podman.io/type: none, volume.podman.io/device: /, volume.podman.io/mount-options: bind}}\n"
+    );
+    let plan = b.kube_plan(&review, false).await.unwrap();
+    let said = plan.host.join("\n");
+    for setting in [
+        "sets hostNetwork: true",
+        "Container tool in Pod quayside-live-review sets privileged: true",
+        "Container copy in Pod quayside-live-review sets privileged: true",
+        "the host's device /dev/sda",
+        "io.podman.annotations.volumes-from/tool",
+        "seccomp.security.alpha.kubernetes.io/pod: unconfined",
+        "volume.podman.io/device: /",
+        "volume.podman.io/type: none",
+        "volume.podman.io/mount-options: bind",
+    ] {
+        assert!(said.contains(setting), "missing {setting:?} in:\n{said}");
+    }
+
+    let pod = "quayside-live-kube-merge";
+    let _ = b.pod_remove_as(pod, true, Actor::You).await;
+    let yaml = format!(
+        "apiVersion: v1\nKind: Pod\nmetadata:\n  name: {pod}\nspec:\n  Containers:\n    - &web\n      name: web\n      Image: docker.io/library/{ALPINE}\n      Command: [\"sleep\", \"600\"]\n      Env: [{{name: FROM, value: anchor}}]\n    - <<: *web\n      name: second\n"
+    );
+    let plan = b.kube_plan(&yaml, false).await.unwrap();
+    assert!(plan.host.is_empty() && plan.problems.is_empty(), "{:?} {:?}", plan.host, plan.problems);
+    let scratch = temp_dir("kube-merge");
+    let request = PlayRequest { yaml, replace: false, start: true };
+    let made = b.kube_play_as(&request, &scratch, CancellationToken::new(), &mut |_| {}, Actor::You).await.unwrap();
+    assert_eq!(made, [pod]);
+    let second = b.inspect(ObjectType::Container, &format!("{pod}-second")).await.expect("the merged container is made");
+    assert!(second["Config"]["Env"].as_array().unwrap().iter().any(|e| e == "FROM=anchor"), "it has what the merge gave it: {second}");
+    b.pod_remove_as(pod, true, Actor::You).await.unwrap();
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// A secret's value reaches a container as a file and as a variable, and goes when it's removed.
 async fn secrets_reach_containers(b: Backend) {
     let mount = SecretMount { name: "quayside-live-secret".into(), ..Default::default() };

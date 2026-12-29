@@ -28167,6 +28167,17 @@ button.flight-row-head[data-focus-visible] {
   overflow-wrap: anywhere;
 }
 
+/* What setup moved aside or left: long Windows paths wrap anywhere rather than widen the page. */
+.win-untrusted {
+  display: grid;
+  gap: var(--s2);
+  max-width: 80ch;
+  margin: 0;
+  padding-left: var(--s4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .win-remove {
   display: grid;
   gap: var(--s3);

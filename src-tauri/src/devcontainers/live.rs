@@ -145,7 +145,7 @@ async fn lifecycle(b: Backend, cli: Cli, route: Route, folder: String, data: Pat
     let mut events = Vec::new();
     let op = |action| Op { action, key: key.clone(), no_cache: false };
     let who = || Who { actor: Actor::You, tool: None };
-    let said = actions::run(&b, &dev, &op(Action::Rebuild), who(), Some((&cli, &route)), &token, &mut |e| events.push(e)).await.unwrap();
+    let said = actions::run(&b, &dev, &op(Action::Rebuild), who(), Some((&cli, &route)), None, &token, &mut |e| events.push(e)).await.unwrap();
     eprintln!("rebuilt in {:.1} s: {said}", started.elapsed().as_secs_f64());
     let steps = finished(&events);
     for id in ["remove", "create", "hook:onCreateCommand", "hook:postCreateCommand", "hook:postStartCommand"] {
@@ -158,14 +158,14 @@ async fn lifecycle(b: Backend, cli: Cli, route: Route, folder: String, data: Pat
     assert_eq!(dev.app.status.phase, Phase::Up);
 
     // Stop, then Start.
-    actions::run(&b, &dev, &op(Action::Stop), who(), None, &token, &mut |_| {}).await.unwrap();
+    actions::run(&b, &dev, &op(Action::Stop), who(), None, None, &token, &mut |_| {}).await.unwrap();
     let dev = commands::find(&b, &data, &key).await.unwrap();
     assert_eq!(dev.app.status.phase, Phase::Stopped);
-    actions::run(&b, &dev, &op(Action::Start), who(), None, &token, &mut |_| {}).await.unwrap();
+    actions::run(&b, &dev, &op(Action::Start), who(), None, None, &token, &mut |_| {}).await.unwrap();
     let dev = commands::find(&b, &data, &key).await.unwrap();
     assert_eq!(dev.app.status.phase, Phase::Up);
 
     // Remove: its container goes, and with its folder never opened in Quayside, so does it.
-    actions::run(&b, &dev, &op(Action::Remove), who(), None, &token, &mut |_| {}).await.unwrap();
+    actions::run(&b, &dev, &op(Action::Remove), who(), None, None, &token, &mut |_| {}).await.unwrap();
     assert!(commands::find(&b, &data, &key).await.is_err(), "gone from the list");
 }

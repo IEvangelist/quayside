@@ -720,6 +720,30 @@ pub fn state_word(state: DeviceState) -> &'static str {
     }
 }
 
+/// The device nodes of the USB devices attached now where `backend`'s containers run, each with
+/// its device's name: exactly the paths `list_usb_devices` reports, by path and stable name. Agents
+/// may give a container only these (`mcp::tools::devices::for_container`). The error says why
+/// there are none to read.
+pub async fn attached_nodes(backend: &Backend) -> Result<Vec<(Node, String)>, String> {
+    let view = read().await;
+    if let Some(reason) = view.unsupported {
+        return Err(reason);
+    }
+    if let Some(error) = view.error {
+        return Err(error);
+    }
+    let engine = engine_devices(Some(backend), backend.kind).await;
+    if !engine.supported {
+        return Err(engine.reason.unwrap_or_else(|| format!("{}'s containers can't have USB devices.", backend.kind.display_name())));
+    }
+    let nodes: Vec<(Node, String)> = view.devices.iter().flat_map(|d| nodes_of(d, &engine.devices).into_iter().map(|n| (n, d.name.clone()))).collect();
+    match engine.reason {
+        // Why none could be read: a remote engine's devices are that computer's, or WSL isn't running.
+        Some(reason) if nodes.is_empty() => Err(reason),
+        _ => Ok(nodes),
+    }
+}
+
 /// The Devices page in one answer: each device with where it is, its paths where the engine runs
 /// and the running containers that have it. A resting engine isn't woken to look inside it.
 pub async fn report(backend: Option<&Backend>) -> serde_json::Value {

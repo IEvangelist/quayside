@@ -39,7 +39,9 @@ export type SetupVerdict =
   | { kind: "restart" }
   | { kind: "stopped" }
   | { kind: "ready"; version: string }
-  | { kind: "broken"; reason: string };
+  | { kind: "broken"; reason: string }
+  /** Set up, but something other than the engine's service holds its pipe's name: setting up again doesn't help. */
+  | { kind: "held"; reason: string };
 
 /** One thing Set Up changes. */
 export interface SetupChange {
@@ -83,6 +85,11 @@ export interface WindowsStatus {
   process: boolean;
   hyperv: boolean;
   engine: EngineFacts;
+  /**
+   * What the setup or removal that just ran did with folders it didn't trust: one it moved aside,
+   * or a data root it left. Only on the status those return.
+   */
+  notes?: string[];
 }
 
 export interface SetupProgress {
@@ -184,6 +191,7 @@ export function verdictLamp(v: SetupVerdict): LampSpec {
     case "restart":
       return { tone: "warn", label: "Restart needed", icon: RotateCw };
     case "broken":
+    case "held":
       return { tone: "danger", label: "Can't be used", icon: CircleX };
     case "blocked":
       return { tone: "idle", label: "Not available", icon: Ban };
@@ -202,6 +210,7 @@ export function verdictSentence(v: SetupVerdict): string {
     case "restart":
       return "Restart Windows to finish turning on its Containers feature. After that, using Windows containers starts the engine.";
     case "broken":
+    case "held":
     case "blocked":
       return v.reason;
   }

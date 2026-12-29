@@ -125,7 +125,12 @@ async fn the_timeline_reads_ready_on_its_own_pipe() {
     for step in status.steps.iter().filter(|s| s.id != StepId::Hyperv) {
         assert_eq!(step.lamp, Lamp::Ok, "{}: {}", step.title, step.result);
     }
-    assert_eq!(pipe().await, Pipe::Open, "this account may use the engine's pipe");
+    assert_eq!(pipe().await, Pipe::Open, "this account may use the engine's pipe, served by the service as SYSTEM");
+    assert!(service_pid().is_some(), "the service manager names the service's process");
+    // The Docker API endpoint's route checks each connection, and the service passes.
+    let route = crate::dockerapi::upstream::route_for(&b).await.unwrap();
+    let connected = crate::dockerapi::upstream::connect(&route).await;
+    assert!(connected.is_ok(), "the real service passes the pipe check: {:?}", connected.err());
     let os = b.run(strings(&["version", "--format", "{{.Server.Os}}"]), Duration::from_secs(30)).await.unwrap();
     assert_eq!(os.trim(), "windows");
     let started = Instant::now();
@@ -282,4 +287,183 @@ async fn removes_the_engine_and_its_data() {
     assert!(!program_dir().exists(), "{} is gone", program_dir().display());
     assert!(!tools_dir(&dir).exists() && !dir.join(RECORD_FILE).exists());
     assert!(matches!(detect().await.state, EngineState::SetupRequired { .. }));
+    assert!(status.notes.is_empty(), "setup made the data root, so removal trusts and deletes it: {:?}", status.notes);
+    assert!(!data_root().exists(), "{} is gone", data_root().display());
+}
+
+// ───────────── The data root ─────────────
+
+/// Folders of a test's own in ProgramData, standing in for the data root and what it may point
+/// to, deleted when the test ends with whatever was moved aside next to them.
+struct Scratch(Vec<PathBuf>);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
+            let parent = path.parent().unwrap_or(path);
+            for entry in std::fs::read_dir(parent).into_iter().flatten().flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&name) {
+                    remove_tree(&entry.path());
+                }
+            }
+        }
+    }
+}
+
+/// `rd /s /q`, which deletes a junction inside the tree rather than what it points to.
+#[cfg(windows)]
+fn remove_tree(path: &Path) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("cmd.exe").args(["/d", "/c"]).raw_arg(format!(r#"rd /s /q "{}""#, path.display())).output();
+}
+
+#[cfg(not(windows))]
+fn remove_tree(_: &Path) {}
+
+/// Paths in ProgramData for a data root test, or None when this account can't make the changes
+/// the administrator step makes without a prompt: `windows-latest` can.
+fn scratch(names: &[&str]) -> Option<(Scratch, Vec<PathBuf>)> {
+    if !cfg!(windows) {
+        skip("the data root is Windows'");
+        return None;
+    }
+    if std::env::var_os("QUAYSIDE_LIVE_WINDOWS_SETUP").is_none() {
+        skip("the data root's checks make folders as an administrator; set QUAYSIDE_LIVE_WINDOWS_SETUP=1 where this account has those rights without a prompt");
+        return None;
+    }
+    let base = data_root().parent().expect("ProgramData").to_path_buf();
+    let paths: Vec<PathBuf> = names.iter().map(|n| base.join(format!("quayside-live-{n}-{}", std::process::id()))).collect();
+    let scratch = Scratch(paths.clone());
+    drop(Scratch(paths.clone()));
+    Some((scratch, paths))
+}
+
+/// Runs the data root's part of setup (`claim`) or removal on `root` in this process's Windows
+/// PowerShell, as the administrator step would.
+async fn root_step(claim: bool, root: &Path) -> setup::Ended {
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let markers = crate::live::temp_dir(&format!("root-step-{}", RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let script = setup::root_script(claim, root, &markers).unwrap();
+    let mut args = strings(&["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand"]);
+    args.push(crate::wsldoctor::elevate::encoded(&script));
+    let out = cli::command(&crate::wsldoctor::elevate::powershell().unwrap(), &args).output().await.unwrap();
+    let ended = setup::Ended::read(&markers, out.status.code());
+    let _ = std::fs::remove_dir_all(&markers);
+    assert_eq!(ended.result.as_deref(), Some("done"), "{ended:?}\n{}", String::from_utf8_lossy(&out.stderr));
+    ended
+}
+
+/// Runs `line` in cmd.exe as written: its quotes go to cmd untouched, where Rust's own quoting
+/// would escape them as `\"`, which cmd doesn't read.
+#[cfg(windows)]
+fn shell(line: &str) {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("cmd.exe").args(["/d", "/c"]).raw_arg(line).output().unwrap();
+    assert!(out.status.success(), "{line}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+#[cfg(not(windows))]
+fn shell(line: &str) {
+    unreachable!("{line}: the data root's tests run only on Windows");
+}
+
+/// The account name Windows gives `sid`, as the administrator step's check names it.
+fn account_of(sid: &str) -> String {
+    let script = format!("(New-Object System.Security.Principal.SecurityIdentifier '{sid}').Translate([System.Security.Principal.NTAccount]).Value");
+    let out = std::process::Command::new(crate::wsldoctor::elevate::powershell().unwrap())
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+#[cfg(windows)]
+fn is_link(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+}
+
+#[cfg(not(windows))]
+fn is_link(_: &Path) -> bool {
+    false
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: makes folders in ProgramData as an administrator"]
+async fn a_data_root_others_could_change_or_a_link_is_moved_aside_and_replaced() {
+    let Some((_scratch, paths)) = scratch(&["root", "target"]) else { return };
+    let (root, target) = (&paths[0], &paths[1]);
+
+    // Made by setup: kept as it is the next time.
+    let made = root_step(true, root).await;
+    assert!(made.moved.is_empty(), "{made:?}");
+    assert_eq!(std::fs::read_to_string(root.join(r"config\daemon.json")).unwrap(), "{}");
+    assert!(root_step(true, root).await.moved.is_empty(), "the folder setup made passes its own check");
+
+    // An extra entry, for an account other than SYSTEM and Administrators (Users): moved aside,
+    // kept with what's in it, and replaced.
+    std::fs::write(root.join("planted.txt"), "planted").unwrap();
+    std::fs::write(root.join(r"config\daemon.json"), r#"{"hosts":["tcp://0.0.0.0:2375"]}"#).unwrap();
+    shell(&format!(r#"icacls "{}" /grant *S-1-5-32-545:(OI)(CI)M"#, root.display()));
+    let users = account_of("S-1-5-32-545");
+    let ended = root_step(true, root).await;
+    assert_eq!(ended.moved.len(), 1, "{ended:?}");
+    let (from, to, why) = &ended.moved[0];
+    assert_eq!(Path::new(from), root.as_path());
+    assert_eq!(why, &format!("entry {users}"));
+    assert!(to.starts_with(&format!("{}.moved-", root.display())), "{to}");
+    assert_eq!(std::fs::read_to_string(Path::new(to).join("planted.txt")).unwrap(), "planted", "kept for you to look through");
+    assert!(!root.join("planted.txt").exists(), "a new folder");
+    assert_eq!(std::fs::read_to_string(root.join(r"config\daemon.json")).unwrap(), "{}", "written fresh");
+    assert!(ended.notes()[0].contains(&format!("its permissions let {users} in")), "{:?}", ended.notes());
+
+    // Made first by anyone: ProgramData's own entries let Users in.
+    shell(&format!(r#"rd /s /q "{}""#, root.display()));
+    std::fs::create_dir(root).unwrap();
+    let ended = root_step(true, root).await;
+    assert_eq!(ended.moved.len(), 1, "{ended:?}");
+    assert!(ended.moved[0].2.starts_with("entry ") || ended.moved[0].2.starts_with("owner "), "{ended:?}");
+
+    // A junction to another folder: the junction itself is moved aside, and nothing is written
+    // into what it points to.
+    shell(&format!(r#"rd /s /q "{}""#, root.display()));
+    std::fs::create_dir(target).unwrap();
+    std::fs::write(target.join("keep.txt"), "keep").unwrap();
+    shell(&format!(r#"mklink /J "{}" "{}""#, root.display(), target.display()));
+    let ended = root_step(true, root).await;
+    assert_eq!(ended.moved.len(), 1, "{ended:?}");
+    assert_eq!(ended.moved[0].2, "link");
+    assert!(is_link(Path::new(&ended.moved[0].1)), "the junction moved, not its target");
+    assert!(!is_link(root) && root.join(r"config\daemon.json").is_file(), "a real folder now");
+    assert_eq!(std::fs::read_to_string(target.join("keep.txt")).unwrap(), "keep");
+    assert!(!target.join("config").exists(), "nothing written through the junction");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: makes folders in ProgramData as an administrator"]
+async fn removing_the_data_root_leaves_a_junctions_target_and_a_folder_others_could_change() {
+    let Some((_scratch, paths)) = scratch(&["remove", "elsewhere", "theirs"]) else { return };
+    let (root, target, theirs) = (&paths[0], &paths[1], &paths[2]);
+    assert!(root_step(true, root).await.moved.is_empty());
+    std::fs::create_dir_all(root.join(r"image\layer")).unwrap();
+    std::fs::write(root.join(r"image\layer\file.txt"), "layer").unwrap();
+    std::fs::create_dir(target).unwrap();
+    std::fs::write(target.join("keep.txt"), "keep").unwrap();
+    shell(&format!(r#"mklink /J "{}" "{}""#, root.join("link").display(), target.display()));
+
+    let ended = root_step(false, root).await;
+    assert_eq!((&ended.left, &ended.kept), (&None, &None), "{ended:?}");
+    assert!(!root.exists(), "{} is gone", root.display());
+    assert_eq!(std::fs::read_to_string(target.join("keep.txt")).unwrap(), "keep", "the junction's target is untouched");
+
+    // A data root setup didn't make is left as it is, and said.
+    std::fs::create_dir(theirs).unwrap();
+    std::fs::write(theirs.join("theirs.txt"), "theirs").unwrap();
+    let ended = root_step(false, theirs).await;
+    let (kept, why) = ended.kept.clone().expect("left, with why");
+    assert_eq!(Path::new(&kept), theirs.as_path());
+    assert!(why.starts_with("entry ") || why.starts_with("owner "), "{why}");
+    assert!(theirs.join("theirs.txt").is_file());
+    assert!(ended.notes()[0].starts_with(&format!("Quayside didn't delete {}", theirs.display())), "{:?}", ended.notes());
 }

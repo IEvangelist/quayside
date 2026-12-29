@@ -86,7 +86,8 @@ pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
         }
         // Quayside answers for Apple itself, on its own socket.
         EngineKind::Apple => Ok(Route::Socket(crate::engine::apple::socket_path().display().to_string())),
-        // Docker's Windows engine serves its own pipe, which only this account and administrators open.
+        // Docker's Windows engine serves its own pipe, which only this account and administrators
+        // open, and each connection goes through only while the service's own process serves it.
         EngineKind::WindowsContainers => Ok(Route::Socket(crate::engine::windows::PIPE.to_string())),
     }
 }
@@ -191,19 +192,25 @@ impl AsyncWrite for ProcessIo {
     }
 }
 
-/// A named pipe's client end, waiting up to 5 seconds while the pipe is busy.
+/// A named pipe's client end, waiting up to 5 seconds while the pipe is busy. A connection to Quayside's
+/// Windows engine's pipe, whose name every account on the PC shares, goes through only while the
+/// engine's own service serves it (`engine::windows::verify`); otherwise it's refused and nothing is sent.
 #[cfg(windows)]
 pub async fn open_pipe(path: &str) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     use tokio::net::windows::named_pipe::ClientOptions;
     const ERROR_PIPE_BUSY: i32 = 231;
     let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let pipe = loop {
         match ClientOptions::new().open(path) {
-            Ok(pipe) => return Ok(pipe),
+            Ok(pipe) => break pipe,
             Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(50)).await,
             Err(e) => return Err(e),
         }
+    };
+    if crate::engine::windows::is_engine_pipe(path) {
+        crate::engine::windows::verify(&pipe).map_err(|why| io::Error::new(io::ErrorKind::PermissionDenied, why))?;
     }
+    Ok(pipe)
 }
 
 #[cfg(windows)]

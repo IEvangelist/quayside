@@ -807,5 +807,11 @@
 			"linux": "Quayside runs Linux containers on {{engines}}.",
 			"windows": "Quayside runs Windows containers on Windows Containers."
 		}
+	},
+	"windows": {
+		"untrusted": {
+			"dismiss": "Dismiss",
+			"title": "Quayside didn't use folders others could change"
+		}
 	}
 }

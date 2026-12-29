@@ -60,7 +60,7 @@ export const flows = [
       { expect: { role: "listitem", within: reaching }, count: 3 },
       { expect: reaching, text: "agent runs privileged (privileged: true), with the host's devices and every capability." },
       { expect: reaching, text: "agent mounts C:\\Users\\dev\\.ssh, outside the app's folder, read-only." },
-      { expect: reaching, text: "probe uses the host's network instead of its own (network_mode: host)." },
+      { expect: reaching, text: "probe adds the capabilities NET_ADMIN, NET_RAW (cap_add)." },
       { expect: { text: "Quayside asks every time an agent wants to reach this computer past its containers." } },
       { expect: { role: "button", name: "Allow for This Session" }, count: 0 },
       { expect: { role: "button", name: "Allow", exact: true } },

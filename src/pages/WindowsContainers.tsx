@@ -37,6 +37,7 @@ import { api, toEngineError, type EngineErrorPayload } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
 import { useEngine } from "../lib/engine";
 import { useFeatures, isOn } from "../lib/features";
+import { useT } from "../lib/i18n";
 import type { StepStatus } from "../lib/netdiag";
 import { platform } from "../lib/platform";
 import { useUi } from "../lib/ui";
@@ -303,7 +304,8 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
     }
   })();
 
-  const tone = v.kind === "ready" ? "ok" : v.kind === "broken" ? "danger" : v.kind === "blocked" || v.kind === "stopped" ? "info" : "warn";
+  const tone = v.kind === "ready" ? "ok" : v.kind === "broken" || v.kind === "held" ? "danger" : v.kind === "blocked" || v.kind === "stopped" ? "info" : "warn";
+  // A held pipe is another account's or program's doing, which setting up again doesn't change.
   const offerSetUp = !running && (v.kind === "setup" || v.kind === "broken");
   const removable = v.kind !== "setup" && v.kind !== "blocked" && status.engine.installed != null;
 
@@ -324,6 +326,7 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
           {run.error.detail && <p className="mono win-detail">{run.error.detail}</p>}
         </Banner>
       )}
+      {!running && <Untrusted status={status} />}
       {offerSetUp && <ApprovalCard status={status} onSetUp={setUp} />}
 
       <Section id="win-steps" title="Setup">
@@ -404,6 +407,37 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
         </Button>
       </div>
     </>
+  );
+}
+
+/**
+ * What the setup or removal that just ran did with folders it didn't trust: a data root someone
+ * else made first, or a link, moved aside and kept for you to look through, or left in place.
+ * Stays until dismissed or the timeline is read again.
+ */
+function Untrusted({ status }: { status: WindowsStatus }) {
+  const t = useT();
+  const client = useQueryClient();
+  const notes = status.notes ?? [];
+  if (notes.length === 0) return null;
+  const dismiss = () => client.setQueryData<WindowsStatus>(WINDOWS_STATUS_KEY, (s) => (s ? { ...s, notes: [] } : s));
+  return (
+    <Banner
+      tone="warn"
+      icon={FolderLock}
+      title={t("windows.untrusted.title", "Quayside didn't use folders others could change")}
+      actions={
+        <Button size="sm" onPress={dismiss}>
+          {t("windows.untrusted.dismiss", "Dismiss")}
+        </Button>
+      }
+    >
+      <ul className="win-untrusted">
+        {notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+    </Banner>
   );
 }
 

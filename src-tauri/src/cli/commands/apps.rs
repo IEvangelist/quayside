@@ -342,7 +342,7 @@ fn run_job(req: Request) -> BoxFuture<Result<Value, Failure>> {
         let name = target.name.ok_or_else(|| Failure::usage("Name the app."))?;
         let (engine, _) = req.engine().await?;
         let action = target.action;
-        let op = AppOp { action, name: name.clone(), file: target.file, remove_volumes: target.remove_volumes };
+        let op = AppOp { action, name: name.clone(), file: target.file, remove_volumes: target.remove_volumes, checked: None };
         let job = req.job("app");
         crate::commands::app_job(req.app.clone(), req.state(), engine, op, job.id.clone(), req.channel("line"), Caller::current()).await?;
         Ok(json!({ "app": name, "action": format!("{action:?}").to_lowercase(), "removeVolumes": target.remove_volumes }))

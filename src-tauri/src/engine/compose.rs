@@ -5,6 +5,7 @@
 //! doesn't apply is reported as a warning rather than silently ignored.
 
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, HashMap},
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -12,12 +13,107 @@ use std::{
 
 use oneyaml::{Mapping, Value as Yaml};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::{
     EnvVar, compose_merge,
     error::{EngineError, EngineResult},
     files, split_command,
 };
+
+// ───────────── What a project was read from ─────────────
+
+/// The files a project was read from, each with the SHA-256 of what was read, or None where a
+/// file was looked for and wasn't there (an override file, `.env`), so one made later counts as a
+/// change. A run that reads the same files with the same hashes reads the same project.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Inputs(BTreeMap<PathBuf, Option<String>>);
+
+thread_local! {
+    /// What the `recorded` call running on this thread has read so far.
+    static READING: RefCell<Option<BTreeMap<PathBuf, Option<String>>>> = const { RefCell::new(None) };
+}
+
+impl Inputs {
+    /// Notes a file read (its bytes) or looked for and missing (None), while `recorded` runs. It
+    /// hashes nothing otherwise, so ordinary reads cost one thread-local check.
+    pub fn note(path: &Path, bytes: Option<&[u8]>) {
+        READING.with(|r| {
+            if let Some(read) = r.borrow_mut().as_mut() {
+                // A file read twice in one load (a stack's second parse) keeps its first reading.
+                read.entry(path.to_path_buf()).or_insert_with(|| bytes.map(sha256));
+            }
+        });
+    }
+
+    /// Adds files read elsewhere, such as a dev container's devcontainer.json.
+    pub fn add(&mut self, path: &Path, bytes: Option<&[u8]>) {
+        self.0.insert(path.to_path_buf(), bytes.map(sha256));
+    }
+
+    /// Folds in another reading's files.
+    pub fn extend(&mut self, other: Inputs) {
+        for (path, hash) in other.0 {
+            self.0.entry(path).or_insert(hash);
+        }
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = &Path> {
+        self.0.keys().map(PathBuf::as_path)
+    }
+
+    /// The first file that differs between this reading and `now`: changed, made or removed, and
+    /// otherwise one read before and not now or now and not before (an env file a changed file no
+    /// longer names, or newly names).
+    pub fn changed(&self, now: &Inputs) -> Option<PathBuf> {
+        let differs = self.0.iter().find(|(path, hash)| now.0.get(*path).is_some_and(|h| h != *hash)).map(|(p, _)| p.clone());
+        differs.or_else(|| self.0.keys().find(|p| !now.0.contains_key(*p)).cloned()).or_else(|| now.0.keys().find(|p| !self.0.contains_key(*p)).cloned())
+    }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Runs `f`, which reads a project, and returns the files it read with their hashes.
+pub fn recorded<T>(f: impl FnOnce() -> T) -> (T, Inputs) {
+    let before = READING.with(|r| r.borrow_mut().replace(BTreeMap::new()));
+    let value = f();
+    let read = READING.with(|r| std::mem::replace(&mut *r.borrow_mut(), before)).unwrap_or_default();
+    // A reading nested in another counts for both.
+    READING.with(|r| {
+        if let Some(outer) = r.borrow_mut().as_mut() {
+            for (path, hash) in &read {
+                outer.entry(path.clone()).or_insert_with(|| hash.clone());
+            }
+        }
+    });
+    (value, Inputs(read))
+}
+
+/// `std::fs::read_to_string` for a file a project is read from, noted by `recorded`.
+pub fn read_input(path: impl AsRef<Path>) -> std::io::Result<String> {
+    let path = path.as_ref();
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            Inputs::note(path, Some(&bytes));
+            String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+        }
+        Err(e) => {
+            Inputs::note(path, None);
+            Err(e)
+        }
+    }
+}
+
+/// Whether a file a project may be read from is there, noted as looked for when it isn't.
+pub fn input_exists(path: &Path) -> bool {
+    let there = path.is_file();
+    if !there {
+        Inputs::note(path, None);
+    }
+    there
+}
 
 /// File names Compose looks for, in order.
 pub const FILE_NAMES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
@@ -1463,7 +1559,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
     let mut env_refs = Vec::new();
     for (file, required) in env_files {
         let path = resolve_path(dir, &file);
-        match std::fs::read_to_string(&path) {
+        match read_input(&path) {
             Ok(text) => environment.extend(parse_env_file(&text)),
             Err(_) if !required => {}
             Err(_) => issues.push(Issue::MissingEnvFile { service: name.to_string(), path: path.clone() })?,
@@ -1636,7 +1732,7 @@ fn expose(v: Option<&Yaml>) -> Vec<(u16, String)> {
 /// Variables for interpolation: `.env` beside the compose file, overridden by the environment.
 /// A stack launched from Templates also gets its passwords from the credential store.
 pub fn variables(dir: &Path) -> HashMap<String, String> {
-    let mut vars: HashMap<String, String> = std::fs::read_to_string(dir.join(".env")).map(|t| parse_env_file(&t).into_iter().collect()).unwrap_or_default();
+    let mut vars: HashMap<String, String> = read_input(dir.join(".env")).map(|t| parse_env_file(&t).into_iter().collect()).unwrap_or_default();
     vars.extend(std::env::vars());
     vars.extend(crate::templates::stack_variables(dir));
     vars
@@ -1695,7 +1791,7 @@ fn with(vars: &HashMap<String, String>, extra: &[(String, String)]) -> HashMap<S
 
 fn read(file: &Path) -> EngineResult<(String, PathBuf, PathBuf)> {
     let file = find_file(file)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", file.display())))?;
+    let text = read_input(&file).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", file.display())))?;
     let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
     Ok((text, file, dir))
 }
@@ -1710,8 +1806,9 @@ pub fn parse_lenient(source: &str, file: &Path, dir: &Path, vars: &HashMap<Strin
 
 /// Reads one compose file of a project into YAML, interpolated with `vars`.
 fn read_part(path: &Path, vars: &HashMap<String, String>, issues: &mut Issues) -> EngineResult<Mapping> {
-    let text = std::fs::read_to_string(path).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", path.display())))?;
-    let mut value: Yaml = oneyaml::from_str_with(&text, &oneyaml::Compat::serde_yaml()).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", path.display())))?;
+    let text = read_input(path).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", path.display())))?;
+    let mut value: Yaml =
+        oneyaml::from_str_with(&text, &oneyaml::Compat::serde_yaml()).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", path.display())))?;
     interpolate_root(&mut value, &mut Interp { vars, service: None, issues })?;
     match value {
         Yaml::Mapping(m) => Ok(m),
@@ -1749,7 +1846,7 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
     for include in compose_merge::includes(&root, dir) {
         let mut inc_vars = variables(&include.project_dir);
         for env in &include.env_files {
-            if let Ok(text) = std::fs::read_to_string(env) {
+            if let Ok(text) = read_input(env) {
                 inc_vars.extend(parse_env_file(&text));
             }
         }

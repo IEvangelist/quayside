@@ -11,6 +11,14 @@
 //! writes in full and passes inline (`wsldoctor::elevate`), so Windows asks once. The script copies
 //! the engine into Program Files and checks each copy's SHA-256 there, where your own account
 //! can't change it, before registering the service. Removing reverses it.
+//!
+//! The data root, in ProgramData, is a folder any account can make first. The script reuses it
+//! only if it's a real folder (not a link) that only SYSTEM and Administrators own and can open,
+//! read from one handle that never follows links; otherwise it's moved aside, kept for you to look
+//! through, and a new one is made with those permissions in the same call that creates it. The same
+//! goes for `config` inside it, and `daemon.json` is written fresh every time. Removal deletes the
+//! data root only when it passes that check, with `rd /s /q`, which deletes links inside it without
+//! following them.
 
 use std::{
     path::{Path, PathBuf},
@@ -103,6 +111,11 @@ pub enum Verdict {
     Broken {
         reason: String,
     },
+    /// Set up, but something other than the engine's service holds its pipe's name. Setting up again
+    /// doesn't change that, so the page offers no Set Up, only the reason.
+    Held {
+        reason: String,
+    },
 }
 
 /// One thing Set Up changes.
@@ -151,6 +164,9 @@ pub struct Status {
     pub process: bool,
     pub hyperv: bool,
     pub engine: EngineFacts,
+    /// What the setup or removal that just ran did with folders it didn't trust. Only on the
+    /// status those return; reading the timeline again doesn't repeat it.
+    pub notes: Vec<String>,
 }
 
 /// Everything `build` reads, gathered by `status`.
@@ -259,10 +275,11 @@ pub fn build(input: &Input) -> Status {
         id: StepId::Service,
         title: "Engine service",
         evidence: vec![fact("Service", SERVICE), fact("Pipe", PIPE), fact("Starts", "When Quayside needs it")],
-        ..match (blocked, input.registered, input.pipe) {
+        ..match (blocked, input.registered, &input.pipe) {
             (true, ..) => lamp(Lamp::Off, "Not available here."),
             (_, false, _) => lamp(Lamp::Todo, format!("Set Up registers {SERVICE}, which starts only when Quayside needs it.")),
             (_, true, Some(Pipe::Denied)) => lamp(Lamp::Fail, "Another account on this PC set it up, so this account can't use its pipe."),
+            (_, true, Some(Pipe::Taken(who))) => lamp(Lamp::Fail, format!("{who} holds its pipe instead of the engine, so Quayside sends it nothing.")),
             (_, true, Some(Pipe::Open)) if answering => lamp(Lamp::Ok, format!("Running Docker Engine {}.", input.version.clone().unwrap_or_default())),
             (_, true, Some(Pipe::Open)) => lamp(Lamp::Warn, "Its pipe is open, but the engine didn't answer."),
             (_, true, _) if restart => lamp(Lamp::Off, "Registered. It starts after Windows restarts."),
@@ -280,10 +297,11 @@ pub fn build(input: &Input) -> Status {
     } else if !installed || containers == FeatureState::Off {
         Verdict::Setup
     } else {
-        match (input.pipe, &input.version) {
+        match (&input.pipe, &input.version) {
             (Some(Pipe::Denied), _) => {
                 Verdict::Broken { reason: "Another account on this PC set up the Windows engine. Set it up again from this account to use it here.".into() }
             }
+            (Some(Pipe::Taken(who)), _) => Verdict::Held { reason: super::taken_reason(who) },
             (Some(Pipe::Open), Some(version)) => Verdict::Ready { version: version.clone() },
             (Some(Pipe::Open), None) => Verdict::Broken { reason: "The engine's pipe is open but it didn't answer. Restart it, or set it up again.".into() },
             _ => Verdict::Stopped,
@@ -311,7 +329,11 @@ pub fn build(input: &Input) -> Status {
                 false,
             ));
             changes.push(change(format!("Register the service {SERVICE}, listening on {PIPE}. It starts only when Quayside needs it."), true, false));
-            changes.push(change(format!("Keep its images, containers and volumes in {}.", data_root().display()), true, false));
+            changes.push(change(
+                format!("Keep its images, containers and volumes in {}, which only administrators can change. A folder there that others can change, or a link, is moved aside first.", data_root().display()),
+                true,
+                false,
+            ));
             changes.push(change(
                 "Let your account start and stop the service and use its pipe, so Quayside never asks for administrator rights again.",
                 true,
@@ -341,6 +363,7 @@ pub fn build(input: &Input) -> Status {
             sha256: download.map(|d| d.sha256.to_string()),
             account: Some(input.record.account.clone()).filter(|a| !a.is_empty()),
         },
+        notes: Vec::new(),
     }
 }
 
@@ -409,10 +432,9 @@ pub async fn status(fresh: bool) -> EngineResult<Status> {
     let mut version = None;
     if registered {
         let found = super::pipe().await;
+        let open = found == Pipe::Open;
         pipe = Some(found);
-        if found == Pipe::Open
-            && let Some(exe) = super::cli_path(data_dir)
-        {
+        if open && let Some(exe) = super::cli_path(data_dir) {
             let mut args = docker_prefix();
             args.extend(strings(&["version", "--format", "{{.Server.Version}}"]));
             version = cli::run(&exe, &args, Duration::from_secs(20)).await.ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -467,11 +489,108 @@ function Mark([string]$name, [string]$text) { [IO.File]::WriteAllText((Join-Path
 function Run([string]$exe, [string[]]$params) { $ErrorActionPreference = 'Continue'; $out = (& $exe @params 2>&1 | Out-String).Trim(); if ($LASTEXITCODE -ne 0) { throw "$(Split-Path -Leaf $exe) exited with $LASTEXITCODE. $out" } }
 "#;
 
+/// The engine's folders, checked and made without following links. `Check` opens the path itself,
+/// never a link's target, and reads what it is and who may open it from that one handle: `missing`,
+/// `ok` for a folder only SYSTEM and Administrators own and appear in, or why not (`link`, `file`,
+/// `open`, `owner <account>`, `entry <account>`, `unreadable`). `Make` creates a folder with only
+/// those two in the same call, and fails when anything is already there. `Claim` keeps a folder
+/// that passes, and otherwise moves what's there aside, kept with a timestamp, noting it in the
+/// `moved` marker as `path|moved to|why`, and makes a new one.
+const ROOT_HELPERS: &str = r#"Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+public static class QuaysideRoot {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string p, uint a, uint s, IntPtr sa, uint d, uint f, IntPtr t);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(IntPtr h, [Out] uint[] i);
+  [DllImport("advapi32.dll")] static extern int GetSecurityInfo(IntPtr h, int t, int i, IntPtr o, IntPtr g, IntPtr d, IntPtr s, out IntPtr sd);
+  [DllImport("advapi32.dll")] static extern int GetSecurityDescriptorLength(IntPtr sd);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+  [StructLayout(LayoutKind.Sequential)] struct SA { public int n; public IntPtr d; public int i; }
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, ref SA sa);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string a, string b, int f);
+  static bool Admin(SecurityIdentifier s) { return s != null && (s.Value == "S-1-5-18" || s.Value == "S-1-5-32-544"); }
+  static string Name(SecurityIdentifier s) { if (s == null) return "nobody"; try { return s.Translate(typeof(NTAccount)).Value; } catch { return s.Value; } }
+  public static string Check(string p) {
+    IntPtr h = CreateFileW(p, 0x20080, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+    if (h == new IntPtr(-1)) { int e = Marshal.GetLastWin32Error(); return e == 2 || e == 3 ? "missing" : "unreadable"; }
+    try {
+      uint[] i = new uint[13];
+      if (!GetFileInformationByHandle(h, i)) return "unreadable";
+      if ((i[0] & 0x400) != 0) return "link";
+      if ((i[0] & 0x10) == 0) return "file";
+      IntPtr sd;
+      if (GetSecurityInfo(h, 1, 5, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out sd) != 0) return "unreadable";
+      try {
+        byte[] b = new byte[GetSecurityDescriptorLength(sd)];
+        Marshal.Copy(sd, b, 0, b.Length);
+        RawSecurityDescriptor r = new RawSecurityDescriptor(b, 0);
+        if (!Admin(r.Owner)) return "owner " + Name(r.Owner);
+        if (r.DiscretionaryAcl == null) return "open";
+        foreach (GenericAce a in r.DiscretionaryAcl) { KnownAce k = a as KnownAce; if (k == null) return "open"; if (!Admin(k.SecurityIdentifier)) return "entry " + Name(k.SecurityIdentifier); }
+        return "ok";
+      } finally { LocalFree(sd); }
+    } finally { CloseHandle(h); }
+  }
+  public static int Make(string p) {
+    RawSecurityDescriptor r = new RawSecurityDescriptor("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+    byte[] b = new byte[r.BinaryLength];
+    r.GetBinaryForm(b, 0);
+    GCHandle g = GCHandle.Alloc(b, GCHandleType.Pinned);
+    try { SA sa = new SA(); sa.n = Marshal.SizeOf(typeof(SA)); sa.d = g.AddrOfPinnedObject(); return CreateDirectoryW(p, ref sa) ? 0 : Marshal.GetLastWin32Error(); } finally { g.Free(); }
+  }
+  public static int Move(string a, string b) { return MoveFileExW(a, b, 0) ? 0 : Marshal.GetLastWin32Error(); }
+}
+'@
+function Claim([string]$p) {
+  for ($n = 0; $n -lt 3; $n++) {
+    $why = [QuaysideRoot]::Check($p)
+    if ($why -eq 'ok') { return }
+    if ($why -ne 'missing') {
+      $stamp = $p + '.moved-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+      $to = $stamp
+      for ($k = 1; (($e = [QuaysideRoot]::Move($p, $to)) -eq 183 -or $e -eq 80) -and $k -le 20; $k++) { $to = "$stamp-$k" }
+      if ($e) { throw "Windows couldn't move $p aside (error $e)." }
+      [IO.File]::AppendAllText((Join-Path $dir 'moved'), "$p|$to|$why`n")
+    }
+    $e = [QuaysideRoot]::Make($p)
+    if (-not $e) { return }
+    if ($e -ne 183) { throw "Windows couldn't make $p (error $e)." }
+  }
+  throw "Something else kept making $p while setup ran."
+}
+"#;
+
+/// Makes the engine's data root and `config` as `ROOT_HELPERS` says, and writes `daemon.json`
+/// fresh: deleting first removes a link there rather than writing through it.
+const CLAIM_ROOT: &str = r#"  Claim $root
+  $conf = Join-Path $root 'config'
+  Claim $conf
+  $json = Join-Path $conf 'daemon.json'
+  [IO.File]::Delete($json)
+  [IO.File]::WriteAllText($json, '{}')
+"#;
+
+/// Deletes the data root when it passes `Check`, with `rd /s /q`, which deletes a link inside it
+/// rather than what it points to; the path reaches cmd through the environment, so nothing in it is
+/// read as a command. One that doesn't pass is left as it is, noted in `kept` with why.
+const REMOVE_ROOT: &str = r#"  Mark 'step' 'data'
+  $why = [QuaysideRoot]::Check($root)
+  if ($why -eq 'ok') {
+    $env:QUAYSIDE_ROOT = $root
+    & { $ErrorActionPreference = 'Continue'; & cmd.exe /d /c rd /s /q '"%QUAYSIDE_ROOT%"' 2>&1 | Out-Null }
+    if ([QuaysideRoot]::Check($root) -ne 'missing') { Mark 'left' $root }
+  } elseif ($why -ne 'missing') { Mark 'kept' "$root|$why" }
+"#;
+
 /// The script that sets up what `plan` says, reporting to the marker folder `dir`: `started` once
 /// you approve, `step` as it goes, and `result` at the end: `done`, `restart`, `checksum: <file>
 /// <expected> <actual>` or `failed: <message>`.
 pub fn setup_script(plan: &AdminPlan, dir: &Path) -> EngineResult<String> {
-    let mut s = format!("$dir = {}\n{HELPERS}Mark 'started' \"$PID\"\n$restart = $false\ntry {{\n", check_path(dir)?);
+    let helpers = if plan.install.is_some() { ROOT_HELPERS } else { "" };
+    let mut s = format!("$dir = {}\n{HELPERS}{helpers}Mark 'started' \"$PID\"\n$restart = $false\ntry {{\n", check_path(dir)?);
     for (on, step, feature) in [(plan.containers, "containers", "Containers"), (plan.hyperv, "hyperv", "Microsoft-Hyper-V")] {
         if on {
             s.push_str(&format!(
@@ -501,18 +620,7 @@ pub fn setup_script(plan: &AdminPlan, dir: &Path) -> EngineResult<String> {
     $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $to).Hash.ToLowerInvariant()
     if ($got -ne $f[1]) {{ Remove-Item -LiteralPath $to -Force; Mark 'result' ('checksum: ' + $f[0] + ' ' + $f[1] + ' ' + $got); exit 2 }}
   }}
-  $fresh = -not (Test-Path -LiteralPath $root)
-  if ($fresh) {{ New-Item -ItemType Directory -Path $root | Out-Null }}
-  $owner = (Get-Acl -LiteralPath $root).GetOwner([Security.Principal.SecurityIdentifier]).Value
-  if ($fresh -or ($owner -ne 'S-1-5-32-544' -and $owner -ne 'S-1-5-18')) {{
-    Run 'icacls.exe' @($root, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
-    Run 'icacls.exe' @($root, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/T', '/C', '/Q')
-  }}
-  $conf = Join-Path $root 'config'
-  New-Item -ItemType Directory -Force -Path $conf | Out-Null
-  $json = Join-Path $conf 'daemon.json'
-  if (-not (Test-Path -LiteralPath $json)) {{ [IO.File]::WriteAllText($json, '{{}}') }}
-  Run $dockerd @('--register-service', '--service-name', $svc, '-H', 'npipe:////./pipe/quayside_windows_engine', '--data-root', $root, '--exec-root', (Join-Path $root 'exec-root'), '--pidfile', (Join-Path $root 'dockerd.pid'), '--config-file', $json, '--group', {name}, '--exec-opt', 'isolation=process')
+{CLAIM_ROOT}  Run $dockerd @('--register-service', '--service-name', $svc, '-H', 'npipe:////./pipe/quayside_windows_engine', '--data-root', $root, '--exec-root', (Join-Path $root 'exec-root'), '--pidfile', (Join-Path $root 'dockerd.pid'), '--config-file', $json, '--group', {name}, '--exec-opt', 'isolation=process')
   Run 'sc.exe' @('config', $svc, 'start=', 'demand', 'DisplayName=', 'Quayside Windows Engine')
   Run 'sc.exe' @('description', $svc, 'Docker''s Windows engine for Quayside. Quayside starts it when you use Windows containers.')
   $sd = ((& sc.exe sdshow $svc) | Out-String) -replace '\s', ''
@@ -538,9 +646,10 @@ pub fn setup_script(plan: &AdminPlan, dir: &Path) -> EngineResult<String> {
 /// The script that removes the service and the engine's programs, and with `data`, its images,
 /// containers and volumes. Windows' features stay as they are: other programs may use them.
 pub fn remove_script(program_dir: &Path, data_root: &Path, data: bool, dir: &Path) -> EngineResult<String> {
+    let helpers = if data { ROOT_HELPERS } else { "" };
     let mut s = format!(
         r#"$dir = {dir}
-{HELPERS}Mark 'started' "$PID"
+{HELPERS}{helpers}Mark 'started' "$PID"
 try {{
   $svc = '{SERVICE}'
   $bin = {bin}
@@ -560,10 +669,22 @@ try {{
         root = check_path(data_root)?,
     );
     if data {
-        s.push_str("  Mark 'step' 'data'\n  if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $root) { Mark 'left' $root } }\n");
+        s.push_str(REMOVE_ROOT);
     }
     s.push_str("} catch { Mark 'result' ('failed: ' + $_.Exception.Message); exit 1 }\nMark 'result' 'done'\nexit 0\n");
     Ok(s)
+}
+
+/// Only the data root's part of setup (`claim`) or of removal, on `root`, for the live tests,
+/// which run it on a folder of their own.
+#[cfg(test)]
+pub fn root_script(claim: bool, root: &Path, dir: &Path) -> EngineResult<String> {
+    Ok(format!(
+        "$dir = {dir}\n{HELPERS}{ROOT_HELPERS}$root = {root}\ntry {{\n{part}}} catch {{ Mark 'result' ('failed: ' + $_.Exception.Message); exit 1 }}\nMark 'result' 'done'\nexit 0\n",
+        dir = check_path(dir)?,
+        root = check_path(root)?,
+        part = if claim { CLAIM_ROOT } else { REMOVE_ROOT },
+    ))
 }
 
 /// How the administrator step ended.
@@ -573,12 +694,40 @@ pub struct Ended {
     pub result: Option<String>,
     /// A folder Windows couldn't delete.
     pub left: Option<String>,
+    /// Folders setup found unsafe to reuse and moved aside: where each was, where it went, and why.
+    pub moved: Vec<(String, String, String)>,
+    /// The data root, left as it is because it failed the check, and why.
+    pub kept: Option<(String, String)>,
 }
 
 impl Ended {
     pub fn read(dir: &Path, code: Option<i32>) -> Ended {
         let text = |name: &str| std::fs::read_to_string(dir.join(name)).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        Ended { code, result: text("result"), left: text("left") }
+        let moved = text("moved")
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| {
+                let mut parts = line.trim().splitn(3, '|');
+                Some((parts.next()?.to_string(), parts.next()?.to_string(), parts.next()?.to_string()))
+            })
+            .collect();
+        let kept = text("kept").and_then(|t| t.split_once('|').map(|(path, why)| (path.to_string(), why.to_string())));
+        Ended { code, result: text("result"), left: text("left"), moved, kept }
+    }
+
+    /// What setup or removal did with folders it didn't trust, one sentence each.
+    pub fn notes(&self) -> Vec<String> {
+        let mut notes: Vec<String> = self
+            .moved
+            .iter()
+            .map(|(from, to, why)| {
+                format!("{from} wasn't safe to reuse: {}. Setup moved it to {to} and made a new one. Quayside doesn't use what's in it; look through it, then delete it.", unsafe_because(why))
+            })
+            .collect();
+        if let Some((root, why)) = &self.kept {
+            notes.push(format!("Quayside didn't delete {root}: {}. Check what's in it, then delete it yourself.", unsafe_because(why)));
+        }
+        notes
     }
 
     /// Whether Windows needs a restart to finish, or why the step failed.
@@ -612,12 +761,26 @@ impl Ended {
     }
 }
 
-/// What setup and removal send while they run: the step under way and a line about it.
+/// What setup or removal sends while it runs: the step under way and a line about it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub step: Option<&'static str>,
     pub line: String,
+}
+
+/// Why `Check` in the administrator step didn't trust a folder, from what it wrote.
+fn unsafe_because(why: &str) -> String {
+    match why.split_once(' ') {
+        Some(("owner", who)) => format!("it belongs to {who}, not to SYSTEM or Administrators"),
+        Some(("entry", who)) => format!("its permissions let {who} in, and only SYSTEM and Administrators should be"),
+        _ => match why {
+            "link" => "it's a link to another folder".into(),
+            "file" => "it's a file, not a folder".into(),
+            "open" => "its permissions let anyone in".into(),
+            _ => "Windows wouldn't show an administrator its permissions".into(),
+        },
+    }
 }
 
 /// The step a marker names, as the timeline knows it.
@@ -744,12 +907,18 @@ pub async fn run_setup(data_dir: &Path, job: &str, hyperv: bool, token: &Cancell
         }),
     };
     let mut restart = record.restart_pending && super::reboot_pending();
+    let mut notes = Vec::new();
     if !plan.is_empty() {
         let dir = markers(data_dir, "windows-engine", job)?;
         let script = setup_script(&plan, &dir)?;
         let ended = elevated(&script, &dir, token, send).await;
         let _ = std::fs::remove_dir_all(&dir);
-        restart |= ended?.outcome()?;
+        let ended = ended?;
+        restart |= ended.outcome()?;
+        notes = ended.notes();
+        for line in &notes {
+            send(Progress { step: Some("engine"), line: line.clone() });
+        }
     }
     host::forget_probe();
     let dockerd = pins.iter().find(|(file, _)| *file == "dockerd.exe").map_or("", |(_, sha)| sha);
@@ -774,7 +943,7 @@ pub async fn run_setup(data_dir: &Path, job: &str, hyperv: bool, token: &Cancell
         super::start().await?;
         send(Progress { step: Some("service"), line: "The engine is running.".into() });
     }
-    status(true).await
+    Ok(Status { notes, ..status(true).await? })
 }
 
 /// Removes the service and the engine's programs, and with `data` its images, containers and
@@ -803,10 +972,14 @@ pub async fn run_remove(data_dir: &Path, job: &str, data: bool, token: &Cancella
     let _ = std::fs::remove_dir_all(tools_dir(data_dir));
     let _ = std::fs::remove_file(data_dir.join(super::RECORD_FILE));
     host::forget_probe();
-    if let Some(left) = ended.left {
+    if let Some(left) = &ended.left {
         send(Progress { step: Some("data"), line: format!("Windows couldn't delete everything in {left}. Delete it after Windows restarts.") });
     }
-    status(true).await
+    let notes = ended.notes();
+    for line in &notes {
+        send(Progress { step: Some("data"), line: line.clone() });
+    }
+    Ok(Status { notes, ..status(true).await? })
 }
 
 // ───────────── Commands ─────────────

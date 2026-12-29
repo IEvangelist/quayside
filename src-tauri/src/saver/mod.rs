@@ -13,7 +13,7 @@
 //! How each engine rests is in `engines`.
 
 pub mod commands;
-mod engines;
+pub(crate) mod engines;
 pub(crate) mod idle;
 #[cfg(test)]
 mod live;

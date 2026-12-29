@@ -1152,7 +1152,7 @@ mod live {
         // Rebuild through Quayside: the CLI removes the container and makes a new one.
         let dev = commands::find(&b, &data, &key).await.expect("listed from its labels");
         let op = Op { action: Action::Rebuild, key: key.clone(), no_cache: false };
-        actions::run(&b, &dev, &op, Who { actor: Actor::You, tool: None }, Some((&cli, &route)), &token, &mut |_| {}).await.unwrap();
+        actions::run(&b, &dev, &op, Who { actor: Actor::You, tool: None }, Some((&cli, &route)), None, &token, &mut |_| {}).await.unwrap();
         let dev = commands::find(&b, &data, &key).await.expect("still listed");
         let second = dev.containers()[0].0.to_string();
         assert!(!same_id(&second, &first), "Rebuild made a new container");
