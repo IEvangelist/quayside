@@ -29,6 +29,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative } from "../lib/format";
 import { highlight } from "../lib/highlight";
+import { T, useT, type Translate } from "../lib/i18n";
 import { isRecord, readJson, writeJson } from "../lib/storage";
 import { useAppActions } from "./Apps";
 import { PageHeading } from "../components/PageHeading";
@@ -46,15 +47,21 @@ const DOCS = {
   deployCommand: "https://aspire.dev/reference/cli/commands/aspire-deploy/",
 };
 
-const TARGETS: { icon: LucideIcon; title: string; body: string; href: string }[] = [
-  { icon: Container, title: "Docker Compose", body: "Any machine with Docker or Podman.", href: DOCS.compose },
-  { icon: Ship, title: "Kubernetes", body: "The cluster your kubectl context points at.", href: DOCS.kubernetes },
-  { icon: Cloud, title: "Azure Container Apps", body: "Serverless containers, provisioned for you.", href: DOCS.azure },
-  { icon: Boxes, title: "Azure Kubernetes Service", body: "A managed cluster, set up end to end.", href: DOCS.azure },
-  { icon: CloudUpload, title: "Azure App Service", body: "Web apps with slots and CI/CD.", href: DOCS.azure },
+/** Where Aspire deploys: each product by its name, and what it is. */
+const targets = (t: Translate): { icon: LucideIcon; title: string; body: string; href: string }[] => [
+  // i18n-ignore-start: product names
+  { icon: Container, title: "Docker Compose", body: t("deploy.targets.compose", "Any machine with Docker or Podman."), href: DOCS.compose },
+  { icon: Ship, title: "Kubernetes", body: t("deploy.targets.kubernetes", "The cluster your kubectl context points at."), href: DOCS.kubernetes },
+  { icon: Cloud, title: "Azure Container Apps", body: t("deploy.targets.containerApps", "Serverless containers, provisioned for you."), href: DOCS.azure },
+  { icon: Boxes, title: "Azure Kubernetes Service", body: t("deploy.targets.kubernetesService", "A managed cluster, set up end to end."), href: DOCS.azure },
+  { icon: CloudUpload, title: "Azure App Service", body: t("deploy.targets.appService", "Web apps with slots and CI/CD."), href: DOCS.azure },
+  // i18n-ignore-end
 ];
 
+// i18n-ignore: a user agent token
 const isWindows = navigator.userAgent.includes("Windows");
+// Tools by their names, and their commands.
+// i18n-ignore-start
 const INSTALL = isWindows
   ? [
       { label: "PowerShell", command: "irm https://aspire.dev/install.ps1 | iex", lang: "powershell" },
@@ -64,6 +71,7 @@ const INSTALL = isWindows
       { label: "Shell", command: "curl -sSL https://aspire.dev/install.sh | bash" },
       { label: "Homebrew", command: "brew install --cask microsoft/aspire/aspire" },
     ];
+// i18n-ignore-end
 
 type AppHostLanguage = "csharp" | "typescript" | "go";
 
@@ -94,8 +102,12 @@ const load = (): DeployMemory => {
 
 const leaf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
+/** The publish job running, by its id: its title follows the language, so it can't be the key. */
+let publishJob: string | null = null;
+
 /** One line of code or a command, highlighted like the file previews, scrolling rather than wrapping. */
 function Command({ label, command, lang = "shellscript" }: { label?: string; command: string; lang?: string }) {
+  const t = useT();
   const html = useQuery({ queryKey: ["snippet", lang, command], queryFn: () => highlight(command, lang), staleTime: Infinity });
   return (
     <div className="deploy-cmd">
@@ -108,7 +120,7 @@ function Command({ label, command, lang = "shellscript" }: { label?: string; com
           {command}
         </code>
       )}
-      <CopyButton value={command} label={`Copy ${command}`} />
+      <CopyButton value={command} label={t("deploy.command.copy", "Copy {{command}}", { command })} />
     </div>
   );
 }
@@ -125,7 +137,8 @@ function DocLink({ href, children }: { href: string; children: ReactNode }) {
 type StepState = "done" | "current" | "todo" | "warn";
 
 function Step({ n, state, title, children }: { n: number; state: StepState; title: string; children: ReactNode }) {
-  const status = { done: "Done", current: "Next", todo: "To do", warn: "Needs attention" }[state];
+  const t = useT();
+  const status = { done: t("deploy.step.done", "Done"), current: t("deploy.step.next", "Next"), todo: t("deploy.step.todo", "To do"), warn: t("deploy.step.needsAttention", "Needs attention") }[state];
   return (
     <li className="flow-step" data-state={state}>
       <span className="flow-marker" aria-hidden="true">
@@ -147,6 +160,7 @@ function Step({ n, state, title, children }: { n: number; state: StepState; titl
  * exactly what will ship, then hands off to `aspire deploy`.
  */
 export function DeployPage() {
+  const t = useT();
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
   const { runTask, jobs, cancel } = useActivity();
@@ -164,12 +178,12 @@ export function DeployPage() {
 
   const apphost = memory.apphost;
   const published = memory.published;
-  const title = apphost ? `Publish ${leaf(apphost)}` : "";
-  const job = jobs.find((j) => j.kind === "task" && j.status === "running" && j.title === title);
+  const title = apphost ? t("deploy.publishTask", "Publish {{apphost}}", { apphost: leaf(apphost) }) : "";
+  const job = jobs.find((j) => j.kind === "task" && j.status === "running" && j.id === publishJob);
   const publishing = !!job;
 
   const chooseApphost = async () => {
-    const picked = await open({ directory: true, multiple: false, title: "Choose your AppHost folder" });
+    const picked = await open({ directory: true, multiple: false, title: t("deploy.chooseApphostFolder", "Choose your AppHost folder") });
     if (typeof picked === "string") {
       setFailure(null);
       remember({ apphost: picked });
@@ -183,6 +197,7 @@ export function DeployPage() {
       engine,
       title,
       async (id, onOutput) => {
+        publishJob = id;
         try {
           const result = await api.aspirePublish(apphost, id, onOutput);
           remember({ apphost, published: { at: Date.now(), ...result } });
@@ -192,7 +207,7 @@ export function DeployPage() {
           throw e;
         }
       },
-      { title: `Published ${leaf(apphost)}`, invalidate: [] },
+      { title: t("deploy.publishedTask", "Published {{apphost}}", { apphost: leaf(apphost) }), invalidate: [] },
     );
   };
 
@@ -204,102 +219,116 @@ export function DeployPage() {
     <div className="page deploy-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Deploy</PageHeading>
-          <span className="page-meta">with Aspire</span>
+          <PageHeading>{t("deploy.title", "Deploy")}</PageHeading>
+          <span className="page-meta">{t("deploy.withAspire", "with Aspire")}</span>
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={BookOpen} onPress={() => void openUrl(DOCS.howItWorks)}>
-            How Deployment Works
+            {t("deploy.howDeploymentWorks", "How Deployment Works")}
           </Button>
         </div>
       </header>
 
       <p className="deploy-lede">
-        Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will
-        ship on {activeInfo?.displayName ?? "your engine"}, then deploy it.
+        {activeInfo
+          ? t("deploy.lede", "Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will ship on {{engine}}, then deploy it.", { engine: activeInfo.displayName })
+          : t("deploy.ledeNoEngine", "Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will ship on your engine, then deploy it.")}
       </p>
 
       <div className="deploy-layout">
         <section className="deploy-card deploy-flow" aria-labelledby="deploy-flow">
-          <h2 id="deploy-flow">Ship an app</h2>
+          <h2 id="deploy-flow">{t("deploy.shipApp", "Ship an app")}</h2>
           <ol className="flow">
-            <Step n={1} state={cli.isPending ? "todo" : installed ? "done" : "current"} title="Get the Aspire CLI">
+            <Step n={1} state={cli.isPending ? "todo" : installed ? "done" : "current"} title={t("deploy.getAspireCli", "Get the Aspire CLI")}>
               {cli.isPending ? (
-                <p className="flow-text">Checking…</p>
+                <p className="flow-text">{t("deploy.checking", "Checking…")}</p>
               ) : installed ? (
                 <div className="flow-row">
-                  <p className="flow-text">Version {cli.data?.version ?? "unknown"} is installed.</p>
-                  <IconButton size="sm" icon={RefreshCw} label="Check again" isDisabled={cli.isFetching} onPress={() => void cli.refetch()} />
+                  <p className="flow-text">{t("deploy.versionInstalled", "Version {{version}} is installed.", { version: cli.data?.version ?? t("deploy.versionUnknown", "unknown") })}</p>
+                  <IconButton size="sm" icon={RefreshCw} label={t("deploy.checkAgain", "Check again")} isDisabled={cli.isFetching} onPress={() => void cli.refetch()} />
                 </div>
               ) : (
                 <>
-                  <p className="flow-text">Install it with one command, then check again.</p>
+                  <p className="flow-text">{t("deploy.installOneCommandCheck", "Install it with one command, then check again.")}</p>
                   {INSTALL.map((i) => (
                     <Command key={i.label} {...i} />
                   ))}
                   <div className="flow-actions">
                     <Button size="sm" icon={RefreshCw} isPending={cli.isFetching} onPress={() => void cli.refetch()}>
-                      Check Again
+                      {t("deploy.checkAgainButton", "Check Again")}
                     </Button>
-                    <DocLink href={DOCS.install}>Other ways to install</DocLink>
+                    <DocLink href={DOCS.install}>{t("deploy.otherWaysInstall", "Other ways to install")}</DocLink>
                   </div>
                 </>
               )}
             </Step>
 
-            <Step n={2} state={apphost ? "done" : installed ? "current" : "todo"} title="Choose your AppHost">
+            <Step n={2} state={apphost ? "done" : installed ? "current" : "todo"} title={t("deploy.chooseApphost", "Choose your AppHost")}>
               {apphost ? (
                 <div className="flow-row">
                   <code className="mono flow-path" title={apphost} translate="no">
                     {apphost}
                   </code>
                   <Button size="sm" variant="quiet" onPress={() => void chooseApphost()}>
-                    Change…
+                    {t("deploy.change", "Change…")}
                   </Button>
                 </div>
               ) : (
                 <>
                   <p className="flow-text">
-                    The folder with your AppHost: <code className="mono">apphost.cs</code>, <code className="mono">apphost.mts</code>, <code className="mono">apphost.go</code> or an AppHost project. Aspire looks inside it.
+                    <T
+                      id="deploy.apphostFolder"
+                      message="The folder with your AppHost: {{cs}}, {{mts}}, {{go}} or an AppHost project. Aspire looks inside it."
+                      values={{
+                        // i18n-ignore-start: file names
+                        cs: <code className="mono">apphost.cs</code>,
+                        mts: <code className="mono">apphost.mts</code>,
+                        go: <code className="mono">apphost.go</code>,
+                        // i18n-ignore-end
+                      }}
+                    />
                   </p>
                   <div className="flow-actions">
                     <Button size="sm" variant={installed ? "primary" : "default"} icon={FolderOpen} onPress={() => void chooseApphost()}>
-                      Choose Folder…
+                      {t("deploy.chooseFolder", "Choose Folder…")}
                     </Button>
-                    <DocLink href={DOCS.firstDeploy}>New to Aspire? Start here</DocLink>
+                    <DocLink href={DOCS.firstDeploy}>{t("deploy.newAspireStartHere", "New to Aspire? Start here")}</DocLink>
                   </div>
                 </>
               )}
             </Step>
 
-            <Step n={3} state={composeState} title="Add a Docker Compose environment">
+            <Step n={3} state={composeState} title={t("deploy.addDockerComposeEnvironment", "Add a Docker Compose environment")}>
               <p className="flow-text">
                 {composeState === "warn"
-                  ? "The last publish didn't produce a Compose file. Add the integration and one line to your AppHost, then publish again."
-                  : "Publishing then writes a Compose file Quayside can run. Add the integration, then one line to your AppHost."}
+                  ? t("deploy.lastPublishDidntProduce", "The last publish didn't produce a Compose file. Add the integration and one line to your AppHost, then publish again.")
+                  : t("deploy.publishingWritesComposeFile", "Publishing then writes a Compose file Quayside can run. Add the integration, then one line to your AppHost.")}
               </p>
+              {/* i18n-ignore: a command */}
               <Command command="aspire add docker" />
               <div className="flow-code">
                 <Segmented<AppHostLanguage>
-                  label="AppHost language"
+                  label={t("deploy.apphostLanguage", "AppHost language")}
                   value={language}
                   onChange={setLanguage}
                   options={[
+                    // i18n-ignore-start: languages by their names
                     { id: "csharp", label: "C#" },
                     { id: "typescript", label: "TypeScript" },
                     { id: "go", label: "Go" },
+                    // i18n-ignore-end
                   ]}
                 />
                 <Command command={COMPOSE_CODE[language]} lang={language} />
               </div>
-              <DocLink href={DOCS.dockerIntegration}>Docker Compose integration</DocLink>
+              <DocLink href={DOCS.dockerIntegration}>{t("deploy.dockerComposeIntegration", "Docker Compose integration")}</DocLink>
             </Step>
 
-            <Step n={4} state={publishState} title="Publish and run it here">
+            <Step n={4} state={publishState} title={t("deploy.publishRunHere", "Publish and run it here")}>
               {publishing ? (
                 <>
                   <p className="flow-text flow-busy">
-                    <LoaderCircle className="lamp-spin" size={14} aria-hidden="true" /> Publishing {leaf(apphost!)}… this builds and starts the AppHost once.
+                    <LoaderCircle className="lamp-spin" size={14} aria-hidden="true" /> {t("deploy.publishing", "Publishing {{apphost}}… this builds and starts the AppHost once.", { apphost: leaf(apphost!) })}
                   </p>
                   {tail.length > 0 && (
                     <pre className="flow-log mono" aria-live="polite">
@@ -308,7 +337,7 @@ export function DeployPage() {
                   )}
                   <div className="flow-actions">
                     <Button size="sm" onPress={() => job && cancel(job.id)}>
-                      Cancel
+                      {t("deploy.cancel", "Cancel")}
                     </Button>
                   </div>
                 </>
@@ -317,71 +346,89 @@ export function DeployPage() {
                   <p className="flow-text flow-error">{failure}</p>
                   <div className="flow-actions">
                     <Button size="sm" variant="primary" icon={Upload} onPress={publish}>
-                      Try Again
+                      {t("deploy.tryAgain", "Try Again")}
                     </Button>
                   </div>
                 </>
               ) : published ? (
                 <>
                   <p className="flow-text">
-                    Published {formatRelative(published.at / 1000)} to{" "}
-                    <code className="mono" title={published.output} translate="no">
-                      {leaf(published.output)}
-                    </code>
-                    .{" "}
-                    {published.compose
-                      ? `Run it on ${activeInfo?.displayName ?? "your engine"} to check it before it ships. Fill in any parameters in its .env first.`
-                      : "There's no Compose file in it yet; see step 3."}
+                    <T
+                      id="deploy.publishedTo"
+                      message="Published {{when}} to {{folder}}."
+                      values={{
+                        when: formatRelative(published.at / 1000),
+                        folder: (
+                          <code className="mono" title={published.output} translate="no">
+                            {leaf(published.output)}
+                          </code>
+                        ),
+                      }}
+                    />{" "}
+                    {!published.compose
+                      ? t("deploy.noComposeFile", "There's no Compose file in it yet; see step 3.")
+                      : activeInfo
+                        ? t("deploy.runOnEngine", "Run it on {{engine}} to check it before it ships. Fill in any parameters in its .env first.", { engine: activeInfo.displayName })
+                        : t("deploy.runOnYourEngine", "Run it on your engine to check it before it ships. Fill in any parameters in its .env first.")}
                   </p>
                   <div className="flow-actions">
                     {published.compose && (
                       <Button size="sm" variant="primary" icon={Play} onPress={() => void apps.openFile(published.compose!)}>
-                        Run in Apps
+                        {t("deploy.runApps", "Run in Apps")}
                       </Button>
                     )}
                     <Button size="sm" icon={Upload} onPress={publish}>
-                      Publish Again
+                      {t("deploy.publishAgain", "Publish Again")}
                     </Button>
                     <Button size="sm" variant="quiet" icon={FolderOpen} onPress={() => void revealItemInDir(published.compose ?? published.output)}>
-                      Show Files
+                      {t("deploy.showFiles", "Show Files")}
                     </Button>
                   </div>
                 </>
               ) : (
                 <>
                   <p className="flow-text">
-                    Quayside runs <code className="mono">aspire publish</code>, then opens the Compose file it writes as an app, so you can start it here before it ships.
+                    <T
+                      id="deploy.publishHow"
+                      message="Quayside runs {{command}}, then opens the Compose file it writes as an app, so you can start it here before it ships."
+                      values={{
+                        // i18n-ignore: a command
+                        command: <code className="mono">aspire publish</code>,
+                      }}
+                    />
                   </p>
                   <div className="flow-actions">
                     <Button size="sm" variant={installed && apphost ? "primary" : "default"} icon={Upload} isDisabled={!installed || !apphost} onPress={publish}>
-                      Publish
+                      {t("deploy.publishButton", "Publish")}
                     </Button>
                   </div>
                 </>
               )}
             </Step>
 
-            <Step n={5} state="todo" title="Deploy it">
-              <p className="flow-text">From your AppHost folder, ship to every target your AppHost declares.</p>
+            <Step n={5} state="todo" title={t("deploy.deployIt", "Deploy it")}>
+              <p className="flow-text">{t("deploy.apphostFolderShipEvery", "From your AppHost folder, ship to every target your AppHost declares.")}</p>
+              {/* i18n-ignore: a command */}
               <Command command="aspire deploy" />
-              <DocLink href={DOCS.deployCommand}>aspire deploy reference</DocLink>
+              {/* i18n-ignore: a command */}
+              <DocLink href={DOCS.deployCommand}>{t("deploy.commandReference", "{{command}} reference", { command: "aspire deploy" })}</DocLink>
             </Step>
           </ol>
         </section>
 
-        <aside className="deploy-aside" aria-label="Deployment targets and notes">
+        <aside className="deploy-aside" aria-label={t("deploy.deploymentTargetsNotes", "Deployment targets and notes")}>
           <section className="deploy-card" aria-labelledby="deploy-targets">
-            <h2 id="deploy-targets">Where Aspire deploys</h2>
+            <h2 id="deploy-targets">{t("deploy.whereAspireDeploys", "Where Aspire deploys")}</h2>
             <ul className="deploy-targets">
-              {TARGETS.map((t) => (
-                <li key={t.title}>
-                  <Link className="deploy-target" onPress={() => void openUrl(t.href)}>
+              {targets(t).map((target) => (
+                <li key={target.title}>
+                  <Link className="deploy-target" onPress={() => void openUrl(target.href)}>
                     <span className="deploy-target-icon" aria-hidden="true">
-                      <t.icon size={16} />
+                      <target.icon size={16} />
                     </span>
                     <span className="deploy-target-text">
-                      <span className="deploy-target-name">{t.title}</span>
-                      <span className="deploy-target-desc">{t.body}</span>
+                      <span className="deploy-target-name">{target.title}</span>
+                      <span className="deploy-target-desc">{target.body}</span>
                     </span>
                     <ExternalLink size={12} className="deploy-target-go" aria-hidden="true" />
                   </Link>
@@ -392,15 +439,22 @@ export function DeployPage() {
 
           <section className="deploy-card deploy-note" aria-labelledby="deploy-note">
             <h2 id="deploy-note">
-              <Info size={16} aria-hidden="true" /> Good to know
+              <Info size={16} aria-hidden="true" /> {t("deploy.goodToKnow", "Good to know")}
             </h2>
             <p>
-              <code className="mono">aspire deploy</code> to Docker Compose needs Docker or Podman; it doesn't support WSL Containers. Quayside's Apps runs the published Compose file on any
-              engine, including WSL Containers.
+              <T
+                id="deploy.composeNeedsDocker"
+                message="{{command}} to Docker Compose needs Docker or Podman; it doesn't support WSL Containers. Quayside's Apps runs the published Compose file on any engine, including WSL Containers."
+                values={{
+                  // i18n-ignore: a command
+                  command: <code className="mono">aspire deploy</code>,
+                }}
+              />
             </p>
             <p className="subtle">
-              <Rocket size={12} aria-hidden="true" /> Aspire is free and open source.{" "}
+              <Rocket size={12} aria-hidden="true" /> {t("deploy.aspireFreeOpenSource", "Aspire is free and open source.")}{" "}
               <Link className="cell-link" onPress={() => void openUrl(DOCS.home)}>
+                {/* i18n-ignore: a web address */}
                 aspire.dev
               </Link>
             </p>
