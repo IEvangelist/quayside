@@ -58,7 +58,8 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
 | Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Planned |
-| Performance | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
+| Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
+| Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Planned |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Planned |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
