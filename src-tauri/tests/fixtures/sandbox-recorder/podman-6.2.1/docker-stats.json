@@ -1,0 +1,61 @@
+{
+  "engine": "6.2.1",
+  "api": "1.44",
+  "shown": {
+    "one-shot-1": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.07%",
+      "Container": "quayside-live-busy-core",
+      "ID": "80a5e92e27e4c8f83621a8a2487fee84e5db4cfdd4539a617bab513021a94366",
+      "MemPerc": "0.00%",
+      "MemUsage": "608KiB / 15.61GiB",
+      "Name": "quayside-live-busy-core",
+      "NetIO": "120B / 542B",
+      "PIDs": "1"
+    },
+    "one-shot-2": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.15%",
+      "Container": "quayside-live-busy-core",
+      "ID": "80a5e92e27e4c8f83621a8a2487fee84e5db4cfdd4539a617bab513021a94366",
+      "MemPerc": "0.00%",
+      "MemUsage": "608KiB / 15.61GiB",
+      "Name": "quayside-live-busy-core",
+      "NetIO": "120B / 542B",
+      "PIDs": "1"
+    },
+    "stream-1": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.00%",
+      "Container": "quayside-live-busy-core",
+      "ID": "80a5e92e27e4c8f83621a8a2487fee84e5db4cfdd4539a617bab513021a94366",
+      "MemPerc": "0.00%",
+      "MemUsage": "608KiB / 15.61GiB",
+      "Name": "quayside-live-busy-core",
+      "NetIO": "120B / 542B",
+      "PIDs": "1"
+    },
+    "stream-2": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "100.08%",
+      "Container": "quayside-live-busy-core",
+      "ID": "80a5e92e27e4c8f83621a8a2487fee84e5db4cfdd4539a617bab513021a94366",
+      "MemPerc": "0.00%",
+      "MemUsage": "368KiB / 15.61GiB",
+      "Name": "quayside-live-busy-core",
+      "NetIO": "120B / 612B",
+      "PIDs": "1"
+    },
+    "one-shot-pair": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "100.07%",
+      "Container": "quayside-live-busy-core",
+      "ID": "80a5e92e27e4c8f83621a8a2487fee84e5db4cfdd4539a617bab513021a94366",
+      "MemPerc": "0.00%",
+      "MemUsage": "608KiB / 15.61GiB",
+      "Name": "quayside-live-busy-core",
+      "NetIO": "120B / 542B",
+      "PIDs": "1"
+    }
+  }
+}

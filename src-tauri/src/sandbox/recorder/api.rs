@@ -734,16 +734,17 @@ pub(super) mod tests {
     }
 
     /// A recorded engine's stats documents, `stats-<name>.json` in
-    /// `tests/fixtures/sandbox-recorder/<engine>`, and what `docker stats` printed for each very
-    /// document (`docker-stats.json`): through a tee between the CLI and the engine for the CLI's
-    /// own request (`no-stream`), and by replaying each other document to the same CLI. `one-shot-pair`
-    /// is the second one-shot reading with the first one's `cpu_stats` as its `precpu_stats`, which is
-    /// how the recorder measures the second against the first.
-    fn recorded(engine: &str) -> (impl Fn(&str) -> Stats, impl Fn(&str) -> Shown) {
+    /// `tests/fixtures/sandbox-recorder/<engine>`, what `docker stats` printed for each very
+    /// document (`docker-stats.json`), and the names it printed them for. The CLI saw each document
+    /// replayed to it, or, for `no-stream`, through a tee between it and the engine for its own
+    /// request. `one-shot-pair` is the second one-shot reading with the first one's `cpu_stats` as
+    /// its `precpu_stats`, which is how the recorder measures the second against the first.
+    fn recorded(engine: &str) -> (impl Fn(&str) -> Stats, impl Fn(&str) -> Shown, Vec<String>) {
         use crate::engine::parse::{parse_percent, parse_size_pair};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sandbox-recorder").join(engine);
         let docs = dir.clone();
         let shown: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("docker-stats.json")).unwrap()).unwrap();
+        let names = shown["shown"].as_object().unwrap().keys().cloned().collect();
         let doc = move |name: &str| serde_json::from_str::<Stats>(&std::fs::read_to_string(docs.join(format!("stats-{name}.json"))).unwrap()).unwrap();
         let cli = move |name: &str| {
             let text = |key: &str| shown["shown"][name][key].as_str().unwrap_or_else(|| panic!("{name} has {key}")).to_string();
@@ -757,7 +758,7 @@ pub(super) mod tests {
                 pids: text("PIDs").parse().unwrap(),
             }
         };
-        (doc, cli)
+        (doc, cli, names)
     }
 
     /// Whether `ours` reads as `shown` in the CLI's rounding: `digits` significant digits.
@@ -767,25 +768,31 @@ pub(super) mod tests {
 
     #[test]
     fn readings_agree_with_docker_stats_for_the_same_documents() {
-        for engine in ["docker-29.10.2"] {
-            let (doc, cli) = recorded(engine);
+        for engine in ["docker-29.10.2", "podman-6.2.1"] {
+            let (doc, cli, names) = recorded(engine);
             let (_, first) = doc("one-shot-1").read(1_000, None);
-            for (name, before) in
-                [("no-stream", None), ("one-shot-1", None), ("one-shot-2", None), ("stream-1", None), ("stream-2", None), ("one-shot-2", Some(first))]
-            {
-                let (used, _) = doc(name).read(2_000, before.as_ref());
-                let shown = cli(if before.is_some() { "one-shot-pair" } else { name });
-                let what = format!("{engine} {name}{}", if before.is_some() { " after one-shot-1" } else { "" });
-                // Memory: 4 significant digits in MiB; network: 3 in kB or MB.
+            for name in &names {
+                let pair = name == "one-shot-pair";
+                let stats = doc(if pair { "one-shot-2" } else { name.as_str() });
+                let (used, _) = stats.read(2_000, pair.then_some(&first));
+                let shown = cli(name);
+                let what = format!("{engine} {name}");
+                // Memory: 4 significant digits in MiB or GiB; network: 3 in kB or MB.
                 assert!(rounds_to(used.memory_bytes, shown.memory_bytes, 4), "{what}: {used:?} against {shown:?}");
-                assert_eq!(used.memory_limit_bytes, Some(shown.memory_limit_bytes), "{what}");
+                assert!(used.memory_limit_bytes.is_some_and(|limit| rounds_to(limit, shown.memory_limit_bytes, 4)), "{what}: {used:?} against {shown:?}");
                 assert!(
                     rounds_to(used.net_in_bytes, shown.net_in_bytes, 3) && rounds_to(used.net_out_bytes, shown.net_out_bytes, 3),
                     "{what}: {used:?} against {shown:?}"
                 );
                 assert_eq!(used.pids, Some(shown.pids), "{what}");
-                // A reading with nothing before it has no CPU of its own; the CLI shows its share since the container started.
-                let measured = matches!(name, "no-stream" | "stream-2") || before.is_some();
+                // Measured against the reading before it, or against the engine's own earlier
+                // reading when the document carries one, over the host's CPU time since then.
+                // Without an earlier reading, the CLI shows the share since the container started.
+                // When the host's time hasn't moved on, as in Podman's first streamed reading,
+                // taken a millisecond after its earlier one, the CLI shows 0. The recorder shows
+                // nothing for either.
+                let earlier = if pair { first.system_ns } else { stats.precpu_stats.system_cpu_usage.unwrap_or(0) };
+                let measured = earlier > 0 && stats.cpu_stats.system_cpu_usage.unwrap_or(0) > earlier;
                 match (used.cpu_pct, shown.cpu_pct) {
                     (Some(ours), Some(theirs)) => assert!(measured && (ours - theirs).abs() <= 0.005 + 1e-9, "{what}: CPU {ours} against {theirs}"),
                     (ours, _) => assert!(!measured && ours.is_none(), "{what}: CPU {ours:?} against {:?}", shown.cpu_pct),
