@@ -195,6 +195,9 @@ const MODE = {
   pseudo: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", language: "pseudo", flags: ["preview-languages"], checks: ["clip", "overlap", "spill", "tables"] },
 };
 
+/** Checks of where things are drawn, which a page still updating can fail for a moment. */
+const LAYOUT_CHECKS = new Set(["clip", "overlap", "spill", "tables"]);
+
 // Transitions would leave focus mid-flight when it's checked; reduced motion keeps them to see what still moves.
 const STILL = `*, *::before, *::after { caret-color: transparent !important; transition-duration: 0s !important; transition-delay: 0s !important; }`;
 
@@ -784,7 +787,17 @@ async function auditPage(page, r, modeName, mode, report) {
       }
     }
   }
-  for (const issue of await page.evaluate(inPageAudit, mode.checks)) report(issue.check, issue.target, issue.detail);
+  let issues = await page.evaluate(inPageAudit, mode.checks);
+  // A page that's still changing (a build moving from step to step, a toast sliding in) can be
+  // caught between a text change and the layout that makes room for it. Layout findings count only
+  // when a second look a moment later finds them again.
+  if (issues.some((i) => LAYOUT_CHECKS.has(i.check))) {
+    await page.waitForTimeout(400);
+    await settle(page, { quiet: true });
+    const again = new Set((await page.evaluate(inPageAudit, mode.checks)).map((i) => `${i.check}|${i.target}`));
+    issues = issues.filter((i) => !LAYOUT_CHECKS.has(i.check) || again.has(`${i.check}|${i.target}`));
+  }
+  for (const issue of issues) report(issue.check, issue.target, issue.detail);
 
   if (mode.checks.includes("focus") && !r.steps?.some((s) => s.click || s.press)) {
     await page.evaluate(() => document.querySelector("main")?.focus());
