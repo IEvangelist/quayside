@@ -10,15 +10,43 @@ import { Button, SearchFilter, Segmented } from "../components/ui";
 import { engineNames, type EngineKind } from "../lib/api";
 import { COMPAT_DOC_URL, compatibility, ENGINE_ORDER, type CompatRow, type CompatStatus } from "../lib/compatibility";
 import { enginesElsewhere, useEngine } from "../lib/engine";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { matches } from "../lib/list";
 
-const STATUS: Record<CompatStatus, { tone: Tone; icon: LucideIcon; word: string; meaning: string }> = {
-  yes: { tone: "ok", icon: CircleCheck, word: "Verified", meaning: "Passed on a real engine" },
-  built: { tone: "info", icon: FlaskConical, word: "Built", meaning: "Implemented and unit-tested, not yet run on this engine" },
-  unverified: { tone: "warn", icon: TriangleExclamationPoint, word: "Unverified", meaning: "Built, but this engine's behavior hasn't been checked" },
-  no: { tone: "danger", icon: Ban, word: "Not supported", meaning: "The engine can't do it; Quayside turns it off and says why" },
-  planned: { tone: "idle", icon: Clock, word: "Planned", meaning: "Not built yet" },
+const STATUS: Record<CompatStatus, { tone: Tone; icon: LucideIcon }> = {
+  yes: { tone: "ok", icon: CircleCheck },
+  built: { tone: "info", icon: FlaskConical },
+  unverified: { tone: "warn", icon: TriangleExclamationPoint },
+  no: { tone: "danger", icon: Ban },
+  planned: { tone: "idle", icon: Clock },
 };
+
+/** Each status's word, and what it means. */
+function statusText(t: Translate): Record<CompatStatus, { word: string; meaning: string }> {
+  return {
+    yes: { word: t("compatibility.status.yes.word", "Verified"), meaning: t("compatibility.status.yes.meaning", "Passed on a real engine") },
+    built: { word: t("compatibility.status.built.word", "Built"), meaning: t("compatibility.status.built.meaning", "Implemented and unit-tested, not yet run on this engine") },
+    unverified: { word: t("compatibility.status.unverified.word", "Unverified"), meaning: t("compatibility.status.unverified.meaning", "Built, but this engine's behavior hasn't been checked") },
+    no: { word: t("compatibility.status.no.word", "Not supported"), meaning: t("compatibility.status.no.meaning", "The engine can't do it; Quayside turns it off and says why") },
+    planned: { word: t("compatibility.status.planned.word", "Planned"), meaning: t("compatibility.status.planned.meaning", "Not built yet") },
+  };
+}
+
+/** How many of an engine's workflows have a status: "12 verified". */
+function statusCount(t: Translate, status: CompatStatus, count: number): string {
+  switch (status) {
+    case "yes":
+      return t("compatibility.status.yes.count", "{{count}} verified", { count });
+    case "built":
+      return t("compatibility.status.built.count", "{{count}} built", { count });
+    case "unverified":
+      return t("compatibility.status.unverified.count", "{{count}} unverified", { count });
+    case "no":
+      return t("compatibility.status.no.count", "{{count}} not supported", { count });
+    case "planned":
+      return t("compatibility.status.planned.count", "{{count}} planned", { count });
+  }
+}
 
 type Show = "all" | "differ" | "gaps";
 
@@ -49,6 +77,8 @@ const differs = (r: CompatRow) => new Set(ENGINE_ORDER.map((k) => r.cells[k].sta
 const hasGap = (r: CompatRow) => ENGINE_ORDER.some((k) => r.cells[k].status !== "yes");
 
 export function CompatibilityPage() {
+  const t = useT();
+  const text = useMemo(() => statusText(t), [t]);
   const { engines, active } = useEngine();
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
@@ -76,17 +106,17 @@ export function CompatibilityPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Compatibility</PageHeading>
-          <span className="page-meta">{compatibility.length} workflows on {ENGINE_ORDER.length} engines</span>
+          <PageHeading>{t("compatibility.title", "Compatibility")}</PageHeading>
+          <span className="page-meta">{t("compatibility.workflowsOnEngines", "{{workflows}} workflows on {{engines}} engines", { workflows: compatibility.length, engines: ENGINE_ORDER.length })}</span>
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={ExternalLink} onPress={() => void openUrl(COMPAT_DOC_URL)}>
-            Open in Docs
+            {t("compatibility.openDocs", "Open in Docs")}
           </Button>
         </div>
       </header>
 
-      <section className="compat-engines" aria-label="Engines">
+      <section className="compat-engines" aria-label={t("compatibility.engines", "Engines")}>
         {ENGINE_ORDER.map((kind) => (
           <EngineSummary
             key={kind}
@@ -98,36 +128,36 @@ export function CompatibilityPage() {
         ))}
       </section>
 
-      <ul className="compat-legend" aria-label="What each status means">
+      <ul className="compat-legend" aria-label={t("compatibility.whatEachStatusMeans", "What each status means")}>
         {(Object.keys(STATUS) as CompatStatus[]).map((s) => (
-          <li key={s} title={STATUS[s].meaning}>
-            <Lamp spec={{ tone: STATUS[s].tone, label: STATUS[s].word, icon: STATUS[s].icon }} size={13} />
-            <span className="subtle">{STATUS[s].meaning}</span>
+          <li key={s} title={text[s].meaning}>
+            <Lamp spec={{ tone: STATUS[s].tone, label: text[s].word, icon: STATUS[s].icon }} size={13} />
+            <span className="subtle">{text[s].meaning}</span>
           </li>
         ))}
       </ul>
 
       <div className="toolbar">
-        <SearchFilter label="Filter workflows" value={query} onChange={setQuery} placeholder="Filter workflows…" />
+        <SearchFilter label={t("compatibility.filterWorkflows", "Filter workflows")} value={query} onChange={setQuery} placeholder={t("compatibility.filterWorkflowsPlaceholder", "Filter workflows…")} />
         <Segmented<Show>
-          label="Show"
+          label={t("compatibility.show", "Show")}
           value={show}
           onChange={setShow}
           options={[
-            { id: "all", label: "All" },
-            { id: "differ", label: "Differences" },
-            { id: "gaps", label: "Not Verified Everywhere" },
+            { id: "all", label: t("compatibility.all", "All") },
+            { id: "differ", label: t("compatibility.differences", "Differences") },
+            { id: "gaps", label: t("compatibility.notVerifiedEverywhere", "Not Verified Everywhere") },
           ]}
         />
       </div>
 
       {rows.length === 0 ? (
-        <NoResults query={query} what="workflows" onClear={() => (setQuery(""), setShow("all"))} />
+        <NoResults query={query} what={t("compatibility.noResults", "workflows")} onClear={() => (setQuery(""), setShow("all"))} />
       ) : (
         <table className="compat-table">
           <thead>
             <tr>
-              <th scope="col">Workflow</th>
+              <th scope="col">{t("compatibility.workflow", "Workflow")}</th>
               {ENGINE_ORDER.map((k) => (
                 <th key={k} scope="col" data-active={active?.kind === k || undefined}>
                   {engineNames[k]}
@@ -176,23 +206,24 @@ export function CompatibilityPage() {
 }
 
 function EngineSummary({ kind, state, elsewhere, inUse }: { kind: EngineKind; state: Parameters<typeof engineLamp>[0]; elsewhere?: string; inUse: boolean }) {
+  const t = useT();
+  const { tag } = useLanguage();
   const counts = useMemo(() => {
     const c: Record<CompatStatus, number> = { yes: 0, built: 0, unverified: 0, no: 0, planned: 0 };
     for (const r of compatibility) c[r.cells[kind].status]++;
     return c;
   }, [kind]);
   const total = compatibility.length;
-  const summary = (Object.keys(STATUS) as CompatStatus[])
-    .filter((s) => counts[s])
-    .map((s) => `${counts[s]} ${STATUS[s].word.toLowerCase()}`)
-    .join(", ");
+  const summary = new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(
+    (Object.keys(STATUS) as CompatStatus[]).filter((s) => counts[s]).map((s) => statusCount(t, s, counts[s])),
+  );
   return (
     <article className="compat-engine" data-active={inUse || undefined}>
       <header className="compat-engine-head">
         <EngineMark kind={kind} tone="ok" size={22} />
         <h2>{engineNames[kind]}</h2>
         {inUse ? (
-          <span className="tag">In use</span>
+          <span className="tag">{t("compatibility.engineSummary.inUse", "In use")}</span>
         ) : elsewhere ? (
           <span title={elsewhere}>
             <Lamp spec={elsewhereLamp} size={12} />
@@ -202,7 +233,7 @@ function EngineSummary({ kind, state, elsewhere, inUse }: { kind: EngineKind; st
         )}
       </header>
       <p className="compat-engine-count">
-        <span className="num">{counts.yes}</span> of {total} verified
+        <T id="compatibility.engineSummary.verified" message="{{verified}} of {{total}} verified" values={{ verified: <span className="num">{counts.yes}</span>, total }} />
       </p>
       <div className="compat-bar" role="img" aria-label={summary}>
         {(Object.keys(STATUS) as CompatStatus[]).map((s) =>

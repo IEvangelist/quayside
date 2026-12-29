@@ -10,7 +10,7 @@ import { BaseAdvicePanel, DockerfileCode, FindingsList, LearnPanel, StagesStrip,
 import { Banner, Button, EmptyState, IconButton, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { findingCounts, vscodeFileLink } from "../lib/craft";
-import { pluralize } from "../lib/format";
+import { useLanguage, useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 
 const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
@@ -23,6 +23,8 @@ const fileName = (path: string) => parts(path).slice(-2).join("/") || path;
  * written. Build… runs it once it's right.
  */
 export function DockerfileWorkbenchPage() {
+  const t = useT();
+  const { tag } = useLanguage();
   const [params, setParams] = useSearchParams();
   const path = params.get("path");
   const context = params.get("context");
@@ -38,8 +40,8 @@ export function DockerfileWorkbenchPage() {
   if (!path) {
     return (
       <div className="page">
-        <EmptyState art={<ContainerArt />} title="Choose a Dockerfile" actions={<Button onPress={() => navigate("/builds")}>Back to Builds</Button>}>
-          Open a Dockerfile from the Builds page to check it.
+        <EmptyState art={<ContainerArt />} title={t("dockerfileWorkbench.chooseDockerfile", "Choose a Dockerfile")} actions={<Button onPress={() => navigate("/builds")}>{t("dockerfileWorkbench.backBuilds", "Back to Builds")}</Button>}>
+          {t("dockerfileWorkbench.openDockerfileBuildsPage", "Open a Dockerfile from the Builds page to check it.")}
         </EmptyState>
       </div>
     );
@@ -63,7 +65,7 @@ export function DockerfileWorkbenchPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/builds">Builds</Link>
+            <Link href="/builds">{t("dockerfileWorkbench.builds", "Builds")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{name}</Link>
@@ -86,36 +88,47 @@ export function DockerfileWorkbenchPage() {
                 {path}
               </span>
             </MetaItem>
-            {counts && <MetaItem>{counts.problems + counts.warnings === 0 ? "No problems or warnings" : [counts.problems && pluralize(counts.problems, "problem"), counts.warnings && pluralize(counts.warnings, "warning")].filter(Boolean).join(", ")}</MetaItem>}
-            {data && data.stages.length > 1 && <MetaItem>{pluralize(data.stages.length, "stage")}</MetaItem>}
+            {counts && (
+              <MetaItem>
+                {counts.problems + counts.warnings === 0
+                  ? t("dockerfileWorkbench.noProblemsWarnings", "No problems or warnings")
+                  : new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(
+                      [
+                        counts.problems ? t("dockerfileWorkbench.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }) : "",
+                        counts.warnings ? t("dockerfileWorkbench.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }) : "",
+                      ].filter(Boolean),
+                    )}
+              </MetaItem>
+            )}
+            {data && data.stages.length > 1 && <MetaItem>{t("dockerfileWorkbench.stages", { one: "{{count}} stage", other: "{{count}} stages" }, { count: data.stages.length })}</MetaItem>}
           </>
         }
         actions={
           <>
-            <CopyButton value={path} label="Copy Dockerfile path" />
-            <IconButton icon={FolderOpen} label="Show in folder" tooltip="Show in folder" onPress={() => void revealItemInDir(path).catch((e: unknown) => notify({ tone: "danger", title: "Couldn't show the file", description: String(e) }, "failure"))} />
-            <IconButton icon={RefreshCw} label="Check again" tooltip="Check again" isDisabled={check.isFetching} onPress={() => void check.refetch()} />
-            <Button icon={Code} onPress={() => void openUrl(vscodeFileLink(path, selectedLine)).catch((e: unknown) => notify({ tone: "danger", title: "Couldn't open VS Code", description: String((e as { message?: string })?.message ?? e) }, "failure"))}>
-              Open in VS Code
+            <CopyButton value={path} label={t("dockerfileWorkbench.copyDockerfilePath", "Copy Dockerfile path")} />
+            <IconButton icon={FolderOpen} label={t("dockerfileWorkbench.showFolder", "Show in folder")} tooltip={t("dockerfileWorkbench.showFolder", "Show in folder")} onPress={() => void revealItemInDir(path).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntShowFile", "Couldn't show the file"), description: String(e) }, "failure"))} />
+            <IconButton icon={RefreshCw} label={t("dockerfileWorkbench.checkAgain", "Check again")} tooltip={t("dockerfileWorkbench.checkAgain", "Check again")} isDisabled={check.isFetching} onPress={() => void check.refetch()} />
+            <Button icon={Code} onPress={() => void openUrl(vscodeFileLink(path, selectedLine)).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntOpenVsCode", "Couldn't open VS Code"), description: String((e as { message?: string })?.message ?? e) }, "failure"))}>
+              {t("dockerfileWorkbench.openVsCode", "Open in VS Code")}
             </Button>
             <Button variant="primary" icon={Hammer} isDisabled={!data} onPress={build}>
-              Build…
+              {t("dockerfileWorkbench.build", "Build…")}
             </Button>
           </>
         }
       />
 
       {check.isPending ? (
-        <SkeletonRows rows={8} label="Checking the Dockerfile" />
+        <SkeletonRows rows={8} label={t("dockerfileWorkbench.checkingDockerfile", "Checking the Dockerfile")} />
       ) : check.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't check this Dockerfile" actions={<Button onPress={() => void check.refetch()}>Try Again</Button>}>
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("dockerfileWorkbench.couldntCheckDockerfile", "Couldn't check this Dockerfile")} actions={<Button onPress={() => void check.refetch()}>{t("dockerfileWorkbench.tryAgain", "Try Again")}</Button>}>
           {check.error.message}
         </Banner>
       ) : data ? (
         <>
           {data.contextTruncated && (
-            <Banner tone="info" icon={TriangleExclamationPoint} title="The build folder is large" quiet>
-              Quayside looked at the first few thousand files in {data.context} for what belongs in .dockerignore.
+            <Banner tone="info" icon={TriangleExclamationPoint} title={t("dockerfileWorkbench.buildFolderLarge", "The build folder is large")} quiet>
+              {t("dockerfileWorkbench.quaysideLookedFirstFew", "Quayside looked at the first few thousand files in {{context}} for what belongs in .dockerignore.", { context: data.context })}
             </Banner>
           )}
           <StagesStrip check={data} />
@@ -124,15 +137,16 @@ export function DockerfileWorkbenchPage() {
               <DockerfileCode check={data} selected={selected} onSelect={(id) => (setSelected(id), setTab("findings"))} />
             </div>
             <Tabs className="tabs df-side" selectedKey={tab} onSelectionChange={setTab}>
-              <TabList className="tab-list" aria-label="Dockerfile views">
+              <TabList className="tab-list" aria-label={t("dockerfileWorkbench.dockerfileViews", "Dockerfile views")}>
                 <Tab id="findings" className="tab">
-                  <ListChecks size={14} aria-hidden="true" /> Findings{data.findings.length ? ` (${data.findings.length})` : ""}
+                  <ListChecks size={14} aria-hidden="true" />{" "}
+                  {data.findings.length ? t("dockerfileWorkbench.findingsCount", "Findings ({{count}})", { count: data.findings.length }) : t("dockerfileWorkbench.findings", "Findings")}
                 </Tab>
                 <Tab id="base" className="tab">
-                  <PackageMinus size={14} aria-hidden="true" /> Base Image
+                  <PackageMinus size={14} aria-hidden="true" /> {t("dockerfileWorkbench.baseImage", "Base Image")}
                 </Tab>
                 <Tab id="learn" className="tab">
-                  <BookOpen size={14} aria-hidden="true" /> Learn
+                  <BookOpen size={14} aria-hidden="true" /> {t("dockerfileWorkbench.learn", "Learn")}
                 </Tab>
               </TabList>
               <TabPanel id="findings" className="tab-panel">
@@ -142,7 +156,7 @@ export function DockerfileWorkbenchPage() {
                 {baseStage?.image ? (
                   <BaseAdvicePanel image={baseStage.image} line={baseStage.line} onUse={(id) => review([id])} />
                 ) : (
-                  <p className="subtle">The final image doesn't start from a registry image Quayside can look up (it's scratch, a variable or another stage).</p>
+                  <p className="subtle">{t("dockerfileWorkbench.finalImageDoesntStart", "The final image doesn't start from a registry image Quayside can look up (it's scratch, a variable or another stage).")}</p>
                 )}
               </TabPanel>
               <TabPanel id="learn" className="tab-panel">

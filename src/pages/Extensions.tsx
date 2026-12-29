@@ -28,7 +28,7 @@ import {
 import { matches } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { useQuaysideExtensions } from "../lib/quaysideExtensions";
-import { useT } from "../lib/i18n";
+import { T, t, useT } from "../lib/i18n";
 import { FolderButton, QuaysideCard, useQuaysideActions, useQuaysideInstall } from "../components/extensions/Installed";
 import { useReviewDialog } from "../components/extensions/Review";
 
@@ -43,6 +43,7 @@ function ExtensionIcon({ ext, size = 20 }: { ext: Extension; size?: number }) {
 
 /** The engine's Docker API, which extensions reach the engine through, with a way to turn it on. */
 function ApiBanner() {
+  const t = useT();
   const status = useDockerApi().data;
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -52,7 +53,7 @@ function ApiBanner() {
     <Banner
       tone="warn"
       icon={Plug}
-      title={off ? "Extensions need Quayside's Docker API" : "Quayside's Docker API isn't listening"}
+      title={off ? t("extensions.apiBanner.extensionsNeedQuaysidesDocker", "Extensions need Quayside's Docker API") : t("extensions.apiBanner.quaysidesDockerApiIsnt", "Quayside's Docker API isn't listening")}
       actions={
         off && (
           <Button
@@ -62,22 +63,23 @@ function ApiBanner() {
               try {
                 client.setQueryData(DOCKER_API_KEY, await api.dockerApiSet(true, status.claimDefault));
               } catch (e) {
-                notify({ tone: "danger", title: "Couldn't turn on the Docker API", description: (e as EngineErrorPayload).message }, "failure");
+                notify({ tone: "danger", title: t("extensions.apiBanner.couldntTurnDockerApi", "Couldn't turn on the Docker API"), description: (e as EngineErrorPayload).message }, "failure");
               }
             }}
           >
-            Turn On
+            {t("extensions.apiBanner.turnOn", "Turn On")}
           </Button>
         )
       }
     >
-      {off ? "Their backends and docker commands reach the engine through it, as they reach Docker Desktop's." : (status.endpoints[0]?.reason ?? "Check Settings > Docker API.")}
+      {off ? t("extensions.apiBanner.theirBackendsDockerCommands", "Their backends and docker commands reach the engine through it, as they reach Docker Desktop's.") : (status.endpoints[0]?.reason ?? t("extensions.apiBanner.checkSettings", "Check Settings > Docker API."))}
     </Banner>
   );
 }
 
 /** Install: pull and unpack, show what it gets, then keep it and start its backend. */
 function useInstall() {
+  const t = useT();
   const engine = useActiveKind();
   const { runTask } = useActivity();
   const { confirm } = useUi();
@@ -86,17 +88,27 @@ function useInstall() {
     const kind = engine ?? "wslc";
     runTask(
       kind,
-      `Install ${image}`,
+      t("extensions.install.task", "Install {{image}}", { image }),
       async (jobId, onOutput) => {
         const prepared = await extApi.prepare(kind, image, jobId, onOutput);
         const ext = prepared.extension;
+        const from = <span className="mono">{ext.image}</span>;
         const ok = await confirm({
-          title: `${prepared.replaces ? "Update" : "Install"} ${ext.title}?`,
+          title: prepared.replaces ? t("extensions.install.updateTitle", "Update {{title}}?", { title: ext.title }) : t("extensions.install.installTitle", "Install {{title}}?", { title: ext.title }),
           body: (
             <>
               <p>
-                {ext.vendor ? `${ext.vendor}'s` : "This"} extension, from <span className="mono">{ext.image}</span>
-                {prepared.replaces ? `, replacing ${prepared.replaces}` : ""}.
+                {ext.vendor ? (
+                  prepared.replaces ? (
+                    <T id="extensions.install.fromVendorReplacing" message="{{vendor}}'s extension, from {{image}}, replacing {{replaces}}." values={{ vendor: ext.vendor, image: from, replaces: prepared.replaces }} />
+                  ) : (
+                    <T id="extensions.install.fromVendor" message="{{vendor}}'s extension, from {{image}}." values={{ vendor: ext.vendor, image: from }} />
+                  )
+                ) : prepared.replaces ? (
+                  <T id="extensions.install.fromImageReplacing" message="This extension, from {{image}}, replacing {{replaces}}." values={{ image: from, replaces: prepared.replaces }} />
+                ) : (
+                  <T id="extensions.install.fromImage" message="This extension, from {{image}}." values={{ image: from }} />
+                )}
               </p>
               <ul className="extension-permissions">
                 {permissionLines(prepared.permissions, ext).map((line) => (
@@ -105,46 +117,50 @@ function useInstall() {
               </ul>
             </>
           ),
-          confirmLabel: prepared.replaces ? "Update" : "Install",
+          confirmLabel: prepared.replaces ? t("extensions.install.update", "Update") : t("extensions.install.install", "Install"),
           tone: "primary",
         });
         if (!ok) {
           await extApi.discard(ext.id);
-          throw { code: "cancelled", message: "Not installed", detail: null } satisfies EngineErrorPayload;
+          throw { code: "cancelled", message: t("extensions.install.notInstalled", "Not installed"), detail: null } satisfies EngineErrorPayload;
         }
         await extApi.install(ext.id, jobId, onOutput);
         await client.invalidateQueries({ queryKey: EXTENSIONS_KEY });
       },
-      { title: `Installed ${image}`, action: { label: "View Extensions", href: "/extensions" }, invalidate: ["images"] },
+      { title: t("extensions.install.installed", "Installed {{image}}", { image }), action: { label: t("extensions.install.viewExtensions", "View Extensions"), href: "/extensions" }, invalidate: ["images"] },
     );
   };
 }
 
 function useRemove() {
+  const t = useT();
   const engine = useActiveKind();
   const { runTask } = useActivity();
   const { confirm } = useUi();
   const client = useQueryClient();
   return async (ext: Extension) => {
     const ok = await confirm({
-      title: `Remove ${ext.title}?`,
-      body: `Quayside ${ext.backend ? "stops its backend, deletes its volumes, " : ""}deletes its files and removes ${ext.image}.`,
-      confirmLabel: "Remove",
+      title: t("extensions.remove.confirmTitle", "Remove {{title}}?", { title: ext.title }),
+      body: ext.backend
+        ? t("extensions.remove.bodyBackend", "Quayside stops its backend, deletes its volumes, deletes its files and removes {{image}}.", { image: ext.image })
+        : t("extensions.remove.body", "Quayside deletes its files and removes {{image}}.", { image: ext.image }),
+      confirmLabel: t("extensions.remove.remove", "Remove"),
     });
     if (!ok) return;
     runTask(
       engine ?? "wslc",
-      `Remove ${ext.title}`,
+      t("extensions.remove.task", "Remove {{title}}", { title: ext.title }),
       (jobId, onOutput) => extApi.remove(engine ?? "wslc", ext.id, jobId, onOutput).finally(() => void client.invalidateQueries({ queryKey: EXTENSIONS_KEY })),
-      { title: `Removed ${ext.title}`, invalidate: ["images", "containers", "volumes"] },
+      { title: t("extensions.remove.removed", "Removed {{title}}", { title: ext.title }), invalidate: ["images", "containers", "volumes"] },
     );
   };
 }
 
 function useRestart() {
+  const t = useT();
   const engine = useActiveKind();
   const { runTask } = useActivity();
-  return (ext: Extension) => runTask(engine ?? "wslc", `Restart ${ext.title}'s backend`, (jobId, onOutput) => extApi.restart(ext.id, jobId, onOutput), { title: `${ext.title}'s backend is running`, invalidate: ["containers"] });
+  return (ext: Extension) => runTask(engine ?? "wslc", t("extensions.restart.restartBackend", "Restart {{title}}'s backend", { title: ext.title }), (jobId, onOutput) => extApi.restart(ext.id, jobId, onOutput), { title: t("extensions.restart.backendRunning", "{{title}}'s backend is running", { title: ext.title }), invalidate: ["containers"] });
 }
 
 function InstalledCard({ ext, kind }: { ext: Extension; kind?: boolean }) {
@@ -166,23 +182,23 @@ function InstalledCard({ ext, kind }: { ext: Extension; kind?: boolean }) {
         )}
       </span>
       {ext.vendor && <span className="subtle extension-vendor">{ext.vendor}</span>}
-      <span className="repo-card-desc">{ext.description || <span className="subtle">No description</span>}</span>
+      <span className="repo-card-desc">{ext.description || <span className="subtle">{t("extensions.installedCard.noDescription", "No description")}</span>}</span>
       <span className="mono subtle truncate extension-image" translate="no">
         {ext.image}
       </span>
       <span className="extension-actions">
         {ext.ui && (
           <Button size="sm" variant="primary" onPress={() => navigate(`/extensions/${ext.id}`)}>
-            Open
+            {t("extensions.installedCard.open", "Open")}
           </Button>
         )}
         {ext.backend && (
           <Button size="sm" icon={RotateCw} onPress={() => restart(ext)}>
-            Restart
+            {t("extensions.installedCard.restart", "Restart")}
           </Button>
         )}
         <Button size="sm" variant="quiet" icon={Trash} onPress={() => void remove(ext)}>
-          Remove
+          {t("extensions.installedCard.remove", "Remove")}
         </Button>
       </span>
     </article>
@@ -190,31 +206,32 @@ function InstalledCard({ ext, kind }: { ext: Extension; kind?: boolean }) {
 }
 
 function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; installed: Extension | undefined; onInstall: () => void }) {
+  const t = useT();
   const navigate = useNavigate();
   return (
     <article className="repo-card extension-card" aria-label={entry.title}>
       <span className="repo-card-head">
         {entry.logo ? <img src={entry.logo} alt="" width={20} height={20} className="extension-icon" loading="lazy" /> : <Puzzle size={20} className="extension-icon" aria-hidden="true" />}
         <span className="repo-card-name">{entry.title}</span>
-        {entry.reviewed && <BadgeCheck size={14} className="repo-official" aria-label="Reviewed by Docker" />}
+        {entry.reviewed && <BadgeCheck size={14} className="repo-official" aria-label={t("extensions.catalogCard.reviewedDocker", "Reviewed by Docker")} />}
       </span>
       {entry.publisher && <span className="subtle extension-vendor">{entry.publisher}</span>}
-      <span className="repo-card-desc">{entry.description || <span className="subtle">No description</span>}</span>
+      <span className="repo-card-desc">{entry.description || <span className="subtle">{t("extensions.catalogCard.noDescription", "No description")}</span>}</span>
       <span className="extension-actions">
         {installed ? (
           <Button size="sm" onPress={() => navigate(installed.ui ? `/extensions/${installed.id}` : "/extensions")}>
-            {installed.ui ? "Open" : "Installed"}
+            {installed.ui ? t("extensions.catalogCard.open", "Open") : t("extensions.catalogCard.installed", "Installed")}
           </Button>
         ) : (
           <Button size="sm" icon={Download} onPress={onInstall}>
-            Install
+            {t("extensions.catalogCard.install", "Install")}
           </Button>
         )}
         {entry.pulls != null && (
           <span className="repo-card-stats num">
             <span>
-              <Download size={12} aria-hidden="true" /> {compact.format(entry.pulls)}
-              <span className="visually-hidden"> pulls</span>
+              <Download size={12} aria-hidden="true" />{" "}
+              <T id="extensions.catalogCard.pulls" message="{{pulls}}{{#hidden}} pulls{{/hidden}}" values={{ pulls: compact.format(entry.pulls), hidden: (text) => <span className="visually-hidden">{text}</span> }} />
             </span>
           </span>
         )}
@@ -235,7 +252,7 @@ function InstallFromImage({ onInstall, quayside }: { onInstall: (image: string) 
         setImage("");
       }}
     >
-      <TextField className="field" aria-label="Extension image" value={image} onChange={setImage}>
+      <TextField className="field" aria-label={t("extensions.installFromImage.extensionImage", "Extension image")} value={image} onChange={setImage}>
         <Input
           className="input mono"
           placeholder={
@@ -248,13 +265,14 @@ function InstallFromImage({ onInstall, quayside }: { onInstall: (image: string) 
         />
       </TextField>
       <Button type="submit" icon={Package} isDisabled={!image.trim()}>
-        Install
+        {t("extensions.installFromImage.install", "Install")}
       </Button>
     </Form>
   );
 }
 
 function Marketplace({ installed, onInstallImage, quayside }: { installed: Extension[]; onInstallImage?: (image: string) => void; quayside?: boolean }) {
+  const t = useT();
   const catalog = useExtensionCatalog();
   const install = useInstall();
   const [query, setQuery] = useState("");
@@ -263,14 +281,14 @@ function Marketplace({ installed, onInstallImage, quayside }: { installed: Exten
   return (
     <>
       <div className="explore-search" role="search">
-        <SearchFilter label="Search the Marketplace" value={query} onChange={setQuery} placeholder="Search extensions…" />
+        <SearchFilter label={t("extensions.marketplace.searchMarketplace", "Search the Marketplace")} value={query} onChange={setQuery} placeholder={t("extensions.marketplace.searchExtensions", "Search extensions…")} />
         <span className="subtle explore-status" aria-live="polite">
           {catalog.data ? `${shown.length} ${shown.length === 1 ? "extension" : "extensions"}` : ""}
         </span>
       </div>
       <InstallFromImage onInstall={onInstallImage ?? install} quayside={quayside} />
       {catalog.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load the Marketplace">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("extensions.marketplace.couldntLoadMarketplace", "Couldn't load the Marketplace")}>
           {(catalog.error as unknown as EngineErrorPayload).message}
         </Banner>
       ) : !catalog.data ? (
@@ -280,7 +298,7 @@ function Marketplace({ installed, onInstallImage, quayside }: { installed: Exten
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <EmptyState title="No extensions match">Try another word, or install one by its image above.</EmptyState>
+        <EmptyState title={t("extensions.marketplace.noExtensionsMatch", "No extensions match")}>{t("extensions.marketplace.tryAnotherWordInstall", "Try another word, or install one by its image above.")}</EmptyState>
       ) : (
         <div className="repo-grid">
           {shown.map((entry) => (
@@ -309,7 +327,7 @@ export function ExtensionsPage() {
     <div className="page extensions-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Extensions</PageHeading>
+          <PageHeading>{t("extensions.title", "Extensions")}</PageHeading>
           <span className="page-meta">
             {quayside.on ? t("extensions.subtitleQuayside", "Quayside and Docker Desktop extensions") : t("extensions.subtitle", "Docker Desktop extensions, on every engine")}
           </span>
@@ -323,24 +341,24 @@ export function ExtensionsPage() {
       <ApiBanner />
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams({ tab: String(k) }, { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Extensions">
+          <TabList className="tab-list" aria-label={t("extensions.extensions", "Extensions")}>
             <Tab id="installed" className="tab">
-              Installed{count ? ` (${count})` : ""}
+              {count ? t("extensions.tab.installedCount", "Installed ({{count}})", { count }) : t("extensions.tab.installed", "Installed")}
             </Tab>
             <Tab id="marketplace" className="tab">
-              Marketplace
+              {t("extensions.tab.marketplace", "Marketplace")}
             </Tab>
           </TabList>
         </div>
         <TabPanel id="installed" className="tab-panel explore-panel">
           {count === 0 ? (
             <EmptyState
-              title="No extensions yet"
+              title={t("extensions.noExtensionsYet", "No extensions yet")}
               art={<Puzzle size={40} aria-hidden="true" />}
               actions={
                 <>
                   <Button variant="primary" onPress={() => setParams({ tab: "marketplace" }, { replace: true })}>
-                    Browse the Marketplace
+                    {t("extensions.browseMarketplace", "Browse the Marketplace")}
                   </Button>
                   {quayside.on && <FolderButton onPress={() => void install.fromFolder()} />}
                 </>
@@ -384,6 +402,7 @@ function sdkError(e: unknown) {
 
 /** Answers the extension's `ddClient` calls (src-tauri/src/extensions/ddclient.js), for this frame and origin only. */
 function useBridge(frame: RefObject<HTMLIFrameElement | null>, ext: Extension | undefined, src: string | null | undefined) {
+  // Answers come outside a render, so their text is the module's `t`, in the language at the time.
   const navigate = useNavigate();
   const { notify } = useActivity();
   useEffect(() => {
@@ -435,7 +454,7 @@ function useBridge(frame: RefObject<HTMLIFrameElement | null>, ext: Extension | 
         case "navigate": {
           const to = navigateTarget(String(p.route ?? ""), p as { id?: string; tag?: string; tab?: string });
           if (to) navigate(to);
-          post(to ? { result: null } : { error: { message: `Quayside has no page for ${String(p.route)}.` } });
+          post(to ? { result: null } : { error: { message: t("extensions.bridge.quaysideHasNoPage", "Quayside has no page for {{route}}.", { route: String(p.route) }) } });
           break;
         }
         case "openDialog":
@@ -453,7 +472,7 @@ function useBridge(frame: RefObject<HTMLIFrameElement | null>, ext: Extension | 
           break;
         }
         default:
-          post({ error: { message: `Quayside doesn't support ${m.method} yet.` } });
+          post({ error: { message: t("extensions.bridge.quaysideDoesntSupportYet", "Quayside doesn't support {{method}} yet.", { method: m.method }) } });
       }
     };
     window.addEventListener("message", onMessage);
@@ -465,6 +484,7 @@ function useBridge(frame: RefObject<HTMLIFrameElement | null>, ext: Extension | 
 }
 
 export function ExtensionViewPage() {
+  const t = useT();
   const { id = "" } = useParams();
   const extensions = useExtensions();
   const ext = extensions.data?.find((e) => e.id === id);
@@ -489,7 +509,7 @@ export function ExtensionViewPage() {
   const external = !!ext?.ui?.external;
   const openWindow = () =>
     ext &&
-    extApi.openWindow(ext.id).catch((e) => notify({ tone: "danger", title: `Couldn't open ${ext.title}`, description: (e as EngineErrorPayload).message }, "failure"));
+    extApi.openWindow(ext.id).catch((e) => notify({ tone: "danger", title: t("extensions.view.couldntOpen", "Couldn't open {{title}}", { title: ext.title }), description: (e as EngineErrorPayload).message }, "failure"));
 
   useEffect(() => {
     if (!ext) return;
@@ -517,7 +537,7 @@ export function ExtensionViewPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/extensions">Extensions</Link>
+            <Link href="/extensions">{t("extensions.view.extensions", "Extensions")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{ext?.title ?? id}</Link>
@@ -527,47 +547,47 @@ export function ExtensionViewPage() {
       <header className="page-header">
         <div className="page-title">
           {ext && <ExtensionIcon ext={ext} size={22} />}
-          <PageHeading>{ext?.title ?? "Extension"}</PageHeading>
+          <PageHeading>{ext?.title ?? t("extensions.view.extension", "Extension")}</PageHeading>
           {ext?.ui && ext.ui.title !== ext.title && <span className="page-meta">{ext.ui.title}</span>}
         </div>
         <div className="header-actions">
           {ext?.backend && (
             <Button size="sm" icon={RotateCw} onPress={() => restart(ext)}>
-              Restart Backend
+              {t("extensions.view.restartBackend", "Restart Backend")}
             </Button>
           )}
           {src && external && (
             <Button size="sm" icon={ExternalLink} onPress={() => void openUrl(src)}>
-              Open in Browser
+              {t("extensions.view.openBrowser", "Open in Browser")}
             </Button>
           )}
         </div>
       </header>
       {extensions.data && !ext ? (
-        <EmptyState title="That extension isn't installed">Install it from the Marketplace.</EmptyState>
+        <EmptyState title={t("extensions.view.extensionIsntInstalled", "That extension isn't installed")}>{t("extensions.view.installMarketplace", "Install it from the Marketplace.")}</EmptyState>
       ) : failure ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't open the extension">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("extensions.view.couldntOpenExtension", "Couldn't open the extension")}>
           {failure}
         </Banner>
       ) : src === null ? (
-        <EmptyState title={`${ext?.title ?? "It"} has no UI`}>It runs in the background.</EmptyState>
+        <EmptyState title={ext ? t("extensions.view.hasNoUi", "{{title}} has no UI", { title: ext.title }) : t("extensions.view.itHasNoUi", "It has no UI")}>{t("extensions.view.runsBackground", "It runs in the background.")}</EmptyState>
       ) : src && external ? (
         <EmptyState
-          title={`${ext?.title} opens in its own window`}
+          title={t("extensions.view.opensOwnWindow", "{{title}} opens in its own window", { title: ext?.title ?? "" })}
           art={ext && <ExtensionIcon ext={ext} size={40} />}
           actions={
             <Button variant="primary" icon={AppWindow} onPress={() => void openWindow()}>
-              Open Window
+              {t("extensions.view.openWindow", "Open Window")}
             </Button>
           }
         >
-          Its UI is a web server in its backend, at <span className="mono">{src}</span>, which doesn't allow being shown inside another page.
+          <T id="extensions.view.uiWebServerBackend" message="Its UI is a web server in its backend, at {{src}}, which doesn't allow being shown inside another page." values={{ src: <span className="mono">{src}</span> }} />
         </EmptyState>
       ) : src ? (
         <iframe
           ref={frame}
           className="extension-frame"
-          title={ext?.title ?? "Extension"}
+          title={ext?.title ?? t("extensions.view.extension", "Extension")}
           src={src}
           sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
           allow="clipboard-read; clipboard-write"
