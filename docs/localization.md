@@ -81,7 +81,7 @@ React Aria's components carry strings of their own, such as a popover's Dismiss 
 
 ## The pseudo-locale
 
-**Pseudo-locale**, listed with the Preview languages, shows every message from the catalog with its letters accented and about a third more text, in brackets: `[Šéţţîñĝš ŏñ]`. Translations run longer than English, and the brackets show where the start or the end of a label is cut off. Text that reads plainly hasn't gone through the catalog yet. The accessibility audit's `pseudo` mode (`pnpm a11y:demo --modes pseudo`) checks every route in it at the smallest window, 960x640 in compact density, and CI runs it as its own job.
+**Pseudo-locale**, listed with the Preview languages, shows every message from the catalog with its letters accented and about a third more text, in brackets: `[Šéţţîñĝš ŏñ]`. Translations run longer than English, and the brackets show where the start or the end of a label is cut off. Text that reads plainly hasn't gone through the catalog yet. The accessibility audit's `pseudo` mode (`pnpm a11y:demo --modes pseudo`) checks every route in it at the smallest window, 960x640 in compact density, and CI runs it as its own job. A route's steps name controls in English; in this mode a name also matches its accented form (`e2e/lib/pseudoName.mjs`), so moving a label into the catalog doesn't break the steps that click it.
 
 ## The ratchet
 
