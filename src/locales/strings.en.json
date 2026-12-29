@@ -4,6 +4,132 @@
 			"extension": "Extension"
 		}
 	},
+	"compatibility": {
+		"all": "All",
+		"differences": "Differences",
+		"engineSummary": {
+			"inUse": "In use",
+			"verified": "{{verified}} of {{total}} verified"
+		},
+		"engines": "Engines",
+		"filterWorkflows": "Filter workflows",
+		"filterWorkflowsPlaceholder": "Filter workflows…",
+		"noResults": "workflows",
+		"notVerifiedEverywhere": "Not Verified Everywhere",
+		"openDocs": "Open in Docs",
+		"show": "Show",
+		"status": {
+			"built": {
+				"count": "{{count}} built",
+				"meaning": "Implemented and unit-tested, not yet run on this engine",
+				"word": "Built"
+			},
+			"no": {
+				"count": "{{count}} not supported",
+				"meaning": "The engine can't do it; Quayside turns it off and says why",
+				"word": "Not supported"
+			},
+			"planned": {
+				"count": "{{count}} planned",
+				"meaning": "Not built yet",
+				"word": "Planned"
+			},
+			"unverified": {
+				"count": "{{count}} unverified",
+				"meaning": "Built, but this engine's behavior hasn't been checked",
+				"word": "Unverified"
+			},
+			"yes": {
+				"count": "{{count}} verified",
+				"meaning": "Passed on a real engine",
+				"word": "Verified"
+			}
+		},
+		"title": "Compatibility",
+		"whatEachStatusMeans": "What each status means",
+		"workflow": "Workflow",
+		"workflowsOnEngines": "{{workflows}} workflows on {{engines}} engines"
+	},
+	"containerDetail": {
+		"about": "About {{name}}",
+		"backContainers": "Back to Containers",
+		"command": "Command",
+		"compose": "Compose",
+		"containerActions": "Container actions",
+		"containerId": "Container ID",
+		"containerNoLongerExists": "This container no longer exists",
+		"containerViews": "Container views",
+		"containerWritableLayerDeleted": "The container and its writable layer are deleted. Named volumes and the image are kept.",
+		"containers": "Containers",
+		"created": "Created {{when}}",
+		"edit": "Edit…",
+		"endpoints": "Endpoints",
+		"files": "Files",
+		"gpus": "GPUs",
+		"image": "Image",
+		"imageDefault": "Image default",
+		"inspect": "Inspect",
+		"inspectPanel": {
+			"couldntLoadDetails": "Couldn't load details",
+			"detailsJson": "Details for {{name}} as JSON",
+			"loadingDetails": "Loading details",
+			"showDetails": "Show details as",
+			"summary": "Summary",
+			"tryAgain": "Try Again"
+		},
+		"lifecycle": "Lifecycle",
+		"limits": "Limits",
+		"loadingContainer": "Loading container",
+		"loadingTimeline": "Loading the timeline",
+		"logs": "Logs",
+		"mayHaveBeenRemoved": "It may have been removed from another window or the terminal.",
+		"more": "More",
+		"moreActions": "More actions for {{name}}",
+		"network": "Network",
+		"noLimits": "No limits",
+		"pod": "Pod",
+		"remove": "Remove {{name}}",
+		"removeContainer": "Remove Container",
+		"removeContainerTooltip": "Remove container",
+		"removeTitle": "Remove {{name}}?",
+		"restart": "Restart",
+		"restartPolicy": "Restart policy",
+		"runningQuaysideStopsDeletes": "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept.",
+		"sharesNetwork": "shares its network",
+		"start": "Start",
+		"stats": "Stats",
+		"statsPanel": {
+			"cpu": "CPU",
+			"cpuPeak": "Peak {{peak}}",
+			"liveUsageUnavailable": "Live usage is unavailable",
+			"loadingUsage": "Loading usage",
+			"memory": "Memory",
+			"memoryPeak": "Peak {{peak}}",
+			"memoryPeakOfLimit": "Peak {{peak}} of {{limit}} available",
+			"networkIn": "Network in",
+			"networkOut": "Network out",
+			"networkTotal": "{{size}} total",
+			"notRunning": "Not running",
+			"processes": {
+				"one": "{{count}} process running.",
+				"other": "{{count}} processes running."
+			},
+			"sampled": "Sampled every {{seconds}} seconds while Quayside is visible.",
+			"startContainerSeeLive": "Start the container to see live CPU, memory and network usage.",
+			"whySlow": "Why Is It Slow?"
+		},
+		"stop": "Stop",
+		"stopRemove": "Stop and Remove",
+		"storage": "Storage",
+		"terminal": "Terminal",
+		"timeline": "Timeline",
+		"toggle": {
+			"start": "Start {{name}}",
+			"stop": "Stop {{name}}"
+		},
+		"update": "Update",
+		"updateAvailableReview": "Update available for {{reference}}, review it"
+	},
 	"diagnostics": {
 		"calls": {
 			"kind": {
@@ -44,6 +170,43 @@
 			"self": "Finds this pipe by itself. Leave DOCKER_HOST unset.",
 			"served": "Reads no pipe from DOCKER_HOST. Leave it unset and it uses Windows' default pipe, which Quayside serves now.",
 			"taken": "Reads no pipe from DOCKER_HOST, so it uses Windows' default pipe, which another program holds now."
+		}
+	},
+	"dockerfileWorkbench": {
+		"backBuilds": "Back to Builds",
+		"baseImage": "Base Image",
+		"build": "Build…",
+		"buildFolderLarge": "The build folder is large",
+		"builds": "Builds",
+		"checkAgain": "Check again",
+		"checkingDockerfile": "Checking the Dockerfile",
+		"chooseDockerfile": "Choose a Dockerfile",
+		"copyDockerfilePath": "Copy Dockerfile path",
+		"couldntCheckDockerfile": "Couldn't check this Dockerfile",
+		"couldntOpenVsCode": "Couldn't open VS Code",
+		"couldntShowFile": "Couldn't show the file",
+		"dockerfileViews": "Dockerfile views",
+		"finalImageDoesntStart": "The final image doesn't start from a registry image Quayside can look up (it's scratch, a variable or another stage).",
+		"findings": "Findings",
+		"findingsCount": "Findings ({{count}})",
+		"learn": "Learn",
+		"noProblemsWarnings": "No problems or warnings",
+		"openDockerfileBuildsPage": "Open a Dockerfile from the Builds page to check it.",
+		"openVsCode": "Open in VS Code",
+		"problems": {
+			"one": "{{count}} problem",
+			"other": "{{count}} problems"
+		},
+		"quaysideLookedFirstFew": "Quayside looked at the first few thousand files in {{context}} for what belongs in .dockerignore.",
+		"showFolder": "Show in folder",
+		"stages": {
+			"one": "{{count}} stage",
+			"other": "{{count}} stages"
+		},
+		"tryAgain": "Try Again",
+		"warnings": {
+			"one": "{{count}} warning",
+			"other": "{{count}} warnings"
 		}
 	},
 	"engines": {
@@ -185,6 +348,30 @@
 		}
 	},
 	"explore": {
+		"files": {
+			"chooseImageLookInside": "Choose an image to look inside",
+			"compare": "Compare",
+			"compareAnotherImage": "Compare With Another Image",
+			"compareWith": "Compare With…",
+			"compressed": "{{size}} compressed",
+			"copyManifestDigest": "Copy manifest digest",
+			"efficiency": "Efficiency",
+			"explore": "Explore",
+			"files": "Files",
+			"imageViews": "Image views",
+			"layers": {
+				"one": "{{count}} layer",
+				"other": "{{count}} layers"
+			},
+			"loadingEfficiency": "Loading efficiency",
+			"openRepositoryExploreChoose": "Open a repository in Explore, then choose Browse Files on one of its tags.",
+			"platform": "Platform",
+			"platformAriaLabel": "Platform: {{platform}}",
+			"platformDefault": "default",
+			"pull": "Pull",
+			"showing": "Showing",
+			"viewManifest": "View Manifest"
+		},
 		"manifest": {
 			"notWindows": "Not a Windows image",
 			"runsHere": "Runs Here",
@@ -198,19 +385,107 @@
 		}
 	},
 	"extensions": {
+		"apiBanner": {
+			"checkSettings": "Check Settings > Docker API.",
+			"couldntTurnDockerApi": "Couldn't turn on the Docker API",
+			"extensionsNeedQuaysidesDocker": "Extensions need Quayside's Docker API",
+			"quaysidesDockerApiIsnt": "Quayside's Docker API isn't listening",
+			"theirBackendsDockerCommands": "Their backends and docker commands reach the engine through it, as they reach Docker Desktop's.",
+			"turnOn": "Turn On"
+		},
+		"bridge": {
+			"quaysideDoesntSupportYet": "Quayside doesn't support {{method}} yet.",
+			"quaysideHasNoPage": "Quayside has no page for {{route}}."
+		},
+		"browseMarketplace": "Browse the Marketplace",
 		"card": {
 			"kindDocker": "Docker"
+		},
+		"catalogCard": {
+			"install": "Install",
+			"installed": "Installed",
+			"noDescription": "No description",
+			"open": "Open",
+			"pulls": "{{pulls}}{{#hidden}} pulls{{/hidden}}",
+			"reviewedDocker": "Reviewed by Docker"
 		},
 		"empty": {
 			"body": "Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.",
 			"bodyQuayside": "Extensions add pages, tabs, commands and agent tools to Quayside. Install one from an image, or build your own in a folder and install it in dev mode."
 		},
+		"extensions": "Extensions",
 		"image": {
 			"placeholder": "Install from an image, like docker/disk-usage-extension:0.2.9",
 			"placeholderQuayside": "Install from an image, a Quayside or Docker Desktop extension"
 		},
+		"install": {
+			"fromImage": "This extension, from {{image}}.",
+			"fromImageReplacing": "This extension, from {{image}}, replacing {{replaces}}.",
+			"fromVendor": "{{vendor}}'s extension, from {{image}}.",
+			"fromVendorReplacing": "{{vendor}}'s extension, from {{image}}, replacing {{replaces}}.",
+			"install": "Install",
+			"installTitle": "Install {{title}}?",
+			"installed": "Installed {{image}}",
+			"notInstalled": "Not installed",
+			"task": "Install {{image}}",
+			"update": "Update",
+			"updateTitle": "Update {{title}}?",
+			"viewExtensions": "View Extensions"
+		},
+		"installFromImage": {
+			"extensionImage": "Extension image",
+			"install": "Install"
+		},
+		"installedCard": {
+			"noDescription": "No description",
+			"open": "Open",
+			"remove": "Remove",
+			"restart": "Restart"
+		},
+		"marketplace": {
+			"couldntLoadMarketplace": "Couldn't load the Marketplace",
+			"noExtensionsMatch": "No extensions match",
+			"searchExtensions": "Search extensions…",
+			"searchMarketplace": "Search the Marketplace",
+			"tryAnotherWordInstall": "Try another word, or install one by its image above."
+		},
+		"noExtensionsYet": "No extensions yet",
+		"remove": {
+			"body": "Quayside deletes its files and removes {{image}}.",
+			"bodyBackend": "Quayside stops its backend, deletes its volumes, deletes its files and removes {{image}}.",
+			"confirmTitle": "Remove {{title}}?",
+			"remove": "Remove",
+			"removed": "Removed {{title}}",
+			"task": "Remove {{title}}"
+		},
+		"restart": {
+			"backendRunning": "{{title}}'s backend is running",
+			"restartBackend": "Restart {{title}}'s backend"
+		},
 		"subtitle": "Docker Desktop extensions, on every engine",
-		"subtitleQuayside": "Quayside and Docker Desktop extensions"
+		"subtitleQuayside": "Quayside and Docker Desktop extensions",
+		"tab": {
+			"installed": "Installed",
+			"installedCount": "Installed ({{count}})",
+			"marketplace": "Marketplace"
+		},
+		"title": "Extensions",
+		"view": {
+			"couldntOpen": "Couldn't open {{title}}",
+			"couldntOpenExtension": "Couldn't open the extension",
+			"extension": "Extension",
+			"extensionIsntInstalled": "That extension isn't installed",
+			"extensions": "Extensions",
+			"hasNoUi": "{{title}} has no UI",
+			"installMarketplace": "Install it from the Marketplace.",
+			"itHasNoUi": "It has no UI",
+			"openBrowser": "Open in Browser",
+			"openWindow": "Open Window",
+			"opensOwnWindow": "{{title}} opens in its own window",
+			"restartBackend": "Restart Backend",
+			"runsBackground": "It runs in the background.",
+			"uiWebServerBackend": "Its UI is a web server in its backend, at {{src}}, which doesn't allow being shown inside another page."
+		}
 	},
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
