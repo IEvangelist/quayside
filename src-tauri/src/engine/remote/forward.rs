@@ -358,7 +358,9 @@ mod tests {
     }
 
     /// A stand-in for `ssh … docker system dial-stdio`: a small program that answers HTTP on its
-    /// stdin and stdout, counting the connections it was started for.
+    /// stdin and stdout, counting the connections it was started for. On Windows it's PowerShell,
+    /// whose first start on a busy CI runner has taken longer than 30 s, so the tests below allow
+    /// two minutes: they check what's forwarded, not how fast.
     fn fake_daemon() -> (PathBuf, Vec<String>) {
         if cfg!(windows) {
             let script = r#"$i=[Console]::OpenStandardInput();$o=[Console]::OpenStandardOutput();$r=New-Object IO.StreamReader($i);while(($l=$r.ReadLine()) -ne $null){if($l -eq ''){$b=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 2`r`nApi-Version: 1.47`r`n`r`nOK");$o.Write($b,0,$b.Length);$o.Flush()}}"#;
@@ -377,7 +379,7 @@ mod tests {
         let (exe, args) = fake_daemon();
         let upstream = Upstream::new(exe, args);
         let (first, api) = upstream.warm().await.expect("the fake daemon answers a ping");
-        assert!(first < Duration::from_secs(30));
+        assert!(first < Duration::from_secs(120));
         assert_eq!(api.as_deref(), Some("1.47"));
         assert_eq!(upstream.kept(), 1, "the ping's connection is kept");
         for _ in 0..3 {
@@ -399,7 +401,7 @@ mod tests {
             let mut client = pipe::connect_named(&address).await.expect("the endpoint answers this user");
             client.write_all(b"GET /_ping HTTP/1.1\r\nHost: docker\r\n\r\n").await.unwrap();
             let mut buf = vec![0u8; 256];
-            let n = tokio::time::timeout(Duration::from_secs(30), client.read(&mut buf)).await.unwrap().unwrap();
+            let n = tokio::time::timeout(Duration::from_secs(120), client.read(&mut buf)).await.unwrap().unwrap();
             let text = String::from_utf8_lossy(&buf[..n]);
             assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
             assert!(text.to_lowercase().contains("api-version: 1.47"), "{text}");
