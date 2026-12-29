@@ -31,7 +31,7 @@ export default function LogAlertsListener(): null {
       bindListener(
         listen<AlertFiring>(ALERTS_FIRED, ({ payload: f }) => {
           const notice = firingNotice(f);
-          notify({ tone: "warn", title: notice.title, description: notice.body, action: { label: "View Logs", href: firingHref(f) } }, "info");
+          notify({ tone: "warn", title: notice.title, description: notice.body, action: { label: t("logs.alerts.notice.viewLogs", "View Logs"), href: firingHref(f) } }, "info");
           void client.invalidateQueries({ queryKey: ALERTS_KEY });
           requestInsights();
           if (!prefs.current.desktopNotifications || document.hasFocus()) return;

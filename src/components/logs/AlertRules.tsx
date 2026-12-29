@@ -3,8 +3,8 @@ import { BellRing, Pencil, Plus, Trash2, Unplug, Webhook } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Dialog, Form, Heading, Input, Label, Modal, ModalOverlay, Switch, Text, TextField } from "react-aria-components";
 import { Link } from "react-router";
-import { formatCount, formatRelative } from "../../lib/format";
-import { useT, type Translate } from "../../lib/i18n";
+import { formatRelative } from "../../lib/format";
+import { T, useT, type Translate } from "../../lib/i18n";
 import {
   ALERTS_KEY,
   alertsApi,
@@ -61,13 +61,21 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 function Delivery({ delivery }: { delivery: WebhookDelivery }) {
+  const t = useT();
+  const ms = Math.round(delivery.tookMs);
   return delivery.ok ? (
     <span className="alert-delivery" data-tone="ok">
-      Delivered{delivery.status ? ` (${delivery.status})` : ""} in {formatCount(Math.round(delivery.tookMs))} ms
+      {delivery.status
+        ? t("logs.alerts.webhook.deliveredStatus", "Delivered ({{status}}) in {{ms}} ms", { status: String(delivery.status), ms })
+        : t("logs.alerts.webhook.delivered", "Delivered in {{ms}} ms", { ms })}
     </span>
   ) : (
     <span className="alert-delivery" data-tone="danger">
-      Not delivered: {delivery.error ?? (delivery.status ? `the server answered ${delivery.status}` : "no answer")}
+      {delivery.error != null
+        ? t("logs.alerts.webhook.notDelivered", "Not delivered: {{error}}", { error: delivery.error })
+        : delivery.status
+          ? t("logs.alerts.webhook.notDeliveredStatus", "Not delivered: the server answered {{status}}", { status: String(delivery.status) })
+          : t("logs.alerts.webhook.noAnswer", "Not delivered: no answer")}
     </span>
   );
 }
@@ -125,6 +133,7 @@ function Editor({
   onDone: (view: AlertsView) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [e, setE] = useState(start);
   const set = (patch: Partial<Editing>) => setE((x) => ({ ...x, ...patch }));
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +147,7 @@ function Editor({
   const query = useDebounced(e.query, 250);
   const check = useQuery({ queryKey: ["log-query-check", query], queryFn: () => logQueryApi.check(query), staleTime: Infinity });
   const queryError: QueryError | null = check.data?.error ?? null;
-  const queryProblem = queryError?.message ?? (check.data?.hasTime ? "A rule counts within its own minutes, so leave @ times out of its query." : null);
+  const queryProblem = queryError?.message ?? (check.data?.hasTime ? t("logs.alerts.editor.query.hasTime", "A rule counts within its own minutes, so leave @ times out of its query.") : null);
   const count = whole(e.count);
   const minutes = whole(e.minutes);
   const countOk = e.kind === "none" || (count >= 1 && count <= 10_000);
@@ -162,7 +171,7 @@ function Editor({
     try {
       onDone(await alertsApi.save(draftOf(e, scope)));
     } catch (err) {
-      setError((err as { message?: string }).message ?? "Quayside couldn't save the rule.");
+      setError((err as { message?: string }).message ?? t("logs.alerts.editor.saveFailed", "Quayside couldn't save the rule."));
     } finally {
       setSaving(false);
     }
@@ -183,15 +192,54 @@ function Editor({
   let previewText: ReactNode = null;
   const p = preview.data;
   if (p && p.from != null && p.to != null) {
-    const span = `from ${clock.format(p.from)} to ${clock.format(p.to)}`;
-    const times = p.firings.map((t) => clock.format(t));
+    const span = { from: clock.format(p.from), to: clock.format(p.to) };
+    const times = p.firings.map((at) => clock.format(at));
     previewText =
       p.count === 0
-        ? `On the lines this tab holds (${span}), it wouldn't have fired. ${formatCount(p.matches)} ${p.matches === 1 ? "line matches" : "lines match"}.`
-        : `On the lines this tab holds (${span}), it would have fired ${p.count === 1 ? "once" : `${formatCount(p.count)} times`}: at ${list(times)}${p.count > times.length ? " and later" : ""}.`;
+        ? t(
+            "logs.alerts.preview.none",
+            {
+              one: "On the lines this tab holds (from {{from}} to {{to}}), it wouldn't have fired. {{count}} line matches.",
+              other: "On the lines this tab holds (from {{from}} to {{to}}), it wouldn't have fired. {{count}} lines match.",
+            },
+            { ...span, count: p.matches },
+          )
+        : p.count > times.length
+          ? t(
+              "logs.alerts.preview.firedMore",
+              {
+                one: "On the lines this tab holds (from {{from}} to {{to}}), it would have fired once: at {{times}} and later.",
+                other: "On the lines this tab holds (from {{from}} to {{to}}), it would have fired {{count}} times: at {{times}} and later.",
+              },
+              { ...span, count: p.count, times: list(times) },
+            )
+          : t(
+              "logs.alerts.preview.fired",
+              {
+                one: "On the lines this tab holds (from {{from}} to {{to}}), it would have fired once: at {{times}}.",
+                other: "On the lines this tab holds (from {{from}} to {{to}}), it would have fired {{count}} times: at {{times}}.",
+              },
+              { ...span, count: p.count, times: list(times) },
+            );
   } else if (p) {
-    previewText = "This tab has no timed lines yet to try the rule on.";
+    previewText = t("logs.alerts.preview.untimed", "This tab has no timed lines yet to try the rule on.");
   }
+
+  // The minutes field with its unit, which both kinds' sentences hold.
+  const duration = (
+    <T
+      id="logs.alerts.editor.when.duration"
+      message={{ one: "{{field}} minute", other: "{{field}} minutes" }}
+      values={{
+        count: minutes,
+        field: (
+          <TextField className="alert-number" value={e.minutes} onChange={(m) => set({ minutes: m })} isInvalid={!minutesOk} aria-label={t("logs.alerts.editor.when.minutes", "Minutes")}>
+            <Input className="input num" inputMode="numeric" />
+          </TextField>
+        ),
+      }}
+    />
+  );
 
   return (
     <Form
@@ -202,70 +250,77 @@ function Editor({
       }}
     >
       <TextField className="field" value={e.name} onChange={(name) => set({ name })} maxLength={80} autoFocus isRequired>
-        <Label className="field-label">Name</Label>
-        <Input className="input" placeholder="Checkout errors" autoComplete="off" />
+        <Label className="field-label">{t("logs.alerts.editor.name.label", "Name")}</Label>
+        <Input className="input" placeholder={t("logs.alerts.editor.name.placeholder", "Checkout errors")} autoComplete="off" />
       </TextField>
       <div className="field">
         <span className="field-label" id={`${uid}-query`}>
-          Lines to look for
+          {t("logs.alerts.editor.query.label", "Lines to look for")}
         </span>
-        <QueryField label="Lines to look for" value={e.query} onChange={(q) => set({ query: q })} error={queryError} errorId={`${uid}-query-error`} view={view} />
+        <QueryField label={t("logs.alerts.editor.query.label", "Lines to look for")} value={e.query} onChange={(q) => set({ query: q })} error={queryError} errorId={`${uid}-query-error`} view={view} />
         {queryProblem && e.query.trim() !== "" ? (
           <p className="field-error" id={`${uid}-query-error`}>
             {queryProblem}
           </p>
         ) : (
-          <p className="field-description">The same query as the Logs tab, without a time range.</p>
+          <p className="field-description">{t("logs.alerts.editor.query.hint", "The same query as the Logs tab, without a time range.")}</p>
         )}
       </div>
       {app && target.kind === "container" && (
         <div className="field">
-          <span className="field-label">Watch</span>
+          <span className="field-label">{t("logs.alerts.editor.watch.label", "Watch")}</span>
           <Segmented
-            label="Watch"
+            label={t("logs.alerts.editor.watch.label", "Watch")}
             value={e.onApp ? "app" : "container"}
             options={[
               { id: "container", label: target.name },
-              { id: "app", label: `Every container in ${app}` },
+              { id: "app", label: t("logs.alerts.editor.watch.app", "Every container in {{app}}", { app }) },
             ]}
             onChange={(v) => set({ onApp: v === "app" })}
           />
         </div>
       )}
       <fieldset className="alert-when">
-        <legend className="field-label">Fire when</legend>
+        <legend className="field-label">{t("logs.alerts.editor.when.label", "Fire when")}</legend>
         <Segmented
-          label="Fire when"
+          label={t("logs.alerts.editor.when.label", "Fire when")}
           value={e.kind}
           options={[
-            { id: "atLeast", label: "Lines match" },
-            { id: "none", label: "No line matches" },
+            { id: "atLeast", label: t("logs.alerts.editor.when.atLeast", "Lines match") },
+            { id: "none", label: t("logs.alerts.editor.when.none", "No line matches") },
           ]}
           onChange={(kind) => set({ kind })}
         />
         <div className="alert-when-row">
           {e.kind === "atLeast" ? (
-            <>
-              <TextField className="alert-number" value={e.count} onChange={(count) => set({ count })} isInvalid={!countOk} aria-label="Lines">
-                <Input className="input num" inputMode="numeric" />
-              </TextField>
-              <span>or more {count === 1 ? "line matches" : "lines match"} within</span>
-            </>
+            <T
+              id="logs.alerts.editor.when.atLeastRow"
+              message={{ one: "{{lines}} or more line matches within {{duration}}", other: "{{lines}} or more lines match within {{duration}}" }}
+              values={{
+                count,
+                lines: (
+                  <TextField className="alert-number" value={e.count} onChange={(count) => set({ count })} isInvalid={!countOk} aria-label={t("logs.alerts.editor.when.lines", "Lines")}>
+                    <Input className="input num" inputMode="numeric" />
+                  </TextField>
+                ),
+                duration,
+              }}
+            />
           ) : (
-            <span>none match for</span>
+            <T id="logs.alerts.editor.when.noneRow" message="none match for {{duration}}" values={{ duration }} />
           )}
-          <TextField className="alert-number" value={e.minutes} onChange={(m) => set({ minutes: m })} isInvalid={!minutesOk} aria-label="Minutes">
-            <Input className="input num" inputMode="numeric" />
-          </TextField>
-          <span>{minutes === 1 ? "minute" : "minutes"}</span>
         </div>
-        {(!countOk || !minutesOk) && <p className="field-error">{!countOk ? "Count from 1 to 10,000 lines." : "Pick from 1 minute to 1,440 (a day)."}</p>}
+        {(!countOk || !minutesOk) && (
+          <p className="field-error">
+            {!countOk ? t("logs.alerts.editor.when.linesRange", "Count from 1 to 10,000 lines.") : t("logs.alerts.editor.when.minutesRange", "Pick from 1 minute to 1,440 (a day).")}
+          </p>
+        )}
         <p className="alert-preview" role="status">
           {previewText}
         </p>
       </fieldset>
       <fieldset className="alert-webhook">
-        <legend className="field-label">Webhook</legend>
+        <legend className="field-label">{t("logs.alerts.editor.webhook.label", "Webhook")}</legend>
         <Switch
           className="switch"
           isSelected={e.hook !== "none"}
@@ -274,23 +329,24 @@ function Editor({
           <span className="switch-track" aria-hidden="true">
             <span className="switch-thumb" />
           </span>
-          Call a webhook when it fires
+          {t("logs.alerts.editor.webhook.call", "Call a webhook when it fires")}
         </Switch>
         {e.hook === "keep" && (
           <p className="alert-webhook-saved">
             <Webhook size={14} aria-hidden="true" />
-            Calls <span className="mono">{e.host}</span>
+            <T id="logs.alerts.webhook.calls" message="Calls {{host}}" values={{ host: <span className="mono">{e.host}</span> }} />
             <Button size="sm" variant="quiet" onPress={() => set({ hook: "set", url: "" })}>
-              Change Address
+              {t("logs.alerts.editor.webhook.change", "Change Address")}
             </Button>
           </p>
         )}
         {e.hook === "set" && (
           <TextField className="field" value={e.url} onChange={(url) => set({ url })} isInvalid={e.url.trim() !== "" && !urlOk} type="url">
-            <Label className="field-label">Address</Label>
+            <Label className="field-label">{t("logs.alerts.editor.webhook.address.label", "Address")}</Label>
+            {/* i18n-ignore: an example address */}
             <Input className="input mono" placeholder="https://hooks.example.com/…" autoComplete="off" spellCheck={false} />
             <Text slot="description" className="field-description">
-              HTTPS only. Quayside keeps it in this computer's credential store and sends it through your proxy settings.
+              {t("logs.alerts.editor.webhook.address.hint", "HTTPS only. Quayside keeps it in this computer's credential store and sends it through your proxy settings.")}
             </Text>
           </TextField>
         )}
@@ -300,12 +356,16 @@ function Editor({
               <span className="switch-track" aria-hidden="true">
                 <span className="switch-thumb" />
               </span>
-              Send the matching lines, with secrets masked
+              {t("logs.alerts.editor.webhook.lines.label", "Send the matching lines, with secrets masked")}
             </Switch>
-            <p className="field-description">{e.lines ? "The call carries the rule, the count and up to 5 lines." : "The call carries the rule and the count, never the lines."}</p>
+            <p className="field-description">
+              {e.lines
+                ? t("logs.alerts.editor.webhook.lines.on", "The call carries the rule, the count and up to 5 lines.")
+                : t("logs.alerts.editor.webhook.lines.off", "The call carries the rule and the count, never the lines.")}
+            </p>
             <span className="alert-test">
               <Button size="sm" isPending={testing} isDisabled={e.hook === "set" && (!urlOk || !e.url.trim())} onPress={() => void sendTest()}>
-                Send Test
+                {t("logs.alerts.editor.webhook.test", "Send Test")}
               </Button>
               <span role="status">{test && <Delivery delivery={test} />}</span>
             </span>
@@ -318,9 +378,9 @@ function Editor({
         </p>
       )}
       <div className="dialog-actions alert-editor-actions">
-        <Button onPress={onCancel}>Back to Rules</Button>
+        <Button onPress={onCancel}>{t("logs.alerts.editor.back", "Back to Rules")}</Button>
         <Button type="submit" variant="primary" isDisabled={!ready} isPending={saving}>
-          {e.id ? "Save Rule" : "Add Rule"}
+          {e.id ? t("logs.alerts.editor.save", "Save Rule") : t("logs.alerts.editor.add", "Add Rule")}
         </Button>
       </div>
     </Form>
@@ -344,18 +404,22 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
         <Switch
           className="switch"
           isSelected={rule.enabled}
-          aria-label={`Run ${rule.name}`}
+          aria-label={t("logs.alerts.rule.run", "Run {{name}}", { name: rule.name })}
           onChange={(enabled) => void alertsApi.toggle(rule.id, enabled).then(onView, onFail)}
         >
           <span className="switch-track" aria-hidden="true">
             <span className="switch-thumb" />
           </span>
         </Switch>
-        <IconButton size="sm" icon={Pencil} label={`Edit ${rule.name}`} onPress={onEdit} />
-        <IconButton size="sm" icon={Trash2} label={`Remove ${rule.name}`} onPress={() => setConfirming(true)} />
+        <IconButton size="sm" icon={Pencil} label={t("logs.alerts.rule.edit", "Edit {{name}}", { name: rule.name })} onPress={onEdit} />
+        <IconButton size="sm" icon={Trash2} label={t("logs.alerts.rule.remove", "Remove {{name}}", { name: rule.name })} onPress={() => setConfirming(true)} />
       </div>
       <p className="alert-rule-when">
-        {whenWords(rule.when).replace(/^./, (c) => c.toUpperCase())} of <code translate="no">{rule.query}</code> on {watchesWords(rule.scope)}
+        <T
+          id="logs.alerts.rule.when"
+          message="{{when}} of {{query}} on {{watches}}"
+          values={{ when: whenWords(rule.when).replace(/^./, (c) => c.toUpperCase()), query: <code translate="no">{rule.query}</code>, watches: watchesWords(rule.scope) }}
+        />
       </p>
       {state === "problem" && (
         <p className="alert-rule-problem">
@@ -374,7 +438,7 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
           )}
           {rule.webhook && (
             <span>
-              <Webhook size={12} aria-hidden="true" /> Calls <span className="mono">{rule.webhook.host}</span>
+              <Webhook size={12} aria-hidden="true" /> <T id="logs.alerts.webhook.calls" message="Calls {{host}}" values={{ host: <span className="mono">{rule.webhook.host}</span> }} />
               {rule.status.webhook && (
                 <>
                   {" · "}
@@ -394,20 +458,20 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
               </span>
               <span className="alert-firing-text">{firingSentence(f)}</span>
               <Link className="link" to={firingHref(f)}>
-                View Logs
+                {t("logs.alerts.rule.viewLogs", "View Logs")}
               </Link>
             </li>
           ))}
         </ul>
       )}
       {confirming && (
-        <div className="alert-confirm" role="group" aria-label={`Remove ${rule.name}?`}>
-          <span>Remove {rule.name}? Its history goes with it.</span>
+        <div className="alert-confirm" role="group" aria-label={t("logs.alerts.remove.title", "Remove {{name}}?", { name: rule.name })}>
+          <span>{t("logs.alerts.remove.body", "Remove {{name}}? Its history goes with it.", { name: rule.name })}</span>
           <Button size="sm" autoFocus onPress={() => setConfirming(false)}>
-            Cancel
+            {t("logs.alerts.remove.cancel", "Cancel")}
           </Button>
           <Button size="sm" variant="danger" onPress={() => void alertsApi.remove(rule.id).then(onView, onFail)}>
-            Remove
+            {t("logs.alerts.remove.confirm", "Remove")}
           </Button>
         </div>
       )}
@@ -473,12 +537,13 @@ function Lead({ target }: { target: AlertTarget }) {
           )
         : t("logs.alerts.lead.kubeNoContext", "A rule here follows every container in the app's pods, in the context the Apps page shows. Quayside tells you when the rule fires, here and with a notification.");
     default:
-      return (
-        <>
-          While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.
-          {target.kind === "container" && target.app && ` Rules on ${target.app} show here too.`}
-        </>
-      );
+      return target.kind === "container" && target.app
+        ? t(
+            "logs.alerts.lead.containerInApp",
+            "While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification. Rules on {{app}} show here too.",
+            { app: target.app },
+          )
+        : t("logs.alerts.lead.container", "While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.");
   }
 }
 
@@ -500,13 +565,19 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
   }, []);
   const rules = rulesFor(alerts.data, target);
   const on = alerts.data?.on ?? false;
-  const title = editing ? (editing.id ? `Edit ${editing.name || "rule"}` : "New alert rule") : titleOf(target, t);
+  const title = editing
+    ? editing.id
+      ? editing.name
+        ? t("logs.alerts.title.edit", "Edit {{name}}", { name: editing.name })
+        : t("logs.alerts.title.editUnnamed", "Edit rule")
+      : t("logs.alerts.title.new", "New alert rule")
+    : titleOf(target, t);
   const startQuery = query.trim();
   const onView = (v: AlertsView) => {
     client.setQueryData(ALERTS_KEY, v);
     setProblem(null);
   };
-  const onFail = (e: unknown) => setProblem((e as { message?: string }).message ?? "Quayside couldn't change the rule.");
+  const onFail = (e: unknown) => setProblem((e as { message?: string }).message ?? t("logs.alerts.changeFailed", "Quayside couldn't change the rule."));
 
   return (
     <ModalOverlay className="modal-overlay" isOpen isDismissable={!editing} onOpenChange={(open) => !open && onClose()}>
@@ -539,13 +610,17 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
                     </p>
                   )}
                   {alerts.isPending ? (
-                    <p className="subtle">Loading rules…</p>
+                    <p className="subtle">{t("logs.alerts.loading", "Loading rules…")}</p>
                   ) : rules.length === 0 ? (
                     <div className="alert-rules-empty">
                       <BellRing size={20} aria-hidden="true" />
                       <p>
-                        No rules yet. A rule is a query and a threshold: at least 5 errors in 5 minutes, or no heartbeat for 10.
-                        {startQuery && " New Rule starts from the query in the field."}
+                        {startQuery
+                          ? t(
+                              "logs.alerts.empty.withQuery",
+                              "No rules yet. A rule is a query and a threshold: at least 5 errors in 5 minutes, or no heartbeat for 10. New Rule starts from the query in the field.",
+                            )
+                          : t("logs.alerts.empty.body", "No rules yet. A rule is a query and a threshold: at least 5 errors in 5 minutes, or no heartbeat for 10.")}
                       </p>
                     </div>
                   ) : (
@@ -556,9 +631,9 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
                     </ul>
                   )}
                   <div className="dialog-actions">
-                    <Button onPress={close}>Close</Button>
+                    <Button onPress={close}>{t("logs.alerts.close", "Close")}</Button>
                     <Button variant="primary" icon={Plus} autoFocus={rules.length === 0} onPress={() => setEditing(fresh(startQuery))}>
-                      New Rule
+                      {t("logs.alerts.newRule", "New Rule")}
                     </Button>
                   </div>
                 </>
