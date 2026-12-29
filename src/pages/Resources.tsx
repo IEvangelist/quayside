@@ -12,7 +12,8 @@ import { TraceDialog } from "../components/NetDiag";
 import type { Network } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
-import { formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatDateTime, formatRelative } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
 import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
@@ -23,43 +24,49 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { NetworkCreateDialog } from "../components/NetworkCreateDialog";
 
-const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "select", label: "Select", className: "col-select", fixed: true },
-  { id: "name", label: "Name", className: "", min: 140, max: 360, grow: 1 },
-  { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
-  { id: "mountpoint", label: "Mount Point", className: "", min: 140, max: 420, grow: 1, hide: 3 },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 4, keep: true },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
-];
+function volumeColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
+  return [
+    { id: "select", label: t("resources.volumes.columns.select", "Select"), className: "col-select", fixed: true },
+    { id: "name", label: t("resources.volumes.columns.name", "Name"), className: "", min: 140, max: 360, grow: 1 },
+    { id: "driver", label: t("resources.volumes.columns.driver", "Driver"), className: "col-driver", min: 72, hide: 2 },
+    { id: "mountpoint", label: t("resources.volumes.columns.mountPoint", "Mount Point"), className: "", min: 140, max: 420, grow: 1, hide: 3 },
+    { id: "created", label: t("resources.volumes.columns.created", "Created"), className: "col-created", min: 96, hide: 4, keep: true },
+    { id: "actions", label: t("resources.volumes.columns.actions", "Actions"), className: "col-actions", fixed: true },
+  ];
+}
 
-const NETWORK_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "name", label: "Name", className: "", min: 140, max: 320, grow: 1 },
-  { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
-  { id: "flags", label: "Access", className: "col-flags", min: 96, max: 220, hide: 3 },
-  { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 5, keep: true },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
-];
+function networkColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
+  return [
+    { id: "name", label: t("resources.networks.columns.name", "Name"), className: "", min: 140, max: 320, grow: 1 },
+    { id: "driver", label: t("resources.networks.columns.driver", "Driver"), className: "col-driver", min: 72, hide: 2 },
+    { id: "flags", label: t("resources.networks.columns.access", "Access"), className: "col-flags", min: 96, max: 220, hide: 3 },
+    { id: "id", label: t("resources.networks.columns.id", "ID"), className: "col-id", min: 96, hide: 4 },
+    { id: "created", label: t("resources.networks.columns.created", "Created"), className: "col-created", min: 96, hide: 5, keep: true },
+    { id: "actions", label: t("resources.networks.columns.actions", "Actions"), className: "col-actions", fixed: true },
+  ];
+}
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
-function networkAccess(n: Network): string {
-  if (n.driver === "null" || n.driver === "none" || n.name === "none") return "No network";
-  if (n.driver === "host") return "Host network";
-  return n.internal ? "Internal only" : "Internet access";
+function networkAccess(n: Network, t: Translate): string {
+  if (n.driver === "null" || n.driver === "none" || n.name === "none") return t("resources.networks.access.none", "No network");
+  if (n.driver === "host") return t("resources.networks.access.host", "Host network");
+  return n.internal ? t("resources.networks.access.internal", "Internal only") : t("resources.networks.access.internet", "Internet access");
 }
-function validateName(value: string, noun: string): string | null {
+/** Checks a new volume's name. */
+function validateName(value: string, t: Translate): string | null {
   const v = value.trim();
-  if (!v) return `Enter a ${noun} name.`;
-  if (!namePattern.test(v)) return "Start with a letter or number, then use letters, numbers, _ . or - only.";
-  if (v.length > 128) return "Use 128 characters or fewer.";
+  if (!v) return t("resources.volumes.create.nameRequired", "Enter a volume name.");
+  if (!namePattern.test(v)) return t("resources.volumes.create.nameInvalid", "Start with a letter or number, then use letters, numbers, _ . or - only.");
+  if (v.length > 128) return t("resources.volumes.create.nameTooLong", "Use 128 characters or fewer.");
   return null;
 }
 
 function NameField({ noun, value, onChange, error, description }: { noun: string; value: string; onChange: (v: string) => void; error: string | null; description: string }) {
+  const t = useT();
   return (
     <TextField className="field" value={value} onChange={onChange} isInvalid={!!error} autoFocus name={`${noun}-name`}>
-      <Label className="field-label">Name</Label>
+      <Label className="field-label">{t("resources.volumes.create.nameLabel", "Name")}</Label>
       <Input className="input mono" spellCheck={false} autoComplete="off" placeholder={noun === "volume" ? "app-data…" : "backend…"} />
       <Text slot="description" className="field-description">
         {description}
@@ -70,6 +77,7 @@ function NameField({ noun, value, onChange, error, description }: { noun: string
 }
 
 export function VolumesPage() {
+  const t = useT();
   const navigate = useNavigate();
   const { data, isPending, error, refetch, isRefetching } = useVolumes();
   const { activeInfo } = useEngine();
@@ -91,11 +99,16 @@ export function VolumesPage() {
 
   const bulkRemove = async () => {
     const targets = all.filter((v) => selection.selected.has(v.name)).map((v) => v.name);
-    const names = targets.slice(0, 4).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
+    const first = targets.slice(0, 4).join(", ");
+    const names = targets.length > 4 ? t("resources.volumes.bulkDelete.more", "{{names}}, and {{count}} more", { names: first, count: targets.length - 4 }) : first;
     const ok = await confirm({
-      title: `Delete ${pluralize(targets.length, "volume")}?`,
-      body: `${names}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.`,
-      confirmLabel: `Delete ${pluralize(targets.length, "Volume")}`,
+      title: t("resources.volumes.bulkDelete.title", { one: "Delete {{count}} volume?", other: "Delete {{count}} volumes?" }, { count: targets.length }),
+      body: t(
+        "resources.volumes.bulkDelete.body",
+        "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+        { names },
+      ),
+      confirmLabel: t("resources.volumes.bulkDelete.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: targets.length }),
     });
     if (!ok) return;
     setBulkPending(true);
@@ -104,9 +117,21 @@ export function VolumesPage() {
     void queryClient.invalidateQueries({ queryKey: [engine, "volumes"] });
     const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${targets[n]}: ${(r.reason as EngineErrorPayload).message}`] : []));
     if (failed.length === 0) {
-      notify({ tone: "ok", title: `Deleted ${pluralize(targets.length, "volume")}` }, "success");
+      notify({ tone: "ok", title: t("resources.volumes.bulkDelete.done", { one: "Deleted {{count}} volume", other: "Deleted {{count}} volumes" }, { count: targets.length }) }, "success");
       selection.clear();
-    } else notify({ tone: "danger", title: `Deleted ${targets.length - failed.length} of ${pluralize(targets.length, "volume")}`, description: failed.join("\n") }, "failure");
+    } else
+      notify(
+        {
+          tone: "danger",
+          title: t(
+            "resources.volumes.bulkDelete.partial",
+            { one: "Deleted {{deleted}} of {{count}} volume", other: "Deleted {{deleted}} of {{count}} volumes" },
+            { deleted: targets.length - failed.length, count: targets.length },
+          ),
+          description: failed.join("\n"),
+        },
+        "failure",
+      );
   };
 
   const visible = useMemo(
@@ -125,15 +150,15 @@ export function VolumesPage() {
     setCreating(true);
   };
 
-  const volumeColumns = useMemo(() => VOLUME_COLUMNS.filter((c) => c.id !== "created" || hasCreated), [hasCreated]);
+  const volumeColumns = useMemo(() => volumeColumnSpecs(t).filter((c) => c.id !== "created" || hasCreated), [hasCreated, t]);
   const layout = useColumnLayout("volumes", volumeColumns, visible);
   const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Volumes</PageHeading>
-          {data && <span className="page-meta">{pluralize(all.length, "volume")}</span>}
+          <PageHeading>{t("resources.volumes.title", "Volumes")}</PageHeading>
+          {data && <span className="page-meta">{t("resources.volumes.count", { one: "{{count}} volume", other: "{{count}} volumes" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">
           <RefreshButton list="volumes" />
@@ -144,30 +169,35 @@ export function VolumesPage() {
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
-                title: "Remove unused volumes?",
-                body: "Volumes that no container uses are deleted with all of their data. This can't be undone.",
-                confirmLabel: "Delete Unused Volumes",
+                title: t("resources.volumes.prune.title", "Remove unused volumes?"),
+                body: t("resources.volumes.prune.body", "Volumes that no container uses are deleted with all of their data. This can't be undone."),
+                confirmLabel: t("resources.volumes.prune.confirm", "Delete Unused Volumes"),
               });
               if (ok) prune.mutate();
             }}
           >
-            Remove Unused
+            {t("resources.volumes.prune.label", "Remove Unused")}
           </Button>
           <Button variant="primary" icon={Plus} onPress={openCreate}>
-            Create Volume
+            {t("resources.volumes.create.label", "Create Volume")}
           </Button>
         </div>
       </header>
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter volumes" value={list.query} onChange={list.setQuery} placeholder="Filter by name or driver…" />
+          <SearchFilter
+            label={t("resources.volumes.filter.label", "Filter volumes")}
+            value={list.query}
+            onChange={list.setQuery}
+            placeholder={t("resources.volumes.filter.placeholder", "Filter by name or driver…")}
+          />
         </div>
       )}
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun="volumes"
+          noun={t("resources.volumes.nounPlural", "volumes")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}
@@ -179,21 +209,27 @@ export function VolumesPage() {
           empty={
             <EmptyState
               art={<ContainerArt />}
-              title="No volumes yet"
+              title={t("resources.volumes.empty.title", "No volumes yet")}
               actions={
                 <Button variant="primary" icon={Plus} onPress={openCreate}>
-                  Create Volume
+                  {t("resources.volumes.create.label", "Create Volume")}
                 </Button>
               }
             >
-              Volumes keep data safe when containers are removed or recreated. Mount one with{" "}
-              <span className="mono">-v name:/path</span>.
+              <T
+                id="resources.volumes.empty.body"
+                message="Volumes keep data safe when containers are removed or recreated. Mount one with {{command}}."
+                values={{
+                  // i18n-ignore: a command
+                  command: <span className="mono">-v name:/path</span>,
+                }}
+              />
             </EmptyState>
           }
         >
           <TableFrame {...layout.containerProps}>
             <Table
-              aria-label="Volumes"
+              aria-label={t("resources.volumes.table", "Volumes")}
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
@@ -204,7 +240,7 @@ export function VolumesPage() {
                 {(col) =>
                   col.id === "select" ? (
                     <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className}>
-                      <SelectCheckbox label="Select all volumes" />
+                      <SelectCheckbox label={t("resources.volumes.selectAll", "Select all volumes")} />
                     </SortableColumn>
                   ) : (
                     <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
@@ -221,13 +257,18 @@ export function VolumesPage() {
                         case "select":
                           return (
                             <Cell>
-                              <SelectCheckbox label={`Select ${v.name}`} />
+                              <SelectCheckbox label={t("resources.volumes.row.select", "Select {{name}}", { name: v.name })} />
                             </Cell>
                           );
                         case "name":
                           return (
                             <Cell textValue={v.name}>
-                              <Link className="cell-title cell-link mono" href={`/volumes/${encodeURIComponent(v.name)}`} translate="no" aria-label={`View details for ${v.name}`}>
+                              <Link
+                                className="cell-title cell-link mono"
+                                href={`/volumes/${encodeURIComponent(v.name)}`}
+                                translate="no"
+                                aria-label={t("resources.volumes.row.view", "View details for {{name}}", { name: v.name })}
+                              >
                                 <span title={v.name}>{v.name}</span>
                               </Link>
                             </Cell>
@@ -253,17 +294,17 @@ export function VolumesPage() {
                             <Cell>
                               <span className="cell-actions">
                                 <ActionMenu
-                                  label={`Actions for ${v.name}`}
+                                  label={t("resources.volumes.row.actions", "Actions for {{name}}", { name: v.name })}
                                   actions={[
-                                    { id: "copy", label: "Copy Name", icon: Copy },
-                                    { id: "savepoint", label: "Take Save Point…", icon: Bookmark, separatorBefore: true },
-                                    { id: "backup", label: "Back Up…", icon: DatabaseBackup },
-                                    { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: true },
+                                    { id: "copy", label: t("resources.volumes.menu.copyName", "Copy Name"), icon: Copy },
+                                    { id: "savepoint", label: t("resources.volumes.menu.takeSavePoint", "Take Save Point…"), icon: Bookmark, separatorBefore: true },
+                                    { id: "backup", label: t("resources.volumes.menu.backUp", "Back Up…"), icon: DatabaseBackup },
+                                    { id: "remove", label: t("resources.volumes.menu.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: true },
                                   ]}
                                   onAction={async (id) => {
                                     if (id === "copy") {
                                       await navigator.clipboard.writeText(v.name);
-                                      notify({ tone: "ok", title: "Copied volume name" }, "info");
+                                      notify({ tone: "ok", title: t("resources.volumes.copied", "Copied volume name") }, "info");
                                       return;
                                     }
                                     if (id === "savepoint" || id === "backup") {
@@ -272,14 +313,17 @@ export function VolumesPage() {
                                       return;
                                     }
                                     const ok = await confirm({
-                                      title: `Delete volume ${v.name}?`,
-                                      body: "All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-                                      confirmLabel: "Delete Volume",
+                                      title: t("resources.volumes.delete.title", "Delete volume {{name}}?", { name: v.name }),
+                                      body: t(
+                                        "resources.volumes.delete.body",
+                                        "All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+                                      ),
+                                      confirmLabel: t("resources.volumes.delete.confirm", "Delete Volume"),
                                     });
                                     if (ok) remove.mutate({ id: v.name, name: v.name });
                                   }}
                                   trigger={
-                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${v.name}`}>
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("resources.volumes.row.more", "More actions for {{name}}", { name: v.name })}>
                                       <Ellipsis size={16} aria-hidden="true" />
                                     </AriaButton>
                                   }
@@ -297,20 +341,20 @@ export function VolumesPage() {
         </ListStates>
       </div>
 
-      <SelectionBar count={selection.count} noun="volume" onClear={selection.clear}>
+      <SelectionBar count={selection.count} noun={t("resources.volumes.noun", "volume")} onClear={selection.clear}>
         <Button size="sm" icon={Trash} isPending={bulkPending} isDisabled={bulkPending} onPress={() => void bulkRemove()}>
-          Delete…
+          {t("resources.volumes.bulkDelete.label", "Delete…")}
         </Button>
       </SelectionBar>
 
       <FormDialog
         isOpen={creating}
         onOpenChange={setCreating}
-        title="Create a Volume"
-        submitLabel="Create Volume"
+        title={t("resources.volumes.create.title", "Create a Volume")}
+        submitLabel={t("resources.volumes.create.label", "Create Volume")}
         isPending={create.isPending}
         onSubmit={async () => {
-          const problem = validateName(name, "volume");
+          const problem = validateName(name, t);
           setNameError(problem);
           if (problem) return false;
           try {
@@ -329,7 +373,14 @@ export function VolumesPage() {
             if (nameError) setNameError(null);
           }}
           error={nameError}
-          description={`Stored by ${activeInfo?.displayName ?? "the engine"}. Mount it in a container with -v ${name.trim() || "name"}:/path.`}
+          description={
+            activeInfo
+              ? t("resources.volumes.create.description", "Stored by {{engine}}. Mount it in a container with {{command}}.", {
+                  engine: activeInfo.displayName,
+                  command: `-v ${name.trim() || "name"}:/path`,
+                })
+              : t("resources.volumes.create.descriptionEngine", "Stored by the engine. Mount it in a container with {{command}}.", { command: `-v ${name.trim() || "name"}:/path` })
+          }
         />
       </FormDialog>
     </div>
@@ -337,6 +388,7 @@ export function VolumesPage() {
 }
 
 export function NetworksPage() {
+  const t = useT();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "list" ? "list" : "map";
@@ -362,16 +414,18 @@ export function NetworksPage() {
 
   const openCreate = () => setParams((p) => (p.set("create", "1"), p), { replace: true });
 
-  const layout = useColumnLayout("networks", NETWORK_COLUMNS, visible);
+  const networkColumns = useMemo(() => networkColumnSpecs(t), [t]);
+  const layout = useColumnLayout("networks", networkColumns, visible);
   const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Networks</PageHeading>
+          <PageHeading>{t("resources.networks.title", "Networks")}</PageHeading>
           {data && (
             <span className="page-meta">
-              {pluralize(all.length, "network")} · {custom} custom
+              {t("resources.networks.count", { one: "{{count}} network", other: "{{count}} networks" }, { count: all.length })} ·{" "}
+              {t("resources.networks.custom", "{{count}} custom", { count: custom })}
             </span>
           )}
         </div>
@@ -384,34 +438,39 @@ export function NetworksPage() {
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
-                title: "Remove unused networks?",
-                body: "Custom networks that no container is connected to are removed. Built-in networks are kept.",
-                confirmLabel: "Remove Unused Networks",
+                title: t("resources.networks.prune.title", "Remove unused networks?"),
+                body: t("resources.networks.prune.body", "Custom networks that no container is connected to are removed. Built-in networks are kept."),
+                confirmLabel: t("resources.networks.prune.confirm", "Remove Unused Networks"),
               });
               if (ok) prune.mutate();
             }}
           >
-            Remove Unused
+            {t("resources.networks.prune.label", "Remove Unused")}
           </Button>
           <Button icon={Route} isDisabled={!containers.data?.some((c) => c.state === "running")} onPress={() => setParams((p) => (p.set("trace", "1"), p), { replace: true })}>
-            Trace a Request…
+            {t("resources.networks.trace", "Trace a Request…")}
           </Button>
           <Button variant="primary" icon={Plus} onPress={openCreate}>
-            Create Network
+            {t("resources.networks.create.label", "Create Network")}
           </Button>
         </div>
       </header>
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter networks" value={list.query} onChange={list.setQuery} placeholder="Filter by name, driver or ID…" />
+          <SearchFilter
+            label={t("resources.networks.filter.label", "Filter networks")}
+            value={list.query}
+            onChange={list.setQuery}
+            placeholder={t("resources.networks.filter.placeholder", "Filter by name, driver or ID…")}
+          />
           <Segmented<"list" | "map">
-            label="View"
+            label={t("resources.networks.view.label", "View")}
             value={view}
             onChange={(v) => setParams((p) => (v === "list" ? p.set("view", "list") : p.delete("view"), p), { replace: true })}
             options={[
-              { id: "map", label: "Map" },
-              { id: "list", label: "List" },
+              { id: "map", label: t("resources.networks.view.map", "Map") },
+              { id: "list", label: t("resources.networks.view.list", "List") },
             ]}
           />
         </div>
@@ -419,7 +478,7 @@ export function NetworksPage() {
 
       <div ref={layout.ref} className={view === "map" ? "graph-host" : undefined} style={{ minWidth: 0 }}>
         <ListStates
-          noun="networks"
+          noun={t("resources.networks.nounPlural", "networks")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}
@@ -428,14 +487,18 @@ export function NetworksPage() {
           shown={visible.length}
           onClearFilters={list.clear}
           query={list.query}
-          empty={<EmptyState title="No networks">The engine didn't report any networks, not even its built-in ones. Check the engine's status.</EmptyState>}
+          empty={
+            <EmptyState title={t("resources.networks.empty.title", "No networks")}>
+              {t("resources.networks.empty.body", "The engine didn't report any networks, not even its built-in ones. Check the engine's status.")}
+            </EmptyState>
+          }
         >
           {view === "map" ? (
             <NetworkMap networks={visible} containers={containers.data ?? []} />
           ) : (
           <TableFrame {...layout.containerProps}>
             <Table
-              aria-label="Networks"
+              aria-label={t("resources.networks.table", "Networks")}
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
@@ -465,10 +528,15 @@ export function NetworksPage() {
                           return (
                             <Cell textValue={n.name}>
                               <span className="cell-primary">
-                                <Link className="cell-title cell-link mono" href={`/networks/${encodeURIComponent(n.name)}`} translate="no" aria-label={`View details for ${n.name}`}>
+                                <Link
+                                  className="cell-title cell-link mono"
+                                  href={`/networks/${encodeURIComponent(n.name)}`}
+                                  translate="no"
+                                  aria-label={t("resources.networks.row.view", "View details for {{name}}", { name: n.name })}
+                                >
                                   <span title={n.name}>{n.name}</span>
                                 </Link>
-                                {n.builtin && <span className="cell-sub">Built-in</span>}
+                                {n.builtin && <span className="cell-sub">{t("resources.networks.builtIn", "Built-in")}</span>}
                               </span>
                             </Cell>
                           );
@@ -477,7 +545,7 @@ export function NetworksPage() {
                         case "flags":
                           return (
                             <Cell>
-                              {networkAccess(n)}
+                              {networkAccess(n, t)}
                               {n.ipv6 ? " · IPv6" : ""}
                             </Cell>
                           );
@@ -498,34 +566,34 @@ export function NetworksPage() {
                             <Cell>
                               <span className="cell-actions">
                                 <ActionMenu
-                                  label={`Actions for ${n.name}`}
+                                  label={t("resources.networks.row.actions", "Actions for {{name}}", { name: n.name })}
                                   actions={[
-                                    { id: "copy", label: "Copy Name", icon: Copy },
+                                    { id: "copy", label: t("resources.networks.menu.copyName", "Copy Name"), icon: Copy },
                                     {
                                       id: "remove",
-                                      label: "Remove…",
+                                      label: t("resources.networks.menu.remove", "Remove…"),
                                       icon: Trash,
                                       danger: true,
                                       separatorBefore: true,
                                       disabled: n.builtin,
-                                      hint: n.builtin ? "Built-in" : undefined,
+                                      hint: n.builtin ? t("resources.networks.builtIn", "Built-in") : undefined,
                                     },
                                   ]}
                                   onAction={async (id) => {
                                     if (id === "copy") {
                                       await navigator.clipboard.writeText(n.name);
-                                      notify({ tone: "ok", title: "Copied network name" }, "info");
+                                      notify({ tone: "ok", title: t("resources.networks.copied", "Copied network name") }, "info");
                                       return;
                                     }
                                     const ok = await confirm({
-                                      title: `Remove network ${n.name}?`,
-                                      body: "Containers connected to it must be disconnected or removed first.",
-                                      confirmLabel: "Remove Network",
+                                      title: t("resources.networks.remove.title", "Remove network {{name}}?", { name: n.name }),
+                                      body: t("resources.networks.remove.body", "Containers connected to it must be disconnected or removed first."),
+                                      confirmLabel: t("resources.networks.remove.confirm", "Remove Network"),
                                     });
                                     if (ok) remove.mutate({ id: n.name, name: n.name });
                                   }}
                                   trigger={
-                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${n.name}`}>
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("resources.networks.row.more", "More actions for {{name}}", { name: n.name })}>
                                       <Ellipsis size={16} aria-hidden="true" />
                                     </AriaButton>
                                   }

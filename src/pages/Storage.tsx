@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, SkeletonRows } from "../components/ui";
 import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
 import { useEngine } from "../lib/engine";
-import { formatBytes, formatCount, pluralize } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
+import { formatBytes } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { BREAKDOWN_KEY, onWindows } from "../lib/wsldoctor";
@@ -15,49 +16,72 @@ import { DataDisks } from "../components/DataDisks";
 
 const WslDoctor = lazy(() => import("../components/WslDoctor"));
 
-const meta: Record<UsageKind, { label: string; noun: string; plural?: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
-  images: {
-    label: "Images",
-    noun: "image",
-    activeWord: "in use",
-    icon: Layers,
-    prune: "unusedImages",
-    pruneLabel: "Remove Unused",
-    confirm: { title: "Remove every unused image?", body: "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again." },
-  },
-  containers: {
-    label: "Containers",
-    noun: "container",
-    activeWord: "running",
-    icon: Boxes,
-    prune: "containers",
-    pruneLabel: "Remove Stopped",
-    confirm: { title: "Remove every stopped container?", body: "Each stopped container and its writable layer are deleted. Named volumes and images are kept." },
-  },
-  volumes: {
-    label: "Volumes",
-    noun: "volume",
-    activeWord: "in use",
-    icon: HardDrive,
-    prune: "volumes",
-    pruneLabel: "Remove Unused",
-    confirm: { title: "Remove every unused volume?", body: "Volumes no container uses are deleted with all of their data. This can't be undone." },
-  },
-  buildCache: {
-    label: "Build cache",
-    noun: "cache entry",
-    plural: "cache entries",
-    activeWord: "in use",
-    icon: Hammer,
-    prune: "buildCache",
-    pruneLabel: "Clear Cache",
-    confirm: { title: "Clear the build cache?", body: "Cached build steps are deleted, so your next builds run every step again." },
-  },
-};
+interface UsageMeta {
+  label: string;
+  /** "3 images". */
+  count: (count: number) => string;
+  /** "2 in use"; build cache entries have none. */
+  active?: (count: number) => string;
+  icon: LucideIcon;
+  prune: PruneTarget;
+  pruneLabel: string;
+  confirm: { title: string; body: string };
+}
 
-function PruneButton({ kind, disabled }: { kind: UsageKind; disabled: boolean }) {
-  const m = meta[kind];
-  const prune = usePrune(m.prune);
+function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
+  return {
+    images: {
+      label: t("storage.images.label", "Images"),
+      count: (count) => t("storage.images.count", { one: "{{count}} image", other: "{{count}} images" }, { count }),
+      active: (count) => t("storage.images.active", "{{count}} in use", { count }),
+      icon: Layers,
+      prune: "unusedImages",
+      pruneLabel: t("storage.images.prune", "Remove Unused"),
+      confirm: {
+        title: t("storage.images.confirmTitle", "Remove every unused image?"),
+        body: t("storage.images.confirmBody", "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again."),
+      },
+    },
+    containers: {
+      label: t("storage.containers.label", "Containers"),
+      count: (count) => t("storage.containers.count", { one: "{{count}} container", other: "{{count}} containers" }, { count }),
+      active: (count) => t("storage.containers.active", "{{count}} running", { count }),
+      icon: Boxes,
+      prune: "containers",
+      pruneLabel: t("storage.containers.prune", "Remove Stopped"),
+      confirm: {
+        title: t("storage.containers.confirmTitle", "Remove every stopped container?"),
+        body: t("storage.containers.confirmBody", "Each stopped container and its writable layer are deleted. Named volumes and images are kept."),
+      },
+    },
+    volumes: {
+      label: t("storage.volumes.label", "Volumes"),
+      count: (count) => t("storage.volumes.count", { one: "{{count}} volume", other: "{{count}} volumes" }, { count }),
+      active: (count) => t("storage.volumes.active", "{{count}} in use", { count }),
+      icon: HardDrive,
+      prune: "volumes",
+      pruneLabel: t("storage.volumes.prune", "Remove Unused"),
+      confirm: {
+        title: t("storage.volumes.confirmTitle", "Remove every unused volume?"),
+        body: t("storage.volumes.confirmBody", "Volumes no container uses are deleted with all of their data. This can't be undone."),
+      },
+    },
+    buildCache: {
+      label: t("storage.buildCache.label", "Build cache"),
+      count: (count) => t("storage.buildCache.count", { one: "{{count}} cache entry", other: "{{count}} cache entries" }, { count }),
+      icon: Hammer,
+      prune: "buildCache",
+      pruneLabel: t("storage.buildCache.prune", "Clear Cache"),
+      confirm: {
+        title: t("storage.buildCache.confirmTitle", "Clear the build cache?"),
+        body: t("storage.buildCache.confirmBody", "Cached build steps are deleted, so your next builds run every step again."),
+      },
+    },
+  };
+}
+
+function PruneButton({ meta, disabled }: { meta: UsageMeta; disabled: boolean }) {
+  const prune = usePrune(meta.prune);
   const { confirm } = useUi();
   return (
     <Button
@@ -67,38 +91,46 @@ function PruneButton({ kind, disabled }: { kind: UsageKind; disabled: boolean })
       isDisabled={disabled}
       isPending={prune.isPending}
       onPress={async () => {
-        if (await confirm({ ...m.confirm, confirmLabel: m.pruneLabel })) prune.mutate();
+        if (await confirm({ ...meta.confirm, confirmLabel: meta.pruneLabel })) prune.mutate();
       }}
     >
-      {m.pruneLabel}
+      {meta.pruneLabel}
     </Button>
   );
 }
 
 export function StoragePage() {
+  const t = useT();
+  const meta = useMemo(() => usageMeta(t), [t]);
   const usage = useDiskUsage();
   const queryClient = useQueryClient();
   const { activeInfo } = useEngine();
-  const free = useAssist({ label: "Free Up Space", subject: activeInfo?.displayName ?? "this engine", enabled: !!activeInfo, input: () => ({ assist: "space", engine: activeInfo!.kind }) });
+  const free = useAssist({
+    label: t("storage.assist.label", "Free Up Space"),
+    subject: activeInfo?.displayName ?? t("storage.assist.subject", "this engine"),
+    enabled: !!activeInfo,
+    input: () => ({ assist: "space", engine: activeInfo!.kind }),
+  });
   const categories = usage.data?.categories ?? [];
   const known = categories.filter((c) => c.sizeBytes != null);
   const total = known.reduce((sum, c) => sum + (c.sizeBytes ?? 0), 0);
   const reclaimable = known.reduce((sum, c) => sum + (c.reclaimableBytes ?? 0), 0);
   const scale = Math.max(total, 1);
 
-  const summary = useMemo(
-    () => known.map((c) => `${meta[c.kind].label} ${formatBytes(c.sizeBytes)}`).join(", ") + (reclaimable ? `; ${formatBytes(reclaimable)} reclaimable` : ""),
-    [known, reclaimable],
-  );
+  const summary = useMemo(() => {
+    const sizes = known.map((c) => `${meta[c.kind].label} ${formatBytes(c.sizeBytes)}`).join(", ");
+    return reclaimable ? t("storage.summary.reclaimable", "{{sizes}}; {{size}} reclaimable", { sizes, size: formatBytes(reclaimable) }) : sizes;
+  }, [known, reclaimable, meta, t]);
 
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Storage</PageHeading>
+          <PageHeading>{t("storage.title", "Storage")}</PageHeading>
           {usage.data && (
             <span className="page-meta">
-              {formatBytes(total)} used{reclaimable > 0 ? ` · ${formatBytes(reclaimable)} reclaimable` : ""}
+              {t("storage.used", "{{size}} used", { size: formatBytes(total) })}
+              {reclaimable > 0 ? ` · ${t("storage.reclaimable", "{{size}} reclaimable", { size: formatBytes(reclaimable) })}` : ""}
             </span>
           )}
         </div>
@@ -113,22 +145,31 @@ export function StoragePage() {
               if (onWindows) void queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY });
             }}
           >
-            Refresh
+            {t("storage.refresh", "Refresh")}
           </Button>
         </div>
       </header>
       {free.panel}
 
       {usage.isPending ? (
-        <SkeletonRows rows={4} label="Measuring disk usage" />
+        <SkeletonRows rows={4} label={t("storage.loading", "Measuring disk usage")} />
       ) : usage.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't measure disk usage" actions={<Button size="sm" onPress={() => void usage.refetch()}>Try Again</Button>}>
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title={t("storage.error.title", "Couldn't measure disk usage")}
+          actions={
+            <Button size="sm" onPress={() => void usage.refetch()}>
+              {t("storage.error.retry", "Try Again")}
+            </Button>
+          }
+        >
           {usage.error.message}
         </Banner>
       ) : (
         <>
-          <section className="storage-overview" aria-label="Disk usage overview">
-            <div className="storage-bar" role="img" aria-label={summary || "Nothing stored yet"}>
+          <section className="storage-overview" aria-label={t("storage.overview.label", "Disk usage overview")}>
+            <div className="storage-bar" role="img" aria-label={summary || t("storage.overview.empty", "Nothing stored yet")}>
               {known.map((c) => {
                 const size = c.sizeBytes ?? 0;
                 const share = size / scale;
@@ -139,7 +180,7 @@ export function StoragePage() {
                   </span>
                 );
               })}
-              {total === 0 && <span className="storage-empty">Nothing stored yet</span>}
+              {total === 0 && <span className="storage-empty">{t("storage.overview.empty", "Nothing stored yet")}</span>}
             </div>
             <ul className="storage-legend" aria-hidden="true">
               {known.map((c) => (
@@ -151,7 +192,7 @@ export function StoragePage() {
               {reclaimable > 0 && (
                 <li>
                   <span className="storage-swatch storage-swatch-reclaim" />
-                  Reclaimable <span className="num">{formatBytes(reclaimable)}</span>
+                  {t("storage.overview.reclaimable", "Reclaimable")} <span className="num">{formatBytes(reclaimable)}</span>
                 </li>
               )}
             </ul>
@@ -170,31 +211,41 @@ export function StoragePage() {
                   </span>
                   <span className="storage-row-text">
                     <span className="storage-row-title">{m.label}</span>
-                    <span className="subtle">
-                      {c.kind === "buildCache" ? pluralize(c.count, m.noun, m.plural) : `${pluralize(c.count, m.noun, m.plural)}${c.active ? ` · ${formatCount(c.active)} ${m.activeWord}` : ""}`}
-                    </span>
+                    <span className="subtle">{m.active && c.active ? `${m.count(c.count)} · ${m.active(c.active)}` : m.count(c.count)}</span>
                   </span>
                   <span className="storage-row-size num">
-                    {c.sizeBytes == null ? <span className="subtle">Size not reported</span> : formatBytes(c.sizeBytes)}
-                    {reclaim > 0 && <span className="storage-row-reclaim">{formatBytes(reclaim)} reclaimable</span>}
+                    {c.sizeBytes == null ? <span className="subtle">{t("storage.row.sizeUnknown", "Size not reported")}</span> : formatBytes(c.sizeBytes)}
+                    {reclaim > 0 && <span className="storage-row-reclaim">{t("storage.reclaimable", "{{size}} reclaimable", { size: formatBytes(reclaim) })}</span>}
                   </span>
-                  <PruneButton kind={c.kind} disabled={!canPrune} />
+                  <PruneButton meta={m} disabled={!canPrune} />
                 </li>
               );
             })}
           </ul>
 
           {usage.data?.diskFile && (
-            <Banner tone="info" icon={Info} title={`${activeInfo?.displayName ?? "The engine"} keeps ${formatBytes(usage.data.diskFile.sizeBytes)} on disk`}>
-              Everything lives in one virtual disk, <span className="mono path-wrap">{usage.data.diskFile.path}</span>. Cleaning up frees space inside it for new images and
-              containers; the file itself doesn't shrink on its own.{onWindows ? " Compact under WSL disks gives that space back to the drive." : ""}
+            <Banner
+              tone="info"
+              icon={Info}
+              title={
+                activeInfo
+                  ? t("storage.diskFile.title", "{{engine}} keeps {{size}} on disk", { engine: activeInfo.displayName, size: formatBytes(usage.data.diskFile.sizeBytes) })
+                  : t("storage.diskFile.titleEngine", "The engine keeps {{size}} on disk", { size: formatBytes(usage.data.diskFile.sizeBytes) })
+              }
+            >
+              <T
+                id="storage.diskFile.body"
+                message="Everything lives in one virtual disk, {{path}}. Cleaning up frees space inside it for new images and containers; the file itself doesn't shrink on its own."
+                values={{ path: <span className="mono path-wrap">{usage.data.diskFile.path}</span> }}
+              />
+              {onWindows ? ` ${t("storage.diskFile.compact", "Compact under WSL disks gives that space back to the drive.")}` : ""}
             </Banner>
           )}
         </>
       )}
 
       {onWindows && (
-        <Suspense fallback={<SkeletonRows rows={3} label="Measuring WSL's disks" />}>
+        <Suspense fallback={<SkeletonRows rows={3} label={t("storage.wsl.loading", "Measuring WSL's disks")} />}>
           <WslDoctor />
         </Suspense>
       )}

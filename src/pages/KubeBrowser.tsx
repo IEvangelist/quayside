@@ -15,7 +15,7 @@ import { Usage } from "../components/Usage";
 import type { DiffLine } from "../lib/ai";
 import type { KubeObjectRow, KubeResourceKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { pluralize } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import { KUBE_STATUS_KEY, kubeApi, since, useKubeSelect, useKubeStatus } from "../lib/kube";
 import { formatCpu, formatMemory, useKubeMetrics, usageKey, usageSeries, useUsageVersion, type KubeMetrics, type MetricsScope } from "../lib/kubeMetrics";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -25,10 +25,24 @@ import { useUi } from "../lib/ui";
 /** The cluster browser (docs/kubernetes.md#the-cluster-browser): every kind the API server serves, and each object's YAML, describe and events. */
 
 const HELM = "helm-releases";
+// i18n-ignore: the backend's category names, as keys; categoryLabels translates them
 const CATEGORY_ORDER = ["Workloads", "Network", "Config", "Storage", "Access", "Cluster", "Custom resources"];
 
-function rowLamp(r: Pick<KubeObjectRow, "status" | "healthy">): LampSpec {
-  const label = r.status ?? "No status";
+/** Each category's heading, by the name the backend sends. */
+function categoryLabels(t: Translate): Record<string, string> {
+  return {
+    Workloads: t("kubeBrowser.categories.workloads", "Workloads"),
+    Network: t("kubeBrowser.categories.network", "Network"),
+    Config: t("kubeBrowser.categories.config", "Config"),
+    Storage: t("kubeBrowser.categories.storage", "Storage"),
+    Access: t("kubeBrowser.categories.access", "Access"),
+    Cluster: t("kubeBrowser.categories.cluster", "Cluster"),
+    "Custom resources": t("kubeBrowser.categories.custom", "Custom resources"),
+  };
+}
+
+function rowLamp(r: Pick<KubeObjectRow, "status" | "healthy">, t: Translate): LampSpec {
+  const label = r.status ?? t("kubeBrowser.status.none", "No status");
   if (r.healthy === true) return { tone: "ok", label, icon: ShipWheel, filled: false };
   if (r.healthy === false) return { tone: "warn", label, icon: TriangleExclamationPoint };
   return { tone: "idle", label, icon: ShipWheel, filled: false };
@@ -40,14 +54,16 @@ function Problem({ error }: { error: unknown }) {
 }
 
 function KindList({ kinds, selected, onSelect }: { kinds: KubeResourceKind[]; selected: string | null; onSelect: (resource: string) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const shown = kinds.filter((k) => matches(query, k.kind, k.resource, ...k.shortNames));
   const groups = CATEGORY_ORDER.map((c) => ({ category: c, kinds: shown.filter((k) => k.category === c) })).filter((g) => g.kinds.length > 0);
+  const labels = categoryLabels(t);
   return (
     <div className="kube-kinds">
-      <SearchFilter label="Filter kinds" value={query} onChange={setQuery} placeholder="Filter kinds…" />
+      <SearchFilter label={t("kubeBrowser.kinds.filter", "Filter kinds")} value={query} onChange={setQuery} placeholder={t("kubeBrowser.kinds.filterPlaceholder", "Filter kinds…")} />
       <ListBox
-        aria-label="Kinds"
+        aria-label={t("kubeBrowser.kinds.label", "Kinds")}
         className="kube-kind-list"
         selectionMode="single"
         disallowEmptySelection
@@ -58,14 +74,15 @@ function KindList({ kinds, selected, onSelect }: { kinds: KubeResourceKind[]; se
         }}
       >
         <ListBoxSection className="kube-kind-group">
+          {/* i18n-ignore: a product name */}
           <Header className="kube-kind-heading">Helm</Header>
-          <ListBoxItem id={HELM} className="kube-kind" textValue="Helm releases">
-            Releases
+          <ListBoxItem id={HELM} className="kube-kind" textValue={t("kubeBrowser.kinds.helmReleases", "Helm releases")}>
+            {t("kubeBrowser.kinds.releases", "Releases")}
           </ListBoxItem>
         </ListBoxSection>
         {groups.map((g) => (
           <ListBoxSection key={g.category} className="kube-kind-group">
-            <Header className="kube-kind-heading">{g.category}</Header>
+            <Header className="kube-kind-heading">{labels[g.category] ?? g.category}</Header>
             {g.kinds.map((k) => (
               <ListBoxItem key={k.resource} id={k.resource} className="kube-kind" textValue={k.kind}>
                 <span translate="no">{k.kind}</span>
@@ -85,19 +102,23 @@ function KindList({ kinds, selected, onSelect }: { kinds: KubeResourceKind[]; se
 
 type Col = ColumnSpec & { id: string; label: string; className: string };
 
-const OBJECT_COLUMNS: Col[] = [
-  { id: "name", label: "Name", className: "", min: 160, max: 420, grow: 1 },
-  { id: "namespace", label: "Namespace", className: "", min: 96, max: 200, hide: 2 },
-  { id: "status", label: "Status", className: "col-status", min: 110, max: 220, keep: true },
-  { id: "detail", label: "Detail", className: "", min: 120, max: 360, grow: 1, hide: 1 },
-  { id: "age", label: "Age", className: "", min: 72, max: 110, hide: 3 },
-];
+function objectColumns(t: Translate): Col[] {
+  return [
+    { id: "name", label: t("kubeBrowser.columns.name", "Name"), className: "", min: 160, max: 420, grow: 1 },
+    { id: "namespace", label: t("kubeBrowser.columns.namespace", "Namespace"), className: "", min: 96, max: 200, hide: 2 },
+    { id: "status", label: t("kubeBrowser.columns.status", "Status"), className: "col-status", min: 110, max: 220, keep: true },
+    { id: "detail", label: t("kubeBrowser.columns.detail", "Detail"), className: "", min: 120, max: 360, grow: 1, hide: 1 },
+    { id: "age", label: t("kubeBrowser.columns.age", "Age"), className: "", min: 72, max: 110, hide: 3 },
+  ];
+}
 
 /** CPU and memory beside the status, for the kinds the metrics API reads; they hide after the detail. */
-const USAGE_COLUMNS: Col[] = [
-  { id: "cpu", label: "CPU", className: "col-usage", min: 132, max: 180, keep: true, hide: 0.5 },
-  { id: "memory", label: "Memory", className: "col-usage", min: 148, max: 200, keep: true, hide: 0.6 },
-];
+function usageColumns(t: Translate): Col[] {
+  return [
+    { id: "cpu", label: t("kubeBrowser.columns.cpu", "CPU"), className: "col-usage", min: 132, max: 180, keep: true, hide: 0.5 },
+    { id: "memory", label: t("kubeBrowser.columns.memory", "Memory"), className: "col-usage", min: 148, max: 200, keep: true, hide: 0.6 },
+  ];
+}
 
 const USAGE_SCOPE: Partial<Record<string, MetricsScope>> = { nodes: "nodes", pods: "pods" };
 
@@ -119,6 +140,7 @@ function rowUsage(context: string, metrics: KubeMetrics, scope: MetricsScope, r:
 }
 
 function ObjectTable({ context, kind, namespace, onOpen }: { context: string; kind: KubeResourceKind; namespace: string | null; onOpen: (row: KubeObjectRow) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const list = useQuery({
     queryKey: ["kube", "objects", context, kind.resource, kind.namespaced ? namespace : null],
@@ -131,36 +153,48 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
   useUsageVersion();
   const usage = scope && metrics.data?.available ? metrics.data : null;
   const rows = (list.data?.rows ?? []).filter((r) => matches(query, r.name, r.namespace ?? "", r.status ?? "", r.detail ?? ""));
+  const allColumns = useMemo(() => ({ object: objectColumns(t), usage: usageColumns(t) }), [t]);
   const specs = useMemo(() => {
-    const base = OBJECT_COLUMNS.filter((c) => c.id !== "namespace" || kind.namespaced);
+    const base = allColumns.object.filter((c) => c.id !== "namespace" || kind.namespaced);
     if (!usage) return base;
     const at = base.findIndex((c) => c.id === "status") + 1;
-    return [...base.slice(0, at), ...USAGE_COLUMNS, ...base.slice(at)];
-  }, [kind.namespaced, usage]);
+    return [...base.slice(0, at), ...allColumns.usage, ...base.slice(at)];
+  }, [kind.namespaced, usage, allColumns]);
   const layout = useColumnLayout("kube-objects", specs, rows);
   const columns = layout.columns;
   return (
     <section className="kube-objects" aria-label={kind.kind}>
       <div className="toolbar" role="search">
-        <SearchFilter label={`Filter ${kind.kind}`} value={query} onChange={setQuery} placeholder={`Filter ${kind.kind}…`} />
-        {list.data && <span className="subtle">{pluralize(rows.length, "object")}</span>}
-        {usage && <span className="subtle kube-usage-note">CPU and memory every 15 seconds</span>}
+        <SearchFilter
+          label={t("kubeBrowser.objects.filter", "Filter {{kind}}", { kind: kind.kind })}
+          value={query}
+          onChange={setQuery}
+          placeholder={t("kubeBrowser.objects.filterPlaceholder", "Filter {{kind}}…", { kind: kind.kind })}
+        />
+        {list.data && <span className="subtle">{t("kubeBrowser.objects.count", { one: "{{count}} object", other: "{{count}} objects" }, { count: rows.length })}</span>}
+        {usage && <span className="subtle kube-usage-note">{t("kubeBrowser.objects.usageNote", "CPU and memory every 15 seconds")}</span>}
       </div>
       {scope && metrics.data && !metrics.data.available && <MetricsOff context={context} reason={metrics.data.reason} />}
       {list.data?.warnings.map((w) => (
-        <Banner key={w} tone="warn" icon={TriangleExclamationPoint} title="Some objects aren't listed">
+        <Banner key={w} tone="warn" icon={TriangleExclamationPoint} title={t("kubeBrowser.objects.warning", "Some objects aren't listed")}>
           {w}
         </Banner>
       ))}
       {list.isPending ? (
-        <SkeletonRows rows={4} label={`Loading ${kind.kind}`} />
+        <SkeletonRows rows={4} label={t("kubeBrowser.objects.loading", "Loading {{kind}}", { kind: kind.kind })} />
       ) : list.error ? (
         <Problem error={list.error} />
       ) : rows.length === 0 ? (
-        <EmptyState title={`No ${kind.kind} objects`}>{namespace && kind.namespaced ? `There are none in ${namespace}.` : "The cluster has none."}</EmptyState>
+        <EmptyState title={t("kubeBrowser.objects.empty.title", "No {{kind}} objects", { kind: kind.kind })}>
+          {namespace && kind.namespaced ? t("kubeBrowser.objects.empty.namespace", "There are none in {{namespace}}.", { namespace }) : t("kubeBrowser.objects.empty.cluster", "The cluster has none.")}
+        </EmptyState>
       ) : (
         <TableFrame ref={layout.ref} {...layout.containerProps}>
-          <Table aria-label={`${kind.kind} objects`} className="table" onRowAction={(key) => onOpen(rows.find((r) => `${r.namespace ?? ""}/${r.name}` === key)!)}>
+          <Table
+            aria-label={t("kubeBrowser.objects.table", "{{kind}} objects", { kind: kind.kind })}
+            className="table"
+            onRowAction={(key) => onOpen(rows.find((r) => `${r.namespace ?? ""}/${r.name}` === key)!)}
+          >
             <TableHeader columns={columns} dependencies={[layout.columnProps]}>
               {(col) => (
                 <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "name"}>
@@ -190,7 +224,7 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
                           </Cell>
                         );
                       case "status":
-                        return <Cell textValue={r.status ?? ""}>{r.status ? <Lamp spec={rowLamp(r)} /> : <span className="subtle">—</span>}</Cell>;
+                        return <Cell textValue={r.status ?? ""}>{r.status ? <Lamp spec={rowLamp(r, t)} /> : <span className="subtle">—</span>}</Cell>;
                       case "cpu":
                       case "memory": {
                         const u = usage && scope ? rowUsage(context, usage, scope, r) : null;
@@ -200,7 +234,13 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
                         const value = cpu ? u.cpu : u.memory;
                         return (
                           <Cell textValue={format(value)}>
-                            <Usage value={value} of={cpu ? u.cpuOf : u.memoryOf} series={usageSeries(u.key)?.[cpu ? "cpu" : "memory"] ?? []} label={`${cpu ? "CPU" : "Memory"} of ${r.name}`} format={format} />
+                            <Usage
+                              value={value}
+                              of={cpu ? u.cpuOf : u.memoryOf}
+                              series={usageSeries(u.key)?.[cpu ? "cpu" : "memory"] ?? []}
+                              label={cpu ? t("kubeBrowser.objects.cpuOf", "CPU of {{name}}", { name: r.name }) : t("kubeBrowser.objects.memoryOf", "Memory of {{name}}", { name: r.name })}
+                              format={format}
+                            />
                           </Cell>
                         );
                       }
@@ -231,6 +271,7 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
 }
 
 function YamlPanel({ context, kind, row }: { context: string; kind: KubeResourceKind; row: KubeObjectRow }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const [reveal, setReveal] = useState(false);
@@ -247,7 +288,7 @@ function YamlPanel({ context, kind, row }: { context: string; kind: KubeResource
     try {
       setPreview(await kubeApi.objectPreview(context, draft ?? ""));
     } catch (e) {
-      notify({ tone: "danger", title: "The cluster wouldn't take that change", description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("kubeBrowser.yaml.reviewFailed", "The cluster wouldn't take that change"), description: (e as { message: string }).message }, "failure");
     } finally {
       setBusy(false);
     }
@@ -256,37 +297,37 @@ function YamlPanel({ context, kind, row }: { context: string; kind: KubeResource
     setBusy(true);
     try {
       const out = await kubeApi.objectReplace(context, draft ?? "");
-      notify({ tone: "ok", title: `Changed ${row.name}`, description: out }, "success");
+      notify({ tone: "ok", title: t("kubeBrowser.yaml.changed", "Changed {{name}}", { name: row.name }), description: out }, "success");
       setDraft(null);
       setPreview(null);
       void queryClient.invalidateQueries({ queryKey: ["kube"] });
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't change ${row.name}`, description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("kubeBrowser.yaml.changeFailed", "Couldn't change {{name}}", { name: row.name }), description: (e as { message: string }).message }, "failure");
     } finally {
       setBusy(false);
     }
   };
 
-  if (yaml.isPending) return <SkeletonRows rows={6} label="Loading YAML" />;
+  if (yaml.isPending) return <SkeletonRows rows={6} label={t("kubeBrowser.yaml.loading", "Loading YAML")} />;
   if (yaml.error) return <Problem error={yaml.error} />;
   return (
     <div className="kube-yaml">
       <div className="toolbar">
         {secret && !reveal && (
           <Button size="sm" icon={Eye} onPress={() => setReveal(true)}>
-            Show Values
+            {t("kubeBrowser.yaml.showValues", "Show Values")}
           </Button>
         )}
         {draft === null ? (
           kind.canUpdate && (
             <Button size="sm" icon={Pencil} isDisabled={!editable} onPress={() => setDraft(yaml.data ?? "")}>
-              Edit
+              {t("kubeBrowser.yaml.edit", "Edit")}
             </Button>
           )
         ) : (
           <>
             <Button size="sm" variant="primary" isPending={busy} onPress={() => void (preview ? apply() : review())}>
-              {preview ? "Apply" : "Review Changes"}
+              {preview ? t("kubeBrowser.yaml.apply", "Apply") : t("kubeBrowser.yaml.review", "Review Changes")}
             </Button>
             <Button
               size="sm"
@@ -296,20 +337,22 @@ function YamlPanel({ context, kind, row }: { context: string; kind: KubeResource
                 setPreview(null);
               }}
             >
-              Cancel
+              {t("kubeBrowser.yaml.cancel", "Cancel")}
             </Button>
           </>
         )}
-        {secret && !reveal && <span className="subtle">Values are hidden. Show them to edit this Secret.</span>}
+        {secret && !reveal && <span className="subtle">{t("kubeBrowser.yaml.hidden", "Values are hidden. Show them to edit this Secret.")}</span>}
       </div>
       {preview ? (
         preview.length === 0 ? (
-          <Banner tone="info" icon={FileText} title="Nothing changes">The cluster would store the same object.</Banner>
+          <Banner tone="info" icon={FileText} title={t("kubeBrowser.yaml.unchanged.title", "Nothing changes")}>
+            {t("kubeBrowser.yaml.unchanged.body", "The cluster would store the same object.")}
+          </Banner>
         ) : (
           <DiffView file={`${row.name}.yaml`} diff={preview} />
         )
       ) : draft !== null ? (
-        <TextField className="field kube-yaml-edit" value={draft} onChange={setDraft} aria-label={`YAML of ${row.name}`}>
+        <TextField className="field kube-yaml-edit" value={draft} onChange={setDraft} aria-label={t("kubeBrowser.yaml.editor", "YAML of {{name}}", { name: row.name })}>
           <TextArea className="input mono" spellCheck={false} rows={24} />
         </TextField>
       ) : (
@@ -320,6 +363,7 @@ function YamlPanel({ context, kind, row }: { context: string; kind: KubeResource
 }
 
 function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: KubeResourceKind; row: KubeObjectRow; onBack: () => void }) {
+  const t = useT();
   const { confirm } = useUi();
   const { notify } = useActivity();
   const queryClient = useQueryClient();
@@ -327,19 +371,29 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
   const events = useQuery({ queryKey: ["kube", "events", context, kind.kind, row.namespace, row.name], queryFn: () => kubeApi.objectEvents(context, row.namespace, kind.kind, row.name), retry: false });
   const remove = async () => {
     const ok = await confirm({
-      title: `Delete ${kind.kind} ${row.name}?`,
-      body: `Quayside runs kubectl delete on ${kind.kind} ${row.name}${row.namespace ? ` in ${row.namespace}` : ""}, on context ${context}. What owns it, like a Deployment for a pod, may create it again.`,
-      confirmLabel: "Delete",
+      title: t("kubeBrowser.delete.title", "Delete {{kind}} {{name}}?", { kind: kind.kind, name: row.name }),
+      body: row.namespace
+        ? t(
+            "kubeBrowser.delete.bodyNamespace",
+            "Quayside runs kubectl delete on {{kind}} {{name}} in {{namespace}}, on context {{context}}. What owns it, like a Deployment for a pod, may create it again.",
+            { kind: kind.kind, name: row.name, namespace: row.namespace, context },
+          )
+        : t(
+            "kubeBrowser.delete.body",
+            "Quayside runs kubectl delete on {{kind}} {{name}}, on context {{context}}. What owns it, like a Deployment for a pod, may create it again.",
+            { kind: kind.kind, name: row.name, context },
+          ),
+      confirmLabel: t("kubeBrowser.delete.confirm", "Delete"),
       tone: "danger",
     });
     if (!ok) return;
     try {
       const out = await kubeApi.objectDelete(context, kind.resource, row.namespace, row.name);
-      notify({ tone: "ok", title: out || `Deleted ${row.name}` }, "success");
+      notify({ tone: "ok", title: out || t("kubeBrowser.delete.done", "Deleted {{name}}", { name: row.name }) }, "success");
       void queryClient.invalidateQueries({ queryKey: ["kube", "objects"] });
       onBack();
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't delete ${row.name}`, description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("kubeBrowser.delete.failed", "Couldn't delete {{name}}", { name: row.name }), description: (e as { message: string }).message }, "failure");
     }
   };
   return (
@@ -352,24 +406,25 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
           {row.name}
         </h2>
         {row.namespace && <span className="subtle mono">{row.namespace}</span>}
-        {row.status && <Lamp spec={rowLamp(row)} />}
+        {row.status && <Lamp spec={rowLamp(row, t)} />}
         <span className="toolbar-spacer" />
         {kind.canDelete && (
           <Button size="sm" variant="quiet" icon={Trash} onPress={() => void remove()}>
-            Delete…
+            {t("kubeBrowser.delete.label", "Delete…")}
           </Button>
         )}
       </header>
       <Tabs className="tabs">
-        <TabList aria-label="Object views" className="tab-list">
+        <TabList aria-label={t("kubeBrowser.detail.views", "Object views")} className="tab-list">
           <Tab id="yaml" className="tab">
+            {/* i18n-ignore: a format's name */}
             YAML
           </Tab>
           <Tab id="describe" className="tab">
-            Describe
+            {t("kubeBrowser.detail.describe", "Describe")}
           </Tab>
           <Tab id="events" className="tab">
-            Events{events.data?.length ? ` (${events.data.length})` : ""}
+            {events.data?.length ? t("kubeBrowser.detail.eventsCount", "Events ({{count}})", { count: events.data.length }) : t("kubeBrowser.detail.events", "Events")}
           </Tab>
         </TabList>
         <TabPanel id="yaml" className="tab-panel">
@@ -377,10 +432,11 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
         </TabPanel>
         <TabPanel id="describe" className="tab-panel">
           {describe.isPending ? (
-            <SkeletonRows rows={6} label="Loading" />
+            <SkeletonRows rows={6} label={t("kubeBrowser.detail.loading", "Loading")} />
           ) : describe.error ? (
             <Problem error={describe.error} />
           ) : (
+            // i18n-ignore: the command whose output this is
             <pre className="kube-describe mono" tabIndex={0} aria-label={`kubectl describe ${row.name}`}>
               {describe.data}
             </pre>
@@ -388,16 +444,22 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
         </TabPanel>
         <TabPanel id="events" className="tab-panel">
           {events.isPending ? (
-            <SkeletonRows rows={4} label="Loading" />
+            <SkeletonRows rows={4} label={t("kubeBrowser.detail.loading", "Loading")} />
           ) : events.error ? (
             <Problem error={events.error} />
           ) : (events.data ?? []).length === 0 ? (
-            <EmptyState title="No events">Kubernetes hasn't reported anything about it lately. Events are kept for an hour by default.</EmptyState>
+            <EmptyState title={t("kubeBrowser.events.empty.title", "No events")}>
+              {t("kubeBrowser.events.empty.body", "Kubernetes hasn't reported anything about it lately. Events are kept for an hour by default.")}
+            </EmptyState>
           ) : (
-            <ul className="kube-events" aria-label="Events, newest first">
+            <ul className="kube-events" aria-label={t("kubeBrowser.events.label", "Events, newest first")}>
               {events.data!.map((e) => (
                 <li key={`${e.reason}/${e.message}/${e.lastSeen}`} className="kube-event">
-                  {e.warning ? <TriangleExclamationPoint size={14} className="kube-event-icon" aria-label="Warning" /> : <FileText size={14} className="kube-event-icon" aria-label="Normal" />}
+                  {e.warning ? (
+                    <TriangleExclamationPoint size={14} className="kube-event-icon" aria-label={t("kubeBrowser.events.warning", "Warning")} />
+                  ) : (
+                    <FileText size={14} className="kube-event-icon" aria-label={t("kubeBrowser.events.normal", "Normal")} />
+                  )}
                   <span className="kube-event-head">
                     <strong>{e.reason}</strong>
                     {e.count > 1 && <span className="subtle">×{e.count}</span>}
@@ -416,16 +478,17 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
 
 /** Before there's a context to browse: the set-up steps, or the contexts to pick from. */
 function NoCluster() {
+  const t = useT();
   const status = useKubeStatus();
   const queryClient = useQueryClient();
   const select = useKubeSelect();
   const s = status.data;
-  if (!s) return <SkeletonRows rows={4} label="Checking Kubernetes" />;
+  if (!s) return <SkeletonRows rows={4} label={t("kubeBrowser.setup.checking", "Checking Kubernetes")} />;
   if (s.problem) {
     return (
       <section className="kube-setup kube-setup-page" aria-labelledby="kube-setup-title">
         <h2 id="kube-setup-title" className="kube-title">
-          Set up Kubernetes
+          {t("kubeBrowser.setup.title", "Set up Kubernetes")}
         </h2>
         <KubeSetup status={s} checking={status.isFetching} onRecheck={() => void queryClient.invalidateQueries({ queryKey: KUBE_STATUS_KEY })} />
       </section>
@@ -434,7 +497,7 @@ function NoCluster() {
   const shown = s.contexts.slice(0, 6);
   return (
     <EmptyState
-      title="Choose a cluster"
+      title={t("kubeBrowser.choose.title", "Choose a cluster")}
       art={<ShipWheel size={40} aria-hidden="true" />}
       actions={shown.map((c) => (
         <Button key={c.name} size="sm" icon={ShipWheel} onPress={() => void select(c.name, c.namespace ?? "default")}>
@@ -442,12 +505,15 @@ function NoCluster() {
         </Button>
       ))}
     >
-      {s.contexts.length > shown.length ? "Pick one here, or any context with the Kubernetes button above." : "Pick the context to browse. The Kubernetes button above changes it later."}
+      {s.contexts.length > shown.length
+        ? t("kubeBrowser.choose.more", "Pick one here, or any context with the Kubernetes button above.")
+        : t("kubeBrowser.choose.body", "Pick the context to browse. The Kubernetes button above changes it later.")}
     </EmptyState>
   );
 }
 
 export function KubeBrowserPage() {
+  const t = useT();
   const status = useKubeStatus();
   const [params, setParams] = useSearchParams();
   const context = status.data?.context ?? null;
@@ -471,6 +537,7 @@ export function KubeBrowserPage() {
     <div className="page kube-browser">
       <header className="page-header">
         <div className="page-title">
+          {/* i18n-ignore: a product name */}
           <PageHeading>Kubernetes</PageHeading>
         </div>
         <div className="header-actions">
@@ -483,7 +550,11 @@ export function KubeBrowserPage() {
         <Problem error={kinds.error} />
       ) : (
         <div className="kube-browser-body">
-          {kinds.data ? <KindList kinds={kinds.data} selected={selected} onSelect={(resource) => set({ kind: resource, name: null, ns: null })} /> : <SkeletonRows rows={8} label="Loading kinds" />}
+          {kinds.data ? (
+            <KindList kinds={kinds.data} selected={selected} onSelect={(resource) => set({ kind: resource, name: null, ns: null })} />
+          ) : (
+            <SkeletonRows rows={8} label={t("kubeBrowser.kinds.loading", "Loading kinds")} />
+          )}
           <div className="kube-browser-main">
             {selected === HELM ? (
               objectName && objectNamespace ? (
@@ -492,7 +563,7 @@ export function KubeBrowserPage() {
                 <HelmReleases context={context} namespace={namespace} onOpen={(r) => set({ name: r.name, ns: r.namespace })} />
               )
             ) : !kind ? (
-              kinds.data && <EmptyState title="That kind isn't on this cluster">Choose another kind.</EmptyState>
+              kinds.data && <EmptyState title={t("kubeBrowser.kinds.missing.title", "That kind isn't on this cluster")}>{t("kubeBrowser.kinds.missing.body", "Choose another kind.")}</EmptyState>
             ) : open ? (
               <ObjectDetail
                 key={`${context}/${kind.resource}/${open.namespace ?? ""}/${open.name}`}

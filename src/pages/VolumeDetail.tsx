@@ -16,7 +16,8 @@ import { Banner, Button, ButtonGroup, EmptyState, FormDialog, IconButton, Skelet
 import { api } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatDateTime, formatRelative } from "../lib/format";
+import { T, useT } from "../lib/i18n";
 import { useInspect, useRemove, useVolumes } from "../lib/queries";
 import { useSavePoints } from "../lib/savepoints";
 import { useUi } from "../lib/ui";
@@ -24,6 +25,7 @@ import { useUi } from "../lib/ui";
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
 function CloneDialog({ source, onClose }: { source: string | null; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
@@ -38,36 +40,45 @@ function CloneDialog({ source, onClose }: { source: string | null; onClose: () =
     <FormDialog
       isOpen={source !== null}
       onOpenChange={(o) => !o && onClose()}
-      title="Clone a Volume"
-      submitLabel="Clone"
+      title={t("volumeDetail.clone.title", "Clone a Volume")}
+      submitLabel={t("volumeDetail.clone.submit", "Clone")}
       onSubmit={() => {
         const v = name.trim();
         const problem = !v
-          ? "Enter a name for the new volume."
+          ? t("volumeDetail.clone.nameRequired", "Enter a name for the new volume.")
           : !namePattern.test(v)
-            ? "Start with a letter or number, then use letters, numbers, _ . or -."
+            ? t("volumeDetail.clone.nameInvalid", "Start with a letter or number, then use letters, numbers, _ . or -.")
             : (volumes.data ?? []).some((x) => x.name === v)
-              ? `A volume named ${v} already exists.`
+              ? t("volumeDetail.clone.nameTaken", "A volume named {{name}} already exists.", { name: v })
               : null;
         setError(problem);
         if (problem || !source) return false;
-        runTask(engine, `Clone ${source} to ${v}`, (id, onOutput) => api.volumeJob(engine, { op: "clone", volume: source, target: v }, id, onOutput), {
-          title: `Cloned ${source} to ${v}`,
-          action: { label: "View Volume", href: `/volumes/${encodeURIComponent(v)}` },
-          invalidate: ["volumes"],
-        });
+        runTask(
+          engine,
+          t("volumeDetail.clone.task", "Clone {{source}} to {{target}}", { source, target: v }),
+          (id, onOutput) => api.volumeJob(engine, { op: "clone", volume: source, target: v }, id, onOutput),
+          {
+            title: t("volumeDetail.clone.done", "Cloned {{source}} to {{target}}", { source, target: v }),
+            action: { label: t("volumeDetail.clone.view", "View Volume"), href: `/volumes/${encodeURIComponent(v)}` },
+            invalidate: ["volumes"],
+          },
+        );
         setActivityOpen(true);
         return true;
       }}
     >
       <p className="muted" style={{ margin: 0 }}>
-        Copies everything in <span className="mono">{source}</span> into a new volume, keeping owners and permissions.
+        <T
+          id="volumeDetail.clone.body"
+          message="Copies everything in {{source}} into a new volume, keeping owners and permissions."
+          values={{ source: <span className="mono">{source}</span> }}
+        />
       </p>
       <TextField className="field" value={name} onChange={(v) => (setName(v), setError(null))} isInvalid={!!error} autoFocus name="clone-name">
-        <Label className="field-label">New volume name</Label>
+        <Label className="field-label">{t("volumeDetail.clone.nameLabel", "New volume name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" />
         <Text slot="description" className="field-description">
-          Containers using {source} keep using it; point them at the copy when you're ready.
+          {t("volumeDetail.clone.description", "Containers using {{source}} keep using it; point them at the copy when you're ready.", { source: source ?? "" })}
         </Text>
         <FieldError className="field-error">{error}</FieldError>
       </TextField>
@@ -76,6 +87,7 @@ function CloneDialog({ source, onClose }: { source: string | null; onClose: () =
 }
 
 export function VolumeDetailPage() {
+  const t = useT();
   const { name: raw = "" } = useParams();
   const name = decodeURIComponent(raw);
   const [params, setParams] = useSearchParams();
@@ -105,7 +117,7 @@ export function VolumeDetailPage() {
   if (volumes.isPending) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading volume" />
+        <SkeletonRows rows={3} label={t("volumeDetail.loading", "Loading volume")} />
       </div>
     );
   }
@@ -114,14 +126,14 @@ export function VolumeDetailPage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This volume no longer exists"
+          title={t("volumeDetail.missing.title", "This volume no longer exists")}
           actions={
             <Button variant="primary" onPress={() => navigate("/volumes")}>
-              Back to Volumes
+              {t("volumeDetail.missing.back", "Back to Volumes")}
             </Button>
           }
         >
-          It may have been removed from another window or the terminal.
+          {t("volumeDetail.missing.body", "It may have been removed from another window or the terminal.")}
         </EmptyState>
       </div>
     );
@@ -129,37 +141,45 @@ export function VolumeDetailPage() {
 
   const inUse = users.data ?? [];
   const exportVolume = async () => {
-    const path = await save({ title: `Export ${name}`, defaultPath: `${name}.tar`, filters: [{ name: "Tar archive", extensions: ["tar"] }] });
+    const path = await save({
+      title: t("volumeDetail.export.dialogTitle", "Export {{name}}", { name }),
+      defaultPath: `${name}.tar`,
+      filters: [{ name: t("volumeDetail.tarArchive", "Tar archive"), extensions: ["tar"] }],
+    });
     if (!path) return;
-    runTask(engine, `Export ${name}`, (id, onOutput) => api.volumeJob(engine, { op: "export", volume: name, path }, id, onOutput), {
-      title: `Exported ${name}`,
-      action: { label: "Show in Folder", run: () => void revealItemInDir(path) },
+    runTask(engine, t("volumeDetail.export.task", "Export {{name}}", { name }), (id, onOutput) => api.volumeJob(engine, { op: "export", volume: name, path }, id, onOutput), {
+      title: t("volumeDetail.export.done", "Exported {{name}}", { name }),
+      action: { label: t("volumeDetail.export.showInFolder", "Show in Folder"), run: () => void revealItemInDir(path) },
       invalidate: [],
     });
     setActivityOpen(true);
   };
   const importVolume = async () => {
-    const path = await open({ title: `Import into ${name}`, filters: [{ name: "Tar archive", extensions: ["tar"] }] });
+    const path = await open({ title: t("volumeDetail.import.dialogTitle", "Import into {{name}}", { name }), filters: [{ name: t("volumeDetail.tarArchive", "Tar archive"), extensions: ["tar"] }] });
     if (typeof path !== "string") return;
     const ok = await confirm({
-      title: `Import into ${name}?`,
-      body: `Files from ${path.split(/[\\/]/).pop()} are added to the volume. Files with the same names are overwritten; everything else is kept.`,
-      confirmLabel: "Import Files",
+      title: t("volumeDetail.import.title", "Import into {{name}}?", { name }),
+      body: t("volumeDetail.import.body", "Files from {{file}} are added to the volume. Files with the same names are overwritten; everything else is kept.", {
+        file: path.split(/[\\/]/).pop() ?? "",
+      }),
+      confirmLabel: t("volumeDetail.import.confirm", "Import Files"),
     });
     if (!ok) return;
-    runTask(engine, `Import into ${name}`, (id, onOutput) => api.volumeJob(engine, { op: "import", volume: name, path }, id, onOutput), {
-      title: `Imported files into ${name}`,
+    runTask(engine, t("volumeDetail.import.task", "Import into {{name}}", { name }), (id, onOutput) => api.volumeJob(engine, { op: "import", volume: name, path }, id, onOutput), {
+      title: t("volumeDetail.import.done", "Imported files into {{name}}", { name }),
       invalidate: ["files"],
     });
     setActivityOpen(true);
   };
+  // The catalog's scanner reads an `action` prop as code and doesn't extract a t() inside one, so this is translated here.
+  const copyMountPointLabel = t("volumeDetail.facts.copyMountPoint", "Copy mount point");
 
   return (
     <div className="page page-detail" data-focus={focus.expanded || undefined}>
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/volumes">Volumes</Link>
+            <Link href="/volumes">{t("volumeDetail.breadcrumb", "Volumes")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{name}</Link>
@@ -172,37 +192,50 @@ export function VolumeDetailPage() {
           title={name}
           status={
             <>
-              <span>{volume.driver} driver</span>
-              <MetaItem>{users.isPending ? "Checking use…" : inUse.length ? `Used by ${pluralize(inUse.length, "container")}` : "Not used by any container"}</MetaItem>
-              {volume.createdAt && <MetaItem title={formatDateTime(volume.createdAt)}>Created {formatRelative(volume.createdAt)}</MetaItem>}
+              <span>{t("volumeDetail.status.driver", "{{driver}} driver", { driver: volume.driver })}</span>
+              <MetaItem>
+                {users.isPending
+                  ? t("volumeDetail.status.checking", "Checking use…")
+                  : t("volumeDetail.status.usedBy", { "=0": "Not used by any container", one: "Used by {{count}} container", other: "Used by {{count}} containers" }, { count: inUse.length })}
+              </MetaItem>
+              {volume.createdAt && (
+                <MetaItem title={formatDateTime(volume.createdAt)}>{t("volumeDetail.status.created", "Created {{when}}", { when: formatRelative(volume.createdAt) })}</MetaItem>
+              )}
             </>
           }
           actions={
             <>
               <IconButton
                 icon={Trash}
-                label={`Delete volume ${name}`}
-                tooltip="Delete volume"
+                label={t("volumeDetail.delete.label", "Delete volume {{name}}", { name })}
+                tooltip={t("volumeDetail.delete.tooltip", "Delete volume")}
                 onPress={async () => {
                   const ok = await confirm({
-                    title: `Delete volume ${name}?`,
+                    title: t("volumeDetail.delete.title", "Delete volume {{name}}?", { name }),
                     body: inUse.length
-                      ? `${pluralize(inUse.length, "container")} still use it, so the engine will refuse. Remove those containers first.`
-                      : "All data in this volume is permanently deleted. This can't be undone. Export it first if you might need it.",
-                    confirmLabel: "Delete Volume",
+                      ? t(
+                          "volumeDetail.delete.bodyInUse",
+                          {
+                            one: "{{count}} container still use it, so the engine will refuse. Remove those containers first.",
+                            other: "{{count}} containers still use it, so the engine will refuse. Remove those containers first.",
+                          },
+                          { count: inUse.length },
+                        )
+                      : t("volumeDetail.delete.body", "All data in this volume is permanently deleted. This can't be undone. Export it first if you might need it."),
+                    confirmLabel: t("volumeDetail.delete.confirm", "Delete Volume"),
                   });
                   if (ok) remove.mutate({ id: name, name }, { onSuccess: () => navigate("/volumes") });
                 }}
               />
-              <ButtonGroup label="Volume data">
+              <ButtonGroup label={t("volumeDetail.dataActions", "Volume data")}>
                 <Button icon={Download} onPress={() => void exportVolume()}>
-                  Export…
+                  {t("volumeDetail.export.label", "Export…")}
                 </Button>
                 <Button icon={Upload} onPress={() => void importVolume()}>
-                  Import…
+                  {t("volumeDetail.import.label", "Import…")}
                 </Button>
                 <Button icon={Copy} onPress={() => setCloning(name)}>
-                  Clone…
+                  {t("volumeDetail.clone.label", "Clone…")}
                 </Button>
               </ButtonGroup>
               <Button
@@ -213,25 +246,30 @@ export function VolumeDetailPage() {
                   if (tab !== "savepoints") setParams((p) => (p.set("tab", "savepoints"), p), { replace: true });
                 }}
               >
-                Take Save Point…
+                {t("volumeDetail.takeSavePoint", "Take Save Point…")}
               </Button>
             </>
           }
         />
-        <Facts label={`About ${name}`}>
-          <Fact icon={HardDrive} label="Driver">
+        <Facts label={t("volumeDetail.facts.label", "About {{name}}", { name })}>
+          <Fact icon={HardDrive} label={t("volumeDetail.facts.driver", "Driver")}>
             {volume.driver}
           </Fact>
-          <Fact icon={FolderInput} label="Mount point" wide action={volume.mountpoint ? <CopyButton value={volume.mountpoint} label="Copy mount point" /> : undefined}>
+          <Fact
+            icon={FolderInput}
+            label={t("volumeDetail.facts.mountPoint", "Mount point")}
+            wide
+            action={volume.mountpoint ? <CopyButton value={volume.mountpoint} label={copyMountPointLabel} /> : undefined}
+          >
             <span className="mono truncate fact-line" title={volume.mountpoint ?? undefined}>
-              {volume.mountpoint ?? "Not reported"}
+              {volume.mountpoint ?? t("volumeDetail.facts.notReported", "Not reported")}
             </span>
           </Fact>
-          <Fact icon={Boxes} label="Used by">
-            {inUse.length ? inUse.map((u) => u.name).join(", ") : <span className="subtle">No containers</span>}
+          <Fact icon={Boxes} label={t("volumeDetail.facts.usedBy", "Used by")}>
+            {inUse.length ? inUse.map((u) => u.name).join(", ") : <span className="subtle">{t("volumeDetail.facts.noContainers", "No containers")}</span>}
           </Fact>
           {volume.createdAt && (
-            <Fact icon={Calendar} label="Created">
+            <Fact icon={Calendar} label={t("volumeDetail.facts.created", "Created")}>
               <span title={formatDateTime(volume.createdAt)}>{formatRelative(volume.createdAt)}</span>
             </Fact>
           )}
@@ -240,21 +278,21 @@ export function VolumeDetailPage() {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Volume views">
+          <TabList className="tab-list" aria-label={t("volumeDetail.tabs.label", "Volume views")}>
             <Tab id="files" className="tab">
-              Files
+              {t("volumeDetail.tabs.files", "Files")}
             </Tab>
             <Tab id="users" className="tab">
-              Used By{inUse.length ? ` (${inUse.length})` : ""}
+              {inUse.length ? t("volumeDetail.tabs.usedByCount", "Used By ({{count}})", { count: inUse.length }) : t("volumeDetail.tabs.usedBy", "Used By")}
             </Tab>
             <Tab id="savepoints" className="tab">
-              Save Points{savedHere ? ` (${savedHere})` : ""}
+              {savedHere ? t("volumeDetail.tabs.savePointsCount", "Save Points ({{count}})", { count: savedHere }) : t("volumeDetail.tabs.savePoints", "Save Points")}
             </Tab>
             <Tab id="backups" className="tab">
-              Backups
+              {t("volumeDetail.tabs.backups", "Backups")}
             </Tab>
             <Tab id="inspect" className="tab">
-              Inspect
+              {t("volumeDetail.tabs.inspect", "Inspect")}
             </Tab>
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
@@ -264,20 +302,26 @@ export function VolumeDetailPage() {
         </TabPanel>
         <TabPanel id="users" className="tab-panel">
           {users.error ? (
-            <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't check which containers use this volume">
+            <Banner tone="danger" icon={TriangleExclamationPoint} title={t("volumeDetail.users.error", "Couldn't check which containers use this volume")}>
               {users.error.message}
             </Banner>
           ) : inUse.length === 0 ? (
-            <EmptyState title="No containers use this volume">Mount it with -v {name}:/path when you run a container.</EmptyState>
+            <EmptyState title={t("volumeDetail.users.empty.title", "No containers use this volume")}>
+              {t("volumeDetail.users.empty.body", "Mount it with {{command}} when you run a container.", { command: `-v ${name}:/path` })}
+            </EmptyState>
           ) : (
             <ul className="usedby">
               {inUse.map((u) => (
                 <li key={`${u.id}-${u.destination}`}>
                   <Link className="usedby-row" href={`/containers/${encodeURIComponent(u.id)}`}>
-                    <Lamp spec={{ tone: u.running ? "ok" : "idle", label: u.running ? "Running" : "Stopped", icon: Boxes }} hideLabel size={14} />
+                    <Lamp
+                      spec={{ tone: u.running ? "ok" : "idle", label: u.running ? t("volumeDetail.users.running", "Running") : t("volumeDetail.users.stopped", "Stopped"), icon: Boxes }}
+                      hideLabel
+                      size={14}
+                    />
                     <span className="usedby-name">{u.name}</span>
                     <span className="mono subtle">→ {u.destination}</span>
-                    {u.readOnly && <span className="tag">Read-only</span>}
+                    {u.readOnly && <span className="tag">{t("volumeDetail.users.readOnly", "Read-only")}</span>}
                   </Link>
                 </li>
               ))}
@@ -292,13 +336,13 @@ export function VolumeDetailPage() {
         </TabPanel>
         <TabPanel id="inspect" className="tab-panel">
           {inspect.error ? (
-            <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load details">
+            <Banner tone="danger" icon={TriangleExclamationPoint} title={t("volumeDetail.inspect.error", "Couldn't load details")}>
               {inspect.error.message}
             </Banner>
           ) : inspect.data ? (
-            <JsonView value={inspect.data} label={`Details for ${name} as JSON`} />
+            <JsonView value={inspect.data} label={t("volumeDetail.inspect.label", "Details for {{name}} as JSON", { name })} />
           ) : (
-            <SkeletonRows rows={6} label="Loading details" />
+            <SkeletonRows rows={6} label={t("volumeDetail.inspect.loading", "Loading details")} />
           )}
         </TabPanel>
       </Tabs>

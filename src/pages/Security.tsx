@@ -11,23 +11,26 @@ import { ActionMenu, Button, EmptyState, IconButton, SearchFilter } from "../com
 import { RefreshButton } from "../components/RefreshButton";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatCount, formatDateTime, formatRelative } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 
-const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "image", label: "Image", className: "", min: 150, max: 300, grow: 1 },
-  { id: "risk", label: "Vulnerabilities", className: "col-risk", min: 196, max: 300, grow: 1 },
-  { id: "fixable", label: "Fixable", className: "", min: 72, max: 120, hide: 2 },
-  { id: "used", label: "In Use", className: "", min: 88, max: 140, hide: 4 },
-  { id: "scanned", label: "Scanned", className: "col-created", min: 104, hide: 3 },
-  { id: "scanner", label: "Scanner", className: "", min: 88, max: 260, hide: 6 },
-  { id: "size", label: "Size", className: "col-size", min: 64, hide: 5, keep: true },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
-];
+function securityColumns(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
+  return [
+    { id: "image", label: t("security.page.columns.image", "Image"), className: "", min: 150, max: 300, grow: 1 },
+    { id: "risk", label: t("security.page.columns.risk", "Vulnerabilities"), className: "col-risk", min: 196, max: 300, grow: 1 },
+    { id: "fixable", label: t("security.page.columns.fixable", "Fixable"), className: "", min: 72, max: 120, hide: 2 },
+    { id: "used", label: t("security.page.columns.used", "In Use"), className: "", min: 88, max: 140, hide: 4 },
+    { id: "scanned", label: t("security.page.columns.scanned", "Scanned"), className: "col-created", min: 104, hide: 3 },
+    { id: "scanner", label: t("security.page.columns.scanner", "Scanner"), className: "", min: 88, max: 260, hide: 6 },
+    { id: "size", label: t("security.page.columns.size", "Size"), className: "col-size", min: 64, hide: 5, keep: true },
+    { id: "actions", label: t("security.page.columns.actions", "Actions"), className: "col-actions", fixed: true },
+  ];
+}
 
 /** "ghcr.io/owner/app:1.2" → name "owner/app", tag "1.2", registry "ghcr.io". Docker Hub has no registry shown. */
 function splitReference(reference: string) {
@@ -44,6 +47,7 @@ const risk = (r: ScanReport | undefined) => (r ? r.summary.critical * 1e9 + r.su
 
 /** Every image on the engine with its latest scan, riskiest first. */
 export function SecurityPage() {
+  const t = useT();
   const engine = useActiveKind();
   const navigate = useNavigate();
   const images = useImages();
@@ -97,23 +101,24 @@ export function SecurityPage() {
     for (const r of rows) if (!scanning(r.reference)) scan(r.reference, r.image.id);
   };
 
-  const layout = useColumnLayout("security", SECURITY_COLUMNS, visible);
+  const specs = useMemo(() => securityColumns(t), [t]);
+  const layout = useColumnLayout("security", specs, visible);
   const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Security</PageHeading>
+          <PageHeading>{t("security.page.title", "Security")}</PageHeading>
           {images.data && (
             <span className="page-meta">
-              {scanned.length} of {pluralize(rows.length, "image")} scanned
+              {t("security.page.scanned", { one: "{{scanned}} of {{count}} image scanned", other: "{{scanned}} of {{count}} images scanned" }, { count: rows.length, scanned: scanned.length })}
             </span>
           )}
         </div>
         <div className="header-actions">
           <RefreshButton list="images" />
           <Button variant="primary" icon={ShieldCheck} isDisabled={!canScan || rows.length === 0} onPress={scanAll}>
-            Scan All
+            {t("security.page.scanAll", "Scan All")}
           </Button>
         </div>
       </header>
@@ -122,21 +127,29 @@ export function SecurityPage() {
       <SyftCard />
 
       {scanned.length > 0 && (
-        <section className="security-totals" aria-label="Across scanned images">
+        <section className="security-totals" aria-label={t("security.page.totals.label", "Across scanned images")}>
           <SeverityCounts summary={totals} />
-          {totals.fixable > 0 && <span className="subtle">{pluralize(totals.fixable, "fix", "fixes")} available across {pluralize(scanned.length, "image")}</span>}
+          {totals.fixable > 0 && (
+            <span className="subtle">
+              {t(
+                "security.page.totals.fixable",
+                { one: "{{count}} fix available across {{images}}", other: "{{count}} fixes available across {{images}}" },
+                { count: totals.fixable, images: t("security.page.totals.images", { one: "{{count}} image", other: "{{count}} images" }, { count: scanned.length }) },
+              )}
+            </span>
+          )}
         </section>
       )}
 
       {rows.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter images" value={list.query} onChange={list.setQuery} placeholder="Filter images…" />
+          <SearchFilter label={t("security.page.filter.label", "Filter images")} value={list.query} onChange={list.setQuery} placeholder={t("security.page.filter.placeholder", "Filter images…")} />
         </div>
       )}
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun="images"
+          noun={t("security.page.list.noun", "images")}
           isPending={images.isPending}
           error={images.error}
           refetch={() => void images.refetch()}
@@ -146,14 +159,14 @@ export function SecurityPage() {
           onClearFilters={list.clear}
           query={list.query}
           empty={
-            <EmptyState art={<ContainerArt />} title="No images to scan">
-              Pull or build an image, then scan it here for known vulnerabilities.
+            <EmptyState art={<ContainerArt />} title={t("security.page.list.empty.title", "No images to scan")}>
+              {t("security.page.list.empty.body", "Pull or build an image, then scan it here for known vulnerabilities.")}
             </EmptyState>
           }
         >
           <TableFrame {...layout.containerProps}>
             <Table
-              aria-label="Images and their vulnerabilities"
+              aria-label={t("security.page.list.label", "Images and their vulnerabilities")}
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
@@ -183,6 +196,7 @@ export function SecurityPage() {
                                     <span className="sec-tag">:{ref.tag}</span>
                                   </Link>
                                   <span className="cell-sub mono" translate="no">
+                                    {/* i18n-ignore: a registry's name */}
                                     {ref.registry ?? "Docker Hub"}
                                   </span>
                                 </span>
@@ -207,9 +221,10 @@ export function SecurityPage() {
                             );
                           case "used": {
                             const n = r.image.containers ?? 0;
+                            const used = n ? t("security.page.row.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count: n }) : t("security.page.row.unused", "Unused");
                             return (
-                              <Cell textValue={n ? pluralize(n, "container") : "Unused"}>
-                                {n ? <span className="num">{pluralize(n, "container")}</span> : <span className="subtle">Unused</span>}
+                              <Cell textValue={used}>
+                                {n ? <span className="num">{used}</span> : <span className="subtle">{used}</span>}
                               </Cell>
                             );
                           }
@@ -221,14 +236,14 @@ export function SecurityPage() {
                             );
                           case "risk":
                             return (
-                              <Cell textValue={r.report ? "scanned" : "not scanned"}>
+                              <Cell textValue={r.report ? t("security.page.row.status.scanned", "scanned") : t("security.page.row.status.notScanned", "not scanned")}>
                                 {busy ? (
-                                  <span className="subtle">Scanning…</span>
+                                  <span className="subtle">{t("security.page.row.scanning", "Scanning…")}</span>
                                 ) : r.report ? (
                                   <SeverityCounts summary={r.report.summary} compact />
                                 ) : (
                                   <span className="subtle">
-                                    <ShieldAlert size={13} aria-hidden="true" /> Not scanned
+                                    <ShieldAlert size={13} aria-hidden="true" /> {t("security.page.row.notScanned", "Not scanned")}
                                   </span>
                                 )}
                               </Cell>
@@ -254,17 +269,17 @@ export function SecurityPage() {
                                   <IconButton
                                     size="sm"
                                     icon={busy ? LoaderCircle : r.report ? RefreshCw : ShieldCheck}
-                                    label={`${r.report ? "Rescan" : "Scan"} ${r.reference}`}
-                                    tooltip={busy ? "Scanning…" : r.report ? "Rescan" : "Scan"}
+                                    label={r.report ? t("security.page.row.rescanImage", "Rescan {{image}}", { image: r.reference }) : t("security.page.row.scanImage", "Scan {{image}}", { image: r.reference })}
+                                    tooltip={busy ? t("security.page.row.scanning", "Scanning…") : r.report ? t("security.page.row.rescan", "Rescan") : t("security.page.row.scan", "Scan")}
                                     isDisabled={!canScan || busy}
                                     onPress={() => scan(r.reference, r.image.id)}
                                   />
                                   <ActionMenu
-                                    label={`Actions for ${r.reference}`}
-                                    actions={[{ id: "open", label: "View Report", icon: ShieldCheck }]}
+                                    label={t("security.page.row.actions", "Actions for {{image}}", { image: r.reference })}
+                                    actions={[{ id: "open", label: t("security.page.row.viewReport", "View Report"), icon: ShieldCheck }]}
                                     onAction={() => navigate(`/images/${encodeURIComponent(r.reference)}?tab=security`)}
                                     trigger={
-                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${r.reference}`}>
+                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("security.page.row.more", "More actions for {{image}}", { image: r.reference })}>
                                         <Ellipsis size={16} aria-hidden="true" />
                                       </AriaButton>
                                     }
