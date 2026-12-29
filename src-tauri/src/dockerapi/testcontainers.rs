@@ -22,7 +22,10 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Target, docker_host, proxy};
 use crate::{
-    engine::{Backend, cli, model::EngineKind},
+    engine::{
+        Backend, cli,
+        model::{ContainerState, EngineKind},
+    },
     mcp::pipe,
     testsessions::{self, RECORDER, SessionView, now_ms},
 };
@@ -242,14 +245,38 @@ fn recorded(lang: Lang, since: i64) -> Option<SessionView> {
     RECORDER.view(now_ms()).sessions.into_iter().find(|s| s.started >= since && s.lang.as_deref() == Some(lang.word()))
 }
 
+/// Waits, up to a minute, for every Ryuk on the engine to go. Testcontainers for Node.js joins a
+/// Ryuk of its own that still runs, taking its session ID, so a run started within Ryuk's last 10
+/// seconds of a run before it would be that run's session rather than one of its own.
+async fn ryuk_gone(backend: &Backend) {
+    for _ in 0..60 {
+        let list = backend.containers().await.unwrap_or_default();
+        if !list.iter().any(|c| c.state == ContainerState::Running && testsessions::hook::is_ryuk(&c.image)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    eprintln!("A Ryuk from an earlier run still runs after a minute; this run may join its session.");
+}
+
 /// Waits for Keep Containers to hold one of the run's removals, checks a moment later that what it
 /// holds is still there, then releases the session: how many it held, and how many were there.
-async fn hold_then_release(lang: Lang, since: i64, backend: Option<Backend>) -> (usize, usize) {
-    let session = loop {
-        if let Some(s) = recorded(lang, since).filter(|s| s.held > 0) {
-            break s;
+/// After 10 minutes without a hold it lets go of everything Keep Containers holds, so a run held in
+/// a session this one doesn't know finishes rather than waits out its step.
+async fn hold_then_release(lang: Lang, since: i64, backend: Option<Backend>) -> Option<(usize, usize)> {
+    let waited = tokio::time::timeout(Duration::from_secs(600), async {
+        loop {
+            if let Some(s) = recorded(lang, since).filter(|s| s.held > 0) {
+                break s;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+    })
+    .await;
+    let Ok(session) = waited else {
+        eprintln!("Keep Containers held nothing of this run's session in 10 minutes; releasing everything it holds");
+        testsessions::release(None);
+        return None;
     };
     let held: Vec<String> = RECORDER.detail(&session.id, now_ms()).map(|d| d.holds.into_iter().map(|h| h.container).collect()).unwrap_or_default();
     // The tests wait for the answer meanwhile, and nothing else removes the containers.
@@ -263,7 +290,7 @@ async fn hold_then_release(lang: Lang, since: i64, backend: Option<Backend>) -> 
     };
     eprintln!("Keep Containers held {} of {}'s removals; releasing them", held.len(), testsessions::title(&session));
     testsessions::release(Some(&session.id));
-    (held.len(), there)
+    Some((held.len(), there))
 }
 
 /// Runs a sample through Quayside's endpoint and checks every check passed and the run was
@@ -276,6 +303,9 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
     };
     let Some((address, backend)) = endpoint(kind, lang).await else { return };
     let host = lang.docker_host(&address);
+    if let (Lang::Node, Some(backend)) = (lang, &backend) {
+        ryuk_gone(backend).await;
+    }
     let _following = match &backend {
         Some(backend) => Some(follow(backend).await),
         None => None,
@@ -294,7 +324,7 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
                 let watcher = tokio::spawn(hold_then_release(lang, since, backend.clone()));
                 let ran = step(lang, &exe, &args, &host).await;
                 held = if watcher.is_finished() {
-                    watcher.await.ok()
+                    watcher.await.ok().flatten()
                 } else {
                     watcher.abort();
                     None
