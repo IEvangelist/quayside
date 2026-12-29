@@ -67,6 +67,7 @@ mod devcontainers;
 mod domains;
 mod energy;
 mod kubernetes;
+mod machines;
 mod models;
 mod organization;
 mod podman;
@@ -662,6 +663,12 @@ pub const SPECS: &[Spec] = &[
         "List Local Domains",
         "Names such as web.shop.localhost that open containers through Quayside, with each one's URL, container and port, and whether HTTPS is trusted here.",
     ),
+    reader(
+        "list_machines",
+        "List Linux Machines",
+        "WSL distros, Podman machines, Lima instances and Apple's container machines here: state, disk, snapshots, what can be done.",
+    ),
+    changer("machine_action", "Start, Stop or Snapshot a Machine", "Starts or stops a Linux machine, or takes a snapshot of it. Asks the user first.", false),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -790,6 +797,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "stacks", summary: "the stack a git worktree runs as", tools: &["get_stack"] },
     Toolset { name: "tests", summary: "Testcontainers runs, and releasing kept ones", tools: &["list_test_sessions", "release_test_session"] },
     Toolset { name: "domains", summary: "names that open containers over HTTPS", tools: &["list_local_domains"] },
+    Toolset { name: "machines", summary: "Linux machines: WSL distros, Podman, Lima", tools: &["list_machines", "machine_action"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -809,6 +817,8 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("get_stack", crate::features::FeatureId::ParallelStacks),
     ("release_test_session", crate::features::FeatureId::TestcontainersControl),
     ("list_local_domains", crate::features::FeatureId::LocalDomains),
+    ("list_machines", crate::features::FeatureId::LinuxMachines),
+    ("machine_action", crate::features::FeatureId::LinuxMachines),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1303,6 +1313,14 @@ fn schema(name: &str) -> Value {
         ),
         "list_test_sessions" => object(json!({ "session": { "type": "string", "description": "A run's folder name or id." } }), &[]),
         "release_test_session" => object(json!({ "session": { "type": "string", "description": "A run's folder name or id." } }), &["session"]),
+        "machine_action" => object(
+            json!({
+                "machine": { "type": "string", "description": "An id or name from list_machines." },
+                "action": { "type": "string", "enum": ["start", "stop", "snapshot"] },
+                "note": { "type": "string", "maxLength": 200, "description": "For a snapshot." }
+            }),
+            &["machine", "action"],
+        ),
         _ => object(json!({}), &[]),
     }
 }
@@ -1543,6 +1561,8 @@ fn needs_engine(name: &str) -> bool {
             | "test_remote_engine"
             | "get_resource_saver"
             | "rest_engine"
+            | "list_machines"
+            | "machine_action"
     )
 }
 
@@ -2145,6 +2165,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "get_stack" => boxed(move || async move { stacks::get_stack(ctx, parse(args)?).await.map(render) }),
         "list_test_sessions" => boxed(move || async move { testsessions::list(parse(args)?).map(render) }),
         "release_test_session" => boxed(move || async move { testsessions::release(ctx, spec, parse(args)?, consent).await }),
+        "list_machines" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            machines::list(ctx).await.map(render)
+        }),
+        "machine_action" => boxed(move || async move { machines::action(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

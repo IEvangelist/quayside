@@ -34,6 +34,8 @@
       <string id="features_local_models_Help">Finds the model servers on this computer, pulls the models you choose and provides the models compose files declare. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.local-models.</string>
       <string id="features_energy">Energy estimates</string>
       <string id="features_energy_Help">Estimates the power engines and containers use from their CPU time and a power model of this computer. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.energy.</string>
+      <string id="features_linux_machines">Linux machines</string>
+      <string id="features_linux_machines_Help">Lists the Linux machines on this computer, and makes, copies, snapshots and removes WSL distros, Lima instances and Apple's container machines. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.linux-machines.</string>
       <string id="features_org_reporting">Organization reporting</string>
       <string id="features_org_reporting_Help">Sends a summary of this Quayside to your organization's collector at the endpoint its policy names. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.org-reporting.</string>
       <string id="settings_theme">Setting: theme</string>
@@ -206,6 +208,7 @@
       <presentation id="features_testcontainers_control"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_local_models"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_energy"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_linux_machines"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_org_reporting"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="settings_theme"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
       <presentation id="settings_palette"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>

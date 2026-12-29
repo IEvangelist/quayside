@@ -9,6 +9,7 @@
 | `QUAYSIDE_FEATURE_TESTCONTAINERS_CONTROL` | `features.testcontainers-control` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LOCAL_MODELS` | `features.local-models` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ENERGY` | `features.energy` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_FEATURE_LINUX_MACHINES` | `features.linux-machines` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ORG_REPORTING` | `features.org-reporting` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_SETTING_THEME` | `settings.theme` | `system`, `light`, `dark` |
 | `QUAYSIDE_SETTING_PALETTE` | `settings.palette` | `galvanized`, `harbor`, `graphite`, `linen`, `sage`, `dusk`, `ink`, `mondrian`, `midnight`, `contrast` |

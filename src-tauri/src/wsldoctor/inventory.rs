@@ -73,17 +73,70 @@ pub fn from_registry(key: &crate::policy::RegKey) -> Vec<Registered> {
 
 /// The distros this PC's WSL has registered. Empty where there's no WSL or it couldn't be read.
 pub fn registered() -> Vec<Registered> {
+    lxss().distros
+}
+
+/// WSL's registry entries in full: each distro, which one is the default, and the user each starts
+/// as (`DefaultUid`), which `wsl --import` doesn't carry over.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Lxss {
+    pub distros: Vec<Registered>,
+    pub default: Option<String>,
+    /// Each distro's `DefaultUid`, by name.
+    pub uids: Vec<(String, u32)>,
+    /// Each distro's own key under `LXSS_KEY`, by name.
+    pub keys: Vec<(String, String)>,
+}
+
+impl Lxss {
+    pub fn uid(&self, name: &str) -> Option<u32> {
+        self.uids.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, uid)| *uid)
+    }
+
+    /// The distro's own subkey, which only the Windows build writes to.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn key(&self, name: &str) -> Option<&str> {
+        self.keys.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, key)| key.as_str())
+    }
+}
+
+#[cfg(any(windows, test))]
+pub fn lxss_from_registry(key: &crate::policy::RegKey) -> Lxss {
+    use crate::policy::RegValue;
+    let text = |values: &[(String, RegValue)], name: &str| match values.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v) {
+        Some(RegValue::Sz(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        _ => None,
+    };
+    let default_key = text(&key.values, "DefaultDistribution");
+    let mut default = None;
+    let mut uids = Vec::new();
+    let mut keys = Vec::new();
+    for (sub, k) in &key.keys {
+        let Some(name) = text(&k.values, "DistributionName") else { continue };
+        if default_key.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(sub)) {
+            default = Some(name.clone());
+        }
+        if let Some((_, RegValue::Dword(uid))) = k.values.iter().find(|(n, _)| n.eq_ignore_ascii_case("DefaultUid")) {
+            uids.push((name.clone(), *uid));
+        }
+        keys.push((name, sub.clone()));
+    }
+    Lxss { distros: from_registry(key), default, uids, keys }
+}
+
+/// WSL's registry entries, read once. Empty where there's no WSL or they couldn't be read.
+pub fn lxss() -> Lxss {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
         match crate::policy::registry::read(HKEY_CURRENT_USER, LXSS_KEY) {
-            Ok(Some(key)) => from_registry(&key),
-            _ => Vec::new(),
+            Ok(Some(key)) => lxss_from_registry(&key),
+            _ => Lxss::default(),
         }
     }
     #[cfg(not(windows))]
     {
-        Vec::new()
+        Lxss::default()
     }
 }
 
@@ -237,6 +290,22 @@ mod tests {
         assert_eq!(found[0].base, PathBuf::from(r"C:\Users\me\AppData\Local\Docker\wsl\main"), "the long-path prefix goes");
         assert_eq!(found[0].version, 2, "Flags says WSL 2 when Version is missing");
         assert_eq!((found[1].version, found[2].vhd.as_str()), (1, "ext4.vhdx"));
+    }
+
+    #[test]
+    fn reads_the_default_distro_and_each_ones_user() {
+        let (ubuntu_key, mut ubuntu) = distro("Ubuntu-24.04", r"C:\wsl\ubuntu", Some(2));
+        ubuntu.values.push(("DefaultUid".into(), RegValue::Dword(1000)));
+        let key = RegKey {
+            values: vec![("DefaultDistribution".into(), RegValue::Sz(ubuntu_key.to_ascii_uppercase()))],
+            keys: vec![(ubuntu_key, ubuntu), distro("Alpine", r"C:\wsl\alpine", Some(2))],
+        };
+        let lxss = lxss_from_registry(&key);
+        assert_eq!(lxss.default.as_deref(), Some("Ubuntu-24.04"), "the default's key matches whatever its case");
+        assert_eq!((lxss.uid("ubuntu-24.04"), lxss.uid("Alpine")), (Some(1000), None), "a distro without DefaultUid starts as root");
+        assert_eq!(lxss.key("Alpine"), Some("{Alpine}"));
+        assert_eq!(lxss.distros.len(), 2);
+        assert_eq!(lxss_from_registry(&RegKey::default()), Lxss::default());
     }
 
     // WSL's folders are Windows paths, which join and compare as paths only on Windows.

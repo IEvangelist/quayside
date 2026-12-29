@@ -1,0 +1,20 @@
+[
+  {
+    "id" : "dev",
+    "status" : "running",
+    "default" : true,
+    "ipAddress" : "192.168.64.7",
+    "cpus" : 4,
+    "memory" : 8589934592,
+    "diskSize" : 2147483648,
+    "createdDate" : "2026-12-02T15:21:44Z"
+  },
+  {
+    "id" : "ubuntu",
+    "status" : "stopped",
+    "default" : false,
+    "cpus" : 2,
+    "memory" : 4294967296,
+    "createdDate" : "2026-12-10T08:00:03Z"
+  }
+]

@@ -1,0 +1,36 @@
+[
+  {
+    "Name": "podman-machine-default",
+    "Default": true,
+    "Created": "2026-11-02T09:14:07.4815162-06:00",
+    "Running": true,
+    "Starting": false,
+    "LastUp": "2026-12-28T08:02:51.1204485-06:00",
+    "Stream": "default",
+    "VMType": "wsl",
+    "CPUs": 8,
+    "Memory": "2147483648",
+    "DiskSize": "107374182400",
+    "Port": 59103,
+    "RemoteUsername": "user",
+    "IdentityPath": "C:\\Users\\dev\\.local\\share\\containers\\podman\\machine\\machine",
+    "UserModeNetworking": false
+  },
+  {
+    "Name": "gpu",
+    "Default": false,
+    "Created": "2026-12-01T16:40:22.0000000-06:00",
+    "Running": false,
+    "Starting": false,
+    "LastUp": "2026-12-20T11:30:00.0000000-06:00",
+    "Stream": "default",
+    "VMType": "wsl",
+    "CPUs": 4,
+    "Memory": "4294967296",
+    "DiskSize": "53687091200",
+    "Port": 59221,
+    "RemoteUsername": "user",
+    "IdentityPath": "C:\\Users\\dev\\.local\\share\\containers\\podman\\machine\\gpu",
+    "UserModeNetworking": false
+  }
+]

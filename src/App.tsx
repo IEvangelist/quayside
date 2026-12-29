@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Server, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -76,6 +76,7 @@ const pages = {
   pods: () => import("./pages/Pods"),
   models: () => import("./pages/Models"),
   tests: () => import("./pages/Tests"),
+  machines: () => import("./pages/Machines"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -127,6 +128,8 @@ const ModelsPage = page(pages.models, (m) => m.ModelsPage);
 const ModelsIcon = lazy(() => import("./lib/models").then((m) => ({ default: m.ModelsIcon })));
 const TestsPage = page(pages.tests, (m) => m.TestsPage);
 const TestSessionPage = page(pages.tests, (m) => m.TestSessionPage);
+const MachinesPage = page(pages.machines, (m) => m.MachinesPage);
+const MachineDetailPage = page(pages.machines, (m) => m.MachineDetailPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -235,6 +238,8 @@ const titles: [RegExp, string][] = [
   [/^\/ports/, "Ports"],
   [/^\/pods\/.+/, "Pod"],
   [/^\/pods/, "Pods"],
+  [/^\/machines\/.+/, "Machine"],
+  [/^\/machines/, "Machines"],
   [/^\/storage/, "Storage"],
   [/^\/sandboxes/, "Sandboxes"],
   [/^\/templates/, "Templates"],
@@ -301,6 +306,8 @@ function Sidebar() {
   // Pods are Podman's own; the item shows only while it's the engine in use.
   const podman = useEngine().active?.kind === "podman";
   const modelsOn = isOn(useFeatures().data, "local-models");
+  // Machines shows while its Labs flag is on.
+  const machines = isOn(useFeatures().data, "linux-machines");
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
@@ -335,6 +342,7 @@ function Sidebar() {
           <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
           <NavItem to="/sandboxes" icon={Box} label="Sandboxes" />
           <NavItem to="/tests" icon={TestTubeDiagonal} label="Tests" />
+          {machines && <NavItem to="/machines" icon={Server} label="Machines" />}
           <NavItem to="/security" icon={ShieldCheck} label="Security" />
           <NavItem to="/storage" icon={Database} label="Storage" />
         </ul>
@@ -521,6 +529,8 @@ function Workspace() {
               <Route path="/ports" element={<PortsPage />} />
               <Route path="/pods" element={<PodsPage />} />
               <Route path="/pods/:name" element={<PodDetailPage />} />
+              <Route path="/machines" element={<MachinesPage />} />
+              <Route path="/machines/:provider/:name" element={<MachineDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
               <Route path="/sandboxes/:id" element={<SandboxDetailPage />} />

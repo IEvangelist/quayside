@@ -36,6 +36,7 @@ mod live;
 mod locks;
 mod logalerts;
 mod logquery;
+mod machines;
 pub mod mcp;
 mod models;
 mod netdiag;
@@ -783,6 +784,22 @@ pub fn run() {
             saver::commands::engine_wake,
             energy::energy_status,
             energy::energy_sample,
+            machines::machines_list,
+            machines::machine_images,
+            machines::machine_create_plan,
+            machines::machine_create,
+            machines::machine_action,
+            machines::machine_terminal_open,
+            machines::machine_files,
+            machines::machine_duplicate,
+            machines::machine_delete,
+            machines::machine_snapshots,
+            machines::machine_snapshot_take,
+            machines::machine_snapshot_restore,
+            machines::machine_snapshot_remove,
+            machines::machine_snapshot_keep,
+            machines::machines_settings,
+            machines::machines_settings_set,
             timeline::commands::timeline_list,
             timeline::commands::timeline_status,
             timeline::commands::timeline_clear,

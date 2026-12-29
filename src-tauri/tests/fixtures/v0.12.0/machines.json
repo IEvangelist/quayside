@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "keepDefault": 5,
+  "keep": {
+    "wsl/Ubuntu-24.04": 3
+  },
+  "made": {
+    "wsl/dev": {
+      "image": "ubuntu-24.04",
+      "user": "dev",
+      "createdMs": 1766925600000,
+      "from": null
+    },
+    "wsl/dev-copy": {
+      "image": "ubuntu-24.04",
+      "user": "dev",
+      "createdMs": 1766933000000,
+      "from": "wsl/dev"
+    }
+  },
+  "snapshots": [
+    {
+      "id": "20261228-142501",
+      "machine": "wsl/Ubuntu-24.04",
+      "provider": "wsl",
+      "name": "Ubuntu-24.04",
+      "takenMs": 1766931901000,
+      "file": "wsl/Ubuntu-24.04/20261228-142501.tar.zst",
+      "bytes": 812345678,
+      "tarBytes": 2147483648,
+      "tookMs": 41200,
+      "note": "Before upgrading Node",
+      "version": 2,
+      "defaultUid": 1000,
+      "os": "Ubuntu 24.04.1 LTS",
+      "docker": true,
+      "reason": "you"
+    },
+    {
+      "id": "20261228-150002",
+      "machine": "wsl/Ubuntu-24.04",
+      "provider": "wsl",
+      "name": "Ubuntu-24.04",
+      "takenMs": 1766934002000,
+      "file": "wsl/Ubuntu-24.04/20261228-150002.tar.zst",
+      "bytes": 790123456,
+      "tarBytes": 2100000000,
+      "tookMs": 39800,
+      "note": "Before restoring 20261228-142501",
+      "version": 2,
+      "defaultUid": 1000,
+      "os": "Ubuntu 24.04.1 LTS",
+      "docker": true,
+      "reason": "beforeRestore"
+    }
+  ]
+}

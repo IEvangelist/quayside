@@ -608,3 +608,18 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 | `devcontainers/read_one_config` | A 2.5 KB devcontainer.json with comments, trailing commas, 12 features, lifecycle commands and VS Code settings, read as JSONC and summarized for its page | 32.5 µs | 17.6 µs (one run) | 76 MB/s |
 | `devcontainers/list_25_among_300_containers` | The Apps page's dev container list: 25 dev containers among 300 containers, each one's devcontainer.json read from disk and its git repository looked for | 29.7 ms | 967 µs (one run) | 840 dev containers/s |
 | `sandbox_recorder/handle_10k_access_lines` | 10,000 lines of a sandbox gateway's access log, a tenth of them the gateway's own log and some to hosts it refused, read and handled as one batch of the flight recorder: requests counted, hosts it asks for raised and events made | 12.2 ms |  | 822,000 lines/s |
+
+## Linux machines
+
+[Linux machines](../website/content/docs/machines.md) reads nothing while its Labs flag is off, and runs nothing in the background while it's on. The Machines pages read the list when they open, every 15 seconds while they show and after each change, and never while the window is hidden or another page shows; the polling budget test holds `machines_list` to that. The list reads WSL's registry entries and the disks' sizes on the drive, asks `wsl --list --running` once, and reads each running distro's `/etc/os-release` once, so it starts no distro. Snapshots stream `wsl --export` through zstd into the file, and restores stream the file back through `wsl --import -`, so no uncompressed tar lands on the drive. Measured with `machines::live::throwaway_alpine_round_trip` in a debug build on this PC (WSL 3.1.0, with docker-desktop and quayside-k3s registered), where zstd and the hash run unoptimized:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Listing every machine | Median under 1.5 s | Median 845 ms over 5 reads, slowest 1,536 ms |
+| Machine list reads | 4 a minute on the Machines pages, none elsewhere or hidden | 4 (`src/test/perf/polling.dom.test.tsx`); `machines_list` takes no engine, so it's counted on its own |
+| Making an Alpine 3.25 distro with a user, the file downloaded before | None | 40 s: checking the SHA-256 79 ms, `wsl --import` 29 s, making the user 9 s |
+| A snapshot of 109 MB of files, a third of them random | None | 37 MB in 14 s, stopping and starting the distro around it |
+| Restoring it as a new distro | None | 109 MB in 6.9 s, 16 MB/s |
+| Restoring in place, keeping a snapshot of what was there | None | 13 s |
+| Duplicating it, running | None | 5.8 s |
+| Startup JavaScript | 900 KB | 862 KB, 889 bytes more than its base (`scripts/check-bundle.mjs`): the route, the sidebar item and the title. The page and its dialogs (48 KB) and `src/lib/machines.ts` (7 KB) load when the page or Settings opens |

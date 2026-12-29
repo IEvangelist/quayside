@@ -56,6 +56,7 @@ export function ContainerTerminal({
   open,
   debug = false,
   onDebugSeen,
+  noun = "container",
 }: {
   containerId: string;
   containerName: string;
@@ -68,6 +69,8 @@ export function ContainerTerminal({
   debug?: boolean;
   /** The ask for a debug shell was seen, so it can be cleared. */
   onDebugSeen?: () => void;
+  /** What the shell runs in, for the words while it isn't running: a Linux machine's is "machine". */
+  noun?: string;
 }) {
   const engine = useActiveKind();
   const { notify } = useActivity();
@@ -321,7 +324,7 @@ export function ContainerTerminal({
         {!running && (
           <div className="terminal-empty">
             <EmptyState
-              title="Start the container to open a shell"
+              title={`Start the ${noun} to open a shell`}
               actions={
                 onStart && (
                   <Button variant="primary" icon={PlayIcon} onPress={onStart}>
@@ -330,7 +333,7 @@ export function ContainerTerminal({
                 )
               }
             >
-              A shell runs inside the container itself, so it has to be running first.
+              A shell runs inside the {noun} itself, so it has to be running first.
             </EmptyState>
           </div>
         )}

@@ -348,14 +348,18 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::LinuxMachines,
         title: "Linux machines",
-        summary: "Creates and changes WSL distros, Lima instances and Apple machines from Quayside.",
-        effects: &[fx(Downloads, "Downloads root filesystems for new machines"), fx(Changes, "Creates, changes and removes Linux machines")],
+        summary: "Lists the Linux machines on this computer, and makes, copies, snapshots and removes WSL distros, Lima instances and Apple's container machines.",
+        effects: &[
+            fx(Downloads, "Downloads a pinned root file system for each new machine"),
+            fx(Changes, "Creates, starts, stops and removes Linux machines"),
+            fx(Writes, "Keeps snapshots in Quayside's data folder"),
+        ],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "machines",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::QuaysideExtensions,

@@ -1,0 +1,1 @@
+[{"Name":"podman-machine-default*","Default":true,"Created":"2024-03-11T10:02:11.213Z","Running":false,"Starting":true,"LastUp":"2024-05-01T08:00:00Z","Stream":"default","VMType":"qemu","CPUs":2,"Memory":"2GiB","DiskSize":"100GiB","Port":51234,"RemoteUsername":"core","IdentityPath":"/Users/dev/.ssh/podman-machine-default","UserModeNetworking":true}]

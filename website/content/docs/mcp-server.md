@@ -74,6 +74,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `stacks` | `get_stack`: given a path in a git worktree, the app its compose file runs as, its repository and branch, where each service listens and the `QUAYSIDE_PORT_…` variables its services get, while [Parallel stacks](/docs/apps#parallel-stacks) is on in Labs |
 | `tests` | `list_test_sessions`: the [Testcontainers runs](/docs/testcontainers) through Quayside's Docker API with how each ended, or one run's containers with how long each took to be ready and what removed it. `release_test_session`: lets a run that Keep Containers holds go on, after asking you, while it's on in Labs |
 | `domains` | `list_local_domains`: the names that open containers, such as `web.shop.localhost`, with the container and port each opens, its address and whether HTTPS is trusted, while [local domains](/docs/local-domains) are on in [Labs](/docs/labs). Trusting and removing the certificate authority stay with you |
+| `machines` | `list_machines`: the WSL distros, Podman machines, Lima instances and Apple container machines here, with each one's state, disk, snapshots and what can be done with it. `machine_action` starts, stops or takes a snapshot of one, after asking you. Both are there while [Linux machines](/docs/machines) is on in Labs |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -123,6 +124,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `list_bake_targets` | A Bake file's targets with their Dockerfiles, tags, platforms and what each builds on, its groups and the default group, and its variables as Bake reads them. Values of secret-looking variables and build arguments stay hidden |
 | `get_resource_saver` | Whether the engine in use rests when it sits idle and how, when it rests next, what keeps it awake now, and its last rest and wake, while [Resource saver](/docs/engines#resource-saver) is on |
 | `convert_to_kubernetes` | An app's compose file as Kubernetes objects: what changes meaning on the way, such as start order, bind mounts, built images and published ports, each with its options, and the files of the Kustomize folder. A Secret's values show as their size. Given a context, it returns a `deploy_id` that `deploy_to_kubernetes` takes |
+| `list_machines` | The Linux machines on this computer, each with its kind, state, Linux, disk and snapshots, and whether it can start, stop or take a snapshot now or why not, and the kinds this computer lacks, while [Linux machines](/docs/machines) is on |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes
@@ -190,6 +192,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `bake_targets`, which names every target the run builds and the tags it replaces. Each target joins the build history, as a run from the Bake page does | |
 | `pod_action`, and `play_kube`, which names the pods, host ports, volumes and image pulls the YAML makes. It refuses YAML with a Secret in it, since the values would reach the call log: make the secret in Quayside and refer to it by name | |
 | `rest_engine`, which names the engine in use and how it rests, while [Resource saver](/docs/engines#resource-saver) is on. It rests only while no container runs, and the next tool that needs the engine wakes it | |
+| `machine_action`, which names the machine and whether it starts, stops or takes a snapshot of it, while [Linux machines](/docs/machines) is on. A snapshot an agent takes says so on the machine's page | |
 
 Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 

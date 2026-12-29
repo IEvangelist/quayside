@@ -11,6 +11,7 @@
     <Property Id="QUAYSIDE_FEATURE_TESTCONTAINERS_CONTROL" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LOCAL_MODELS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ENERGY" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_LINUX_MACHINES" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ORG_REPORTING" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_THEME" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_PALETTE" Secure="yes" />
@@ -96,6 +97,10 @@
       <Component Id="QuaysidePolicy_features_energy" Guid="*">
         <Condition>QUAYSIDE_FEATURE_ENERGY</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="energy" Type="integer" Value="[QUAYSIDE_FEATURE_ENERGY]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_features_linux_machines" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_LINUX_MACHINES</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="linux-machines" Type="integer" Value="[QUAYSIDE_FEATURE_LINUX_MACHINES]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_features_org_reporting" Guid="*">
         <Condition>QUAYSIDE_FEATURE_ORG_REPORTING</Condition>
@@ -304,6 +309,7 @@
       <ComponentRef Id="QuaysidePolicy_features_testcontainers_control" />
       <ComponentRef Id="QuaysidePolicy_features_local_models" />
       <ComponentRef Id="QuaysidePolicy_features_energy" />
+      <ComponentRef Id="QuaysidePolicy_features_linux_machines" />
       <ComponentRef Id="QuaysidePolicy_features_org_reporting" />
       <ComponentRef Id="QuaysidePolicy_settings_theme" />
       <ComponentRef Id="QuaysidePolicy_settings_palette" />

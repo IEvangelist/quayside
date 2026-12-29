@@ -101,6 +101,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]
         : []),
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: "Go to Machines", icon: Server, run: () => navigate("/machines") }] : []),
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-compatibility", label: "Open Engine Compatibility", icon: ListChecks, run: () => navigate("/compatibility") },
@@ -146,6 +147,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]
         : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      ...(isOn(features, "linux-machines") ? [{ id: "new-machine", label: "New Linux Machine…", icon: Server, run: () => navigate("/machines?create=1") }] : []),
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines
         .filter((e) => (!!active?.remote || e.kind !== active?.kind) && e.state.kind === "ready")

@@ -9,6 +9,7 @@
     "testcontainers-control": "off",
     "local-models": "off",
     "energy": "off",
+    "linux-machines": "off",
     "org-reporting": "off"
   },
   "settings": {

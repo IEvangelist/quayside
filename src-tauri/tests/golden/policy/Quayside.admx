@@ -110,6 +110,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_linux_machines" class="Both" displayName="$(string.features_linux_machines)" explainText="$(string.features_linux_machines_Help)" presentation="$(presentation.features_linux_machines)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="linux-machines" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_org_reporting" class="Both" displayName="$(string.features_org_reporting)" explainText="$(string.features_org_reporting_Help)" presentation="$(presentation.features_org_reporting)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />

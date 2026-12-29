@@ -25,6 +25,8 @@
         <string>off</string>
         <key>energy</key>
         <string>off</string>
+        <key>linux-machines</key>
+        <string>off</string>
         <key>org-reporting</key>
         <string>off</string>
       </dict>

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "machines",
+    "alt": "The Machines page with Linux machines on in Labs: 5 machines and 2.6 GB of snapshots. WSL distros lists Ubuntu-24.04, the default, with Docker inside on, running, with 3 snapshots, the last 2 hours ago; Alpine, running, with 1 snapshot; Debian, stopped; and quayside-k3s, Quayside's Kubernetes cluster, whose Stop is off. Podman machines lists podman-machine-default, running on Fedora CoreOS with 4 CPUs. Each row has Start or Stop, Terminal and a menu of more actions. Under the lists, Not on this computer says Lima runs on macOS and Linux and Apple's container machines run on a Mac with Apple silicon.",
+    "route": "?flags=linux-machines#/machines",
+    "settle": 900,
+    "mac": {
+      "alt": "On a Mac, the Machines page lists Lima instances default, running Ubuntu 24.04 LTS, and fedora-dev, stopped, with 2 snapshots; Apple's container machine dev, the default, running Alpine 3.25; and Podman's machine, running. Not on this computer says WSL runs only on Windows."
+    },
+    "linux": {
+      "alt": "On Linux, the Machines page lists Lima instances default, running Ubuntu 24.04 LTS, and debian-test, stopped. Not on this computer says WSL runs only on Windows, Apple's container machines run on a Mac with Apple silicon, and Podman runs containers directly on Linux, with no machine."
+    }
+  },
+  {
+    "id": "machine-snapshots",
+    "alt": "Ubuntu-24.04's page: running, a WSL distro with Ubuntu 24.04.1 LTS, and the default. Tiles give its kind, WSL 2, the Linux in it, 8.4 GB on the drive, that it starts as dev, that Docker inside reaches Quayside's engine, when it was created and the folder its disk is in. The Snapshots tab keeps the newest 5, with three of five slots filled and a line saying 2 more fit before the oldest goes. Its rail lists three snapshots, newest first: 2 hours ago, Before upgrading Node to 24, 920 MB from 2.4 GB of files; 3 days ago, taken by an agent; and 2 weeks ago, Fresh, with dotfiles and the Azure CLI. Each has Restore and a menu.",
+    "route": "?flags=linux-machines#/machines/wsl/Ubuntu-24.04",
+    "height": 1100,
+    "settle": 900,
+    "mac": {
+      "alt": "On a Mac, fedora-dev's page: a stopped Lima instance with Fedora 45, 2 CPUs and 4.3 GB of memory. Not available here says Open Files isn't, since Lima shares your home folder with the instance, and Make Default isn't, since Lima's default instance is the one named default. Its Snapshots tab lists the two snapshots Lima keeps inside the instance, the newest yesterday and before-upgrade 5 days ago, each with Restore.",
+      "route": "?os=mac&flags=linux-machines#/machines/lima/fedora-dev"
+    }
+  },
+  {
+    "id": "machine-new",
+    "alt": "New Machine's review for a distro named ubuntu, before it changes anything. Quayside will download Ubuntu 24.04 LTS, about 389 MB from releases.ubuntu.com; check its SHA-256, which has to be bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e; import it as ubuntu, with the wsl --import command it runs; make the user dev, with sudo that doesn't ask for a password; and start as dev. A note says Quayside checks the file's SHA-256 against the one pinned in this version of Quayside and stops before importing anything if they differ. Back and Create Distro close the dialog.",
+    "route": "?flags=linux-machines#/machines",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "New Machine…" } }, { "wait": 600 }, { "click": { "role": "button", "name": "Review…" } }, { "wait": 600 }],
+    "settle": 500
+  },
+  {
+    "id": "machine-create",
+    "alt": "Creating ubuntu, finished. The verdict says ubuntu is ready: Ubuntu 24.04 LTS, starting as dev, with Open ubuntu, Open Terminal, Turn On Docker and Close. Under it, five steps, each checked with its time: the 389 MB download, the SHA-256 matching the pinned one, the import, 1.2 GB on the drive, the user dev with uid 1000, and ubuntu starting as dev.",
+    "route": "?flags=linux-machines#/machines",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "New Machine…" } },
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "Review…" } },
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "Create Distro" } },
+      { "wait": 10000 }
+    ],
+    "settle": 500
+  },
+  {
+    "id": "machine-restore",
+    "alt": "Restoring Ubuntu-24.04 from its newest snapshot, noted Before upgrading Node to 24. In place of Ubuntu-24.04 is chosen: Quayside removes its disk, 8.4 GB, and puts the snapshot back under the same name. As a new WSL distro would keep Ubuntu-24.04 as it is and make a second distro beside it. Keep a snapshot of Ubuntu-24.04 as it is now is checked, taken first so you can come back, and put back if the restore fails. Cancel and Replace Ubuntu-24.04 close the dialog.",
+    "route": "?flags=linux-machines#/machines/wsl/Ubuntu-24.04",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "/^Restore the snapshot from/" } }, { "wait": 500 }, { "click": { "text": "In place of Ubuntu-24.04" } }, { "wait": 400 }],
+    "settle": 500
+  }
+]

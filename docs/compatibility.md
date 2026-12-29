@@ -173,6 +173,7 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 | Install and update engines | Built (Homebrew: Podman, and Docker Engine as Colima; Podman's installer package on Apple silicon) | Built (`pkexec` with apt or dnf: the distro's Podman, Docker Engine from Docker's repository) | `engine::packages`. Linux: the install and update scripts ran in `debian:13` and `fedora` (Podman 5.4.2 and 6.2.1) and `ubuntu:24.04` (Docker Engine 29.10.2) containers, and the owner and candidate parsers are tested against their `dpkg-query -S`, `rpm -qf` and `apt-cache policy` output. macOS: unit tests only |
 | Move engines, engine resources | No | No | Windows only for now; each says so |
 | WSL disks and memory | No | No | Windows only: Storage draws no WSL sections elsewhere, Settings > WSL memory says WSL runs only on Windows, and `quayside storage` exits saying so |
+| Linux machines | Built (Lima instances, Apple's container machines, Podman machines) | Built (Lima instances) | Parsers on recorded output only; see [Linux machines](#linux-machines). WSL distros are listed as not on this computer |
 | Terminal and live pull progress (PTY) | Built | Built | `portable-pty` uses a Unix PTY there |
 | MCP server | Built | Yes | A `0600` Unix socket in a `0700` folder that must belong to the user (`$XDG_RUNTIME_DIR` or `$TMPDIR`), with the peer's user ID checked on both ends; `mcp::pipe` and `mcp::tests` pass on Linux |
 | AI keys and tokens | Built (Keychain) | Built (Secret Service) | The `keyring` crate; the round-trip test is ignored because it writes to the real store |
@@ -207,6 +208,17 @@ Checked on WSL 3.1.0 with WSL Containers 3.1.0 and Docker Desktop 29.10.2. The l
 | Compacting a data disk | `compacting_a_data_disk_lets_go_of_it_without_stopping_wsl`: a data disk mounted the way Quayside mounts Docker Engine's is trimmed, unmounted and detached with `wsl --unmount <path>`, free to open exclusively while other distros keep running, then attached again. A recording host stands in for the administrator step, whose `Optimize-VHD -Mode Full` and `diskpart` commands are unit-tested |
 | Make Sparse | `make_sparse_reports_what_wsl_answers`: WSL holds a stopped distro's own disk while its VM runs, even right after `--import`, so `wsl --manage <distro> --set-sparse true` fails with `ERROR_SHARING_VIOLATION`, which Quayside reports. That's why Make Sparse shuts WSL down. Older WSL versions that want `--allow-unsafe` are covered by parsing their output; Quayside never passes it |
 | `.wslconfig` | Edited on a copy (`tests/fixtures/wslconfig/commented.wslconfig`): comments, inline comments, unknown keys and CRLF stay as they were. Tests never write the real file |
+
+## Linux machines
+
+The Machines page (Labs: `linux-machines`) drives each kind of machine through its own CLI. WSL distros were checked live on WSL 3.1.0. The other kinds are checked by parsing recorded output, since the PC these were built on has no Lima, no Apple silicon and no Podman, and tests never touch a Podman machine others use.
+
+| Kind | Evidence |
+|---|---|
+| WSL distros | `machines::live::throwaway_alpine_round_trip` (run with `--ignored machines::live --test-threads=1`) makes a distro named `quayside-live-machine-*` from the pinned Alpine 3.25.1 minirootfs with a user of its own, lists it, stops and starts it, takes a snapshot while stopped, restores it in place (keeping a snapshot of what was there) and as a new distro, duplicates it running, cancels a snapshot, keeps one snapshot, and deletes all three distros with their snapshots. It unregisters every throwaway even when a step fails, and looks at other distros read-only. In a debug build: listing took a median of 845 ms with every distro on the PC; the distro took 40 s to make (the import 29 s); 109 MB of files became a 37 MB snapshot in 14 s; restoring it as a new distro ran at 16 MB/s and duplicating took 5.8 s |
+| Podman machines | `reads_podman_5_and_4_machine_lists` parses `podman machine list --format json` from Podman 5 (sizes in bytes) and Podman 4 (sizes with units, the default marked `*`), in `tests/fixtures/machines/`. Quayside only starts and stops them, with `podman machine start` and `stop` |
+| Lima instances | `reads_lima_instances` and `reads_lima_snapshots_and_logs` parse `limactl list --format json` (Lima 2.x, one object a line), `limactl snapshot list` in Lima 2.x's JSON and table and Lima 1.x's `qemu-img` table, and `limactl create`'s log lines. Not run against Lima |
+| Apple's container machines | `reads_apples_container_machines` parses `container machine list --format json`. Not run: it needs macOS 26 on Apple silicon |
 
 ## Versions and updates
 

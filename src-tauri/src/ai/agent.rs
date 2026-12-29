@@ -526,6 +526,15 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         }
         "get_resource_saver" => verb("Checking", "Checked", "when the engine rests"),
         "rest_engine" => verb("Resting", "Rested", "the engine"),
+        "list_machines" => verb("Listing", "Listed", "Linux machines"),
+        "machine_action" => {
+            let machine = arg("machine").unwrap_or_else(|| "a machine".into());
+            match arg("action").as_deref() {
+                Some("start") => verb("Starting", "Started", &machine),
+                Some("stop") => verb("Stopping", "Stopped", &machine),
+                _ => verb("Taking a snapshot of", "Took a snapshot of", &machine),
+            }
+        }
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),

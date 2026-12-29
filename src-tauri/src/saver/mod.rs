@@ -40,6 +40,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 pub use engines::Plan;
+pub use engines::connection_of;
 use engines::{Rested, Skip};
 use idle::Idle;
 pub use settings::Settings;
@@ -127,6 +128,13 @@ pub(crate) trait Engine: Send + Sync {
     fn hold(&self, held: bool);
     /// Why the engine should stay awake although it's idle: a job, Watch, the cluster.
     fn kept_awake(&self, settings: &Settings) -> Option<String>;
+    /// The WSL distro or Podman machine it runs in, when it rests by stopping one.
+    fn machine(&self) -> Option<String> {
+        match self.plan() {
+            Plan::Distro { distro } if !distro.is_empty() => Some(distro),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -746,6 +754,16 @@ impl Engine for Live {
         }
         None
     }
+
+    fn machine(&self) -> Option<String> {
+        match &self.plan {
+            Plan::Distro { distro } => Some(distro.clone()).filter(|d| !d.is_empty()),
+            Plan::Machine => {
+                self.rested.lock_safe().clone().or_else(|| engines::connection_of(&self.backend.prefix).map(|c| c.trim_end_matches("-root").to_string()))
+            }
+            _ => None,
+        }
+    }
 }
 
 fn saver() -> Option<Arc<Saver>> {
@@ -841,6 +859,24 @@ pub fn resting(kind: EngineKind) -> bool {
 /// Whether the engine in use rests, or is on its way to or from resting.
 pub fn resting_now() -> bool {
     on() && saver().and_then(|s| s.phase()).is_some_and(|(_, p)| p != Phase::Awake)
+}
+
+/// The machine the saver stopped to rest the engine in use, for the Machines page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RestingMachine {
+    pub engine: EngineKind,
+    pub phase: Phase,
+    /// The WSL distro or Podman machine; none when the saver can't tell which.
+    pub machine: Option<String>,
+}
+
+/// The distro or Podman machine resting, or on its way to or from it, while Resource saver is on.
+pub fn resting_machine() -> Option<RestingMachine> {
+    if !on() {
+        return None;
+    }
+    let (engine, _, phase) = saver()?.followed()?;
+    (phase != Phase::Awake).then(|| RestingMachine { engine: engine.kind(), phase, machine: engine.machine() })
 }
 
 /// An engine event, as the event stream reads it.

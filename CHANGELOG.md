@@ -25,6 +25,16 @@ A sandbox can start from a coding agent's preset now, and it records what happen
 - `quayside models` lists them from a terminal, and agents get `list_models` and `pull_model` in the MCP server's `models` toolset.
 - It's in Labs, off until you turn on **Local models** in **Settings** > **Labs**.
 
+### Linux machines (Labs)
+
+With **Linux machines** on in **Settings** > **Labs**, a **Machines** page lists the WSL distros, Lima instances, Apple container machines and Podman machines on your computer, and makes, copies and snapshots them.
+
+- **New Machine** makes a WSL distro from Ubuntu 24.04, Debian 13, Fedora 45 or Alpine 3.25, with a user that has sudo. Each file is pinned to its SHA-256 in Quayside and checked before `wsl --import` reads it; a mismatch stops with both hashes. Before anything changes, it lists every step with the command it runs. On macOS and Linux it makes Lima instances from Lima's templates, and on a Mac with macOS 26, Apple container machines.
+- Each step shows how long it took, and the download its speed and time left. A run keeps going in Activity with Cancel when you close the dialog, and a failed or cancelled one removes what it made.
+- Snapshots of WSL distros are compressed with zstd as they're exported, with a note, and restore as a new distro or in place, after a snapshot of what's there that goes back if the restore fails. Each machine keeps the newest five unless you choose otherwise. Lima's own snapshots show and restore on the same tab.
+- Start, Stop, a terminal, the distro's files, Make Default, Duplicate and Delete, which names the disk it removes. Distros that Docker Desktop, Podman or Quayside's Kubernetes cluster run are listed with whose they are, and a distro that Resource saver rested shows as resting until Start wakes it.
+- The page reads the list every 15 seconds while it shows and never in the background. Agents get `list_machines` and `machine_action` in the MCP server's new `machines` toolset, and `quayside machines` lists, starts, stops and snapshots them in a terminal.
+
 ### Energy estimates (Labs)
 
 With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the power your engines and containers use.

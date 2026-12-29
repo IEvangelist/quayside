@@ -258,6 +258,23 @@ When [Resource saver](/docs/engines#resource-saver) can't wake the engine, the b
 
 To keep an engine up through a long job, set a longer idle time in **Settings** > **Resource saver**, or turn Resource saver off in **Settings** > **Labs**.
 
+## A new Linux machine won't make
+
+[New Machine](/docs/machines#make-a-machine) shows the step that failed with the reason, and removes what it had started, so you can try again with the same name.
+
+- When the step says the download's SHA-256 isn't the pinned one, the file that arrived isn't the one Quayside pins, and Quayside deleted it before importing anything. A proxy or a security product that inspects HTTPS can hand back an error page in its place: check [Network settings](/docs/network-settings), then try again. When it happens on every network, the file at its source changed; a newer Quayside pins the new one.
+- When it says the download stalled for a minute, nothing arrived for that long. Try again; Quayside starts the file over.
+- When `wsl --import` fails, WSL itself can't make the distro. Run `wsl --update`, and check that **Virtual Machine Platform** is on in **Turn Windows features on or off**. The folder you chose for its disk has to be empty, on a drive of this computer.
+- For a Lima instance, the step shows what `limactl` said last. Run `limactl start <name>` in a terminal for the whole log.
+
+## A snapshot or restore fails
+
+A snapshot that fails or that you cancel leaves no file behind, and the distro runs again if Quayside stopped it.
+
+- A snapshot needs room for the compressed copy on the drive with Quayside's data folder, about a third of what the distro's files take. Remove older snapshots on its page, or keep fewer.
+- When restoring in place fails after Quayside removed the distro's disk, Quayside puts back the snapshot it kept of the distro as it was, and the result says so. If that fails too, the result names the kept snapshot: restore it as a new distro from the same page.
+- A distro Docker Engine runs in restores only as a new distro. Choose another distro or engine in **Settings** > **Engines** to restore it in place.
+
 ## A remote engine won't connect
 
 **Test Connection** in Add Remote Engine, or in **Edit…** on the engine in **Settings** > **Remote engines**, names the step that fails. [Remote engines](/docs/engines#remote-engines) describes each step.
