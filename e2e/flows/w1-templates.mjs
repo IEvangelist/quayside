@@ -268,6 +268,8 @@ export const flows = [
       { press: "Control+K" },
       { waitFor: { role: "searchbox", name: "Search commands" } },
       { type: "Launch Valkey" },
+      // The templates come from the engine's catalog, a moment after the palette opens.
+      { waitFor: { role: "menuitem", name: /^Launch Valkey/ } },
       { press: "Enter" },
       { expectUrl: "#/templates" },
       { waitFor: { role: "heading", name: "Launch Valkey" } },
