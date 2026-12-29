@@ -91,7 +91,12 @@ const STOREFRONT: &str = r"C:\Users\dev\src\storefront";
 const STOREFRONT_CONFIG: &str = r"C:\Users\dev\src\storefront\.devcontainer\devcontainer.json";
 
 fn storefront() -> Scope {
-    Scope::DevContainer { name: "storefront".into(), folder: STOREFRONT.into(), config: Some(STOREFRONT_CONFIG.into()) }
+    Scope::DevContainer {
+        name: "storefront".into(),
+        folder: STOREFRONT.into(),
+        config: Some(STOREFRONT_CONFIG.into()),
+        key: crate::devcontainers::key(STOREFRONT, Some(STOREFRONT_CONFIG)),
+    }
 }
 
 const PAYMENTS: &str = "k8s/payments/payments";
@@ -202,7 +207,12 @@ fn a_compose_dev_container_rule_covers_every_container_in_its_project() {
     let folder = r"C:\Users\dev\src\inventory";
     let rules = [rule(
         "inv",
-        Scope::DevContainer { name: "inventory".into(), folder: folder.into(), config: Some(format!(r"{folder}\.devcontainer\devcontainer.json")) },
+        Scope::DevContainer {
+            name: "inventory".into(),
+            folder: folder.into(),
+            config: Some(format!(r"{folder}\.devcontainer\devcontainer.json")),
+            key: String::new(),
+        },
         "level>=error",
         When::AtLeast { count: 1, minutes: 1 },
         true,
@@ -672,17 +682,16 @@ fn rules_are_checked_before_they_are_saved() {
     assert_eq!(refused(Draft { scope: Scope::app("k8s/payments"), ..draft("boom", when) }), "A Kubernetes app is named k8s/<namespace>/<name>.");
     assert!(refused(Draft { scope: Scope::app("k8s/-n/x"), ..draft("boom", when) }).contains("can't start with a hyphen"));
 
-    // A dev container is named from its folder, whatever the window sent.
-    let python = Scope::DevContainer {
-        name: "anything".into(),
-        folder: r"C:\src\ml-lab".into(),
-        config: Some(r"C:\src\ml-lab\.devcontainer\python\devcontainer.json".into()),
-    };
-    assert_eq!(checked(&Draft { scope: python, ..draft("boom", when) }, "id".into(), 0).unwrap().scope.name(), "ml-lab (python)");
+    // A dev container is named from its folder, whatever the window sent, and keyed as the Apps list keys it.
+    let (folder, config) = (r"C:\src\ml-lab", r"C:\src\ml-lab\.devcontainer\python\devcontainer.json");
+    let python = Scope::DevContainer { name: "anything".into(), folder: folder.into(), config: Some(config.into()), key: "made-up".into() };
+    let saved = checked(&Draft { scope: python, ..draft("boom", when) }, "id".into(), 0).unwrap().scope;
+    assert_eq!(saved.name(), "ml-lab (python)");
+    assert!(matches!(&saved, Scope::DevContainer { key, .. } if *key == crate::devcontainers::key(folder, Some(config))), "{saved:?}");
     let pod = checked(&Draft { scope: Scope::Pod { name: " ledger ".into() }, ..draft("boom", when) }, "id".into(), 0).unwrap();
     assert_eq!(pod.scope, Scope::Pod { name: "ledger".into() });
     assert_eq!(
-        refused(Draft { scope: Scope::DevContainer { name: "x".into(), folder: " ".into(), config: None }, ..draft("boom", when) }),
+        refused(Draft { scope: Scope::DevContainer { name: "x".into(), folder: " ".into(), config: None, key: String::new() }, ..draft("boom", when) }),
         "Give the dev container's folder."
     );
 }
@@ -767,6 +776,16 @@ fn rules_of_every_kind_read_back() {
     let text = std::fs::read_to_string(crate::persist::fixtures::path("v0.12.0/log-alerts-every-kind.json")).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(serde_json::to_value(&store).unwrap()["rules"], file["rules"], "every field reads back as written");
+
+    // A dev container's name and key are worked out again as the rules load, so a file without them still links to it.
+    let dir = temp("every-kind");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut bare = file.clone();
+    bare["rules"][2]["scope"].as_object_mut().unwrap().retain(|k, _| k != "key" && k != "name");
+    bare["rules"][2]["scope"]["name"] = json!("");
+    std::fs::write(dir.join(FILE), serde_json::to_string(&bare).unwrap()).unwrap();
+    assert_eq!(load(&dir).rules[2].scope, storefront_as_labeled());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn storefront_as_labeled() -> Scope {
@@ -774,6 +793,7 @@ fn storefront_as_labeled() -> Scope {
         name: "storefront".into(),
         folder: r"c:\Users\dev\src\storefront".into(),
         config: Some(r"c:\Users\dev\src\storefront\.devcontainer\devcontainer.json".into()),
+        key: "5da946c42726".into(),
     }
 }
 

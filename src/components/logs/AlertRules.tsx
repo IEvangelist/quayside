@@ -1,42 +1,53 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, BellRing, CircleDashed, Eye, Pause, Pencil, Plus, Trash2, Webhook } from "lucide-react";
+import { BellRing, Pencil, Plus, Trash2, Unplug, Webhook } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Dialog, Form, Heading, Input, Label, Modal, ModalOverlay, Switch, Text, TextField } from "react-aria-components";
 import { Link } from "react-router";
 import { formatCount, formatRelative } from "../../lib/format";
+import { useT, type Translate } from "../../lib/i18n";
 import {
   ALERTS_KEY,
   alertsApi,
   firingHref,
   firingSentence,
+  followingWords,
+  kubeApp,
+  list,
+  ruleLamp,
   ruleState,
   rulesFor,
+  scopeOf,
   useAlerts,
+  watchesWords,
   whenWords,
   type AlertDraft,
   type AlertRuleView,
   type AlertsView,
+  type AlertTarget,
   type AlertWhen,
-  type RuleState,
   type WebhookDelivery,
 } from "../../lib/logalerts";
 import { logQueryApi, type QueryError, type QueryScope } from "../../lib/logquery";
-import { Lamp, type LampSpec } from "../status";
+import { Lamp } from "../status";
 import { Button, IconButton, Segmented } from "../ui";
 import { QueryField } from "./QueryField";
 
-/** What a Logs tab's rules are about: a container (maybe in an app), an app, or a Kubernetes app, which rules don't cover. */
-export type AlertTarget = { kind: "container"; name: string; app: string | null } | { kind: "app"; name: string } | { kind: "kube"; name: string };
+export type { AlertTarget } from "../../lib/logalerts";
 
-export const KUBE_REASON = "Alert rules follow containers on the engine; Kubernetes apps aren't covered yet.";
-
-const STATE_LAMPS: Record<RuleState, LampSpec> = {
-  watching: { tone: "ok", label: "Watching", icon: Eye },
-  waiting: { tone: "idle", label: "Waits for it to run", icon: CircleDashed },
-  fired: { tone: "danger", label: "Fired", icon: BellRing },
-  paused: { tone: "idle", label: "Paused", icon: Pause },
-  off: { tone: "idle", label: "Off", icon: BellOff },
-};
+/** The dialog's heading: what its rules watch. */
+function titleOf(target: AlertTarget, t: Translate): string {
+  switch (target.kind) {
+    case "container":
+      return t("logs.alerts.title.container", "Alert rules for {{name}}", { name: target.name });
+    case "app":
+    case "kube":
+      return t("logs.alerts.title.app", "Alert rules for the {{name}} app", { name: target.name });
+    case "pod":
+      return t("logs.alerts.title.pod", "Alert rules for pod {{name}}", { name: target.name });
+    case "devContainer":
+      return t("logs.alerts.title.devContainer", "Alert rules for the {{name}} dev container", { name: target.name });
+  }
+}
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -47,11 +58,6 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => window.clearTimeout(timer);
   }, [value, ms]);
   return settled;
-}
-
-function list(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 function Delivery({ delivery }: { delivery: WebhookDelivery }) {
@@ -71,6 +77,8 @@ interface Editing {
   name: string;
   /** For a container in an app: the container alone, or the whole app. */
   onApp: boolean;
+  /** A saved rule's own scope, which editing keeps; none for a new rule, which takes the Logs tab's. */
+  scope: QueryScope | null;
   query: string;
   kind: AlertWhen["kind"];
   count: string;
@@ -81,6 +89,11 @@ interface Editing {
   host: string | null;
   url: string;
   lines: boolean;
+}
+
+/** What the rule being edited watches: for a container in an app, the container or the app as chosen. */
+function editingScope(e: Editing, target: AlertTarget): QueryScope {
+  return target.kind === "container" ? scopeOf(target, e.onApp) : (e.scope ?? scopeOf(target));
 }
 
 const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
@@ -106,7 +119,7 @@ function Editor({
   onDone,
   onCancel,
 }: {
-  target: Exclude<AlertTarget, { kind: "kube" }>;
+  target: AlertTarget;
   view: string;
   start: Editing;
   onDone: (view: AlertsView) => void;
@@ -119,8 +132,8 @@ function Editor({
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<WebhookDelivery | null>(null);
   const uid = useId();
-  const app = target.kind === "app" ? target.name : target.app;
-  const scope: QueryScope = e.onApp && app ? { kind: "app", name: app } : { kind: "container", name: target.name };
+  const app = target.kind === "container" ? target.app : null;
+  const scope = editingScope(e, target);
 
   const query = useDebounced(e.query, 250);
   const check = useQuery({ queryKey: ["log-query-check", query], queryFn: () => logQueryApi.check(query), staleTime: Infinity });
@@ -315,15 +328,18 @@ function Editor({
 }
 
 function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleView; on: boolean; now: number; onEdit: () => void; onView: (v: AlertsView) => void; onFail: (e: unknown) => void }) {
+  const t = useT();
   const [confirming, setConfirming] = useState(false);
   const state = ruleState(rule, on, now);
   const fired = rule.status.fired.slice(0, 3);
-  const where = rule.scope.kind === "app" ? `every container in ${rule.scope.name}` : rule.scope.name;
+  const following = rule.status.following;
+  const onCluster = rule.scope.kind === "app" && !!kubeApp(rule.scope.name);
+  const context = rule.status.context;
   return (
     <li className="alert-rule" data-state={state}>
       <div className="alert-rule-head">
         <span className="alert-rule-name truncate">{rule.name}</span>
-        <Lamp spec={STATE_LAMPS[state]} size={12} />
+        <Lamp spec={ruleLamp(state)} size={12} />
         <span className="toolbar-spacer" />
         <Switch
           className="switch"
@@ -339,11 +355,23 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
         <IconButton size="sm" icon={Trash2} label={`Remove ${rule.name}`} onPress={() => setConfirming(true)} />
       </div>
       <p className="alert-rule-when">
-        {whenWords(rule.when).replace(/^./, (c) => c.toUpperCase())} of <code translate="no">{rule.query}</code> on {where}
+        {whenWords(rule.when).replace(/^./, (c) => c.toUpperCase())} of <code translate="no">{rule.query}</code> on {watchesWords(rule.scope)}
       </p>
-      {(rule.status.following.length > 0 || rule.webhook) && (
+      {state === "problem" && (
+        <p className="alert-rule-problem">
+          <Unplug size={12} aria-hidden="true" />
+          <span>{rule.status.problem}</span>
+        </p>
+      )}
+      {(following.length > 0 || rule.webhook) && (
         <p className="alert-rule-meta">
-          {rule.status.following.length > 0 && <span>Following {list(rule.status.following)}</span>}
+          {following.length > 0 && (
+            <span title={onCluster ? following.join("\n") : undefined}>
+              {onCluster && context
+                ? t("logs.alerts.followingIn", "Following {{what}} on {{context}}", { what: followingWords(rule), context })
+                : t("logs.alerts.following", "Following {{what}}", { what: followingWords(rule) })}
+            </span>
+          )}
           {rule.webhook && (
             <span>
               <Webhook size={12} aria-hidden="true" /> Calls <span className="mono">{rule.webhook.host}</span>
@@ -387,10 +415,11 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
   );
 }
 
-const fresh = (query: string, onApp: boolean): Editing => ({
+const fresh = (query: string): Editing => ({
   id: null,
   name: "",
-  onApp,
+  onApp: false,
+  scope: null,
   query,
   kind: "atLeast",
   count: "5",
@@ -407,6 +436,7 @@ function fromRule(rule: AlertRuleView): Editing {
     id: rule.id,
     name: rule.name,
     onApp: rule.scope.kind === "app",
+    scope: rule.scope,
     query: rule.query,
     kind: rule.when.kind,
     count: rule.when.kind === "atLeast" ? String(rule.when.count) : "5",
@@ -419,12 +449,46 @@ function fromRule(rule: AlertRuleView): Editing {
   };
 }
 
+/** What the dialog says its rules do, for the kind of Logs tab it's on. */
+function Lead({ target }: { target: AlertTarget }) {
+  const t = useT();
+  switch (target.kind) {
+    case "pod":
+      return t(
+        "logs.alerts.lead.pod",
+        "A rule here covers every container in pod {{name}}, each read on its own, so service: matches a container's name. While they run, Quayside follows their logs in the background and tells you when the rule fires, here and with a notification.",
+        { name: target.name },
+      );
+    case "devContainer":
+      return t(
+        "logs.alerts.lead.devContainer",
+        "A rule here follows whichever container the dev container has, so it keeps working after Rebuild makes a new one. Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.",
+      );
+    case "kube":
+      return target.context
+        ? t(
+            "logs.alerts.lead.kube",
+            "A rule here follows every container in the app's pods on {{context}}, with one watch of the pods, so the pods a rollout or a restart brings are followed too. Quayside tells you when the rule fires, here and with a notification.",
+            { context: target.context },
+          )
+        : t("logs.alerts.lead.kubeNoContext", "A rule here follows every container in the app's pods, in the context the Apps page shows. Quayside tells you when the rule fires, here and with a notification.");
+    default:
+      return (
+        <>
+          While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.
+          {target.kind === "container" && target.app && ` Rules on ${target.app} show here too.`}
+        </>
+      );
+  }
+}
+
 /**
- * Alert rules for a container or an app (Labs flag `log-alerts`): a dialog from the Logs tab's
- * Rules button. It lists the rules with what each is doing, and edits one with a dry run over the
- * lines the tab holds.
+ * Alert rules for what a Logs tab shows (Labs flag `log-alerts`): a container, an app, a Podman
+ * pod, a dev container or a Kubernetes app. A dialog from the tab's Rules button lists the rules
+ * with what each is doing, and edits one with a dry run over the lines the tab holds.
  */
 export default function AlertRules({ target, view, query, onClose }: { target: AlertTarget; view: string; query: string; onClose: () => void }) {
+  const t = useT();
   const alerts = useAlerts(true);
   const client = useQueryClient();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -434,10 +498,9 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  const kube = target.kind === "kube";
-  const rules = kube ? [] : rulesFor(alerts.data, target.kind === "container" ? target.name : null, target.kind === "container" ? target.app : target.name);
+  const rules = rulesFor(alerts.data, target);
   const on = alerts.data?.on ?? false;
-  const title = editing ? (editing.id ? `Edit ${editing.name || "rule"}` : "New alert rule") : `Alert rules for ${target.name}`;
+  const title = editing ? (editing.id ? `Edit ${editing.name || "rule"}` : "New alert rule") : titleOf(target, t);
   const startQuery = query.trim();
   const onView = (v: AlertsView) => {
     client.setQueryData(ALERTS_KEY, v);
@@ -454,16 +517,7 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              {kube ? (
-                <>
-                  <p className="dialog-body">{KUBE_REASON} The query field, the summary and saved queries all work here.</p>
-                  <div className="dialog-actions">
-                    <Button autoFocus onPress={close}>
-                      Close
-                    </Button>
-                  </div>
-                </>
-              ) : editing ? (
+              {editing ? (
                 <Editor
                   target={target}
                   view={view}
@@ -477,8 +531,7 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
               ) : (
                 <>
                   <p className="alert-rules-lead">
-                    While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.
-                    {target.kind === "container" && target.app && ` Rules on ${target.app} show here too.`}
+                    <Lead target={target} />
                   </p>
                   {problem && (
                     <p className="field-error" role="alert">
@@ -504,7 +557,7 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
                   )}
                   <div className="dialog-actions">
                     <Button onPress={close}>Close</Button>
-                    <Button variant="primary" icon={Plus} autoFocus={rules.length === 0} onPress={() => setEditing(fresh(startQuery, target.kind === "app"))}>
+                    <Button variant="primary" icon={Plus} autoFocus={rules.length === 0} onPress={() => setEditing(fresh(startQuery))}>
                       New Rule
                     </Button>
                   </div>

@@ -41,12 +41,15 @@ pub enum Scope {
     },
     /// Named by the labels its containers carry (`devcontainer.local_folder` and
     /// `devcontainer.config_file`), so it's the same dev container after a rebuild makes a new
-    /// container. `name` is what the Apps list calls it.
+    /// container. `name` is what the Apps list calls it, and `key` its id there
+    /// (`crate::devcontainers::key`), both worked out from the folder and configuration.
     DevContainer {
         name: String,
         folder: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         config: Option<String>,
+        #[serde(default)]
+        key: String,
     },
 }
 
@@ -100,7 +103,7 @@ impl Scope {
             Scope::App { .. } => Scope::App { name },
             Scope::Container { .. } => Scope::Container { name },
             Scope::Pod { .. } => Scope::Pod { name },
-            Scope::DevContainer { folder, config, .. } => {
+            Scope::DevContainer { folder, config, key, .. } => {
                 let path = |p: &str| {
                     let p = p.trim();
                     (!p.is_empty() && p.chars().count() <= MAX_PATH && !p.chars().any(char::is_control)).then(|| p.to_string())
@@ -110,7 +113,7 @@ impl Scope {
                     Some(c) => Some(path(c).ok_or_else(|| EngineError::InvalidInput("That devcontainer.json isn't a path Quayside can use.".into()))?),
                     None => None,
                 };
-                Scope::DevContainer { name, folder, config }
+                Scope::DevContainer { name, folder, config, key: key.clone() }
             }
         })
     }

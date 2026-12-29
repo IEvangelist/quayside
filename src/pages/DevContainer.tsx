@@ -59,6 +59,7 @@ import {
 import { useActiveKind } from "../lib/engine";
 import { useFeature } from "../lib/features";
 import { pluralize } from "../lib/format";
+import type { AlertTarget } from "../lib/logalerts";
 import { useConfirmedMissing } from "../lib/queries";
 import { ServicesTable } from "./Apps";
 
@@ -637,8 +638,15 @@ function DevLogs({ dev, services }: { dev: DevContainerApp; services: AppContain
   const sources = useMemo(() => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.containerName ?? s.name, state: s.state, color: i % 8 }] : [])), [services]);
   // By its name rather than its container's, which every rebuild changes.
   const saved = useMemo(() => ({ kind: "app" as const, name: dev.name }), [dev.name]);
+  // A rule names the dev container's folder and configuration, so it follows each container a rebuild makes.
+  const info = dev.devcontainer;
+  const names = sources.map((s) => s.name).join("\n");
+  const rules = useMemo<AlertTarget>(
+    () => ({ kind: "devContainer", name: dev.name, folder: info.folder, config: info.configFile, key: info.key, containers: names ? names.split("\n") : [] }),
+    [dev.name, info.folder, info.configFile, info.key, names],
+  );
   if (sources.length === 0) return <EmptyState title="Nothing to show yet">Rebuild it, or open it in VS Code, and its container's output streams here.</EmptyState>;
-  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText="Waiting for output…" saved={saved} />;
+  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText="Waiting for output…" saved={saved} alerts={rules} />;
 }
 
 function ConfigFile({ dev }: { dev: DevContainerApp }) {

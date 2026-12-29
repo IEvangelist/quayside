@@ -52,6 +52,89 @@
 		"fitNotRead": "Not read",
 		"runsHere": "Runs Here"
 	},
+	"insights": {
+		"subject": {
+			"app": "App",
+			"container": "Container",
+			"image": "Image",
+			"pod": "Pod"
+		}
+	},
+	"logs": {
+		"alerts": {
+			"count": {
+				"containersInPods": {
+					"one": "{{count}} container in {{pods}}",
+					"other": "{{count}} containers in {{pods}}"
+				},
+				"pods": {
+					"one": "{{count}} pod",
+					"other": "{{count}} pods"
+				}
+			},
+			"fired": {
+				"atLeast": {
+					"one": "{{count}} line matched {{query}} within {{minutes}}.",
+					"other": "{{count}} lines matched {{query}} within {{minutes}}."
+				},
+				"atLeastOn": {
+					"one": "{{count}} line matched {{query}} within {{minutes}} on {{on}}.",
+					"other": "{{count}} lines matched {{query}} within {{minutes}} on {{on}}."
+				},
+				"none": "No line matched {{query}} for {{minutes}}.",
+				"noneOn": "No line matched {{query}} for {{minutes}} on {{on}}."
+			},
+			"following": "Following {{what}}",
+			"followingIn": "Following {{what}} on {{context}}",
+			"lead": {
+				"devContainer": "A rule here follows whichever container the dev container has, so it keeps working after Rebuild makes a new one. Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.",
+				"kube": "A rule here follows every container in the app's pods on {{context}}, with one watch of the pods, so the pods a rollout or a restart brings are followed too. Quayside tells you when the rule fires, here and with a notification.",
+				"kubeNoContext": "A rule here follows every container in the app's pods, in the context the Apps page shows. Quayside tells you when the rule fires, here and with a notification.",
+				"pod": "A rule here covers every container in pod {{name}}, each read on its own, so service: matches a container's name. While they run, Quayside follows their logs in the background and tells you when the rule fires, here and with a notification."
+			},
+			"list": "{{first}} and {{last}}",
+			"minutes": {
+				"one": "{{count}} minute",
+				"other": "{{count}} minutes"
+			},
+			"notice": {
+				"title": "{{rule}} fired on {{on}}"
+			},
+			"place": {
+				"inPod": "{{container}} in pod {{pod}}"
+			},
+			"scope": {
+				"devContainer": "the {{name}} dev container",
+				"pod": "pod {{name}}"
+			},
+			"state": {
+				"fired": "Fired",
+				"off": "Off",
+				"paused": "Paused",
+				"problem": "Can't follow",
+				"waiting": "Waits for it to run",
+				"watching": "Watching"
+			},
+			"title": {
+				"app": "Alert rules for the {{name}} app",
+				"container": "Alert rules for {{name}}",
+				"devContainer": "Alert rules for the {{name}} dev container",
+				"pod": "Alert rules for pod {{name}}"
+			},
+			"watches": {
+				"app": "every container in {{name}}",
+				"kube": "every container in the pods of {{name}}",
+				"pod": "every container in pod {{name}}"
+			},
+			"when": {
+				"atLeast": {
+					"one": "at least {{count}} match in {{minutes}}",
+					"other": "at least {{count}} matches in {{minutes}}"
+				},
+				"none": "no match for {{minutes}}"
+			}
+		}
+	},
 	"mcp": {
 		"confirm": {
 			"host": {
@@ -316,6 +399,19 @@
 			"title": "Appearance"
 		},
 		"lockedBy": "your organization's policy",
+		"logAlerts": {
+			"empty": "No rules yet. Add one with Rules on the Logs tab of a container, an app, a pod, a dev container or a Kubernetes app.",
+			"kind": {
+				"app": "App {{name}}",
+				"container": "Container {{name}}",
+				"devContainer": "Dev container {{name}}",
+				"kube": "Kubernetes app {{name}}",
+				"pod": "Pod {{name}}"
+			},
+			"rules": {
+				"hint": "Each rule follows the logs of what it watches while that runs: a container, an app, a pod, a dev container or a Kubernetes app. Turn one off here, or open its Logs tab to edit it."
+			}
+		},
 		"noResults": {
 			"clear": "Clear Search",
 			"hint": "Try a different word, like “theme”, “font” or “notifications”."

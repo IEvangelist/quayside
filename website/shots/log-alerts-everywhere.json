@@ -1,0 +1,12 @@
+[
+  {
+    "id": "logs-alert-rule-kube",
+    "alt": "The payments Kubernetes app's Logs tab with its alert rules open: a rule here follows every container in the app's pods on kind-quayside, with one watch of the pods. Worker crash, at least 3 matches in 10 minutes of MemoryError OR OOMKilled on every container in the pods of payments, is marked Fired, follows 2 containers in 2 pods on kind-quayside and calls hooks.slack.com, whose last call was delivered with 200 in 191 ms. It fired 3 minutes ago, when 3 lines matched on worker in pod worker-6c8d9e7f5-m4n5b, with View Logs beside it.",
+    "route": "?flags=log-alerts&scenario=log-alerts-everywhere-kube&now=2026-12-21T16:30:00Z#/apps/k8s/payments/payments?tab=logs",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Rules" } },
+      { "wait": 600 }
+    ]
+  }
+]

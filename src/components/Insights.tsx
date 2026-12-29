@@ -8,6 +8,7 @@ import { BACKGROUND_TITLE, type Explanation } from "../lib/aiHistory";
 import { attentionList, type ExplainItem, type ExplainKind } from "../lib/aiPage";
 import { useActiveKind } from "../lib/engine";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import {
   dismissInsight,
   INSIGHT_WORD,
@@ -37,7 +38,21 @@ export const SEVERITY_LAMP: Record<InsightSeverity, LampSpec> = {
   info: { tone: "info", label: "Info", icon: Info },
 };
 
-const SUBJECT_WORD: Record<Insight["subject"]["kind"], string> = { container: "Container", app: "App", image: "Image", volume: "", engine: "" };
+/** What kind of thing an insight is about, before its name: "Container shop-api-1". */
+function subjectWord(kind: Insight["subject"]["kind"], t: Translate): string {
+  switch (kind) {
+    case "container":
+      return t("insights.subject.container", "Container");
+    case "app":
+      return t("insights.subject.app", "App");
+    case "image":
+      return t("insights.subject.image", "Image");
+    case "pod":
+      return t("insights.subject.pod", "Pod");
+    default:
+      return "";
+  }
+}
 
 /** What Quayside looks for, in the calm empty state. */
 export const LOOKS_FOR =
@@ -92,8 +107,10 @@ export function DirectAction({ action }: { action: InsightAction }) {
 }
 
 export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: { insight: Insight; engine: EngineKind; aiOn: boolean; focused?: boolean; answer?: Explanation; onRead?: (id: string) => void }) {
+  const t = useT();
   const titleId = useId();
   const href = subjectHref(insight);
+  const word = subjectWord(insight.subject.kind, t);
   return (
     <li className="insight" id={`insight-${insight.id}`} data-severity={insight.severity} data-focus={focused || undefined} aria-labelledby={titleId}>
       <span className="insight-lamp">
@@ -106,7 +123,7 @@ export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: {
         <p className="insight-subject">
           <span className="insight-kind">{INSIGHT_WORD[insight.kind]}</span>
           <span aria-hidden="true"> · </span>
-          {SUBJECT_WORD[insight.subject.kind] && <span>{SUBJECT_WORD[insight.subject.kind]} </span>}
+          {word && <span>{word} </span>}
           {href && insight.subject.kind !== "engine" ? (
             <Link className="cell-link" href={href} translate="no">
               {insight.subject.name}

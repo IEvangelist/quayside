@@ -103,7 +103,7 @@ type Listener = () => void;
 let current: { engine: EngineKind | null; list: Insight[]; ready: boolean } = { engine: null, list: [], ready: false };
 const listeners = new Set<Listener>();
 
-const SUBJECTS = new Set(["container", "app", "image", "volume", "engine"]);
+const SUBJECTS = new Set(["container", "app", "image", "volume", "engine", "pod"]);
 
 /** Whether a value has the shape the UI relies on; anything else (an older backend, a mock) is dropped. */
 export function isInsight(v: unknown): v is Insight {
@@ -257,8 +257,10 @@ export function subjectHref(i: Insight): string | null {
     case "container":
       return `/containers/${encodeURIComponent(s.id)}`;
     case "app":
-      // Kubernetes apps' ids are `k8s/<namespace>/<name>`, which are their route too.
-      return s.id.startsWith("k8s/") ? `/apps/${s.id.split("/").map(encodeURIComponent).join("/")}` : `/apps/${encodeURIComponent(s.id)}`;
+      // Kubernetes apps' ids are `k8s/<namespace>/<name>` and dev containers' `devcontainer/<key>`, which are their routes too.
+      return s.id.includes("/") ? `/apps/${s.id.split("/").map(encodeURIComponent).join("/")}` : `/apps/${encodeURIComponent(s.id)}`;
+    case "pod":
+      return `/pods/${encodeURIComponent(s.id)}`;
     case "image":
       return `/images/${encodeURIComponent(s.id)}`;
     case "volume":

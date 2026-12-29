@@ -30,7 +30,7 @@ The header has its lamp and the name its devcontainer.json gives it. Below are i
 - The VS Code extensions it installs in the container.
 - Who it works as, what happens when VS Code closes, the names of the environment variables it sets (never their values), its mounts, extra `docker run` arguments and what it needs from the computer.
 
-**Logs** follows its container's output (every service's, for Compose). **Terminal** opens a shell the way VS Code's terminal does: as its remote user, in its workspace folder. **Config File** shows the devcontainer.json itself. With the [change timeline](/docs/app-details#timeline) on, **Timeline** shows what happened to it, and one rebuild's new container continues the same history.
+**Logs** follows its container's output (every service's, for Compose). With [alert rules](/docs/container-details#alert-rules) on in Labs, a rule made from its **Rules** names the dev container by its folder and configuration file, so it follows the new container after **Rebuild**. **Terminal** opens a shell the way VS Code's terminal does: as its remote user, in its workspace folder. **Config File** shows the devcontainer.json itself. With the [change timeline](/docs/app-details#timeline) on, **Timeline** shows what happened to it, and one rebuild's new container continues the same history.
 
 ## Open in VS Code
 

@@ -4,13 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useActivity } from "../../lib/activity";
 import { requestInsights } from "../../lib/insights";
+import { t } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
-import { ALERTS_FIRED, ALERTS_KEY, firingHref, firingSentence, type AlertFiring } from "../../lib/logalerts";
+import { ALERTS_FIRED, ALERTS_KEY, firingHref, firingPlace, firingSentence, type AlertFiring } from "../../lib/logalerts";
 import { usePreferences } from "../../lib/preferences";
 
 /** What a firing says in a toast and a notification. */
 export function firingNotice(f: AlertFiring): { title: string; body: string } {
-  return { title: `${f.ruleName} fired on ${f.container ?? f.scope.name}`, body: firingSentence(f, false) };
+  return { title: t("logs.alerts.notice.title", "{{rule}} fired on {{on}}", { rule: f.ruleName, on: firingPlace(f) }), body: firingSentence(f, false) };
 }
 
 /**

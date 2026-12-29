@@ -4718,7 +4718,7 @@ fn log_alerts(ctx: &Ctx) -> Value {
                     v["watches"] = json!("pod");
                     v["pod"] = json!(name);
                 }
-                (Scope::DevContainer { name, folder, config }, _) => {
+                (Scope::DevContainer { name, folder, config, .. }, _) => {
                     v["watches"] = json!("devContainer");
                     v["devContainer"] = json!({ "name": name, "folder": folder, "config": config });
                 }

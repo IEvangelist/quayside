@@ -39,6 +39,7 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
+import type { AlertTarget } from "../lib/logalerts";
 import {
   keptOriginals,
   memberSummary,
@@ -448,6 +449,7 @@ export function PodDetailPage() {
   );
   // A pod's saved queries are its own, apart from a Compose app's with the same name.
   const logScope = useMemo(() => ({ kind: "app" as const, name: `pod:${name}` }), [name]);
+  const logRules = useMemo<AlertTarget>(() => ({ kind: "pod", name }), [name]);
 
   if (!support.ok) return <Unsupported reason={support.reason} />;
   if (pod.isPending) {
@@ -663,7 +665,7 @@ export function PodDetailPage() {
           {sources.length === 0 ? (
             <EmptyState title="No logs yet">A pod's containers write the logs; this one has none of its own yet.</EmptyState>
           ) : (
-            <Logs sources={sources} label={detail.name} initialTail={500} emptyText="The pod's containers haven't written any logs yet." saved={logScope} />
+            <Logs sources={sources} label={detail.name} initialTail={500} emptyText="The pod's containers haven't written any logs yet." saved={logScope} alerts={logRules} />
           )}
         </TabPanel>
         <TabPanel id="details" className="tab-panel">
