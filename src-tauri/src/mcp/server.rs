@@ -17,7 +17,7 @@ use rmcp::{
     },
     service::RequestContext,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
     apps,
@@ -39,6 +39,10 @@ const SANDBOX_INSTRUCTIONS: &str = "The user handed you one sandbox in Quayside:
 get_sandbox says what it can reach and whether it's running; start_sandbox and stop_sandbox start and stop it; exec_in_sandbox runs one command in it at a time; \
 expose_port opens a server in it on 127.0.0.1; get_flight_record lists what ran and what it reached. \
 These tools work on that sandbox only and take no sandbox name. Files stay on its disk between commands. A host it can't reach is refused; the user can allow it in Quayside. If the user revokes your access, calls fail and say so.";
+
+/// Added for a `--gateway` connection.
+const GATEWAY_INSTRUCTIONS: &str = " The user also added third-party MCP servers to Quayside's gateway: load_toolset lists each by its name, and its tools are <server>.<tool>. \
+A server starts on its first call, which can take a moment. Each tool is off, asks the user first, or runs, as the user chose in Quayside.";
 
 /// What a connection's client calls itself, made safe to show: no control characters, not too long.
 pub fn display_name(name: &str, title: Option<&str>) -> String {
@@ -66,6 +70,12 @@ pub struct Session {
     loaded: Arc<Mutex<Vec<&'static str>>>,
     /// The Quayside extensions' toolsets it lists.
     extensions: Arc<Mutex<tools::ExtLoaded>>,
+    /// Whether it asked for the gateway's servers (`quayside mcp --gateway`).
+    gateway: bool,
+    /// The gateway servers whose toolsets it loaded, by name.
+    servers: Arc<Mutex<Vec<String>>>,
+    /// Every server's tools from the start, with `--all-tools`.
+    all_servers: bool,
 }
 
 impl Session {
@@ -80,13 +90,23 @@ impl Session {
             bound: None,
             loaded: Arc::default(),
             extensions: Arc::default(),
+            gateway: false,
+            servers: Arc::default(),
+            all_servers: false,
         }
     }
 
     /// A connection whose agent asked for every tool from the start (`quayside mcp --all-tools`).
-    pub fn with_all_tools(self) -> Self {
+    pub fn with_all_tools(mut self) -> Self {
         *self.loaded.lock_safe() = tools::TOOLSETS.iter().map(|t| t.name).collect();
         self.extensions.lock_safe().all = true;
+        self.all_servers = self.gateway;
+        self
+    }
+
+    /// A connection that offers the gateway's servers too (`quayside mcp --gateway`).
+    pub fn with_gateway(mut self, on: bool) -> Self {
+        self.gateway = on;
         self
     }
 
@@ -125,6 +145,32 @@ impl Session {
         }
         Ok(())
     }
+
+    /// What this connection lists now.
+    fn listing(&self) -> Vec<rmcp::model::Tool> {
+        let (loaded, extensions, servers) = (self.loaded.lock_safe().clone(), self.extensions.lock_safe().clone(), self.servers.lock_safe().clone());
+        listing(self.host.as_ref(), &loaded, &extensions, self.gateway, &servers, self.all_servers)
+    }
+}
+
+/// A connection's tools: the core ones, its loaded toolsets and the extensions' it loaded and, for a
+/// `--gateway` one, the gateway's servers it loaded, with load_toolset offering the rest.
+fn listing(
+    host: &dyn Host,
+    loaded: &[&'static str],
+    extensions: &tools::ExtLoaded,
+    gateway: bool,
+    servers: &[String],
+    all_servers: bool,
+) -> Vec<rmcp::model::Tool> {
+    if !gateway {
+        return tools::listed_catalog_with(loaded, extensions, &[]);
+    }
+    let offered: Vec<(String, String)> =
+        if all_servers { Vec::new() } else { tools::gateway::offered(host).into_iter().filter(|(name, _)| !servers.contains(name)).collect() };
+    let mut list = tools::listed_catalog_with(loaded, extensions, &offered);
+    list.extend(tools::gateway::listed(host, servers, all_servers));
+    list
 }
 
 /// Progress notifications for the call, when the agent asked for them, so it knows a call is
@@ -204,15 +250,51 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
 
 impl Session {
     /// load_toolset: lists the toolsets, tells the agent its list changed, and returns their tools
-    /// in full so an agent that doesn't refresh its list can still call them.
+    /// in full so an agent that doesn't refresh its list can still call them. On a `--gateway`
+    /// connection a name may also be a server's, whose tools are read from its last start, or by
+    /// starting it when Quayside doesn't know them yet.
     async fn load_toolset(&self, args: Option<&JsonObject>, context: &RequestContext<RoleServer>) -> CallToolResult {
         let ctx = self.ctx(context);
         let detail = format!("{} · {} {}", ctx.client, tools::LOAD_TOOLSET, shown_args(args));
         let scope = telemetry::Scope::begin();
-        let result = tools::toolset_args_all(args).map(|(sets, extensions)| {
-            let names: Vec<&'static str> = sets.iter().map(|t| t.name).collect();
-            (self.load(&names, &extensions), tools::loaded_reply_with(&sets, &extensions))
-        });
+        let asked: Vec<String> = args
+            .and_then(|a| a.get("toolsets"))
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default();
+        let (servers, ours): (Vec<String>, Vec<String>) =
+            asked.into_iter().partition(|name| self.gateway && tools::gateway::is_server(self.host.as_ref(), name));
+        let result = async {
+            let mut reply = json!({ "loaded": [], "tools": [] });
+            let mut changed = false;
+            if !ours.is_empty() || servers.is_empty() {
+                let mut own = args.cloned().unwrap_or_default();
+                own.insert("toolsets".into(), json!(ours));
+                let (sets, extensions) = tools::toolset_args_all(Some(&own))?;
+                let names: Vec<&'static str> = sets.iter().map(|t| t.name).collect();
+                changed |= self.load(&names, &extensions);
+                reply = serde_json::from_str(&tools::loaded_reply_with(&sets, &extensions)).unwrap_or(reply);
+            }
+            if !servers.is_empty() {
+                let found = scope.run(Box::pin(tools::gateway::load(&ctx, &servers))).await?;
+                let mut loaded = self.servers.lock_safe();
+                for name in &servers {
+                    if !loaded.contains(name) {
+                        loaded.push(name.clone());
+                        changed = true;
+                    }
+                }
+                drop(loaded);
+                if let Some(names) = reply["loaded"].as_array_mut() {
+                    names.extend(servers.iter().map(|s| json!(s)));
+                }
+                if let Some(tools) = reply["tools"].as_array_mut() {
+                    tools.extend(found);
+                }
+            }
+            Ok::<_, String>((changed, reply.to_string()))
+        }
+        .await;
         if let Ok((true, _)) = result {
             notify_list_changed(context).await;
         }
@@ -223,6 +305,28 @@ impl Session {
             Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
         }
     }
+
+    /// A gateway server's tool, `<server>.<tool>`, on a `--gateway` connection.
+    async fn gateway_call(&self, name: &str, arguments: Option<JsonObject>, context: &RequestContext<RoleServer>) -> CallToolResult {
+        let ctx = self.ctx(context);
+        let args = shown_args(arguments.as_ref());
+        let (server, tool) = name.split_once('.').unwrap_or((name, ""));
+        let scope = telemetry::Scope::begin();
+        let (result, consent) = scope.run(Box::pin(tools::gateway::call(&ctx, server, tool, arguments))).await;
+        let detail = tools::gateway::masked(self.host.as_ref(), server, &format!("{} · {name} {args}", ctx.client));
+        let logged = match &result {
+            Ok(r) if r.is_error == Some(true) => {
+                Err(r.content.iter().find_map(|c| c.as_text().map(|t| t.text.clone())).unwrap_or_else(|| "The tool said it failed.".into()))
+            }
+            Ok(_) => Ok(String::new()),
+            Err(e) => Err(e.clone()),
+        };
+        record(format!("MCP · {name}"), detail, &scope, &logged, consent);
+        match result {
+            Ok(result) => result,
+            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+        }
+    }
 }
 
 /// Tells the agent to fetch tools/list again. One that doesn't listen still gets the tools in the reply.
@@ -230,23 +334,31 @@ async fn notify_list_changed(context: &RequestContext<RoleServer>) {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), context.peer.notify_tool_list_changed()).await;
 }
 
-/// Tells the agent its tool list changed when a Labs feature with tools turns on or off, or a
-/// Quayside extension with tools is installed, removed, turned on or off. It ends once the agent
-/// has gone, which it notices at the next change.
-async fn follow_labs(peer: rmcp::Peer<RoleServer>, loaded: Arc<Mutex<Vec<&'static str>>>, extensions: Arc<Mutex<tools::ExtLoaded>>) {
-    let names = || {
-        let ext = extensions.lock_safe().clone();
-        tools::listed_catalog_with(&loaded.lock_safe(), &ext).into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>()
-    };
-    let mut changes = crate::features::subscribe();
+/// Tells the agent its tool list changed when a Labs feature with tools turns on or off, a Quayside
+/// extension with tools is installed, removed, turned on or off, or, for a `--gateway` connection,
+/// a server it can load or its tools change. It ends once the agent has gone, which it notices at
+/// the next change.
+async fn follow_changes(
+    peer: rmcp::Peer<RoleServer>,
+    names: impl Fn() -> Vec<String> + Send + 'static,
+    mut gateway: Option<tokio::sync::watch::Receiver<u64>>,
+) {
+    let mut labs = crate::features::subscribe();
     let mut installed = crate::extensions::quayside::registry::subscribe();
     let mut listed = names();
     loop {
-        let changed = tokio::select! {
-            c = changes.changed() => c.is_ok(),
-            c = installed.changed() => c.is_ok(),
+        let alive = match gateway.as_mut() {
+            Some(g) => tokio::select! {
+                labs_changed = labs.changed() => labs_changed.is_ok(),
+                installed_changed = installed.changed() => installed_changed.is_ok(),
+                gateway_changed = g.changed() => gateway_changed.is_ok(),
+            },
+            None => tokio::select! {
+                labs_changed = labs.changed() => labs_changed.is_ok(),
+                installed_changed = installed.changed() => installed_changed.is_ok(),
+            },
         };
-        if !changed || peer.is_transport_closed() {
+        if !alive || peer.is_transport_closed() {
             return;
         }
         let now = names();
@@ -259,7 +371,11 @@ async fn follow_labs(peer: rmcp::Peer<RoleServer>, loaded: Arc<Mutex<Vec<&'stati
 
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
-        let instructions = if self.bound.is_some() { SANDBOX_INSTRUCTIONS } else { INSTRUCTIONS };
+        let instructions = match (&self.bound, self.gateway) {
+            (Some(_), _) => SANDBOX_INSTRUCTIONS.to_string(),
+            (None, true) => format!("{INSTRUCTIONS}{GATEWAY_INSTRUCTIONS}"),
+            (None, false) => INSTRUCTIONS.to_string(),
+        };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_resources().enable_resources_subscribe().enable_prompts().enable_completions().build())
             .with_server_info(Implementation::new("quayside", env!("CARGO_PKG_VERSION")).with_title("Quayside"))
             .with_instructions(instructions)
@@ -279,8 +395,15 @@ impl ServerHandler for Session {
             ],
         );
         (self.on_named)(self.id, &agent);
-        if self.bound.is_none() && !tools::LABS.is_empty() {
-            tokio::spawn(follow_labs(context.peer.clone(), self.loaded.clone(), self.extensions.clone()));
+        let gateway = if self.gateway { self.host.gateway().map(|g| g.subscribe()) } else { None };
+        if self.bound.is_none() && (!tools::LABS.is_empty() || gateway.is_some()) {
+            let (host, loaded, extensions, servers) = (self.host.clone(), self.loaded.clone(), self.extensions.clone(), self.servers.clone());
+            let (on, all) = (self.gateway, self.all_servers);
+            let names = move || {
+                let (loaded, extensions, servers) = (loaded.lock_safe().clone(), extensions.lock_safe().clone(), servers.lock_safe().clone());
+                listing(host.as_ref(), &loaded, &extensions, on, &servers, all).into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>()
+            };
+            tokio::spawn(follow_changes(context.peer.clone(), names, gateway));
         }
         self.negotiate_initialize(&request)
     }
@@ -289,9 +412,7 @@ impl ServerHandler for Session {
         if self.bound.is_some() {
             return Ok(ListToolsResult::with_all_items(tools::bound_catalog()));
         }
-        let loaded = self.loaded.lock_safe().clone();
-        let extensions = self.extensions.lock_safe().clone();
-        let tools = tools::listed_catalog_with(&loaded, &extensions);
+        let tools = self.listing();
         Ok(ListToolsResult::with_all_items(if shows_views(&context) { apps::decorate(tools) } else { tools }))
     }
 
@@ -299,6 +420,10 @@ impl ServerHandler for Session {
         let name = request.name.to_string();
         if name == tools::LOAD_TOOLSET && self.bound.is_none() {
             return Ok(self.load_toolset(request.arguments.as_ref(), &context).await.into());
+        }
+        // Quayside's own tools and extensions' have no dots: a dotted name is a gateway server's tool.
+        if self.gateway && self.bound.is_none() && name.contains('.') {
+            return Ok(self.gateway_call(&name, request.arguments, &context).await.into());
         }
         let known = tools::spec(&name).is_some() || (self.bound.is_none() && tools::extensions::owns(&name));
         if !known || (self.bound.is_some() && !tools::BOUND_TOOLS.contains(&name.as_str())) {

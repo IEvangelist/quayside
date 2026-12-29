@@ -50,6 +50,7 @@ export const APP_LINKS = {
   "Pods > Secrets": "/pods?tab=secrets",
   "Pods > systemd Units": "/pods?tab=units",
   "Sandboxes > New Sandbox": "/sandboxes",
+  "AI > MCP servers": "/ai?section=mcp-servers",
 };
 
 const CHAIN = /<strong>[^<]+<\/strong>(?:\s*&gt;\s*<strong>[^<]+<\/strong>)+/g;

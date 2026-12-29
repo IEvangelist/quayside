@@ -353,6 +353,13 @@ export function agentOutcome(call: Pick<Call, "outcome" | "status">): AgentCall[
   }
 }
 
+/** A tool as an activity row names it: "Restart container", or "Create issue on github" for a gateway server's `github.create_issue`. */
+export function agentToolTitle(tool: string): string {
+  const human = (name: string) => name.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  const dot = tool.indexOf(".");
+  return dot > 0 ? `${human(tool.slice(dot + 1))} on ${tool.slice(0, dot)}` : human(tool);
+}
+
 /**
  * What agents did, newest first. An agent asking the same thing several times in a row (polling a
  * list, say) is one row with a count, as long as the answers match and no more than `gapMs` apart.

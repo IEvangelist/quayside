@@ -78,6 +78,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `devices` | [USB devices](/docs/usb-devices#agents-and-the-command-line): `list_usb_devices`, with each device's state, its paths for containers and the containers using it, and `attach_usb_device` and `detach_usb_device`, which ask you first, while USB devices is on in Labs. Sharing a device needs administrator rights, so it stays with you |
 | `windows` | `get_windows_engine`: whether [Windows containers](/docs/engines#windows-containers) can run on this PC, each setup step, what **Set Up** would change and which isolation containers can use. `check_windows_image`: whether a Windows image runs here and how, from the engine's copy of it or else the registry. Both are there while Windows containers are on in Labs. Setting them up stays with you, since Windows asks for administrator approval |
 | `overview` | [Every engine at once](/docs/engines#every-engine-at-once): `glance_engines` reads each running engine, here and on other computers, for its containers and apps, CPU, memory, disk and last change, and says why it didn't read the others. `find_on_engines` finds containers and images by name on every running engine and names the engines it didn't search. Neither starts an engine |
+| `gateway` | `list_mcp_servers`: the servers in the [MCP gateway](/docs/mcp-gateway), each with its state and tools. `search_mcp_registry`: servers in the MCP Registry, to suggest one, since only you add one. While the MCP gateway is on in Labs |
 
 A [Quayside extension](/docs/extension-api#tools-for-agents) given `mcp:tools` adds a toolset named after its id while it's installed and turned on, with [Quayside extensions](/docs/labs) on. Its tools are named `ext_<id>_<tool>` and run in the extension's page; the ones that change something ask you first, as the rest do.
 
@@ -86,6 +87,10 @@ Each tool takes room in the agent's context on every turn, so a short list leave
 ```json
 "args": ["mcp", "--all-tools"]
 ```
+
+## Other MCP servers through Quayside
+
+With the [MCP gateway](/docs/mcp-gateway) on in Labs, Quayside also runs MCP servers from the MCP Registry, each in a sandbox of its own, and offers their tools to agents that add `--gateway` after `mcp`. Each server is a toolset named after it, its tools are `<server>.<tool>`, and each tool is off, asks you first or runs, as you set it on the server's page. `--all-tools` lists every server's tools too.
 
 ## Reading answers right away
 

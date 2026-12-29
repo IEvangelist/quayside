@@ -56,6 +56,9 @@ pub struct Prompt {
     /// asks every time, as deleting does.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub host: Vec<String>,
+    /// For a tool of an MCP server in the gateway: the server, and what it will be sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<PromptServer>,
 }
 
 impl Prompt {
@@ -64,6 +67,20 @@ impl Prompt {
     pub fn always_asks(&self) -> bool {
         self.destructive || !self.host.is_empty()
     }
+}
+
+/// The MCP server a gateway tool belongs to, so the dialog names it rather than an engine.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptServer {
+    /// Its toolset name.
+    pub name: String,
+    pub title: String,
+    pub publisher: String,
+    /// The arguments as the server gets them, secrets masked and cut short.
+    pub arguments: String,
+    /// It runs on this computer in a sandbox, rather than elsewhere.
+    pub local: bool,
 }
 
 /// One file a prompt's change writes: where, whether it's new, and the diff.
@@ -133,6 +150,12 @@ pub fn extension_scope(id: &str) -> String {
 /// Stop or Snapshot, on it or any other machine.
 pub fn machine_scope(id: &str, action: &str) -> String {
     format!("machine:{id}:{action}")
+}
+
+/// The grant scope for an MCP server's tools in the gateway, by its toolset name: allowing one of
+/// its tools for a session covers no tool of another server, and nothing of Quayside's own.
+pub fn gateway_scope(server: &str) -> String {
+    format!("mcp:{server}")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -221,6 +244,7 @@ mod tests {
             diff: None,
             files: Vec::new(),
             host: Vec::new(),
+            server: None,
         }
     }
 

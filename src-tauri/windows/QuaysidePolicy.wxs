@@ -5,6 +5,7 @@
     <Property Id="QUAYSIDE_POLICY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_RESOURCE_SAVER" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LOCAL_DOMAINS" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_MCP_GATEWAY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_MICROVM_SANDBOXES" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_WINDOWS_CONTAINERS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_USB_DEVICES" Secure="yes" />
@@ -80,6 +81,10 @@
       <Component Id="QuaysidePolicy_features_local_domains" Guid="*">
         <Condition>QUAYSIDE_FEATURE_LOCAL_DOMAINS</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="local-domains" Type="integer" Value="[QUAYSIDE_FEATURE_LOCAL_DOMAINS]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_features_mcp_gateway" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_MCP_GATEWAY</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="mcp-gateway" Type="integer" Value="[QUAYSIDE_FEATURE_MCP_GATEWAY]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_features_microvm_sandboxes" Guid="*">
         <Condition>QUAYSIDE_FEATURE_MICROVM_SANDBOXES</Condition>
@@ -338,6 +343,7 @@
       <ComponentRef Id="QuaysidePolicy_Json" />
       <ComponentRef Id="QuaysidePolicy_features_resource_saver" />
       <ComponentRef Id="QuaysidePolicy_features_local_domains" />
+      <ComponentRef Id="QuaysidePolicy_features_mcp_gateway" />
       <ComponentRef Id="QuaysidePolicy_features_microvm_sandboxes" />
       <ComponentRef Id="QuaysidePolicy_features_windows_containers" />
       <ComponentRef Id="QuaysidePolicy_features_usb_devices" />
