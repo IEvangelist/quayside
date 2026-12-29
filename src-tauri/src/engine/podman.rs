@@ -193,6 +193,19 @@ fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_
     }
 }
 
+/// The pod each container is in, by container ID, from the same `podman ps --format json` the
+/// containers come from (its `PodName`, and `IsInfra` for the container that holds a pod's
+/// namespaces). Containers outside a pod aren't listed.
+pub fn pods_of(out: &str) -> std::collections::HashMap<String, PodOf> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let pod = field(&r, "PodName")?;
+            Some((field(&r, "Id")?, PodOf { pod, infra: field(&r, "IsInfra").is_some_and(|v| v.eq_ignore_ascii_case("true")) }))
+        })
+        .collect()
+}
+
 /// Names as Docker shows them: Podman's `docker.io/library/redis` is `redis`, and
 /// `docker.io/team/app` is `team/app`. Podman finds local images by those names too.
 pub fn short_name(reference: &str) -> String {

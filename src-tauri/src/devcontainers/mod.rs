@@ -281,6 +281,11 @@ fn display_name(folder: &str, variant: Option<&str>) -> String {
     }
 }
 
+/// What the Apps list calls the dev container for a folder and devcontainer.json, without reading either.
+pub fn name_for(folder: &str, config: Option<&str>) -> String {
+    display_name(folder, config.and_then(|c| config::variant(c, folder)).as_deref())
+}
+
 fn model(key: String, f: Found) -> DevContainerApp {
     let read = config::read(&f.config, &f.folder);
     let (config, problem, config_missing, unreadable) = match read {

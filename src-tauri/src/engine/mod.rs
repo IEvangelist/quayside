@@ -42,7 +42,7 @@ pub(crate) use wslc::note_renamed;
 pub(crate) use wslc::remember_renames;
 pub(crate) use wslc::restart_fallback_here;
 
-use std::{path::PathBuf, time::Duration};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use serde_json::Value;
 
@@ -659,8 +659,14 @@ impl Backend {
     }
 
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
+        Ok(self.containers_in_pods().await?.0)
+    }
+
+    /// The containers, and the Podman pod each one is in by container ID, from the one listing:
+    /// `podman ps` names a container's pod, so there's no call per pod or per container.
+    pub async fn containers_in_pods(&self) -> EngineResult<(Vec<Container>, HashMap<String, PodOf>)> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
-        let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
+        let (mut list, pods) = listed_containers(self.kind, &out);
         if self.kind == EngineKind::Wslc {
             gpus::note_wslc_list(&out);
             wslc::forget_gone(&list);
@@ -693,7 +699,7 @@ impl Backend {
         for c in &mut list {
             local_compose_paths(c);
         }
-        Ok(list)
+        Ok((list, pods))
     }
 
     /// A path the engine reported, as Windows sees it.
@@ -1426,6 +1432,14 @@ pub(crate) fn json_records(out: &str) -> Vec<serde_json::Map<String, Value>> {
         return items.into_iter().filter_map(|v| v.as_object().cloned()).collect();
     }
     trimmed.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| v.as_object().cloned()).collect()
+}
+
+/// A container listing as `kind` prints it: the containers, and for Podman the pod each one is in,
+/// by container ID.
+pub(crate) fn listed_containers(kind: EngineKind, out: &str) -> (Vec<Container>, HashMap<String, PodOf>) {
+    let pods = if kind == EngineKind::Podman { podman::pods_of(out) } else { HashMap::new() };
+    let list = if docker_style(kind) { wslc::containers(out) } else { podman::containers(out) };
+    (list, pods)
 }
 
 /// Case-insensitive field access returning a string for string, number or bool values.

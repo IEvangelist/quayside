@@ -633,8 +633,8 @@ fn temp(name: &str) -> std::path::PathBuf {
 #[test]
 fn saved_queries_are_kept_per_app_or_container() {
     let dir = temp("saved");
-    let shop = Scope::App("shop".into());
-    let api = Scope::Container("shop-api-1".into());
+    let shop = Scope::app("shop");
+    let api = Scope::container("shop-api-1");
     saved::add(&dir, &shop, "Errors", "level>=error").unwrap();
     std::thread::sleep(std::time::Duration::from_millis(2));
     let list = saved::add(&dir, &shop, "Slow checkouts", " req.url:/checkout responseTime>100 ").unwrap();
@@ -642,7 +642,7 @@ fn saved_queries_are_kept_per_app_or_container() {
     assert_eq!(list[0].query, "req.url:/checkout responseTime>100");
     saved::add(&dir, &api, "Mine", "boom").unwrap();
     assert_eq!(saved::list(&dir, &api).len(), 1);
-    assert_eq!(saved::list(&dir, &Scope::App(" shop ".into())).len(), 2, "names are trimmed");
+    assert_eq!(saved::list(&dir, &Scope::app(" shop ")).len(), 2, "names are trimmed");
 
     let replaced = saved::add(&dir, &shop, "errors", "level>=warn").unwrap();
     assert_eq!(replaced.len(), 2, "the same name replaces");
@@ -651,7 +651,7 @@ fn saved_queries_are_kept_per_app_or_container() {
     assert!(saved::add(&dir, &shop, "", "x").unwrap_err().to_string().contains("Name the query"));
     assert!(saved::add(&dir, &shop, "Bad", "level>=").unwrap_err().to_string().contains("Add a value after level>=."));
     assert!(saved::add(&dir, &shop, "Empty", "  ").is_err());
-    assert!(saved::add(&dir, &Scope::App(" ".into()), "x", "y").is_err());
+    assert!(saved::add(&dir, &Scope::app(" "), "x", "y").is_err());
 
     let id = replaced.iter().find(|q| q.name == "Slow checkouts").unwrap().id.clone();
     assert!(saved::remove(&dir, &api, &id).unwrap().len() == 1, "only its own scope's");
@@ -664,8 +664,8 @@ fn the_shipped_saved_queries_file_still_reads() {
     let store: saved::Store = crate::persist::fixtures::load("v0.12.0/log-queries.json");
     assert_eq!(store.version, 1);
     assert_eq!(store.queries.len(), 2);
-    assert_eq!(store.queries[0].scope, Scope::App("shop".into()));
-    assert_eq!(store.queries[1].scope, Scope::Container("aspire-dashboard".into()));
+    assert_eq!(store.queries[0].scope, Scope::app("shop"));
+    assert_eq!(store.queries[1].scope, Scope::container("aspire-dashboard"));
     for q in &store.queries {
         assert!(compile(&q.query, now()).unwrap().is_some(), "{}", q.query);
     }

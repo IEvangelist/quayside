@@ -232,6 +232,21 @@ fn log_args(namespace: &str, pod: &str, container: &str, tail: u32, follow: bool
     namespaced(namespace, &rest)
 }
 
+/// The Logs tab's follow from a time on (RFC 3339), as an alert rule reads a pod's container: lines
+/// written before it aren't read.
+pub(crate) fn follow_args_since(namespace: &str, pod: &str, container: &str, since: &str) -> EngineResult<Vec<String>> {
+    let rest = [
+        "logs".into(),
+        "-f".into(),
+        "--timestamps".into(),
+        format!("--since-time={since}"),
+        "-c".into(),
+        operand(container, "container")?,
+        operand(pod, "pod")?,
+    ];
+    namespaced(namespace, &rest)
+}
+
 /// The last `tail` lines a pod's container wrote, oldest first, without escape codes.
 pub async fn recent_logs(k: &Kubectl, namespace: &str, pod: &str, container: &str, tail: u32) -> EngineResult<Vec<(String, String)>> {
     let out = k.run(log_args(namespace, pod, container, tail, false)?, QUERY_TIMEOUT).await?;
