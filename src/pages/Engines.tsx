@@ -25,12 +25,13 @@ import {
   moveRefusal,
   notSearched,
   sameImages,
+  searchedRows,
   series,
   TILE_ROWS,
   useDragToMove,
   useGlances,
   useImageLists,
-  useTrend,
+  useTrends,
   type Cargo,
   type Change,
   type Dragged,
@@ -41,6 +42,7 @@ import {
   type GlanceState,
   type ImageHit,
   type Moving,
+  type Sample,
   type Skip,
 } from "../lib/engineOverview";
 import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/format";
@@ -250,9 +252,8 @@ function Fact({ label, children, wide, title }: { label: string; children: React
   );
 }
 
-function Facts({ row, glance, since }: { row: EngineRow; glance: Glance; since: number }) {
+function Facts({ row, glance, trend }: { row: EngineRow; glance: Glance; trend: Sample[] }) {
   const t = useT();
-  const trend = useTrend(glance, since);
   const cpu = series(trend, (s) => s.cpu);
   const memory = series(trend, (s) => s.memory);
   const disk = glance.disk;
@@ -348,7 +349,7 @@ function whyNot(t: Translate, row: EngineRow): string {
   }
 }
 
-function TileBody({ row, glance, since, move }: { row: EngineRow; glance: GlanceState | undefined; since: number; move: MoveContext }) {
+function TileBody({ row, glance, trend, move }: { row: EngineRow; glance: GlanceState | undefined; trend: Sample[]; move: MoveContext }) {
   const t = useT();
   const saver = useResourceSaver().data;
   const queryClient = useQueryClient();
@@ -368,13 +369,13 @@ function TileBody({ row, glance, since, move }: { row: EngineRow; glance: Glance
   if (glance.data.reach !== "answered") return <p className="engine-tile-why">{glance.data.why}</p>;
   return (
     <>
-      <Facts row={row} glance={glance.data} since={since} />
+      <Facts row={row} glance={glance.data} trend={trend} />
       <CargoList row={row} items={glance.data.containers} move={move} />
     </>
   );
 }
 
-function EngineTile({ row, glance, since, move, drag }: { row: EngineRow; glance: GlanceState | undefined; since: number; move: MoveContext; drag: DragState | null }) {
+function EngineTile({ row, glance, trend, move, drag }: { row: EngineRow; glance: GlanceState | undefined; trend: Sample[]; move: MoveContext; drag: DragState | null }) {
   const t = useT();
   const { connected } = useEngine();
   const saver = useSaverActive(row.resting ? row.info.kind : undefined);
@@ -408,7 +409,7 @@ function EngineTile({ row, glance, since, move, drag }: { row: EngineRow; glance
       </div>
       {row.info.kind === "windows" && <p className="engine-tile-note subtle">{t("engines.overview.windowsOnly", "Runs Windows images only. Linux images need one of your other engines.")}</p>}
       <div className="engine-tile-body">
-        <TileBody row={row} glance={glance} since={since} move={move} />
+        <TileBody row={row} glance={glance} trend={trend} move={move} />
       </div>
       <div className="engine-tile-foot">
         <TileAction row={row} />
@@ -530,10 +531,11 @@ function SearchResults({
 }) {
   const t = useT();
   const lists = useImageLists(rows, query.trim().length > 0);
-  const containers = useMemo(() => findContainers(rows, glances, query), [rows, glances, query]);
-  const images = useMemo(() => findImages(rows, lists, query), [rows, lists, query]);
   const skipped = useMemo(() => notSearched(rows, glances, lists), [rows, glances, lists]);
-  const searched = rows.length - skipped.length;
+  const read = useMemo(() => searchedRows(rows, skipped), [rows, skipped]);
+  const containers = useMemo(() => findContainers(read, glances, query), [read, glances, query]);
+  const images = useMemo(() => findImages(read, lists, query), [read, lists, query]);
+  const searched = read.length;
   const reading = loading || skipped.some((s) => s.skip.kind === "reading");
   const found = containers.reduce((n, g) => n + g.items.length, 0);
   const summary = t("engines.search.summary", "{{containers}} and {{images}}, from {{engines}}.", {
@@ -607,6 +609,8 @@ function SearchResults({
 
 // ───────────── The page ─────────────
 
+const NO_TREND: Sample[] = [];
+
 /** What's being dragged, following the pointer. It sits on the body, so no transformed ancestor moves it. */
 function DragGhost({ drag }: { drag: DragState }) {
   const style = { "--drag-x": `${drag.x}px`, "--drag-y": `${drag.y}px` } as CSSProperties;
@@ -636,6 +640,7 @@ export function EnginesPage() {
   const { query, setQuery } = useListState<"name">({ sort: "name" });
   const search = useDeferredValue(query);
   const [since] = useState(() => Date.now());
+  const trends = useTrends(glances, since);
   const [checking, setChecking] = useState(false);
   const inUse = rows.find((r) => r.inUse);
 
@@ -660,7 +665,7 @@ export function EnginesPage() {
     setChecking(true);
     try {
       await Promise.all([refresh(), remotes.length ? remoteApi.check(true).then((o) => queryClient.setQueryData(REMOTE_KEY, o)) : null]);
-      await queryClient.refetchQueries({ queryKey: ["overview"] });
+      await queryClient.refetchQueries({ queryKey: ["overview"], type: "active" });
     } catch (e) {
       notify({ tone: "danger", title: t("engines.overview.checkFailed", "Couldn't check the engines"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
@@ -704,7 +709,7 @@ export function EnginesPage() {
       ) : (
         <ul className="engine-tiles" aria-label={t("engines.overview.tiles", "Engines")}>
           {rows.map((row) => (
-            <EngineTile key={row.key} row={row} glance={glances.get(row.key)} since={since} move={move} drag={drag} />
+            <EngineTile key={row.key} row={row} glance={glances.get(row.key)} trend={trends.get(row.key) ?? NO_TREND} move={move} drag={drag} />
           ))}
         </ul>
       )}

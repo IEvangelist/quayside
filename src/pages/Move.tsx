@@ -124,15 +124,15 @@ export function MovePage() {
     setVolumes(new Set());
     setImages(new Set());
   }, [source]);
-  // Ticks what Move Here asked for, once its engine's plan has it.
+  // Ticks what Move Here asked for, once a plan read since this page opened has its engine.
   useEffect(() => {
-    if (asked.current || !plan.data || plan.data.source !== ask.from) return;
+    if (asked.current || !plan.data || plan.data.source !== ask.from || !plan.isFetchedAfterMount || plan.isFetching) return;
     asked.current = true;
     const picks = askedPicks(plan.data, ask);
     setApps(new Set(picks.apps));
     setContainers(new Set(picks.containers));
     setImages(new Set(picks.images));
-  }, [plan.data, ask]);
+  }, [plan.data, plan.isFetchedAfterMount, plan.isFetching, ask]);
 
   const selection = useMemo(() => (plan.data ? moveSelection(plan.data, apps, containers, volumes, images) : null), [plan.data, apps, containers, volumes, images]);
   const total = apps.size + containers.size + (selection?.volumes.size ?? 0) + (selection?.images.size ?? 0);

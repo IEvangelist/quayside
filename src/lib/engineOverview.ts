@@ -206,11 +206,27 @@ export function addSample(trend: Sample[], glance: Glance | undefined, since: nu
   return [...trend, { at: glance.atMs, cpu: glance.cpuPercent, memory: glance.memoryBytes }].slice(-keep);
 }
 
-/** An engine's CPU and memory readings since the page opened, from its glances. */
-export function useTrend(glance: Glance | undefined, since: number): Sample[] {
-  const [trend, setTrend] = useState<Sample[]>([]);
-  useEffect(() => setTrend((t) => addSample(t, glance, since)), [glance, since]);
-  return trend;
+/** Every engine's trend with its latest glance added: the same map when no glance is new. */
+export function addSamples(trends: Map<string, Sample[]>, glances: Map<string, GlanceState>, since: number): Map<string, Sample[]> {
+  let next: Map<string, Sample[]> | null = null;
+  for (const [key, state] of glances) {
+    const was = trends.get(key) ?? [];
+    const now = addSample(was, state.data, since);
+    if (now !== was) (next ??= new Map(trends)).set(key, now);
+  }
+  return next ?? trends;
+}
+
+/**
+ * Each engine's CPU and memory readings since the page opened, by key. They live with the page, so
+ * a tile that a search hides, or that shows a failed glance for a moment, keeps its line.
+ */
+export function useTrends(glances: Map<string, GlanceState>, since: number): Map<string, Sample[]> {
+  const [trends, setTrends] = useState<Map<string, Sample[]>>(() => new Map());
+  // A new glance has a new reading time, so this runs only when there's a reading to add.
+  const stamp = [...glances].map(([key, g]) => `${key}@${g.data?.atMs ?? 0}`).join(" ");
+  useEffect(() => setTrends((t) => addSamples(t, glances, since)), [stamp, since]);
+  return trends;
 }
 
 /** The values of a trend that have a reading. */
@@ -287,6 +303,12 @@ export function notSearched(
     if (!glance?.data || list?.pending) return [{ row, skip: { kind: "reading" } }];
     return [];
   });
+}
+
+/** The engines a search has read: the running ones `notSearched` doesn't list. What one it lists answered before isn't shown. */
+export function searchedRows(rows: EngineRow[], skipped: { row: EngineRow }[]): EngineRow[] {
+  const left = new Set(skipped.map((s) => s.row.key));
+  return rows.filter((r) => !left.has(r.key));
 }
 
 // ───────────── Apps and containers on a tile ─────────────

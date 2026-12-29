@@ -36,13 +36,14 @@ function Where() {
   return null;
 }
 
-async function providers(children: ReactNode, at: string) {
+async function providers(children: ReactNode, at: string, seed?: (client: QueryClient) => void) {
   const { ActivityProvider } = await import("../lib/activity");
   const { EngineProvider } = await import("../lib/engine");
   const { PreferencesProvider } = await import("../lib/preferences");
   const { UiProvider } = await import("../lib/ui");
   const { UpdatesProvider } = await import("../lib/updates");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed?.(client);
   return (
     <PreferencesProvider>
       <QueryClientProvider client={client}>
@@ -109,6 +110,22 @@ describe("every engine at once", () => {
     expect(within(tile("WSL Containers")).queryByRole("button", { name: /^Move Here/ }), "the engine in use moves nothing to itself").toBeNull();
     await user.click(within(docker).getByRole("button", { name: "Move Here: storefront" }));
     expect(path).toBe("/move?from=docker&to=wslc&app=storefront");
+  }, 30_000);
+
+  it("ticks what Move Here asked for once Move has read the engine again, not from an older plan", async () => {
+    const { MovePage } = await import("../pages/Move");
+    const { useEngine } = await import("../lib/engine");
+    const { api } = await import("../lib/api");
+    const fresh = await api.movePlan("docker");
+    // A plan kept from an earlier visit to Move, from before storefront was on Docker Engine.
+    const older = { ...fresh, apps: fresh.apps.filter((a) => a.name !== "storefront") };
+    function WhenReady() {
+      return useEngine().phase === "ready" ? <MovePage /> : null;
+    }
+    render(await providers(<WhenReady />, "/move?from=docker&to=wslc&app=storefront", (client) => client.setQueryData(["move-plan", "docker"], older)));
+    const apps = () => screen.getByRole("region", { name: "Apps" });
+    await waitFor(() => expect(within(apps()).getByRole("checkbox", { name: /storefront/ })).toHaveProperty("checked", true), { timeout: 10_000 });
+    expect(within(screen.getByRole("region", { name: "Containers" })).getByRole("checkbox", { name: /aspire-dashboard/ })).toHaveProperty("checked", false);
   }, 30_000);
 
   it("moves a container here by dragging it onto the engine in use", async () => {

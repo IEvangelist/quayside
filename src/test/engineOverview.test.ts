@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ActiveEngine, EngineInfo, MovePlan } from "../lib/api";
 import {
   addSample,
+  addSamples,
   cargoOf,
   engineRows,
   findContainers,
@@ -9,6 +10,7 @@ import {
   moveHref,
   moveRefusal,
   notSearched,
+  searchedRows,
   spelled,
   type Glance,
   type GlanceItem,
@@ -141,6 +143,22 @@ describe("finding things on every engine", () => {
     const stopped = new Map(glances).set("docker", state(glance([], { reach: "stopped", why: "Its WSL distro, Ubuntu-24.04, is stopped." })));
     expect(notSearched(rows, stopped, lists)[0]).toMatchObject({ row: { key: "docker" }, skip: { kind: "stopped", why: "Its WSL distro, Ubuntu-24.04, is stopped." } });
   });
+
+  it("shows nothing from an engine it lists under Not searched, even what it answered before", () => {
+    // build-box answered once, then stopped answering; React Query keeps its last answer beside the error.
+    const answered = glance([item("ci-db-1", "running", "postgres:17-alpine", "ci")]);
+    const failed = new Map(glances).set("remote:3f9a0c1e", { ...state(answered), error: { code: "command", message: "build-box didn't answer.", detail: null } });
+    const tagged: Tagged = { reference: "postgres:17-alpine", id: "0a1b2c3d4e5f", sizeBytes: 1 };
+    const lists = new Map([
+      ["wslc", { data: [], error: null, pending: false }],
+      ["docker", { data: [], error: null, pending: false }],
+      ["remote:3f9a0c1e", { data: [tagged], error: null, pending: false }],
+    ]);
+    const read = searchedRows(rows, notSearched(rows, failed, lists));
+    expect(read.map((r) => r.key)).toEqual(["wslc", "docker"]);
+    expect(findContainers(read, failed, "ci-db")).toEqual([]);
+    expect(findImages(read, lists, "postgres")).toEqual([]);
+  });
 });
 
 describe("what's on an engine, and moving it", () => {
@@ -208,5 +226,18 @@ describe("a trend from the glances", () => {
       { at: 11_000, cpu: 3, memory: 30 },
     ]);
     expect(addSample(trend, at(31_000, 4), 1000, 2).map((s) => s.at)).toEqual([11_000, 31_000]);
+  });
+
+  it("keeps each engine's line through a failed glance, and the same map when no glance is new", () => {
+    const at = (atMs: number) => glance([], { atMs });
+    let trends = addSamples(new Map(), new Map([["docker", state(at(1000))], ["wslc", state(at(1000))]]), 1000);
+    trends = addSamples(trends, new Map([["docker", state(at(11_000))], ["wslc", state(at(1000))]]), 1000);
+    expect([...trends].map(([key, line]) => [key, line.length])).toEqual([
+      ["docker", 2],
+      ["wslc", 1],
+    ]);
+    // A failed glance keeps its last answer: no new reading, nothing lost, no new map to render.
+    const failed = new Map([["docker", { ...state(at(11_000)), error: { code: "command" as const, message: "no answer", detail: null } }]]);
+    expect(addSamples(trends, failed, 1000)).toBe(trends);
   });
 });
