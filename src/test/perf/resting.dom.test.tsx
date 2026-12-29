@@ -29,6 +29,7 @@ const LOCAL = new Set([
   "diagnostics_health",
   "engine_resources",
   "image_updates",
+  "devcontainer_tools",
 ]);
 
 /**
@@ -89,6 +90,7 @@ beforeAll(async () => {
     import("../../pages/Bake"),
     import("../../pages/DockerfileWorkbench"),
     import("../../pages/Apps"),
+    import("../../pages/DevContainer"),
     import("../../pages/KubeApp"),
     import("../../pages/KubeBrowser"),
     import("../../pages/Explore"),

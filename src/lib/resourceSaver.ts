@@ -123,6 +123,8 @@ const OWN = new Set([
   "timeline_list",
   "timeline_clear",
   "image_updates",
+  // Looks for the Dev Container CLI, Node.js and VS Code, and how Rebuild would reach the engine.
+  "devcontainer_tools",
 ]);
 
 /** Commands that only read the engine. While it rests they wait for it to wake rather than wake it. */
@@ -135,6 +137,7 @@ export const READS = new Set([
   "networks_list",
   "object_inspect",
   "apps_list",
+  "devcontainers_list",
   "app_preflight",
   "logs_follow",
   "timeline_logs",
