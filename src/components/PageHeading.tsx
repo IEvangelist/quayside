@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Database, EthernetPort, Gauge, Group, Hammer, HardDrive, Layers, LayoutTemplate, ListChecks, Network, Rocket, Server, Settings, ShieldCheck, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Usb, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, ListChecks, Network, Rocket, Server, Settings, ShieldCheck, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Usb, type LucideIcon } from "lucide-react";
 
 /** The same glyphs the sidebar uses, so a page's title matches the item that opened it. */
 const ICONS: Record<string, LucideIcon> = {
@@ -13,7 +13,6 @@ const ICONS: Record<string, LucideIcon> = {
   Devices: Usb,
   Storage: Database,
   Machines: Server,
-  Engines: Gauge,
   Security: ShieldCheck,
   Explore: Telescope,
   Templates: LayoutTemplate,
