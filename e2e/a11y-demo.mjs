@@ -736,6 +736,9 @@ async function audit(r, modeName, errors) {
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     await auditPage(page, r, modeName, mode, report);
+  } catch (error) {
+    // One route that throws is a finding for that route; the other workers carry on.
+    report("crash", r.route, String(error?.message ?? error).split("\n")[0]);
   } finally {
     await context.close().catch(() => {});
   }
@@ -799,7 +802,10 @@ async function auditPage(page, r, modeName, mode, report) {
 
   if (shotsDir && ["forced", "narrow", "text200"].includes(modeName)) {
     mkdirSync(join(shotsDir, modeName), { recursive: true });
-    await page.screenshot({ path: join(shotsDir, modeName, `${r.id}.png`) });
+    // Screenshots are for people reading a failed run, not a check: one a busy runner can't take in time is a warning.
+    await page
+      .screenshot({ path: join(shotsDir, modeName, `${r.id}.png`), timeout: 15000 })
+      .catch((e) => console.warn(`${r.id} [${modeName}] no screenshot: ${String(e.message).split("\n")[0]}`));
   }
 }
 
