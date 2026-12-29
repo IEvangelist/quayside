@@ -54,6 +54,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 ### Languages (Labs)
 
 - Quayside's own messages go through the catalog, so a Preview language and the Pseudo-locale reach menus, toasts, notifications, form messages and keyboard shortcuts as well as page text. Text from engines and Quayside's backend, such as an engine's errors, stays in English.
+### Other fixes
+
+- An app's **Watch** tab says "and 2 more" after the files a sync copied, where it said "and 2 mores".
 
 ## [0.12.0] - 2026-12-29
 
