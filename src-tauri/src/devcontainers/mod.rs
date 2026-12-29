@@ -19,7 +19,7 @@ pub mod tool;
 pub mod vscode;
 
 #[cfg(test)]
-mod live;
+pub(crate) mod live;
 #[cfg(test)]
 mod tests;
 

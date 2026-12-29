@@ -457,11 +457,12 @@ export interface LogSummary {
 
 // ───────────── Saved queries ─────────────
 
-/** Whose queries: an app or a container, by name. */
-export interface QueryScope {
-  kind: "app" | "container";
-  name: string;
-}
+/**
+ * Whose queries, or what an alert rule watches: an app (a Compose project, or a Kubernetes app's
+ * `k8s/<namespace>/<name>`), a container or a Podman pod by name, or a dev container by its folder
+ * and devcontainer.json. `key` is the dev container's id on the Apps page; the backend works it out.
+ */
+export type QueryScope = { kind: "app" | "container" | "pod"; name: string } | { kind: "devContainer"; name: string; folder: string; config?: string; key: string };
 
 export interface SavedQuery {
   id: string;

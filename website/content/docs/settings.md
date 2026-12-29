@@ -255,7 +255,7 @@ A container's log history is also what a Logs tab's [queries](/docs/container-de
 
 ## Alert rules
 
-With **Log alert rules** on in [Labs](/docs/labs), this section lists every [alert rule](/docs/container-details#alert-rules): its name, what it watches, its threshold, its state and when it last fired, with **Open Logs** and a switch to turn it off. Rules are made and edited from a Logs tab's **Rules**. While the flag is off, the section has **Turn On in Labs**, or says your organization keeps it off.
+With **Log alert rules** on in [Labs](/docs/labs), this section lists every [alert rule](/docs/container-details#alert-rules): its name, what it watches (a container, an app, a pod, a dev container or a Kubernetes app), its threshold, its state and when it last fired, with **Open Logs** and a switch to turn it off. **Open Logs** goes to the Logs tab the rule was made on. Rules are made and edited from a Logs tab's **Rules**. While the flag is off, the section has **Turn On in Labs**, or says your organization keeps it off.
 
 ## AI and agents
 

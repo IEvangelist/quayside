@@ -51,7 +51,7 @@ import {
 } from "../lib/logs";
 import { usePreferences } from "../lib/preferences";
 import { useParamWriter } from "../lib/searchParams";
-import type { AlertTarget } from "./logs/AlertRules";
+import type { AlertTarget } from "../lib/logalerts";
 import { QueryField } from "./logs/QueryField";
 import { SavedQueries } from "./logs/SavedQueries";
 import { NoResults } from "./NoResults";
@@ -520,7 +520,7 @@ export function Logs({
 
   const alertsOn = useFeature("log-alerts");
   const alertsList = useAlerts(alertsOn && !!alerts);
-  const rules = alerts && alerts.kind !== "kube" ? rulesFor(alertsList.data, alerts.kind === "container" ? alerts.name : null, alerts.kind === "container" ? alerts.app : alerts.name) : [];
+  const rules = alerts ? rulesFor(alertsList.data, alerts) : [];
   const now = Date.now();
   const firedRules = rules.filter((r) => ruleState(r, true, now) === "fired").length;
   // With AI on, error and warning entries open too, so they can be explained.
@@ -731,7 +731,6 @@ export function Logs({
             : `Following ${live} of ${sources.length} services`;
   }
   const errorPosition = currentIndex >= 0 ? errorIndexes.indexOf(currentIndex) : -1;
-  const kubeRules = alerts?.kind === "kube";
 
   return (
     <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown}>
@@ -747,7 +746,7 @@ export function Logs({
             <AriaButton className="btn btn-sm btn-quiet logs-rules" data-fired={firedRules > 0 || undefined} onPress={() => setRulesOpen(true)}>
               <BellRing size={14} aria-hidden="true" />
               <span className="btn-label">Rules</span>
-              {!kubeRules && rules.length > 0 && (
+              {rules.length > 0 && (
                 <span className="segment-count num">
                   {formatCount(rules.length)}
                   {firedRules > 0 && <span className="visually-hidden">, {formatCount(firedRules)} fired in the last hour</span>}

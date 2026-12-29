@@ -44,7 +44,8 @@
         "kind": "devContainer",
         "name": "storefront",
         "folder": "c:\\Users\\dev\\src\\storefront",
-        "config": "c:\\Users\\dev\\src\\storefront\\.devcontainer\\devcontainer.json"
+        "config": "c:\\Users\\dev\\src\\storefront\\.devcontainer\\devcontainer.json",
+        "key": "5da946c42726"
       },
       "query": "\"compiled successfully\"",
       "when": {

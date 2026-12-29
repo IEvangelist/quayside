@@ -37,6 +37,7 @@ import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { canRestart, canScale, kubeApi, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
 import { formatCpu, formatMemory, sumSeries, usageKey, useKubeMetrics, useUsageVersion, workloadUsage, type KubeMetrics } from "../lib/kubeMetrics";
+import type { AlertTarget } from "../lib/logalerts";
 import type { FeedSpec } from "../lib/logquery";
 import { useUi } from "../lib/ui";
 
@@ -445,7 +446,7 @@ function KubeApp() {
   const href = `/apps/k8s/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const busyJob = jobs.find((j) => j.kind === "task" && j.status === "running" && (j.title.endsWith(` ${name}`) || j.title.endsWith(` in ${name}`)));
   const logScope = useMemo(() => ({ kind: "app" as const, name: id }), [id]);
-  const logRules = useMemo(() => ({ kind: "kube" as const, name }), [name]);
+  const logRules = useMemo<AlertTarget>(() => ({ kind: "kube", id, name, context: app?.kube?.context ?? context }), [id, name, app?.kube?.context, context]);
 
   const logSources = useMemo<LogSource[]>(() => {
     if (!app?.kube) return [];

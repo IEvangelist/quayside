@@ -196,7 +196,7 @@ export interface InsightFacts {
   id: string;
   kind: string;
   severity: "info" | "warning" | "problem";
-  subject: { kind: "container" | "app" | "image" | "volume" | "engine"; id: string; name: string };
+  subject: { kind: "container" | "app" | "image" | "volume" | "engine" | "pod"; id: string; name: string };
   title: string;
   detail: string;
   recommendation: string;

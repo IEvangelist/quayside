@@ -3268,6 +3268,27 @@ input[type="search"]::-webkit-search-cancel-button {
   color: var(--danger);
 }
 
+/* A rule that can't follow what it watches, such as a cluster it can't reach, says why. */
+.alert-rule-problem,
+.settings-alert-rule-problem {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1);
+  min-width: 0;
+  color: var(--warn);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.alert-rule-problem svg {
+  flex: none;
+  align-self: center;
+}
+
+.settings-alert-rule-kind {
+  color: var(--ink-2);
+}
+
 .alert-firings {
   display: grid;
   gap: var(--s1);

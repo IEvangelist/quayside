@@ -348,7 +348,7 @@ export const flows = [
   },
   {
     id: "log-alerts-kube",
-    title: "A Kubernetes app's logs take queries, and its Rules say rules don't cover it yet",
+    title: "A Kubernetes app's logs take queries, and its Rules list the app's rules",
     route: "#/apps/k8s/shop/shop?tab=logs",
     flags: ["log-alerts"],
     steps: [
@@ -357,7 +357,8 @@ export const flows = [
       { fill: field("shop"), value: "level>=warn" },
       { expectIpc: { cmd: "logs_query", args: { query: "level>=warn" } } },
       { click: { role: "button", name: /^Rules/ } },
-      { expect: { text: /Alert rules follow containers on the engine; Kubernetes apps aren't covered yet\./ } },
+      { expect: { role: "dialog", name: "Alert rules for the shop app" } },
+      { expect: { role: "button", name: "New Rule" } },
       { click: { role: "button", name: "Close" } },
       { expect: { role: "dialog" }, count: 0 },
       { expectIpc: { cmd: "log_alert_save", count: 0 } },

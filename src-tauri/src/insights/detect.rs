@@ -1348,7 +1348,7 @@ fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
             (Scope::Pod { name }, _) => {
                 (Subject { kind: SubjectKind::Pod, id: name.clone(), name: name.clone() }, format!("/pods/{}?tab=logs&q={q}", encode(name)))
             }
-            (Scope::DevContainer { name, folder, config }, _) => {
+            (Scope::DevContainer { name, folder, config, .. }, _) => {
                 let key = crate::devcontainers::key(folder, config.as_deref());
                 let href = format!("/apps/devcontainer/{key}?tab=logs&q={q}");
                 (Subject { kind: SubjectKind::App, id: format!("devcontainer/{key}"), name: name.clone() }, href)

@@ -140,7 +140,7 @@ Readiness and liveness probe failures show as the container's health, with the p
 |---|---|
 | Graph | Containers by role: init steps in order before the main container, sidecars under it |
 | Workloads | Each workload with its kind, ready replicas, containers and pods, and its actions |
-| Logs | Every container in every pod, merged in time order and filterable like any log |
+| Logs | Every container in every pod, merged in time order and filterable like any log. With [alert rules](/docs/container-details#alert-rules) on in Labs, **Rules** makes a rule that follows them, and the pods a rollout brings |
 | Events | Warning events about the app's objects, newest first |
 | Services | Each Service's ports and the workloads it selects, with **Forward to This PC** |
 | Storage | Its PersistentVolumeClaims: status, size, storage class and who mounts them |

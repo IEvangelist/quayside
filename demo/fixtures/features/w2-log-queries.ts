@@ -13,7 +13,7 @@
 import type { EngineErrorPayload, EngineKind, LogLine } from "../../../src/lib/api";
 import type { FeaturesView } from "../../../src/lib/features";
 import type { Insight } from "../../../src/lib/insights";
-import type { AlertDraft, AlertFiring, AlertRule, AlertRuleView, AlertsView, AlertWhen, WebhookDelivery } from "../../../src/lib/logalerts";
+import { firingHref, firingPlace, kubeApp, type AlertDraft, type AlertFiring, type AlertRule, type AlertRuleView, type AlertsView, type AlertStatus, type AlertWhen, type WebhookDelivery } from "../../../src/lib/logalerts";
 import { lex, type FeedSpec, type FieldCatalog, type FieldInfo, type LogSummary, type QueryScope, type SavedQuery, type Token, type TopValue, type TopValues } from "../../../src/lib/logquery";
 import { internals, whenListening, type Handler } from "../plumbing";
 import { MIN } from "../util";
@@ -553,10 +553,18 @@ function saveQuery(a: Record<string, unknown>): SavedQuery[] | Promise<never> {
 
 const SHOP_CONTAINERS = ["shop-web-1", "shop-api-1", "shop-worker-1", "shop-db-1", "shop-cache-1"];
 
-interface DemoRule extends AlertRule {
+export interface DemoRule extends AlertRule {
   fired: AlertFiring[];
   delivery?: WebhookDelivery;
 }
+
+/**
+ * What a rule of another kind follows, and why it can't: rules on pods, dev containers and
+ * Kubernetes apps (log-alerts-everywhere.ts). A hook answers null for rules it doesn't know.
+ */
+export const alertStatusHooks: ((rule: AlertRule) => Promise<Pick<AlertStatus, "following" | "problem" | "context"> | null>)[] = [];
+/** Told of each rule saved, as the backend starts following it. */
+export const alertSavedHooks: ((rule: AlertRule) => void)[] = [];
 
 const firedAt = Date.now() - 4 * MIN * 1000;
 const checkoutFiring = (at: number): AlertFiring => ({
@@ -615,11 +623,38 @@ function following(rule: DemoRule): string[] {
 
 async function alertsView(): Promise<AlertsView> {
   const on = await alertsOn();
-  const list: AlertRuleView[] = rules.map(({ fired, delivery, ...rule }) => ({
-    ...rule,
-    status: { following: on && rule.enabled ? following({ ...rule, fired, delivery }) : [], fired: fired.slice(0, 20), ...(delivery && rule.webhook ? { webhook: delivery } : {}) },
-  }));
+  const list: AlertRuleView[] = await Promise.all(
+    rules.map(async ({ fired, delivery, ...rule }) => {
+      const running = on && rule.enabled;
+      let other: Pick<AlertStatus, "following" | "problem" | "context"> | null = null;
+      for (const hook of alertStatusHooks) other ??= running ? await hook(rule) : null;
+      const status: AlertStatus = {
+        following: running ? (other?.following ?? following({ ...rule, fired, delivery })) : [],
+        fired: fired.slice(0, 20),
+        ...(delivery && rule.webhook ? { webhook: delivery } : {}),
+        ...(other?.problem ? { problem: other.problem } : {}),
+        ...(other?.context ? { context: other.context } : {}),
+      };
+      return { ...rule, status };
+    }),
+  );
   return { on, ...(on ? {} : { refusal: "Turn on Log alert rules in Settings > Labs first." }), rules: list };
+}
+
+/** Rules another feature's scenario starts with. */
+export function seedAlertRules(list: DemoRule[]) {
+  rules = [...rules, ...list];
+}
+
+/** A rule fires, as the backend tells the window: its history, the toast and the insight. */
+export function fireAlert(firing: AlertFiring, delivery?: WebhookDelivery) {
+  const rule = rules.find((r) => r.id === firing.rule);
+  if (rule) {
+    rule.fired = [firing, ...rule.fired];
+    if (delivery) rule.delivery = delivery;
+  }
+  void internals().invoke("plugin:event|emit", { event: "log-alerts://fired", payload: firing });
+  void internals().invoke("plugin:event|emit", { event: "log-alerts://changed", payload: null });
 }
 
 const refuseOff = async () => {
@@ -644,7 +679,7 @@ function checkDraft(d: AlertDraft) {
   const name = d.name.trim();
   if (!name) throw invalid("Name the rule.");
   if (name.length > 80) throw invalid("A rule's name can be up to 80 characters.");
-  if (d.scope.kind === "app" && d.scope.name.startsWith("k8s/")) throw invalid("Alert rules follow containers on the engine; Kubernetes apps aren't covered yet.");
+  if (d.scope.kind === "app" && d.scope.name.startsWith("k8s/") && !/^k8s\/[^/]+\/[^/]+$/.test(d.scope.name)) throw invalid("A Kubernetes app is named k8s/<namespace>/<name>.");
   const c = tryCompile(d.query);
   if ("error" in c) throw invalid(`The query doesn't read: ${c.error.message}`);
   if (!c.compiled) throw invalid("Write the query the rule looks for.");
@@ -680,34 +715,34 @@ function dryRun(when: AlertWhen, times: number[], from: number, to: number): num
 
 if (scenario === "w2-log-queries-fired") {
   // The rule fires a little after the app starts listening for firings, so the toast shows over whatever page is open.
-  void whenListening("log-alerts://fired").then(() => window.setTimeout(() => {
-    const firing = checkoutFiring(Date.now());
-    const rule = rules.find((r) => r.id === "r-checkout");
-    if (rule) {
-      rule.fired = [firing, ...rule.fired];
-      rule.delivery = { at: Date.now(), ok: true, status: 200, tookMs: 173 };
-    }
-    void internals().invoke("plugin:event|emit", { event: "log-alerts://fired", payload: firing });
-    void internals().invoke("plugin:event|emit", { event: "log-alerts://changed", payload: null });
-  }, 1_000));
+  void whenListening("log-alerts://fired").then(() => window.setTimeout(() => fireAlert(checkoutFiring(Date.now()), { at: Date.now(), ok: true, status: 200, tookMs: 173 }), 1_000));
 }
 
-/** The insight a rule that fired in the last hour leaves, for demo/fixtures/insights.ts. */
+/** The insight a rule that fired in the last hour leaves, for demo/fixtures/insights.ts. A Kubernetes app's shows on every engine. */
 export function logAlertInsights(engine: EngineKind): Insight[] {
   const out: Insight[] = [];
   for (const rule of rules) {
     const f = rule.fired[0];
-    if (!f || f.engine !== engine || Date.now() - f.at > 60 * MIN * 1000) continue;
+    if (!f || (f.engine && f.engine !== engine) || Date.now() - f.at > 60 * MIN * 1000) continue;
+    const kube = f.scope.kind === "app" ? kubeApp(f.scope.name) : null;
+    const subject: Insight["subject"] =
+      f.scope.kind === "container"
+        ? { kind: "container", id: f.container ?? f.scope.name, name: f.container ?? f.scope.name }
+        : f.scope.kind === "pod"
+          ? { kind: "pod", id: f.scope.name, name: f.scope.name }
+          : f.scope.kind === "devContainer"
+            ? { kind: "app", id: `devcontainer/${f.scope.key}`, name: f.scope.name }
+            : { kind: "app", id: f.scope.name, name: kube?.name ?? f.scope.name };
     out.push({
       id: `logAlert:${rule.id}`,
       kind: "logAlert",
       severity: "warning",
-      subject: f.scope.kind === "app" ? { kind: "app", id: f.scope.name, name: f.scope.name } : { kind: "container", id: f.container ?? f.scope.name, name: f.container ?? f.scope.name },
-      title: `${rule.name} fired on ${f.container ?? f.scope.name}`,
+      subject,
+      title: `${rule.name} fired on ${firingPlace(f)}`,
       detail: `${f.matches} lines matched ${f.query} within ${f.minutes} minutes.`,
       recommendation: "Read the lines that matched, and what changed just before.",
       evidence: [`Matched: ${f.lines[0] ?? f.query}`, ...(f.changes.length ? [`Changes around then: ${f.changes.join("; ")}`] : [])],
-      action: { kind: "open", href: `/apps/shop?tab=logs&q=${encodeURIComponent(f.query)}`, label: "View Logs" },
+      action: { kind: "open", href: firingHref(f), label: "View Logs" },
     });
   }
   return out;
@@ -771,6 +806,7 @@ export const handlers: Record<string, Handler> = {
       delivery: previous?.delivery,
     };
     rules = previous ? rules.map((r) => (r === previous ? rule : r)) : [...rules, rule];
+    alertSavedHooks.forEach((hook) => hook(rule));
     return alertsView();
   },
   log_alert_remove: async (a) => {

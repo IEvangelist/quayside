@@ -236,7 +236,23 @@ fn path(data_dir: &Path) -> PathBuf {
 }
 
 pub fn load(data_dir: &Path) -> Store {
-    crate::persist::load_json(&path(data_dir)).unwrap_or_default()
+    let mut store: Store = crate::persist::load_json(&path(data_dir)).unwrap_or_default();
+    for rule in &mut store.rules {
+        if let Scope::DevContainer { folder, config, .. } = &rule.scope {
+            rule.scope = dev_container(folder.clone(), config.clone());
+        }
+    }
+    store
+}
+
+/// A dev container's scope, its name and key worked out from its folder and devcontainer.json.
+fn dev_container(folder: String, config: Option<String>) -> Scope {
+    Scope::DevContainer {
+        name: crate::devcontainers::name_for(&folder, config.as_deref()),
+        key: crate::devcontainers::key(&folder, config.as_deref()),
+        folder,
+        config,
+    }
 }
 
 fn save(data_dir: &Path, store: &Store) -> EngineResult<()> {
@@ -275,7 +291,7 @@ pub fn checked(draft: &Draft, id: String, created_ms: i64) -> EngineResult<Rule>
             Scope::App { name }
         }
         // Named as the Apps list names it, from its folder rather than from what the window sent.
-        Scope::DevContainer { folder, config, .. } => Scope::DevContainer { name: crate::devcontainers::name_for(&folder, config.as_deref()), folder, config },
+        Scope::DevContainer { folder, config, .. } => dev_container(folder, config),
         scope => scope,
     };
     let query = draft.query.trim().to_string();

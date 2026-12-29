@@ -105,7 +105,21 @@ Choose a bar to narrow the query to its time, a value to add `field=value`, or a
 
 With **Log alert rules** on in [Labs](/docs/labs), **Rules** in the Logs tab watches the logs for you. A rule is a query and a threshold: at least a number of lines match within some minutes (5 errors in 5 minutes), or no line matches for some minutes (a heartbeat that stopped).
 
-A rule on a container watches that container. A rule on an app watches every container in it, so it carries on when Apply Changes or Watch replaces one. While a rule's container runs, Quayside follows its logs in the background from the moment it starts; lines written before that don't count. Rules don't take a time range in their query, since they count within their own minutes.
+**Rules** is on every Logs tab with a query field, and a rule watches what its tab shows:
+
+| Logs tab | A rule there watches |
+|---|---|
+| A container's | That container, or every container in its app when you pick the app |
+| An app's | Every container in the app, so it carries on when Apply Changes or Watch replaces one |
+| A [Podman pod's](/docs/podman#pods) | Every container in the pod, each read on its own, so `service:` matches a container's name |
+| A [dev container's](/docs/dev-containers) | The dev container's container, whichever one it is now, so the rule carries on after **Rebuild** makes a new one |
+| A [Kubernetes app's](/docs/kubernetes) | Every container in the app's pods, in the context the Apps page shows |
+
+While a rule's containers run, Quayside follows their logs in the background from the moment the rule starts; lines written before that don't count. Rules don't take a time range in their query, since they count within their own minutes. A dev container's rule made before Quayside covered dev containers names its container, and keeps watching that container by name.
+
+::shot logs-alert-rule-kube | Alert rules for the payments app on a Kubernetes cluster: Worker crash follows 2 containers in 2 pods on kind-quayside and fired on the worker container in its crash-looping pod
+
+A rule on a Kubernetes app watches the app's pods with one `kubectl get pods --watch` and follows each container in them with `kubectl logs -f` from the time it started following. The pods a rollout or a restart brings in are followed as they start, and a pod that goes away stops its follow. When the cluster can't be reached, the rule says **Can't follow** with kubectl's reason, and Quayside tries again, waiting longer each time up to a minute. A rule for no lines doesn't fire while Quayside can't read the logs. Choosing another context on the Apps page moves every rule on a Kubernetes app to it.
 
 The editor tries the rule on the lines the tab holds and says how often it would have fired. When a rule fires, Quayside shows a notification with **View Logs**, which opens the Logs tab with the rule's query, and a desktop notification while Quayside is in the background and notifications are on in [Settings](/docs/settings#notifications). It adds an insight on the [AI page](/docs/ai) for an hour, with the lines that matched and, while the [change timeline](/docs/app-details#timeline) records, what changed just before. Then it calls the rule's webhook, when it has one.
 
@@ -131,7 +145,9 @@ A rule can call an HTTPS webhook when it fires, such as a Slack or Teams incomin
 
 The matching lines go with it only when you turn on **Send the matching lines**, as a `lines` list of up to 5, with secrets masked. The address goes to your operating system's credential store (Windows Credential Manager on Windows), not to Quayside's files, and only its host shows in Quayside. Quayside calls it through your [proxy and certificate settings](/docs/network-settings), gives it 10 seconds, and doesn't follow a redirect. **Send Test** posts a test message marked `"test": true`. The rule shows how its last call went.
 
-**Settings** > **Alert rules** lists every rule, where you can turn each one off or open its Logs tab. Turning the Labs flag off stops every follow at once and keeps the rules for when you turn it back on. Kubernetes apps take queries, the summary and saved queries, but rules don't cover them yet.
+A rule on a pod sends `pod` in place of `app`, and a rule on a dev container sends `devContainer` and its `folder`. A rule on a Kubernetes app sends the app's `namespace`, the `context` and the `pod` that matched, and no `engine`, since a cluster isn't one of your engines.
+
+**Settings** > **Alert rules** lists every rule, where you can turn each one off or open its Logs tab. Turning the Labs flag off stops every follow and watch at once and keeps the rules for when you turn it back on.
 
 ## Timeline
 

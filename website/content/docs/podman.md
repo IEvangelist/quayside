@@ -22,7 +22,7 @@ A pod runs containers that share one network, so they reach each other on `local
 
 A pod's **More actions** menu has **Start** or **Stop**, **Restart**, **Generate Kubernetes YAML…**, **Copy Pod ID** and **Remove…**. Remove stops a running pod first and takes its containers with it. Volumes and images are kept.
 
-Select a pod to open its page: its endpoints, the namespaces its containers share, its infra container, networks and host name. **Containers** lists each container with its state and image, **Logs** follows the logs of all of them in one list, and **Details** has the command that made the pod, its DNS servers and extra hosts. On the [Ports](/docs/ports) page a pod's port goes to the pod.
+Select a pod to open its page: its endpoints, the namespaces its containers share, its infra container, networks and host name. **Containers** lists each container with its state and image, **Logs** follows the logs of all of them in one list, and **Details** has the command that made the pod, its DNS servers and extra hosts. On the [Ports](/docs/ports) page a pod's port goes to the pod. With [alert rules](/docs/container-details#alert-rules) on in Labs, **Rules** in the pod's Logs tab makes a rule that watches every container in the pod, including one that joins it later.
 
 ::shot podman-pod | A pod's page, with the containers it was made from kept until you remove them
 

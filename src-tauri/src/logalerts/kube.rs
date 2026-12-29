@@ -648,3 +648,153 @@ fn act(state: &mut AppPods, k: &Kubectl, app: &str, watch: u64, namespace: &str,
         }
     }
 }
+
+/// Live, against a throwaway cluster that runs containers: the one live.yml makes with
+/// `-f cluster=kind`, whose `kube::tests::live` filter picks this up, or one made for it with the
+/// variables `kube::tests` lists (never a cluster you use):
+///
+/// ```text
+/// cargo test --lib logalerts::kube::tests::live -- --ignored --test-threads=1
+/// ```
+///
+/// It works in a namespace of its own and deletes it at the end.
+#[cfg(test)]
+mod tests {
+    use std::{ffi::OsString, path::PathBuf};
+
+    use super::*;
+    use crate::{
+        logalerts::{Firing, FiringKind, Rule, When},
+        logquery::{now_ms, saved::Scope},
+    };
+
+    /// The `alerts` app: a Deployment whose worker writes three payment errors once `/tmp/go` is
+    /// there, then a heartbeat.
+    fn manifest(ns: &str) -> String {
+        format!(
+            "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: {ns}\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: alerts-worker\n  namespace: {ns}\n  labels:\n    app.kubernetes.io/part-of: alerts\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: alerts-worker\n  template:\n    metadata:\n      labels:\n        app: alerts-worker\n        app.kubernetes.io/part-of: alerts\n    spec:\n      terminationGracePeriodSeconds: 1\n      containers:\n        - name: worker\n          image: busybox:1.37\n          command: [\"sh\", \"-c\", \"echo started; while [ ! -f /tmp/go ]; do sleep 1; done; for i in 1 2 3; do echo \\\"ERROR payment failed for order $i\\\"; done; while true; do echo heartbeat; sleep 1; done\"]\n"
+        )
+    }
+
+    /// Sets an environment variable for the test and puts it back when dropped.
+    struct Env(&'static str, Option<OsString>);
+
+    impl Env {
+        fn set(name: &'static str, value: impl Into<OsString>) -> Env {
+            let previous = std::env::var_os(name);
+            // SAFETY: live tests run one at a time (`--test-threads=1`).
+            unsafe { std::env::set_var(name, value.into()) };
+            Env(name, previous)
+        }
+    }
+
+    impl Drop for Env {
+        fn drop(&mut self) {
+            // SAFETY: as in `set`.
+            unsafe {
+                match &self.1 {
+                    Some(previous) => std::env::set_var(self.0, previous),
+                    None => std::env::remove_var(self.0),
+                }
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a throwaway cluster that runs containers: QUAYSIDE_TEST_KUBECTL, QUAYSIDE_TEST_KUBECONFIG and QUAYSIDE_TEST_CONTEXT"]
+    async fn live_a_rule_follows_an_apps_pods_through_a_rollout() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}; see kube::tests"));
+        let (exe, kubeconfig, context) = (PathBuf::from(var("QUAYSIDE_TEST_KUBECTL")), var("QUAYSIDE_TEST_KUBECONFIG"), var("QUAYSIDE_TEST_CONTEXT"));
+        // The runner finds kubectl and the cluster as the app does: on PATH, and through KUBECONFIG.
+        let dirs = exe
+            .parent()
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default());
+        let _path = Env::set("PATH", std::env::join_paths(dirs).unwrap());
+        let _config = Env::set("KUBECONFIG", &kubeconfig);
+        let k = Kubectl { exe, context: context.clone(), global: vec!["--kubeconfig".into(), kubeconfig] };
+        let ns = format!("qs-live-alerts-{}", now_ms() % 1_000_000);
+        crate::engine::cli::run_with_input(&k.exe, &k.argv(["apply".to_string(), "-f".into(), "-".into()]), manifest(&ns).as_bytes(), QUERY_TIMEOUT)
+            .await
+            .unwrap();
+        let result = tokio::spawn(scenario(k.clone(), ns.clone(), context)).await;
+        runner::stop_all();
+        let _ = k.run(["delete".into(), "namespace".into(), ns, "--wait=false".into()], QUERY_TIMEOUT).await;
+        if let Err(e) = result {
+            std::panic::resume_unwind(e.into_panic());
+        }
+    }
+
+    /// Waits up to `secs` for `found` to find something, or panics saying what didn't happen.
+    async fn until<T>(secs: u64, what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+        let waited = Instant::now();
+        loop {
+            if let Some(it) = found() {
+                eprintln!("{what} after {:?}", waited.elapsed());
+                return it;
+            }
+            assert!(waited.elapsed() < Duration::from_secs(secs), "{what} didn't happen within {secs} s; the rules say {:?}", runner::statuses());
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// The pods a rule follows a container in.
+    fn pods_of(rule: &str) -> Vec<String> {
+        runner::statuses().get(rule).map(|s| s.following.iter().filter_map(|f| f.split_once('/')).map(|(pod, _)| pod.to_string()).collect()).unwrap_or_default()
+    }
+
+    fn fired(rule: &str) -> Option<Firing> {
+        runner::statuses().get(rule).and_then(|s| s.fired.first().cloned())
+    }
+
+    /// Has the worker in `pod` write its three errors, and says when.
+    async fn go(k: &Kubectl, ns: &str, pod: &str) -> i64 {
+        let at = now_ms();
+        k.run(["-n".into(), ns.into(), "exec".into(), pod.into(), "-c".into(), "worker".into(), "--".into(), "touch".into(), "/tmp/go".into()], QUERY_TIMEOUT)
+            .await
+            .unwrap();
+        at
+    }
+
+    async fn scenario(k: Kubectl, ns: String, context: String) {
+        let rollout = |verb: &str| ["-n".to_string(), ns.clone(), "rollout".into(), verb.into(), "deployment/alerts-worker".into()];
+        k.run(rollout("status").into_iter().chain(["--timeout=180s".into()]), Duration::from_secs(200)).await.unwrap();
+        let app = format!("k8s/{ns}/alerts");
+        let rule = |id: &str, count| Rule {
+            id: id.into(),
+            name: id.into(),
+            scope: Scope::App { name: app.clone() },
+            query: "\"payment failed\"".into(),
+            when: When::AtLeast { count, minutes: 10 },
+            webhook: None,
+            enabled: true,
+            created_ms: 0,
+        };
+        // `first` fires on the first pod's lines; `both` only once the pod a rollout brings writes its own.
+        runner::follow_kube(vec![rule("first", 3), rule("both", 6)], &context);
+
+        let first = until(120, "the rules follow the worker", || pods_of("first").first().cloned()).await;
+        assert_eq!(runner::statuses()["first"].following, [format!("{first}/worker")], "one follow, of the app's only container");
+        assert_eq!(runner::statuses()["first"].context.as_deref(), Some(context.as_str()));
+        let wrote = go(&k, &ns, &first).await;
+        let f = until(60, "the rule fired", || fired("first")).await;
+        eprintln!("fired {} ms after the worker was told to write its errors", f.at - wrote);
+        assert_eq!((f.kind, f.matches, f.container.as_deref(), f.pod.as_deref()), (FiringKind::AtLeast, 3, Some("worker"), Some(first.as_str())));
+        assert_eq!((f.engine, f.context.as_deref()), (None, Some(context.as_str())));
+        assert_eq!(f.lines.len(), 3, "{:?}", f.lines);
+        assert!(fired("both").is_none(), "three of six");
+
+        // A rollout replaces the pod: the new one is followed and the old one isn't.
+        k.run(rollout("restart"), QUERY_TIMEOUT).await.unwrap();
+        let second = until(180, "the rules follow the new pod", || {
+            let pods = pods_of("both");
+            (pods.len() == 1 && pods[0] != first).then(|| pods[0].clone())
+        })
+        .await;
+        let wrote = go(&k, &ns, &second).await;
+        let f = until(60, "the rule fired on the new pod", || fired("both")).await;
+        eprintln!("fired {} ms after the new pod's worker was told to write its errors", f.at - wrote);
+        assert_eq!((f.matches, f.container.as_deref(), f.pod.as_deref()), (6, Some("worker"), Some(second.as_str())));
+    }
+}

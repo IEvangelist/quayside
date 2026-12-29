@@ -27,19 +27,19 @@ use crate::{
 };
 
 /// The CLI the tests run, pinned.
-const CLI: &str = "@devcontainers/cli@0.93.0";
+pub(crate) const CLI: &str = "@devcontainers/cli@0.93.0";
 
 on_every_engine!(dev_container_lifecycle);
 
-fn npx() -> Option<PathBuf> {
+pub(crate) fn npx() -> Option<PathBuf> {
     let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     let name = if cfg!(windows) { "npx.cmd" } else { "npx" };
     dirs.iter().map(|d| d.join(name)).find(|p| p.is_file())
 }
 
-/// The sample, in a folder of the test's own.
-fn sample(engine: EngineKind) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("quayside-live-devc-{}", format!("{engine:?}").to_lowercase()));
+/// The sample, in a folder of the test's own: `<name>-<engine>` in the temp folder.
+pub(crate) fn sample(name: &str, engine: EngineKind) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("{name}-{}", format!("{engine:?}").to_lowercase()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".devcontainer")).unwrap();
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/devcontainers/hello/.devcontainer/devcontainer.json");
@@ -49,7 +49,7 @@ fn sample(engine: EngineKind) -> PathBuf {
 
 /// How the CLI reaches the engine: its own CLI, or for WSL Containers, Quayside's Docker API on a
 /// private pipe with the docker CLI on PATH.
-async fn route(b: &Backend) -> Option<Route> {
+pub(crate) async fn route(b: &Backend) -> Option<Route> {
     #[cfg(windows)]
     if b.kind == EngineKind::Wslc {
         let Some(docker) = crate::engine::cli::find_executable("docker", &[]) else {
@@ -63,7 +63,7 @@ async fn route(b: &Backend) -> Option<Route> {
 }
 
 /// Removes every container of the sample's folder, and any image the CLI built for it.
-async fn clean(b: &Backend, folder: &str) {
+pub(crate) async fn clean(b: &Backend, folder: &str) {
     if let Ok(all) = b.containers().await {
         for c in all.iter().filter(|c| c.devcontainer.as_ref().is_some_and(|d| paths::same(&d.folder, folder))) {
             let _ = b.remove(ObjectType::Container, &c.id, true).await;
@@ -82,7 +82,7 @@ async fn dev_container_lifecycle(b: Backend) {
         eprintln!("skipped: npx (Node.js) isn't on PATH");
         return;
     };
-    let dir = sample(b.kind);
+    let dir = sample("quayside-live-devc", b.kind);
     let folder = paths::label_form(&dir.to_string_lossy());
     clean(&b, &folder).await;
     let Some(route) = route(&b).await else {
