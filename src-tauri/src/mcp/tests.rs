@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     confirm::{Book, Decision, Prompt},
     pipe,
-    policy::Level,
+    policy::{Level, ToolLevel},
     server,
     tools::{AppStage, Host, JobEvent},
 };
@@ -25,6 +25,7 @@ use crate::{
         error::{EngineError, EngineResult},
         model::EngineKind,
     },
+    gateway::tests::{self as gateway_tests, InProcess},
     locks::LockExt,
 };
 
@@ -40,11 +41,16 @@ struct FakeHost {
     dir: Mutex<std::path::PathBuf>,
     /// Parallel stacks, on or off for this connection.
     stacks: Mutex<bool>,
+    gateway: Mutex<Option<Arc<crate::gateway::Gateway>>>,
 }
 
 impl Host for FakeHost {
     fn active(&self) -> Option<EngineKind> {
         self.engine.as_ref().map(|b| b.kind)
+    }
+
+    fn gateway(&self) -> Option<Arc<crate::gateway::Gateway>> {
+        self.gateway.lock_safe().clone()
     }
 
     fn backend(&self) -> EngineResult<Backend> {
@@ -108,6 +114,7 @@ fn host(engine: Option<Backend>) -> Arc<FakeHost> {
         sandbox_policy: Mutex::default(),
         dir: Mutex::new(std::env::temp_dir().join("quayside-mcp-test")),
         stacks: Mutex::new(false),
+        gateway: Mutex::default(),
     })
 }
 
@@ -123,6 +130,11 @@ async fn connect(host: Arc<FakeHost>, tag: &str) -> (Client, CancellationToken) 
 }
 
 async fn connect_with(host: Arc<FakeHost>, tag: &str, capabilities: ClientCapabilities) -> (Client, CancellationToken) {
+    connect_session(host, tag, capabilities, false).await
+}
+
+/// `connect_with`, for `quayside mcp --gateway` when `gateway` is set.
+async fn connect_session(host: Arc<FakeHost>, tag: &str, capabilities: ClientCapabilities, gateway: bool) -> (Client, CancellationToken) {
     let name = pipe::test_address(tag);
     let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
     let stop = CancellationToken::new();
@@ -130,7 +142,7 @@ async fn connect_with(host: Arc<FakeHost>, tag: &str, capabilities: ClientCapabi
     let serving = stop.clone();
     tokio::spawn(async move {
         let stream = listener.accept().await.unwrap().expect("the same user may connect");
-        let session = server::Session::new(host, 1, Arc::new(|_, _| {}));
+        let session = server::Session::new(host, 1, Arc::new(|_, _| {})).with_gateway(gateway);
         if let Ok(running) = session.serve_with_ct(tokio::io::split(stream), serving).await {
             let _ = running.waiting().await;
         }
@@ -1010,4 +1022,187 @@ fn a_tool_call_leaves_a_runtime_thread_most_of_its_stack() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+// ───────────── The MCP gateway ─────────────
+
+/// A host whose gateway has one server, `name`, that runs in this process once it's called.
+fn with_gateway(tag: &str, name: &str, levels: &[(&str, ToolLevel)]) -> (Arc<FakeHost>, Arc<InProcess>, std::path::PathBuf) {
+    let dir = gateway_tests::dir(tag);
+    let launch = Arc::new(InProcess::default());
+    gateway_tests::added(&dir, name, levels);
+    let host = host(None);
+    *host.gateway.lock_safe() = Some(crate::gateway::Gateway::for_tests(dir.clone(), launch.clone()));
+    (host, launch, dir)
+}
+
+/// The flight record's tool calls for a gateway server: tool, whether it worked, and how it was allowed.
+fn recorded_calls(dir: &std::path::Path, name: &str) -> Vec<(String, bool, Option<String>)> {
+    let server = crate::gateway::load(dir).into_iter().find(|s| s.name == name).unwrap();
+    crate::sandbox::flight::read(dir, server.record_id())
+        .into_iter()
+        .filter_map(|e| match e {
+            crate::sandbox::flight::Event::Tool { tool, ok, consent, .. } => Some((tool, ok, consent)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn tool_names(tools: Vec<rmcp::model::Tool>) -> Vec<String> {
+    tools.into_iter().map(|t| t.name.to_string()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gateway_connection_offers_each_server_as_a_toolset_of_its_own() {
+    let (host, launch, dir) = with_gateway("offers", "everything", &[("wipe", ToolLevel::Off)]);
+
+    let (plain, stop_plain) = connect(host.clone(), "gateway-plain").await;
+    assert!(!tool_names(plain.list_all_tools().await.unwrap()).iter().any(|n| n.contains('.')));
+    let (failed, text) = call(&plain, "load_toolset", json!({ "toolsets": ["everything"] })).await;
+    assert!(failed && text.contains("no toolset named everything"), "without --gateway the servers aren't offered: {text}");
+    assert!(plain.call_tool(CallToolRequestParams::new("everything.echo")).await.is_err(), "nor are their tools");
+    stop_plain.cancel();
+
+    let (client, stop) = connect_session(host.clone(), "gateway-offers", ClientCapabilities::default(), true).await;
+    assert!(client.peer_info().unwrap().instructions.as_deref().unwrap_or_default().contains("<server>.<tool>"));
+    let listed = client.list_all_tools().await.unwrap();
+    let load = listed.iter().find(|t| t.name == "load_toolset").unwrap();
+    assert!(load.description.as_deref().unwrap_or_default().contains("everything: Test, MCP server"), "{:?}", load.description);
+    assert!(serde_json::to_string(&load.input_schema).unwrap().contains("\"everything\""), "and takes its name");
+    assert_eq!(listed.len(), super::tools::CORE_TOOLS.len() + 1, "a server's tools wait until its toolset loads");
+    assert_eq!(launch.launches.load(std::sync::atomic::Ordering::SeqCst), 0, "listing starts nothing");
+
+    let (failed, text) = call(&client, "load_toolset", json!({ "toolsets": ["everything", "images"] })).await;
+    assert!(!failed, "{text}");
+    assert_eq!(launch.launches.load(std::sync::atomic::Ordering::SeqCst), 1, "Quayside didn't know its tools yet, so it started it to read them");
+    let reply: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(reply["loaded"], json!(["images", "everything"]));
+    let theirs: Vec<&str> = reply["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).filter(|n| n.contains('.')).collect();
+    assert_eq!(theirs, ["everything.echo", "everything.fail", "everything.whoami"], "named after their server, and an Off tool isn't offered");
+    let listed = tool_names(client.list_all_tools().await.unwrap());
+    assert!(listed.contains(&"everything.echo".to_string()) && listed.contains(&"list_images".to_string()) && !listed.contains(&"everything.wipe".to_string()));
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gateway_tool_is_off_asks_first_or_runs() {
+    let (host, launch, dir) = with_gateway("levels", "levels", &[("wipe", ToolLevel::Off), ("whoami", ToolLevel::Allow)]);
+    let (client, stop) = connect_session(host.clone(), "gateway-levels", ClientCapabilities::default(), true).await;
+    let reached = |tool: &str| launch.server.calls.lock_safe().iter().filter(|(t, _)| t == tool).count();
+
+    let (failed, text) = call(&client, "levels.wipe", json!({})).await;
+    assert!(failed && text.contains("turned levels.wipe off"), "Off refuses: {text}");
+    assert!(host.prompts.lock_safe().is_empty() && reached("wipe") == 0, "without asking, and the server never hears of it");
+
+    let (failed, text) = call(&client, "levels.echo", json!({ "text": "hi" })).await;
+    assert!(failed && text.contains("declined"), "Ask First asks, and the user said no: {text}");
+    assert_eq!(reached("echo"), 0, "a denied call never reaches the server");
+    let prompt = host.prompts.lock_safe()[0].clone();
+    assert_eq!((prompt.tool.as_str(), prompt.title.as_str()), ("levels.echo", "Run echo on Test?"));
+    let shown = prompt.server.expect("the prompt names the server");
+    assert_eq!((shown.name.as_str(), shown.publisher.as_str(), shown.local), ("levels", "github.com/test", true));
+    assert!(shown.arguments.contains("\"hi\""), "and shows the arguments: {}", shown.arguments);
+
+    *host.answer.lock_safe() = Decision::AllowSession;
+    assert_eq!(call(&client, "levels.echo", json!({ "text": "hi" })).await, (false, "echo: hi".to_string()));
+    assert_eq!(call(&client, "levels.echo", json!({ "text": "again" })).await, (false, "echo: again".to_string()));
+    assert_eq!(host.prompts.lock_safe().len(), 2, "allowed for the session, it asked once more and then ran");
+
+    *host.answer.lock_safe() = Decision::Deny;
+    let (failed, text) = call(&client, "levels.whoami", json!({})).await;
+    assert!(!failed && text.contains(super::redact::MASK) && !text.contains(gateway_tests::SECRET), "Allow runs without asking: {text}");
+    assert_eq!(host.prompts.lock_safe().len(), 2);
+
+    let (failed, text) = call(&client, "levels.nope", json!({})).await;
+    assert!(failed && text.contains("levels has no tool named nope"), "{text}");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each server has a grant scope of its own, `mcp:<server>`: allowing a tool for the session there
+/// allows it nowhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_grant_covers_its_own_server_only() {
+    let (host, _launch, dir) = with_gateway("scope", "scoped", &[]);
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let grants: Arc<Mutex<super::confirm::Grants>> = Arc::default();
+    let ctx = super::tools::Ctx {
+        host: host.clone(),
+        session: 1,
+        client: "Test Agent".into(),
+        grants: grants.clone(),
+        progress: Arc::new(|_| Box::pin(async {})),
+        bound: None,
+    };
+    let (result, consent) = super::tools::gateway::call(&ctx, "scoped", "echo", json!({ "text": "x" }).as_object().cloned()).await;
+    assert_eq!((result.unwrap().is_error, consent), (Some(false), Some(super::tools::Consent::AllowedForSession)));
+    let grants = grants.lock_safe();
+    assert_eq!(super::confirm::gateway_scope("scoped"), "mcp:scoped");
+    assert!(grants.covers("scoped.echo", "mcp:scoped", false));
+    assert!(!grants.covers("scoped.echo", "mcp:other", false) && !grants.covers("scoped.echo", "engine:docker", false));
+    drop(grants);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_call_log_names_server_and_tool_and_never_holds_a_secret() {
+    let (host, _launch, dir) = with_gateway("log", "logged", &[("echo", ToolLevel::Allow), ("fail", ToolLevel::Allow)]);
+    let (client, stop) = connect_session(host.clone(), "gateway-log", ClientCapabilities::default(), true).await;
+    let (failed, text) = call(&client, "logged.echo", json!({ "text": gateway_tests::SECRET })).await;
+    assert!(!failed && !text.contains(gateway_tests::SECRET), "{text}");
+    assert!(call(&client, "logged.fail", json!({})).await.0);
+    assert!(call(&client, "logged.wipe", json!({})).await.0, "asked, and denied");
+
+    let log: Vec<crate::telemetry::Call> = crate::telemetry::since(0).into_iter().filter(|c| c.operation.starts_with("MCP · logged.")).collect();
+    let seen: Vec<(&str, Option<&str>)> = log.iter().map(|c| (c.operation.as_str(), c.status.as_deref())).collect();
+    assert_eq!(
+        seen,
+        [
+            ("MCP · logged.echo", Some("Allowed by your policy")),
+            ("MCP · logged.fail", Some("Allowed by your policy")),
+            ("MCP · logged.wipe", Some("Denied by you"))
+        ]
+    );
+    assert_eq!(log[1].error.as_deref(), Some("it broke"));
+    for c in &log {
+        let text = serde_json::to_string(c).unwrap();
+        assert!(!text.contains(gateway_tests::SECRET), "{text}");
+    }
+    assert!(log[0].detail.contains("Test Agent · logged.echo"), "{}", log[0].detail);
+
+    assert_eq!(
+        recorded_calls(&dir, "logged"),
+        [
+            ("logged.echo".to_string(), true, Some("Allowed by your policy".to_string())),
+            ("logged.fail".to_string(), false, Some("Allowed by your policy".to_string())),
+            ("logged.wipe".to_string(), false, Some("Denied by you".to_string())),
+        ],
+        "the server's flight record has each call, without its arguments"
+    );
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The gateway's budget (docs/performance.md): under 20 ms of its own per call. This is an agent's
+/// call to an allowed tool of a running server through the session, the tool's level and the
+/// gateway, to a server that answers at once, so the time is all Quayside's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gateway_call_adds_under_20_ms() {
+    let (host, _launch, dir) = with_gateway("overhead", "fast", &[("echo", ToolLevel::Allow)]);
+    let (client, stop) = connect_session(host, "gateway-overhead", ClientCapabilities::default(), true).await;
+    assert!(!call(&client, "fast.echo", json!({ "text": "start" })).await.0, "the first call starts it");
+    let mut times = Vec::new();
+    for i in 0..200 {
+        let began = std::time::Instant::now();
+        let (failed, _) = call(&client, "fast.echo", json!({ "text": format!("call {i}") })).await;
+        times.push(began.elapsed());
+        assert!(!failed);
+    }
+    times.sort();
+    let (median, p95) = (times[times.len() / 2], times[times.len() * 95 / 100]);
+    println!("A gateway call through Quayside: median {median:?}, p95 {p95:?}");
+    assert!(median < std::time::Duration::from_millis(20), "median {median:?}");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
 }

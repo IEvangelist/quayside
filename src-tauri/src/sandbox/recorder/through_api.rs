@@ -1,7 +1,7 @@
 //! The recorder against a stand-in for an engine's API on this computer, a named pipe on Windows
 //! and a Unix socket elsewhere, as Docker's own are: following the gateway again after its log
-//! breaks off mid-line, the engine's commands standing in when nothing answers, and the first
-//! readings of a sandbox's use.
+//! breaks off mid-line, the engine's commands standing in when nothing answers, the first
+//! readings of a sandbox's use, and an MCP server's sandbox read only after a call.
 
 use std::{
     convert::Infallible,
@@ -25,7 +25,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{Heard, api, api::tests::frame, follow_gateway, read_through_commands, sample};
+use super::{Heard, api, api::tests::frame, follow_gateway, read_through_commands, record_when_used, sample, used};
 use crate::{
     dockerapi::upstream::Route,
     engine::{Backend, model::EngineKind},
@@ -255,6 +255,50 @@ async fn the_first_sample_comes_a_second_after_the_first_reading_with_its_cpu_si
     assert_eq!(read_through_commands(&s.id), None);
     token.cancel();
     sampling.await.unwrap();
+}
+
+#[tokio::test]
+async fn an_mcp_servers_sandbox_is_read_once_after_a_call_and_never_followed() {
+    let answer: Answer = Arc::new(|request, n| {
+        if request.uri().path().ends_with("/logs") {
+            return reply(MULTIPLEXED, full([frame(1, &format!("{A}\n")), frame(1, &format!("{C}\n"))].concat()));
+        }
+        // The read comes first, then two readings a second apart: a quarter of a second of CPU between them.
+        let (cpu, system) = if n == 2 { (1_000_000_000, 10_000_000_000_000) } else { (1_250_000_000, 10_004_000_000_000) };
+        reply("application/json", full(reading(cpu, system).into_bytes()))
+    });
+    let (way, seen) = stand_in("server-reads", answer);
+    let serves = crate::sandbox::Serves { server: "5c1d9e02".into(), entrypoint: None, args: Vec::new(), plain: None };
+    let s = Sandbox { serves: Some(serves), ..open("srvapi01") };
+    let (tx, mut rx) = unbounded_channel();
+    let token = CancellationToken::new();
+    let recording = tokio::spawn(record_when_used(docker("docker", &[]), s.clone(), 0, Some(way), tx, token.clone()));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(seen.lock().unwrap().is_empty(), "nothing is asked while the server is idle");
+
+    used(&s.id);
+    let mut heard = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while heard.len() < 3
+        && let Ok(Some(h)) = tokio::time::timeout_at(deadline, rx.recv()).await
+    {
+        heard.push(h);
+    }
+    let hosts_heard: Vec<String> = heard.iter().filter_map(|h| if let Heard::Access(a) = h { Some(a.host.clone()) } else { None }).collect();
+    assert_eq!(hosts_heard, ["github.com", "registry.npmjs.org"]);
+    assert!(heard.iter().any(|h| matches!(h, Heard::Sample(Event::Sample { cpu_pct, .. }) if (cpu_pct - 25.0).abs() < 1e-9)), "a sample with its CPU");
+    let asked = seen.lock().unwrap().clone();
+    assert_eq!(asked[0], "/containers/quayside-sbx-srvapi01-egress/logs?follow=0&stdout=1&stderr=1", "read once, from the log's start");
+    assert_eq!(asked[1..], ["/containers/quayside-sbx-srvapi01/stats?stream=0&one-shot=1"; 2]);
+
+    token.cancel();
+    recording.await.unwrap();
+    let asked = seen.lock().unwrap().clone();
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert!(asked[3].contains("follow=0") && asked[3].ends_with("&since=1798491583"), "read once more as it stops: {}", asked[3]);
+    assert!(hosts(&mut rx, 1, 1).await.is_empty(), "nothing is heard twice");
+    assert_eq!(read_through_commands(&s.id), None);
+    super::forget(&s.id);
 }
 
 /// Quayside's endpoint serves `\\.\pipe\docker_engine` where nothing else does. Read directly, a

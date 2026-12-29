@@ -3,10 +3,10 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { Bot, ShieldExclamationPoint } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { api, engineNames, type McpDecision, type McpPrompt } from "../lib/api";
-import { useT } from "../lib/i18n";
+import { api, engineNames, type McpDecision, type McpPrompt, type McpPromptServer } from "../lib/api";
 import { bindListener } from "../lib/listen";
 import { mcpPromptNotice } from "../lib/mcp";
+import { T, useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { Button } from "./ui";
 
@@ -32,6 +32,40 @@ export function HostAccess({ items }: { items: string[] }) {
           <li key={item}>{item}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** A gateway tool's request: whose tool it is, where it runs, and exactly what it will be sent. */
+function McpConfirmServer({ server, tool }: { server: McpPromptServer; tool: string }) {
+  const t = useT();
+  return (
+    <div className="mcp-confirm-server">
+      <p className="mcp-confirm-server-who">
+        {server.local ? (
+          <span className="labs-chip stencil">{t("mcp.confirm.server.sandbox", "Sandbox")}</span>
+        ) : (
+          <span className="labs-chip stencil remote-chip">{t("mcp.confirm.server.remote", "Remote")}</span>
+        )}
+        <span>
+          <T
+            id="mcp.confirm.server.who"
+            message="{{tool}} from {{server}}, published by {{publisher}}"
+            values={{
+              tool: (
+                <span className="mono" translate="no">
+                  {tool}
+                </span>
+              ),
+              server: server.title,
+              publisher: <span translate="no">{server.publisher}</span>,
+            }}
+          />
+        </span>
+      </p>
+      <pre className="mcp-confirm-args mono" aria-label={t("mcp.confirm.server.arguments", "Arguments it will be sent")} tabIndex={0}>
+        {server.arguments}
+      </pre>
     </div>
   );
 }
@@ -124,6 +158,7 @@ export function McpConfirm() {
                   </span>
                 </p>
                 <p id={`mcp-confirm-detail-${current.id}`}>{current.detail}</p>
+                {current.server && <McpConfirmServer server={current.server} tool={current.tool} />}
                 {current.diff && current.diff.length > 0 && (
                   <Suspense fallback={null}>
                     <DiffView file={current.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={current.diff} />
@@ -141,7 +176,12 @@ export function McpConfirm() {
                     : reaching
                       ? t("mcp.confirm.note.reaching", "Quayside asks every time an agent wants to reach this computer past its containers.")
                       : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
-                  Unanswered requests are denied after 2 minutes. Engine: {engineNames[current.engine]}.
+                  Unanswered requests are denied after 2 minutes.{" "}
+                  {current.server ? (
+                    t("mcp.confirm.note.server", "Set {{tool}} to Allow or Off on the server's page to stop being asked.", { tool: current.tool })
+                  ) : (
+                    t("mcp.confirm.note.engine", "Engine: {{engine}}.", { engine: engineNames[current.engine] })
+                  )}
                 </p>
                 {queue.length > 1 && <p className="mcp-confirm-note">{queue.length - 1} more waiting after this one.</p>}
               </div>

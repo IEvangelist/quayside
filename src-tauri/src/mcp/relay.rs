@@ -32,14 +32,33 @@ pub fn all_tools_arg<I: IntoIterator<Item = OsString>>(args: I) -> bool {
     args.into_iter().skip(2).any(|a| a == "--all-tools")
 }
 
-/// The first line a relay sends for --all-tools, before any MCP.
-pub fn options_header() -> String {
-    format!("{}\n", json!({ "quaysideOptions": { "allTools": true } }))
+/// `quayside mcp --gateway`: the agent also gets the MCP servers added to Quayside's gateway, each
+/// a toolset of its own.
+pub fn gateway_arg<I: IntoIterator<Item = OsString>>(args: I) -> bool {
+    args.into_iter().skip(2).any(|a| a == "--gateway")
 }
 
-/// Whether a first line is the --all-tools header. Any other first line is the agent's first MCP message.
-pub fn read_options(line: &[u8]) -> bool {
-    serde_json::from_slice::<Value>(line).ok().and_then(|v| v.get("quaysideOptions")?.get("allTools")?.as_bool()).unwrap_or(false)
+/// What a relay asks for before any MCP.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    pub all_tools: bool,
+    pub gateway: bool,
+}
+
+/// The first line a relay sends for --all-tools or --gateway, before any MCP.
+pub fn options_header(options: Options) -> String {
+    format!("{}\n", json!({ "quaysideOptions": { "allTools": options.all_tools, "gateway": options.gateway } }))
+}
+
+/// The options a first line asks for, if it's an options header. Any other first line is the
+/// agent's first MCP message.
+pub fn read_options(line: &[u8]) -> Option<Options> {
+    let value: Value = serde_json::from_slice(line).ok()?;
+    let options = value.get("quaysideOptions")?;
+    let flag = |name: &str| options.get(name).and_then(Value::as_bool);
+    let parsed = Options { all_tools: flag("allTools").unwrap_or(false), gateway: flag("gateway").unwrap_or(false) };
+    // A header that names neither option as a boolean isn't one.
+    (flag("allTools").is_some() || flag("gateway").is_some()).then_some(parsed)
 }
 
 /// The first line a handed-off relay sends, before any MCP: which sandbox, and its key.
@@ -63,7 +82,8 @@ pub fn run() -> i32 {
             return 1;
         }
     };
-    let code = runtime.block_on(relay(sandbox_arg(std::env::args_os()), all_tools_arg(std::env::args_os())));
+    let options = Options { all_tools: all_tools_arg(std::env::args_os()), gateway: gateway_arg(std::env::args_os()) };
+    let code = runtime.block_on(relay(sandbox_arg(std::env::args_os()), options));
     // A read of standard input may still be blocked; it ends with the process.
     runtime.shutdown_timeout(Duration::from_millis(100));
     code
@@ -74,10 +94,10 @@ fn say(message: &str) {
     let _ = writeln!(std::io::stderr(), "{message}");
 }
 
-async fn relay(sandbox: Option<String>, all_tools: bool) -> i32 {
-    // A sandbox hand-off lists that sandbox's tools only, so --all-tools doesn't apply to it.
+async fn relay(sandbox: Option<String>, options: Options) -> i32 {
+    // A sandbox hand-off lists that sandbox's tools only, so --all-tools and --gateway don't apply to it.
     let header = match sandbox {
-        None => all_tools.then(options_header),
+        None => (options.all_tools || options.gateway).then(|| options_header(options)),
         Some(id) => match std::env::var(crate::sandbox::KEY_ENV) {
             Ok(key) if !key.trim().is_empty() => Some(handoff_header(&id, key.trim())),
             _ => {
@@ -188,11 +208,22 @@ mod tests {
         assert!(all_tools_arg(args(&["quayside", "mcp", "--all-tools"])));
         assert!(!all_tools_arg(args(&["quayside", "mcp"])));
         assert!(!all_tools_arg(args(&["quayside", "--all-tools", "mcp"])), "only after mcp");
-        let header = options_header();
+        let header = options_header(Options { all_tools: true, gateway: false });
         assert!(header.ends_with('\n') && header.matches('\n').count() == 1, "one line");
-        assert!(read_options(header.trim_end().as_bytes()));
+        assert_eq!(read_options(header.trim_end().as_bytes()), Some(Options { all_tools: true, gateway: false }));
         assert_eq!(read_handoff(header.trim_end().as_bytes()), None, "it opens no sandbox");
-        assert!(!read_options(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#));
-        assert!(!read_options(br#"{"quaysideOptions":{"allTools":"yes"}}"#));
+        assert_eq!(read_options(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#), None);
+        assert_eq!(read_options(br#"{"quaysideOptions":{"allTools":"yes"}}"#), None);
+        assert_eq!(read_options(br#"{"quaysideOptions":{"allTools":true}}"#), Some(Options { all_tools: true, gateway: false }), "what earlier relays send");
+    }
+
+    #[test]
+    fn the_gateway_is_asked_for_with_the_same_line() {
+        assert!(gateway_arg(args(&["quayside", "mcp", "--gateway"])));
+        assert!(!gateway_arg(args(&["quayside", "--gateway", "mcp"])), "only after mcp");
+        let both = Options { all_tools: true, gateway: true };
+        assert_eq!(read_options(options_header(both).trim_end().as_bytes()), Some(both));
+        let gateway = Options { all_tools: false, gateway: true };
+        assert_eq!(read_options(options_header(gateway).trim_end().as_bytes()), Some(gateway));
     }
 }

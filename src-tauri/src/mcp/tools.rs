@@ -68,6 +68,7 @@ mod devices;
 mod domains;
 mod energy;
 pub(crate) mod extensions;
+pub(crate) mod gateway;
 mod kubernetes;
 mod machines;
 mod models;
@@ -151,6 +152,10 @@ pub trait Host: Send + Sync + 'static {
     fn extension_tool(&self, call: extensions::ToolCall) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + '_>> {
         let _ = call;
         Box::pin(std::future::ready(Err("Extension tools run in Quayside's window, and there's no window here.".to_string())))
+    }
+    /// The MCP gateway, whose servers' tools a `--gateway` connection lists. Tests supply their own.
+    fn gateway(&self) -> Option<Arc<crate::gateway::Gateway>> {
+        None
     }
 }
 
@@ -707,6 +712,18 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Read,
         open_world: true,
     },
+    reader(
+        "list_mcp_servers",
+        "List MCP Servers",
+        "MCP servers the user added to Quayside's gateway: state, tools, last error. Run as quayside mcp --gateway, each is a toolset of <server>.<tool> tools.",
+    ),
+    Spec {
+        name: "search_mcp_registry",
+        title: "Search MCP Registry",
+        description: "Searches the MCP Registry for servers to suggest. Only the user adds one, in Quayside.",
+        effect: Effect::Read,
+        open_world: true,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -843,6 +860,7 @@ pub const TOOLSETS: &[Toolset] = &[
         summary: "Windows containers' setup, and whether a Windows image runs here",
         tools: &["get_windows_engine", "check_windows_image"],
     },
+    Toolset { name: "gateway", summary: "MCP servers the user added, and the MCP Registry", tools: &["list_mcp_servers", "search_mcp_registry"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -869,6 +887,8 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("detach_usb_device", crate::features::FeatureId::UsbDevices),
     ("get_windows_engine", crate::features::FeatureId::WindowsContainers),
     ("check_windows_image", crate::features::FeatureId::WindowsContainers),
+    ("list_mcp_servers", crate::features::FeatureId::McpGateway),
+    ("search_mcp_registry", crate::features::FeatureId::McpGateway),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -905,11 +925,18 @@ impl ExtLoaded {
 /// Not in SPECS: only an MCP connection has a list to add to.
 pub const LOAD_TOOLSET: &str = "load_toolset";
 
-fn load_toolset_tool(open: &impl Fn(&str) -> bool, ext: &[extensions::Offer]) -> Tool {
-    let sets: Vec<String> = offered(open).map(|t| format!("{}: {}", t.name, t.summary)).chain(ext.iter().map(|o| format!("{}: {}", o.id, o.summary))).collect();
+/// load_toolset, offering Quayside's toolsets, installed extensions' and, on a `--gateway`
+/// connection, the gateway's servers not loaded yet, by name and what each offers.
+fn load_toolset_tool(open: &impl Fn(&str) -> bool, ext: &[extensions::Offer], servers: &[(String, String)]) -> Tool {
+    let sets: Vec<String> = offered(open)
+        .map(|t| format!("{}: {}", t.name, t.summary))
+        .chain(ext.iter().map(|o| format!("{}: {}", o.id, o.summary)))
+        .chain(servers.iter().map(|(name, what)| format!("{name}: {what}")))
+        .collect();
     let description =
         format!("Adds a group of Quayside's tools to your list and returns them. Load one when the tools you have don't cover the task. {}.", sets.join("; "));
-    let names: Vec<String> = offered(open).map(|t| t.name.to_string()).chain(ext.iter().map(|o| o.id.clone())).collect();
+    let names: Vec<String> =
+        offered(open).map(|t| t.name.to_string()).chain(ext.iter().map(|o| o.id.clone())).chain(servers.iter().map(|(name, _)| name.clone())).collect();
     let schema =
         object(json!({ "toolsets": { "type": "array", "items": { "type": "string", "enum": names }, "minItems": 1, "uniqueItems": true } }), &["toolsets"]);
     let schema = match schema {
@@ -979,26 +1006,27 @@ pub fn listed(name: &str, loaded: &[&str]) -> bool {
 /// are left out while it's off.
 #[cfg(test)]
 pub fn listed_catalog(loaded: &[&str]) -> Vec<Tool> {
-    listed_catalog_with(loaded, &ExtLoaded::default())
+    listed_catalog_with(loaded, &ExtLoaded::default(), &[])
 }
 
-/// The tools a connection lists, with the extensions' toolsets it loaded.
-pub fn listed_catalog_with(loaded: &[&str], ext: &ExtLoaded) -> Vec<Tool> {
-    listed_catalog_ext(loaded, ext, &open, &extensions::offered())
+/// The tools a connection lists, with the extensions' toolsets it loaded. On a `--gateway`
+/// connection, load_toolset also offers `servers`, the gateway's servers it hasn't loaded.
+pub fn listed_catalog_with(loaded: &[&str], ext: &ExtLoaded, servers: &[(String, String)]) -> Vec<Tool> {
+    listed_catalog_ext(loaded, ext, &open, &extensions::offered(), servers)
 }
 
 #[cfg(test)]
 fn listed_catalog_where(loaded: &[&str], open: &impl Fn(&str) -> bool) -> Vec<Tool> {
-    listed_catalog_ext(loaded, &ExtLoaded::default(), open, &[])
+    listed_catalog_ext(loaded, &ExtLoaded::default(), open, &[], &[])
 }
 
-fn listed_catalog_ext(loaded: &[&str], ext: &ExtLoaded, open: &impl Fn(&str) -> bool, offers: &[extensions::Offer]) -> Vec<Tool> {
+fn listed_catalog_ext(loaded: &[&str], ext: &ExtLoaded, open: &impl Fn(&str) -> bool, offers: &[extensions::Offer], servers: &[(String, String)]) -> Vec<Tool> {
     let mut tools: Vec<Tool> = SPECS.iter().filter(|s| listed(s.name, loaded) && open(s.name)).map(|s| tool(s, schema(s.name))).collect();
     for offer in offers.iter().filter(|o| ext.has(&o.id)) {
         tools.extend(offer.tools());
     }
-    if offered(open).any(|t| !loaded.contains(&t.name)) || offers.iter().any(|o| !ext.has(&o.id)) {
-        tools.push(load_toolset_tool(open, offers));
+    if offered(open).any(|t| !loaded.contains(&t.name)) || offers.iter().any(|o| !ext.has(&o.id)) || !servers.is_empty() {
+        tools.push(load_toolset_tool(open, offers, servers));
     }
     tools
 }
@@ -1406,6 +1434,13 @@ fn schema(name: &str) -> Value {
         "check_windows_image" => {
             object(json!({ "image": { "type": "string", "description": "Like mcr.microsoft.com/windows/nanoserver:ltsc2022." } }), &["image"])
         }
+        "search_mcp_registry" => object(
+            json!({
+                "query": { "type": "string", "description": "Words in a server's name, such as github or postgres." },
+                "cursor": { "type": "string", "description": "next from the last page." }
+            }),
+            &["query"],
+        ),
         "update_image" => {
             object(json!({ "image": tagged_image(), "recreate": { "type": "boolean", "description": "Recreate its containers. Default true." } }), &["image"])
         }
@@ -1678,6 +1713,8 @@ fn needs_engine(name: &str) -> bool {
             | "detach_usb_device"
             | "get_windows_engine"
             | "check_windows_image"
+            | "list_mcp_servers"
+            | "search_mcp_registry"
     )
 }
 
@@ -2312,6 +2349,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             windows::engine().await.map(render)
         }),
         "check_windows_image" => boxed(move || async move { windows::check_image(ctx, spec, parse(args)?, consent).await.map(render) }),
+        "list_mcp_servers" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            gateway::list(ctx).map(render)
+        }),
+        "search_mcp_registry" => boxed(move || async move { gateway::search(ctx, parse(args)?).await.map(render) }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -3145,7 +3187,6 @@ async fn ask_tool(
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
     let destructive = effect == Effect::Destroy;
-    let always = destructive || !host.is_empty();
     // Read only wins over anything allowed earlier in the session.
     match policy::decide_call(ctx.host.policy(scope), effect, !host.is_empty()) {
         Verdict::Refuse => {
@@ -3167,7 +3208,32 @@ async fn ask_tool(
         }
         Verdict::Ask => {}
     }
-    if ctx.grants.lock_safe().covers(name, scope, always) {
+    let asking = Asking { tool: name.to_string(), destructive, engine, scope: scope.to_string(), title, detail, diff, files, host, server: None };
+    confirm_with_user(ctx, asking, consent).await
+}
+
+/// One question for the user: who's asking to do what, and where.
+struct Asking {
+    pub tool: String,
+    pub destructive: bool,
+    pub engine: EngineKind,
+    pub scope: String,
+    pub title: String,
+    pub detail: String,
+    pub diff: Option<Vec<crate::ai::fix::DiffLine>>,
+    pub files: Vec<confirm::PromptFile>,
+    /// What reaches this computer past the container: with any, it asks every time.
+    pub host: Vec<String>,
+    pub server: Option<confirm::PromptServer>,
+}
+
+/// Asks the user in Quayside, unless they already allowed this tool on this scope for the session,
+/// and waits up to 2 minutes for the answer. Whatever policy applies has been checked already.
+async fn confirm_with_user(ctx: &Ctx, asking: Asking, consent: &mut Option<Consent>) -> Result<(), Stop> {
+    let Asking { tool, destructive, engine, scope, title, detail, diff, files, host, server } = asking;
+    // Deleting, and anything that reaches this computer, asks every time.
+    let always = destructive || !host.is_empty();
+    if ctx.grants.lock_safe().covers(&tool, &scope, always) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
@@ -3183,10 +3249,11 @@ async fn ask_tool(
     };
     let diff = diff.map(shown);
     let files = files.into_iter().map(|f| confirm::PromptFile { path: visible(&f.path), created: f.created, diff: shown(f.diff) }).collect();
+    let server = server.map(|s| confirm::PromptServer { arguments: visible(&s.arguments), ..s });
     let prompt = Prompt {
         id: 0,
         client: ctx.client.clone(),
-        tool: name.into(),
+        tool: tool.clone(),
         title: visible(&title),
         detail: visible(&detail),
         destructive,
@@ -3195,6 +3262,7 @@ async fn ask_tool(
         diff,
         files,
         host: host.iter().map(|h| visible(h)).collect(),
+        server,
     };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
@@ -3209,7 +3277,7 @@ async fn ask_tool(
         }
     };
     drop(pending);
-    ctx.grants.lock_safe().record(name, scope, decision, always);
+    ctx.grants.lock_safe().record(&tool, &scope, decision, always);
     let given = match decision {
         Decision::Allow => Consent::Allowed,
         Decision::AllowSession => Consent::AllowedForSession,
@@ -5471,6 +5539,11 @@ mod tests {
         assert_eq!(refused, "The network toolset is off.");
         assert!(toolset_args_where(json!({ "toolsets": ["images"] }).as_object(), &open).is_ok());
         assert_eq!(names(listed_catalog_where(&every, &|_: &str| true)).len(), SPECS.len(), "with nothing gated, every tool lists");
+        let servers = [("everything".to_string(), "Everything, MCP server, 13 tools".to_string())];
+        let with = listed_catalog_ext(&every, &ExtLoaded::default(), &|_: &str| true, &[], &servers);
+        let load = with.iter().find(|t| t.name == LOAD_TOOLSET).expect("a gateway server is still to load");
+        assert!(load.description.as_deref().unwrap_or_default().contains("everything: Everything, MCP server, 13 tools"));
+        assert!(load.input_schema.get("properties").unwrap().to_string().contains("\"everything\""));
     }
 
     #[test]

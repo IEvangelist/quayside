@@ -139,6 +139,10 @@ const ROUTES = [
   "/ext/hello/home",
   "/containers/shop-api-1?tab=ext-hello-greeting",
   "/ai",
+  "/ai/mcp/5c1d9e02",
+  "/ai/mcp/5c1d9e02?tab=activity",
+  "/ai/mcp/5c1d9e02?tab=settings",
+  "/ai/mcp/7a0c3f58?tab=activity",
   "/diagnostics",
   "/diagnostics?tab=network",
   "/containers/shop-api-1?tab=network&trace=host",
@@ -218,7 +222,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers,quayside-extensions");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers,quayside-extensions,mcp-gateway");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Dev containers come with their own scenarios; the dev container page needs some to show.
@@ -261,6 +265,8 @@ beforeAll(async () => {
     import("../../pages/Devices"),
     import("../../pages/Sandboxes"),
     import("../../pages/Models"),
+    import("../../pages/McpServer"),
+    import("../../components/gateway/McpServers"),
     import("../../pages/SandboxDetail"),
     import("../../components/SandboxEgressListener"),
     import("../../pages/WindowsContainers"),

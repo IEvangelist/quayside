@@ -82,13 +82,19 @@ pub fn delete(name: &str) -> EngineResult<()> {
 /// The values of the keys that are saved, by name. Missing ones are left out: the agent can still
 /// ask you to sign in.
 pub fn values(names: &[String]) -> Vec<(String, String)> {
+    values_in(PREFIX, names)
+}
+
+/// `values`, from another place in the credential store than the shared one: an MCP server's own
+/// (`crate::gateway::secrets`), which no other sandbox or server reads.
+pub fn values_in(prefix: &str, names: &[String]) -> Vec<(String, String)> {
     if cfg!(test) || names.is_empty() {
         return Vec::new();
     }
     names
         .iter()
         .filter(|n| name_ok(n))
-        .filter_map(|n| secrets::get_named(&format!("{PREFIX}{n}")).ok().flatten().filter(|v| !v.is_empty()).map(|v| (n.clone(), v)))
+        .filter_map(|n| secrets::get_named(&format!("{prefix}{n}")).ok().flatten().filter(|v| !v.is_empty()).map(|v| (n.clone(), v)))
         .collect()
 }
 

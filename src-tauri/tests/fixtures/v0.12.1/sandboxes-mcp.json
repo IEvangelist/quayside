@@ -1,0 +1,38 @@
+{
+  "sandboxes": [
+    {
+      "id": "7e3f20aa",
+      "name": "mcp github",
+      "engine": "docker",
+      "image": "ghcr.io/github/github-mcp-server:2.4.2",
+      "runtime": null,
+      "isolation": "plain",
+      "network": {
+        "mode": "allow",
+        "hosts": [
+          "api.githubcopilot.com",
+          "api.github.com",
+          "github.com",
+          "uploads.github.com"
+        ]
+      },
+      "shares": [],
+      "createdMs": 1766851200000,
+      "approved": "3b8f0a1c2d4e5f60718293a4b5c6d7e8",
+      "handoff": null,
+      "keys": [
+        "GITHUB_PERSONAL_ACCESS_TOKEN"
+      ],
+      "env": [
+        {
+          "key": "GITHUB_OAUTH_CALLBACK_PORT",
+          "value": "8085"
+        }
+      ],
+      "serves": {
+        "server": "5c1d9e02",
+        "plain": "Docker Engine reports only runtimes that share its kernel (io.containerd.runc.v2, runc). Install gVisor (runsc) or Kata Containers where Docker Engine runs, restart it, and they show up here."
+      }
+    }
+  ]
+}

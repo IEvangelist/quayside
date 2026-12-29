@@ -1,0 +1,30 @@
+[
+  {
+    "id": "mcp-gateway",
+    "alt": "MCP servers on the AI page, with Add Server. GitHub is Running in a sandbox, with 15 of 16 tools offered, the size of its tool list and 128 calls; Playwright is Stopped, with the error from its last call; Brave Search says Needs a Secret and Needs BRAVE_API_KEY before it can start, with Add Secret; Notion, remote, says Needs Sign In, with Sign In. Each row has a switch that offers the server to agents.",
+    "route": "?flags=mcp-gateway&engine=docker#/ai?section=mcp-servers",
+    "steps": [{ "wait": 1400 }],
+    "settle": 700
+  },
+  {
+    "id": "mcp-server-tools",
+    "alt": "GitHub's page: Running in its sandbox, version 2.4.2, with Stop. Facts say 15 of 16 tools offered, the tool list's size, 128 calls, the image it runs, gVisor (runsc) as its kernel and that it stops after 10 minutes without a call. The Tools tab lists each tool as github.tool with what it does, its calls and Off, Ask First and Allow: delete_file is Off and marked destructive by the server, the reading tools are Allow, the rest Ask First.",
+    "route": "?flags=mcp-gateway&engine=docker#/ai/mcp/5c1d9e02",
+    "height": 900,
+    "steps": [{ "wait": 1200 }],
+    "settle": 700
+  },
+  {
+    "id": "mcp-gateway-review",
+    "alt": "Add GitHub, the review before adding a server from the MCP Registry: published by github.com/github, how it runs (Image in a sandbox, or Remote), its toolset name, the optional token it keeps in the credential store, the hosts it can reach, and what adding it does: a sandbox on Docker Engine with its own kernel through gVisor (runsc), reaching only api.github.com, github.com and uploads.github.com, starting on an agent's first call, secrets that reach this server only, and every tool at Ask First.",
+    "route": "?flags=mcp-gateway&engine=docker#/ai?section=mcp-servers",
+    "height": 900,
+    "steps": [{ "wait": 1200 }, { "click": { "role": "button", "name": "Add Server…" } }, { "wait": 900 }, { "click": { "role": "button", "name": "GitHub", "exact": true } }, { "wait": 900 }]
+  },
+  {
+    "id": "mcp-gateway-approval",
+    "alt": "Visual Studio Code asks to run create_issue on GitHub. The approval names the tool as github.create_issue from GitHub, published by github.com/github, runs in its sandbox, and shows the arguments it will be sent: the owner, repository, title, body and label of a new issue. Deny, Allow for This Session and Allow.",
+    "route": "?flags=mcp-gateway&engine=docker&scenario=w3-mcp-gateway-ask#/ai?section=mcp-servers",
+    "steps": [{ "wait": 1600 }]
+  }
+]

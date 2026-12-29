@@ -45,9 +45,9 @@ export const MCP_AGENTS: { id: McpAgent; label: string; where: string }[] = [
   { id: "claude", label: "Claude Desktop", where: "Add to claude_desktop_config.json (Settings › Developer › Edit Config), then restart Claude." },
 ];
 
-/** The configuration each agent expects, running this copy of Quayside with `mcp`. */
-export function mcpSnippet(agent: McpAgent, command: string): string {
-  const server = { command, args: ["mcp"] };
+/** The configuration each agent expects, running this copy of Quayside with `mcp` (and `--gateway` while the MCP gateway is on). */
+export function mcpSnippet(agent: McpAgent, command: string, args: string[] = ["mcp"]): string {
+  const server = { command, args };
   const config =
     agent === "vscode"
       ? { servers: { quayside: { type: "stdio", ...server } } }
@@ -58,8 +58,8 @@ export function mcpSnippet(agent: McpAgent, command: string): string {
 }
 
 /** VS Code's install link: it opens the server in VS Code for the user to review and install. */
-export function vscodeInstallLink(command: string, insiders = false): string {
-  const server = { name: "quayside", type: "stdio", command, args: ["mcp"] };
+export function vscodeInstallLink(command: string, insiders = false, args: string[] = ["mcp"]): string {
+  const server = { name: "quayside", type: "stdio", command, args };
   return `${insiders ? "vscode-insiders" : "vscode"}:mcp/install?${encodeURIComponent(JSON.stringify(server))}`;
 }
 

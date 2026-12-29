@@ -1,6 +1,17 @@
 import type { EngineKind, IsolationKind } from "./api";
+import { t } from "./i18n";
 
-export const isolationLabels: Record<IsolationKind, string> = { gvisor: "gVisor", kata: "Kata Containers", krun: "libkrun microVM", appleVm: "Apple container VM", microVm: "OpenVMM microVM" };
+export const isolationLabels: Record<IsolationKind, string> = {
+  gvisor: "gVisor",
+  kata: "Kata Containers",
+  krun: "libkrun microVM",
+  appleVm: "Apple container VM",
+  microVm: "OpenVMM microVM",
+  // Words, not a product's name: read in the language shown now.
+  get plain() {
+    return t("isolation.plain", "Shared kernel");
+  },
+};
 
 /** A runtime as the pickers show it: what it is, and the name the engine knows it by. */
 export function runtimeLabel(kind: IsolationKind, name: string | null): string {

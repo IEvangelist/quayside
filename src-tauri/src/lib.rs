@@ -25,6 +25,7 @@ mod explorers;
 mod extensions;
 mod features;
 mod flatpak;
+mod gateway;
 mod http;
 mod hub;
 mod insights;
@@ -112,6 +113,8 @@ fn shut_down(app: &AppHandle) {
         state.cancel_all();
     }
     logalerts::shut_down();
+    // Before the recorder stops: each server's flight record says it was stopped.
+    gateway::commands::shut_down(app);
     sandbox::recorder::shut_down();
     sandbox::microvm::shut_down();
     streams::wait_idle(EXIT_GRACE);
@@ -267,6 +270,8 @@ pub fn run() {
             templates::init(&data);
             let settings = data.join("settings.json");
             app.manage(state::AppState::new(settings));
+            // MCP servers added to the gateway: each starts when an agent first calls it.
+            gateway::commands::setup(app.handle(), &data);
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
@@ -707,6 +712,19 @@ pub fn run() {
             mcp::mcp_policies,
             mcp::mcp_set_policy,
             mcp::mcp_respond,
+            gateway::commands::gateway_status,
+            gateway::commands::gateway_server,
+            gateway::commands::gateway_catalog,
+            gateway::commands::gateway_preview,
+            gateway::commands::gateway_add,
+            gateway::commands::gateway_update,
+            gateway::commands::gateway_set_tool,
+            gateway::commands::gateway_start,
+            gateway::commands::gateway_stop,
+            gateway::commands::gateway_remove,
+            gateway::commands::gateway_sign_in,
+            gateway::commands::gateway_sign_out,
+            gateway::commands::gateway_flight,
             sandbox::sandbox_isolation,
             sandbox::sandbox_check,
             sandbox::sandboxes_list,

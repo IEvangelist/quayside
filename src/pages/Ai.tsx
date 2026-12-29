@@ -1,9 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Ban, Bot, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, LoaderCircle, RotateCw, Sparkles, TimerOff, Trash2 } from "lucide-react";
+import { Ban, Bot, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, FlaskConical, LoaderCircle, RotateCw, Sparkles, TimerOff, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-aria-components";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { AssistPlaces, useAiSection, type AiReadiness, type AiRow } from "../components/ai/AiSettings";
 import { Composer } from "../components/ai/Composer";
 import { DictationSection } from "../components/ai/DictationSettings";
@@ -18,13 +18,15 @@ import { Button, IconButton, Kbd, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { openAssist, useAiOn } from "../lib/ai";
 import { askAgainInput, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
-import { agentActivity, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
+import { agentActivity, agentToolTitle, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
 import { usageLine } from "../lib/assistSession";
 import { api, type Preflight } from "../lib/api";
 import { askQuestion } from "../lib/ask";
 import { askContext, starterQuestions } from "../lib/askContext";
 import type { Call } from "../lib/diagnostics";
 import { useActiveKind } from "../lib/engine";
+import { useFeatures } from "../lib/features";
+import { useT } from "../lib/i18n";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
 import { bindListener } from "../lib/listen";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
@@ -32,6 +34,8 @@ import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
 const MarkdownView = lazy(() => import("../components/FilePreview").then((m) => ({ default: m.MarkdownView })));
+/** The MCP gateway's servers load only while its Labs flag is on. */
+const McpServers = lazy(() => import("../components/gateway/McpServers"));
 
 const READINESS_LAMP: Record<AiReadiness["state"], LampSpec> = {
   loading: { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true },
@@ -272,7 +276,7 @@ function outcomeLamp(call: AgentCall): LampSpec {
 }
 
 function AgentRow({ call, titles }: { call: AgentCall; titles: Map<string, string> }) {
-  const title = titles.get(call.tool) ?? call.tool.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  const title = titles.get(call.tool) ?? agentToolTitle(call.tool);
   return (
     <li className="ai-agent-row" title={call.error ?? undefined}>
       <time className="ai-agent-time num" dateTime={new Date(call.at).toISOString()}>
@@ -292,6 +296,43 @@ function AgentRow({ call, titles }: { call: AgentCall; titles: Map<string, strin
         <Lamp spec={outcomeLamp(call)} size={12} />
       </span>
     </li>
+  );
+}
+
+/** MCP servers in the Agents area: the gateway's own pane while its flag is on, or a line saying what it does. */
+function Gateway() {
+  const t = useT();
+  const navigate = useNavigate();
+  const { data } = useFeatures();
+  const feature = data?.features.find((f) => f.id === "mcp-gateway");
+  if (!feature || feature.hidden) return null;
+  if (feature.active) {
+    return (
+      <Suspense fallback={<SkeletonRows rows={2} label={t("ai.gateway.loading", "Loading MCP servers")} />}>
+        <McpServers />
+      </Suspense>
+    );
+  }
+  const locked = feature.lock?.by === "policy" && feature.lock.rule !== "on";
+  return (
+    <section className="ai-pane mcp-gateway" aria-labelledby="ai-mcp-servers">
+      <h3 className="ai-pane-title" id="ai-mcp-servers">
+        {t("ai.gateway.title", "MCP servers")}
+      </h3>
+      <p className="setting-hint">
+        {locked
+          ? t("ai.gateway.locked", "Your organization turned off the MCP gateway.")
+          : t(
+              "ai.gateway.off",
+              "With the MCP gateway on in Labs, Quayside runs servers from the MCP Registry in sandboxes and offers their tools to agents, each tool off, asking first or allowed.",
+            )}
+      </p>
+      {!locked && (
+        <Button size="sm" variant="quiet" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=mcp-gateway")}>
+          {t("ai.gateway.turnOn", "Turn On in Labs")}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -386,10 +427,12 @@ function Agents({ focus }: { focus: boolean }) {
             {activity}
             {files}
             {setup}
+            <Gateway />
           </>
         ) : (
           <>
             {setup}
+            <Gateway />
             {files}
             {activity}
           </>

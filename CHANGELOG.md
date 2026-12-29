@@ -4,6 +4,17 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### MCP gateway (Labs)
+
+With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishers' MCP servers for your agents and asks you before their tools run.
+
+- **Add Server…** under **MCP servers** on the AI page searches the MCP Registry. Before anything downloads, a review shows the package or image the server runs, the hosts its sandbox can reach, the folders it gets and the secrets it needs.
+- A local server runs in a sandbox of its own, recorded by that sandbox's flight recorder. It starts when an agent first calls one of its tools and stops after 10 minutes without a call. Its secrets go from Windows Credential Manager, your Keychain or your keyring into its environment and nowhere else. A remote server is reached over HTTPS, and when it wants you to sign in, Quayside opens your browser for its OAuth sign-in and keeps the tokens in the same store.
+- `quayside mcp --gateway` gives an agent each server's tools as a toolset named after the server, such as `github.create_issue`, which the agent loads when it needs it. Agent setup adds `--gateway` while the flag is on.
+- Each tool is **Off**, **Ask First** or **Allow**, set on the server's page. **Ask First** shows the server, the tool and the exact arguments before the call goes through. Calls pass the same consent and IT policy as Quayside's own tools, with the scope `mcp:<server>`.
+- A server's page lists its tools and how much of an agent's context they take, its calls with the agent that made each one and what you answered, and its settings: name, secrets, idle time and the hosts it can reach. Its sandbox is marked as the server's on the Sandboxes page.
+- Every call goes to the call log and to OpenTelemetry with the server's secrets masked. The gateway adds about 5 ms to a call, and an idle server's flight recorder runs nothing until the server is used again.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

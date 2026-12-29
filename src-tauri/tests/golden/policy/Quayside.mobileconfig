@@ -13,6 +13,8 @@
         <string>off</string>
         <key>local-domains</key>
         <string>off</string>
+        <key>mcp-gateway</key>
+        <string>off</string>
         <key>microvm-sandboxes</key>
         <string>off</string>
         <key>windows-containers</key>

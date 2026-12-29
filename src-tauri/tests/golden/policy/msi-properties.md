@@ -3,6 +3,7 @@
 | `QUAYSIDE_POLICY` | Every key | The whole policy as JSON, written as `Policy` |
 | `QUAYSIDE_FEATURE_RESOURCE_SAVER` | `features.resource-saver` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LOCAL_DOMAINS` | `features.local-domains` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_FEATURE_MCP_GATEWAY` | `features.mcp-gateway` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_MICROVM_SANDBOXES` | `features.microvm-sandboxes` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_WINDOWS_CONTAINERS` | `features.windows-containers` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_USB_DEVICES` | `features.usb-devices` | `1` (on), `0` (off) or `2` (hidden) |
