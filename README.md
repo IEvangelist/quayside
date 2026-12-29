@@ -119,7 +119,7 @@ Docker Desktop extensions install from Docker Hub's catalog and run inside Quays
 
 ## Make it yours
 
-Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside meets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and works entirely from the keyboard. `Ctrl+K` opens a command palette that reaches every action and every container.
+Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside targets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and is built to be used from the keyboard; its [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) answers each WCAG 2.2 criterion with the evidence behind it. `Ctrl+K` opens a command palette that reaches every action and every container.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/appearance-dark.png">
