@@ -1,10 +1,10 @@
 # Accessibility
 
-The release gate is WCAG 2.2 AA everywhere: keyboard, Narrator, Windows contrast themes, text at 200%, and every layout from the minimum window (960×640) to ultrawide. This page is the procedure for checking it and the latest results. The user-facing summary is `website/content/docs/accessibility.md`.
+The release gate is WCAG 2.2 AA everywhere: keyboard, Narrator, Windows contrast themes, text at 200%, and every layout from the minimum window (960×640) to ultrawide. This page is the procedure for checking it and the latest results. The user-facing summary is `website/content/docs/accessibility.md`, and the conformance report, which answers each WCAG 2.2 Level A and AA criterion in the VPAT® 2.5 format from the evidence here, is `website/content/docs/accessibility-conformance.md`.
 
 ## Checking
 
-Two scripts run axe (WCAG 2.0, 2.1 and 2.2, levels A and AA) plus Quayside's own rules. Against the demo, axe leaves out React Aria's hidden live region: when a button that announced a pending action goes away, the announcements left there still point at it for 7 seconds after a screen reader has read them, and axe would count each one as an image without a name.
+`pnpm a11y:demo` runs axe's rules for WCAG 2.0, 2.1 and 2.2 at levels A and AA, plus Quayside's own rules; `pnpm a11y` runs axe alone against the running app, without the WCAG 2.1 Level A rules. Against the demo, axe leaves out React Aria's hidden live region: when a button that announced a pending action goes away, the announcements left there still point at it for 7 seconds after a screen reader has read them, and axe would count each one as an image without a name. Both report axe's violations only, not the results axe leaves for a person to check.
 
 ```powershell
 # Against the web demo: the real UI over mocked IPC (demo/fixtures). No app needed.
@@ -49,12 +49,97 @@ Results go to `e2e/_a11y/report.json` (ignored by git), with an ARIA snapshot an
 
 Narrator can't be scripted here, so its review is the ARIA snapshots above plus reading the code. What to listen for when checking by hand:
 
-- **Logs:** the log is `role="log"` with `aria-live="off"`, so streaming lines aren't read. Arrows move line by line; a line is named by its source, level and message (`aria-labelledby`), and an expandable line's disclosure button carries `aria-expanded`. F8 and Shift+F8 update a polite status with the error's position and message. Line counts aren't live.
+- **Logs:** the log is a `treegrid` (a `log` while it's empty) with `aria-live="off"`, so streaming lines aren't read. Arrows move row by row; a row is named by its source, level and message (`aria-labelledby`) and carries `aria-expanded` when it has details. F8 and Shift+F8 update a polite status with the error's position and message. Line counts aren't live.
 - **Trace:** one hidden polite status reads each step as it finishes, then the verdict; the verdict banner itself is quiet (`Banner quiet`) so it isn't read twice.
 - **Layer tree:** `role="tree"` with `aria-activedescendant`, levels, set sizes and expanded state; each item reads its name, change and size. H opens the history; its rows read "Layer 8: Added. … RUN …".
 - **AI answers:** the answer streams into a polite region that's `aria-busy` until it's complete, then a status says "the answer is ready". Steps read their state in words ("done", "waiting for you").
 - **Approval cards:** a labelled, described group that takes focus when it appears; Deny comes first and Approve is disabled for 800 ms. A status says the assistant is waiting.
 - **Ask dock:** a labelled `complementary` region; focus moves to its field on open and back on close, and Esc closes it. Its resize edge is a focusable `separator` with its width as the value, and the arrow keys resize it. In full screen the sidebar and the page are `inert`.
+
+## Manual passes
+
+The conformance report answers Partially Supports wherever a criterion needs a pass the repository doesn't record. These passes settle them:
+
+| Pass | Criteria |
+|---|---|
+| Screen readers | 1.1.1, 1.3.1, 1.3.2, 4.1.2, 4.1.3 |
+| Keyboard only | 2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11 |
+| Contrast, spacing and size | 1.4.3, 1.4.4, 1.4.11, 1.4.12, 2.5.8 |
+| Content | 2.4.4, 2.4.5, 2.4.6, 2.5.3, 3.2.2, 3.2.4, 3.3.3, 3.3.4 |
+| Processes | 3.3.7 |
+
+Run them on a release build. Note the date, the Quayside version and each tool's version under Results, file what fails with the **Accessibility barrier** issue form, and update the report's rows with what the pass found.
+
+### Screen readers
+
+Use each with the app on its own OS:
+
+- [ ] NVDA on Windows 11
+- [ ] JAWS on Windows 11
+- [ ] Narrator on Windows 11
+- [ ] VoiceOver on macOS, in the preview build
+- [ ] Orca on Linux, in the preview build
+
+In each one:
+
+- [ ] Every page reads its heading, landmarks and controls with their names, roles and states: icon-only buttons, lamps (shape and word), tables, the layer tree, and the log's rows with their expanded state.
+- [ ] Reading a page from top to bottom follows the screen, in dialogs and the Ask dock too.
+- [ ] Graph nodes read their state and connections ("starts after db"), and the Networks map's nodes read their networks.
+- [ ] Each status message is read once, without moving focus: F8 and Shift+F8 in a log, a trace's verdict, "the answer is ready" after an AI answer and in Ask Quayside, the approval card's waiting status, an image's layer totals, a list's refresh status and toasts. Streaming log lines and answers stay quiet.
+- [ ] A field with an error reads the error with it.
+- [ ] The approval card and the MCP confirmation read who's asking and what will change, with Deny first.
+
+### Keyboard only
+
+- [ ] Every function on every page works from the keyboard alone, including a graph node's menu (Shift+F10), a column's width and the Ask dock's width.
+- [ ] F6 leaves a container's terminal and the debug shell, and focus can leave every code editor.
+- [ ] Tab order follows the layout on every page and in every dialog, and focus goes back to what opened a dialog, menu, popover or the Ask dock when it closes.
+- [ ] Every Tab stop shows a focus indicator and stays at least partly in view, past the 30 stops the audit walks and inside open dialogs, menus, popovers and the Ask dock.
+
+### Contrast, spacing and size
+
+- [ ] Text in every palette and accent, light and dark, is at least 4.5:1, or 3:1 when large, including text axe can't measure, such as text over a gradient. The audit checks the default palette and accent only.
+- [ ] Control borders, focus rings, lamps and chart lines are at least 3:1 against their backgrounds in every palette, light and dark.
+- [ ] With line height 1.5, paragraph spacing 2, letter spacing 0.12 and word spacing 0.16 times the font size (a user style sheet in the demo), no text is cut off or overlaps.
+- [ ] At **Text size** 110%, 120%, 150% and 200%, in the minimum window and a 1366×768 one, nothing is cut off, overlapping or out of reach. The audit checks 200% at 1920×1080 only.
+- [ ] In compact density at 90% text, every pointer target is at least 24×24 pixels or has the spacing to make up for it.
+
+### Content
+
+- [ ] Every link says where it goes, read with its sentence or row.
+- [ ] Every page has two ways to reach it, such as the sidebar, the command palette or a link from another page, detail pages included.
+- [ ] Every heading and label says what its section or control is for.
+- [ ] Every control's name contains its visible text, beyond the controls axe checks.
+- [ ] No field, switch or list opens a window, moves focus or changes page on its own without saying so first.
+- [ ] The same function has the same name and icon wherever it appears.
+- [ ] Every error message says how to fix the input when Quayside knows.
+- [ ] Every removal of data you stored, such as a saved log query, asks first or can be undone.
+
+### Processes
+
+- [ ] New Sandbox and its review, Containerize, Move to Another Engine and the setup checklists don't ask again for anything entered earlier in the same process, or they offer it to pick.
+
+## Results: 0.12.0, December 2026
+
+All 535 routes and states pass in all seven modes: CI run [52609735114](https://github.com/IEvangelist/quayside/actions/runs/52609735114) on `main` at `6dda8da1`, the 0.12.0 release, December 29, 2026. The ARIA snapshots and live regions of 13 routes with a probe (the logs, layer tree, file history, trace, AI answer, approval card, Ask dock, insight mark and language list routes), recorded from 0.12.0 the same day, show the roles, names and live regions the screen reader notes above describe.
+
+The [conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) answers WCAG 2.2 Level A and AA from that evidence. Besides the rows waiting on the manual passes, it found these gaps, which no audit mode catches:
+
+- Reflow (1.4.10): the window stops at 960×640 and text size at 200%, so nothing lays out in the space of a 320 CSS pixel window.
+- Page titles (2.4.2): Apps, Builds, Explore, Kubernetes, Deploy, Security and Engine compatibility are missing from the list of titles in `src/App.tsx`, so their title is only "Quayside", and detail pages name the kind of object without naming which one.
+- Character keys (2.1.4): `?` opens the shortcuts sheet whenever focus is outside a text field and can't be turned off or remapped, and `[` and `]` in the Files tab act with focus on no control.
+- Timing (2.2.1): the MCP confirmation and the approval card count as Deny after 2 minutes, and the limit can't be extended. Activity's Notifications tab keeps a toast's text but not its button.
+- Pause (2.2.2): lists and the Stats tab's charts update in place with no way to pause them, and a terminal's blinking cursor ignores **Motion** set to **Reduce** in Quayside, following only the OS setting.
+- Hover and focus (1.4.13): `TooltipLayer` closes a tooltip on any click and on any scroll elsewhere, such as a followed log scrolling, while hover or focus is still on its control.
+- Language (3.1.1, 3.1.2): with Preview languages on, a language that isn't translated yet sets `lang` to it while the text stays English, and that English isn't marked as English.
+- Input purpose (1.3.5): the **User** field in Add Remote Engine turns autocomplete off.
+- Labels (3.3.2): the Run dialog's port, variable and mount rows show only a placeholder, which goes away as you type.
+- Error prevention (3.3.4): removing a saved log query happens at once, with no confirmation or undo.
+- Color and structure (1.4.1, 1.3.1): an app graph's network dots differ only in color, name their network only on hover and are hidden from screen readers.
+- Dragging (2.5.7): a column's width, the Ask dock's width and a graph's position take a drag with a single pointer.
+- Multiple ways (2.4.5): Sandboxes and Windows containers aren't in the command palette, though each has other ways in.
+
+The audit itself leaves gaps the manual passes cover: its Tab walk stops after 30 stops and doesn't enter dialogs, menus, popovers or the Ask dock once they're open, it doesn't review axe's results that need a person, and when it drops target-size findings under the pinned page header, it reads only a route's first four.
 
 ## Results: 0.2.x surfaces, December 2026
 
@@ -70,10 +155,8 @@ Every route and tab of 0.1.2, 0.2.0, 0.2.1 and the unreleased work (88 routes an
 - **Focus Not Obscured (2.4.11):** a notification could cover the focused control; the main pane now keeps a scroll padding clear of toasts while one shows.
 - **Pointer:** the Files tab's permission labels used `cursor: help`.
 
-Left as they are:
+## Left as they are
 
-- **Text size tops out at 120%.** 200% text works (it's what `text200` checks), but inside the app it's reached through Windows display scaling; the WebView's zoom keys are off. A 150% and 200% text size, or enabling zoom, is worth a follow-up.
-- **Log lines aren't a grid.** A line's expanded state is on its disclosure button, not the line, because `aria-expanded` isn't allowed on the line's role. Making the log a `treegrid` would fix that and is a bigger change.
 - **Trace steps and assistant steps aren't each announced while an answer streams;** the trace status reads the latest step and the assistant reads its answer when complete, which keeps Narrator from talking over itself.
 - **Files tab rows for empty folders** keep the arrow cursor: they don't open.
 - **The graph canvas and the log** carry floating toolbars and the Jump to Latest button over their content by design; the overlap check skips scrollers and canvases, and content scrolling beneath a control that floats over its scroller (the `app-logs-jump` route keeps Jump to Latest showing to cover it).

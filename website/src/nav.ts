@@ -4,6 +4,7 @@ import {
   BellRing,
   BrainCircuit,
   Building2,
+  ClipboardCheck,
   Cloud,
   Bot,
   Box,
@@ -140,6 +141,7 @@ export const docsNav: NavGroup[] = [
       { slug: "keyboard-shortcuts", title: "Keyboard shortcuts", icon: Keyboard },
       { slug: "activity", title: "Activity and notifications", icon: BellRing },
       { slug: "accessibility", title: "Accessibility", icon: Contrast },
+      { slug: "accessibility-conformance", title: "Accessibility conformance report", icon: ClipboardCheck, parent: "accessibility", label: "Conformance report" },
     ],
   },
   {
