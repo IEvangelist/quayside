@@ -53,13 +53,14 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Done |
 | Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Planned |
 | Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Planned |
-| Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Planned |
+| Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Done |
 | Release engineering | [More ways to install](specs/w4-packaging.md) |  | Done |
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
 | Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Planned |
 | Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
 | Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Planned |
+| Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Planned |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Planned |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
