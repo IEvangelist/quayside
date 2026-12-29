@@ -482,14 +482,16 @@ mod live {
         std::env::var_os("QUAYSIDE_COSIGN").map(PathBuf::from).or_else(|| crate::home::dir().and_then(|d| trust::cosign(&d)))
     }
 
-    fn run(exe: &Path, dir: &Path, args: &[&str]) -> std::process::Output {
-        std::process::Command::new(exe)
+    /// Runs cosign without holding the test's thread, which also serves the registry.
+    async fn run(exe: &Path, dir: &Path, args: &[&str]) -> std::process::Output {
+        tokio::process::Command::new(exe)
             .args(args)
             .current_dir(dir)
             .env("COSIGN_PASSWORD", "")
             .env("TUF_ROOT", dir.join("tuf"))
             .env("DOCKER_CONFIG", dir.join("docker"))
             .output()
+            .await
             .unwrap()
     }
 
@@ -507,11 +509,12 @@ mod live {
         let (signed, unsigned) = (registry.push("test/signed").await, registry.push("test/unsigned").await);
 
         for name in ["a", "b"] {
-            let out = run(&exe, &dir, &["generate-key-pair", "--output-key-prefix", name]);
+            let out = run(&exe, &dir, &["generate-key-pair", "--output-key-prefix", name]).await;
             assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         }
         let out =
-            run(&exe, &dir, &["sign", "--yes", "--key", "a.key", "--tlog-upload=false", "--allow-http-registry=true", "--use-signing-config=false", &signed]);
+            run(&exe, &dir, &["sign", "--yes", "--key", "a.key", "--tlog-upload=false", "--allow-http-registry=true", "--use-signing-config=false", &signed])
+                .await;
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
         let token = CancellationToken::new();
