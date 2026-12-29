@@ -903,7 +903,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
       model.ordered.map((c) => c.id),
       "ctr",
     );
-    const lines = ["---", `title: ${t("graphs.networks.title", "Networks")}`, "---", "flowchart LR"];
+    const lines = ["---", `title: ${JSON.stringify(t("graphs.networks.title", "Networks"))}`, "---", "flowchart LR"];
     for (const n of model.nets) lines.push(`  ${netIds.get(n.name)}{{${mermaidLabel(n.name, t("graphs.networks.driver", "{{driver}} network", { driver: n.driver }))}}}`);
     for (const c of model.ordered) lines.push(`  ${boxIds.get(c.id)}[${mermaidLabel(c.name, c.image)}]:::${containerLamp(c).tone}`);
     for (const { n, c } of links) lines.push(`  ${netIds.get(n)} --- ${boxIds.get(c.id)}`);

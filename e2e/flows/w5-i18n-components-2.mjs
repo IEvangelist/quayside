@@ -38,7 +38,7 @@ export const flows = [
       { expect: { role: "radiogroup", name: pseudo("Proxy") } },
       // Settings > Labs: Labs, with the feature's name from Rust inside the sentence.
       { expect: { role: "link", name: pseudo("Docs for ") } },
-      { shot: "pseudo" },
+      { shot: "pseudo-gpus", of: { css: ".gpu-settings" } },
       { click: trigger },
       option("English"),
       html("en"),
