@@ -25306,6 +25306,14 @@ button.flight-row-head[data-focus-visible] {
   overflow-wrap: anywhere;
 }
 
+/* The remote engine in use: its ports forwarded here, and lamps for any that aren't working. */
+.engine-forwards {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+
 /* What's on it: each app whole and each container outside apps, with Open or Move Here. */
 .engine-tile-cargo {
   display: grid;

@@ -22,8 +22,9 @@ export const scenarios = {
   [`${id}-no-docker`]: "This computer has no docker CLI, so Add Remote Engine warns when Docker Engine is chosen.",
 };
 const is = (name: string) => scenario === `${id}-${name}`;
-// remote-ports.ts's scenarios forward build-box's ports, so they add the engines too.
-const added = is("added") || is("unreachable") || scenario.startsWith("remote-ports-");
+// remote-ports.ts's scenarios forward build-box's ports, and w3-engine-overview.ts counts them on
+// build-box's tile, so they add the engines too.
+const added = is("added") || is("unreachable") || scenario.startsWith("remote-ports-") || scenario === "w3-engine-overview-forwards";
 
 const HOME = onMac ? "/Users/you" : onLinux ? "/home/you" : "C:\\Users\\you";
 const SEP = onMac || onLinux ? "/" : "\\";

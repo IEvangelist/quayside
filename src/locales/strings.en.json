@@ -95,12 +95,23 @@
 				"containers": "Containers",
 				"cpu": "CPU",
 				"disk": "Disk",
+				"forwarded": "Forwarded here",
 				"lastChange": "Last change",
 				"memory": "Memory"
 			},
 			"fewer": "Show Fewer",
 			"foot": "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none. The slowest read took {{ms}} ms.",
 			"footIdle": "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none.",
+			"forwards": {
+				"one": "1 port",
+				"other": "{{count}} ports"
+			},
+			"forwardsFailed": "{{count}} can't forward",
+			"forwardsLink": {
+				"one": "1 port forwarded here, on the Ports page",
+				"other": "{{count}} ports forwarded here, on the Ports page"
+			},
+			"forwardsReconnecting": "{{count}} reconnecting",
 			"here": "This computer · {{version}}",
 			"hereOnly": "This computer",
 			"inUse": "In use",
@@ -126,6 +137,7 @@
 			"moveToWindows": "{{engine}} runs Windows images only, so these can't move there.",
 			"noChange": "Nothing yet",
 			"noContainers": "No containers.",
+			"noForwards": "None",
 			"noReading": "No reading",
 			"notAvailable": "Not available",
 			"open": "Open",

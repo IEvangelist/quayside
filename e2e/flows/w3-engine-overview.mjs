@@ -36,6 +36,13 @@ export const a11y = [
   { id: "engines-overview-remote", route: `?scenario=w2-remote-engines-added${PAGE}`, steps: [{ wait: 2500 }], probe: ".engine-tiles" },
   { id: "engines-overview-failing", route: `?scenario=w3-engine-overview-failing${PAGE}`, steps: [{ wait: 1500 }], probe: ".engine-tiles" },
   { id: "engines-overview-windows", route: `?scenario=w3-windows-containers-ready&flags=windows-containers${PAGE}`, steps: [{ wait: 1500 }], probe: ".engine-tiles" },
+  {
+    id: "engines-overview-forwards",
+    route: `?scenario=w3-engine-overview-forwards${PAGE}`,
+    // From the keyboard and by place, so no hover tooltip stays up and the pseudo-locale's words still match.
+    steps: [{ wait: 1500 }, { focus: '.engine-tile:has(.engine-tile-name > .truncate:text-is("build-box")) .engine-tile-foot .btn' }, { press: "Enter" }, { wait: 2000 }],
+    probe: ".engine-forwards",
+  },
 ];
 
 export const flows = [
@@ -328,6 +335,56 @@ export const flows = [
       },
       { shot: "small-dark" },
       { axe: { include: ".engines-page" } },
+    ],
+  },
+  {
+    id: "overview-forwards",
+    title: "The remote engine in use counts its ports forwarded here, and the count opens the Ports page",
+    route: PAGE,
+    scenario: "remote-ports-forwarded",
+    steps: [
+      // Only the remote engine in use has forwards, so no tile counts any before switching to it.
+      { waitFor: inTile("build-box", { role: "button", name: "Use build-box" }) },
+      { expect: { css: ".engine-forwards" }, count: 0 },
+      { click: inTile("build-box", { role: "button", name: "Use build-box" }) },
+      { expectIpc: { cmd: "remote_engine_select", args: { id: "3f9a0c1e" } } },
+      { expect: inTile("build-box", { text: "In use", exact: true }), timeout: 10_000 },
+      { expect: inTile("build-box", { role: "link", name: "2 ports forwarded here, on the Ports page" }) },
+      { expect: inTile("build-box", { css: ".engine-forwards" }), text: "2 ports" },
+      { expect: inTile("WSL Containers", { css: ".engine-forwards" }), count: 0 },
+      { click: inTile("build-box", { role: "link", name: "2 ports forwarded here, on the Ports page" }) },
+      { expectUrl: "#/ports" },
+      { expect: { text: "2 forwarded here" } },
+    ],
+  },
+  {
+    id: "overview-forwards-trouble",
+    title: "A forward that's reconnecting and one the host refused show as lamps beside the count",
+    route: PAGE,
+    scenario: "w3-engine-overview-forwards",
+    steps: [
+      { click: inTile("build-box", { role: "button", name: "Use build-box" }) },
+      { expect: inTile("build-box", { text: "In use", exact: true }), timeout: 10_000 },
+      { expect: inTile("build-box", { role: "link", name: "3 ports forwarded here, on the Ports page" }) },
+      { expect: inTile("build-box", { css: ".engine-forwards" }), text: /3 ports.*1 reconnecting.*1 can't forward/ },
+      { shot: "forwards", of: tile("build-box") },
+      { axe: { include: ".engine-tile[data-in-use]" } },
+    ],
+  },
+  {
+    id: "overview-forwards-none",
+    title: "With nothing forwarded, the remote engine in use says so, and a refused forward shows once it's tried",
+    route: PAGE,
+    scenario: "remote-ports-refused",
+    steps: [
+      { click: inTile("build-box", { role: "button", name: "Use build-box" }) },
+      { expect: inTile("build-box", { text: "In use", exact: true }), timeout: 10_000 },
+      { expect: inTile("build-box", { css: ".engine-forwards" }), text: "None" },
+      { go: "#/containers/shop-api-1" },
+      { click: { role: "button", name: "Forward to This Computer" } },
+      { expectIpc: { cmd: "remote_port_forward" } },
+      { go: PAGE },
+      { expect: inTile("build-box", { css: ".engine-forwards" }), text: /None.*1 can't forward/ },
     ],
   },
 ];

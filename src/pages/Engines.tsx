@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Circle, CircleX, Gauge, GripVertical, Layers, LoaderCircle, Moon, RefreshCw, Truck } from "lucide-react";
+import { Ban, Check, Circle, CircleX, Gauge, GripVertical, Layers, LoaderCircle, Moon, RefreshCw, Truck, Unplug } from "lucide-react";
 import { useCallback, useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-aria-components";
@@ -17,6 +17,7 @@ import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { enginesElsewhere, useEngine } from "../lib/engine";
 import {
   cargoOf,
+  countForwards,
   engineRows,
   findContainers,
   findImages,
@@ -50,6 +51,7 @@ import { useT, type Translate } from "../lib/i18n";
 import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
 import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
+import { useRemotePorts } from "../lib/remotePorts";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
 import { useUi } from "../lib/ui";
 
@@ -252,6 +254,38 @@ function Fact({ label, children, wide, title }: { label: string; children: React
   );
 }
 
+/**
+ * The remote engine in use: how many of its ports are forwarded to this computer, and any that are
+ * reconnecting or refused. The forwards are the ones the window already keeps, so this asks nothing.
+ */
+function ForwardsFact({ engine }: { engine: string }) {
+  const t = useT();
+  const forwards = useRemotePorts().data?.forwards;
+  if (!forwards) return null;
+  const count = countForwards(forwards, engine);
+  return (
+    <Fact label={t("engines.overview.fact.forwarded", "Forwarded here")} wide>
+      <span className="engine-forwards">
+        {count.open > 0 ? (
+          <Link
+            className="link num"
+            href="/ports"
+            aria-label={t("engines.overview.forwardsLink", { one: "1 port forwarded here, on the Ports page", other: "{{count}} ports forwarded here, on the Ports page" }, { count: count.open })}
+          >
+            {t("engines.overview.forwards", { one: "1 port", other: "{{count}} ports" }, { count: count.open })}
+          </Link>
+        ) : (
+          <span className="subtle">{t("engines.overview.noForwards", "None")}</span>
+        )}
+        {count.reconnecting > 0 && (
+          <Lamp spec={{ tone: "warn", label: t("engines.overview.forwardsReconnecting", "{{count}} reconnecting", { count: count.reconnecting }), icon: Unplug }} size={12} />
+        )}
+        {count.failed > 0 && <Lamp spec={{ tone: "danger", label: t("engines.overview.forwardsFailed", "{{count}} can't forward", { count: count.failed }), icon: CircleX }} size={12} />}
+      </span>
+    </Fact>
+  );
+}
+
 function Facts({ row, glance, trend }: { row: EngineRow; glance: Glance; trend: Sample[] }) {
   const t = useT();
   const cpu = series(trend, (s) => s.cpu);
@@ -300,6 +334,7 @@ function Facts({ row, glance, trend }: { row: EngineRow; glance: Glance; trend: 
           </span>
         )}
       </Fact>
+      {row.remote && row.inUse && <ForwardsFact engine={row.remote.id} />}
       <Fact label={t("engines.overview.fact.lastChange", "Last change")} wide>
         {glance.last ? (
           <span className="engine-last-change">

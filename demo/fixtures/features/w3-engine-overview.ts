@@ -8,10 +8,15 @@
  * runs models. Readings move with the clock, so the page's trends have something to draw. Like the
  * backend, the first glance at an engine reads its last change from the containers' status text, and
  * later ones from what changed since.
+ *
+ * The remote engine in use counts its ports forwarded here from what `./remote-ports.ts` answers.
+ * The forwards scenario lays a reconnecting forward and a refused one over it, so the tile shows
+ * every state it counts.
  */
 import type { Container, ContainerState, ContainerStats, EngineErrorPayload, EngineInfo, EngineKind, Health } from "../../../src/lib/api";
 import type { Change, Glance, GlanceItem, Tagged } from "../../../src/lib/engineOverview";
 import type { RemoteOverview } from "../../../src/lib/remoteEngines";
+import type { Forward, ForwardProblem, RemotePorts } from "../../../src/lib/remotePorts";
 import { imageList } from "../images";
 import { internals, type Handler } from "../plumbing";
 import { DAY, HOUR, MIN, hex, upFor } from "../util";
@@ -23,6 +28,7 @@ export const scenarios = {
   [`${id}-failing`]: "Docker Engine stops answering, so its tile says why and a search leaves it out",
   [`${id}-stopped`]: "Docker Engine's WSL distro stopped after Quayside found it, so its tile says so and nothing starts it",
   [`${id}-quiet`]: "Docker Engine has no containers, so its tile says so and its CPU and memory read zero",
+  [`${id}-forwards`]: "Once build-box is in use, three of its ports are forwarded here, one of them reconnecting after its connection dropped, and build-box refused a fourth",
 };
 const is = (name: string) => scenario === `${id}-${name}`;
 
@@ -67,8 +73,9 @@ const PODMAN: Box[] = [
 const APPLE: Box[] = [{ name: "lab", image: "docker.io/library/python:3.13-slim", state: "running", since: 2 * HOUR, cpu: 0.4, memory: 38e6 }];
 
 /** build-box, Docker Engine on another computer, and gpu-lab, Podman on another (`./w2-remote-engines.ts`). */
+const BUILD_BOX = "3f9a0c1e";
 const REMOTE: Record<string, Box[]> = {
-  "3f9a0c1e": [
+  [BUILD_BOX]: [
     { name: "ci-runner-1", image: "ghcr.io/actions/actions-runner:2.330.0", app: "ci", state: "running", since: 9 * DAY, cpu: 11.5, memory: 812e6 },
     { name: "ci-runner-2", image: "ghcr.io/actions/actions-runner:2.330.0", app: "ci", state: "running", since: 9 * DAY, cpu: 7.8, memory: 640e6 },
     { name: "ci-db-1", image: "postgres:17-alpine", app: "ci", state: "running", health: "healthy", since: 9 * DAY, cpu: 1.9, memory: 210e6 },
@@ -293,4 +300,65 @@ async function images(args: Record<string, unknown>): Promise<Tagged[]> {
 export const handlers: Record<string, Handler> = {
   overview_glance: (args) => glance(args),
   overview_images: (args) => images(args),
+};
+
+// ───────────── build-box's forwards, for its tile ─────────────
+
+/** What a forward the host refuses says, as remote-ports.ts words it. */
+const REFUSED: ForwardProblem = {
+  code: "refused",
+  message: "build-box refused the forward: AllowTcpForwarding is off there.",
+  fix: "Set AllowTcpForwarding yes in /etc/ssh/sshd_config on build-box.lan, then restart sshd (sudo systemctl restart sshd).",
+};
+
+/** In the forwards scenario, build-box's forwards in every state its tile counts, over what remote-ports.ts answers. */
+function troubled(o: RemotePorts): RemotePorts {
+  const box = o.engine;
+  if (box?.id !== BUILD_BOX) return o;
+  const byName = new Map(containerList().map((c) => [c.name, c]));
+  const forward = (name: string, containerPort: number, hostPort: number, localPort: number, state: Forward["state"], more: Partial<Forward> = {}): Forward[] => {
+    const c = byName.get(name);
+    if (!c) return [];
+    const containerId = c.id.slice(0, 12);
+    return [
+      {
+        id: `${containerId}:${containerPort}`,
+        engine: box.id,
+        containerId,
+        container: c.name,
+        app: c.composeProject,
+        service: c.composeService,
+        containerPort,
+        hostIp: null,
+        hostPort,
+        host: box.host,
+        localPort,
+        moved: null,
+        ipv6: true,
+        state,
+        problem: null,
+        byApp: false,
+        startedMs: started - 40 * MIN * 1000,
+        restarts: 0,
+        readyMs: 410,
+        ...more,
+      },
+    ];
+  };
+  return {
+    ...o,
+    forwards: [
+      ...forward("shop-web-1", 80, 8080, 8081, { kind: "listening" }, { moved: "taken" }),
+      ...forward("aspire-dashboard", 18888, 18888, 18888, { kind: "listening" }),
+      ...forward("shop-api-1", 3000, 3000, 3000, { kind: "reconnecting", attempt: 2, retryMs: 4000 }, { restarts: 2 }),
+      ...forward("aspire-dashboard", 18889, 4317, 0, { kind: "failed" }, { problem: REFUSED, readyMs: null }),
+    ],
+  };
+}
+
+export const wraps: Record<string, (base: Handler) => Handler> = {
+  remote_ports: (base) => (args) => {
+    const answer = base(args);
+    return is("forwards") ? Promise.resolve(answer).then((o) => troubled(o as RemotePorts)) : answer;
+  },
 };
