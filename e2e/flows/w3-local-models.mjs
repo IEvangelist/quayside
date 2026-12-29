@@ -10,6 +10,7 @@ const FLAGS = ["local-models"];
 const on = (scenario, route = PAGE) => `?flags=local-models${scenario ? `&scenario=w3-local-models-${scenario}` : ""}${route}`;
 const row = (server, model) => ({ role: "row", name: new RegExp(model.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")), within: { role: "grid", name: `${server} models` } });
 const more = (model) => ({ click: { role: "button", name: `More actions for ${model}` } });
+const contextColumn = (server) => ({ role: "columnheader", name: "Context", within: { role: "grid", name: `${server} models` } });
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only models` runs them all. */
 export const a11y = [
@@ -298,6 +299,34 @@ export const flows = [
       { expect: row("Ollama", "llama3.2:3b"), text: "Fits the GPU" },
       { expect: { role: "button", name: "Test llama3.2:3b" } },
       { shot: "small" },
+    ],
+  },
+  {
+    id: "models-window-shrinks",
+    title: "Shrink the window with the page open, and each server's table gives up columns to fit",
+    route: PAGE,
+    flags: FLAGS,
+    scenario: "w3-local-models-exposed",
+    viewport: { width: 1600, height: 900 },
+    steps: [
+      { waitFor: { role: "grid", name: "Ollama models" } },
+      { expect: contextColumn("Ollama") },
+      { run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }), title: "Shrink the window to the smallest size" },
+      { expect: contextColumn("Ollama"), count: 0 },
+      { expect: contextColumn("LM Studio"), count: 0 },
+      {
+        run: async ({ page }) => {
+          const past = await page.evaluate(() => {
+            const page = document.querySelector(".models-page");
+            const edge = page.getBoundingClientRect().right - parseFloat(getComputedStyle(page).paddingRight);
+            return [...document.querySelectorAll(".models-server .banner, .models-server .table-frame, .models-server button[aria-label^='Test ']")]
+              .filter((el) => el.getBoundingClientRect().right > edge + 1)
+              .map((el) => el.getAttribute("aria-label") ?? el.className);
+          });
+          if (past.length) throw new Error(`These run past the page at 960x640: ${past.join(", ")}`);
+        },
+        title: "The warning, the tables and every Test button stay inside the page",
+      },
     ],
   },
 ];

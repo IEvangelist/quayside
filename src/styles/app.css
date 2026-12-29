@@ -24724,6 +24724,9 @@ tr[data-expanded] .compat-chevron {
   flex-direction: column;
   gap: var(--s3);
   min-width: 0;
+  /* The section folds inside a grid that grows to its content. Without this, tables laid out before
+     the text size changed would hold the section at its old width, and keep columns that no longer fit. */
+  contain: inline-size;
 }
 
 .models-server-line {
