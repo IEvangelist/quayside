@@ -162,6 +162,10 @@ describe("what's on an engine, and moving it", () => {
     expect(moveRefusal(podman, wslc)).toBe("notRunning");
     expect(moveRefusal(buildBox, wslc)).toBe("remote");
     expect(moveRefusal(docker, undefined)).toBe("noEngine");
+    // Windows images run only on Windows Containers, and Linux images everywhere else.
+    const [windows] = engineRows([info("windows", ready("29.10.2"), "Windows Containers")], [], { kind: "wslc", generation: 1 }, null);
+    expect(moveRefusal(windows, wslc)).toBe("windows");
+    expect(moveRefusal(docker, { ...windows, inUse: true })).toBe("windows");
     expect(moveHref(docker, wslc, { kind: "app", name: "storefront" })).toBe("/move?from=docker&to=wslc&app=storefront");
     expect(moveHref(docker, wslc, { kind: "image", name: "ghcr.io/acme/api:1.2" })).toBe("/move?from=docker&to=wslc&image=ghcr.io%2Facme%2Fapi%3A1.2");
   });

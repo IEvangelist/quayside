@@ -3,7 +3,7 @@ import { Ban, Check, Circle, CircleX, GripVertical, Layers, LoaderCircle, Moon, 
 import { useCallback, useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-aria-components";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { EngineGlyph } from "../components/art";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { NoResults } from "../components/NoResults";
@@ -13,7 +13,7 @@ import { Sparkline } from "../components/Sparkline";
 import { containerLamp, engineLamp, Lamp, type LampSpec } from "../components/status";
 import { Button, SearchFilter, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
-import type { EngineErrorPayload } from "../lib/api";
+import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { enginesElsewhere, useEngine } from "../lib/engine";
 import {
   cargoOf,
@@ -24,6 +24,7 @@ import {
   moveHref,
   moveRefusal,
   notSearched,
+  sameImages,
   series,
   TILE_ROWS,
   useDragToMove,
@@ -44,6 +45,7 @@ import {
 } from "../lib/engineOverview";
 import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
+import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
 import { REMOTE_KEY, remoteApi, remoteSentence } from "../lib/remoteEngines";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
@@ -171,7 +173,7 @@ function CargoRow({ row, cargo, move }: { row: EngineRow; cargo: Cargo; move: Mo
   const href = cargo.kind === "app" ? `/apps/${encodeURIComponent(cargo.name)}` : `/containers/${encodeURIComponent(cargo.items[0].id)}`;
   return (
     <li className="engine-cargo-row" data-movable={movable || undefined}>
-      {movable ? (
+      {movable && (
         <span
           className="engine-cargo-grip"
           aria-hidden="true"
@@ -180,8 +182,6 @@ function CargoRow({ row, cargo, move }: { row: EngineRow; cargo: Cargo; move: Mo
         >
           <GripVertical size={14} />
         </span>
-      ) : (
-        <span className="engine-cargo-grip" aria-hidden="true" />
       )}
       <Lamp spec={cargoLamp(t, cargo)} hideLabel size={10} />
       <span className="engine-cargo-text">
@@ -231,6 +231,9 @@ function CargoList({ row, items, move }: { row: EngineRow; items: GlanceItem[]; 
             ? t("engines.overview.moveRemoteSource", "Move works between engines on this computer, so what's on {{engine}} stays there.", { engine: row.name })
             : t("engines.overview.moveRemoteTarget", "Move works between engines on this computer, and {{engine}} is on another one.", { engine: move.inUse?.name ?? "" })}
         </p>
+      )}
+      {refusal === "windows" && !row.inUse && move.inUse?.info.kind === "windows" && (
+        <p className="engine-tile-note subtle">{t("engines.overview.moveToWindows", "{{engine}} runs Windows images only, so these can't move there.", { engine: move.inUse.name })}</p>
       )}
     </div>
   );
@@ -298,10 +301,8 @@ function Facts({ row, glance, since }: { row: EngineRow; glance: Glance; since: 
       </Fact>
       <Fact label={t("engines.overview.fact.lastChange", "Last change")} wide>
         {glance.last ? (
-          <span className="engine-change">
-            <span className="truncate" title={changeText(t, glance.last)}>
-              {changeText(t, glance.last)}
-            </span>
+          <span className="engine-last-change">
+            {changeText(t, glance.last)}
             <span className="subtle">
               {" · "}
               {whenText(t, glance.last, glance.atMs)}
@@ -322,7 +323,7 @@ function where(t: Translate, row: EngineRow): string {
   const version = "version" in s ? s.version : null;
   if (row.remote) {
     const host = row.remote.label;
-    const engine = row.info.displayName;
+    const engine = engineNames[row.remote.kind];
     return version ? t("engines.overview.thereVersion", "{{host}} · {{engine}} {{version}}", { host, engine, version }) : t("engines.overview.there", "{{host}} · {{engine}}", { host, engine });
   }
   return version ? t("engines.overview.here", "This computer · {{version}}", { version }) : t("engines.overview.hereOnly", "This computer");
@@ -463,6 +464,8 @@ function ImageRow({ hit, move }: { hit: ImageHit; move: MoveContext }) {
   const { openPull } = useUi();
   const here = hit.on.some((o) => o.row.inUse);
   const source = hit.on.find((o) => moveRefusal(o.row, move.inUse) === null)?.row;
+  // A Windows image doesn't run on a Linux engine, nor a Linux one on Windows Containers.
+  const pullable = !!move.inUse?.running && hit.on.some((o) => sameImages(o.row, move.inUse!));
   const names = listOf(hit.on.map((o) => o.row.name));
   return (
     <li className="engines-result">
@@ -484,7 +487,7 @@ function ImageRow({ hit, move }: { hit: ImageHit; move: MoveContext }) {
         >
           {t("engines.overview.moveHere", "Move Here")}
         </Button>
-      ) : move.inUse?.running ? (
+      ) : pullable ? (
         <Button size="sm" variant="quiet" aria-label={t("engines.search.pullHereName", "Pull Here: {{name}}", { name: hit.reference })} onPress={() => openPull(hit.reference)}>
           {t("engines.search.pullHere", "Pull Here")}
         </Button>
@@ -608,25 +611,14 @@ export function EnginesPage() {
   const { engines, remotes, active, refresh, phase } = useEngine();
   const { notify } = useActivity();
   const saver = useSaverActive(active && !active.remote ? active.kind : undefined);
+  const saverKnown = !useResourceSaver().isPending;
   const restingKind = saver && saver.phase !== "awake" ? saver.engine : null;
   const rows = useMemo(() => engineRows(engines, remotes, active, restingKind), [engines, remotes, active, restingKind]);
   const checkingRemotes = useRemoteCheck(remotes.length > 0);
-  const glances = useGlances(rows);
-  const [params, setParams] = useSearchParams();
-  const query = params.get("q") ?? "";
+  // The engine in use waits until Resource saver says whether it rests, so a resting engine is never read.
+  const glances = useGlances(rows, saverKnown ? null : (rows.find((r) => r.inUse && !r.remote)?.key ?? null));
+  const { query, setQuery } = useListState<"name">({ sort: "name" });
   const search = useDeferredValue(query);
-  const setQuery = useCallback(
-    (q: string) =>
-      setParams(
-        (p) => {
-          if (q) p.set("q", q);
-          else p.delete("q");
-          return p;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
   const [since] = useState(() => Date.now());
   const [checking, setChecking] = useState(false);
   const inUse = rows.find((r) => r.inUse);

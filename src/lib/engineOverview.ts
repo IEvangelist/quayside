@@ -157,13 +157,14 @@ export interface GlanceState {
   fetching: boolean;
 }
 
-/** Glances at each running engine every `GLANCE_INTERVAL`, by key, while the window shows. */
-export function useGlances(rows: EngineRow[]): Map<string, GlanceState> {
+/** Glances at each running engine every `GLANCE_INTERVAL`, by key, while the window shows. `hold` waits on one of them. */
+export function useGlances(rows: EngineRow[], hold: string | null = null): Map<string, GlanceState> {
   const running = rows.filter((r) => r.running);
   return useQueries({
     queries: running.map((row) => ({
       queryKey: ["overview", "glance", row.key],
       queryFn: () => overviewApi.glance(row.target),
+      enabled: row.key !== hold,
       refetchInterval: GLANCE_INTERVAL,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: false,
@@ -322,11 +323,15 @@ export interface Moving {
 }
 
 /** Why Move can't bring something from `from` to the engine in use now, or null when it can. */
-export type MoveRefusal = "noEngine" | "same" | "remote" | "notRunning";
+export type MoveRefusal = "noEngine" | "same" | "windows" | "remote" | "notRunning";
+
+/** Whether two engines run the same kind of image: Windows Containers runs Windows images, every other engine Linux ones. */
+export const sameImages = (a: EngineRow, b: EngineRow) => (a.info.kind === "windows") === (b.info.kind === "windows");
 
 export function moveRefusal(from: EngineRow, to: EngineRow | undefined): MoveRefusal | null {
   if (!to) return "noEngine";
   if (from.key === to.key) return "same";
+  if (!sameImages(from, to)) return "windows";
   // Move reaches engines on this computer; remote engines join it when Move can reach them.
   if (from.remote || to.remote) return "remote";
   if (!from.running || !to.running) return "notRunning";
