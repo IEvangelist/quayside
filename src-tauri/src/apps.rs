@@ -474,6 +474,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
     if let Some(place) = backend.remote() {
         crate::engine::remote::check_project_mounts(&place, project)?;
     }
+    crate::org::allow::check_project(backend, project).await?;
     let run = crate::timeline::Converging::start(backend.kind, project, only);
     let mut report = crate::timeline::Report::default();
     let result = Box::pin(converge_into(backend, project, only, force_build, token, log, &run, &mut report)).await;

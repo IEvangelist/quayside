@@ -1,0 +1,26 @@
+[
+  {
+    "id": "registry-blocked",
+    "alt": "Explore under a policy that allows only mcr.microsoft.com, ghcr.io/contoso and Azure Container Registry. The Docker Hub and Quay tabs carry a ban mark. A warning banner reads: Your organization doesn't allow images from docker.io (registries.allow). You can search here and read about each image. Pulling and running them stay off on this engine. Its button is See Allowed Registries. Each popular Docker Hub repository card, such as nginx, redis and postgres, has a Not allowed chip.",
+    "route": "?policy=org#/explore?registry=hub",
+    "steps": [{ "wait": 700 }],
+    "height": 800,
+    "settle": 700
+  },
+  {
+    "id": "settings-organization",
+    "alt": "Settings, Organization. Policy: your organization manages Quayside on this computer, with View Policy. Registries: registries.allow, set by your organization, lists mcr.microsoft.com, ghcr.io/contoso and *.azurecr.io; Check an image holds redis:7 and answers Not allowed: Your organization doesn't allow images from docker.io (registries.allow). Signed images: images from https://github.com/contoso/* only, checked with cosign 3.1.7, and two contoso images verified lately. Organization reporting: sending, last sent 12 minutes ago, every hour to https://collector.contoso.com/v1/quayside, names left out, with Send Now, Preview Next Report and the reports it sent. Then Tool downloads from https://tools.contoso.com/quayside, Offline bundles with Create and Install, and Templates for IT with Export Templates.",
+    "route": "?policy=org-signed&flags=org-reporting#/settings?section=organization",
+    "steps": [{ "wait": 700 }, { "fill": { "label": "Check an image", "value": "redis:7" } }, { "wait": 300 }],
+    "height": 1640,
+    "settle": 700
+  },
+  {
+    "id": "offline-bundle",
+    "alt": "The Install from an Offline Bundle dialog after choosing E:\\quayside-offline-2026-12-28.zip, 826 MB, made by Quayside 0.11.2. Quayside checks every file against its checksum before it writes anything, and writes only inside its own folder. A table lists each part with its size and where it goes, scrolling past the first five: the docker CLI, Docker Compose, Docker Buildx, Trivy and Grype, each to Quayside's tools folder. Under it: 12 parts, 826 MB in all. Images load into the engine in use. The buttons are Cancel and Install.",
+    "route": "#/settings?section=organization",
+    "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Install from Offline Bundle…" } }, { "wait": 300 }, { "click": { "role": "button", "name": "Choose Bundle…" } }, { "wait": 900 }],
+    "height": 800,
+    "settle": 700
+  }
+]

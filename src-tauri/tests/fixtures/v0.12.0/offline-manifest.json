@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "createdMs": 1798385400000,
+  "quayside": "0.12.0",
+  "os": "windows",
+  "arch": "x86_64",
+  "items": [
+    {
+      "id": "tool:cosign",
+      "kind": "tool",
+      "group": "cosign",
+      "name": "cosign",
+      "version": "3.1.7",
+      "source": "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe",
+      "file": "tools/cosign-windows-amd64.exe",
+      "sha256": "0f2b1c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "size": 104857600
+    },
+    {
+      "id": "binary:k3s",
+      "kind": "binary",
+      "group": "kubernetes",
+      "name": "k3s",
+      "version": "v1.37.4+k3s1",
+      "source": "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s",
+      "file": "binaries/k3s",
+      "sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "size": 73400320
+    },
+    {
+      "id": "database:trivy",
+      "kind": "database",
+      "group": "databases",
+      "name": "Trivy's vulnerability database",
+      "version": "2026-12-27",
+      "source": "ghcr.io/aquasecurity/trivy-db",
+      "file": "databases/trivy.tar",
+      "sha256": "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a",
+      "size": 838860800
+    },
+    {
+      "id": "image:docker.io/library/busybox:1.37",
+      "kind": "image",
+      "group": "helpers",
+      "name": "busybox:1.37",
+      "version": "1.37",
+      "source": "busybox:1.37",
+      "file": "images/busybox_1.37.tar",
+      "sha256": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+      "size": 2210816
+    }
+  ]
+}

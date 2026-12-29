@@ -413,6 +413,31 @@ async fn actions_wait_for_the_user_and_remember_session_grants() {
     stop.cancel();
 }
 
+/// One thread, so the policy this test puts in effect holds where the server runs the tools.
+#[tokio::test]
+async fn registries_the_policy_leaves_out_are_refused_before_the_user_is_asked() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["mcr.microsoft.com"] } }));
+    let _windows = crate::org::allow::testing::set(None);
+    let host = host(Some(missing_engine()));
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let (client, stop) = connect(host.clone(), "registries").await;
+    for (tool, args) in [("pull_image", json!({ "reference": "redis:7" })), ("run_container", json!({ "image": "redis:7" }))] {
+        let (failed, text) = call(&client, tool, args).await;
+        assert!(failed && text.contains("Your organization doesn't allow images from docker.io (registries.allow)."), "{tool}: {text}");
+        assert!(!text.contains("mcr.microsoft.com"), "a refusal never shows the whole list: {text}");
+    }
+    assert!(host.prompts.lock_safe().is_empty(), "a refused image never reaches the user");
+    assert!(host.jobs.lock_safe().is_empty(), "nothing ran");
+    let (failed, text) = call(&client, "check_image_allowed", json!({ "image": "redis:7" })).await;
+    assert!(!failed, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["allowed"], false);
+    assert_eq!(answer["refusal"]["registry"], "docker.io");
+    let (_, text) = call(&client, "check_image_allowed", json!({ "image": "mcr.microsoft.com/dotnet/sdk:9.0" })).await;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["allowed"], true);
+    stop.cancel();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_can_undo_their_file_edits_after_asking() {
     let host = host(Some(missing_engine()));

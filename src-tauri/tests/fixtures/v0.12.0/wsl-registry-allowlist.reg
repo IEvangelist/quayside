@@ -1,0 +1,6 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\WSL\WSLContainerRegistryAllowlist]
+"AllowedRegistry2"="ghcr.io"
+"AllowedRegistry1"="mcr.microsoft.com"
+"AllowedRegistry3"="contoso.azurecr.io"

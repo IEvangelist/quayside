@@ -6,6 +6,7 @@ import { api, supportOf, type EngineErrorPayload, type RecreatePhase, type RunSp
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { runNote, useContainerNetwork } from "../lib/engineNetwork";
+import { useRefusal } from "../lib/org";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { platform } from "../lib/platform";
 import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
@@ -13,6 +14,7 @@ import { blockingRange, programName, rangeText, useOwners, useReserved, useSettl
 import { fieldOf, specGpus, useEngineGpus } from "../lib/gpus";
 import { podmanSupport, secretMountProblem, useSecrets } from "../lib/podman";
 import { GpuField, type GpuMode } from "./Gpus";
+import { RefusalBanner } from "./RefusalBanner";
 import { SecretsField, type SecretRow } from "./podman/SecretsField";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
@@ -95,6 +97,8 @@ export function RunDialog({
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const inspect = useInspect("image", target ?? undefined);
+  // Only a missing image is pulled, so only then can the organization's registries refuse it.
+  const refusal = useRefusal(!edit && target && inspect.isError ? target : null);
   const containers = useContainers();
   const volumes = useVolumes();
   const volumeListId = useId();
@@ -324,6 +328,8 @@ export function RunDialog({
               </Banner>
             )}
 
+            {refusal && <RefusalBanner refusal={refusal}>The image isn't on this engine, and Quayside won't pull it from there.</RefusalBanner>}
+
             {edit && (
               <Banner tone="info" icon={Info} title={canUpdateInPlace ? "Restart policy changes apply right away" : "Applying recreates this container"}>
                 {canUpdateInPlace ? "Other changes recreate it with the same name. " : "It keeps its name. "}
@@ -543,7 +549,7 @@ export function RunDialog({
               <Button onPress={onClose} isDisabled={pending}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending}>
+              <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending} isDisabled={!!refusal}>
                 {edit ? "Apply Changes" : "Run Container"}
               </Button>
             </div>

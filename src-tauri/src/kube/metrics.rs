@@ -275,7 +275,7 @@ pub async fn read(k: &Kubectl, namespace: Option<&str>, scope: Scope) -> EngineR
 // ───────────── metrics-server ─────────────
 
 pub const METRICS_SERVER_VERSION: &str = "v0.9.2";
-const IMAGE: &str = "registry.k8s.io/metrics-server/metrics-server:v0.9.2@sha256:4d9d1c00911c693b5c17f5306c76955822a9c4b822ae6e8d37ff6829b5eadbd1";
+pub(crate) const IMAGE: &str = "registry.k8s.io/metrics-server/metrics-server:v0.9.2@sha256:4d9d1c00911c693b5c17f5306c76955822a9c4b822ae6e8d37ff6829b5eadbd1";
 const MANAGED_BY: &str = "app.kubernetes.io/managed-by: quayside";
 
 /// metrics-server's own manifest (its release's `components.yaml`) with k3s's tolerations and

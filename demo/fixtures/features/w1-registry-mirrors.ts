@@ -10,8 +10,8 @@ import type { EngineKind } from "../../../src/lib/api";
 import type { EngineChange } from "../../../src/lib/engineNetwork";
 import type { EngineMirrors, Mirror, MirrorHealth, MirrorRegistry, MirrorReport, MirrorsView, MirrorUsage, SavedRegistry } from "../../../src/lib/mirrors";
 import type { CertificateInfo, TestStep } from "../../../src/lib/network";
-import { policy as policyParam } from "../params";
 import { job, sender, type Handler } from "../plumbing";
+import { policySection } from "../policy";
 import { onLinux, onMac, scenario } from "../world";
 
 const ID = "w1-registry-mirrors";
@@ -60,7 +60,7 @@ type Raw = Record<string, unknown>;
 
 /** The policy in `?policy=`'s `registries.mirrors`: a map locks it; `{ value, locked: false }` starts it. */
 function managed(): { registries: SavedRegistry[]; locked: boolean } | null {
-  const registries = (policyParam.value?.registries ?? null) as Raw | null;
+  const registries = policySection("registries");
   const raw = registries?.mirrors as Raw | undefined;
   if (!raw || typeof raw !== "object") return null;
   const pinned = "value" in raw && typeof raw.value === "object";

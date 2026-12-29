@@ -39,6 +39,7 @@ pub mod mcp;
 mod netdiag;
 mod notes;
 mod migrate;
+mod org;
 mod otel;
 mod mounts;
 mod home;
@@ -218,6 +219,8 @@ pub fn run() {
             logalerts::init(app.handle(), &data);
             // And energy estimates sample only while theirs is.
             energy::init(app.handle());
+            // Organization reporting's schedule, and cosign ahead of a policy that needs signatures.
+            org::init(app.handle(), &data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -748,6 +751,18 @@ pub fn run() {
             devcontainers::commands::devcontainer_job,
             devcontainers::commands::devcontainer_terminal_open,
             policy::policy_get,
+            org::org_status,
+            org::org_check_image,
+            org::org_reports,
+            org::org_report_send,
+            org::org_report_preview,
+            org::org_templates_export,
+            org::bundle::bundle_plan,
+            org::bundle::bundle_create,
+            org::bundle::bundle_inspect,
+            org::bundle::bundle_install,
+            org::bundle::bundle_load_images,
+            org::bundle::bundle_release_databases,
             cli::onpath::cli_path_status,
             cli::onpath::cli_path_set,
         ])

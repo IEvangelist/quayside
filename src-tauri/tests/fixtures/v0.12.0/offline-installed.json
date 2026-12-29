@@ -1,0 +1,13 @@
+{
+  "file": "quayside-offline-windows-x64.zip",
+  "installedMs": 1798471800000,
+  "createdMs": 1798385400000,
+  "quayside": "0.12.0",
+  "items": [
+    { "id": "tool:cosign", "name": "cosign", "version": "3.1.7", "kind": "tool", "outcome": "installed", "note": null },
+    { "id": "binary:k3s", "name": "k3s", "version": "v1.37.4+k3s1", "kind": "binary", "outcome": "kept", "note": "Ready for when Quayside needs it" },
+    { "id": "database:trivy", "name": "Trivy's vulnerability database", "version": "2026-12-27", "kind": "database", "outcome": "installed", "note": null },
+    { "id": "image:docker.io/library/busybox:1.37", "name": "busybox:1.37", "version": "1.37", "kind": "image", "outcome": "loaded", "note": "Loaded into WSL Containers" },
+    { "id": "image:docker.io/nicolaka/netshoot@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a", "name": "nicolaka/netshoot", "version": "latest", "kind": "image", "outcome": "waiting", "note": "Loads when an engine runs" }
+  ]
+}

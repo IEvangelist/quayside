@@ -509,6 +509,8 @@ impl Backend {
 
     /// The build's arguments, with `--load` when `load` is set.
     pub fn args_build_loading(&self, spec: &BuildSpec, load: bool) -> EngineResult<Vec<String>> {
+        // Refused before anything runs when its base images come from a registry the policy leaves out.
+        crate::org::allow::check_build(self.kind, spec)?;
         let mut args: Vec<String> = vec!["build".into()];
         if self.kind != EngineKind::Podman {
             args.extend(["--progress".into(), "plain".into()]);

@@ -10,7 +10,7 @@
 import type { EngineKind } from "../../../src/lib/api";
 import type { ContainersNetwork, EngineChange, EngineNetwork } from "../../../src/lib/engineNetwork";
 import type { Insight } from "../../../src/lib/insights";
-import { policy as policyParam } from "../params";
+import { policySection } from "../policy";
 import type { Handler } from "../plumbing";
 import { onLinux, onMac, scenario } from "../world";
 
@@ -173,11 +173,9 @@ function apply(engine: EngineKind, restart: boolean): EngineNetwork {
 
 // ───────────── The container switches ─────────────
 
-type Raw = Record<string, unknown>;
-
 /** What the policy in `?policy=` sets for a container switch: a value alone locks it. */
 function pinned(key: string): { value: boolean; locked: boolean } | null {
-  const network = (policyParam.value?.network ?? null) as Raw | null;
+  const network = policySection("network");
   const raw = network?.[key];
   if (raw === undefined) return null;
   if (raw && typeof raw === "object") {

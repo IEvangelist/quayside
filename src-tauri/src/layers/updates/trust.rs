@@ -545,10 +545,10 @@ pub fn verify_args(command: &[&str], image: &ImageRef, digest: &str, expected: O
     args
 }
 
-struct Ran {
-    ok: bool,
-    stdout: String,
-    stderr: String,
+pub(crate) struct Ran {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
 }
 
 /// Runs cosign with its trust root in Quayside's tools folder. `anonymous` hides your saved
@@ -578,7 +578,13 @@ async fn run(exe: &Path, args: &[String], data_dir: &Path, anonymous: bool, sign
 }
 
 /// Runs cosign anonymously, then with your saved sign-ins when the registry wanted one.
-async fn run_signed_in_if_needed(exe: &Path, args: &[String], data_dir: &Path, signatures: Option<&str>, token: &CancellationToken) -> EngineResult<Ran> {
+pub(crate) async fn run_signed_in_if_needed(
+    exe: &Path,
+    args: &[String],
+    data_dir: &Path,
+    signatures: Option<&str>,
+    token: &CancellationToken,
+) -> EngineResult<Ran> {
     let ran = run(exe, args, data_dir, true, signatures, token).await?;
     if !ran.ok && parse_failure(&ran.stderr) == Failure::Denied {
         return run(exe, args, data_dir, false, signatures, token).await;

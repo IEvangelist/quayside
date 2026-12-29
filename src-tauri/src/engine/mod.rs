@@ -648,6 +648,9 @@ impl Backend {
 
     pub async fn container_action(&self, id: &str, action: ContainerAction) -> EngineResult<()> {
         let id = operand(id, "container")?;
+        if action == ContainerAction::Start {
+            crate::org::signed::before_start_container(self, &id).await?;
+        }
         let verb = match action {
             ContainerAction::Start => "start",
             ContainerAction::Stop => "stop",
@@ -869,6 +872,7 @@ impl Backend {
         // missing one is pulled first with as long as a pull takes.
         let image = operand(&spec.image, "image")?;
         if self.inspect(ObjectType::Image, &image).await.is_err() {
+            crate::org::allow::enforce(self.kind, &image)?;
             let mut pull = vec!["pull".to_string()];
             pull.extend(self.plain_http_flag(&image));
             pull.push(image.clone());
@@ -876,6 +880,8 @@ impl Backend {
             crate::insights::record_pull(self.kind, &image, &pulled);
             pulled?;
         }
+        // An organization that requires signed images has cosign check this one first.
+        crate::org::signed::before_start(self, &image).await?;
         let id = self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
         hosts::write_soon(self, &id);
         Ok(id)
@@ -1018,6 +1024,9 @@ impl Backend {
         // Validate both specs before touching anything.
         let next_args = self.args_spec(next, start)?;
         let previous_args = self.args_spec(previous, start)?;
+        if start {
+            crate::org::signed::before_start(self, &next.image).await?;
+        }
 
         progress("stopping");
         let _ = self.run(vec!["stop".into(), id.clone()], ACTION_TIMEOUT).await;
@@ -1150,6 +1159,7 @@ impl Backend {
 
     pub fn args_pull(&self, reference: &str) -> EngineResult<Vec<String>> {
         let reference = operand(reference, "image reference")?;
+        crate::org::allow::enforce(self.kind, &reference)?;
         let mut args = vec!["pull".to_string()];
         args.extend(self.plain_http_flag(&reference));
         args.push(reference);

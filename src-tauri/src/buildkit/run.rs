@@ -178,6 +178,9 @@ pub async fn execute(
     mut on_progress: impl FnMut(&RunReport),
 ) -> EngineResult<RunReport> {
     let names: Vec<String> = plan.targets.iter().map(|t| t.name.clone()).collect();
+    for target in &plan.targets {
+        crate::org::allow::check_bake_target(backend.kind, target)?;
+    }
     let load = crate::engine::builders::keeps_images(backend, plan.options.builder.as_deref()).await;
     let metadata = std::env::temp_dir().join(format!("quayside-bake-{run_id}.json"));
     let _ = std::fs::remove_file(&metadata);

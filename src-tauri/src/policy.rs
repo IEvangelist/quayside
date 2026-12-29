@@ -350,6 +350,10 @@ fn shown(key: &str, value: &Value) -> (Value, bool) {
                 .collect();
             (Value::Array(shown), false)
         }
+        // A PEM key is long and says nothing at a glance: its fingerprint does.
+        ("registries.requireSigned", Value::Array(items)) => {
+            (Value::Array(items.iter().filter_map(Value::as_str).map(|item| Value::String(crate::org::signed::shown(item))).collect()), false)
+        }
         _ => (value.clone(), false),
     }
 }
@@ -490,7 +494,7 @@ fn check(policy: &Value) -> Checked {
                 None => out.problems.push(("mcp".into(), "Expected an object of keys.".into())),
             },
             "tools" => out.fields("tools", value, &[("mirror", https_url)]),
-            "reporting" => out.fields("reporting", value, &[("endpoint", https_url), ("headers", headers), ("interval", minutes)]),
+            "reporting" => out.fields("reporting", value, &[("endpoint", https_url), ("headers", headers), ("interval", minutes), ("includeNames", boolean)]),
             _ => out.unknown.push(name.clone()),
         }
     }
@@ -692,7 +696,7 @@ fn list(value: &Value) -> Result<Vec<String>, String> {
 }
 
 /// A registry host and optional path prefix: `mcr.microsoft.com`, `*.azurecr.io`, `ghcr.io/contoso`.
-fn registry_pattern(text: &str) -> bool {
+pub(crate) fn registry_pattern(text: &str) -> bool {
     let (host, path) = text.split_once('/').unwrap_or((text, ""));
     let host = host.strip_prefix("*.").unwrap_or(host);
     let (name, port) = host.rsplit_once(':').map_or((host, None), |(n, p)| (n, Some(p)));
@@ -745,11 +749,29 @@ fn mirrors(value: &Value) -> Result<Value, String> {
     Ok(json!({ "value": out, "locked": locked }))
 }
 
+/// `registries.requireSigned`: `true` for any signature cosign can check, `false`, or who may sign.
+/// Each signer is a public key (PEM text, a full path to a `.pub` or `.pem` file, or an `https://`
+/// URL ending in one) or a certificate identity, where `*` matches any run of characters.
 fn require_signed(value: &Value) -> Result<Value, String> {
-    match value {
-        Value::Array(_) => list(value).map(|identities| json!(identities)),
-        _ => boolean(value).map_err(|_| "Expected true or false, or a list of signer identities.".to_string()),
+    const EXPECTED: &str = "Expected true or false, or a list of signer identities and public keys.";
+    let items: Vec<String> = match value {
+        Value::Array(items) => items.iter().map(|i| i.as_str().map(|s| s.trim().to_string()).ok_or_else(|| EXPECTED.to_string())).collect::<Result<_, _>>()?,
+        Value::String(s) if s.contains(crate::org::signed::PEM_START) => vec![s.trim().to_string()],
+        Value::String(s) if boolean(value).is_err() => s.split([',', ';', '\n']).map(|i| i.trim().to_string()).collect(),
+        Value::Bool(_) | Value::Number(_) | Value::String(_) => return boolean(value).map_err(|_| EXPECTED.to_string()),
+        _ => return Err(EXPECTED.into()),
+    };
+    let items: Vec<String> = items.into_iter().filter(|i| !i.is_empty()).collect();
+    if items.is_empty() {
+        return Err("List at least one signer, or use true for any signature cosign can check.".into());
     }
+    if items.len() > 100 {
+        return Err("Expected at most 100 signers.".into());
+    }
+    for item in &items {
+        crate::org::signed::Signer::parse(item)?;
+    }
+    Ok(json!(items))
 }
 
 fn providers(value: &Value) -> Result<Value, String> {
@@ -1217,8 +1239,110 @@ pub fn init() -> Arc<Policy> {
 
 /// The policy in effect: read on first use, then kept until [`reload`].
 pub fn current() -> Arc<Policy> {
+    #[cfg(test)]
+    if let Some(policy) = testing::current() {
+        return policy;
+    }
     let kept = CURRENT.read_safe().clone();
     kept.unwrap_or_else(init)
+}
+
+/// Puts a policy in effect for one test's thread, so a test can check what a policy does without
+/// reading or writing this computer's own. Work a test hands to another thread doesn't see it.
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::{cell::RefCell, path::Path, sync::Arc};
+
+    use serde_json::Value;
+
+    use super::{Policy, RegKey, RegValue, Scope, json_file, merge};
+
+    thread_local! {
+        static POLICY: RefCell<Option<Arc<Policy>>> = const { RefCell::new(None) };
+    }
+
+    /// Puts back what was in effect before, when dropped.
+    pub struct Guard(Option<Arc<Policy>>);
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let previous = self.0.take();
+            POLICY.with(|p| *p.borrow_mut() = previous);
+        }
+    }
+
+    pub(super) fn current() -> Option<Arc<Policy>> {
+        POLICY.with(|p| p.borrow().clone())
+    }
+
+    /// Whether this thread has a policy of its own in effect.
+    pub fn active() -> bool {
+        current().is_some()
+    }
+
+    pub fn set(policy: Policy) -> Guard {
+        Guard(POLICY.with(|p| p.borrow_mut().replace(Arc::new(policy))))
+    }
+
+    /// The policy a JSON value sets, as a file at `policy.json` would.
+    pub fn value(value: Value) -> Guard {
+        set(super::from_value("policy.json", value))
+    }
+
+    /// The policy a fixture file sets.
+    pub fn file(path: &Path) -> Guard {
+        set(merge(json_file(path, Scope::Test).into_iter().collect()))
+    }
+
+    /// Reads a Windows Registry Editor 5.00 export (UTF-16 or UTF-8) into the key its first section
+    /// names, with later sections as its subkeys. Strings, dwords, qwords and multi-strings only.
+    pub fn parse_reg(bytes: &[u8]) -> RegKey {
+        let text = if bytes.starts_with(&[0xff, 0xfe]) {
+            String::from_utf16_lossy(&bytes[2..].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())
+        } else {
+            String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}').to_string()
+        };
+        let joined = text.replace("\\\r\n", "").replace("\\\n", "");
+        let mut root = RegKey::default();
+        let mut base: Option<String> = None;
+        let mut path: Vec<String> = Vec::new();
+        for line in joined.lines().map(str::trim) {
+            if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                let base = base.get_or_insert_with(|| section.to_string());
+                path = section.strip_prefix(base.as_str()).unwrap_or_default().split('\\').filter(|p| !p.is_empty()).map(str::to_string).collect();
+                continue;
+            }
+            let Some(rest) = line.strip_prefix('"') else { continue };
+            let Some((name, data)) = rest.split_once("\"=") else { continue };
+            let value = if let Some(s) = data.strip_prefix('"').and_then(|d| d.strip_suffix('"')) {
+                RegValue::Sz(s.replace("\\\"", "\"").replace("\\\\", "\\"))
+            } else if let Some(hex) = data.strip_prefix("dword:") {
+                RegValue::Dword(u32::from_str_radix(hex, 16).unwrap())
+            } else if let Some(hex) = data.strip_prefix("hex(b):") {
+                let bytes: Vec<u8> = hex.split(',').map(|b| u8::from_str_radix(b.trim(), 16).unwrap()).collect();
+                RegValue::Qword(u64::from_le_bytes(bytes[..8].try_into().unwrap()))
+            } else if let Some(hex) = data.strip_prefix("hex(7):") {
+                let bytes: Vec<u8> = hex.split(',').map(|b| u8::from_str_radix(b.trim(), 16).unwrap()).collect();
+                let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+                RegValue::MultiSz(units.split(|&c| c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect())
+            } else {
+                RegValue::Other
+            };
+            let mut key = &mut root;
+            for part in &path {
+                let at = match key.keys.iter().position(|(n, _)| n == part) {
+                    Some(at) => at,
+                    None => {
+                        key.keys.push((part.clone(), RegKey::default()));
+                        key.keys.len() - 1
+                    }
+                };
+                key = &mut key.keys[at].1;
+            }
+            key.values.push((name.replace("\\\"", "\""), value));
+        }
+        root
+    }
 }
 
 /// Reads the policy again. True when what applies changed.
@@ -1285,11 +1409,18 @@ pub fn health_checks() -> Vec<HealthCheck> {
 /// changed in effect: Labs flags, and the network's proxy and certificates.
 #[crate::telemetry::command]
 pub fn policy_get(app: tauri::AppHandle, reload: Option<bool>) -> View {
-    if reload == Some(true) && self::reload() {
+    if reload == Some(true) {
         use tauri::{Emitter, Manager};
-        crate::http::policy_changed(&app.state::<crate::state::AppState>().data_dir());
-        let _ = app.emit(EVENT, ());
-        crate::features::changed(&app);
+        // Windows' own list for WSL Containers is read again too, though it isn't Quayside's policy.
+        let wsl = crate::org::allow::reload_intune();
+        let changed = self::reload();
+        if changed {
+            crate::http::policy_changed(&app.state::<crate::state::AppState>().data_dir());
+        }
+        if changed || wsl {
+            let _ = app.emit(EVENT, ());
+            crate::features::changed(&app);
+        }
     }
     current().view()
 }
@@ -1303,55 +1434,7 @@ mod tests {
         Found { location: location.into(), scope, value: Some(value), problem: None }
     }
 
-    /// Reads a Windows Registry Editor 5.00 export (UTF-16 or UTF-8) into the key its first section
-    /// names, with later sections as its subkeys. Strings, dwords, qwords and multi-strings only.
-    fn parse_reg(bytes: &[u8]) -> RegKey {
-        let text = if bytes.starts_with(&[0xff, 0xfe]) {
-            String::from_utf16_lossy(&bytes[2..].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())
-        } else {
-            String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}').to_string()
-        };
-        let joined = text.replace("\\\r\n", "").replace("\\\n", "");
-        let mut root = RegKey::default();
-        let mut base: Option<String> = None;
-        let mut path: Vec<String> = Vec::new();
-        for line in joined.lines().map(str::trim) {
-            if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-                let base = base.get_or_insert_with(|| section.to_string());
-                path = section.strip_prefix(base.as_str()).unwrap_or_default().split('\\').filter(|p| !p.is_empty()).map(str::to_string).collect();
-                continue;
-            }
-            let Some(rest) = line.strip_prefix('"') else { continue };
-            let Some((name, data)) = rest.split_once("\"=") else { continue };
-            let value = if let Some(s) = data.strip_prefix('"').and_then(|d| d.strip_suffix('"')) {
-                RegValue::Sz(s.replace("\\\"", "\"").replace("\\\\", "\\"))
-            } else if let Some(hex) = data.strip_prefix("dword:") {
-                RegValue::Dword(u32::from_str_radix(hex, 16).unwrap())
-            } else if let Some(hex) = data.strip_prefix("hex(b):") {
-                let bytes: Vec<u8> = hex.split(',').map(|b| u8::from_str_radix(b.trim(), 16).unwrap()).collect();
-                RegValue::Qword(u64::from_le_bytes(bytes[..8].try_into().unwrap()))
-            } else if let Some(hex) = data.strip_prefix("hex(7):") {
-                let bytes: Vec<u8> = hex.split(',').map(|b| u8::from_str_radix(b.trim(), 16).unwrap()).collect();
-                let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
-                RegValue::MultiSz(units.split(|&c| c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect())
-            } else {
-                RegValue::Other
-            };
-            let mut key = &mut root;
-            for part in &path {
-                let at = match key.keys.iter().position(|(n, _)| n == part) {
-                    Some(at) => at,
-                    None => {
-                        key.keys.push((part.clone(), RegKey::default()));
-                        key.keys.len() - 1
-                    }
-                };
-                key = &mut key.keys[at].1;
-            }
-            key.values.push((name.replace("\\\"", "\""), value));
-        }
-        root
-    }
+    use super::testing::parse_reg;
 
     fn fixture_bytes(name: &str) -> Vec<u8> {
         std::fs::read(fixtures::path(name)).unwrap()

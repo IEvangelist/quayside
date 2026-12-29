@@ -24,6 +24,10 @@ pub enum EngineError {
     /// engine clears it.
     #[error("The engine's session is stuck. Restarting the engine usually fixes it.")]
     SessionStuck,
+    /// An organization's policy refuses it: a registry `registries.allow` leaves out, or an image
+    /// `registries.requireSigned` can't verify. The message names the key and the registry.
+    #[error("{0}")]
+    Blocked(String),
 }
 
 impl EngineError {
@@ -39,6 +43,7 @@ impl EngineError {
             EngineError::InvalidInput(_) => "invalidInput",
             EngineError::Io(_) => "io",
             EngineError::SessionStuck => "sessionStuck",
+            EngineError::Blocked(_) => "blocked",
         }
     }
 

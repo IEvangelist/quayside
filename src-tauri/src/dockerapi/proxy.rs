@@ -392,7 +392,7 @@ impl hyper::body::Body for Held {
 /// seconds, and keeps the engine in use until the answer is sent. Following events doesn't keep it
 /// in use: editors and other tools follow them for hours, only to hear about changes. With the
 /// saver off this holds nothing.
-async fn awake_for(req: &Request<Incoming>) -> Result<Option<crate::saver::Busy>, Response<Body>> {
+async fn awake_for<B>(req: &Request<B>) -> Result<Option<crate::saver::Busy>, Response<Body>> {
     if !crate::saver::on() {
         return Ok(None);
     }
@@ -410,9 +410,20 @@ async fn awake_for(req: &Request<Incoming>) -> Result<Option<crate::saver::Busy>
 }
 
 async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
+    use crate::org::dockerapi::Screened;
     let scope = crate::telemetry::Scope::begin();
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
-    let busy = if conn.client { awake_for(&req).await } else { Ok(None) };
+    // The organization's policy sees each request first, so one it refuses never wakes a resting
+    // engine: registries it leaves out (`org::dockerapi`). Then Resource saver wakes the engine.
+    let screened = match conn.target.as_ref() {
+        Ok(target) => crate::org::dockerapi::screen(target.kind, req).await,
+        Err(_) => Screened::Pass(req),
+    };
+    let busy = match &screened {
+        Screened::Pass(req) if conn.client => awake_for(req).await,
+        Screened::Send(req) if conn.client => awake_for(req).await,
+        _ => Ok(None),
+    };
     let busy = match busy {
         Ok(busy) => busy,
         Err(refused) => {
@@ -424,13 +435,23 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
         .run(async {
             match conn.target.clone() {
                 Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
-                Ok(target) => match target.handler {
-                    super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
-                    super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
-                    super::Handler::Apple => super::apple::handle(&target, req).await,
-                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
-                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
-                    super::Handler::Pass => conn.forward(req).await,
+                Ok(target) => match screened {
+                    Screened::Answer(refused) => refused,
+                    Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
+                    // Images the policy requires to be signed are checked once the engine is awake
+                    // to say which image a container runs.
+                    Screened::Pass(req) => match crate::org::dockerapi::screen_start(&conn, target.kind, req).await {
+                        Screened::Answer(refused) => refused,
+                        Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
+                        Screened::Pass(req) => match target.handler {
+                            super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
+                            super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
+                            super::Handler::Apple => super::apple::handle(&target, req).await,
+                            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
+                            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
+                            super::Handler::Pass => conn.forward(req).await,
+                        },
+                    },
                 },
             }
         })

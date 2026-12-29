@@ -97,7 +97,7 @@ impl Failure {
             "noEngine" | "notReady" | "engineChanged" | "sessionStuck" | "otherEngine" => exit::NO_ENGINE,
             "notFound" => exit::NOT_FOUND,
             "unsupported" | "featureOff" => exit::UNSUPPORTED,
-            "declined" | "managed" | "locked" => exit::DECLINED,
+            "declined" | "managed" | "locked" | "blocked" => exit::DECLINED,
             "interrupted" | "cancelled" => exit::INTERRUPTED,
             _ => exit::FAILED,
         }

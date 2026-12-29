@@ -456,7 +456,7 @@ pub(crate) struct Pinned {
     pub sha256: &'static str,
 }
 
-fn release_spec(kind: ScannerKind) -> ReleaseSpec {
+pub(crate) fn release_spec(kind: ScannerKind) -> ReleaseSpec {
     match kind {
         ScannerKind::Trivy => ReleaseSpec {
             name: "Trivy",
@@ -503,6 +503,28 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
     if !cfg!(windows) {
         return Err(EngineError::Unsupported(format!("Install {name} with your package manager, like `brew install {}`, then check again.", spec.exe)));
     }
+    let (version, _, bytes) = fetch_release(spec, token, log).await?;
+    let blocking = |e: tokio::task::JoinError| EngineError::Io(e.to_string());
+    let exe = exe_name(spec.exe);
+    let dir = tools_dir(data_dir);
+    let installed = dir.join(&exe);
+    tokio::task::spawn_blocking(move || unpack(bytes, name, &exe, &dir)).await.map_err(blocking)??;
+    // A new executable's first start waits on the antivirus scan; that wait belongs to this job,
+    // not to whoever next opens Security.
+    log(format!("Checking {name} runs…"));
+    let _ = version_of(&installed).await;
+    log(format!("{name} {version} is ready"));
+    Ok(())
+}
+
+/// Downloads a tool's Windows release archive, the pinned one or the latest, checked against its
+/// published SHA-256: its version, the archive's file name and its bytes. Offline bundles carry it.
+pub(crate) async fn fetch_release(
+    spec: &ReleaseSpec,
+    token: &CancellationToken,
+    log: &mut (dyn FnMut(String) + Send),
+) -> EngineResult<(String, String, Vec<u8>)> {
+    let name = spec.name;
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     let client = http()?;
     let (version, zip_url, expected) = match spec.pinned {
@@ -510,7 +532,7 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
         None => {
             log(format!("Finding the latest {name} release…"));
             let response = client
-                .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
+                .get(crate::org::mirror::url(&format!("https://api.github.com/repos/{}/releases/latest", spec.repo)))
                 .header("Accept", "application/vnd.github+json")
                 .send_timed()
                 .await
@@ -524,7 +546,8 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
             let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
                 return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
             };
-            let response = client.get(sums_url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+            let response =
+                client.get(crate::org::mirror::url(&sums_url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
             let sums = text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
             let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
             (version, zip_url, expected)
@@ -532,7 +555,7 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
     };
 
     log(format!("Downloading {name} {version}…"));
-    let response = client.get(zip_url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = client.get(crate::org::mirror::url(&zip_url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last_tenth = 0;
     let download = read_capped_with(response, MAX_ARCHIVE, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {
@@ -561,21 +584,12 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
         return Err(EngineError::Command { message: format!("The {name} download didn't match its published checksum, so Quayside discarded it."), detail: Some(format!("expected {expected}, got {actual}")) });
     }
     log("Checksum verified".into());
-
-    let exe = exe_name(spec.exe);
-    let dir = tools_dir(data_dir);
-    let installed = dir.join(&exe);
-    tokio::task::spawn_blocking(move || unpack(bytes, name, &exe, &dir)).await.map_err(blocking)??;
-    // A new executable's first start waits on the antivirus scan; that wait belongs to this job,
-    // not to whoever next opens Security.
-    log(format!("Checking {name} runs…"));
-    let _ = version_of(&installed).await;
-    log(format!("{name} {version} is ready"));
-    Ok(())
+    let file = zip_url.rsplit('/').next().unwrap_or_default().to_string();
+    Ok((version, file, bytes))
 }
 
 /// Copies the executable out of a verified archive into the tools folder.
-fn unpack(bytes: Vec<u8>, name: &str, exe: &str, dir: &Path) -> EngineResult<()> {
+pub(crate) fn unpack(bytes: Vec<u8>, name: &str, exe: &str, dir: &Path) -> EngineResult<()> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
     let entry = archive.by_name(exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
     let too_large = || EngineError::Command { message: format!("{exe} in the {name} download is larger than Quayside allows."), detail: None };
@@ -701,9 +715,12 @@ pub(crate) async fn run_scanner(
 ) -> EngineResult<Vec<Vulnerability>> {
     log(format!("Scanning with {}…", scanner.kind.name()));
     let out = work.join(format!("{}.json", scanner.kind.exe()));
-    // With a data folder chosen, Trivy's vulnerability database lives there too.
-    let trivy_cache = crate::places::folder().map(|folder| folder.join("tools").join("trivy-cache"));
-    let args = scan_args(scanner.kind, input, &out, trivy_cache.as_deref());
+    // With a data folder chosen, Trivy's vulnerability database lives there too. An offline
+    // bundle's databases come first, and the scanners don't try to update them.
+    let offline = crate::org::bundle::databases();
+    let trivy_cache = offline.trivy.clone().or_else(|| crate::places::folder().map(|folder| folder.join("tools").join("trivy-cache")));
+    let mut args = scan_args(scanner.kind, input, &out, trivy_cache.as_deref());
+    args.extend(crate::org::bundle::scanner_args(scanner.kind, &offline));
     let mut last_error = String::new();
     stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
         if let Signal::Line { text, .. } = signal {

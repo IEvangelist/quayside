@@ -1,0 +1,59 @@
+{
+  "instance": "4f1c0d9e8a7b6c5d4e3f2a1b0c9d8e7f",
+  "reports": [
+    {
+      "id": "9a1b2c3d4e5f6071",
+      "sentMs": 1798471800000,
+      "endpoint": "https://collector.contoso.com/v1/metrics",
+      "outcome": "sent",
+      "trigger": "schedule",
+      "status": 200,
+      "error": null,
+      "bytes": 1534,
+      "tookMs": 212,
+      "headers": ["Authorization"],
+      "names": false,
+      "payload": {
+        "resourceMetrics": [
+          {
+            "resource": {
+              "attributes": [
+                { "key": "service.name", "value": { "stringValue": "quayside" } },
+                { "key": "service.version", "value": { "stringValue": "0.12.0" } },
+                { "key": "service.instance.id", "value": { "stringValue": "4f1c0d9e8a7b6c5d4e3f2a1b0c9d8e7f" } },
+                { "key": "os.type", "value": { "stringValue": "windows" } }
+              ]
+            },
+            "scopeMetrics": [
+              {
+                "scope": { "name": "quayside.organization", "version": "1" },
+                "metrics": [
+                  {
+                    "name": "quayside.images",
+                    "description": "Images on the engine in use",
+                    "unit": "{image}",
+                    "gauge": { "dataPoints": [{ "attributes": [{ "key": "quayside.engine", "value": { "stringValue": "wslc" } }], "timeUnixNano": "1798471800000000000", "asInt": "12" }] }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "0b1c2d3e4f506172",
+      "sentMs": 1798475400000,
+      "endpoint": "https://collector.contoso.com/v1/metrics",
+      "outcome": "failed",
+      "trigger": "you",
+      "status": 503,
+      "error": "The collector answered 503 Service Unavailable",
+      "bytes": 1534,
+      "tookMs": 95,
+      "headers": ["Authorization"],
+      "names": false,
+      "payload": { "resourceMetrics": [] }
+    }
+  ]
+}

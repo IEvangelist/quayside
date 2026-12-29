@@ -62,8 +62,8 @@ pub const MAX_AGENTS: u8 = 2;
 pub const MAX_PORTS: usize = 8;
 const CREATE_TIMEOUT: Duration = Duration::from_secs(600);
 /// k3d's own helper images, pinned to the digests of the release Quayside runs.
-const LOADBALANCER_IMAGE: &str = "ghcr.io/k3d-io/k3d-proxy:5.9.0@sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177";
-const TOOLS_IMAGE: &str = "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d";
+pub(crate) const LOADBALANCER_IMAGE: &str = "ghcr.io/k3d-io/k3d-proxy:5.9.0@sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177";
+pub(crate) const TOOLS_IMAGE: &str = "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d";
 
 type Log<'a> = &'a mut (dyn FnMut(String) + Send);
 

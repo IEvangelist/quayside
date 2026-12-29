@@ -138,6 +138,14 @@ Hover the lamp in the Images page's **Updates** column, or open the image's [Upd
 
 The Trust panel on an image's Updates tab names the reason under its lamp. "Not signed by the expected signer" names who did sign; if you set the signer yourself with **Expect a Signer…**, check it with the publisher, or **Forget** it to go back to Quayside's list. "Couldn't read its signatures" means the registry refused cosign: sign in to it under **Settings** > **Registries**. For Docker Hardened Images, sign in to both `dhi.io` and `registry.scout.docker.com`, where Docker keeps their signatures. Keyless checks need Sigstore's public services (`tuf-repo-cdn.sigstore.dev` and `rekor.sigstore.dev`), so a network that blocks them fails the check.
 
+## Your organization doesn't allow an image
+
+"Your organization doesn't allow images from docker.io (registries.allow)" means your organization's policy [limits the registries](/docs/managed-settings#allowed-registries) Quayside pulls from, and the image's registry isn't one of them. **Settings** > **Organization** lists the registries it allows, and **Check an image** there tries a name before you pull. Look for the same image on an allowed registry, such as a copy your organization keeps in its own, or ask IT to add the registry. An image already on the engine still runs. "Windows doesn't allow WSL Containers to use images from …" comes from Windows' own list for WSL Containers, which IT sets with Intune or Group Policy; other engines aren't limited by it.
+
+When the policy requires [signed images](/docs/managed-settings#signed-images), a container from an image cosign can't verify doesn't start, and the error says why. An image built on this computer or loaded from a file has no registry signature, so push it to a registry your organization signs from and pull it back.
+
+An [offline bundle](/docs/offline) that "doesn't match its checksum" was changed after Quayside made it, or didn't copy whole; Quayside installed nothing. Copy it again, or make a new one.
+
 ## The Flatpak doesn't find Docker Engine or Podman
 
 In the [Flatpak](/docs/install#flatpak), Quayside runs your engine's commands on the host through `flatpak-spawn --host`. Check that the engine answers in a terminal first, with `docker version` or `podman version`, then press **Check Again** on the welcome screen.

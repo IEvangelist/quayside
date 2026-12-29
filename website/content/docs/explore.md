@@ -34,6 +34,10 @@ Reading tags, manifests and files from a registry uses the engine's saved sign-i
 
 With [mirrors](/docs/settings#mirrors) for a registry, Explore reads its tags, manifests and files from the first mirror that has them, then from the registry itself. Search, READMEs and stars come from Docker Hub's website, which mirrors don't copy. When that website can't list a repository's tags, such as while it limits requests, the Tags tab lists them through the mirrors instead.
 
+### Registries your organization leaves out
+
+When your organization's policy [limits registries](/docs/managed-settings#allowed-registries), a registry it leaves out keeps its tab, with a ban mark after the name, and the tab starts with the reason and **See Allowed Registries**, which opens **Settings** > **Organization**. You can still search and read about each image there. Each card the policy leaves out says **Not allowed**, including cards on a registry the policy allows only part of, such as `ghcr.io/contoso`. A repository's page says why too, and its **Pull** and **Run…**, and the tags' **Pull** and **Run…**, stay off. **Browse Files** and **View Manifest** still work, since they don't put the image on an engine.
+
 ## A repository
 
 Open a card to see the repository. The header shows the publisher, stars, pulls and last update when the registry shares them, and whether you've already pulled it, with a link to the local image. Its actions are **View on Docker Hub** (or whichever registry it's on), **Browse Files**, **Run…** and **Pull**. **Browse Files** and **Run…** use the `latest` tag; for another tag, use the Tags tab.

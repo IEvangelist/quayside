@@ -3,8 +3,8 @@
  *
  * `features_list` lists the flags each feature's fixture in this folder exports as `flags` once its
  * feature ships. `?flags=a,b` (or `?flags=all`) starts those flags on, as if turned on earlier.
- * `?policy=` picks one of the policies below by name (`org`, `org-labs` or `typo`), or takes a policy as
- * JSON. `../params.ts` reads both from the URL. The `w0-flags-policy-sample` scenario fills Labs with
+ * `?policy=` picks one of the policies in `../policy.ts` by name (`org`, `org-labs` or `typo`), or
+ * `hide-labs` here, or takes a policy as JSON. `../params.ts` reads both from the URL. The `w0-flags-policy-sample` scenario fills Labs with
  * sample flags, so flows and the accessibility audit cover a flag that's off, one that's on, one that
  * can't run here and one that's locked (with `?policy=org-labs`).
  */
@@ -13,6 +13,7 @@ import type { EffectKind, Feature, FeatureId, FeatureLock, FeaturesView } from "
 import type { PolicyEntry, PolicySetting, PolicyView } from "../../../src/lib/policy";
 import { allFlags, flagOn, flags, policy as policyParam, problem } from "../params";
 import { internals, type Handler } from "../plumbing";
+import { HKLM, POLICIES as NAMED_POLICIES, type NamedPolicy, type RawPolicy } from "../policy";
 import { onLinux, onMac, scenario } from "../world";
 
 /** A flag as a feature's fixture describes it, in the words of its entry in src-tauri/src/features.rs. */
@@ -90,29 +91,11 @@ function shippedFlags(): DemoFlag[] {
 
 // ───────────── Policies ─────────────
 
-type Raw = Record<string, unknown>;
+type Raw = RawPolicy;
 
-const HKLM = "HKLM\\SOFTWARE\\Policies\\Quayside";
-
-/** Named policies for ?policy=: a typical organization's, the same with Labs features set, and one with mistakes in it. */
-const ORG: Raw = {
-  version: 1,
-  settings: { closeToTray: { value: true, locked: true }, theme: { value: "system", locked: false } },
-  updates: { channel: "stable", mode: "notify" },
-  registries: { allow: ["mcr.microsoft.com", "ghcr.io/contoso", "*.azurecr.io"] },
-  ai: { allowedProviders: ["copilot", "local"] },
-  mcp: { defaultPolicy: { kube: "readOnly" } },
-  reporting: { endpoint: "https://collector.contoso.com/v1/quayside", headers: { Authorization: "Bearer demo" }, interval: 60 },
-};
-const POLICIES: Record<string, { source: string; policy: Raw; unknown?: [string, string][]; issues?: [string, string][] }> = {
-  org: { source: HKLM, policy: ORG },
-  "org-labs": { source: HKLM, policy: { ...ORG, features: { "local-domains": "off", "mcp-gateway": "hidden" } } },
-  typo: {
-    source: HKLM,
-    policy: { version: 1, updates: { mode: "notify" } },
-    unknown: [["updates.chanel", "Quayside doesn't know this key."]],
-    issues: [["features.energy", "Expected \"on\", \"off\" or \"hidden\"."]],
-  },
+/** The named policies `../policy.ts` defines, and one that hides every flag. */
+const POLICIES: Record<string, NamedPolicy> = {
+  ...NAMED_POLICIES,
   // Every flag that has shipped, so Labs is empty however many there are.
   "hide-labs": { source: HKLM, policy: { version: 1, features: Object.fromEntries(shippedFlags().map((f) => [f.id, "hidden"])) } },
 };

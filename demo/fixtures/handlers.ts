@@ -1506,12 +1506,15 @@ export const handlers: Record<string, Handler> = {
  * land without editing it. A command or scenario claimed twice keeps the first claim and is listed
  * in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty. A feature can also
  * answer a folder or file picker by its title (`dialogs`), and an assist by its kind (`assists`).
+ * `wraps` changes what another fixture answers, such as a managed policy's locks over a page's own
+ * state: each wrapper gets the handler in place and returns the one to use.
  */
 const featureModules = import.meta.glob<{
   handlers?: Record<string, Handler>;
   scenarios?: Record<string, string>;
   dialogs?: Record<string, () => unknown>;
   assists?: Record<string, FeatureAssist>;
+  wraps?: Record<string, (base: Handler) => Handler>;
 }>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
@@ -1538,6 +1541,13 @@ for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.lo
   for (const [kind, assist] of Object.entries(mod.assists ?? {})) {
     if (kind in featureAssists || kind in goals) featureConflicts.push(`${path}: assist ${kind}`);
     else featureAssists[kind] = assist;
+  }
+}
+// Wrappers go on once every feature's handlers are in, so one can wrap another feature's command.
+for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [cmd, wrap] of Object.entries(mod.wraps ?? {})) {
+    if (cmd in handlers) handlers[cmd] = wrap(handlers[cmd]);
+    else featureConflicts.push(`${path}: wraps ${cmd}, which nothing answers`);
   }
 }
 /** Plugin commands answered by family, for window and webview calls the app makes but doesn't read. */

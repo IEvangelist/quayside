@@ -18,6 +18,20 @@ About shows the Quayside version with **Release Notes** and **View on GitHub**, 
 
 When your organization manages Quayside, About starts with **Managed by your organization**. **View Policy** lists each key the organization set, with its value and where it's set.
 
+## Organization
+
+Organization shows what your organization's policy does beyond settings, and has the tools IT uses to deploy one:
+
+| Row | What it shows |
+|---|---|
+| Registries | The registries the policy allows, each list with where it's set, and **Check an image**, which says as you type whether Quayside may pull an image here and why not. See [Allowed registries](/docs/managed-settings#allowed-registries) |
+| Signed images | The signers the policy trusts, the cosign that checks them and the images checked lately. See [Signed images](/docs/managed-settings#signed-images) |
+| Organization reporting | Where reports go and when, **Send Now**, **Preview Next Report**, and each report Quayside sent with its body exactly as it went. It's a Labs feature; while it's off, the row has **Turn On in Labs**, or says why it can't run. See [Organization reporting](/docs/managed-settings#organization-reporting) |
+| Offline bundles | **Create Offline Bundle…** and **Install from Offline Bundle…**, and what the last bundle installed. See [Offline bundles](/docs/offline) |
+| Templates for IT | **Export Templates…** writes the Group Policy templates, a macOS profile, a Linux policy file and the MSI's properties. See [Templates for IT](/docs/managed-settings#templates-for-it) |
+
+Without a policy, Organization says so, and offline bundles and the templates still work.
+
 ## Registries
 
 Registries comes right after About, since private images, pushes and private tabs in [Explore](/docs/explore) all need a sign-in. Each registry you're signed in to has **Browse**, which opens its tab in Explore, and **Sign Out**. **Sign In…** starts with a row of providers: Docker Hub, GitHub, Azure, AWS, Google Cloud, Quay and Other. Docker Hub, GitHub and Quay need no host; the others ask for one, such as `myregistry.azurecr.io`. Each engine keeps its own sign-ins, and the engine stores the token. Quayside only remembers which registries you used.

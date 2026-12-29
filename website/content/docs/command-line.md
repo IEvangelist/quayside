@@ -63,6 +63,8 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside sandbox` | Lists [sandboxes](/docs/sandboxes). `start`, `stop` and `exec` work on one by name |
 | `quayside update check` | Whether a newer Quayside is out. `--channel preview` checks preview builds |
 | `quayside features` | Lists [Labs](/docs/labs) features. `on <feature>` and `off <feature>` turn one on or off |
+| `quayside policy check <image>` | Whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the engine in use, and why not. It exits with code 7 when they don't. `policy templates <folder>` writes the [templates for IT](/docs/managed-settings#templates-for-it) there, without Quayside running |
+| `quayside bundle` | [Offline bundles](/docs/offline). `show <file>` lists what one holds without Quayside running, `create <file>` makes one (`--include` chooses the parts, such as `cosign,helpers`), and `install <file>` checks every file, then installs it |
 | `quayside completions <shell>` | Prints the script that sets up Tab completion |
 | `quayside version` | This command's version and the version of the Quayside that's running |
 

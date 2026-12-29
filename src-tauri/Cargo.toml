@@ -34,7 +34,7 @@ quayside-wsl-relay = { path = "wsl-relay" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "rt-multi-thread", "net", "io-std"] }
 tokio-util = { version = "0.7.20", default-features = false }
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }

@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRightLeft,
   BellRing,
   Building2,
@@ -118,6 +119,7 @@ export const docsNav: NavGroup[] = [
       { slug: "network-settings", title: "Network settings", icon: Globe, parent: "settings", label: "Network" },
       { slug: "labs", title: "Labs", icon: FlaskConical, parent: "settings" },
       { slug: "managed-settings", title: "Managed settings", icon: Building2, parent: "settings" },
+      { slug: "offline", title: "Offline bundles", icon: Archive, parent: "settings" },
     ],
   },
   {

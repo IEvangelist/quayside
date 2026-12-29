@@ -428,6 +428,11 @@ pub fn support(t: &Template, engine: EngineKind, arch: &str) -> Support {
     if engine == EngineKind::Apple && t.waits_on_health() {
         return Support::Unsupported { reason: format!("{} waits for a health check, and Apple's containers don't run health checks.", t.name) };
     }
+    // A template whose image comes from a registry the organization's policy leaves out can't launch.
+    let allow = crate::org::allow::current();
+    if let Some(refusal) = t.images().iter().find_map(|image| allow.check(Some(engine), image).err()) {
+        return Support::Unsupported { reason: refusal.message };
+    }
     Support::Available
 }
 
@@ -900,6 +905,15 @@ mod tests {
         assert!(bus.waits_on_health());
         assert!(matches!(support(bus, EngineKind::Apple, "amd64"), Support::Unsupported { .. }));
         assert_eq!(support(find("postgres").unwrap(), EngineKind::Apple, "arm64"), Support::Available);
+    }
+
+    #[test]
+    fn a_template_from_a_registry_the_policy_leaves_out_says_so() {
+        let _policy = crate::policy::testing::value(serde_json::json!({ "registries": { "allow": ["mcr.microsoft.com"] } }));
+        let _windows = crate::org::allow::testing::set(None);
+        assert_eq!(support(find("sqlserver").unwrap(), EngineKind::Docker, "amd64"), Support::Available, "SQL Server comes from mcr.microsoft.com");
+        let Support::Unsupported { reason } = support(find("postgres").unwrap(), EngineKind::Docker, "amd64") else { panic!("Postgres comes from Docker Hub") };
+        assert_eq!(reason, "Your organization doesn't allow images from docker.io (registries.allow).");
     }
 
     #[test]

@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Quayside</displayName>
+  <description>Managed settings for Quayside</description>
+  <resources>
+    <stringTable>
+      <string id="Quayside">Quayside</string>
+      <string id="SUPPORTED_Quayside">Quayside 0.12 and later</string>
+      <string id="Category_Features">Labs features</string>
+      <string id="Category_Settings">Settings</string>
+      <string id="Category_Updates">Updates</string>
+      <string id="Category_AI">AI</string>
+      <string id="Category_Agents">Agents</string>
+      <string id="Category_Network">Network</string>
+      <string id="Category_Registries">Registries</string>
+      <string id="Category_Tools">Tools</string>
+      <string id="Category_Reporting">Organization reporting</string>
+      <string id="Rule_on">On</string>
+      <string id="Rule_off">Off</string>
+      <string id="Rule_hidden">Hidden</string>
+      <string id="features_resource_saver">Resource saver</string>
+      <string id="features_resource_saver_Help">Stops an engine after it sits idle and starts it again when a container, the Docker API or Quayside needs it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.resource-saver.</string>
+      <string id="features_change_timeline">Change timeline</string>
+      <string id="features_change_timeline_Help">Records engine events and Quayside's own actions, so apps and containers show what changed, when and who did it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.change-timeline.</string>
+      <string id="features_log_alerts">Log alert rules</string>
+      <string id="features_log_alerts_Help">Checks the logs of the containers your rules name and notifies you when a rule fires. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.log-alerts.</string>
+      <string id="features_energy">Energy estimates</string>
+      <string id="features_energy_Help">Estimates the power engines and containers use from their CPU time and a power model of this computer. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.energy.</string>
+      <string id="features_org_reporting">Organization reporting</string>
+      <string id="features_org_reporting_Help">Sends a summary of this Quayside to your organization's collector at the endpoint its policy names. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.org-reporting.</string>
+      <string id="settings_theme">Setting: theme</string>
+      <string id="settings_theme_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.theme.</string>
+      <string id="settings_theme_system">system</string>
+      <string id="settings_theme_light">light</string>
+      <string id="settings_theme_dark">dark</string>
+      <string id="settings_palette">Setting: palette</string>
+      <string id="settings_palette_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.palette.</string>
+      <string id="settings_palette_galvanized">galvanized</string>
+      <string id="settings_palette_harbor">harbor</string>
+      <string id="settings_palette_graphite">graphite</string>
+      <string id="settings_palette_linen">linen</string>
+      <string id="settings_palette_sage">sage</string>
+      <string id="settings_palette_dusk">dusk</string>
+      <string id="settings_palette_ink">ink</string>
+      <string id="settings_palette_mondrian">mondrian</string>
+      <string id="settings_palette_midnight">midnight</string>
+      <string id="settings_palette_contrast">contrast</string>
+      <string id="settings_accent">Setting: accent</string>
+      <string id="settings_accent_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.accent.</string>
+      <string id="settings_accent_pinkink">pinkink</string>
+      <string id="settings_accent_orange">orange</string>
+      <string id="settings_accent_blue">blue</string>
+      <string id="settings_accent_maroon">maroon</string>
+      <string id="settings_accent_green">green</string>
+      <string id="settings_accent_teal">teal</string>
+      <string id="settings_accent_violet">violet</string>
+      <string id="settings_accent_rose">rose</string>
+      <string id="settings_accent_mondrian">mondrian</string>
+      <string id="settings_accent_amber">amber</string>
+      <string id="settings_accent_graphite">graphite</string>
+      <string id="settings_accentReach">Setting: accentReach</string>
+      <string id="settings_accentReach_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.accentReach.</string>
+      <string id="settings_accentReach_subtle">subtle</string>
+      <string id="settings_accentReach_tinted">tinted</string>
+      <string id="settings_accentReach_vivid">vivid</string>
+      <string id="settings_density">Setting: density</string>
+      <string id="settings_density_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.density.</string>
+      <string id="settings_density_comfortable">comfortable</string>
+      <string id="settings_density_compact">compact</string>
+      <string id="settings_motion">Setting: motion</string>
+      <string id="settings_motion_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.motion.</string>
+      <string id="settings_motion_system">system</string>
+      <string id="settings_motion_reduced">reduced</string>
+      <string id="settings_textScale">Setting: textScale</string>
+      <string id="settings_textScale_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.textScale.</string>
+      <string id="settings_fontUi">Setting: fontUi</string>
+      <string id="settings_fontUi_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.fontUi.</string>
+      <string id="settings_fontMono">Setting: fontMono</string>
+      <string id="settings_fontMono_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.fontMono.</string>
+      <string id="settings_fontProse">Setting: fontProse</string>
+      <string id="settings_fontProse_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.fontProse.</string>
+      <string id="settings_desktopNotifications">Setting: desktopNotifications</string>
+      <string id="settings_desktopNotifications_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.desktopNotifications.</string>
+      <string id="settings_notifyOnSuccess">Setting: notifyOnSuccess</string>
+      <string id="settings_notifyOnSuccess_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.notifyOnSuccess.</string>
+      <string id="settings_notifyOnFailure">Setting: notifyOnFailure</string>
+      <string id="settings_notifyOnFailure_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.notifyOnFailure.</string>
+      <string id="settings_notifyOnDisconnect">Setting: notifyOnDisconnect</string>
+      <string id="settings_notifyOnDisconnect_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.notifyOnDisconnect.</string>
+      <string id="settings_logTimestamps">Setting: logTimestamps</string>
+      <string id="settings_logTimestamps_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.logTimestamps.</string>
+      <string id="settings_logWrap">Setting: logWrap</string>
+      <string id="settings_logWrap_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.logWrap.</string>
+      <string id="settings_sidebarCollapsed">Setting: sidebarCollapsed</string>
+      <string id="settings_sidebarCollapsed_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.sidebarCollapsed.</string>
+      <string id="settings_closeToTray">Setting: closeToTray</string>
+      <string id="settings_closeToTray_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.closeToTray.</string>
+      <string id="settings_nativeTitleBar">Setting: nativeTitleBar</string>
+      <string id="settings_nativeTitleBar_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.nativeTitleBar.</string>
+      <string id="settings_logMaxLines">Setting: logMaxLines</string>
+      <string id="settings_logMaxLines_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.logMaxLines.</string>
+      <string id="settings_diagnosticsDays">Setting: diagnosticsDays</string>
+      <string id="settings_diagnosticsDays_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.diagnosticsDays.</string>
+      <string id="settings_diagnosticsMaxMb">Setting: diagnosticsMaxMb</string>
+      <string id="settings_diagnosticsMaxMb_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.diagnosticsMaxMb.</string>
+      <string id="settings_scanWith">Setting: scanWith</string>
+      <string id="settings_scanWith_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.scanWith.</string>
+      <string id="settings_scanWith_all">all</string>
+      <string id="settings_scanWith_trivy">trivy</string>
+      <string id="settings_scanWith_grype">grype</string>
+      <string id="settings_updateMode">Setting: updateMode</string>
+      <string id="settings_updateMode_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.updateMode.</string>
+      <string id="settings_updateMode_auto">auto</string>
+      <string id="settings_updateMode_notify">notify</string>
+      <string id="settings_updateMode_manual">manual</string>
+      <string id="settings_updateChannel">Setting: updateChannel</string>
+      <string id="settings_updateChannel_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.updateChannel.</string>
+      <string id="settings_updateChannel_stable">stable</string>
+      <string id="settings_updateChannel_preview">preview</string>
+      <string id="settings_imageUpdateChecks">Setting: imageUpdateChecks</string>
+      <string id="settings_imageUpdateChecks_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.imageUpdateChecks.</string>
+      <string id="settings_imageUpdateChecks_off">off</string>
+      <string id="settings_imageUpdateChecks_daily">daily</string>
+      <string id="settings_imageUpdateChecks_weekly">weekly</string>
+      <string id="updates_channel">Update channel</string>
+      <string id="updates_channel_Help">Locks the update channel. JSON key: updates.channel.</string>
+      <string id="updates_channel_stable">stable</string>
+      <string id="updates_channel_preview">preview</string>
+      <string id="updates_mode">Install updates</string>
+      <string id="updates_mode_Help">Locks how Quayside installs updates. JSON key: updates.mode.</string>
+      <string id="updates_mode_auto">auto</string>
+      <string id="updates_mode_notify">notify</string>
+      <string id="updates_mode_manual">manual</string>
+      <string id="ai_off">Turn off AI</string>
+      <string id="ai_off_Help">Turns AI off in Quayside. JSON key: ai.off.</string>
+      <string id="ai_allowedProviders">AI providers people can choose</string>
+      <string id="ai_allowedProviders_Help">One per line: copilot, openAi or local. JSON key: ai.allowedProviders.</string>
+      <string id="mcp_enabled">MCP server</string>
+      <string id="mcp_enabled_Help">Turns the MCP server on or off and locks it. JSON key: mcp.enabled.</string>
+      <string id="mcp_defaultPolicy_engine">What agents may do on a engine</string>
+      <string id="mcp_defaultPolicy_engine_Help">Until someone picks a level on the AI page. JSON key: mcp.defaultPolicy.engine.</string>
+      <string id="mcp_defaultPolicy_engine_ask">ask</string>
+      <string id="mcp_defaultPolicy_engine_allowChanges">allowChanges</string>
+      <string id="mcp_defaultPolicy_engine_readOnly">readOnly</string>
+      <string id="mcp_defaultPolicy_kube">What agents may do on a kube</string>
+      <string id="mcp_defaultPolicy_kube_Help">Until someone picks a level on the AI page. JSON key: mcp.defaultPolicy.kube.</string>
+      <string id="mcp_defaultPolicy_kube_ask">ask</string>
+      <string id="mcp_defaultPolicy_kube_allowChanges">allowChanges</string>
+      <string id="mcp_defaultPolicy_kube_readOnly">readOnly</string>
+      <string id="mcp_defaultPolicy_sandbox">What agents may do on a sandbox</string>
+      <string id="mcp_defaultPolicy_sandbox_Help">Until someone picks a level on the AI page. JSON key: mcp.defaultPolicy.sandbox.</string>
+      <string id="mcp_defaultPolicy_sandbox_ask">ask</string>
+      <string id="mcp_defaultPolicy_sandbox_allowChanges">allowChanges</string>
+      <string id="mcp_defaultPolicy_sandbox_readOnly">readOnly</string>
+      <string id="network_mode">Proxy mode</string>
+      <string id="network_mode_Help">How Quayside finds a proxy. JSON key: network.mode.</string>
+      <string id="network_mode_system">system</string>
+      <string id="network_mode_manual">manual</string>
+      <string id="network_mode_pac">pac</string>
+      <string id="network_mode_off">off</string>
+      <string id="network_httpProxy">HTTP proxy</string>
+      <string id="network_httpProxy_Help">Such as http://proxy.contoso.com:8080, for Manual mode. JSON key: network.httpProxy.</string>
+      <string id="network_httpsProxy">HTTPS proxy</string>
+      <string id="network_httpsProxy_Help">For https:// addresses in Manual mode; empty uses the HTTP proxy. JSON key: network.httpsProxy.</string>
+      <string id="network_bypass">Addresses that skip the proxy</string>
+      <string id="network_bypass_Help">Hosts, domains such as .contoso.com, addresses, networks such as 10.0.0.0/8, and &lt;local&gt;, separated by commas. JSON key: network.bypass.</string>
+      <string id="network_pacUrl">Proxy auto-config script</string>
+      <string id="network_pacUrl_Help">Its address, for PAC mode. JSON key: network.pacUrl.</string>
+      <string id="network_certificates">Certificates to trust</string>
+      <string id="network_certificates_Help">Full paths to PEM or DER files, one per line. JSON key: network.certificates.</string>
+      <string id="network_containerProxy">Pass the proxy to new containers</string>
+      <string id="network_containerProxy_Help">Gives containers made from now on the proxy settings. JSON key: network.containerProxy.</string>
+      <string id="network_containerCertificates">Trust added certificates in new containers</string>
+      <string id="network_containerCertificates_Help">Gives containers made from now on the certificates Quayside trusts. JSON key: network.containerCertificates.</string>
+      <string id="registries_allow">Registries Quayside may use</string>
+      <string id="registries_allow_Help">One per line: a host such as mcr.microsoft.com, *. and a domain such as *.azurecr.io, or a host and path such as ghcr.io/contoso. Quayside refuses pulls, pushes, builds and runs that would reach any other. JSON key: registries.allow.</string>
+      <string id="registries_requireSigned">Require signed images</string>
+      <string id="registries_requireSigned_Help">Who may sign the images containers start from, one per line: a certificate identity (* matches anything, so * alone takes any signer), or a public key's full path or https:// address ending in .pub or .pem. JSON key: registries.requireSigned.</string>
+      <string id="registries_mirrors">Registry mirrors</string>
+      <string id="registries_mirrors_Help">Each registry, such as docker.io, with its mirrors separated by commas, in the order to try them. JSON key: registries.mirrors.</string>
+      <string id="tools_mirror">Tool download mirror</string>
+      <string id="tools_mirror_Help">An https:// address with the tools Quayside downloads under their host and path, such as https://tools.contoso.com/quayside. JSON key: tools.mirror.</string>
+      <string id="reporting_endpoint">Organization reporting collector</string>
+      <string id="reporting_endpoint_Help">The https:// address of your OpenTelemetry collector. People turn on Organization reporting in Labs, or the policy does. JSON key: reporting.endpoint.</string>
+      <string id="reporting_interval">Minutes between reports</string>
+      <string id="reporting_interval_Help">From 5 to 1440. JSON key: reporting.interval.</string>
+      <string id="reporting_includeNames">Include names in reports</string>
+      <string id="reporting_includeNames_Help">Sends the computer's name, the account's and images' names; without it, reports carry a random ID for this install. JSON key: reporting.includeNames.</string>
+      <string id="reporting_headers">Headers to send with each report</string>
+      <string id="reporting_headers_Help">Each header's name and value, such as Authorization. JSON key: reporting.headers.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="features_resource_saver"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_change_timeline"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_log_alerts"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_energy"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_org_reporting"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="settings_theme"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_palette"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_accent"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_accentReach"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_density"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_motion"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_textScale"><decimalTextBox refId="Value" defaultValue="100">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_fontUi"><textBox refId="Value"><label>Value</label></textBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_fontMono"><textBox refId="Value"><label>Value</label></textBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_fontProse"><textBox refId="Value"><label>Value</label></textBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_desktopNotifications"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_notifyOnSuccess"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_notifyOnFailure"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_notifyOnDisconnect"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_logTimestamps"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_logWrap"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_sidebarCollapsed"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_closeToTray"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_nativeTitleBar"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_logMaxLines"><decimalTextBox refId="Value" defaultValue="10000">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_diagnosticsDays"><decimalTextBox refId="Value" defaultValue="14">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_diagnosticsMaxMb"><decimalTextBox refId="Value" defaultValue="200">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_scanWith"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_updateMode"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_updateChannel"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_imageUpdateChecks"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="updates_channel"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="updates_mode"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="ai_allowedProviders"><multiTextBox refId="Value">One per line</multiTextBox></presentation>
+      <presentation id="mcp_defaultPolicy_engine"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="mcp_defaultPolicy_kube"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="mcp_defaultPolicy_sandbox"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="network_mode"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
+      <presentation id="network_httpProxy"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="network_httpsProxy"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="network_bypass"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="network_pacUrl"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="network_certificates"><multiTextBox refId="Value">One per line</multiTextBox></presentation>
+      <presentation id="registries_allow"><multiTextBox refId="Value">One per line</multiTextBox></presentation>
+      <presentation id="registries_requireSigned"><multiTextBox refId="Value">One per line</multiTextBox></presentation>
+      <presentation id="registries_mirrors"><listBox refId="Value">Names and values</listBox></presentation>
+      <presentation id="tools_mirror"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="reporting_endpoint"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="reporting_interval"><decimalTextBox refId="Value" defaultValue="60">Value</decimalTextBox></presentation>
+      <presentation id="reporting_headers"><listBox refId="Value">Names and values</listBox></presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

@@ -54,6 +54,10 @@
         "installMode": "currentUser",
         "displayLanguageSelector": false,
         "installerHooks": "./windows/hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["./windows/QuaysidePolicy.wxs"],
+        "componentGroupRefs": ["QuaysidePolicy"]
       }
     }
   },

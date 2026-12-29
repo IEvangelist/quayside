@@ -1,0 +1,27 @@
+{
+  "about": "Registry allowlist cases, checked by src-tauri/src/org/allow.rs and src/test/org.test.ts so the window and the backend agree.",
+  "patterns": ["mcr.microsoft.com", "*.azurecr.io", "ghcr.io/contoso", "localhost:5000", "docker.io/library", "registry.contoso.com"],
+  "cases": [
+    { "reference": "mcr.microsoft.com/dotnet/aspnet:9.0", "allowed": true, "origin": "mcr.microsoft.com/dotnet/aspnet" },
+    { "reference": "MCR.Microsoft.com/dotnet/sdk", "allowed": true },
+    { "reference": "redis", "allowed": true, "origin": "docker.io/library/redis" },
+    { "reference": "redis:7-alpine@sha256:4a2b0c3c9f0f6e3e2a0c3f7c1d5e8b9a6f4c2d1e0b9a8c7d6e5f4a3b2c1d0e9f", "allowed": true },
+    { "reference": "docker.io/library/nginx:1.29", "allowed": true },
+    { "reference": "index.docker.io/library/nginx", "allowed": true, "origin": "docker.io/library/nginx" },
+    { "reference": "bitnami/redis:7", "allowed": false, "blockedAs": "docker.io/bitnami/redis", "origin": "docker.io/bitnami/redis" },
+    { "reference": "contoso.azurecr.io/web:1", "allowed": true },
+    { "reference": "a.b.azurecr.io/x", "allowed": true },
+    { "reference": "azurecr.io/web", "allowed": false, "blockedAs": "azurecr.io" },
+    { "reference": "ghcr.io/contoso/app:2", "allowed": true },
+    { "reference": "ghcr.io/contoso-evil/app", "allowed": false, "blockedAs": "ghcr.io/contoso-evil/app" },
+    { "reference": "ghcr.io/other/app", "allowed": false, "blockedAs": "ghcr.io/other/app" },
+    { "reference": "localhost:5000/team/app", "allowed": true, "origin": "localhost:5000/team/app" },
+    { "reference": "localhost:5001/app", "allowed": false, "blockedAs": "localhost:5001" },
+    { "reference": "localhost/app", "allowed": false, "blockedAs": "localhost" },
+    { "reference": "registry.contoso.com:443/team/app", "allowed": true },
+    { "reference": "quay.io/prometheus/node-exporter", "allowed": false, "blockedAs": "quay.io" },
+    { "reference": "evil.mcr.microsoft.com/x", "allowed": false, "blockedAs": "evil.mcr.microsoft.com" },
+    { "reference": "mcr.microsoft.com.evil.io/x", "allowed": false, "blockedAs": "mcr.microsoft.com.evil.io" },
+    { "reference": "sha256:0f2b1c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9", "allowed": true }
+  ]
+}

@@ -94,6 +94,7 @@ impl Backend {
 
     pub fn args_push(&self, reference: &str) -> EngineResult<Vec<String>> {
         let reference = operand(reference, "image")?;
+        crate::org::allow::enforce(self.kind, &reference)?;
         let mut args = vec!["push".to_string()];
         args.extend(self.plain_http_flag(&reference));
         args.push(reference);
@@ -185,6 +186,22 @@ mod tests {
         assert_eq!(podman.args_push("localhost/app").unwrap(), ["push", "--tls-verify=false", "localhost/app"]);
         assert_eq!(podman.args_pull("library/alpine").unwrap(), ["pull", "library/alpine"], "a namespace isn't a registry");
         assert_eq!(docker.args_push("localhost:5000/app").unwrap(), ["push", "localhost:5000/app"], "Docker allows it already");
+    }
+
+    /// Every pull Quayside makes builds its arguments here: the Pull dialog, Compose apps, templates,
+    /// extensions, debug toolboxes, image updates and agents.
+    #[test]
+    fn pulls_and_pushes_to_registries_the_policy_leaves_out_are_refused_with_the_reason() {
+        let _policy = crate::policy::testing::value(serde_json::json!({ "registries": { "allow": ["ghcr.io/team"] } }));
+        let _windows = crate::org::allow::testing::set(None);
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
+        let pull = docker.args_pull("redis:7").unwrap_err();
+        assert!(matches!(&pull, EngineError::Blocked(_)));
+        assert_eq!(pull.to_string(), "Your organization doesn't allow images from docker.io (registries.allow).");
+        let push = docker.args_push("ghcr.io/other/app:1").unwrap_err();
+        assert_eq!(push.to_string(), "Your organization doesn't allow images from ghcr.io/other/app (registries.allow).");
+        assert!(docker.args_pull("ghcr.io/team/app:1").is_ok());
+        assert!(docker.args_push("ghcr.io/team/app:1").is_ok());
     }
 
     #[test]

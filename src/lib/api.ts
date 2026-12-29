@@ -212,7 +212,8 @@ export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | 
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
 
 export interface EngineErrorPayload {
-  code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io";
+  /** `blocked`: an organization's policy refuses it (a registry it leaves out, or a signature it can't verify). */
+  code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io" | "blocked";
   message: string;
   detail: string | null;
 }

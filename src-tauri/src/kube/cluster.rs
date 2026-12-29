@@ -49,7 +49,7 @@ use crate::{
 pub const DISTRO: &str = "quayside-k3s";
 pub const CONTEXT: &str = "quayside";
 pub const KUBECTL_VERSION: &str = "v1.37.4";
-const ALPINE_VERSION: &str = "3.25.1";
+pub const ALPINE_VERSION: &str = "3.25.1";
 const K3S: &str = "/usr/local/bin/k3s";
 const LOG: &str = "/var/log/k3s.log";
 const MAX_DOWNLOAD: u64 = 200 << 20;
@@ -102,9 +102,14 @@ pub fn kubectl(os: &str, arch: &str) -> Option<Pinned> {
 
 /// Downloads a pinned file and checks it, reporting progress every tenth.
 async fn fetch(name: &str, pin: &Pinned, token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<u8>> {
+    // An offline bundle may have put this exact download here already.
+    if let Some(bytes) = crate::org::bundle::cached(pin.sha256) {
+        log(format!("Using {name} from an offline bundle"));
+        return Ok(bytes);
+    }
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     log(format!("Downloading {name}…"));
-    let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = http()?.get(crate::org::mirror::url(&pin.url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last = 0;
     let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {

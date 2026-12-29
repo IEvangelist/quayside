@@ -21,6 +21,19 @@ With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the 
 - **Deploy to ‹cluster›…** shows a server-side dry run's diff, object by object, and the steps it would take before it changes anything. Images built on your computer go straight into Quayside's cluster with no registry, or are pushed to one you name. Deploying again deletes what the app no longer has and leaves claims and their data alone.
 - **Save as Kustomize Folder…** writes the objects with a README of what changes, keeps `secrets.yaml` out of git, and asks before replacing a file you changed.
 - `quayside convert` prints the report, saves the folder with `--out` and deploys with `--deploy`. Agents get `convert_to_kubernetes` and `deploy_to_kubernetes` in the MCP server's `convert` toolset, and deploy only a conversion they were shown, by its `deploy_id`. Deploying asks you every time.
+
+### Allowed registries, signed images, organization reporting and offline bundles
+
+For organizations that manage Quayside, and for computers without internet.
+
+- `registries.allow` in your organization's policy now limits the registries Quayside takes images from: pulls, pushes, **Run** when the image isn't on the engine, every image a Dockerfile names, Compose apps, templates, the Docker API, agents and Explore. A refusal names the registry and the key, never the whole list. On Windows, the list Intune sets for WSL Containers limits that engine too. Images already on an engine still run.
+- Explore marks a registry the policy leaves out with a ban and says why, cards say **Not allowed**, and **Pull** and **Run…** stay off for those images. The Pull and Run dialogs say so before anything starts.
+- `registries.requireSigned` lets containers start only from images cosign verifies, keyless or with your keys, before the first start from Quayside, agents or the Docker API.
+- **Organization reporting**, in Labs, sends your organization's collector a summary as OpenTelemetry metrics on the policy's schedule: the version, engines, counts, policy exceptions and vulnerability totals per image digest. Names stay on the computer unless the policy asks for them. **Settings** > **Organization** shows each report exactly as it went, with **Send Now** and **Preview Next Report**.
+- **Create Offline Bundle…** puts the docker CLI, the scanners and their databases, Kubernetes, cosign and the helper images in one zip with a manifest and checksums. **Install from Offline Bundle…** checks every file before it writes anything, and scans then use the bundle's databases. `quayside bundle` does both from a terminal.
+- `tools.mirror` sends Quayside's own downloads to an internal mirror, still checked against their checksums.
+- **Export Templates…** and `quayside policy templates` write Group Policy's ADMX and ADML, a macOS profile, a Linux policy file and the MSI's properties for every key, and the MSI now takes them: `msiexec /i Quayside.msi QUAYSIDE_UPDATES_CHANNEL=stable`.
+
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

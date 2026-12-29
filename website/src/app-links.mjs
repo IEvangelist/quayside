@@ -33,6 +33,7 @@ export const APP_LINKS = {
   "Settings > Keyboard": "/settings?section=keyboard",
   "Settings > Backup": "/settings?section=backup",
   "Settings > Labs": "/settings?section=labs",
+  "Settings > Organization": "/settings?section=organization",
   "Settings > Alert rules": "/settings?section=log-alerts",
   "Settings > Resource saver": "/settings?section=resource-saver",
   "Settings > About > View Policy": "/settings?section=about",

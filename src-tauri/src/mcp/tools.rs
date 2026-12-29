@@ -66,6 +66,7 @@ mod craft;
 mod devcontainers;
 mod energy;
 mod kubernetes;
+mod organization;
 mod podman;
 mod remote;
 mod sandbox;
@@ -619,6 +620,7 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Destroy,
         open_world: false,
     },
+    reader("check_image_allowed", "Check Image Against Policy", "Whether the organization's policy lets Quayside pull an image, why not, and if it must be signed."),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -742,6 +744,7 @@ pub const TOOLSETS: &[Toolset] = &[
         summary: "an app's compose file as Kubernetes manifests, what changes, and deploying them",
         tools: &["convert_to_kubernetes", "deploy_to_kubernetes"],
     },
+    Toolset { name: "organization", summary: "the registries the organization's policy allows", tools: &["check_image_allowed"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -1209,6 +1212,7 @@ fn schema(name: &str) -> Value {
             &[],
         ),
         "get_image_update" => object(json!({ "image": tagged_image() }), &["image"]),
+        "check_image_allowed" => object(json!({ "image": { "type": "string", "description": "Such as redis:7 or ghcr.io/owner/app:tag." } }), &["image"]),
         "update_image" => {
             object(json!({ "image": tagged_image(), "recreate": { "type": "boolean", "description": "Recreate its containers. Default true." } }), &["image"])
         }
@@ -2046,6 +2050,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "list_dev_containers" => boxed(move || async move { devcontainers::list(ctx, parse(args)?).await.map(render) }),
         "rebuild_dev_container" => boxed(move || async move { devcontainers::rebuild(ctx, spec, parse(args)?, consent).await }),
         "convert_to_kubernetes" | "deploy_to_kubernetes" => convert::call(ctx, spec, name, args, consent),
+        "check_image_allowed" => boxed(move || async move { organization::check(ctx, parse(args)?).await.map(render) }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -3092,6 +3097,8 @@ async fn commit_container(ctx: &Ctx, spec: &Spec, a: CommitArgs, consent: &mut O
 async fn pull_image(ctx: &Ctx, spec: &Spec, a: PullArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
+    // Refused before the user is asked, as invalid input is.
+    crate::org::allow::enforce(backend.kind, &reference)?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let mut detail = format!(
         "Downloads {reference} from its registry to {on}. If another image already has this name, the name moves to the new one; running containers keep the image they started with."
@@ -4759,7 +4766,10 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
     // Only a missing image is pulled, so only then can the registry learn anything.
     let scope = match backend.inspect(ObjectType::Image, &run.image).await {
         Ok(_) => confirm::engine_scope(engine),
-        Err(_) => pull_scope(ctx, spec, &backend, &run.image, &mut detail, consent).await?,
+        Err(_) => {
+            crate::org::allow::enforce(engine, &run.image)?;
+            pull_scope(ctx, spec, &backend, &run.image, &mut detail, consent).await?
+        }
     };
     ask_with(ctx, spec, engine, &scope, title, detail, None, consent).await?;
     let backend = still_active(ctx, engine)?;

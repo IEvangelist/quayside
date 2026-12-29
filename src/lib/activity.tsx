@@ -246,6 +246,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
+          // The organization's registries refused it: its reason, and where the whole list is.
+          if (error.code === "blocked") {
+            notify({ tone: "danger", title: `Couldn't ${verb.toLowerCase()} ${reference}`, description: error.message, action: { label: "See Allowed Registries", href: "/settings?section=organization" } }, "failure");
+            return;
+          }
           const auth = isAuthError(error.message);
           const target = !auth && isNetworkError(error.message) ? imageTarget(reference) : null;
           notify(

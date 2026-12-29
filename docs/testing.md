@@ -150,7 +150,7 @@ The demo reads these from its URL (`demo/fixtures/params.ts`). Flows set them fr
 | `?scenario=<id>` | A prepared state, such as `welcome` (no engine chosen) or `long` (every name very long). |
 | `?os=mac`, `?os=linux` | The Mac or Linux app. |
 | `?flags=a,b`, `?flags=all` | Labs flags on from the start. Fixtures ask with `flagOn(id)`. |
-| `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it (`org`, `org-labs`, `typo` in `demo/fixtures/features/w0-flags-policy.ts`) or spelled out. |
+| `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it (`org`, `org-labs`, `org-signed` and `typo` in `demo/fixtures/policy.ts`, `hide-labs` in `demo/fixtures/features/w0-flags-policy.ts`) or spelled out. Fixtures read it with `rawPolicy()` or `policySection()` from `demo/fixtures/policy.ts`, and a feature lays it over a command another file answers with `wraps` |
 | `?now=<ISO time>` | The clock starts there and runs on (`demo/fixtures/clock.ts`). |
 | `?engine=<kind>` | The engine the demo starts on, ready: `wslc`, `docker`, `podman` or `apple`. `?engine=podman` brings pods, secrets and systemd units (`demo/fixtures/features/w2-podman-extras.ts`). |
 | `?ipclog=1` | Every IPC call is kept on `window.__quaysideIpc`, which `expectIpc` reads. |
@@ -169,6 +169,10 @@ export const handlers = {
   resource_saver_status: () => ({ enabled: flagOn("resource-saver"), asleep: scenario === "resource-saver-asleep" }),
 };
 ```
+
+## Policy templates
+
+`src-tauri/src/org/it.rs` writes the Group Policy templates, the macOS profile, the Linux policy file and the MSI's properties from the policy's keys and every shipped Labs flag. `org::it::tests::the_templates_match_the_golden_files` holds them to `src-tauri/tests/golden/policy/` and to `src-tauri/windows/QuaysidePolicy.wxs`, the fragment the MSI is built with. Shipping a flag or adding a policy key changes them: run `QUAYSIDE_GOLDEN=update cargo test --lib org::it` from `src-tauri/`, read the diff and commit the files with the change.
 
 ## Install checks
 

@@ -313,3 +313,8 @@ export function useActiveKind(): EngineKind {
   if (!active) throw new Error("No active engine");
   return active.kind;
 }
+
+/** The active engine kind, or null with none, including outside the provider (a dialog's own tests). */
+export function useActiveKindOrNull(): EngineKind | null {
+  return useContext(EngineContext)?.active?.kind ?? null;
+}

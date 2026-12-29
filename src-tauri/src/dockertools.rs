@@ -572,21 +572,27 @@ async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationTok
 async fn fetch_tool(tool: Tool, pin: Pinned, target: PathBuf, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     let name = tool.name();
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
-    log(format!("Downloading {name} {}…", pin.version));
-    let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
-    let mut last_tenth = 0;
-    let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
-        if let Some(total) = total.filter(|t| *t > 0) {
-            let tenth = received * 10 / total;
-            if tenth > last_tenth {
-                last_tenth = tenth;
-                log(format!("{name}: {}%", tenth * 10));
+    // An offline bundle may have put this exact download here already.
+    let bytes = if let Some(bytes) = crate::org::bundle::cached(pin.sha256) {
+        log(format!("Using {name} {} from an offline bundle", pin.version));
+        bytes
+    } else {
+        log(format!("Downloading {name} {}…", pin.version));
+        let response = http()?.get(crate::org::mirror::url(&pin.url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+        let mut last_tenth = 0;
+        let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
+            if let Some(total) = total.filter(|t| *t > 0) {
+                let tenth = received * 10 / total;
+                if tenth > last_tenth {
+                    last_tenth = tenth;
+                    log(format!("{name}: {}%", tenth * 10));
+                }
             }
+        });
+        tokio::select! {
+            bytes = download => bytes.map_err(|e| net(&e))?,
+            () = token.cancelled() => return Err(EngineError::Cancelled),
         }
-    });
-    let bytes = tokio::select! {
-        bytes = download => bytes.map_err(|e| net(&e))?,
-        () = token.cancelled() => return Err(EngineError::Cancelled),
     };
     let version = pin.version;
     // Checking and unpacking runs on the blocking pool, off the async workers the window uses.

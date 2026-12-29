@@ -7,7 +7,7 @@
 //! as its uncompressed tar plus a compact index, so reopening is instant and reading a file is
 //! a seek.
 
-mod archive;
+pub(crate) mod archive;
 mod cache;
 mod compare;
 mod efficiency;

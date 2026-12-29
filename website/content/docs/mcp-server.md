@@ -69,6 +69,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `energy` | `get_energy`: about how many watts each engine's processes and the busiest containers use, and which engines keep a CPU busy with no container running, while [energy estimates](/docs/container-details#energy) are on in Labs |
 | `devcontainers` | [Dev containers](/docs/dev-containers#agents): `list_dev_containers`, with what each is built from, its features, ports and lifecycle commands, and any mistake in its devcontainer.json; and `rebuild_dev_container`, which always asks you first |
 | `convert` | [Compose to Kubernetes](/docs/compose-to-kubernetes#for-agents): an app's compose file as Kubernetes objects, what changes meaning on the way, and deploying them |
+| `organization` | `check_image_allowed`: whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the active engine, why not, and whether its containers need a verified signature |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
@@ -201,6 +202,8 @@ Before `apply_app_changes` or `rebuild_service` recreates a container that uses 
 Your organization's [managed settings](/docs/managed-settings) can set the policy an engine, a Kubernetes context or a sandbox starts with. It applies until you choose another.
 
 Reading a manifest from a registry none of your images come from asks under every policy, and so does pulling from one, whether `pull_image` or `run_container` pulls. Policies apply to agents only; Quayside's own assistant always asks.
+
+When your organization [limits registries](/docs/managed-settings#allowed-registries), `pull_image` and `run_container` refuse an image from a registry it leaves out before anything asks you, with the reason, and so does every tool that pulls, builds or starts an app. Agents can ask first with `check_image_allowed`.
 
 ## Undoing file changes
 

@@ -1,0 +1,528 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="quayside" namespace="Quayside.Policies.Quayside" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Quayside" displayName="$(string.SUPPORTED_Quayside)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Quayside" displayName="$(string.Quayside)" />
+    <category name="Features" displayName="$(string.Category_Features)"><parentCategory ref="Quayside" /></category>
+    <category name="Settings" displayName="$(string.Category_Settings)"><parentCategory ref="Quayside" /></category>
+    <category name="Updates" displayName="$(string.Category_Updates)"><parentCategory ref="Quayside" /></category>
+    <category name="AI" displayName="$(string.Category_AI)"><parentCategory ref="Quayside" /></category>
+    <category name="Agents" displayName="$(string.Category_Agents)"><parentCategory ref="Quayside" /></category>
+    <category name="Network" displayName="$(string.Category_Network)"><parentCategory ref="Quayside" /></category>
+    <category name="Registries" displayName="$(string.Category_Registries)"><parentCategory ref="Quayside" /></category>
+    <category name="Tools" displayName="$(string.Category_Tools)"><parentCategory ref="Quayside" /></category>
+    <category name="Reporting" displayName="$(string.Category_Reporting)"><parentCategory ref="Quayside" /></category>
+  </categories>
+  <policies>
+    <policy name="features_resource_saver" class="Both" displayName="$(string.features_resource_saver)" explainText="$(string.features_resource_saver_Help)" presentation="$(presentation.features_resource_saver)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="resource-saver" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="features_change_timeline" class="Both" displayName="$(string.features_change_timeline)" explainText="$(string.features_change_timeline_Help)" presentation="$(presentation.features_change_timeline)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="change-timeline" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="features_log_alerts" class="Both" displayName="$(string.features_log_alerts)" explainText="$(string.features_log_alerts_Help)" presentation="$(presentation.features_log_alerts)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="log-alerts" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="features_energy" class="Both" displayName="$(string.features_energy)" explainText="$(string.features_energy_Help)" presentation="$(presentation.features_energy)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="energy" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="features_org_reporting" class="Both" displayName="$(string.features_org_reporting)" explainText="$(string.features_org_reporting_Help)" presentation="$(presentation.features_org_reporting)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="org-reporting" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="settings_theme" class="Both" displayName="$(string.settings_theme)" explainText="$(string.settings_theme_Help)" presentation="$(presentation.settings_theme)" key="Software\Policies\Quayside\Settings\theme">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_theme_system)"><value><string>system</string></value></item>
+          <item displayName="$(string.settings_theme_light)"><value><string>light</string></value></item>
+          <item displayName="$(string.settings_theme_dark)"><value><string>dark</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_palette" class="Both" displayName="$(string.settings_palette)" explainText="$(string.settings_palette_Help)" presentation="$(presentation.settings_palette)" key="Software\Policies\Quayside\Settings\palette">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_palette_galvanized)"><value><string>galvanized</string></value></item>
+          <item displayName="$(string.settings_palette_harbor)"><value><string>harbor</string></value></item>
+          <item displayName="$(string.settings_palette_graphite)"><value><string>graphite</string></value></item>
+          <item displayName="$(string.settings_palette_linen)"><value><string>linen</string></value></item>
+          <item displayName="$(string.settings_palette_sage)"><value><string>sage</string></value></item>
+          <item displayName="$(string.settings_palette_dusk)"><value><string>dusk</string></value></item>
+          <item displayName="$(string.settings_palette_ink)"><value><string>ink</string></value></item>
+          <item displayName="$(string.settings_palette_mondrian)"><value><string>mondrian</string></value></item>
+          <item displayName="$(string.settings_palette_midnight)"><value><string>midnight</string></value></item>
+          <item displayName="$(string.settings_palette_contrast)"><value><string>contrast</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_accent" class="Both" displayName="$(string.settings_accent)" explainText="$(string.settings_accent_Help)" presentation="$(presentation.settings_accent)" key="Software\Policies\Quayside\Settings\accent">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_accent_pinkink)"><value><string>pinkink</string></value></item>
+          <item displayName="$(string.settings_accent_orange)"><value><string>orange</string></value></item>
+          <item displayName="$(string.settings_accent_blue)"><value><string>blue</string></value></item>
+          <item displayName="$(string.settings_accent_maroon)"><value><string>maroon</string></value></item>
+          <item displayName="$(string.settings_accent_green)"><value><string>green</string></value></item>
+          <item displayName="$(string.settings_accent_teal)"><value><string>teal</string></value></item>
+          <item displayName="$(string.settings_accent_violet)"><value><string>violet</string></value></item>
+          <item displayName="$(string.settings_accent_rose)"><value><string>rose</string></value></item>
+          <item displayName="$(string.settings_accent_mondrian)"><value><string>mondrian</string></value></item>
+          <item displayName="$(string.settings_accent_amber)"><value><string>amber</string></value></item>
+          <item displayName="$(string.settings_accent_graphite)"><value><string>graphite</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_accentReach" class="Both" displayName="$(string.settings_accentReach)" explainText="$(string.settings_accentReach_Help)" presentation="$(presentation.settings_accentReach)" key="Software\Policies\Quayside\Settings\accentReach">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_accentReach_subtle)"><value><string>subtle</string></value></item>
+          <item displayName="$(string.settings_accentReach_tinted)"><value><string>tinted</string></value></item>
+          <item displayName="$(string.settings_accentReach_vivid)"><value><string>vivid</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_density" class="Both" displayName="$(string.settings_density)" explainText="$(string.settings_density_Help)" presentation="$(presentation.settings_density)" key="Software\Policies\Quayside\Settings\density">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_density_comfortable)"><value><string>comfortable</string></value></item>
+          <item displayName="$(string.settings_density_compact)"><value><string>compact</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_motion" class="Both" displayName="$(string.settings_motion)" explainText="$(string.settings_motion_Help)" presentation="$(presentation.settings_motion)" key="Software\Policies\Quayside\Settings\motion">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_motion_system)"><value><string>system</string></value></item>
+          <item displayName="$(string.settings_motion_reduced)"><value><string>reduced</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_textScale" class="Both" displayName="$(string.settings_textScale)" explainText="$(string.settings_textScale_Help)" presentation="$(presentation.settings_textScale)" key="Software\Policies\Quayside\Settings\textScale">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="90" maxValue="200" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_fontUi" class="Both" displayName="$(string.settings_fontUi)" explainText="$(string.settings_fontUi_Help)" presentation="$(presentation.settings_fontUi)" key="Software\Policies\Quayside\Settings\fontUi">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Value" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_fontMono" class="Both" displayName="$(string.settings_fontMono)" explainText="$(string.settings_fontMono_Help)" presentation="$(presentation.settings_fontMono)" key="Software\Policies\Quayside\Settings\fontMono">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Value" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_fontProse" class="Both" displayName="$(string.settings_fontProse)" explainText="$(string.settings_fontProse_Help)" presentation="$(presentation.settings_fontProse)" key="Software\Policies\Quayside\Settings\fontProse">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Value" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_desktopNotifications" class="Both" displayName="$(string.settings_desktopNotifications)" explainText="$(string.settings_desktopNotifications_Help)" presentation="$(presentation.settings_desktopNotifications)" key="Software\Policies\Quayside\Settings\desktopNotifications">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_notifyOnSuccess" class="Both" displayName="$(string.settings_notifyOnSuccess)" explainText="$(string.settings_notifyOnSuccess_Help)" presentation="$(presentation.settings_notifyOnSuccess)" key="Software\Policies\Quayside\Settings\notifyOnSuccess">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_notifyOnFailure" class="Both" displayName="$(string.settings_notifyOnFailure)" explainText="$(string.settings_notifyOnFailure_Help)" presentation="$(presentation.settings_notifyOnFailure)" key="Software\Policies\Quayside\Settings\notifyOnFailure">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_notifyOnDisconnect" class="Both" displayName="$(string.settings_notifyOnDisconnect)" explainText="$(string.settings_notifyOnDisconnect_Help)" presentation="$(presentation.settings_notifyOnDisconnect)" key="Software\Policies\Quayside\Settings\notifyOnDisconnect">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_logTimestamps" class="Both" displayName="$(string.settings_logTimestamps)" explainText="$(string.settings_logTimestamps_Help)" presentation="$(presentation.settings_logTimestamps)" key="Software\Policies\Quayside\Settings\logTimestamps">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_logWrap" class="Both" displayName="$(string.settings_logWrap)" explainText="$(string.settings_logWrap_Help)" presentation="$(presentation.settings_logWrap)" key="Software\Policies\Quayside\Settings\logWrap">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_sidebarCollapsed" class="Both" displayName="$(string.settings_sidebarCollapsed)" explainText="$(string.settings_sidebarCollapsed_Help)" presentation="$(presentation.settings_sidebarCollapsed)" key="Software\Policies\Quayside\Settings\sidebarCollapsed">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_closeToTray" class="Both" displayName="$(string.settings_closeToTray)" explainText="$(string.settings_closeToTray_Help)" presentation="$(presentation.settings_closeToTray)" key="Software\Policies\Quayside\Settings\closeToTray">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_nativeTitleBar" class="Both" displayName="$(string.settings_nativeTitleBar)" explainText="$(string.settings_nativeTitleBar_Help)" presentation="$(presentation.settings_nativeTitleBar)" key="Software\Policies\Quayside\Settings\nativeTitleBar">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_logMaxLines" class="Both" displayName="$(string.settings_logMaxLines)" explainText="$(string.settings_logMaxLines_Help)" presentation="$(presentation.settings_logMaxLines)" key="Software\Policies\Quayside\Settings\logMaxLines">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="1000" maxValue="1000000" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_diagnosticsDays" class="Both" displayName="$(string.settings_diagnosticsDays)" explainText="$(string.settings_diagnosticsDays_Help)" presentation="$(presentation.settings_diagnosticsDays)" key="Software\Policies\Quayside\Settings\diagnosticsDays">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="1" maxValue="365" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_diagnosticsMaxMb" class="Both" displayName="$(string.settings_diagnosticsMaxMb)" explainText="$(string.settings_diagnosticsMaxMb_Help)" presentation="$(presentation.settings_diagnosticsMaxMb)" key="Software\Policies\Quayside\Settings\diagnosticsMaxMb">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="10" maxValue="10000" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_scanWith" class="Both" displayName="$(string.settings_scanWith)" explainText="$(string.settings_scanWith_Help)" presentation="$(presentation.settings_scanWith)" key="Software\Policies\Quayside\Settings\scanWith">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_scanWith_all)"><value><string>all</string></value></item>
+          <item displayName="$(string.settings_scanWith_trivy)"><value><string>trivy</string></value></item>
+          <item displayName="$(string.settings_scanWith_grype)"><value><string>grype</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_updateMode" class="Both" displayName="$(string.settings_updateMode)" explainText="$(string.settings_updateMode_Help)" presentation="$(presentation.settings_updateMode)" key="Software\Policies\Quayside\Settings\updateMode">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_updateMode_auto)"><value><string>auto</string></value></item>
+          <item displayName="$(string.settings_updateMode_notify)"><value><string>notify</string></value></item>
+          <item displayName="$(string.settings_updateMode_manual)"><value><string>manual</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_updateChannel" class="Both" displayName="$(string.settings_updateChannel)" explainText="$(string.settings_updateChannel_Help)" presentation="$(presentation.settings_updateChannel)" key="Software\Policies\Quayside\Settings\updateChannel">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_updateChannel_stable)"><value><string>stable</string></value></item>
+          <item displayName="$(string.settings_updateChannel_preview)"><value><string>preview</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_imageUpdateChecks" class="Both" displayName="$(string.settings_imageUpdateChecks)" explainText="$(string.settings_imageUpdateChecks_Help)" presentation="$(presentation.settings_imageUpdateChecks)" key="Software\Policies\Quayside\Settings\imageUpdateChecks">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_imageUpdateChecks_off)"><value><string>off</string></value></item>
+          <item displayName="$(string.settings_imageUpdateChecks_daily)"><value><string>daily</string></value></item>
+          <item displayName="$(string.settings_imageUpdateChecks_weekly)"><value><string>weekly</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="updates_channel" class="Both" displayName="$(string.updates_channel)" explainText="$(string.updates_channel_Help)" presentation="$(presentation.updates_channel)" key="Software\Policies\Quayside\Updates">
+      <parentCategory ref="Updates" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Channel" required="true">
+          <item displayName="$(string.updates_channel_stable)"><value><string>stable</string></value></item>
+          <item displayName="$(string.updates_channel_preview)"><value><string>preview</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="updates_mode" class="Both" displayName="$(string.updates_mode)" explainText="$(string.updates_mode_Help)" presentation="$(presentation.updates_mode)" key="Software\Policies\Quayside\Updates">
+      <parentCategory ref="Updates" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Mode" required="true">
+          <item displayName="$(string.updates_mode_auto)"><value><string>auto</string></value></item>
+          <item displayName="$(string.updates_mode_notify)"><value><string>notify</string></value></item>
+          <item displayName="$(string.updates_mode_manual)"><value><string>manual</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="ai_off" class="Both" displayName="$(string.ai_off)" explainText="$(string.ai_off_Help)" key="Software\Policies\Quayside\AI" valueName="Off">
+      <parentCategory ref="AI" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="ai_allowedProviders" class="Both" displayName="$(string.ai_allowedProviders)" explainText="$(string.ai_allowedProviders_Help)" presentation="$(presentation.ai_allowedProviders)" key="Software\Policies\Quayside\AI">
+      <parentCategory ref="AI" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <multiText id="Value" valueName="AllowedProviders" required="true" />
+      </elements>
+    </policy>
+    <policy name="mcp_enabled" class="Both" displayName="$(string.mcp_enabled)" explainText="$(string.mcp_enabled_Help)" key="Software\Policies\Quayside\MCP" valueName="Enabled">
+      <parentCategory ref="Agents" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="mcp_defaultPolicy_engine" class="Both" displayName="$(string.mcp_defaultPolicy_engine)" explainText="$(string.mcp_defaultPolicy_engine_Help)" presentation="$(presentation.mcp_defaultPolicy_engine)" key="Software\Policies\Quayside\MCP\DefaultPolicy">
+      <parentCategory ref="Agents" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="engine" required="true">
+          <item displayName="$(string.mcp_defaultPolicy_engine_ask)"><value><string>ask</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_engine_allowChanges)"><value><string>allowChanges</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_engine_readOnly)"><value><string>readOnly</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="mcp_defaultPolicy_kube" class="Both" displayName="$(string.mcp_defaultPolicy_kube)" explainText="$(string.mcp_defaultPolicy_kube_Help)" presentation="$(presentation.mcp_defaultPolicy_kube)" key="Software\Policies\Quayside\MCP\DefaultPolicy">
+      <parentCategory ref="Agents" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="kube" required="true">
+          <item displayName="$(string.mcp_defaultPolicy_kube_ask)"><value><string>ask</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_kube_allowChanges)"><value><string>allowChanges</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_kube_readOnly)"><value><string>readOnly</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="mcp_defaultPolicy_sandbox" class="Both" displayName="$(string.mcp_defaultPolicy_sandbox)" explainText="$(string.mcp_defaultPolicy_sandbox_Help)" presentation="$(presentation.mcp_defaultPolicy_sandbox)" key="Software\Policies\Quayside\MCP\DefaultPolicy">
+      <parentCategory ref="Agents" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="sandbox" required="true">
+          <item displayName="$(string.mcp_defaultPolicy_sandbox_ask)"><value><string>ask</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_sandbox_allowChanges)"><value><string>allowChanges</string></value></item>
+          <item displayName="$(string.mcp_defaultPolicy_sandbox_readOnly)"><value><string>readOnly</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="network_mode" class="Both" displayName="$(string.network_mode)" explainText="$(string.network_mode_Help)" presentation="$(presentation.network_mode)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Mode" required="true">
+          <item displayName="$(string.network_mode_system)"><value><string>system</string></value></item>
+          <item displayName="$(string.network_mode_manual)"><value><string>manual</string></value></item>
+          <item displayName="$(string.network_mode_pac)"><value><string>pac</string></value></item>
+          <item displayName="$(string.network_mode_off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="network_httpProxy" class="Both" displayName="$(string.network_httpProxy)" explainText="$(string.network_httpProxy_Help)" presentation="$(presentation.network_httpProxy)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="HttpProxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="network_httpsProxy" class="Both" displayName="$(string.network_httpsProxy)" explainText="$(string.network_httpsProxy_Help)" presentation="$(presentation.network_httpsProxy)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="HttpsProxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="network_bypass" class="Both" displayName="$(string.network_bypass)" explainText="$(string.network_bypass_Help)" presentation="$(presentation.network_bypass)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Bypass" required="true" />
+      </elements>
+    </policy>
+    <policy name="network_pacUrl" class="Both" displayName="$(string.network_pacUrl)" explainText="$(string.network_pacUrl_Help)" presentation="$(presentation.network_pacUrl)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="PacUrl" required="true" />
+      </elements>
+    </policy>
+    <policy name="network_certificates" class="Both" displayName="$(string.network_certificates)" explainText="$(string.network_certificates_Help)" presentation="$(presentation.network_certificates)" key="Software\Policies\Quayside\Network">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <multiText id="Value" valueName="Certificates" required="true" />
+      </elements>
+    </policy>
+    <policy name="network_containerProxy" class="Both" displayName="$(string.network_containerProxy)" explainText="$(string.network_containerProxy_Help)" key="Software\Policies\Quayside\Network" valueName="ContainerProxy">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="network_containerCertificates" class="Both" displayName="$(string.network_containerCertificates)" explainText="$(string.network_containerCertificates_Help)" key="Software\Policies\Quayside\Network" valueName="ContainerCertificates">
+      <parentCategory ref="Network" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="registries_allow" class="Both" displayName="$(string.registries_allow)" explainText="$(string.registries_allow_Help)" presentation="$(presentation.registries_allow)" key="Software\Policies\Quayside\Registries">
+      <parentCategory ref="Registries" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <multiText id="Value" valueName="Allow" required="true" />
+      </elements>
+    </policy>
+    <policy name="registries_requireSigned" class="Both" displayName="$(string.registries_requireSigned)" explainText="$(string.registries_requireSigned_Help)" presentation="$(presentation.registries_requireSigned)" key="Software\Policies\Quayside\Registries">
+      <parentCategory ref="Registries" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <multiText id="Value" valueName="RequireSigned" required="true" />
+      </elements>
+    </policy>
+    <policy name="registries_mirrors" class="Both" displayName="$(string.registries_mirrors)" explainText="$(string.registries_mirrors_Help)" presentation="$(presentation.registries_mirrors)" key="Software\Policies\Quayside\Registries\Mirrors">
+      <parentCategory ref="Registries" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <list id="Value" key="Software\Policies\Quayside\Registries\Mirrors" explicitValue="true" />
+      </elements>
+    </policy>
+    <policy name="tools_mirror" class="Both" displayName="$(string.tools_mirror)" explainText="$(string.tools_mirror_Help)" presentation="$(presentation.tools_mirror)" key="Software\Policies\Quayside\Tools">
+      <parentCategory ref="Tools" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Mirror" required="true" />
+      </elements>
+    </policy>
+    <policy name="reporting_endpoint" class="Both" displayName="$(string.reporting_endpoint)" explainText="$(string.reporting_endpoint_Help)" presentation="$(presentation.reporting_endpoint)" key="Software\Policies\Quayside\Reporting">
+      <parentCategory ref="Reporting" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="Endpoint" required="true" />
+      </elements>
+    </policy>
+    <policy name="reporting_interval" class="Both" displayName="$(string.reporting_interval)" explainText="$(string.reporting_interval_Help)" presentation="$(presentation.reporting_interval)" key="Software\Policies\Quayside\Reporting">
+      <parentCategory ref="Reporting" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Interval" minValue="5" maxValue="1440" required="true" />
+      </elements>
+    </policy>
+    <policy name="reporting_includeNames" class="Both" displayName="$(string.reporting_includeNames)" explainText="$(string.reporting_includeNames_Help)" key="Software\Policies\Quayside\Reporting" valueName="IncludeNames">
+      <parentCategory ref="Reporting" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="reporting_headers" class="Both" displayName="$(string.reporting_headers)" explainText="$(string.reporting_headers_Help)" presentation="$(presentation.reporting_headers)" key="Software\Policies\Quayside\Reporting\Headers">
+      <parentCategory ref="Reporting" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <list id="Value" key="Software\Policies\Quayside\Reporting\Headers" explicitValue="true" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

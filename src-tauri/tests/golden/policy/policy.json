@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "features": {
+    "resource-saver": "off",
+    "change-timeline": "off",
+    "log-alerts": "off",
+    "energy": "off",
+    "org-reporting": "off"
+  },
+  "settings": {
+    "theme": {
+      "value": "system",
+      "locked": false
+    },
+    "palette": {
+      "value": "galvanized",
+      "locked": false
+    },
+    "accent": {
+      "value": "pinkink",
+      "locked": false
+    },
+    "accentReach": {
+      "value": "subtle",
+      "locked": false
+    },
+    "density": {
+      "value": "comfortable",
+      "locked": false
+    },
+    "motion": {
+      "value": "system",
+      "locked": false
+    },
+    "textScale": {
+      "value": 100,
+      "locked": false
+    },
+    "fontUi": {
+      "value": "",
+      "locked": false
+    },
+    "fontMono": {
+      "value": "",
+      "locked": false
+    },
+    "fontProse": {
+      "value": "",
+      "locked": false
+    },
+    "desktopNotifications": {
+      "value": false,
+      "locked": false
+    },
+    "notifyOnSuccess": {
+      "value": false,
+      "locked": false
+    },
+    "notifyOnFailure": {
+      "value": false,
+      "locked": false
+    },
+    "notifyOnDisconnect": {
+      "value": false,
+      "locked": false
+    },
+    "logTimestamps": {
+      "value": false,
+      "locked": false
+    },
+    "logWrap": {
+      "value": false,
+      "locked": false
+    },
+    "sidebarCollapsed": {
+      "value": false,
+      "locked": false
+    },
+    "closeToTray": {
+      "value": false,
+      "locked": false
+    },
+    "nativeTitleBar": {
+      "value": false,
+      "locked": false
+    },
+    "logMaxLines": {
+      "value": 10000,
+      "locked": false
+    },
+    "diagnosticsDays": {
+      "value": 14,
+      "locked": false
+    },
+    "diagnosticsMaxMb": {
+      "value": 200,
+      "locked": false
+    },
+    "scanWith": {
+      "value": "all",
+      "locked": false
+    },
+    "updateMode": {
+      "value": "auto",
+      "locked": false
+    },
+    "updateChannel": {
+      "value": "stable",
+      "locked": false
+    },
+    "imageUpdateChecks": {
+      "value": "off",
+      "locked": false
+    }
+  },
+  "updates": {
+    "channel": "stable",
+    "mode": "auto"
+  },
+  "ai": {
+    "off": false,
+    "allowedProviders": [
+      "copilot",
+      "local"
+    ]
+  },
+  "mcp": {
+    "enabled": true,
+    "defaultPolicy": {
+      "engine": "ask",
+      "kube": "ask",
+      "sandbox": "ask"
+    }
+  },
+  "network": {
+    "mode": "system",
+    "httpProxy": "http://proxy.contoso.com:8080",
+    "httpsProxy": "",
+    "bypass": ".contoso.com, 10.0.0.0/8, <local>",
+    "pacUrl": "",
+    "certificates": [],
+    "containerProxy": false,
+    "containerCertificates": false
+  },
+  "registries": {
+    "allow": [
+      "mcr.microsoft.com",
+      "*.azurecr.io",
+      "ghcr.io/contoso"
+    ],
+    "requireSigned": [
+      "https://github.com/contoso/*"
+    ],
+    "mirrors": {
+      "docker.io": [
+        "https://harbor.contoso.com/dockerhub-proxy"
+      ]
+    }
+  },
+  "tools": {
+    "mirror": "https://tools.contoso.com/quayside"
+  },
+  "reporting": {
+    "endpoint": "https://collector.contoso.com/v1/metrics",
+    "interval": 60,
+    "includeNames": false,
+    "headers": {
+      "Authorization": "Bearer <token>"
+    }
+  }
+}

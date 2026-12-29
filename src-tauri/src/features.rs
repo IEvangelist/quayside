@@ -387,7 +387,7 @@ pub const CATALOG: [Meta; 16] = [
         needs_policy: Some(("reporting.endpoint", "Needs a collector from your organization's policy")),
         docs: "managed-settings#organization-reporting",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
 ];
 

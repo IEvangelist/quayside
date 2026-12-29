@@ -1,8 +1,8 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowRight, BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, KeyRound, Play, Plus, Star, Telescope, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, KeyRound, Play, Plus, ShieldBan, Star, Telescope, TriangleExclamationPoint, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Input, Label, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, Text, TextField, FieldError, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
@@ -10,14 +10,16 @@ import { DetailHeader, MetaItem } from "../components/DetailLayout";
 import { MarkdownView } from "../components/FilePreview";
 import { RunDialog } from "../components/RunDialog";
 import { RunDoctorButton } from "../components/DoctorButton";
+import { RefusalBanner } from "../components/RefusalBanner";
 import { registryTarget } from "../lib/doctorLinks";
 import { ProviderPicker, REGISTRY_PROVIDERS, RegistryAccount, registryHost, useRegistries, type RegistryProviderId } from "../components/Registries";
 import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useActiveKind } from "../lib/engine";
+import { useActiveKind, useActiveKindOrNull } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
+import { registryRefusal, useAllowlist, useRefusal, type Refusal } from "../lib/org";
 import { useImages } from "../lib/queries";
 import { EXPLORE_TABS, exploreHref, githubOwner, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
 import { useUi } from "../lib/ui";
@@ -131,14 +133,26 @@ function useLocal(name: string) {
   return (images.data ?? []).filter((i) => i.repository && norm(i.repository) === target);
 }
 
+/** Why the organization's policy keeps an image or a registry out of reach on the engine in use, or null. */
+function useImageRefusal(reference: string | null): Refusal | null {
+  return useRefusal(reference ? display(reference) : null);
+}
+
 function RepoCard({ name, description, stars, pulls, official }: { name: string; description?: string; stars?: number | null; pulls?: number | null; official?: boolean }) {
+  const refusal = useImageRefusal(name);
   return (
-    <Link className="repo-card" href={`/explore/repo?name=${encodeURIComponent(name)}`}>
+    <Link className="repo-card" href={`/explore/repo?name=${encodeURIComponent(name)}`} data-blocked={refusal ? true : undefined}>
       <span className="repo-card-head">
         <span className="repo-card-name mono" translate="no">
           {withoutHost(name)}
         </span>
         {official && <BadgeCheck size={14} className="repo-official" aria-label="Official image" />}
+        {refusal && (
+          <span className="repo-blocked" title={refusal.message}>
+            <ShieldBan size={12} aria-hidden="true" />
+            Not allowed
+          </span>
+        )}
       </span>
       {description !== undefined && <span className="repo-card-desc">{description || <span className="subtle">No description</span>}</span>}
       {(stars != null || pulls != null) && (
@@ -158,6 +172,24 @@ function RepoCard({ name, description, stars, pulls, official }: { name: string;
       )}
     </Link>
   );
+}
+
+/** A tab's name, with a ban mark when the organization's policy leaves its registry out. */
+function TabLabel({ blocked, children }: { blocked: boolean; children: ReactNode }) {
+  if (!blocked) return <>{children}</>;
+  return (
+    <span className="tab-blocked">
+      {children}
+      <ShieldBan size={12} className="tab-blocked-icon" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** A blocked tab's accessible name. Set whole, since browsers join a flex row's text differently. */
+const blockedName = (blocked: boolean, name: string) => (blocked ? `${name} (not allowed by your organization)` : undefined);
+
+function BlockedRegistry({ refusal }: { refusal: Refusal }) {
+  return <RefusalBanner refusal={refusal}>You can search here and read about each image. Pulling and running them stay off on this engine.</RefusalBanner>;
 }
 
 export function ExplorePage() {
@@ -195,6 +227,10 @@ export function ExplorePage() {
   const results: SearchHit[] = registry === "ghcr" ? (ghcr.data?.packages ?? []) : (search.data ?? []);
   const pending = (registry === "ghcr" ? ghcr.isFetching : search.isFetching) || draft.trim() !== settled;
   const failure = registry === "ghcr" ? ghcr.error : search.error;
+  // A registry the organization's policy leaves out keeps its tab, marked, and says why above its results.
+  const allow = useAllowlist();
+  const engineKind = useActiveKindOrNull();
+  const blocked = (host: string) => registryRefusal(allow, engineKind, host);
 
   return (
     <div className="page explore-page">
@@ -209,15 +245,17 @@ export function ExplorePage() {
         <div className="tabs-bar explore-tabs-bar">
           <TabList className="tab-list" aria-label="Registries">
             {REGISTRIES.map((r) => (
-              <Tab key={r.id} id={r.id} className="tab">
-                {r.label}
+              <Tab key={r.id} id={r.id} className="tab" aria-label={blockedName(!!blocked(r.host), r.label)}>
+                <TabLabel blocked={!!blocked(r.host)}>{r.label}</TabLabel>
               </Tab>
             ))}
             {custom.tabs.map((host) => (
-              <Tab key={host} id={host} className="tab">
-                <span className="mono" translate="no">
-                  {host}
-                </span>
+              <Tab key={host} id={host} className="tab" aria-label={blockedName(!!blocked(host), host)}>
+                <TabLabel blocked={!!blocked(host)}>
+                  <span className="mono" translate="no">
+                    {host}
+                  </span>
+                </TabLabel>
               </Tab>
             ))}
           </TabList>
@@ -226,6 +264,7 @@ export function ExplorePage() {
         </div>
         {REGISTRIES.map((r) => (
           <TabPanel key={r.id} id={r.id} className="tab-panel explore-panel">
+            {blocked(r.host) && <BlockedRegistry refusal={blocked(r.host)!} />}
             <div className="explore-search" role="search">
               <SearchFilter label={r.id === "ghcr" ? "GitHub user or organization" : `Search ${r.label}`} value={draft} onChange={setDraft} placeholder={r.placeholder} autoFocus />
               <span className="subtle explore-status" aria-live="polite">
@@ -302,6 +341,7 @@ export function ExplorePage() {
         ))}
         {custom.tabs.map((host) => (
           <TabPanel key={host} id={host} className="tab-panel explore-panel">
+            {blocked(host) && <BlockedRegistry refusal={blocked(host)!} />}
             <CustomRegistryPanel
               server={host}
               draft={draft}
@@ -512,7 +552,7 @@ function TagDetail({ reference, field }: { reference: string; field: "size" | "c
   );
 }
 
-function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) => void }) {
+function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: string) => void; refusal: Refusal | null }) {
   const engine = useActiveKind();
   const navigate = useNavigate();
   const { pull, notify } = useActivity();
@@ -554,7 +594,11 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
         <NoResults what="tags" query={filter} onClear={() => setFilter("")} />
       ) : (
       <TableFrame ref={layout.ref} {...layout.containerProps}>
-        <Table aria-label={`Tags for ${display(name)}`} className="table" onRowAction={(key) => (pull(engine, `${display(name)}:${key}`), setActivityOpen(true))}>
+        <Table
+          aria-label={`Tags for ${display(name)}`}
+          className="table"
+          onRowAction={refusal ? undefined : (key) => (pull(engine, `${display(name)}:${key}`), setActivityOpen(true))}
+        >
           <TableHeader columns={columns} dependencies={[layout.columnProps]}>
             {(col) => (
               <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "tag"}>
@@ -604,8 +648,8 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
                             <ActionMenu
                               label={`Actions for ${t.name}`}
                               actions={[
-                                { id: "pull", label: "Pull", icon: Download },
-                                { id: "run", label: "Run…", icon: Play },
+                                { id: "pull", label: "Pull", icon: Download, disabled: !!refusal },
+                                { id: "run", label: "Run…", icon: Play, disabled: !!refusal },
                                 { id: "files", label: "Browse Files", icon: FolderTree },
                                 { id: "manifest", label: "View Manifest", icon: Braces },
                                 { id: "copy", label: "Copy Reference", icon: Copy },
@@ -655,6 +699,7 @@ export function ExploreRepoPage() {
   const registry = { label: builtIn?.label ?? host, href: builtIn ? `/explore?registry=${builtIn.id}` : exploreHref(host) };
   const shortName = withoutHost(name);
   const r = info.data;
+  const refusal = useImageRefusal(name || null);
 
   return (
     <div className="page page-detail" data-focus={focus.expanded || undefined}>
@@ -709,16 +754,17 @@ export function ExploreRepoPage() {
               <Button icon={FolderTree} onPress={() => navigate(`/explore/files?ref=${encodeURIComponent(`${display(name)}:latest`)}`)}>
                 Browse Files
               </Button>
-              <Button icon={Play} onPress={() => setRunning(`${display(name)}:latest`)}>
+              <Button icon={Play} isDisabled={!!refusal} onPress={() => setRunning(`${display(name)}:latest`)}>
                 Run…
               </Button>
-              <Button variant="primary" icon={Download} onPress={() => (pull(engine, display(name)), setActivityOpen(true))}>
+              <Button variant="primary" icon={Download} isDisabled={!!refusal} onPress={() => (pull(engine, display(name)), setActivityOpen(true))}>
                 Pull
               </Button>
             </>
           }
         />
         {r?.description && <p className="repo-lede">{r.description}</p>}
+        {refusal && <RefusalBanner refusal={refusal}>You can read about this image here. Pulling and running it stay off on this engine.</RefusalBanner>}
       </Collapsible>
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
@@ -747,7 +793,7 @@ export function ExploreRepoPage() {
           )}
         </TabPanel>
         <TabPanel id="tags" className="tab-panel">
-          <TagsTable name={name} onRun={setRunning} />
+          <TagsTable name={name} onRun={setRunning} refusal={refusal} />
         </TabPanel>
       </Tabs>
       <RunDialog image={running} onClose={() => setRunning(null)} />

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
 import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
+import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
 import { validateReference } from "../lib/ui";
@@ -110,6 +111,9 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
   const untagged = !!term && !term.includes("@") && repositoryOf(term) === term;
   const fallbackTag = untagged && tagRepository === term && tags.data?.length && !tags.data.some((t) => t.name === "latest") ? tags.data[0].name : null;
   const target = !term || validateReference(term) ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
+  // A registry the organization's policy leaves out says so as soon as the name is whole.
+  const refusal = useRefusal(target || null);
+  const problem = error ?? refusal?.message ?? null;
 
   const visible = SOURCES.filter((s) => filter === "all" || filter === s.id);
   const total = visible.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0);
@@ -125,7 +129,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
   const submit = () => {
     const problem = validateReference(reference);
     setError(problem);
-    if (problem) return;
+    if (problem || refusal) return;
     onPull(target);
     onClose();
   };
@@ -169,7 +173,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 setError(null);
                 if (repository && repositoryOf(v.trim()) !== repository) setRepository(null);
               }}
-              isInvalid={!!error}
+              isInvalid={!!problem}
               autoFocus
               name="image-reference"
               onKeyDown={(e) => {
@@ -205,7 +209,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               <Text slot="description" className="field-description">
                 Searches Docker Hub, Quay and Microsoft; type <span className="mono">ghcr.io/owner/</span> to browse GitHub packages. Other registries pull by full name.
               </Text>
-              <FieldError className="field-error">{error}</FieldError>
+              <FieldError className="field-error">{problem}</FieldError>
             </TextField>
 
             {!browsing && (
@@ -264,7 +268,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             )}
             <div className="dialog-actions">
               <Button onPress={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" icon={Download} isDisabled={!target}>
+              <Button type="submit" variant="primary" icon={Download} isDisabled={!target || !!refusal}>
                 {target ? `Pull ${target}` : "Pull"}
               </Button>
             </div>

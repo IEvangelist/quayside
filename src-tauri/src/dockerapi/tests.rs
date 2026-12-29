@@ -49,10 +49,17 @@ async fn daemon(state: Arc<Daemon>, mut req: Request<Incoming>) -> Result<Respon
             StatusCode::OK,
             json!({
                 "Id": "abc",
+                "Image": "sha256:feed",
                 "HostsPath": "/var/lib/docker/containers/abc/hosts",
-                "Config": {"Labels": {"dev.quayside.extra-hosts": r#"[["api.local","10.0.0.5"],["me","host-gateway"]]"#}}
+                "Config": {"Image": "app:dev", "Labels": {"dev.quayside.extra-hosts": r#"[["api.local","10.0.0.5"],["me","host-gateway"]]"#}}
             }),
         ),
+        // Built here, so no registry digest.
+        (Method::GET, "/images/sha256:feed/json") => ok(StatusCode::OK, json!({"Id": "sha256:feed", "RepoTags": ["app:dev"], "RepoDigests": []})),
+        (Method::POST, "/build") => {
+            let received = req.into_body().collect().await.map(|b| b.to_bytes().len()).unwrap_or_default();
+            ok(StatusCode::OK, json!({"received": received}))
+        }
         (Method::POST, "/volumes/create") => ok(StatusCode::CREATED, json!({"Name": "v"})),
         (Method::PUT, p) if p.ends_with("/archive") => ok(StatusCode::OK, json!({})),
         (Method::POST, p) if p.ends_with("/attach") => {
@@ -326,6 +333,73 @@ async fn vm_sockets_mount_through_a_volume_and_a_symlink() {
     assert!(create.windows(2).any(|w| w[0] == "--label" && w[1].starts_with("dev.quayside.vm-binds=")));
     assert!(calls.iter().any(|c| c.iter().any(|a| a.contains("mount --bind"))), "the socket is bind-mounted in the VM");
     assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["PUT /containers/abc123/archive"]);
+}
+
+fn tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for (name, data) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, name, *data).unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+fn build(context: Vec<u8>) -> Request<Full<Bytes>> {
+    Request::builder()
+        .method(Method::POST)
+        .uri("/v1.44/build?t=app")
+        .header(header::HOST, "docker")
+        .header(header::CONTENT_TYPE, "application/x-tar")
+        .body(Full::new(Bytes::from(context)))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn registries_the_policy_leaves_out_are_refused_with_the_reason_before_the_engine_sees_them() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["mcr.microsoft.com", "ghcr.io/contoso"] } }));
+    let _windows = crate::org::allow::testing::set(None);
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let refused = [
+        (request(Method::POST, "/v1.44/images/create?fromImage=redis&tag=7", None), "docker.io"),
+        (request(Method::POST, "/v1.44/images/ghcr.io/other/app/push?tag=1", None), "ghcr.io/other/app"),
+        (build(tar(&[("app.js", b"console.log(1)"), ("Dockerfile", b"FROM mcr.microsoft.com/dotnet/sdk:9.0 AS sdk\nFROM redis:7\n")])), "docker.io"),
+    ];
+    for (req, registry) in refused {
+        let path = req.uri().to_string();
+        client.ready().await.unwrap();
+        let response = client.send_request(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+        let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+        assert!(message.ends_with(&format!("Your organization doesn't allow images from {registry} (registries.allow).")), "{path}: {message}");
+        assert!(!message.contains("ghcr.io/contoso"), "a refusal never shows the whole list: {message}");
+    }
+    assert!(daemon.seen.lock().unwrap().is_empty(), "nothing refused reached the engine");
+
+    // What's allowed goes on whole, the part read to find the Dockerfile included.
+    let allowed = tar(&[("Dockerfile", b"FROM mcr.microsoft.com/dotnet/sdk:9.0\n"), ("big.bin", &[7u8; 300_000])]);
+    let size = allowed.len();
+    client.ready().await.unwrap();
+    let response = client.send_request(build(allowed)).await.unwrap();
+    assert_eq!(json_of(response).await["received"], size);
+    client.ready().await.unwrap();
+    client.send_request(request(Method::POST, "/v1.44/images/create?fromImage=mcr.microsoft.com/dotnet/sdk&tag=9.0", None)).await.unwrap();
+    assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["POST /build", "POST /images/create"]);
+}
+
+#[tokio::test]
+async fn a_container_from_an_unsigned_image_doesnt_start_when_signatures_are_required() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "requireSigned": true } }));
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let response = client.send_request(request(Method::POST, "/v1.44/containers/abc/start", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+    assert!(message.contains("registries.requireSigned") && message.contains("app:dev"), "{message}");
+    assert!(!daemon.seen.lock().unwrap().iter().any(|s| s.ends_with("/start")), "the start never reached the engine");
 }
 
 #[test]
