@@ -40,7 +40,8 @@ import { useActivity } from "../lib/activity";
 import { engineNames, supportOf, toEngineError, type EngineKind } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useFeatures, type Feature } from "../lib/features";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { platform } from "../lib/platform";
 import { useContainers } from "../lib/queries";
 import { restingIn, useResourceSaver } from "../lib/resourceSaver";
@@ -77,42 +78,47 @@ const KIND_ICONS: Record<DeviceKind, LucideIcon> = {
   other: Usb,
 };
 
-const MAC_TEXT = "Docker and Podman run containers in a Linux VM on a Mac, as Apple's containers do, and none of those VMs can reach this Mac's USB devices.";
-const AUTO_OFF = "Attach automatically turns off for it, or usbipd-win would attach it again.";
+const autoOff = (t: Translate) => t("devices.autoOff", "Attach automatically turns off for it, or usbipd-win would attach it again.");
+
+/** The usbipd-win install running, by its id: its title follows the language, so it can't be the key. */
+let installJob: string | null = null;
 
 /** A device's lamp: who has it, following the Lamp Rule (a shape and a word). */
-export function deviceLamp(d: UsbDevice, users: DeviceUser[]): LampSpec {
-  if (users.length) return { tone: "ok", label: "In use by", icon: CircleCheck };
+export function deviceLamp(t: Translate, d: UsbDevice, users: DeviceUser[]): LampSpec {
+  if (users.length) return { tone: "ok", label: t("devices.lamp.inUse", "In use by"), icon: CircleCheck };
   switch (d.state) {
     case "attached":
-      return { tone: "ok", label: "Attached to WSL", icon: Circle, filled: true };
+      return { tone: "ok", label: t("devices.lamp.attached", "Attached to WSL"), icon: Circle, filled: true };
     case "available":
-      return { tone: "ok", label: "Available", icon: Circle, filled: true };
+      return { tone: "ok", label: t("devices.lamp.available", "Available"), icon: Circle, filled: true };
     case "shared":
-      return { tone: "info", label: "Shared", icon: CircleDashed };
+      return { tone: "info", label: t("devices.lamp.shared", "Shared"), icon: CircleDashed };
     case "unplugged":
-      return { tone: "idle", label: "Unplugged", icon: Unplug };
+      return { tone: "idle", label: t("devices.lamp.unplugged", "Unplugged"), icon: Unplug };
     case "incompatible":
-      return { tone: "warn", label: "Can't be shared", icon: Ban };
+      return { tone: "warn", label: t("devices.lamp.incompatible", "Can't be shared"), icon: Ban };
     default:
-      return { tone: "idle", label: "Not shared", icon: Circle };
+      return { tone: "idle", label: t("devices.lamp.notShared", "Not shared"), icon: Circle };
   }
 }
 
 /** What an auto-attach loop is doing, in a sentence. */
-function autoText(d: UsbDevice, engineName: string): string {
+function autoText(t: Translate, d: UsbDevice, engineName: string): string {
   switch (d.auto?.state) {
     case "on":
-      return "Attaches whenever it's plugged in, while Quayside runs.";
+      return t("devices.auto.on", "Attaches whenever it's plugged in, while Quayside runs.");
     case "stopped":
-      return `Stopped${d.auto.detail ? `: ${d.auto.detail.replace(/\.$/, "")}` : ""}. It starts again with ${engineName}.`;
+      return d.auto.detail
+        ? t("devices.auto.stoppedWhy", "Stopped: {{detail}}. It starts again with {{engine}}.", { detail: d.auto.detail.replace(/\.$/, ""), engine: engineName })
+        : t("devices.auto.stopped", "Stopped. It starts again with {{engine}}.", { engine: engineName });
     default:
-      return `Attaches automatically once Docker Engine or Podman runs in WSL.`;
+      return t("devices.auto.waiting", "Attaches automatically once Docker Engine or Podman runs in WSL.");
   }
 }
 
 /** Devices for containers, while the `usb-devices` flag is on; what it does while it's off. */
 export function DevicesPage() {
+  const t = useT();
   const features = useFeatures();
   const feature = features.data?.features.find((f) => f.id === "usb-devices");
   const on = !!feature?.active;
@@ -126,28 +132,29 @@ export function DevicesPage() {
     <div className="page devices-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Devices</PageHeading>
+          <PageHeading>{t("devices.title", "Devices")}</PageHeading>
           {on && data && !data.unsupported && data.tool?.installed !== false && (
             <span className="page-meta">
-              {pluralize(plugged.length, "device")}
-              {attached > 0 ? ` · ${attached} attached to WSL` : ""}
+              {attached > 0
+                ? t("devices.countAttached", { one: "{{count}} device · {{attached}} attached to WSL", other: "{{count}} devices · {{attached}} attached to WSL" }, { count: plugged.length, attached })
+                : t("devices.count", { one: "{{count}} device", other: "{{count}} devices" }, { count: plugged.length })}
             </span>
           )}
         </div>
         {on && (
           <div className="header-actions">
-            <IconButton icon={RotateCw} label="Read Devices Again" tooltip="Read Devices Again" onPress={() => void view.refetch()} isDisabled={view.isFetching} />
+            <IconButton icon={RotateCw} label={t("devices.readDevicesAgain", "Read Devices Again")} tooltip={t("devices.readDevicesAgain", "Read Devices Again")} onPress={() => void view.refetch()} isDisabled={view.isFetching} />
           </div>
         )}
       </header>
       {!features.data ? (
-        <SkeletonRows label="Loading devices" />
+        <SkeletonRows label={t("devices.loadingDevices", "Loading devices")} />
       ) : !on ? (
         <DevicesOff feature={feature} />
       ) : view.isPending ? (
-        <SkeletonRows label="Reading USB devices" />
+        <SkeletonRows label={t("devices.readingUsbDevices", "Reading USB devices")} />
       ) : view.isError || !data ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read USB devices" actions={<Button onPress={() => void view.refetch()}>Try Again</Button>}>
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("devices.couldntReadUsbDevices", "Couldn't read USB devices")} actions={<Button onPress={() => void view.refetch()}>{t("devices.tryAgain", "Try Again")}</Button>}>
           {toEngineError(view.error).message}
         </Banner>
       ) : (
@@ -159,11 +166,16 @@ export function DevicesPage() {
 
 /** What the page says while the flag is off, locked off, or can't run here. */
 function DevicesOff({ feature }: { feature: Feature | undefined }) {
+  const t = useT();
   const navigate = useNavigate();
   const locked = feature?.lock?.by === "policy" && feature.lock.rule !== "on";
   const mac = platform === "macos";
-  const unavailable = mac ? MAC_TEXT : feature && !feature.available ? `${feature.reason}.` : null;
-  const title = locked ? "Your organization turned off USB devices" : unavailable ? "Containers here can't have USB devices" : "USB devices is off";
+  const unavailable = mac
+    ? t("devices.devicesOff.mac", "Docker and Podman run containers in a Linux VM on a Mac, as Apple's containers do, and none of those VMs can reach this Mac's USB devices.")
+    : feature && !feature.available
+      ? `${feature.reason}.`
+      : null;
+  const title = locked ? t("devices.devicesOff.organizationTurnedOffUsb", "Your organization turned off USB devices") : unavailable ? t("devices.devicesOff.containersHereCantHave", "Containers here can't have USB devices") : t("devices.devicesOff.usbDevicesOff", "USB devices is off");
   return (
     <EmptyState
       art={<Usb size={22} aria-hidden="true" />}
@@ -172,22 +184,23 @@ function DevicesOff({ feature }: { feature: Feature | undefined }) {
         !locked &&
         !unavailable && (
           <Button variant="primary" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=usb-devices")}>
-            Turn On in Labs
+            {t("devices.devicesOff.turnOnLabs", "Turn On in Labs")}
           </Button>
         )
       }
     >
       {locked
-        ? "Your organization's policy manages it, so it can't be turned on here."
+        ? t("devices.devicesOff.organizationsPolicyManagesCant", "Your organization's policy manages it, so it can't be turned on here.")
         : (unavailable ??
           (platform === "windows"
-            ? "Turned on, Quayside shares the USB devices you choose with WSL through usbipd-win, so containers on Docker Engine and Podman can have them, and lists each device's path for the Run dialog."
-            : "Turned on, Quayside lists this computer's USB devices and serial ports with their paths, and the Run dialog gives them to containers."))}
+            ? t("devices.devicesOff.turnedOnQuaysideShares", "Turned on, Quayside shares the USB devices you choose with WSL through usbipd-win, so containers on Docker Engine and Podman can have them, and lists each device's path for the Run dialog.")
+            : t("devices.devicesOff.turnedOnQuaysideLists", "Turned on, Quayside lists this computer's USB devices and serial ports with their paths, and the Run dialog gives them to containers.")))}
     </EmptyState>
   );
 }
 
 function DevicesOn({ view }: { view: UsbView }) {
+  const t = useT();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { notify, runTask, jobs } = useActivity();
@@ -217,6 +230,7 @@ function DevicesOn({ view }: { view: UsbView }) {
   const through: EngineKind | null = engine === "docker" || engine === "podman" ? engine : null;
   const engineName = engineNames[engine];
 
+  /** `failed` and `done` are whole sentences that name the device. */
   const act = async (d: UsbDevice, failed: string, work: () => Promise<UsbView>, done: string) => {
     setBusy(d.id);
     try {
@@ -225,49 +239,66 @@ function DevicesOn({ view }: { view: UsbView }) {
       notify({ tone: "ok", title: done }, "success");
     } catch (e) {
       const error = toEngineError(e);
-      if (error.code === "cancelled") notify({ tone: "info", title: "Nothing changed", description: "Windows didn't get administrator rights." }, "info");
-      else notify({ tone: "danger", title: `${failed} ${d.name}`, description: error.message }, "failure");
+      if (error.code === "cancelled") notify({ tone: "info", title: t("devices.devicesOn.nothingChanged", "Nothing changed"), description: t("devices.devicesOn.windowsDidntGetAdministrator", "Windows didn't get administrator rights.") }, "info");
+      else notify({ tone: "danger", title: failed, description: error.message }, "failure");
     } finally {
       setBusy(null);
     }
   };
 
   const attach = (d: UsbDevice) => {
-    const run = () => void act(d, "Couldn't attach", () => usbApi.attach(through, d.busId!), `Attached ${d.name} to WSL`);
+    const run = () => void act(d, t("devices.devicesOn.couldntAttach", "Couldn't attach {{name}}", { name: d.name }), () => usbApi.attach(through, d.busId!), t("devices.devicesOn.attachedWsl", "Attached {{name}} to WSL", { name: d.name }));
     const loses = takesFromWindows(d);
     if (!loses) return run();
-    setConfirm({ options: { title: `Attach ${d.name} to WSL?`, body: loses, confirmLabel: "Attach", tone: "primary" }, run });
+    setConfirm({ options: { title: t("devices.devicesOn.attachWsl", "Attach {{name}} to WSL?", { name: d.name }), body: loses, confirmLabel: t("devices.devicesOn.attach", "Attach"), tone: "primary" }, run });
   };
   const detach = (d: UsbDevice, users: DeviceUser[]) => {
-    const run = () => void act(d, "Couldn't detach", () => usbApi.detach(d.busId!), `${d.name} is back with Windows`);
+    const run = () => void act(d, t("devices.devicesOn.couldntDetach", "Couldn't detach {{name}}", { name: d.name }), () => usbApi.detach(d.busId!), t("devices.devicesOn.backWindows", "{{name}} is back with Windows", { name: d.name }));
     const who = users.map((u) => u.name).join(", ");
-    const notes = [users.length ? `${who} ${users.length === 1 ? "uses" : "use"} it, and loses it until it's attached again.` : null, d.auto ? AUTO_OFF : null].filter(Boolean);
+    const notes = [
+      users.length ? t("devices.devicesOn.usersLoseIt", { one: "{{who}} uses it, and loses it until it's attached again.", other: "{{who}} use it, and loses it until it's attached again." }, { count: users.length, who }) : null,
+      d.auto ? autoOff(t) : null,
+    ].filter(Boolean);
     if (!notes.length) return run();
-    setConfirm({ options: { title: `Detach ${d.name}?`, body: notes.join(" "), confirmLabel: "Detach" }, run });
+    setConfirm({ options: { title: t("devices.devicesOn.detachTitle", "Detach {{name}}?", { name: d.name }), body: notes.join(" "), confirmLabel: t("devices.devicesOn.detach", "Detach") }, run });
   };
   const unshare = (d: UsbDevice) =>
     setConfirm({
       options: {
-        title: `Stop sharing ${d.name}?`,
-        body: `Windows asks for administrator rights. ${d.state === "attached" ? "It's detached from WSL first, and containers using it lose it. " : ""}${d.auto ? `${AUTO_OFF} ` : ""}${d.forced ? "Windows can use it again after a restart." : "Windows can use it again."}`,
-        confirmLabel: "Stop Sharing",
+        title: t("devices.devicesOn.stopSharingTitle", "Stop sharing {{name}}?", { name: d.name }),
+        body: [
+          t("devices.devicesOn.unshareAdmin", "Windows asks for administrator rights."),
+          d.state === "attached" ? t("devices.devicesOn.unshareDetaches", "It's detached from WSL first, and containers using it lose it.") : null,
+          d.auto ? autoOff(t) : null,
+          d.forced ? t("devices.devicesOn.unshareAfterRestart", "Windows can use it again after a restart.") : t("devices.devicesOn.unshareAgain", "Windows can use it again."),
+        ]
+          .filter(Boolean)
+          .join(" "),
+        confirmLabel: t("devices.devicesOn.stopSharing", "Stop Sharing"),
       },
-      run: () => void act(d, "Couldn't stop sharing", () => usbApi.unshare(d), `Stopped sharing ${d.name}`),
+      run: () => void act(d, t("devices.devicesOn.couldntStopSharing", "Couldn't stop sharing {{name}}", { name: d.name }), () => usbApi.unshare(d), t("devices.devicesOn.stoppedSharing", "Stopped sharing {{name}}", { name: d.name })),
     });
   const setAuto = (d: UsbDevice, on: boolean) =>
-    void act(d, on ? "Couldn't attach automatically" : "Couldn't stop attaching", () => usbApi.autoAttach(through, d.id, on), on ? `${d.name} attaches automatically` : `${d.name} no longer attaches automatically`);
+    void act(d, on ? t("devices.devicesOn.couldntAttachAutomatically", "Couldn't attach automatically {{name}}", { name: d.name }) : t("devices.devicesOn.couldntStopAttaching", "Couldn't stop attaching {{name}}", { name: d.name }), () => usbApi.autoAttach(through, d.id, on), on ? t("devices.devicesOn.attachesAutomatically", "{{name}} attaches automatically", { name: d.name }) : t("devices.devicesOn.noLongerAttachesAutomatically", "{{name}} no longer attaches automatically", { name: d.name }));
 
-  const installing = jobs.find((j) => j.title === "Install usbipd-win" && j.status === "running");
+  const installing = jobs.find((j) => j.id === installJob && j.status === "running");
   const install = (method: "winget" | "msi") =>
-    runTask(engine, "Install usbipd-win", (jobId, onOutput) => usbApi.install(method, jobId, onOutput).then((next) => client.setQueryData(USB_KEY, next)), {
-      title: "Installed usbipd-win",
+    runTask(
+      engine,
+      t("devices.install.task", "Install usbipd-win"),
+      (jobId, onOutput) => {
+        installJob = jobId;
+        return usbApi.install(method, jobId, onOutput).then((next) => client.setQueryData(USB_KEY, next));
+      },
+      {
+      title: t("devices.install.done", "Installed usbipd-win"),
       invalidate: [],
       after: () => void client.invalidateQueries({ queryKey: USB_KEY }),
     });
 
   if (view.unsupported) {
     return (
-      <EmptyState art={<Usb size={22} aria-hidden="true" />} title="Containers here can't have USB devices">
+      <EmptyState art={<Usb size={22} aria-hidden="true" />} title={t("devices.devicesOn.containersHereCantHave", "Containers here can't have USB devices")}>
         {view.unsupported}
       </EmptyState>
     );
@@ -299,27 +330,31 @@ function DevicesOn({ view }: { view: UsbView }) {
 
   return (
     <>
-      {windows && tool && !tool.installed && <Setup tool={tool} installing={installing?.output.at(-1) ?? (installing ? "Starting…" : null)} onInstall={install} />}
+      {windows && tool && !tool.installed && <Setup tool={tool} installing={installing?.output.at(-1) ?? (installing ? t("devices.devicesOn.starting", "Starting…") : null)} onInstall={install} />}
       {windows && tool?.installed && tool.outdated && (
         <Banner
           tone="warn"
           icon={TriangleExclamationPoint}
-          title={`usbipd-win ${tool.version ?? ""} is older than ${tool.minimum}`.replace("  ", " ")}
+          title={
+            tool.version
+              ? t("devices.devicesOn.usbipdOlder", "usbipd-win {{version}} is older than {{minimum}}", { version: tool.version, minimum: tool.minimum })
+              : t("devices.devicesOn.usbipdOlderUnknown", "usbipd-win is older than {{minimum}}", { minimum: tool.minimum })
+          }
           actions={
             <Button isPending={!!installing} onPress={() => install(tool.install.winget ? "winget" : "msi")}>
-              Update usbipd-win
+              {t("devices.devicesOn.updateUsbipdWin", "Update usbipd-win")}
             </Button>
           }
         >
-          Version {tool.minimum} changed how devices attach to WSL, so Quayside drives {tool.minimum} and later. Updating keeps the devices you shared.
+          {t("devices.devicesOn.versionChangedHowDevices", "Version {{minimum}} changed how devices attach to WSL, so Quayside drives {{minimum}} and later. Updating keeps the devices you shared.", { minimum: tool.minimum })}
         </Banner>
       )}
       {view.error && (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={windows ? "usbipd-win didn't list devices" : "Couldn't read this computer's USB devices"}
-          actions={<Button onPress={() => void client.invalidateQueries({ queryKey: USB_KEY })}>Try Again</Button>}
+          title={windows ? t("devices.devicesOn.usbipdWinDidntList", "usbipd-win didn't list devices") : t("devices.devicesOn.couldntReadComputersUsb", "Couldn't read this computer's USB devices")}
+          actions={<Button onPress={() => void client.invalidateQueries({ queryKey: USB_KEY })}>{t("devices.devicesOn.tryAgain", "Try Again")}</Button>}
         >
           {view.error}
         </Banner>
@@ -338,17 +373,17 @@ function DevicesOn({ view }: { view: UsbView }) {
             onSwitch={() => navigate("/settings?section=engines")}
           />
           {plugged.length === 0 ? (
-            <EmptyState art={<Usb size={22} aria-hidden="true" />} title="No USB devices are plugged in">
-              Plug one in and it shows here within a few seconds.
+            <EmptyState art={<Usb size={22} aria-hidden="true" />} title={t("devices.devicesOn.noUsbDevicesPlugged", "No USB devices are plugged in")}>
+              {t("devices.devicesOn.plugOneShowsHere", "Plug one in and it shows here within a few seconds.")}
             </EmptyState>
           ) : (
-            <ul className="device-rows" aria-label="USB devices">
+            <ul className="device-rows" aria-label={t("devices.devicesOn.usbDevices", "USB devices")}>
               {plugged.map(row)}
             </ul>
           )}
           {unplugged.length > 0 && (
-            <Section id="devices-unplugged" title="Shared, not plugged in" count={String(unplugged.length)} defaultCollapsed={false}>
-              <ul className="device-rows" aria-label="Shared devices that aren't plugged in">
+            <Section id="devices-unplugged" title={t("devices.devicesOn.sharedNotPlugged", "Shared, not plugged in")} count={String(unplugged.length)} defaultCollapsed={false}>
+              <ul className="device-rows" aria-label={t("devices.devicesOn.sharedDevicesArentPlugged", "Shared devices that aren't plugged in")}>
                 {unplugged.map(row)}
               </ul>
             </Section>
@@ -356,8 +391,8 @@ function DevicesOn({ view }: { view: UsbView }) {
           <p className="subtle devices-foot" role="note">
             <Info size={14} aria-hidden="true" />
             {windows
-              ? `Quayside reads usbipd-win every ${USB_REFRESH / 1000} seconds while this page shows, and not at all otherwise. The last read took ${view.readMs} ms.`
-              : `Quayside reads /sys every ${USB_REFRESH / 1000} seconds while this page shows, and not at all otherwise. The last read took ${view.readMs} ms.`}
+              ? t("devices.devicesOn.readsUsbipd", "Quayside reads usbipd-win every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })
+              : t("devices.devicesOn.readsSys", "Quayside reads /sys every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })}
           </p>
         </>
       )}
@@ -365,7 +400,7 @@ function DevicesOn({ view }: { view: UsbView }) {
         <ShareDialog
           device={sharing}
           onClose={() => setSharing(null)}
-          onShare={(force) => void act(sharing, "Couldn't share", () => usbApi.share(sharing.busId!, force), `Shared ${sharing.name}`)}
+          onShare={(force) => void act(sharing, t("devices.devicesOn.couldntShare", "Couldn't share {{name}}", { name: sharing.name }), () => usbApi.share(sharing.busId!, force), t("devices.devicesOn.shared", "Shared {{name}}", { name: sharing.name }))}
         />
       )}
       <ConfirmDialog isOpen={!!confirm} onOpenChange={(open) => !open && setConfirm(null)} options={confirm?.options ?? null} onConfirm={() => confirm?.run()} />
@@ -395,28 +430,31 @@ function EngineLine({
   windows: boolean;
   onSwitch: () => void;
 }) {
+  const t = useT();
   const name = engineNames[engine];
   if (support) {
     return (
-      <Banner tone="warn" icon={Ban} title={support} actions={<Button onPress={onSwitch}>Choose Another Engine</Button>}>
-        {windows ? "You can still share and attach devices; WSL distros can use them, and Docker Engine or Podman can give them to containers." : null}
+      <Banner tone="warn" icon={Ban} title={support} actions={<Button onPress={onSwitch}>{t("devices.engineLine.chooseAnotherEngine", "Choose Another Engine")}</Button>}>
+        {windows ? t("devices.engineLine.canStillShareAttach", "You can still share and attach devices; WSL distros can use them, and Docker Engine or Podman can give them to containers.") : null}
       </Banner>
     );
   }
   const place = devices?.place;
   const text = resting
-    ? `${name} is resting. Attaching a device wakes it.`
+    ? t("devices.engineLine.restingAttachingDeviceWakes", "{{name}} is resting. Attaching a device wakes it.", { name })
     : windows
-      ? `Containers on ${name} get the devices you attach to WSL${place ? `, through ${place}` : ""}.`
-      : `Containers on ${name} can have these devices as they are.`;
+      ? place
+        ? t("devices.engineLine.getThrough", "Containers on {{name}} get the devices you attach to WSL, through {{place}}.", { name, place })
+        : t("devices.engineLine.get", "Containers on {{name}} get the devices you attach to WSL.", { name })
+      : t("devices.engineLine.containersOnCanHave", "Containers on {{name}} can have these devices as they are.", { name });
   return (
     <div className="devices-engine" role="note">
-      <Lamp spec={resting ? { tone: "idle", label: "Resting", icon: Circle } : { tone: "ok", label: name, icon: Circle, filled: true }} hideLabel={!resting} />
+      <Lamp spec={resting ? { tone: "idle", label: t("devices.engineLine.resting", "Resting"), icon: Circle } : { tone: "ok", label: name, icon: Circle, filled: true }} hideLabel={!resting} />
       <span className="devices-engine-text">
         {text}
-        {looking && <span className="subtle"> Looking for their paths…</span>}
+        {looking && <span className="subtle"> {t("devices.engineLine.lookingTheirPaths", "Looking for their paths…")}</span>}
         {devices?.reason && <span className="devices-engine-note">{devices.reason}</span>}
-        {windows && attached && saverOn && !resting && <span className="devices-engine-note">Resource saver keeps {name} awake while a device is attached, since resting would detach it.</span>}
+        {windows && attached && saverOn && !resting && <span className="devices-engine-note">{t("devices.engineLine.resourceSaverKeepsAwake", "Resource saver keeps {{name}} awake while a device is attached, since resting would detach it.", { name })}</span>}
       </span>
     </div>
   );
@@ -447,12 +485,13 @@ function DeviceRow({
   onUnshare: () => void;
   onAuto: (on: boolean) => void;
 }) {
+  const t = useT();
   const Icon = KIND_ICONS[d.kind] ?? Usb;
   const ids = idsOf(d);
-  const lamp = deviceLamp(d, users);
+  const lamp = deviceLamp(t, d, users);
   const shared = d.state === "shared" || d.state === "attached" || d.state === "unplugged";
   const canAuto = windows && shared && (d.busId != null || d.auto != null);
-  const menu = windows && shared && (d.busId != null || d.guid != null) ? [{ id: "unshare", label: "Stop Sharing…", icon: Ban, danger: true }] : [];
+  const menu = windows && shared && (d.busId != null || d.guid != null) ? [{ id: "unshare", label: t("devices.deviceRow.stopSharing", "Stop Sharing…"), icon: Ban, danger: true }] : [];
   return (
     <li className="device-row" data-state={d.state}>
       <span className="fact-icon" aria-hidden="true">
@@ -464,30 +503,30 @@ function DeviceRow({
         </span>
         <span className="device-meta">
           {ids && <span className="mono">{ids}</span>}
-          {d.busId && <span>{windows ? `Bus ${d.busId}` : `Port ${d.busId}`}</span>}
+          {d.busId && <span>{windows ? t("devices.deviceRow.bus", "Bus {{id}}", { id: d.busId }) : t("devices.deviceRow.port", "Port {{id}}", { id: d.busId })}</span>}
           {d.serial && (
             <span>
-              Serial <span className="mono">{d.serial}</span>
+              <T id="devices.deviceRow.serial" message="Serial {{serial}}" values={{ serial: <span className="mono">{d.serial}</span> }} />
             </span>
           )}
         </span>
         {nodes.length > 0 && (
-          <ul className="device-paths" aria-label={`Paths for ${d.name}`}>
+          <ul className="device-paths" aria-label={t("devices.deviceRow.paths", "Paths for {{name}}", { name: d.name })}>
             {nodes.map((n) => (
               <li key={n.path} className="device-path">
-                <span className="device-path-kind">{n.kind === "serial" ? "Serial port" : "Device"}</span>
+                <span className="device-path-kind">{n.kind === "serial" ? t("devices.deviceRow.serialPort", "Serial port") : t("devices.deviceRow.device", "Device")}</span>
                 <code className="mono" title={n.byId ?? undefined}>
                   {n.path}
                 </code>
-                <CopyButton value={deviceFlag(n.path)} label={`Copy --device ${n.path}`} />
+                <CopyButton value={deviceFlag(n.path)} label={t("devices.deviceRow.copyFlag", "Copy {{flag}}", { flag: `--device ${n.path}` })} />
               </li>
             ))}
           </ul>
         )}
-        {d.state === "attached" && nodes.length === 0 && <span className="device-note">Its path in WSL shows once Quayside has looked where {engineName} runs.</span>}
-        {d.forced && <span className="device-note">Shared with Force: Windows can't use it until you stop sharing it and restart Windows.</span>}
-        {d.state === "incompatible" && <span className="device-note">usbipd-win can't share devices on this hub. Plug it into a port on the computer itself.</span>}
-        {d.auto && <span className="device-note">{autoText(d, engineName)}</span>}
+        {d.state === "attached" && nodes.length === 0 && <span className="device-note">{t("devices.deviceRow.pathInWsl", "Its path in WSL shows once Quayside has looked where {{engine}} runs.", { engine: engineName })}</span>}
+        {d.forced && <span className="device-note">{t("devices.deviceRow.sharedForceWindowsCant", "Shared with Force: Windows can't use it until you stop sharing it and restart Windows.")}</span>}
+        {d.state === "incompatible" && <span className="device-note">{t("devices.deviceRow.usbipdWinCantShare", "usbipd-win can't share devices on this hub. Plug it into a port on the computer itself.")}</span>}
+        {d.auto && <span className="device-note">{autoText(t, d, engineName)}</span>}
       </div>
       <span className="device-lamp">
         <Lamp spec={lamp} />
@@ -507,32 +546,32 @@ function DeviceRow({
       <div className="device-actions">
         {canAuto && (
           <span className="device-auto">
-            <span aria-hidden="true">Attach automatically</span>
-            <SwitchControl label={`Attach automatically: ${d.name}`} isSelected={d.auto != null} isDisabled={busy} onChange={onAuto} />
+            <span aria-hidden="true">{t("devices.deviceRow.autoLabel", "Attach automatically")}</span>
+            <SwitchControl label={t("devices.deviceRow.autoSwitch", "Attach automatically: {{name}}", { name: d.name })} isSelected={d.auto != null} isDisabled={busy} onChange={onAuto} />
           </span>
         )}
         {windows && d.state === "notShared" && (
           <Button size="sm" icon={ShieldCheck} isPending={busy} onPress={onShare}>
-            Share…
+            {t("devices.deviceRow.share", "Share…")}
           </Button>
         )}
         {windows && d.state === "shared" && (
           <Button size="sm" icon={Usb} isPending={busy} onPress={onAttach}>
-            Attach
+            {t("devices.deviceRow.attach", "Attach")}
           </Button>
         )}
         {windows && d.state === "attached" && (
           <Button size="sm" icon={Unplug} isPending={busy} onPress={onDetach}>
-            Detach
+            {t("devices.deviceRow.detach", "Detach")}
           </Button>
         )}
         {menu.length > 0 && (
           <ActionMenu
-            label={`More for ${d.name}`}
+            label={t("devices.deviceRow.more", "More for {{name}}", { name: d.name })}
             actions={menu}
             onAction={(id) => id === "unshare" && onUnshare()}
             trigger={
-              <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${d.name}`} isDisabled={busy}>
+              <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("devices.deviceRow.moreActions", "More actions for {{name}}", { name: d.name })} isDisabled={busy}>
                 <Ellipsis size={16} aria-hidden="true" />
               </AriaButton>
             }
@@ -545,6 +584,7 @@ function DeviceRow({
 
 /** Sharing asks for administrator rights, so it says what happens first: the approval card. */
 function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose: () => void; onShare: (force: boolean) => void }) {
+  const t = useT();
   const [force, setForce] = useState(false);
   const loses = takesFromWindows(device);
   return (
@@ -554,25 +594,25 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                Share {device.name}?
+                {t("devices.shareDialog.title", "Share {{name}}?", { name: device.name })}
               </Heading>
               <div className="dialog-body device-share">
-                <ul className="labs-effects" aria-label="What sharing changes">
+                <ul className="labs-effects" aria-label={t("devices.shareDialog.whatSharingChanges", "What sharing changes")}>
                   <li>
                     <ShieldCheck size={16} aria-hidden="true" />
-                    Windows asks for administrator rights, once for this device.
+                    {t("devices.shareDialog.windowsAsksAdministratorRights", "Windows asks for administrator rights, once for this device.")}
                   </li>
                   <li>
                     <Usb size={16} aria-hidden="true" />
-                    It stays with Windows until you attach it to WSL.
+                    {t("devices.shareDialog.staysWindowsUntilAttach", "It stays with Windows until you attach it to WSL.")}
                   </li>
                   <li>
                     <Network size={16} aria-hidden="true" />
-                    Other computers on your local network can attach it too, through the firewall rule usbipd-win adds.
+                    {t("devices.shareDialog.otherComputersOnLocal", "Other computers on your local network can attach it too, through the firewall rule usbipd-win adds.")}
                   </li>
                 </ul>
                 {loses && (
-                  <Banner tone="warn" icon={TriangleExclamationPoint} title="Windows loses it while it's attached" quiet>
+                  <Banner tone="warn" icon={TriangleExclamationPoint} title={t("devices.shareDialog.windowsLosesWhileAttached", "Windows loses it while it's attached")} quiet>
                     {loses}
                   </Banner>
                 )}
@@ -582,16 +622,17 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
                       <span className="checkbox-box" aria-hidden="true">
                         {isSelected && <Check size={12} strokeWidth={3} />}
                       </span>
-                      Share with Force
+                      {t("devices.shareDialog.force", "Share with Force")}
                     </>
                   )}
                 </Checkbox>
-                <p className="field-description">For a device Windows won't let go of. Windows can't use it at all until you stop sharing it and restart Windows.</p>
-                <Snippet text={`usbipd bind --busid ${device.busId}${force ? " --force" : ""}`} label="The command Quayside runs" lang="powershell" />
+                <p className="field-description">{t("devices.shareDialog.deviceWindowsWontLet", "For a device Windows won't let go of. Windows can't use it at all until you stop sharing it and restart Windows.")}</p>
+                {/* i18n-ignore: a command */}
+                <Snippet text={`usbipd bind --busid ${device.busId}${force ? " --force" : ""}`} label={t("devices.shareDialog.commandQuaysideRuns", "The command Quayside runs")} lang="powershell" />
               </div>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
-                  Cancel
+                  {t("devices.shareDialog.cancel", "Cancel")}
                 </Button>
                 <Button
                   variant="primary"
@@ -601,7 +642,7 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
                     close();
                   }}
                 >
-                  Share
+                  {t("devices.shareDialog.share", "Share")}
                 </Button>
               </div>
             </>
@@ -614,73 +655,70 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
 
 /** Windows without usbipd-win: what it takes, what installing changes, then Install. */
 function Setup({ tool, installing, onInstall }: { tool: UsbTool; installing: string | null; onInstall: (method: "winget" | "msi") => void }) {
+  const t = useT();
   const plan = tool.install;
   const size = formatBytes(plan.bytes);
   return (
     <section className="devices-setup" aria-labelledby="devices-setup-title">
       <h2 id="devices-setup-title" className="devices-setup-title">
-        Share USB devices with WSL
+        {t("devices.setup.shareUsbDevicesWsl", "Share USB devices with WSL")}
       </h2>
       <p className="devices-setup-lead">
-        usbipd-win hands a USB device from Windows to WSL, where Docker Engine and Podman give it to containers. Microsoft's guide to{" "}
-        <Link className="link" onPress={() => void openUrl("https://learn.microsoft.com/windows/wsl/connect-usb")}>
-          connecting USB devices to WSL
-        </Link>{" "}
-        uses it too.
+        <T id="devices.setup.usbipdWinHandsUsb" message="usbipd-win hands a USB device from Windows to WSL, where Docker Engine and Podman give it to containers. Microsoft's guide to {{#link}}connecting USB devices to WSL{{/link}} uses it too." values={{ link: (text) => <Link className="link" onPress={() => void openUrl("https://learn.microsoft.com/windows/wsl/connect-usb")}>{text}</Link> }} />
       </p>
-      <ol className="gpu-checklist devices-steps" aria-label="Steps">
+      <ol className="gpu-checklist devices-steps" aria-label={t("devices.setup.steps", "Steps")}>
         <li className="gpu-checklist-item">
-          <Lamp spec={installing ? { tone: "info", label: "Installing", icon: LoaderCircle, spin: true } : { tone: "idle", label: "To do", icon: CircleDashed }} hideLabel />
+          <Lamp spec={installing ? { tone: "info", label: t("devices.setup.installing", "Installing"), icon: LoaderCircle, spin: true } : { tone: "idle", label: t("devices.setup.todo", "To do"), icon: CircleDashed }} hideLabel />
           <span className="gpu-checklist-text">
-            <span className="gpu-checklist-title">Install usbipd-win</span>
-            <span className="subtle">{installing ?? "Once, here. Windows asks for administrator rights."}</span>
+            <span className="gpu-checklist-title">{t("devices.setup.installUsbipdWin", "Install usbipd-win")}</span>
+            <span className="subtle">{installing ?? t("devices.setup.onceHereWindowsAsks", "Once, here. Windows asks for administrator rights.")}</span>
           </span>
         </li>
         <li className="gpu-checklist-item">
-          <Lamp spec={{ tone: "idle", label: "To do", icon: CircleDashed }} hideLabel />
+          <Lamp spec={{ tone: "idle", label: t("devices.setup.todo", "To do"), icon: CircleDashed }} hideLabel />
           <span className="gpu-checklist-text">
-            <span className="gpu-checklist-title">Share a device</span>
-            <span className="subtle">Once for each device, with administrator rights. Sharing lasts until you stop it.</span>
+            <span className="gpu-checklist-title">{t("devices.setup.shareDevice", "Share a device")}</span>
+            <span className="subtle">{t("devices.setup.onceEachDeviceAdministrator", "Once for each device, with administrator rights. Sharing lasts until you stop it.")}</span>
           </span>
         </li>
         <li className="gpu-checklist-item">
-          <Lamp spec={{ tone: "idle", label: "To do", icon: CircleDashed }} hideLabel />
+          <Lamp spec={{ tone: "idle", label: t("devices.setup.todo", "To do"), icon: CircleDashed }} hideLabel />
           <span className="gpu-checklist-text">
-            <span className="gpu-checklist-title">Attach it to WSL</span>
-            <span className="subtle">No administrator rights. Containers then find it at a path like /dev/ttyUSB0.</span>
+            <span className="gpu-checklist-title">{t("devices.setup.attachWsl", "Attach it to WSL")}</span>
+            <span className="subtle">{t("devices.setup.noAdministratorRightsContainers", "No administrator rights. Containers then find it at a path like /dev/ttyUSB0.")}</span>
           </span>
         </li>
       </ol>
       <div className="devices-change">
-        <p className="devices-change-title">What installing changes</p>
+        <p className="devices-change-title">{t("devices.setup.whatInstallingChanges", "What installing changes")}</p>
         <ul className="labs-effects">
           <li>
             <Download size={16} aria-hidden="true" />
-            {plan.winget ? "winget downloads usbipd-win from its community repository and checks its hash" : `Downloads usbipd-win ${plan.version} from GitHub (${size}) and checks it against its SHA-256`}
+            {plan.winget ? t("devices.setup.wingetDownloadsUsbipdWin", "winget downloads usbipd-win from its community repository and checks its hash") : t("devices.setup.downloadsUsbipdWinGithub", "Downloads usbipd-win {{version}} from GitHub ({{size}}) and checks it against its SHA-256", { version: plan.version, size })}
           </li>
           <li>
             <ShieldCheck size={16} aria-hidden="true" />
-            Windows asks for administrator rights to install it
+            {t("devices.setup.windowsAsksAdministratorRights", "Windows asks for administrator rights to install it")}
           </li>
           <li>
             <Server size={16} aria-hidden="true" />
-            Adds the usbipd service, which starts with Windows and shares only the devices you choose
+            {t("devices.setup.addsUsbipdServiceWhich", "Adds the usbipd service, which starts with Windows and shares only the devices you choose")}
           </li>
           <li>
             <Network size={16} aria-hidden="true" />
-            Adds a Windows Firewall rule that lets your local network reach it on TCP port 3240
+            {t("devices.setup.addsWindowsFirewallRule", "Adds a Windows Firewall rule that lets your local network reach it on TCP port 3240")}
           </li>
         </ul>
-        <Snippet text={plan.commands.join("\n")} label="The command Quayside runs" lang="powershell" />
+        <Snippet text={plan.commands.join("\n")} label={t("devices.setup.commandQuaysideRuns", "The command Quayside runs")} lang="powershell" />
       </div>
       <div className="devices-setup-actions">
         {plan.winget && (
           <Button variant="quiet" isDisabled={!!installing} onPress={() => onInstall("msi")}>
-            Use the Installer ({size})
+            {t("devices.setup.useInstaller", "Use the Installer ({{size}})", { size })}
           </Button>
         )}
         <Button variant="primary" icon={Download} isPending={!!installing} onPress={() => onInstall(plan.winget ? "winget" : "msi")}>
-          {plan.winget ? "Install with winget" : `Download and Install (${size})`}
+          {plan.winget ? t("devices.setup.installWinget", "Install with winget") : t("devices.setup.downloadInstall", "Download and Install ({{size}})", { size })}
         </Button>
       </div>
     </section>
