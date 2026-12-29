@@ -48,12 +48,15 @@ fn image(kind: RemoteKind) -> (&'static str, String) {
 
 /// What the container runs: the keys it accepts (the second may not forward ports), the engine,
 /// then sshd in the foreground, with forwarding on whatever the image's sshd_config says.
-fn start_script(kind: RemoteKind) -> String {
+/// `own_namespaces` gives Podman's containers their own network and UTS namespaces, as on a host
+/// that isn't itself a container: the image's containers.conf shares its container's, where a
+/// container can't take a hostname or a `net.*` sysctl.
+fn start_script(kind: RemoteKind, own_namespaces: bool) -> String {
     let engine = match kind {
         RemoteKind::Docker => "(DOCKER_TLS_CERTDIR= dockerd-entrypoint.sh dockerd > /var/log/engine.log 2>&1 &)",
         RemoteKind::Podman => "mkdir -p /run/podman && (podman system service --time=0 unix:///run/podman/podman.sock > /var/log/engine.log 2>&1 &)",
     };
-    [
+    let mut lines = vec![
         "set -e",
         "mkdir -p /root/.ssh",
         "printf '%s\\n' \"$AUTHORIZED_KEY\" > /root/.ssh/authorized_keys",
@@ -62,11 +65,17 @@ fn start_script(kind: RemoteKind) -> String {
         // A locked root account (`!` in /etc/shadow) refuses keys too.
         "sed -i 's/^root:!/root:*/' /etc/shadow || true",
         "printf 'PermitRootLogin prohibit-password\\nPasswordAuthentication no\\n' >> /etc/ssh/sshd_config",
+    ];
+    if own_namespaces && kind == RemoteKind::Podman {
+        lines.push("mkdir -p /etc/containers/containers.conf.d");
+        lines.push("printf '[containers]\\nnetns=\"private\"\\nutsns=\"private\"\\n' > /etc/containers/containers.conf.d/99-quayside-live.conf");
+    }
+    lines.extend([
         engine,
         // Alpine's sshd_config turns forwarding off; the command line wins over the file.
         "exec /usr/sbin/sshd -D -e -o AllowTcpForwarding=yes",
-    ]
-    .join("\n")
+    ]);
+    lines.join("\n")
 }
 
 /// The sshd container, removed with its volumes when this goes out of scope.
@@ -111,6 +120,16 @@ fn make_key(dir: &Path, name: &str) -> PathBuf {
 
 impl Host {
     async fn start(engine: Backend, kind: RemoteKind) -> Host {
+        Host::launch(engine, kind, false).await
+    }
+
+    /// A host whose Podman gives containers namespaces of their own, as a Linux host's does (see
+    /// `start_script`).
+    async fn with_own_namespaces(engine: Backend, kind: RemoteKind) -> Host {
+        Host::launch(engine, kind, true).await
+    }
+
+    async fn launch(engine: Backend, kind: RemoteKind, own_namespaces: bool) -> Host {
         let dir = crate::live::temp_dir(&format!("remote-{}", kind.program()));
         let key = make_key(&dir, "id_live");
         let restricted = make_key(&dir, "id_live_restricted");
@@ -128,7 +147,7 @@ impl Host {
         let _ = engine.remove(ObjectType::Container, &name, true).await;
         let env = format!("AUTHORIZED_KEY={}", public(&key));
         let restricted_env = format!("RESTRICTED_KEY={}", public(&restricted));
-        let script = start_script(kind);
+        let script = start_script(kind, own_namespaces);
         // From here on the container goes with `host`, however the test ends.
         let mut host = Host { engine: engine.clone(), name: name.clone(), port: 0, dir, key, restricted };
         run(
@@ -265,6 +284,7 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
         terminal: None,
         added_ms: 0,
         forward_apps: Vec::new(),
+        facts: None,
     };
     let started = Instant::now();
     let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
@@ -498,6 +518,7 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
         terminal: None,
         added_ms: 0,
         forward_apps: Vec::new(),
+        facts: None,
     };
     let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
     let place = backend.remote().expect("a remote engine");
@@ -682,4 +703,167 @@ async fn podman_forwards_a_remote_podman_engines_port() {
     if let Some(engine) = crate::live::backend(EngineKind::Podman).await {
         ports_over_ssh(engine, RemoteKind::Podman).await;
     }
+}
+
+// ───────────── Portability and Move across SSH (docs/specs/portability-remote.md) ─────────────
+
+/// A host Quayside trusts and has tested: the engine as it's saved, with what the test read of its
+/// host, and its backend through the endpoint.
+async fn tested(host: &Host, kind: RemoteKind, data: &Path) -> (RemoteEngine, Backend) {
+    let checked = host.draft(kind).check().unwrap();
+    let target = checked.target(ssh::client().unwrap(), data);
+    host.wait(&target, kind).await;
+    let Ok(Probe::New(lines)) = ssh::probe(&target, &super::scratch_dir(data)).await else { panic!("the host offers a new key") };
+    let key = lines.first().and_then(|l| ssh::known_hosts_key(l)).expect("its key");
+    ssh::trust(&super::known_hosts(data), &lines, &key.fingerprint).unwrap();
+    let started = Instant::now();
+    let report = check::run(&checked, data, &CancellationToken::new(), &mut |_| {}).await;
+    assert!(matches!(report.verdict.as_ref().map(|v| v.status), Some(StepStatus::Pass | StepStatus::Warn)), "{report:#?}");
+    let facts = report.facts.clone().unwrap_or_else(|| panic!("the version step reads the host's info: {report:#?}"));
+    eprintln!("{} host read in {:?}: {} ({:?})", kind.program(), started.elapsed(), facts.summary(), facts);
+    assert_eq!(facts.os, "linux");
+    assert_eq!(facts.arch, crate::portability::oci_arch(std::env::consts::ARCH), "the host runs on this computer's processor");
+    assert!(facts.limits.is_some() && facts.cgroup.is_some(), "{facts:?}");
+    let engine = RemoteEngine {
+        id: super::new_id(&[]),
+        name: checked.name.clone(),
+        kind,
+        host: "127.0.0.1".into(),
+        user: Some("root".into()),
+        port: Some(host.port),
+        identity: checked.identity.clone(),
+        socket: report.socket.clone(),
+        terminal: None,
+        added_ms: 0,
+        forward_apps: Vec::new(),
+        facts: Some(facts),
+    };
+    let backend = commands::backend(&engine, data).await.unwrap_or_else(|e| panic!("{e:?}"));
+    (engine, backend)
+}
+
+/// The facts hold on a remote engine's column: every case goes as the column says, from what the
+/// connection test read of its host.
+async fn remote_portability_holds(host_engine: Backend, kind: RemoteKind) {
+    let host = Host::with_own_namespaces(host_engine, kind).await;
+    let data = host.dir.join("data");
+    let (engine, backend) = tested(&host, kind, &data).await;
+    let target = crate::portability::RemoteTarget::of(&engine);
+    let ctx = crate::portability::Context { remotes: vec![target.clone()], ..crate::portability::Context::here() };
+    // A check with the remote column asks the remote engine nothing: it reads the saved facts.
+    let column = crate::portability::Column::Remote(&target);
+    let name = format!("{} on its remote host", kind.program());
+    crate::portability::live::facts_hold(&backend, &name, &ctx, |key| ctx.cell(crate::portability::facts::fact(key), column)).await;
+    forward::stop(&engine.id);
+    super::unplace(&engine.id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine to run an sshd container"]
+async fn docker_hosts_remote_portability_for_docker() {
+    if let Some(engine) = crate::live::backend(EngineKind::Docker).await {
+        remote_portability_holds(engine, RemoteKind::Docker).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine to run an sshd container"]
+async fn docker_hosts_remote_portability_for_podman() {
+    if let Some(engine) = crate::live::backend(EngineKind::Docker).await {
+        remote_portability_holds(engine, RemoteKind::Podman).await;
+    }
+}
+
+/// What's in the volume, read by a container that mounts it.
+async fn contents(b: &Backend, volume: &str) -> String {
+    let mount = format!("{volume}:/data:ro");
+    run(b, &["run", "--rm", "--volume", &mount, ALPINE, "sh", "-c", "cat /data/greeting /data/nested/file"]).await
+}
+
+/// Move takes a container and its named volume to a remote engine over SSH, and back, with the
+/// volume's files as they were.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine to run an sshd container"]
+async fn docker_moves_a_container_to_a_remote_engine_and_back() {
+    let Some(here) = crate::live::backend(EngineKind::Docker).await else { return };
+    let host = Host::start(here.clone(), RemoteKind::Docker).await;
+    let data = host.dir.join("data");
+    let (engine, remote) = tested(&host, RemoteKind::Docker, &data).await;
+    crate::live::ensure_image(&here, ALPINE).await;
+
+    let name = format!("quayside-live-move-{}", std::process::id());
+    let volume = format!("{name}-data");
+    let clean = |b: Backend| {
+        let (name, volume) = (name.clone(), volume.clone());
+        async move {
+            let _ = b.remove(ObjectType::Container, &name, true).await;
+            let _ = b.remove(ObjectType::Volume, &volume, true).await;
+        }
+    };
+    clean(here.clone()).await;
+    here.create_volume(&volume).await.unwrap();
+    let mount = format!("{volume}:/data");
+    run(
+        &here,
+        &[
+            "run",
+            "--rm",
+            "--volume",
+            &mount,
+            ALPINE,
+            "sh",
+            "-c",
+            "echo 'over SSH and back' > /data/greeting && mkdir /data/nested && echo kept > /data/nested/file",
+        ],
+    )
+    .await;
+    let spec = RunSpec {
+        image: ALPINE.into(),
+        name: Some(name.clone()),
+        args: Some(vec!["sleep".into(), "600".into()]),
+        volumes: vec![VolumeSpec { source: volume.clone(), target: "/data".into(), read_only: false }],
+        ..Default::default()
+    };
+    here.run_container(&spec).await.unwrap();
+    let expected = contents(&here, &volume).await;
+
+    let request = crate::migrate::MoveRequest {
+        source: EngineKind::Docker,
+        target: EngineKind::Docker,
+        source_remote: None,
+        target_remote: Some(engine.id.clone()),
+        apps: Vec::new(),
+        containers: vec![name.clone()],
+        volumes: Vec::new(),
+        images: Vec::new(),
+    };
+    let cancel = CancellationToken::new();
+    let check = |progress: &crate::migrate::MoveProgress, way: &str| {
+        for item in &progress.items {
+            eprintln!("  {way}: {:?} {} {:?} {}", item.kind, item.name, item.status, item.detail.as_deref().unwrap_or_default());
+        }
+        assert!(progress.items.iter().any(|i| i.name == volume), "{way}: the volume came along");
+        assert!(progress.items.iter().all(|i| i.status == crate::migrate::ItemStatus::Done), "{way}: {progress:#?}");
+    };
+    let started = Instant::now();
+    let there = crate::migrate::run_between(&here, &remote, &request, &cancel, &|_| {}).await.unwrap_or_else(|e| panic!("to the remote engine: {e:?}"));
+    eprintln!("moved to the remote engine in {:?}", started.elapsed());
+    check(&there, "there");
+    assert!(remote.containers().await.unwrap().iter().any(|c| c.name == name), "the container is on the remote engine");
+    assert_eq!(contents(&remote, &volume).await, expected, "the volume's files crossed SSH as they were");
+
+    // Gone from here, so coming back makes them again rather than skipping them.
+    clean(here.clone()).await;
+    let back = crate::migrate::MoveRequest { source_remote: Some(engine.id.clone()), target_remote: None, ..request };
+    let started = Instant::now();
+    let returned = crate::migrate::run_between(&remote, &here, &back, &cancel, &|_| {}).await.unwrap_or_else(|e| panic!("back from the remote engine: {e:?}"));
+    eprintln!("moved back in {:?}", started.elapsed());
+    check(&returned, "back");
+    assert!(here.containers().await.unwrap().iter().any(|c| c.name == name), "the container is back on this computer");
+    assert_eq!(contents(&here, &volume).await, expected, "and its volume with it");
+
+    clean(here.clone()).await;
+    clean(remote.clone()).await;
+    forward::stop(&engine.id);
+    super::unplace(&engine.id);
 }

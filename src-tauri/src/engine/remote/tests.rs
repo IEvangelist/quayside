@@ -23,7 +23,58 @@ fn the_remote_engines_file_as_it_shipped_still_loads() {
     assert_eq!(podman.identity, Identity::Agent);
     assert_eq!(podman.url(), "ssh://gpu.lab.example/run/user/1000/podman/podman.sock", "a Podman connection carries the socket");
     assert!(engines.iter().all(|e| e.forward_apps.is_empty()), "0.12.0 kept no app's ports forwarded");
+    assert!(engines.iter().all(|e| e.facts.is_none()), "engines saved before Quayside kept their host's info have none");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_remote_engines_file_with_its_hosts_facts_loads() {
+    let dir = crate::persist::fixtures::state_dir(&[("v0.12.1/remote-engines-facts.json", "remote-engines.json")]);
+    let engines = load_from(&dir);
+    crate::persist::fixtures::assert_none_quarantined(&dir);
+    assert_eq!(engines[0].forward_apps, ["shop"], "the ports it forwards stay with the facts");
+    let docker = engines[0].facts.clone().expect("build-box's facts");
+    assert_eq!((docker.platform().as_str(), docker.limits, docker.gpus()), ("linux/arm64", Some(true), Some(false)));
+    let podman = engines[1].facts.clone().expect("gpu-lab's facts");
+    assert!(podman.rootless);
+    assert_eq!(podman.gpus(), None, "Podman's info doesn't list GPUs");
+    // Saving it again keeps them, and changing them leaves the rest as it was.
+    save_to(&dir, &engines).unwrap();
+    assert_eq!(load_from(&dir), engines);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_test_keeps_its_hosts_facts_with_the_engine() {
+    let dir = std::env::temp_dir().join(format!("quayside-remote-facts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let _ = DATA.set(dir.clone());
+    let data = data_dir();
+    let mut engines = load_from(&data);
+    let id = new_id(&engines);
+    engines.push(RemoteEngine {
+        id: id.clone(),
+        name: format!("facts-{id}"),
+        kind: RemoteKind::Docker,
+        host: "build-box".into(),
+        user: None,
+        port: None,
+        identity: Identity::Agent,
+        socket: None,
+        terminal: Some("quayside-build-box".into()),
+        added_ms: 5,
+        forward_apps: Vec::new(),
+        facts: None,
+    });
+    save_to(&data, &engines).unwrap();
+    let facts = info::HostFacts { os: "linux".into(), arch: "arm64".into(), ..Default::default() };
+    assert!(set_facts(&id, Some(facts.clone())).unwrap());
+    let saved = get(&id).unwrap();
+    assert_eq!(saved.facts, Some(facts));
+    assert_eq!((saved.terminal.as_deref(), saved.added_ms), (Some("quayside-build-box"), 5), "nothing else changes");
+    assert!(!set_facts("gone0000", None).unwrap(), "an engine that's gone");
+    forget(&id).unwrap();
 }
 
 #[test]
@@ -43,6 +94,7 @@ fn saving_keeps_names_unique_and_round_trips() {
         terminal: None,
         added_ms: 1,
         forward_apps: vec!["shop".into()],
+        facts: None,
     };
     save_to(&dir, std::slice::from_ref(&engine)).unwrap();
     assert_eq!(load_from(&dir), vec![engine.clone()]);
@@ -168,6 +220,7 @@ fn remote_engines_say_what_they_cant_do_from_here() {
         terminal: None,
         added_ms: 0,
         forward_apps: Vec::new(),
+        facts: None,
     };
     let notes = notes(&engine);
     let unsupported = |feature: &str| notes.iter().any(|c| c.feature == feature && matches!(c.support, Support::Unsupported { .. }));
@@ -210,5 +263,6 @@ fn notes_for(kind: RemoteKind) -> Vec<Capability> {
         terminal: None,
         added_ms: 0,
         forward_apps: Vec::new(),
+        facts: None,
     })
 }

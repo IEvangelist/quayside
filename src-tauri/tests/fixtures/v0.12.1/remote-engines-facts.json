@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "engines": [
+    {
+      "id": "3f9a0c1e",
+      "name": "build-box",
+      "kind": "docker",
+      "host": "build-box",
+      "user": "dev",
+      "port": 2222,
+      "identity": { "kind": "key", "path": "C:\\Users\\dev\\.ssh\\id_build" },
+      "terminal": "quayside-build-box",
+      "addedMs": 1766300000000,
+      "forwardApps": ["shop"],
+      "facts": {
+        "os": "linux",
+        "arch": "arm64",
+        "rootless": false,
+        "cgroup": 2,
+        "limits": true,
+        "runtimes": ["io.containerd.runc.v2", "runc"],
+        "cdiDevices": [],
+        "listsGpus": true,
+        "system": "Ubuntu 24.04.1 LTS",
+        "readMs": 1766990000000
+      }
+    },
+    {
+      "id": "77c2b9d0",
+      "name": "gpu-lab",
+      "kind": "podman",
+      "host": "gpu.lab.example",
+      "identity": { "kind": "agent" },
+      "socket": "/run/user/1000/podman/podman.sock",
+      "addedMs": 1766300100000,
+      "facts": {
+        "os": "linux",
+        "arch": "amd64",
+        "rootless": true,
+        "cgroup": 2,
+        "limits": true,
+        "runtimes": ["crun"],
+        "cdiDevices": [],
+        "listsGpus": false,
+        "system": "fedora 44",
+        "readMs": 1766990100000
+      }
+    }
+  ]
+}

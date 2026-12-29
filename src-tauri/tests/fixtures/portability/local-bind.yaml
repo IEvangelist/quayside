@@ -1,0 +1,9 @@
+# local-bind: wslc=works docker=works podman=works apple=works remote=blocker
+services:
+  web:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - logs:/var/log/nginx
+volumes:
+  logs: {}

@@ -1,4 +1,4 @@
-# privileged: wslc=blocker docker=works podman=works apple=blocker
+# privileged: wslc=blocker docker=works podman=works apple=blocker remote=works
 name: vpn
 services:
   tunnel:

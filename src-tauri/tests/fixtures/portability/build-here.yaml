@@ -1,0 +1,6 @@
+# build-here: wslc=works docker=works podman=works apple=works remote=blocker
+# remote: podman linux/amd64
+services:
+  api:
+    build: ./api
+    image: shop-api:latest

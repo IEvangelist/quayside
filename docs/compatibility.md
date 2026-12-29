@@ -380,39 +380,45 @@ The live tests run both kinds of host on Docker Desktop 29.10.2 on the test PC (
 
 Quayside checks an app's compose file, or a container's settings, against what each engine does with them, and shows the verdicts on the app's page, in Move and before it switches engines (`src-tauri/src/portability`). The table below is the one the check reads (`portability/facts.rs`), and `portability::tests::the_docs_table_is_the_facts_table` fails when the two differ. **Blocker**: the engine or Quayside refuses the setting, or it can't work there, so the app doesn't run as written. **Issue**: it runs, but without the setting or with it applied another way. **Not checked**: nobody has checked what the engine does with it, so Quayside says so instead of guessing. **Note**: it runs as written, with something worth knowing. Docker Engine and Podman run in a Linux VM on Windows and macOS and directly on Linux, which changes a few rows. For an engine detection has read, its capabilities settle the rows that follow one: a rootless Podman machine turns limits into a blocker, a rootful one into works.
 
-| Setting | WSL Containers | Docker Engine | Podman | Apple Containers | Known from |
-|---|---|---|---|---|---|
-| `privileged: true` | Blocker | Works | Works | Blocker | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `init: true` | Blocker | Works | Works | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `read_only: true` | Blocker | Works | Works | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `security_opt` | Blocker | Works | Works | Issue | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `sysctls` | Blocker | Works | Works | Blocker | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `devices` | Blocker | Note | Note | Blocker | `engine::Backend::args_options`, `dockerapi::apple::create` |
-| `post_start` or `pre_stop` with `privileged: true` | Blocker | Works | Works | Not checked | `apps::run_hooks` |
-| `restart` | Works | Works | Works | Issue | `engine::restart_fallback_here`, `dockerapi::apple::create` |
-| `healthcheck` | Works | Works | Works | Issue | `dockerapi::apple::create` |
-| `depends_on` with `condition: service_healthy` | Works | Works | Works | Blocker | `apps::wait_for`, `dockerapi::apple::create` |
-| `network_mode: host` | Not checked | Issue on Windows and macOS; Works on Linux | Issue on Windows and macOS; Works on Linux | Blocker | `engine::wslc` network list, `dockerapi::apple::create` |
-| `network_mode: none` | Not checked | Works | Works | Blocker | `engine::wslc` network list, `dockerapi::apple::create` |
-| `network_mode: service:<name>` or `container:<name>` | Works | Works | Works | Blocker | `netdiag` probes (`--network container:`), `dockerapi::apple::create` |
-| `hostname` | Works | Works | Works | Issue | `dockerapi::apple::create` |
-| A volume with no name | Works | Works | Works | Issue | `dockerapi::apple::create` |
-| A bind of `/var/run/docker.sock` | Blocker | Works | Not checked | Issue | `docs/compatibility.md#docker-api`, `dockerapi::apple::create` |
-| A bind of a Windows path, like `C:\data` | Works | Works on Windows; Blocker on macOS and Linux | Works on Windows; Blocker on macOS and Linux | Blocker | `engine::Backend::engine_path`, `dockerapi::apple::create` |
-| `ports` without an address | Note | Note | Note | Note | `engine::Backend::args_spec` |
-| `platform` for another processor | Blocker | Not checked | Not checked | Not checked | `engine::Backend::args_options` |
-| `build: secrets` | Issue | Issue | Issue | Issue | `apps::build_spec`, `engine::build::secrets_support` |
-| `build: platforms` | Issue | Issue | Issue | Issue | `apps::build_spec`, `engine::build::platforms_support` |
-| A volume's `driver` or `driver_opts` | Issue | Issue | Issue | Issue | `apps::ensure_resources` |
-| GPUs by device ID | Blocker | Not checked | Not checked | Blocker | `engine::gpus::args` |
-| GPUs (`gpus`, or a GPU reservation under `deploy`) | Not checked | Not checked | Not checked | Blocker | `engine::gpus::args` |
-| Memory and CPU limits | Works | Works | Not checked | Works | `engine::capabilities`, Podman's detection |
-| `cpus` with a fraction | Works | Works | Works | Note | `dockerapi::apple::create` |
-| `extra_hosts` | Note | Works | Works | Note | `engine::hosts`, `dockerapi::apple::create` |
-| `secrets` and `configs` | Works | Works | Works | Not checked | `apps::file_archive`, `docs/compatibility.md#apple-containers` |
-| Services that reach each other by name | Works | Works | Works | Not checked | `dockerapi::apple::create` |
+Each [remote engine](../website/content/docs/engines.md#remote-engines) someone added is a column of its own, after this computer's engines; the Remote engine column below stands for any of them. Its verdicts are Docker Engine's or Podman's on Linux, settled for the host from what the engine's last connection test read with one `docker info` or `podman info` (`engine::remote::info`): its processor, whether the engine is rootless, its cgroups, its runtimes and its CDI devices. Quayside keeps that with the engine, so a check makes no SSH call, and a host it hasn't read since the engine was added says *Not checked* where the verdict depends on it. The rows for a bind of a folder on this computer, published ports, an image's processor and `build` from a folder here are a remote engine's own.
 
-Each row has a compose file in `src-tauri/tests/fixtures/portability` whose first line says what every engine should make of it, and `each_fixture_reads_as_its_first_line_says` checks them all. The blockers on WSL Containers are the settings `Backend::args_spec` refuses, tested against it directly. `portability::live::portability_facts_hold` creates a container with each setting the table says an engine takes and reads it back from that engine's own `inspect`, so a container's report sees what the engine kept. Two engines leave a setting out of `inspect`: WSL Containers a container's host name, and Podman its kernel parameters (`sysctls`). A container's report from those says *Not checked* for them on the engines where they matter.
+| Setting | WSL Containers | Docker Engine | Podman | Apple Containers | Remote engine | Known from |
+|---|---|---|---|---|---|---|
+| `privileged: true` | Blocker | Works | Works | Blocker | Works; Note when the engine is rootless | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `init: true` | Blocker | Works | Works | Works | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `read_only: true` | Blocker | Works | Works | Works | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `security_opt` | Blocker | Works | Works | Issue | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `sysctls` | Blocker | Works | Works | Blocker | Works | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `devices` | Blocker | Note | Note | Blocker | Note | `engine::Backend::args_options`, `dockerapi::apple::create` |
+| `post_start` or `pre_stop` with `privileged: true` | Blocker | Works | Works | Not checked | Works | `apps::run_hooks` |
+| `restart` | Works | Works | Works | Issue | Works | `engine::restart_fallback_here`, `dockerapi::apple::create` |
+| `healthcheck` | Works | Works | Works | Issue | Works | `dockerapi::apple::create` |
+| `depends_on` with `condition: service_healthy` | Works | Works | Works | Blocker | Works | `apps::wait_for`, `dockerapi::apple::create` |
+| `network_mode: host` | Not checked | Issue on Windows and macOS; Works on Linux | Issue on Windows and macOS; Works on Linux | Blocker | Note | `engine::wslc` network list, `dockerapi::apple::create` |
+| `network_mode: none` | Not checked | Works | Works | Blocker | Works | `engine::wslc` network list, `dockerapi::apple::create` |
+| `network_mode: service:<name>` or `container:<name>` | Works | Works | Works | Blocker | Works | `netdiag` probes (`--network container:`), `dockerapi::apple::create` |
+| `hostname` | Works | Works | Works | Issue | Works | `dockerapi::apple::create` |
+| A volume with no name | Works | Works | Works | Issue | Works | `dockerapi::apple::create` |
+| A bind of `/var/run/docker.sock` | Blocker | Works | Not checked | Issue | Note on Docker Engine: it's the host's own socket. Not checked on Podman | `docs/compatibility.md#docker-api`, `dockerapi::apple::create` |
+| A bind of a Windows path, like `C:\data` | Works | Works on Windows; Blocker on macOS and Linux | Works on Windows; Blocker on macOS and Linux | Blocker | Blocker | `engine::Backend::engine_path`, `dockerapi::apple::create` |
+| A bind of a folder on this computer, like `./data` | Works | Works | Works | Works | Blocker | `engine::remote::check_project_mounts`, `engine::remote::mount_source` |
+| `ports` without an address | Note | Note | Note | Note | Note, with published ports | `engine::Backend::args_spec` |
+| Published `ports` | Works | Works | Works | Works | Note | `portHost` in `src/lib/remoteEngines.ts`, which links ports to the host |
+| `platform` for another processor | Blocker | Not checked | Not checked | Not checked | Works for the host's processor; Not checked for another | `engine::Backend::args_options` |
+| An image that doesn't come for the engine's processor | Not checked | Not checked | Not checked | Not checked | Blocker when the host's processor isn't this computer's and the image's registry lists none for it | The image's index in its registry (`layers::oci::platforms_os`) |
+| `build` from a folder on this computer | Works | Works | Works | Works | Works on Docker Engine, whose CLI sends the folder; Blocker on Podman, which builds on the host | `engine::remote::notes` (`builds.context`) |
+| `build: secrets` | Issue | Issue | Issue | Issue | Issue | `apps::build_spec`, `engine::build::secrets_support` |
+| `build: platforms` | Issue | Issue | Issue | Issue | Issue for platforms other than the host's | `apps::build_spec`, `engine::build::platforms_support` |
+| A volume's `driver` or `driver_opts` | Issue | Issue | Issue | Issue | Issue | `apps::ensure_resources` |
+| GPUs by device ID | Blocker | Not checked | Not checked | Blocker | Blocker unless the host's docker info lists NVIDIA's runtime or a CDI device; Not checked on Podman, whose info lists neither | `engine::gpus::args` |
+| GPUs (`gpus`, or a GPU reservation under `deploy`) | Not checked | Not checked | Not checked | Blocker | Blocker unless the host's docker info lists NVIDIA's runtime or a CDI device; Not checked on Podman, whose info lists neither | `engine::gpus::args` |
+| Memory and CPU limits | Works | Works | Not checked | Works | From the host's info: Works where it applies them; Issue on Docker Engine and Blocker on Podman where it can't | `engine::capabilities`, Podman's detection |
+| `cpus` with a fraction | Works | Works | Works | Note | Works | `dockerapi::apple::create` |
+| `extra_hosts` | Note | Works | Works | Note | Works | `engine::hosts`, `dockerapi::apple::create` |
+| `secrets` and `configs` | Works | Works | Works | Not checked | Works | `apps::file_archive`, `docs/compatibility.md#apple-containers` |
+| Services that reach each other by name | Works | Works | Works | Not checked | Works | `dockerapi::apple::create` |
+
+Each row has a compose file in `src-tauri/tests/fixtures/portability` whose first line says what every engine should make of it, and `each_fixture_reads_as_its_first_line_says` checks them all, with the remote engine's cell read for the host the second line describes. The blockers on WSL Containers are the settings `Backend::args_spec` refuses, tested against it directly. `portability::live::portability_facts_hold` creates a container with each setting the table says an engine takes and reads it back from that engine's own `inspect`, so a container's report sees what the engine kept. `engine::remote::live::docker_hosts_remote_portability_for_docker` and `docker_hosts_remote_portability_for_podman` run the same cases on a remote engine in an sshd container, with the column's verdicts from what its connection test read. WSL Containers leaves a container's host name out of `inspect`, so a container's report from it says *Not checked* for it where it matters. Podman leaves a container's kernel parameters (`sysctls`) out of its `inspect` and its Docker-compatible API alike (recorded from Podman 5.8.9 in `src-tauri/tests/fixtures/container-ops`), so Quayside reads them from `Config.CreateCommand`, the command that made the container; one made through Podman's API keeps no command and says *Not checked*.
 
 ## WSL Containers SDK
 

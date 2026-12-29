@@ -13,6 +13,25 @@
 			"extension": "Extension"
 		}
 	},
+	"container": {
+		"tabs": {
+			"portability": "Portability"
+		}
+	},
+	"containerOps": {
+		"duplicate": {
+			"change": {
+				"drop": "Leave out {{setting}}",
+				"loopback": "Publish its ports on 127.0.0.1 only",
+				"restart": "Restart policy: {{policy}}",
+				"restartWas": "{{name}} has {{policy}}"
+			},
+			"changes": {
+				"hint": "Portability found these keep {{name}} from running as it is on {{engine}}. Clear one to copy that setting as it is.",
+				"title": "Changed for {{engine}}"
+			}
+		}
+	},
 	"diagnostics": {
 		"calls": {
 			"kind": {
@@ -344,6 +363,24 @@
 			}
 		}
 	},
+	"move": {
+		"empty": {
+			"remote": "A remote engine counts too."
+		},
+		"from": "Move from",
+		"ssh": {
+			"atLeast": "At least {{size}} in all, while Quayside counts the volumes.",
+			"between": "Images and volumes cross SSH between this computer and {{name}}, so large ones take a while.",
+			"both": "Images and volumes go from {{from}} to {{to}} through this computer, over SSH both ways, so large ones take a while.",
+			"cancel": "The move shows each one as it goes, and Cancel stops it.",
+			"counting": "Counting…",
+			"title": "Over SSH",
+			"total": "{{size}} in all.",
+			"uncounted": "Couldn't count",
+			"unknown": "Size not known"
+		},
+		"to": "Move to"
+	},
 	"nav": {
 		"ai": {
 			"attention": {
@@ -410,6 +447,42 @@
 			"devices": "Go to Devices",
 			"engines": "Go to Engines"
 		}
+	},
+	"portability": {
+		"checkAgain": "Check Again",
+		"chip": {
+			"remote": "{{name}}, {{engine}} on {{host}}: {{counts}}."
+		},
+		"column": {
+			"remote": "{{name}}, {{engine}} on {{host}}"
+		},
+		"container": {
+			"clean": "{{engine}} runs {{name}} as it is.",
+			"duplicate": "Duplicate with This Changed…",
+			"error": "Couldn't check {{name}}",
+			"intro": "Quayside read how {{name}} was made and checked the {{count}} settings it knows engines treat differently. Nothing ran or changed on an engine.",
+			"loading": "Checking {{name}} against every engine",
+			"retry": "Try Again",
+			"table": "The settings {{name}} has that engines treat differently. Everything else about it is the same on every engine."
+		},
+		"findings": {
+			"title": "{{name}} on {{engine}}"
+		},
+		"images": {
+			"check": "Check Images",
+			"error": "Couldn't check the images",
+			"failed": {
+				"one": "Couldn't read {{count}} image's platforms",
+				"other": "Couldn't read {{count}} images' platforms"
+			}
+		},
+		"remote": {
+			"test": "Test Connection…"
+		},
+		"switch": {
+			"title": "Switch to {{name}}?"
+		},
+		"title": "Portability"
 	},
 	"refresh": {
 		"busy": "Refreshing…",

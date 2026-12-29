@@ -1,4 +1,4 @@
-# devices: wslc=blocker docker=note podman=note apple=blocker
+# devices: wslc=blocker docker=note podman=note apple=blocker remote=note
 services:
   printer:
     image: alpine:3.21

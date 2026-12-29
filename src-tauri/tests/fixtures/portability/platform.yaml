@@ -1,4 +1,4 @@
-# platform: wslc=blocker docker=unchecked podman=unchecked apple=works
+# platform: wslc=blocker docker=unchecked podman=unchecked apple=works remote=unchecked
 services:
   tool:
     image: arm64v8/alpine:3.21

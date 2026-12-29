@@ -36,20 +36,26 @@ import {
   type CommitSpec,
   type DuplicatePlan,
   type MountMode,
+  type OfferedChanges,
   type PlannedMount,
 } from "../lib/containerOps";
 import {
   containerNameProblem,
+  duplicateChanges,
   duplicateDraft,
   duplicateProblems,
   duplicateRequest,
   keptFacts,
+  offeredChanges,
   portKey,
   referenceTaken,
+  settingName,
   suggestedReference,
   type DuplicateDraft,
 } from "../lib/containerOpsForm";
 import { useEngine } from "../lib/engine";
+import { useT } from "../lib/i18n";
+import { restartPolicyLabel } from "../lib/inspect";
 import { useContainers, useImages, useVolumes } from "../lib/queries";
 import { validateNewReference } from "./ImageActions";
 import { Banner, Button, FormDialog, Segmented, SkeletonRows } from "./ui";
@@ -62,7 +68,7 @@ export default function ContainerOpsDialogs() {
   const opened = useOpenContainerOp();
   if (opened?.op === "rename") return <RenameDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
   if (opened?.op === "commit") return <CommitDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
-  if (opened?.op === "duplicate") return <DuplicateDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
+  if (opened?.op === "duplicate") return <DuplicateDialog key={opened.key} container={opened.container} changes={opened.changes} onClose={closeContainerOp} />;
   return null;
 }
 
@@ -252,7 +258,7 @@ const MODES: { id: MountMode; label: string }[] = [
   { id: "empty", label: "Empty" },
 ];
 
-function DuplicateDialog({ container, onClose }: DialogProps) {
+function DuplicateDialog({ container, changes, onClose }: DialogProps & { changes?: OfferedChanges }) {
   const engine = useEngine().active?.kind;
   const { runTask } = useActivity();
   const containers = useContainers().data ?? [];
@@ -267,8 +273,8 @@ function DuplicateDialog({ container, onClose }: DialogProps) {
   });
   const [draft, setDraft] = useState<DuplicateDraft | null>(null);
   useEffect(() => {
-    if (plan.data) setDraft((current) => current ?? duplicateDraft(plan.data));
-  }, [plan.data]);
+    if (plan.data) setDraft((current) => current ?? duplicateDraft(plan.data, offeredChanges(changes?.ids ?? [])));
+  }, [plan.data, changes]);
   const ready = plan.data && draft ? { plan: plan.data, draft } : null;
   const problems = ready
     ? duplicateProblems(
@@ -314,6 +320,7 @@ function DuplicateDialog({ container, onClose }: DialogProps) {
               <DuplicateForm
                 plan={ready.plan}
                 draft={ready.draft}
+                offered={changes}
                 problems={problems}
                 onChange={(patch) => setDraft((current) => (current ? { ...current, ...patch } : current))}
               />
@@ -334,16 +341,20 @@ function DuplicateDialog({ container, onClose }: DialogProps) {
 function DuplicateForm({
   plan,
   draft,
+  offered,
   problems,
   onChange,
 }: {
   plan: DuplicatePlan;
   draft: DuplicateDraft;
+  /** Duplicate with This Changed: what a Portability finding asked the copy to have. */
+  offered?: OfferedChanges;
   problems: Record<string, string>;
   onChange: (patch: Partial<DuplicateDraft>) => void;
 }) {
-  // The image is under the title already.
-  const facts = keptFacts(plan).filter((f) => f.key !== "image");
+  const changes = duplicateChanges(draft.changes);
+  // The image is under the title already, and what the copy leaves out or changes is under Changed.
+  const facts = keptFacts(plan).filter((f) => f.key !== "image" && !changes.drop.includes(f.key) && !(changes.restart && f.key === "restart"));
   const copy = draft.name.trim() || "The copy";
   return (
     <>
@@ -353,6 +364,8 @@ function DuplicateForm({
         <FieldError className="field-error">{problems.name}</FieldError>
       </TextField>
 
+      {offered && <ChangesField plan={plan} offered={offered} chosen={draft.changes} onChange={(next) => onChange({ changes: next })} />}
+
       {plan.ports.length > 0 && (
         <fieldset className="run-section">
           <legend className="field-label">Ports</legend>
@@ -361,7 +374,7 @@ function DuplicateForm({
             {plan.ports.map((p) => {
               const key = portKey(p);
               const problem = problems[key];
-              const address = p.hostIp && p.hostIp !== "0.0.0.0" && p.hostIp !== "::" ? p.hostIp : null;
+              const address = changes.loopback ? "127.0.0.1" : p.hostIp && p.hostIp !== "0.0.0.0" && p.hostIp !== "::" ? p.hostIp : null;
               return (
                 <li key={key} className="ops-port">
                   <span className="ops-port-host">
@@ -461,6 +474,46 @@ function DuplicateForm({
 
       <CheckRow label="Start it after creating it" hint={plan.running ? `${plan.source} is running` : `${plan.source} is stopped`} isSelected={draft.start} onChange={(start) => onChange({ start })} />
     </>
+  );
+}
+
+/**
+ * Duplicate with This Changed: each change a container's Portability finding asked of the copy, on
+ * by default. Clearing one copies that setting as it is.
+ */
+function ChangesField({ plan, offered, chosen, onChange }: { plan: DuplicatePlan; offered: OfferedChanges; chosen: string[]; onChange: (next: string[]) => void }) {
+  const t = useT();
+  const ids = offeredChanges(offered.ids);
+  if (!ids.length) return null;
+  const was = plan.kept.find((k) => k.key === "restart")?.value ?? "no";
+  const describe = (id: string): { label: string; hint?: string } => {
+    const at = id.indexOf(":");
+    const value = at < 0 ? "" : id.slice(at + 1);
+    if (id === "loopback") return { label: t("containerOps.duplicate.change.loopback", "Publish its ports on 127.0.0.1 only") };
+    if (id.startsWith("drop:")) return { label: t("containerOps.duplicate.change.drop", "Leave out {{setting}}", { setting: settingName(value) }) };
+    return {
+      label: t("containerOps.duplicate.change.restart", "Restart policy: {{policy}}", { policy: restartPolicyLabel[value] ?? value }),
+      hint: t("containerOps.duplicate.change.restartWas", "{{name}} has {{policy}}", { name: plan.source, policy: restartPolicyLabel[was] ?? was }),
+    };
+  };
+  return (
+    <div role="group" className="ops-changes" aria-labelledby="ops-changes-title">
+      <h3 id="ops-changes-title" className="field-label">
+        {t("containerOps.duplicate.changes.title", "Changed for {{engine}}", { engine: offered.for })}
+      </h3>
+      <p className="field-description">
+        {t("containerOps.duplicate.changes.hint", "Portability found these keep {{name}} from running as it is on {{engine}}. Clear one to copy that setting as it is.", {
+          name: plan.source,
+          engine: offered.for,
+        })}
+      </p>
+      <div className="ops-changes-list">
+        {ids.map((id) => {
+          const { label, hint } = describe(id);
+          return <CheckRow key={id} label={label} hint={hint} isSelected={chosen.includes(id)} onChange={(on) => onChange(on ? [...chosen, id] : chosen.filter((c) => c !== id))} />;
+        })}
+      </div>
+    </div>
   );
 }
 

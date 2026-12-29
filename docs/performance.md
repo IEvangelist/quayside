@@ -523,6 +523,17 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Idle engine calls | Unchanged | None more on any page: `app_portability` reads only the compose file, and nothing calls it on a timer |
 | Startup JavaScript | 900 KB | 888 KB, 2,443 bytes more than main's 885 KB: the question before switching engines, which the engine switcher and the command palette need at startup (`scripts/check-bundle.mjs`). The tab, the chips and Move's verdicts (15 KB) load with the app and Move pages |
 
+### Remote engines and single containers
+
+A remote engine's column ([the spec](specs/portability-remote.md)) comes from what its last connection test read of its host: one `docker info` or `podman info` in the test's Version step, kept with the engine in `remote-engines.json`. So a check with remote columns opens no SSH connection and asks no engine anything. A container's Portability tab loads with the tab and inspects the container once when it opens; nothing polls. **Check Images** asks registries only when you select it: up to 64 images, four at a time, 20 seconds each, and it keeps what it read in memory for an hour, 512 images at most. Before a move over SSH, Move counts the volumes it will send on the engine they leave, with one short `du` container a volume, two at a time, once when the confirmation opens. Measured in a release build on the same busy PC:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Checking the 200-service file with two remote engines' columns too | Within 10% of the same check without them ([the spec](specs/portability-remote.md)) | Over it: 3.27 ms (3.08 to 3.46 ms) against 2.03 ms (1.86 to 2.22 ms) without them in the same run of the `portability/check_200_services_with_2_remote_engines` and `portability/check_200_services` benches, 61% more. Each remote engine's column finds and words its own findings, as each of this computer's engines' columns does, and costs about as much as one of them: 0.6 ms for 201 services. Uses that are the same in every column are found once, and a finding names at most eight services and says at most six sentences about them |
+| Reading a remote engine's host | One `info` call a connection test | One, in the Version step. A whole connection test, sign-in included, took 26.5 s to a Docker Engine host and 42.5 s to a Podman one that had just started in a container on the busy PC (`engine::remote::live`) |
+| A container's Portability tab | No calls until it opens | One `inspect` when it opens, and none on a timer: the polling budget test holds `/containers/shop-api-1?tab=portability` to that. Its code is 1.4 KB, and the Portability chunk it shares with the app page grew 3.6 KB to 19 KB |
+| Startup JavaScript | 900 KB | 508 bytes more than main's 908,888 bytes, 909,396 in all: the question before switching to a remote engine. Move grew 2.9 KB to 14.7 KB with remote engines and its Over SSH list |
+
 ## Resource saver
 
 [Resource saver](../website/content/docs/engines.md#resource-saver) does nothing while its Labs flag is off: the Docker API proxy reads one flag per request, and nothing else runs. While it's on, it asks the engine nothing on a timer. Engine events, Docker API requests, actions in the window, agents and the command line move one idle clock in memory, and one task sleeps until the clock's deadline. Measured on the Windows 11 test PC while other builds ran on it:
@@ -693,6 +704,7 @@ The [MCP gateway](../website/content/docs/mcp-gateway.md) does nothing while its
 | `logs/parse_100k_lines` | 100,000 lines through the log reader in 1,000-line batches, as following a container does: plain text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go traces, ANSI colors, access logs and syslog | 67.9 ms | 37.2 to 48.2 ms | 1.47 million lines/s |
 | `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 6.29 to 8.56 ms | 11.6 MB/s |
 | `portability/check_200_services` | The same file's 201 services checked against every engine's facts, as an app's Portability tab does once the file is read | 2.29 ms | 1.20 ms (one run) | 87,900 services/s |
+| `portability/check_200_services_with_2_remote_engines` | The same check with two remote engines' columns too: Docker Engine on a host with the other processor, and rootless Podman | 3.27 ms |  | 61,500 services/s |
 | `stacks/adopt_200_services` | What Parallel stacks adds to reading the same file in a git worktree: finding the worktree, reading `apps.json`, placing 200 host ports and renaming the stack's networks, volumes and labels | 22.5 ms | 418 µs (one run) | 8,900 services/s |
 | `stacks/outside_a_worktree` | What it adds to reading the same file outside any worktree: looking up seven folders for `.git` | 1.14 ms | 137 µs (one run) | 880 files/s |
 | `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |

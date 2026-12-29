@@ -1,0 +1,7 @@
+# image-platform: wslc=works docker=works podman=works apple=works remote=blocker
+# remote: docker linux/arm64
+services:
+  api:
+    image: quayside-test/amd64-only:1
+  web:
+    image: nginx:1.29-alpine

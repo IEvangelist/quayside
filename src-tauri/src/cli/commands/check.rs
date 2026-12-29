@@ -1,8 +1,10 @@
 //! `quayside check [app|file] [--engine <engine>]`: whether an app runs on each engine, and what to
 //! change where it won't, as its Portability tab shows (`portability`). A compose file, or the
 //! folder it's in, is checked in the command line's own process: it reads the file and asks no
-//! engine, so Quayside needn't be running, as in a CI job. An app's name asks Quayside where its
-//! compose file is. With `--engine`, the exit code is 1 when that engine has a blocker.
+//! engine, so Quayside needn't be running, as in a CI job. Remote engines come from the data
+//! folder, as their last connection test left them. An app's name asks Quayside where its compose
+//! file is. With `--engine` (an engine's id or a remote engine's name), the exit code is 1 when
+//! that engine has a blocker.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::{
     cli::{Arg, BoxFuture, Cell, Command, Complete, Ctx, Failure, Method, Parsed, Request, Tone, exit, names},
-    engine::{compose, model::EngineKind},
+    engine::compose,
     portability::{self, Context, Counts, EngineReport, Status, facts::Verdict},
 };
 
@@ -23,14 +25,20 @@ pub const COMMAND: Command = Command {
     args: &[
         Arg::optional("app", "An app's name, or its compose file or the folder it's in; the folder you're in unless you name another")
             .complete(Complete::App("check.names")),
-        Arg::value("engine", None, "<engine>", "Only this engine: wslc, docker, podman or apple. Exits with 1 when something stops the app there")
-            .complete(Complete::Choices(ENGINES)),
+        Arg::value(
+            "engine",
+            None,
+            "<engine>",
+            "Only this engine: wslc, docker, podman or apple, or a remote engine's name. Exits with 1 when something stops the app there",
+        )
+        .complete(Complete::Choices(ENGINES)),
     ],
     run: Some(run),
     methods: &[Method { name: "check.app", handler: app_file }, Method { name: "check.names", handler: app_names }],
     examples: &[
-        ("quayside check shop", "Each engine's verdict on the shop app"),
+        ("quayside check shop", "Each engine's verdict on the shop app, remote engines included"),
         ("quayside check --engine wslc", "What stops ./compose.yaml on WSL Containers and what to change; exits with 1 if anything does"),
+        ("quayside check --engine build-box", "The same for the remote engine saved as build-box, from what its last connection test read"),
         ("quayside check deploy/compose.yaml --json", "The report as JSON, as the MCP tool get_portability gives it"),
     ],
     ..Command::EMPTY
@@ -38,14 +46,9 @@ pub const COMMAND: Command = Command {
 
 fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let target = parsed.positional("app").unwrap_or(".");
-    let engine = parsed.value("engine").map(|id| match EngineKind::ALL.into_iter().find(|k| names::engine_id(*k) == id) {
-        Some(EngineKind::WindowsContainers) => {
-            Err(Failure::usage("Portability compares the engines that run Linux images. Windows containers run Windows images only.".to_string()))
-        }
-        Some(kind) => Ok(kind),
-        None => Err(Failure::usage(format!("{id} isn't an engine."))),
-    });
-    let engine = engine.transpose()?;
+    // Remote engines as Quayside saved them, so their columns need nothing from Quayside running.
+    let remotes = crate::home::dir().map(|dir| crate::engine::remote::load_from(&dir)).unwrap_or_default();
+    let only = parsed.value("engine").map(|word| portability::column_named(word, &remotes).map_err(Failure::usage)).transpose()?;
     let file = match local(target)? {
         Some(file) => file,
         None => {
@@ -53,20 +56,26 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
             PathBuf::from(answer["file"].as_str().unwrap_or_default())
         }
     };
-    let report = portability::app(&file, &Context::here())?;
-    let blocked = engine.and_then(|k| report.engine(k)).is_some_and(|e| e.status == Status::Blockers);
+    let report = portability::app(&file, &Context::here().with_remotes(&remotes))?;
+    let one = only.as_deref().and_then(|id| report.column(id));
+    let blocked = one.is_some_and(|e| e.status == Status::Blockers);
     if ctx.json {
-        ctx.out.json(&portability::brief(&report, engine));
+        ctx.out.json(&portability::brief(&report, only.as_deref()));
     } else {
         if ctx.out.tty {
             ctx.out.tell(format!("{} ({})", report.name, file.display()));
         }
-        match engine.and_then(|k| report.engine(k)) {
+        match one {
             Some(one) => detail(ctx, &report.name, one),
             None => overview(ctx, parsed.positional("app"), &report.engines),
         }
     }
     Ok(if blocked { exit::FAILED } else { exit::OK })
+}
+
+/// An engine's name in a report: a remote engine goes by its own.
+fn named(e: &EngineReport) -> String {
+    e.remote.as_ref().map_or_else(|| e.engine.display_name().to_string(), |r| r.name.clone())
 }
 
 /// The compose file `target` names when it's a path: a file, or a folder with one. `None` when it's
@@ -111,10 +120,12 @@ fn overview(ctx: &mut Ctx, typed: Option<&str>, engines: &[EngineReport]) {
         .iter()
         .map(|e| {
             let mut verdict = counted(&e.counts);
-            if !e.here {
+            if e.remote.is_some() {
+                verdict.push_str(" · remote");
+            } else if !e.here {
                 verdict.push_str(" · not on this computer");
             }
-            vec![Cell::from(e.engine.display_name()), Cell::lamp(tone(e.status), verdict)]
+            vec![Cell::from(named(e)), Cell::lamp(tone(e.status), verdict)]
         })
         .collect();
     ctx.out.table(&["ENGINE", "VERDICT"], &rows, Some(1));
@@ -125,7 +136,7 @@ fn overview(ctx: &mut Ctx, typed: Option<&str>, engines: &[EngineReport]) {
 }
 
 fn detail(ctx: &mut Ctx, app: &str, e: &EngineReport) {
-    let line = ctx.out.lamp(tone(e.status), &format!("{app} on {}: {}", e.engine.display_name(), counted(&e.counts)));
+    let line = ctx.out.lamp(tone(e.status), &format!("{app} on {}: {}", named(e), counted(&e.counts)));
     ctx.out.say(line);
     for f in &e.findings {
         let (shape, word) = match f.verdict {

@@ -7140,6 +7140,27 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-3);
 }
 
+/* Duplicate with This Changed: the changes a Portability finding asked for, in the accent's tint so they read as the point of the copy. */
+.ops-changes {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: var(--hairline) solid color-mix(in oklab, var(--accent), transparent 55%);
+  border-radius: var(--r2);
+  background: var(--accent-soft);
+}
+
+.ops-changes h3,
+.ops-changes p {
+  margin: 0;
+}
+
+.ops-changes-list {
+  display: grid;
+  gap: var(--s2);
+}
+
 /* ───────────── Podman: pods, Kubernetes YAML, units and secrets (docs/specs/w2-podman-extras.md) ───────────── */
 
 .podman-form > .dialog-actions {
@@ -17817,6 +17838,73 @@ a.btn {
   flex: 1 1 20rem;
   font-size: var(--text-sm);
 }
+
+/* A remote engine among the choices, with its REMOTE chip; many choices wrap in a small window. */
+.move-engines .segmented {
+  flex-wrap: wrap;
+}
+
+.segment[data-remote] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.segment[data-remote] .remote-chip {
+  line-height: var(--leading-chip-sm);
+}
+
+/* Before a move over SSH: each image and volume with its size, and the total. */
+.move-confirm,
+.move-ssh {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.move-confirm {
+  gap: var(--s3);
+}
+
+.move-confirm > p,
+.move-ssh p,
+.move-ssh-title {
+  margin: 0;
+}
+
+.move-ssh-title {
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.move-ssh-list {
+  display: grid;
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.move-ssh-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+
+.move-ssh-list > li > svg {
+  color: var(--ink-3);
+}
+
+.move-ssh-total {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
 .data-locations {
   display: grid;
   gap: var(--s3);
@@ -26370,17 +26458,45 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .portability-engine-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
   max-width: 100%;
-  overflow: hidden;
+  min-width: 0;
   color: var(--ink);
   font-weight: var(--weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .portability-engine-note {
   color: var(--ink-3);
   font-size: var(--text-xs);
+}
+
+/* A remote engine's host under its name, cut short in a narrow card; the whole of it is in its title. */
+.portability-engine-note.mono {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A remote engine's column goes by its name, with the REMOTE chip under it so six columns fit the smallest window. */
+.portability-column-remote {
+  display: inline-grid;
+  justify-items: start;
+  gap: var(--s0);
+  max-width: 9rem;
+  min-width: 0;
+}
+
+.portability-column-remote .remote-chip,
+.portability-engine-name .remote-chip {
+  line-height: var(--leading-chip-sm);
+}
+
+.portability-matrix-frame:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
 }
 
 .portability-findings {
@@ -26431,6 +26547,12 @@ button.flight-row-head[data-focus-visible] {
   padding: var(--s2) var(--s3);
   text-align: start;
   vertical-align: top;
+}
+
+/* Remote engines' columns make the table wider, so its cells sit closer. */
+.portability-matrix[data-wide] th,
+.portability-matrix[data-wide] td {
+  padding-inline: var(--s2);
 }
 
 .portability-matrix thead th {

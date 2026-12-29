@@ -50,6 +50,24 @@ export interface RemoteEngine {
   addedMs: number;
   /** Apps whose ports Quayside keeps forwarded to this computer (Forward This App's Ports). */
   forwardApps?: string[];
+  /** What its host's info said when a test last read it, for the portability check; absent until one does. */
+  facts?: HostFacts | null;
+}
+
+/** What a remote engine's host is, from one `docker info` or `podman info` (`engine::remote::info`). */
+export interface HostFacts {
+  os: string;
+  /** In OCI terms: amd64, arm64. */
+  arch: string;
+  rootless: boolean;
+  cgroup: number | null;
+  limits: boolean | null;
+  runtimes: string[];
+  cdiDevices: string[];
+  /** Whether the engine's info lists GPUs at all (Docker's does; Podman's doesn't). */
+  listsGpus: boolean;
+  system: string | null;
+  readMs: number;
 }
 
 export interface RemoteView extends RemoteEngine {
@@ -122,6 +140,8 @@ export interface RemoteReport {
   latencyMs: number | null;
   socket: string | null;
   hostName: string | null;
+  /** What the host's info said, read in the Version step. */
+  facts?: HostFacts | null;
 }
 
 /** What Add Remote Engine sends, before the backend checks it. */
@@ -298,15 +318,17 @@ export interface DialogState {
   open: boolean;
   /** The engine being changed, or null for a new one. */
   edit: RemoteView | null;
+  /** Test the engine being changed as soon as the dialog opens. */
+  test?: boolean;
 }
 
 let dialog: DialogState = { open: false, edit: null };
 const dialogListeners = new Set<() => void>();
 const emitDialog = () => dialogListeners.forEach((l) => l());
 
-/** Opens Add Remote Engine from anywhere: the switcher, Settings, the Welcome page or the palette. */
-export function openAddRemote(edit: RemoteView | null = null) {
-  dialog = { open: true, edit };
+/** Add Remote Engine from anywhere: the switcher, Settings, the Welcome page, the palette, or a Portability tab's Test Connection, which starts the test as it opens. */
+export function openAddRemote(edit: RemoteView | null = null, options: { test?: boolean } = {}) {
+  dialog = { open: true, edit, test: !!options.test && !!edit };
   emitDialog();
 }
 

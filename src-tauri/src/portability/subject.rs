@@ -47,6 +47,15 @@ pub struct Workload {
     pub windows_binds: Vec<(String, String, bool)>,
     /// Published ports with no address: (host port, container port, protocol).
     pub open_ports: Vec<(Option<u16>, u16, String)>,
+    /// Every published port: (address, host port, container port, protocol).
+    pub ports: Vec<(Option<String>, Option<u16>, u16, String)>,
+    /// Binds of folders on this computer, as a person reads them (`./web/public`), besides the
+    /// ones written as Windows paths (`windows_binds`): a remote engine can't reach them.
+    pub local_binds: Vec<String>,
+    /// The image it runs, when it isn't built from a folder here.
+    pub image: Option<String>,
+    /// It's built from a folder on this computer (`build:`).
+    pub builds: bool,
     pub platform: Option<String>,
     pub build_secrets: Vec<String>,
     pub build_platforms: Vec<String>,
@@ -88,17 +97,29 @@ pub struct Subject {
     pub volume_drivers: Vec<VolumeDriver>,
     /// Settings Move recreates a container without, when the check is for a move.
     pub uncarried: Vec<String>,
+    /// A container Duplicate can copy with a finding's change made, for its Portability tab.
+    pub duplicable: bool,
 }
 
 /// An app, from its compose project.
 pub fn from_project(project: &Project) -> Subject {
     let mut written = windows_binds(&project.source, &project.dir);
+    let home = crate::engine::remote::config::home();
     let workloads = project
         .services
         .iter()
         .map(|s| {
             let o = &s.options;
             let cpus = s.cpus.as_deref().and_then(|c| c.trim().parse::<f64>().ok());
+            let windows_binds = written.remove(&s.name).unwrap_or_default();
+            let local_binds = s
+                .mounts
+                .iter()
+                .filter(|m| m.kind == MountKind::Bind && !windows_binds.iter().any(|(_, target, _)| *target == m.target))
+                .filter_map(|m| m.source.as_deref())
+                .filter(|source| crate::engine::remote::local_source(source, Some(&project.dir), home.as_deref()))
+                .map(|source| shown_local(source, &project.dir))
+                .collect();
             Workload {
                 name: s.name.clone(),
                 privileged: o.privileged,
@@ -117,13 +138,17 @@ pub fn from_project(project: &Project) -> Subject {
                 sysctls_unread: false,
                 anonymous: s.mounts.iter().filter(|m| m.kind == MountKind::Volume && m.source.is_none()).map(|m| m.target.clone()).collect(),
                 binds: s.mounts.iter().filter(|m| m.kind == MountKind::Bind).filter_map(|m| Some((m.source.clone()?, m.target.clone()))).collect(),
-                windows_binds: written.remove(&s.name).unwrap_or_default(),
+                windows_binds,
                 open_ports: s
                     .ports
                     .iter()
                     .filter(|p| p.host_ip.as_deref().is_none_or(str::is_empty))
                     .map(|p| (p.host, p.container, p.protocol.clone()))
                     .collect(),
+                ports: s.ports.iter().map(|p| (p.host_ip.clone().filter(|ip| !ip.is_empty()), p.host, p.container, p.protocol.clone())).collect(),
+                local_binds,
+                image: s.image.clone().filter(|i| s.build.is_none() && !i.trim().is_empty()),
+                builds: s.build.is_some(),
                 platform: s.extras.platform.clone(),
                 build_secrets: s.extras.build_secrets.clone(),
                 build_platforms: s.extras.build_platforms.clone(),
@@ -150,6 +175,17 @@ pub fn from_project(project: &Project) -> Subject {
         workloads,
         volume_drivers,
         uncarried: Vec::new(),
+        duplicable: false,
+    }
+}
+
+/// A folder on this computer as the compose file most likely writes it: `./web/public` inside the
+/// app's folder, the path itself elsewhere.
+fn shown_local(source: &str, dir: &str) -> String {
+    let path = std::path::Path::new(source);
+    match path.strip_prefix(dir) {
+        Ok(rest) if !rest.as_os_str().is_empty() => format!("./{}", rest.to_string_lossy().replace('\\', "/")),
+        _ => source.to_string(),
     }
 }
 
@@ -264,18 +300,26 @@ pub fn from_inspect(c: &Value) -> Workload {
         }
     }
     let mut open_ports = Vec::new();
+    let mut ports = Vec::new();
     if let Some(bindings) = c.pointer("/HostConfig/PortBindings").and_then(Value::as_object) {
         for (key, list) in bindings {
             let (port, protocol) = key.split_once('/').unwrap_or((key, "tcp"));
             let Ok(container) = port.parse::<u16>() else { continue };
             for b in list.as_array().into_iter().flatten() {
-                if text(b, "/HostIp").is_none_or(|ip| ip == "0.0.0.0" || ip == "::") {
-                    open_ports.push((text(b, "/HostPort").and_then(|p| p.parse().ok()), container, protocol.to_string()));
+                let ip = text(b, "/HostIp");
+                let host_port = text(b, "/HostPort").and_then(|p| p.parse().ok());
+                if ip.is_none_or(|ip| ip == "0.0.0.0" || ip == "::") {
+                    open_ports.push((host_port, container, protocol.to_string()));
+                }
+                let ip = ip.filter(|ip| *ip != "0.0.0.0" && *ip != "::").map(str::to_string);
+                if !ports.contains(&(ip.clone(), host_port, container, protocol.to_string())) {
+                    ports.push((ip, host_port, container, protocol.to_string()));
                 }
             }
         }
     }
     open_ports.sort();
+    ports.sort();
     let test = texts(c, "/Config/Healthcheck/Test");
     let nano = number(c, "/HostConfig/NanoCpus");
     let quota = number(c, "/HostConfig/CpuQuota");
@@ -297,13 +341,28 @@ pub fn from_inspect(c: &Value) -> Workload {
         // GPUs bring their own device nodes; they're GPUs, not devices someone added.
         .filter(|d| gpus == Gpus::None || !(d.starts_with("/dev/nvidia") || d == "/dev/dxg" || d.starts_with("/dev/dri")))
         .collect();
+    let home = crate::engine::remote::config::home();
+    let local_binds = binds
+        .iter()
+        .filter(|(source, _)| !windows_path(source) && crate::engine::remote::local_source(source, None, home.as_deref()))
+        .map(|(s, _)| s.clone())
+        .collect();
+    // Podman's inspect has an OCIRuntime (Docker's doesn't) and no sysctls, nor does its
+    // Docker-compatible API; the command that created it, when there was one, names them.
+    let podman = c.get("OCIRuntime").is_some();
+    let created_with = podman.then(|| create_command_sysctls(c)).flatten();
+    let sysctls_unread = podman && c.pointer("/HostConfig/Sysctls").is_none() && created_with.is_none();
+    let sysctls = match c.pointer("/HostConfig/Sysctls").and_then(Value::as_object) {
+        Some(m) => m.keys().cloned().collect(),
+        None => created_with.unwrap_or_default(),
+    };
     Workload {
         name: text(c, "/Name").unwrap_or_default().trim_start_matches('/').to_string(),
         privileged: yes(c, "/HostConfig/Privileged"),
         init: yes(c, "/HostConfig/Init"),
         read_only: yes(c, "/HostConfig/ReadonlyRootfs"),
         security_opt: texts(c, "/HostConfig/SecurityOpt"),
-        sysctls: c.pointer("/HostConfig/Sysctls").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+        sysctls,
         devices,
         privileged_hook: false,
         restart: text(c, "/HostConfig/RestartPolicy/Name").filter(|r| *r != "no").map(str::to_string),
@@ -312,12 +371,15 @@ pub fn from_inspect(c: &Value) -> Workload {
         network_mode: mode.map(str::to_string),
         hostname,
         hostname_unread: c.get("Config").is_some_and(|config| config.get("Hostname").is_none()),
-        // Podman's inspect (it has an OCIRuntime; Docker's doesn't) leaves sysctls out.
-        sysctls_unread: c.get("OCIRuntime").is_some() && c.pointer("/HostConfig/Sysctls").is_none(),
+        sysctls_unread,
         anonymous: anonymous_targets,
         windows_binds: binds.iter().filter(|(source, _)| windows_path(source)).map(|(source, target)| (source.clone(), target.clone(), false)).collect(),
         binds,
         open_ports,
+        ports,
+        local_binds,
+        image: text(c, "/Config/Image").or_else(|| text(c, "/ImageName")).map(str::to_string),
+        builds: false,
         platform: None,
         build_secrets: Vec::new(),
         build_platforms: Vec::new(),
@@ -331,6 +393,36 @@ pub fn from_inspect(c: &Value) -> Workload {
     }
 }
 
+/// The kernel parameters a Podman container was created with, from `Config.CreateCommand`'s
+/// `--sysctl` flags, up to the image (what follows is the container's own command). `None` for a
+/// container that wasn't created from Podman's command line (through its API, say), which doesn't
+/// keep the command.
+pub fn create_command_sysctls(c: &Value) -> Option<Vec<String>> {
+    let command = texts(c, "/Config/CreateCommand");
+    if command.is_empty() {
+        return None;
+    }
+    let image: Vec<&str> = [text(c, "/ImageName"), text(c, "/Config/Image")].into_iter().flatten().collect();
+    let mut found = Vec::new();
+    let mut args = command.iter().skip(1);
+    while let Some(arg) = args.next() {
+        if image.contains(&arg.as_str()) {
+            break;
+        }
+        let value = match arg.strip_prefix("--sysctl=") {
+            Some(value) => Some(value.to_string()),
+            None if arg == "--sysctl" => args.next().cloned(),
+            None => None,
+        };
+        if let Some(key) = value.as_deref().and_then(|v| v.split_once('=')).map(|(k, _)| k.trim()).filter(|k| !k.is_empty())
+            && !found.iter().any(|f: &String| f == key)
+        {
+            found.push(key.to_string());
+        }
+    }
+    Some(found)
+}
+
 /// A container, checked for engines to run it on as it is.
 pub fn container(c: &Value) -> Subject {
     let workload = from_inspect(c);
@@ -342,6 +434,7 @@ pub fn container(c: &Value) -> Subject {
         workloads: vec![workload],
         volume_drivers: Vec::new(),
         uncarried: Vec::new(),
+        duplicable: true,
     }
 }
 
@@ -350,6 +443,7 @@ pub fn container(c: &Value) -> Subject {
 /// rest isn't checked against the target and is listed as left behind instead.
 pub fn moving(c: &Value) -> Subject {
     let mut subject = container(c);
+    subject.duplicable = false;
     let w = &mut subject.workloads[0];
     let mut left = Vec::new();
     let mut leave = |label: &str, present: bool| {

@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { useAskBeforeSwitch } from "../lib/portability";
 import {
   closeAddRemote,
   latencyLamp,
@@ -58,11 +59,11 @@ export function remoteStateLamp(view: RemoteView, isCurrent: boolean, connected:
 
 /** Mounts Add Remote Engine once, for the switcher, Settings, the Welcome page and the palette. */
 export function RemoteEngineDialogHost() {
-  const { open, edit } = useAddRemoteDialog();
+  const { open, edit, test } = useAddRemoteDialog();
   if (!open) return null;
   return (
     <Suspense fallback={null}>
-      <AddRemoteEngineDialog edit={edit} onClose={closeAddRemote} />
+      <AddRemoteEngineDialog edit={edit} autoTest={!!test} onClose={closeAddRemote} />
     </Suspense>
   );
 }
@@ -86,13 +87,15 @@ export function useRemoteCheck(enabled: boolean) {
   return checking;
 }
 
-/** Switches to a remote engine, saying why when it doesn't answer. */
+/** Switches to a remote engine, saying why when it doesn't answer. An app with something the engine refuses gets a say first. */
 export function useUseRemote(onDone?: () => void) {
   const { selectRemote } = useEngine();
   const { notify } = useActivity();
+  const askBeforeSwitch = useAskBeforeSwitch();
   const [pending, setPending] = useState<string | null>(null);
   const use = async (view: RemoteView) => {
     if (pending) return;
+    if (!(await askBeforeSwitch({ remote: view.id, name: view.name }, onDone))) return;
     setPending(view.id);
     try {
       await selectRemote(view.id);

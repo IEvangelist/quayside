@@ -89,6 +89,7 @@ const ROUTES = [
   "/containers/shop-api-1?tab=stats",
   GPU_ROUTE,
   "/containers/shop-api-1?tab=inspect",
+  "/containers/shop-api-1?tab=portability",
   "/containers/shop-db-1?tab=storage",
   "/apps",
   "/apps/shop?tab=graph",
@@ -277,6 +278,7 @@ beforeAll(async () => {
     import("../../components/Timeline"),
     import("../../components/EnergyStats"),
     import("../../components/EnergyStatus"),
+    import("../../components/ContainerPortability"),
     import("../../pages/Machines"),
     import("../../pages/Engines"),
   ]);

@@ -1,15 +1,18 @@
 //! Live checks that the facts hold on each engine: every setting the facts say an engine takes is
 //! created by it, and the container check reads it back from the engine's own `inspect`, so a
 //! container's report (and Move's) sees what the engine kept. Settings the facts say it refuses are
-//! refused before anything reaches the engine.
+//! refused before anything reaches the engine. `engine::remote::live` runs the same cases against a
+//! remote engine, with its column's verdicts from what a connection test read of its host.
 //!
 //! ```text
 //! cargo test --lib -- --ignored portability_facts_hold --test-threads=1
+//! cargo test --lib -- --ignored remote_portability --test-threads=1
 //! ```
 
 use std::time::Instant;
 
 use super::{
+    Context,
     facts::{self, Key, Os, Verdict, engine_os},
     subject::{self, Workload},
 };
@@ -58,9 +61,21 @@ const CASES: [Case; 12] = [
 ];
 
 async fn portability_facts_hold(b: Backend) {
-    ensure_image(&b, ALPINE).await;
-    let engine = b.kind.display_name();
     let os = engine_os(b.kind, Os::here());
+    let kind = b.kind;
+    facts_hold(&b, kind.display_name(), &Context::here(), |key| {
+        let (verdict, why) = facts::fact(key).cell(kind).on(os);
+        (verdict, why.to_string())
+    })
+    .await;
+}
+
+/// Every case on `b`, each expected to go as `expect` says: refused when it's a blocker, created
+/// and read back when it works. A remote engine refuses a blocker itself, when the container
+/// starts, so there each case starts.
+pub(crate) async fn facts_hold(b: &Backend, engine: &str, ctx: &Context, expect: impl Fn(Key) -> (Verdict, String)) {
+    ensure_image(b, ALPINE).await;
+    let remote = b.remote().is_some();
     let mut read_back = 0;
     // Every case runs, so one run shows everything an engine disagrees with.
     let mut wrong = Vec::new();
@@ -69,9 +84,9 @@ async fn portability_facts_hold(b: Backend) {
         let _ = b.remove(ObjectType::Container, &name, true).await;
         let mut spec = RunSpec { image: ALPINE.into(), name: Some(name.clone()), args: Some(vec!["sleep".into(), "300".into()]), ..Default::default() };
         set(&mut spec);
-        let (verdict, why) = facts::fact(key).cell(b.kind).on(os);
-        let args = b.args_spec(&spec, false);
-        if verdict == Verdict::Blocker {
+        let (verdict, why) = expect(key);
+        let args = b.args_spec(&spec, remote);
+        if verdict == Verdict::Blocker && !remote {
             if !matches!(args, Err(EngineError::Unsupported(_))) {
                 wrong.push(format!("the facts say “{why}” for {id}, but Quayside built {args:?}"));
             }
@@ -85,6 +100,13 @@ async fn portability_facts_hold(b: Backend) {
             }
         };
         let created = b.run(args, ACTION_TIMEOUT).await;
+        if verdict == Verdict::Blocker {
+            if created.is_ok() {
+                wrong.push(format!("the facts say “{why}” for {id}, but {engine} started it"));
+            }
+            let _ = b.remove(ObjectType::Container, &name, true).await;
+            continue;
+        }
         if verdict == Verdict::Unchecked {
             eprintln!("{engine}: the facts leave {id} unchecked; create gave {:?}", created.as_ref().map(|_| "a container"));
             let _ = b.remove(ObjectType::Container, &name, true).await;
@@ -97,7 +119,7 @@ async fn portability_facts_hold(b: Backend) {
         }
         let inspect = b.inspect(ObjectType::Container, &name).await.unwrap();
         let started = Instant::now();
-        let report = super::container(&inspect, &super::Context::here(), false);
+        let report = super::container(&inspect, ctx, false);
         let took = started.elapsed();
         let one = inspect.as_array().and_then(|a| a.first()).cloned().unwrap_or_else(|| inspect.clone());
         let workload = subject::from_inspect(&one);

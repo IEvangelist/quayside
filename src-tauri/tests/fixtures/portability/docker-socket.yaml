@@ -1,4 +1,4 @@
-# docker-socket: wslc=blocker docker=works podman=unchecked apple=issue
+# docker-socket: wslc=blocker docker=works podman=unchecked apple=issue remote=note
 # A test runner that starts its own containers with Testcontainers.
 services:
   tests:

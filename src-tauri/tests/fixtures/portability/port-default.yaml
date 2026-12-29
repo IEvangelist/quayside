@@ -1,4 +1,4 @@
-# port-default: wslc=note docker=note podman=note apple=note
+# port-default: wslc=note docker=note podman=note apple=note remote=works
 services:
   web:
     image: nginx:1.29-alpine

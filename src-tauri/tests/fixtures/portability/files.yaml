@@ -1,4 +1,4 @@
-# files: wslc=works docker=works podman=works apple=unchecked
+# files: wslc=works docker=works podman=works apple=unchecked remote=works
 services:
   api:
     image: node:22-alpine

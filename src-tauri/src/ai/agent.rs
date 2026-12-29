@@ -592,9 +592,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "add_app_note" => pair(format!("Saving a note about {app}"), format!("Saved a note about {app}")),
         "get_preflight" => pair(format!("Checking {app}'s compose file"), format!("Checked {app}'s compose file against this PC")),
         "get_portability" => {
-            let on = arg("engine")
-                .and_then(|e| serde_json::from_value::<crate::engine::model::EngineKind>(Value::String(e)).ok())
-                .map_or("each engine", |k| k.display_name());
+            // An engine's id, or a remote engine's name.
+            let on = match arg("engine") {
+                Some(e) => serde_json::from_value::<crate::engine::model::EngineKind>(Value::String(e.clone())).map_or(e, |k| k.display_name().to_string()),
+                None => "each engine".into(),
+            };
             verb("Checking", "Checked", &format!("how {} runs on {on}", scope.unwrap_or_else(|| "the app".into())))
         }
         "get_network_findings" => match scope {
@@ -1056,6 +1058,11 @@ mod tests {
         assert_eq!(describe("check_image_updates", &json!({ "images": ["postgres:17"] })).1, "Checked postgres:17 for an update");
         assert_eq!(describe("update_image", &json!({ "image": "postgres:17" })).0, "Updating postgres:17");
         assert_eq!(describe("get_portability", &json!({ "app": "shop", "engine": "wslc" })).1, "Checked how shop runs on WSL Containers");
+        assert_eq!(
+            describe("get_portability", &json!({ "app": "shop", "engine": "build-box" })).1,
+            "Checked how shop runs on build-box",
+            "a remote engine by its name"
+        );
         assert_eq!(describe("convert_to_kubernetes", &json!({ "app": "shop", "context": "quayside" })).1, "Converted shop to Kubernetes objects");
         assert_eq!(describe("pull_model", &json!({ "model": "llama3.2:1b", "server": "ollama" })).1, "Pulled llama3.2:1b into Ollama");
         assert_eq!(describe("expose_port", &json!({ "sandbox": "claude-shop", "port": 5173 })).1, "Opened port 5173 of claude-shop");

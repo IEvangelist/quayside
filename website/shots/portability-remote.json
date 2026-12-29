@@ -1,0 +1,54 @@
+[
+  {
+    "id": "container-portability",
+    "alt": "The aspire-dashboard container's Portability tab. Cards for WSL Containers, Docker Engine, Podman, Apple Containers, and two remote engines, build-box and gpu-lab, each with its REMOTE chip and host. WSL Containers is chosen: aspire-dashboard publishes ports without an address, with Duplicate with This Changed beside the fix.",
+    "route": "?scenario=portability-remote-switch#/containers/aspire-dashboard?tab=portability&expand=1",
+    "steps": [{ "waitFor": ".portability-findings .finding" }, { "wait": 400 }],
+    "height": 900
+  },
+  {
+    "id": "container-portability-duplicate",
+    "alt": "Duplicate aspire-dashboard, opened from its Portability tab: under the name, Changed for WSL Containers has Publish its ports on 127.0.0.1 only ticked, and each port row now starts with 127.0.0.1.",
+    "route": "?scenario=portability-remote-switch#/containers/aspire-dashboard?tab=portability&expand=1",
+    "steps": [
+      { "waitFor": ".portability-findings .finding" },
+      { "click": { "role": "button", "name": "Duplicate with This Changed…" } },
+      { "waitFor": ".ops-changes" },
+      { "wait": 500 }
+    ],
+    "height": 900
+  },
+  {
+    "id": "app-portability-remote",
+    "alt": "The shop app's Portability tab with build-box chosen, a remote engine running Docker Engine on an arm64 host: web mounts ./web/nginx.conf and ./web/public from this computer, which build-box can't reach, and whether web's, db's and cache's images come for arm64 isn't known yet, with Check Images.",
+    "route": "?scenario=portability-remote-switch#/apps/shop?tab=portability&engine=remote:3f9a0c1e&expand=1",
+    "steps": [{ "waitFor": ".portability-findings .finding" }, { "wait": 400 }],
+    "height": 900
+  },
+  {
+    "id": "switch-ask-remote",
+    "alt": "Switch to build-box? asked before switching to a remote engine: shop won't start on build-box as it's written, because web mounts ./web/nginx.conf and ./web/public from this computer, with the fix to use a named volume or a folder on build-box, and Cancel beside Switch Anyway.",
+    "route": "?scenario=portability-remote-switch#/apps",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Change engine" } },
+      { "click": { "role": "button", "name": "build-box" } },
+      { "waitFor": "[role=alertdialog]" },
+      { "wait": 500 }
+    ]
+  },
+  {
+    "id": "move-remote",
+    "alt": "Moving the storefront app from WSL Containers to build-box: the confirmation says storefront won't start there as it's written, then lists what crosses SSH, two images and one volume with their sizes, and the total.",
+    "route": "?scenario=portability-remote-switch#/move?to=remote:3f9a0c1e",
+    "steps": [
+      { "waitFor": ".move-pick" },
+      { "click": ".move-pick:has-text(\"storefront\") .checkbox-box" },
+      { "waitFor": ".move-portability-item" },
+      { "click": { "role": "button", "name": "Move to build-box" } },
+      { "waitFor": ".move-ssh-total" },
+      { "wait": 1400 }
+    ],
+    "height": 900
+  }
+]

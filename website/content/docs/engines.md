@@ -170,6 +170,10 @@ Beside each app and container, Move says how it will run on the engine you're mo
 
 ::shot move-portability | Moving storefront to WSL Containers, which refuses its worker's init: true
 
+A [remote engine](#remote-engines) can be either end of a move, listed with its REMOTE chip among the engines. Its images and volumes cross SSH, between this computer and the host, or through this computer when both ends are remote engines, so before anything moves the confirmation lists each image and volume with its size, counting the volumes as it opens, and the total. The move's progress and **Cancel** work as for any other. A folder an app or container mounts from this computer can't reach the host, so Move shows it as a blocker beside the item, and moving it anyway fails that item with the reason. A remote engine that isn't in use is connected for the move and let go after it.
+
+::shot move-remote | Moving storefront to build-box: what crosses SSH, with each image's and volume's size
+
 ## Engine data on disk
 
 **Storage** > **Where data lives** lists the folder and drive Quayside and each installed engine keep their data on, how much each takes and how much room each drive has left. **Move…** moves one of them to a folder you choose, so a full system drive isn't the limit:
@@ -211,7 +215,7 @@ Below the engines, **GPUs** lists this computer's GPUs and what each engine can 
 
 Each engine keeps its own containers, images and volumes, so after a switch every page shows what the new engine has. A Compose app's Watch stops when you switch, because it follows one engine's containers. If a request was still running against the old engine, it stops with "The active engine changed before this request finished. Try again."
 
-Switching to another engine on this computer asks first when an app on the engine in use has something the new engine refuses, such as `init: true` on WSL Containers, and lists each blocker with its fix. Quayside reads the apps it already listed and their compose files for this, so the check asks no engine anything. **Switch Anyway** switches; the app's [Portability tab](/docs/app-details#portability) shows what to change.
+Switching engines asks first when an app on the engine in use has something the new engine refuses, such as `init: true` on WSL Containers, or a folder from this computer on a [remote engine](#remote-engines), and lists each blocker with its fix. Quayside reads the apps it already listed and their compose files for this, so the check asks no engine anything. **Switch Anyway** switches; the app's [Portability tab](/docs/app-details#portability) shows what to change.
 
 ::shot switch-ask | Switching back to WSL Containers, which refuses the shop worker's init: true
 
@@ -233,11 +237,11 @@ The tile of the remote engine in use also counts its ports [forwarded to this co
 
 The tile of an engine that isn't running says why, and Quayside doesn't start it. Each tile's button is the engine switcher's: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine, **Wake Now** on an engine [Resource saver](#resource-saver) rests. Switching asks first when an app has something the new engine refuses, as the switcher does. Windows containers' tile says it runs Windows images only.
 
-**Move Here** opens [Move](#move-to-another-engine) from that engine to the one in use, with the app, container or image ticked and how it will run there. Dragging a row by its grip onto the engine in use does the same, and <kbd>Esc</kbd> cancels the drag. Move works between engines on this computer, so a remote engine's rows don't offer it, and neither do Windows containers and the Linux engines, since an image built for one doesn't run on the other.
+**Move Here** opens [Move](#move-to-another-engine) from that engine to the one in use, with the app, container or image ticked and how it will run there. Dragging a row by its grip onto the engine in use does the same, and <kbd>Esc</kbd> cancels the drag. A remote engine's rows offer it too, and what moves crosses SSH. Windows containers and the Linux engines don't offer it to each other, since an image built for one doesn't run on the other.
 
 ### Find on every engine
 
-Type in **Engines** > **Find on every engine**, or type in the command palette and pick **Find on Every Engine**, to search the containers and images of every running engine at once. Containers match by name, image or app, grouped by engine. Each image is listed once with the engines that have it, such as "postgres:17-alpine is on WSL Containers, Docker Engine, and build-box", with **Open** when the engine in use has it, **Move Here** when another engine on this computer does, and **Pull Here** otherwise. **Not searched** names each engine the search left out and why: stopped, resting or not answering. A search never starts an engine.
+Type in **Engines** > **Find on every engine**, or type in the command palette and pick **Find on Every Engine**, to search the containers and images of every running engine at once. Containers match by name, image or app, grouped by engine. Each image is listed once with the engines that have it, such as "postgres:17-alpine is on WSL Containers, Docker Engine, and build-box", with **Open** when the engine in use has it, **Move Here** when another running engine has it, on this computer or remote, and **Pull Here** otherwise. **Not searched** names each engine the search left out and why: stopped, resting or not answering. A search never starts an engine.
 
 ::shot engines-search | Finding postgres on every engine: a container on WSL Containers, Docker Engine and build-box each, the image on all three, and Podman not searched because its machine is stopped
 
@@ -301,7 +305,7 @@ The test shows each step as it finishes:
 | SSH client | `ssh` is on this computer, and the agent holds a key when you sign in with it |
 | SSH connects | The host's key is one this computer trusts, the host accepts the sign-in, and the account's login shell reads quoted words as sh, bash, zsh, dash and fish do |
 | Engine found | `docker` or `podman` is on the `PATH` that SSH sessions get |
-| Version | Docker Engine 24 or later, or Podman 5.0 or later, answers |
+| Version | Docker Engine 24 or later, or Podman 5.0 or later, answers. One `docker info` or `podman info` then reads what the host is: its processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs, which Quayside keeps with the engine for [portability](/docs/app-details#remote-engines) |
 | API reachable | `docker system dial-stdio` or `podman system dial-stdio` reaches the engine's API |
 | Round-trip time | The median of five echoes over the connection |
 
@@ -330,6 +334,10 @@ What needs this computer's files, or reaches into the engine's host, is turned o
 - On Podman, building images, uploading and downloading a container's files, and the debug shell's Copy In, because Podman's commands run on the host.
 
 Builds work on Docker Engine, which receives the build context over the connection. Watch copies changed files to apps on either engine; its rebuild actions build an image, so they need Docker Engine.
+
+Switching to a remote engine asks first when an app on the engine in use won't start there as it's written, as switching between this computer's engines does. The question names what's in the way, such as a folder the app mounts from this computer, or a `build:` folder on Podman, which builds on its host. Verdicts that depend on the host, such as an image's processor, GPUs and limits, come from what the engine's last connection test read. Each app's [Portability tab](/docs/app-details#remote-engines) and each container's has a column for every remote engine.
+
+::shot switch-ask-remote | Switching to build-box asks first: shop mounts two folders from this computer, which build-box can't reach
 
 ### Forward ports to this computer
 

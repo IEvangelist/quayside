@@ -1,24 +1,22 @@
 import { useSyncExternalStore } from "react";
-import type { EngineKind, MovePlan, MoveProgress, MoveRequest } from "./api";
+import type { MovePlan, MoveProgress, MoveRequest } from "./api";
 
-/** What Move Here asked Move for (`?from=docker&to=wslc&app=storefront`): engines Move can use, and one item to tick. */
+/** What Move Here asked Move for (`?from=docker&to=remote:3f9a0c1e&app=storefront`): the engines,
+ * by Move's key (an engine's kind, or `remote:<id>`), and one item to tick. */
 export interface MoveAsk {
-  from: EngineKind | null;
-  to: EngineKind | null;
+  from: string | null;
+  to: string | null;
   app: string | null;
   container: string | null;
   image: string | null;
 }
 
-/** Reads Move Here's request from the page's query, keeping only engines in `ready`. */
-export function moveAsk(params: URLSearchParams, ready: EngineKind[]): MoveAsk {
-  const engine = (key: string) => {
-    const value = params.get(key);
-    return ready.find((kind) => kind === value) ?? null;
-  };
-  const from = engine("from");
-  const to = engine("to");
+/** Reads Move Here's request from the page's query. The page uses an engine it names once Move can
+ * (remote engines' come as they load), and makes its own choice otherwise. */
+export function moveAsk(params: URLSearchParams): MoveAsk {
   const name = (key: string) => params.get(key)?.trim() || null;
+  const from = name("from");
+  const to = name("to");
   return { from, to: to !== from ? to : null, app: name("app"), container: name("container"), image: name("image") };
 }
 
