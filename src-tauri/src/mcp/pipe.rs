@@ -279,10 +279,16 @@ mod windows {
             return Err(io::Error::last_os_error());
         }
         let pipe = Owned(handle);
+        Ok(server_of(pipe.0))
+    }
+
+    /// Which process serves a pipe and who owns it, through a client handle to it: the connection
+    /// itself, so it's the server that will answer it, not one found by connecting again.
+    pub(crate) fn server_of(handle: HANDLE) -> PipeServer {
         let mut pid = 0u32;
-        // SAFETY: the handle is a client end of the pipe and stays open while this runs.
-        let pid = (unsafe { GetNamedPipeServerProcessId(pipe.0, &mut pid) } != 0).then_some(pid);
-        Ok(PipeServer { pid, owner: owner_of(pipe.0) })
+        // SAFETY: the caller's handle is a client end of the pipe and stays open while this runs.
+        let pid = (unsafe { GetNamedPipeServerProcessId(handle, &mut pid) } != 0).then_some(pid);
+        PipeServer { pid, owner: owner_of(handle) }
     }
 
     /// The SID that owns a kernel object, through a handle opened with `READ_CONTROL`.

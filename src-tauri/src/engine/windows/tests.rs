@@ -46,6 +46,63 @@ fn the_engine_reads_as_setup_record_registration_and_pipe_say() {
     assert!(matches!(state(&record, true, true, false, Pipe::Denied, None), EngineState::Unreachable { reason, .. } if reason.contains("another account")));
     assert!(matches!(state(&record, true, true, false, Pipe::Open, Some((docker_version, ""))), EngineState::Ready { .. }));
     assert!(matches!(state(&record, true, true, false, Pipe::Open, None), EngineState::Unreachable { .. }), "its pipe is open but it didn't answer");
+    let taken = state(&record, true, true, false, Pipe::Taken(r"Another account on this computer (PC\eve)".into()), None);
+    assert!(
+        matches!(&taken, EngineState::Unreachable { reason, .. } if reason.starts_with(r"Another account on this computer (PC\eve) holds \\.\pipe\quayside_windows_engine") && reason.contains("sends it nothing")),
+        "not ready, with who holds the name: {taken:?}"
+    );
+}
+
+#[test]
+fn only_the_services_own_process_serves_the_engine() {
+    const SYSTEM: &str = "S-1-5-18";
+    const ADMINS: &str = "S-1-5-32-544";
+    assert!(trusted_server(Some(4120), Some(4120), Some(SYSTEM), None), "the service, as SYSTEM");
+    assert!(trusted_server(Some(4120), Some(4120), None, Some(ADMINS)), "its process can't be opened, but an administrator owns the pipe");
+    assert!(!trusted_server(Some(5300), Some(4120), Some(SYSTEM), None), "another process, even SYSTEM's");
+    assert!(!trusted_server(Some(5300), None, None, Some(SID)), "another account's pipe while the service rests");
+    assert!(!trusted_server(Some(4120), Some(4120), Some(SID), Some(SID)), "the service's PID, but not running as SYSTEM");
+    assert!(!trusted_server(None, Some(4120), Some(SYSTEM), None), "Windows didn't say who serves it");
+    assert!(!trusted_server(Some(0), Some(0), Some(SYSTEM), None));
+    assert!(
+        is_engine_pipe(r"\\.\pipe\quayside_windows_engine") && is_engine_pipe("//./pipe/Quayside_Windows_Engine") && !is_engine_pipe(r"\\.\pipe\docker_engine")
+    );
+}
+
+/// A stand-in for the engine's pipe, served by this test as another account could serve it while
+/// the service rests: detection, the Docker API endpoint's route and Resource saver's wake each
+/// refuse it and send it nothing. Skipped where the real engine holds the name.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stand_in_for_the_engines_pipe_is_refused_everywhere() {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    let Ok(first) = ServerOptions::new().first_pipe_instance(true).create(PIPE) else {
+        eprintln!("skipped: {PIPE} is in use here");
+        return;
+    };
+    // An instance for each connection the checks make.
+    let mut instances = vec![first];
+    for _ in 0..4 {
+        instances.push(ServerOptions::new().create(PIPE).unwrap());
+    }
+
+    let found = pipe().await;
+    assert_eq!(found, Pipe::Taken("Quayside itself".into()), "detection");
+    let record = Record { version: pinned(), ..Record::default() };
+    assert!(matches!(state(&record, true, true, false, found, None), EngineState::Unreachable { reason, .. } if reason.starts_with("Quayside itself holds")));
+
+    let windows = Backend { kind: EngineKind::WindowsContainers, exe: "docker.exe".into(), prefix: docker_prefix() };
+    let pool = crate::dockerapi::upstream::Pool::new(crate::dockerapi::upstream::route_for(&windows).await.unwrap());
+    let Err(refused) = pool.take().await else { panic!("the Docker API endpoint connected to a stand-in") };
+    assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied, "{refused}");
+    assert!(refused.to_string().contains("sends it nothing"), "{refused}");
+
+    let woke = crate::saver::engines::wake(None, &windows, &crate::saver::Plan::Service, None).await.unwrap_err();
+    assert!(
+        woke.to_string().contains("Quayside itself holds") || format!("{woke:?}").contains("Quayside itself holds"),
+        "Resource saver doesn't wake into it: {woke:?}"
+    );
+    drop(instances);
 }
 
 #[test]
@@ -300,6 +357,15 @@ fn the_timeline_follows_setup_through_a_restart_to_ready() {
     assert!(matches!(denied.verdict, Verdict::Broken { reason } if reason.contains("Another account")));
     let silent = setup::build(&Input { pipe: Some(Pipe::Open), ..set_up() });
     assert!(matches!(silent.verdict, Verdict::Broken { .. }));
+
+    // Something else serving the pipe's name: setting up again wouldn't help, so it's held, not broken.
+    let held = setup::build(&Input { pipe: Some(Pipe::Taken(r"Another account on this computer (PC\eve)".into())), ..set_up() });
+    assert!(
+        matches!(&held.verdict, Verdict::Held { reason } if reason.starts_with(r"Another account on this computer (PC\eve) holds \\.\pipe\quayside_windows_engine"))
+    );
+    assert_eq!(lamps(&held)[4], (StepId::Service, Lamp::Fail));
+    assert_eq!(held.steps[4].result, r"Another account on this computer (PC\eve) holds its pipe instead of the engine, so Quayside sends it nothing.");
+    assert_eq!(serde_json::to_value(&held.verdict).unwrap()["kind"], "held");
 }
 
 #[test]
@@ -363,7 +429,10 @@ fn the_setup_script_turns_features_on_then_installs_and_registers_the_service() 
             "Copy-Item",
             "Get-FileHash -Algorithm SHA256",
             "Mark 'result' ('checksum: '",
-            "icacls.exe",
+            "Claim $root",
+            "Claim $conf",
+            "[IO.File]::Delete($json)",
+            "[IO.File]::WriteAllText($json, '{}')",
             "'--register-service', '--service-name', $svc, '-H', 'npipe:////./pipe/quayside_windows_engine'",
             "'--config-file', $json, '--group', 'CONTOSO\\dana', '--exec-opt', 'isolation=process'",
             "'start=', 'demand'",
@@ -378,6 +447,101 @@ fn the_setup_script_turns_features_on_then_installs_and_registers_the_service() 
 
     let features_only = setup::setup_script(&AdminPlan { install: None, ..plan(true, false) }, &markers()).unwrap();
     assert!(!features_only.contains("--register-service") && !features_only.contains("Microsoft-Hyper-V"));
+    assert!(!features_only.contains("Add-Type"), "nothing to compile when there's no folder to check");
+}
+
+/// The data root is reused only when it's a real folder only SYSTEM and Administrators own and
+/// appear in; otherwise it's moved aside and a new one is made with those two in the same call.
+#[test]
+fn the_data_root_is_made_or_checked_without_following_links() {
+    let script = setup::setup_script(&plan(false, false), &markers()).unwrap();
+    in_order(
+        &script,
+        &[
+            // Opened as itself, never a link's target (FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).
+            "CreateFileW(p, 0x20080, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero)",
+            "if ((i[0] & 0x400) != 0) return \"link\";",
+            "if ((i[0] & 0x10) == 0) return \"file\";",
+            // Owner and every entry read from that handle.
+            "GetSecurityInfo(h, 1, 5,",
+            "if (!Admin(r.Owner)) return \"owner \"",
+            "if (r.DiscretionaryAcl == null) return \"open\";",
+            "if (!Admin(k.SecurityIdentifier)) return \"entry \"",
+            // A new folder has only SYSTEM and Administrators from the call that makes it.
+            "\"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)\"",
+            "CreateDirectoryW(p, ref sa)",
+            // Anything else is renamed aside with a timestamp and noted, then a new one made.
+            "$p + '.moved-' + (Get-Date -Format 'yyyyMMdd-HHmmss')",
+            "[QuaysideRoot]::Move($p, $to)",
+            "(Join-Path $dir 'moved'), \"$p|$to|$why`n\"",
+            "[QuaysideRoot]::Make($p)",
+            "if ($e -ne 183)",
+            "Mark 'step' 'engine'",
+            "Claim $root",
+            "Claim $conf",
+        ],
+    );
+    assert!(script.contains("bool Admin(SecurityIdentifier s) { return s != null && (s.Value == \"S-1-5-18\" || s.Value == \"S-1-5-32-544\"); }"));
+    for gone in ["icacls", "Get-Acl", "Set-Acl", "New-Item -ItemType Directory -Path $root", "Test-Path -LiteralPath $json"] {
+        assert!(!script.contains(gone), "{gone} follows links or leaves a moment others can add to the folder");
+    }
+    // The here-string that holds the helper ends at the start of a line, as PowerShell needs.
+    assert!(script.contains("\n'@\nfunction Claim("));
+    assert!(crate::wsldoctor::elevate::launcher(&setup::setup_script(&plan(true, true), &markers()).unwrap())[3].len() < 32_000, "fits on a command line");
+}
+
+/// Removal deletes the data root only when it passes the same check, with `rd /s /q`, which
+/// deletes links inside it instead of following them; a root that fails is left and said.
+#[test]
+fn removal_deletes_only_a_trusted_root_and_never_follows_links() {
+    let install = plan(false, false).install.unwrap();
+    let all = setup::remove_script(&install.program_dir, &install.data_root, true, &markers()).unwrap();
+    in_order(
+        &all,
+        &[
+            "public static string Check(string p)",
+            "Mark 'step' 'data'",
+            "$why = [QuaysideRoot]::Check($root)",
+            "if ($why -eq 'ok')",
+            "$env:QUAYSIDE_ROOT = $root",
+            "& cmd.exe /d /c rd /s /q '\"%QUAYSIDE_ROOT%\"'",
+            "if ([QuaysideRoot]::Check($root) -ne 'missing') { Mark 'left' $root }",
+            "elseif ($why -ne 'missing') { Mark 'kept' \"$root|$why\" }",
+        ],
+    );
+    assert!(!all.contains("Remove-Item -LiteralPath $root"), "Windows PowerShell's Remove-Item -Recurse can follow a junction");
+    let keep = setup::remove_script(&install.program_dir, &install.data_root, false, &markers()).unwrap();
+    assert!(!keep.contains("Add-Type"));
+}
+
+#[test]
+fn what_setup_moved_aside_or_left_is_said_after() {
+    let dir = crate::live::temp_dir("windows-ended");
+    let root = r"C:\ProgramData\Quayside Windows Engine";
+    std::fs::write(dir.join("moved"), format!("{root}|{root}.moved-20261228-101500|entry PC\\eve\n{root}\\config|{root}\\config.moved-20261228-101501|link\n"))
+        .unwrap();
+    std::fs::write(dir.join("result"), "done").unwrap();
+    let ended = Ended::read(&dir, Some(0));
+    assert_eq!(ended.moved.len(), 2);
+    let notes = ended.notes();
+    assert_eq!(
+        notes[0],
+        format!(
+            "{root} wasn't safe to reuse: its permissions let PC\\eve in, and only SYSTEM and Administrators should be. Setup moved it to {root}.moved-20261228-101500 and made a new one. Quayside doesn't use what's in it; look through it, then delete it."
+        )
+    );
+    assert!(notes[1].starts_with(&format!("{root}\\config wasn't safe to reuse: it's a link to another folder.")), "{}", notes[1]);
+    assert!(!ended.outcome().unwrap());
+
+    std::fs::write(dir.join("kept"), format!("{root}|owner PC\\eve")).unwrap();
+    std::fs::remove_file(dir.join("moved")).unwrap();
+    assert_eq!(
+        Ended::read(&dir, Some(0)).notes(),
+        vec![format!("Quayside didn't delete {root}: it belongs to PC\\eve, not to SYSTEM or Administrators. Check what's in it, then delete it yourself.")]
+    );
+    std::fs::remove_file(dir.join("kept")).unwrap();
+    assert!(Ended::read(&dir, Some(0)).notes().is_empty(), "nothing to say when nothing moved");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -399,12 +563,12 @@ fn removing_keeps_images_and_volumes_unless_asked() {
     in_order(&keep, &["Mark 'step' 'service'", "--unregister-service", "Mark 'step' 'files'", "Remove-Item -LiteralPath $bin", "Mark 'result' 'done'"]);
     assert!(!keep.contains("Mark 'step' 'data'") && !keep.contains("OptionalFeature"), "Windows' features stay as they are");
     let all = setup::remove_script(&install.program_dir, &install.data_root, true, &markers()).unwrap();
-    in_order(&all, &["Mark 'step' 'files'", "Mark 'step' 'data'", "Remove-Item -LiteralPath $root", "Mark 'left' $root"]);
+    in_order(&all, &["Mark 'step' 'files'", "Mark 'step' 'data'", "rd /s /q", "Mark 'left' $root"]);
 }
 
 #[test]
 fn the_administrator_steps_outcome_says_what_happened() {
-    let ended = |code: Option<i32>, result: Option<&str>| Ended { code, result: result.map(str::to_string), left: None }.outcome();
+    let ended = |code: Option<i32>, result: Option<&str>| Ended { code, result: result.map(str::to_string), ..Ended::default() }.outcome();
     assert!(ended(Some(crate::wsldoctor::elevate::DECLINED), None).unwrap_err().to_string().contains("didn't get administrator approval"));
     assert!(!ended(Some(0), Some("done")).unwrap());
     assert!(ended(Some(0), Some("restart")).unwrap());

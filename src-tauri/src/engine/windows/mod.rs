@@ -10,6 +10,12 @@
 //! administrators can change it, and registers the service. The service starts only when Quayside
 //! needs it, and your account may start and stop it and use its pipe, so nothing after setup asks
 //! for administrator rights again.
+//!
+//! Every account on a PC shares pipe names, and the service rests stopped, so another account can
+//! serve a pipe by the engine's name. Quayside trusts the pipe only while the service's own process
+//! serves it, running as SYSTEM (`trusted_server`): detection, each connection of the Docker API
+//! endpoint (`verify`) and Resource saver's wake all check, and anything else holding the name is
+//! shown with who it is and sent nothing.
 
 pub mod host;
 pub mod images;
@@ -170,27 +176,139 @@ pub fn registered() -> bool {
 }
 
 /// Whether the engine's pipe is there, and whether this account may open it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pipe {
+    /// Served by the engine's service: its own process, running as SYSTEM or an administrator.
     Open,
     Missing,
     /// It's there, but this account may not use it: another account set the engine up.
     Denied,
+    /// Something other than the engine's service holds the name, said as a sentence starts ("Another
+    /// account on this computer (PC\eve)"). Every account on a PC shares pipe names, so another
+    /// can serve this one while the service rests and receive what Docker clients send; Quayside
+    /// sends it nothing.
+    Taken(String),
 }
 
-/// Opens the pipe as a client and closes it again, without sending anything.
+/// Who may serve the engine's pipe: its service's process (`service`, as Windows' service manager
+/// says, while it runs), running as SYSTEM, which its token's user says when this account may read
+/// it, or the pipe's owner (SYSTEM, or the Administrators group for an elevated administrator)
+/// when it may not.
+pub fn trusted_server(server: Option<u32>, service: Option<u32>, user: Option<&str>, owner: Option<&str>) -> bool {
+    let elevated = |sid: &str| sid == "S-1-5-18" || sid == "S-1-5-32-544";
+    matches!((server, service), (Some(s), Some(p)) if s == p && p != 0) && (user.is_some_and(elevated) || owner.is_some_and(elevated))
+}
+
+/// What a client is told when something else holds the engine's pipe name.
+pub fn taken_reason(who: &str) -> String {
+    format!(
+        "{who} holds {PIPE}, the pipe Quayside's Windows engine listens on, so Quayside sends it nothing. Close that program or sign that account out, then start the engine."
+    )
+}
+
+/// Whether `path` names the engine's pipe, however its slashes and case are written.
+pub fn is_engine_pipe(path: &str) -> bool {
+    path.replace('/', "\\").eq_ignore_ascii_case(PIPE)
+}
+
+/// The service's process while it runs, from Windows' service manager. Setup lets this account
+/// read the service's status.
+#[cfg(windows)]
+pub fn service_pid() -> Option<u32> {
+    use windows_sys::Win32::System::Services::{
+        CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatusEx, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_QUERY_STATUS,
+        SERVICE_RUNNING, SERVICE_STATUS_PROCESS,
+    };
+    let name: Vec<u16> = SERVICE.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: null names the local computer's active database; the handle is closed below.
+    let manager = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT) };
+    if manager.is_null() {
+        return None;
+    }
+    // SAFETY: OpenServiceW takes the open manager and a NUL-terminated name; the handle is closed below.
+    let service = unsafe { OpenServiceW(manager, name.as_ptr(), SERVICE_QUERY_STATUS) };
+    // SAFETY: SERVICE_STATUS_PROCESS is plain integers, for which all zeros is a valid value.
+    let mut status: SERVICE_STATUS_PROCESS = unsafe { std::mem::zeroed() };
+    let mut needed = 0u32;
+    // SAFETY: `status` is a SERVICE_STATUS_PROCESS and its size is the size passed.
+    let ok = !service.is_null()
+        && unsafe {
+            QueryServiceStatusEx(
+                service,
+                SC_STATUS_PROCESS_INFO,
+                (&mut status as *mut SERVICE_STATUS_PROCESS).cast(),
+                size_of::<SERVICE_STATUS_PROCESS>() as u32,
+                &mut needed,
+            )
+        } != 0;
+    // SAFETY: each handle came from a successful Open* call and is closed once.
+    unsafe {
+        if !service.is_null() {
+            CloseServiceHandle(service);
+        }
+        CloseServiceHandle(manager);
+    }
+    (ok && status.dwCurrentState == SERVICE_RUNNING && status.dwProcessId != 0).then_some(status.dwProcessId)
+}
+
+#[cfg(not(windows))]
+pub fn service_pid() -> Option<u32> {
+    None
+}
+
+/// Checks who serves a connection to the engine's pipe, through the connection itself: the
+/// service's own process, as `trusted_server` says, or the error names who holds it and nothing
+/// is sent.
+#[cfg(windows)]
+pub fn verify(client: &tokio::net::windows::named_pipe::NamedPipeClient) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    let server = crate::mcp::pipe::server_of(client.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE);
+    judge(server).map_err(|who| taken_reason(&who))
+}
+
+/// Whether the engine's service serves this pipe, or who does instead.
+#[cfg(windows)]
+fn judge(server: crate::mcp::pipe::PipeServer) -> Result<(), String> {
+    let user = server.pid.and_then(|pid| crate::mcp::pipe::sid_of_pid(pid).ok());
+    if trusted_server(server.pid, service_pid(), user.as_deref(), server.owner.as_deref()) {
+        return Ok(());
+    }
+    use crate::dockerapi::holder;
+    let me = holder::Me::current().unwrap_or(holder::Me { user: String::new(), pid: std::process::id(), level: 0 });
+    let who = match server.pid {
+        Some(pid) if pid == me.pid => "Quayside itself".to_string(),
+        pid => holder::describe(&holder::Windows, &me, pid, server.owner).who(),
+    };
+    Err(who)
+}
+
+/// Opens the pipe as a client and closes it again, without sending anything, and checks who
+/// serves it (`trusted_server`).
 pub async fn pipe() -> Pipe {
+    pipe_named(PIPE).await
+}
+
+/// `pipe` for a pipe by `name`: the engine's, or a stand-in's in tests.
+pub async fn pipe_named(name: &str) -> Pipe {
     #[cfg(windows)]
     {
-        let peeked = tokio::task::spawn_blocking(|| crate::mcp::pipe::peek(PIPE)).await;
-        match peeked {
-            Ok(Ok(_)) => Pipe::Open,
-            Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => Pipe::Denied,
-            _ => Pipe::Missing,
-        }
+        let name = name.to_string();
+        let peeked = tokio::task::spawn_blocking(move || match crate::mcp::pipe::peek(&name) {
+            Ok(server) => match judge(server) {
+                Ok(()) => Pipe::Open,
+                Err(who) => Pipe::Taken(who),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Pipe::Denied,
+            Err(_) => Pipe::Missing,
+        })
+        .await;
+        peeked.unwrap_or(Pipe::Missing)
     }
     #[cfg(not(windows))]
-    Pipe::Missing
+    {
+        let _ = name;
+        Pipe::Missing
+    }
 }
 
 /// The engine's state from what Quayside knows without starting anything: the PC, setup's record,
@@ -211,6 +329,7 @@ pub fn state(record: &Record, registered: bool, has_cli: bool, restart_waiting: 
             version: Some(installed),
             reason: "The Windows engine belongs to another account on this PC. Set it up again from this account to use it here.".into(),
         },
+        Pipe::Taken(who) => EngineState::Unreachable { version: Some(installed), reason: taken_reason(&who) },
         Pipe::Open => match version.and_then(|(stdout, stderr)| super::docker::version_state(stdout, stderr)) {
             Some(EngineState::Ready { version }) => EngineState::Ready { version },
             Some(other) => other,
@@ -238,7 +357,7 @@ pub async fn detect() -> Detection {
     let mut answer = None;
     if registered && cli.is_some() {
         pipe = self::pipe().await;
-        if let (Pipe::Open, Some(exe)) = (pipe, cli.as_ref()) {
+        if let (Pipe::Open, Some(exe)) = (&pipe, cli.as_ref()) {
             let mut args = docker_prefix();
             args.extend(strings(&["version", "--format", "{{json .}}"]));
             answer = cli::capture(exe, &args, Duration::from_secs(20)).await.ok().map(|o| (o.stdout, o.stderr));
@@ -287,19 +406,23 @@ pub fn service_outcome(start: bool, code: Option<i32>, output: &str) -> EngineRe
     }
 }
 
-/// Starts the service and waits until the engine answers on its pipe.
+/// Starts the service and waits until the engine answers on its pipe. Something else holding the
+/// pipe's name keeps the engine from starting, so that's said at once, and nothing is sent to it.
 pub async fn start() -> EngineResult<()> {
+    if let Pipe::Taken(who) = pipe().await {
+        return Err(EngineError::NotReady { engine: EngineKind::WindowsContainers.display_name().into(), detail: taken_reason(&who) });
+    }
     let (out, code) = cli::capture_with_code(&sc()?, &strings(&["start", SERVICE]), Duration::from_secs(30)).await?;
     service_outcome(true, code, &format!("{}\n{}", out.stdout, out.stderr))?;
     wait_until_answers(START_LIMIT).await
 }
 
-/// Stops the service; its running containers stop with it.
+/// Stops the service; its running containers stop with it. Done once its process has gone.
 pub async fn stop() -> EngineResult<()> {
     let (out, code) = cli::capture_with_code(&sc()?, &strings(&["stop", SERVICE]), Duration::from_secs(30)).await?;
     service_outcome(false, code, &format!("{}\n{}", out.stdout, out.stderr))?;
     let deadline = Instant::now() + Duration::from_secs(60);
-    while pipe().await != Pipe::Missing {
+    while service_pid().is_some() || pipe().await == Pipe::Open {
         if Instant::now() > deadline {
             return Err(EngineError::Timeout(60));
         }
@@ -314,10 +437,14 @@ pub async fn restart() -> EngineResult<()> {
     start().await
 }
 
-/// Waits until the engine answers `docker version` on its pipe.
+/// Waits until the engine answers `docker version` on its pipe. Something else holding the pipe's
+/// name ends the wait at once, with who it is.
 pub async fn wait_until_answers(limit: Duration) -> EngineResult<()> {
     let deadline = Instant::now() + limit;
     loop {
+        if let Pipe::Taken(who) = pipe().await {
+            return Err(EngineError::NotReady { engine: EngineKind::WindowsContainers.display_name().into(), detail: taken_reason(&who) });
+        }
         let detection = detect().await;
         match &detection.state {
             EngineState::Ready { .. } => return Ok(()),

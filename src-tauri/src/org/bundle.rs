@@ -1477,6 +1477,46 @@ fn unpack_database(bytes_from: &mut dyn Read, to: &Path) -> EngineResult<()> {
     Ok(())
 }
 
+/// Installs a database from the bundle into `to`, hashing it again as it unpacks: it goes into a
+/// folder beside `to` first and moves in only once the whole entry matches the checksum checked
+/// before, so a bundle changed since then leaves `to` as it was.
+fn install_database(bundle: &Path, item: &Item, to: &Path) -> EngineResult<()> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(bundle)?).map_err(|e| EngineError::Io(e.to_string()))?;
+    let entry = zip.by_name(&item.file).map_err(|_| bad(format!("The bundle is missing {}.", item.file)))?;
+    let mut reader = Hashing { inner: entry.take(item.size + 1), hasher: Sha256::new(), read: 0 };
+    let name = to.file_name().map_or_else(|| "database".into(), |n| n.to_string_lossy().into_owned());
+    let staging = to.with_file_name(format!(".{name}-unpacking-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    let unpacked = unpack_database(&mut reader, &staging).and_then(|()| {
+        // The tar ends before the entry does when it's padded; the hash covers all of it.
+        std::io::copy(&mut reader, &mut std::io::sink())?;
+        if reader.read > item.size || hex(&std::mem::take(&mut reader.hasher).finalize()) != item.sha256 {
+            return Err(bad(format!("{} in the bundle changed after Quayside checked it, so Quayside didn't install it.", item.file)));
+        }
+        merge_into(&staging, to).map_err(EngineError::from)
+    });
+    let _ = fs::remove_dir_all(&staging);
+    unpacked
+}
+
+/// Moves everything under `from` into `to`, replacing files of the same name and keeping the rest.
+fn merge_into(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            merge_into(&entry.path(), &target)?;
+        } else {
+            if target.is_dir() {
+                fs::remove_dir_all(&target)?;
+            }
+            fs::rename(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
 /// Which scanner databases came from a bundle, so scans use them without updating.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1622,9 +1662,7 @@ pub async fn install(
                 let trivy = name == "trivy";
                 let to = if trivy { trivy_dir(data_dir) } else { grype_dir(data_dir) };
                 tokio::task::spawn_blocking(move || -> EngineResult<()> {
-                    let mut zip = zip::ZipArchive::new(fs::File::open(&path)?).map_err(|e| EngineError::Io(e.to_string()))?;
-                    let mut entry = zip.by_name(&item_c.file).map_err(|_| bad(format!("The bundle is missing {}.", item_c.file)))?;
-                    unpack_database(&mut entry, &to)?;
+                    install_database(&path, &item_c, &to)?;
                     if !trivy {
                         let config =
                             format!("db:\n  cache-dir: \"{}\"\n  auto-update: false\n  validate-age: false\n", to.to_string_lossy().replace('\\', "/"));
@@ -2168,6 +2206,38 @@ mod tests {
         let err = install(&data, &lied, &StandInPins, None, &CancellationToken::new(), &mut |_| {}).await.unwrap_err();
         assert!(err.to_string().contains("doesn't match its checksum") && err.to_string().contains("installed nothing"), "{err}");
         assert!(!data.exists(), "nothing was written");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The databases are hashed again as they unpack, so a bundle changed after the check, between
+    /// reading it and installing from it, changes nothing.
+    #[test]
+    fn a_database_that_changed_since_the_check_is_refused_and_writes_nothing() {
+        let dir = temp("database-rehash");
+        let bundle = dir.join("db.zip");
+        let tar = database_tar(&[("db/trivy.db", b"new"), ("db/metadata.json", b"{}")]);
+        let manifest = stand_in_bundle(&bundle, &[("database:trivy", Kind::Database, Group::Databases, "databases/trivy.tar", tar.clone())]);
+        let to = dir.join("trivy-cache");
+        fs::create_dir_all(to.join("db")).unwrap();
+        fs::write(to.join("db/trivy.db"), "old").unwrap();
+        fs::write(to.join("fanal.db"), "kept").unwrap();
+
+        // What the check read, against a bundle whose entry differs from it now.
+        let mut checked = manifest.items[0].clone();
+        checked.sha256 = sha256(b"what was there at the check");
+        let err = install_database(&bundle, &checked, &to).unwrap_err();
+        assert!(err.to_string().contains("changed after Quayside checked it"), "{err}");
+        assert_eq!(fs::read_to_string(to.join("db/trivy.db")).unwrap(), "old", "nothing written");
+        assert!(!to.join("db/metadata.json").exists());
+        checked.sha256 = manifest.items[0].sha256.clone();
+        checked.size = tar.len() as u64 - 1;
+        assert!(install_database(&bundle, &checked, &to).is_err(), "bigger than the manifest says");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "no unpacking folder left behind");
+
+        install_database(&bundle, &manifest.items[0], &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join("db/trivy.db")).unwrap(), "new");
+        assert!(to.join("db/metadata.json").is_file());
+        assert_eq!(fs::read_to_string(to.join("fanal.db")).unwrap(), "kept", "what else was there stays");
         let _ = fs::remove_dir_all(&dir);
     }
 

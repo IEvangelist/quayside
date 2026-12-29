@@ -14,7 +14,7 @@ use crate::{
         DevContainerApp,
         actions::{self, Action, Op, Who},
         commands::{list as list_all, rebuild_tools},
-        config::{DevConfig, Source},
+        config::{DevConfig, Read, Source, read_checked},
         paths,
         tool::JobEvent,
     },
@@ -59,6 +59,36 @@ fn on_this_computer(config: Option<&DevConfig>) -> Vec<String> {
             None => format!("initializeCommand runs {} on this computer, before the container exists.", c.command),
         })
         .collect()
+}
+
+/// Why an agent can't rebuild it, as run_container refuses the same: `runArgs` putting it on the
+/// host's network or another container's, or a service of its Compose files with such a
+/// `network_mode`.
+fn network_refusal(config: &DevConfig) -> Option<String> {
+    let mut reaching = Vec::new();
+    let mut args = config.run_args.iter();
+    while let Some(arg) = args.next() {
+        let mode = match arg.as_str() {
+            "--network" | "--net" => args.next().cloned(),
+            other => other.strip_prefix("--network=").or_else(|| other.strip_prefix("--net=")).map(str::to_string),
+        };
+        if let Some(mode) = mode.filter(|m| m.trim().eq_ignore_ascii_case("host") || m.contains(':')) {
+            reaching.push(format!("runArgs --network {mode}"));
+        }
+    }
+    if let Source::Compose { files, .. } = &config.source {
+        for file in files.iter().filter(|f| crate::mounts::may_touch(f)) {
+            if let Ok((project, _)) = crate::engine::compose::load_lenient(std::path::Path::new(file)) {
+                reaching.extend(super::stacks::reaching_networks(&project));
+            }
+        }
+    }
+    (!reaching.is_empty()).then(|| {
+        format!(
+            "Quayside doesn't let agents put a dev container on the host's network or another container's, as run_container doesn't: {}. Ask the user to rebuild it from Quayside.",
+            reaching.join(", ")
+        )
+    })
 }
 
 fn view(d: &DevContainerApp) -> Value {
@@ -126,6 +156,24 @@ pub(super) async fn rebuild(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mu
     if info.config_missing {
         return Err(Stop::Invalid(format!("{name}'s devcontainer.json isn't at {} anymore, so it can't be rebuilt.", info.config_file)));
     }
+    // Read now, not from the list: the prompt says what this file runs, and the rebuild refuses if
+    // it or a file it names changes before the Dev Container CLI reads them.
+    let (read, checked) = read_checked(&info.config_file, &info.folder);
+    let config = match read {
+        Read::Config(config) => *config,
+        Read::Invalid(p) => {
+            return Err(Stop::Invalid(format!(
+                "{name}'s devcontainer.json has a mistake on line {}, column {}: {} The user has to fix it before it can be rebuilt.",
+                p.line, p.column, p.message
+            )));
+        }
+        Read::Missing | Read::Unreadable(_) => {
+            return Err(Stop::Invalid(format!("{name}'s devcontainer.json can't be read at {} now, so it can't be rebuilt.", info.config_file)));
+        }
+    };
+    if let Some(refusal) = network_refusal(&config) {
+        return Err(Stop::Invalid(refusal));
+    }
     // Before asking: there's no point asking for something that can't run.
     let (cli, route) = rebuild_tools(&backend, &ctx.host.docker_reach())?;
     let removes = if dev.has_container() {
@@ -134,15 +182,14 @@ pub(super) async fn rebuild(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mu
         "Creates it: Quayside".into()
     };
     let cache = if a.no_cache { " without the build cache" } else { "" };
-    let config = info.config.as_ref();
-    let here = config.map(|c| c.lifecycle.iter().any(|l| l.on_host)).unwrap_or(false);
+    let here = config.lifecycle.iter().any(|l| l.on_host);
     let detail = format!(
         "{removes} runs the Dev Container CLI to build a new one from {}{cache} and run its lifecycle commands{}. The folder {} stays as it is.",
         info.config_file,
         if here { ": initializeCommand on this computer, the rest in the container" } else { "" },
         info.folder
     );
-    ask_reaching(ctx, spec, engine, format!("Rebuild {name}?"), detail, on_this_computer(config), consent).await?;
+    ask_reaching(ctx, spec, engine, format!("Rebuild {name}?"), detail, on_this_computer(Some(&config)), consent).await?;
     let backend = still_active(ctx, engine)?;
     // The old container goes before the new one comes: remembered, it stays listed meanwhile.
     crate::devcontainers::remember(&ctx.host.data_dir(), &info.folder, &info.config_file);
@@ -155,7 +202,7 @@ pub(super) async fn rebuild(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mu
     };
     let op = Op { action: Action::Rebuild, key: info.key.clone(), no_cache: a.no_cache };
     let who = Who { actor: Actor::from_client(&ctx.client), tool: Some(spec.name.to_string()) };
-    let result = actions::run(&backend, &dev, &op, who, Some((&cli, &route)), &job.token, &mut on_event).await;
+    let result = actions::run(&backend, &dev, &op, who, Some((&cli, &route)), Some(&checked), &job.token, &mut on_event).await;
     job.finish(&result);
     Ok(format!("{} It's on {on}; open it in VS Code from Quayside's Apps page.", result?))
 }

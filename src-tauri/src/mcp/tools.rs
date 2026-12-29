@@ -157,7 +157,17 @@ pub trait Host: Send + Sync + 'static {
     fn gateway(&self) -> Option<Arc<crate::gateway::Gateway>> {
         None
     }
+    /// The device nodes of the USB devices attached now where `backend`'s containers run, with each
+    /// device's name, as `list_usb_devices` reports them (`usb::attached_nodes`).
+    fn attached_devices(&self, backend: &Backend) -> AttachedDevices<'_> {
+        let backend = backend.clone();
+        Box::pin(async move { crate::usb::attached_nodes(&backend).await })
+    }
 }
+
+/// What `Host::attached_devices` answers: each attached device's nodes with its name, or why
+/// Quayside can't read them.
+pub(crate) type AttachedDevices<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<(crate::usb::Node, String)>, String>> + Send + 'a>>;
 
 // ───────────── The catalog ─────────────
 
@@ -3582,14 +3592,25 @@ async fn app_action(ctx: &Ctx, spec: &Spec, app: &str, remove_volumes: bool, con
     if action == AppAction::Stop && model.running == 0 {
         return Ok(format!("{} isn't running.", model.name));
     }
-    // The file may be one the agent wrote, so what it reaches on this computer is listed.
+    // The file may be one the agent wrote, so what it reaches on this computer is listed, a network
+    // mode reaching past the containers is refused, and the run reads exactly what was checked.
     let mut host = Vec::new();
-    if action == AppAction::Up && let Some(file) = known_file(&model) {
+    let mut checked = None;
+    if action == AppAction::Up
+        && let Some(file) = known_file(&model)
+    {
         detail.push_str(&preflight_note(&backend, &file).await);
-        host = stacks::reaching(ctx, Path::new(&file));
+        let (project, inputs) = stacks::load_checked(ctx, Path::new(&file));
+        if let Ok(project) = &project {
+            if let Some(refusal) = stacks::network_refusal(project) {
+                return Err(Stop::Invalid(refusal));
+            }
+            host = stacks::host_access(project);
+        }
+        checked = Some(inputs);
     }
     ask_reaching(ctx, spec, engine, title, detail, host, consent).await?;
-    let op = AppOp { action, name: model.name.clone(), file: known_file(&model), remove_volumes };
+    let op = AppOp { action, name: model.name.clone(), file: known_file(&model), remove_volumes, checked };
     run_app_op(ctx, spec, engine, op, verb, done).await
 }
 
@@ -5117,10 +5138,6 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
         Some("all") => crate::engine::gpus::Gpus::All,
         Some(other) => return Err(Stop::Invalid(format!("gpus is all, not {other}; leave it out for none."))),
     };
-    // USB and serial devices belong to a Labs feature (`usb`).
-    if !a.devices.is_empty() && !crate::usb::enabled() {
-        return Err(Stop::Invalid(crate::features::refusal(crate::features::FeatureId::UsbDevices)));
-    }
     if a.devices.len() > 10 {
         return Err(Stop::Invalid("At most 10 devices.".into()));
     }
@@ -5185,6 +5202,17 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let (mut run, mut detail) = run_plan(a, on)?;
+    // USB and serial devices belong to a Labs feature (`usb-devices`).
+    if !run.devices.is_empty() && !ctx.host.feature(crate::features::FeatureId::UsbDevices) {
+        return Err(Stop::Invalid(crate::features::refusal(crate::features::FeatureId::UsbDevices)));
+    }
+    // A device reaches past the container, so each is in the host list and it asks every time. Only
+    // the nodes of USB devices attached now pass: never a disk, memory or a whole bus.
+    let host = if run.devices.is_empty() {
+        Vec::new()
+    } else {
+        devices::for_container(&run.devices, ctx.host.attached_devices(&backend).await).map_err(Stop::Invalid)?
+    };
     if run.gpus != crate::engine::gpus::Gpus::None {
         let gpus = crate::host::gpu::engines::for_backend(&backend).await;
         if !gpus.all {
@@ -5208,7 +5236,7 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
             pull_scope(ctx, spec, &backend, &run.image, &mut detail, consent).await?
         }
     };
-    ask_with(ctx, spec, engine, &scope, title, detail, None, consent).await?;
+    ask_files(ctx, spec, engine, &scope, title, detail, None, Vec::new(), host, consent).await?;
     let backend = still_active(ctx, engine)?;
     use crate::engine::proxy::containers;
     containers::add_to_spec_with(&mut run, &additions, containers::folders_reach(&backend), containers::host_name(backend.kind, backend.in_wsl()), &[]);

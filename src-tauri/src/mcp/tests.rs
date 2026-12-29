@@ -42,6 +42,9 @@ struct FakeHost {
     /// Parallel stacks, on or off for this connection.
     stacks: Mutex<bool>,
     gateway: Mutex<Option<Arc<crate::gateway::Gateway>>>,
+    /// Stand-ins for the USB devices attached now where the engine runs. The usb-devices flag is on
+    /// while there are any. Nothing touches a real device.
+    usb: Mutex<Option<Vec<(crate::usb::Node, String)>>>,
 }
 
 impl Host for FakeHost {
@@ -99,7 +102,16 @@ impl Host for FakeHost {
     fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
 
     fn feature(&self, id: crate::features::FeatureId) -> bool {
-        if id == crate::features::FeatureId::ParallelStacks { *self.stacks.lock_safe() } else { crate::features::enabled(id) }
+        match id {
+            crate::features::FeatureId::ParallelStacks => *self.stacks.lock_safe(),
+            crate::features::FeatureId::UsbDevices => self.usb.lock_safe().is_some(),
+            _ => crate::features::enabled(id),
+        }
+    }
+
+    fn attached_devices(&self, _backend: &Backend) -> super::tools::AttachedDevices<'_> {
+        let nodes = self.usb.lock_safe().clone();
+        Box::pin(std::future::ready(nodes.ok_or_else(|| "there are no stand-in devices".to_string())))
     }
 }
 
@@ -115,6 +127,7 @@ fn host(engine: Option<Backend>) -> Arc<FakeHost> {
         dir: Mutex::new(std::env::temp_dir().join("quayside-mcp-test")),
         stacks: Mutex::new(false),
         gateway: Mutex::default(),
+        usb: Mutex::new(None),
     })
 }
 
@@ -562,6 +575,33 @@ async fn a_start_that_reaches_this_computer_asks_every_time() {
 
 crate::live::on_every_engine!(agents_cant_play_yaml_that_reaches_past_its_containers);
 
+/// A device an agent gives a container reaches past it: an attached one asks every time, even
+/// under Allow Changes and after Allow for This Session, and a disk, memory or a whole bus is
+/// refused before the user is asked. Stand-in devices: nothing touches real hardware.
+#[tokio::test(flavor = "multi_thread")]
+async fn devices_ask_every_time_and_only_attached_usb_ones_pass() {
+    use crate::usb::{Node, nodes::NodeKind};
+    let host = host(Some(missing_engine()));
+    let serial = Node { path: "/dev/ttyACM0".into(), kind: NodeKind::Serial, by_id: Some("/dev/serial/by-id/usb-Arduino_Uno-if00".into()) };
+    *host.usb.lock_safe() = Some(vec![(serial, "Arduino Uno".into())]);
+    *host.policy.lock_safe() = Level::AllowChanges;
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let (client, stop) = connect(host.clone(), "devices").await;
+    for refused in ["/dev/sda", "/dev/mem", "/dev/bus/usb", "/dev/nvme0n1"] {
+        let (failed, text) = call(&client, "run_container", json!({ "image": "alpine", "devices": [refused] })).await;
+        assert!(failed && text.contains(&format!("{refused} isn't a USB device attached now")), "{text}");
+    }
+    assert!(host.prompts.lock_safe().is_empty(), "refused before the user is asked");
+    for round in 1..=2 {
+        let (failed, text) = call(&client, "run_container", json!({ "image": "alpine", "devices": ["/dev/ttyACM0"] })).await;
+        assert!(failed, "allowed, then the missing engine fails it: {text}");
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts.len(), round, "asked every time: neither Allow Changes nor Allow for This Session answers for it");
+        assert_eq!(prompts.last().unwrap().host, ["The container gets Arduino Uno at /dev/ttyACM0 and can talk to the device directly."]);
+    }
+    stop.cancel();
+}
+
 /// Live: play_kube refuses YAML that reaches past its containers, naming each setting, before the
 /// user is asked or anything is made, even where changes are allowed. Other engines refuse it as
 /// Podman's alone.
@@ -587,6 +627,27 @@ async fn agents_cant_play_yaml_that_reaches_past_its_containers(b: Backend) {
             assert!(text.contains(said), "missing {said:?} in: {text}");
         }
         assert!(!b.pods().await.unwrap().iter().any(|p| p.name == "quayside-live-reach"), "nothing was made");
+    }
+    // What security review 5 played past the check: other cases, a merge key, a claim binding the
+    // host's root, a device asked for as a resource, and the annotations Podman acts on.
+    let review = "kind: Pod\nmetadata:\n  name: quayside-live-review\n  annotations: {io.podman.annotations.volumes-from/tool: other, container.apparmor.security.beta.kubernetes.io/tool: unconfined}\nspec:\n  base: &b {securityContext: {Privileged: true}}\n  HostPID: true\n  containers:\n    - {<<: *b, name: tool, image: docker.io/library/alpine:3.21, resources: {limits: {podman.io/device=/dev/sda: 1}}}\n---\nkind: PersistentVolumeClaim\nmetadata:\n  name: quayside-live-review\n  annotations: {volume.podman.io/type: none, volume.podman.io/device: /, volume.podman.io/mount-options: bind}\n";
+    let (failed, text) = call(&client, "play_kube", json!({ "yaml": review })).await;
+    assert!(failed, "{text}");
+    if kind == EngineKind::Podman {
+        for said in [
+            "Agents can't play YAML that reaches past its containers",
+            "sets hostPID: true",
+            "Container tool in Pod quayside-live-review sets privileged: true",
+            "gets the host's device /dev/sda",
+            "io.podman.annotations.volumes-from/tool",
+            "container.apparmor.security.beta.kubernetes.io/tool: unconfined",
+            "volume.podman.io/device: /",
+            "volume.podman.io/mount-options: bind",
+        ] {
+            assert!(text.contains(said), "missing {said:?} in: {text}");
+        }
+        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == "quayside-live-review"), "nothing was made");
+        assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == "quayside-live-review"), "no volume either");
     }
     assert!(host.prompts.lock_safe().is_empty(), "refused before the user is asked: {text}");
     assert!(host.jobs.lock_safe().is_empty(), "nothing ran");

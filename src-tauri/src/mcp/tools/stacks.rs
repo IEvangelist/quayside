@@ -50,6 +50,44 @@ fn load(ctx: &Ctx, file: &Path) -> Result<Project, Stop> {
     Ok(compose::load_at(file, Some(&place))?)
 }
 
+/// `load`, with every file the project was read from and its hash, for the run to check against
+/// (`AppOp::checked`).
+pub(super) fn load_checked(ctx: &Ctx, file: &Path) -> (Result<Project, Stop>, compose::Inputs) {
+    compose::recorded(|| load(ctx, file))
+}
+
+/// A service's `network_mode` that keeps it to networks of its own or of this file's other
+/// services: `bridge`, `none`, `default` or `service:<a service in this file>`. Any other mode
+/// (`host`, `container:…`, `ns:/proc/1/ns/net`, `slirp4netns:allow_host_loopback=true`, pasta's
+/// options) reaches the host's network or another container's namespaces.
+fn own_network(project: &Project, mode: &str) -> bool {
+    match mode {
+        "bridge" | "none" | "default" => true,
+        _ => mode.strip_prefix("service:").is_some_and(|s| project.service(s.trim()).is_some()),
+    }
+}
+
+/// Why an agent can't run the app, as run_container refuses the same: a service whose
+/// `network_mode` reaches past its containers.
+pub(super) fn network_refusal(project: &Project) -> Option<String> {
+    let reaching = reaching_networks(project);
+    (!reaching.is_empty()).then(|| {
+        format!(
+            "Quayside doesn't let agents run containers on the host's network or another container's, as run_container doesn't: {}. Use networks: and a network the file defines, or service: with a service in this file, or ask the user to start the app from Quayside.",
+            reaching.join(", ")
+        )
+    })
+}
+
+/// Each service whose `network_mode` reaches past its containers, as `web (network_mode: host)`.
+pub(super) fn reaching_networks(project: &Project) -> Vec<String> {
+    project
+        .services
+        .iter()
+        .filter_map(|s| s.extras.network_mode.as_deref().filter(|m| !own_network(project, m)).map(|m| format!("{} (network_mode: {m})", s.name)))
+        .collect()
+}
+
 /// `web on 127.0.0.1:43000, api on 127.0.0.1:43080`.
 fn ports_text(stack: &Stack) -> String {
     stack.ports.iter().map(|p| format!("{} on 127.0.0.1:{}", p.service, p.host)).collect::<Vec<_>>().join(", ")
@@ -95,8 +133,12 @@ pub(super) fn host_access(project: &Project) -> Vec<String> {
         if o.privileged {
             out.push(format!("{name} runs privileged (privileged: true), with the host's devices and every capability."));
         }
-        if s.extras.network_mode.as_deref().is_some_and(|m| m.eq_ignore_ascii_case("host")) {
-            out.push(format!("{name} uses the host's network instead of its own (network_mode: host)."));
+        match s.extras.network_mode.as_deref() {
+            Some(mode) if mode.eq_ignore_ascii_case("host") => out.push(format!("{name} uses the host's network instead of its own (network_mode: host).")),
+            Some(mode) if !own_network(project, mode) => {
+                out.push(format!("{name} uses network_mode: {mode}, which reaches the host's network or another container's namespaces."))
+            }
+            _ => {}
         }
         if !o.cap_add.is_empty() {
             out.push(format!("{name} adds the capabilities {} (cap_add).", o.cap_add.join(", ")));
@@ -134,19 +176,17 @@ pub(super) fn host_access(project: &Project) -> Vec<String> {
     out
 }
 
-/// What reaches this computer in the app at `file`, as `host_access` says; nothing when the file
-/// doesn't read, since starting it fails on that first.
-pub(super) fn reaching(ctx: &Ctx, file: &Path) -> Vec<String> {
-    load(ctx, file).map(|project| host_access(&project)).unwrap_or_default()
-}
-
 /// start_app with a path: the app in that folder, as its worktree's stack when Parallel stacks
 /// makes one. Opening it is part of starting it, so the user is asked once.
 pub(super) async fn start_at(ctx: &Ctx, spec: &Spec, path: &str, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let file = compose_file(path)?;
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
-    let project = load(ctx, &file)?;
+    let (project, checked) = load_checked(ctx, &file);
+    let project = project?;
+    if let Some(refusal) = network_refusal(&project) {
+        return Err(Stop::Invalid(refusal));
+    }
     let model = crate::appmodel::build(&project.name, Some(&project), &[], false);
     let (action, title, mut detail, verb, done) = app_plan("start_app", &model, false, on)?;
     match &project.stack {
@@ -163,7 +203,7 @@ pub(super) async fn start_at(ctx: &Ctx, spec: &Spec, path: &str, consent: &mut O
     detail.push_str(&preflight_note(&backend, &project.file).await);
     ask_reaching(ctx, spec, engine, title, detail, host_access(&project), consent).await?;
     crate::apps::remember(&ctx.host.data_dir(), engine, &project);
-    let op = AppOp { action, name: project.name.clone(), file: Some(project.file.clone()), remove_volumes: false };
+    let op = AppOp { action, name: project.name.clone(), file: Some(project.file.clone()), remove_volumes: false, checked: Some(checked) };
     let mut reply = run_app_op(ctx, spec, engine, op, verb, done).await?;
     // Read again: a port another program held may have moved as it started.
     if action == AppAction::Up
@@ -263,5 +303,24 @@ services:
         assert!(under(&app.join("data").to_string_lossy(), &app.to_string_lossy()) && !under(&shared, &app.to_string_lossy()));
         assert!(!under(&format!("{}x", app.to_string_lossy()), &app.to_string_lossy()), "a sibling with a longer name isn't inside");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_network_mode_past_the_apps_own_networks_is_refused_for_an_agent() {
+        let project = |mode: &str| {
+            let text = format!("name: probe\nservices:\n  web:\n    image: nginx\n  side:\n    image: alpine\n    network_mode: \"{mode}\"\n");
+            compose::parse(&text, Path::new("compose.yaml"), Path::new("."), &Default::default()).unwrap()
+        };
+        for mode in ["host", "container:db", "ns:/proc/1/ns/net", "slirp4netns:allow_host_loopback=true", "pasta:--map-gw", "HOST"] {
+            let p = project(mode);
+            let refusal = network_refusal(&p).unwrap_or_else(|| panic!("{mode} passed"));
+            assert!(refusal.contains(&format!("side (network_mode: {mode})")) && refusal.contains("as run_container doesn't"), "{refusal}");
+            assert!(host_access(&p).iter().any(|h| h.starts_with("side uses")), "and it's listed, so it asks every time: {:?}", host_access(&p));
+        }
+        for mode in ["bridge", "none", "default", "service:web"] {
+            let p = project(mode);
+            assert_eq!(network_refusal(&p), None, "{mode}");
+            assert!(host_access(&p).is_empty(), "{mode}: {:?}", host_access(&p));
+        }
     }
 }

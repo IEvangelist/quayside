@@ -229,13 +229,145 @@ fn a_containers_copy_in_a_pod_uses_the_pods_network() {
 
 #[test]
 fn kube_yaml_splits_into_its_objects() {
-    assert_eq!(kube::documents("a: 1\n---\n# only a comment\n---   \nb: 2\n...\n").len(), 2);
+    let docs = kube::objects("kind: Pod\nmetadata: {name: a}\n---\n# only a comment\n---   \nkind: Pod\nmetadata: {name: b}\n...\n").unwrap();
+    assert_eq!(docs.len(), 2, "the comment-only document is left out");
+    // A document can start on its marker's line, as yaml.v3 reads it; it isn't dropped.
+    let inline = kube::objects("kind: Pod\nmetadata: {name: a}\n--- {kind: Pod, metadata: {name: hidden}}\n").unwrap();
+    assert_eq!(inline.iter().filter_map(|o| o.pointer("/metadata/name")).collect::<Vec<_>>(), ["a", "hidden"]);
     let list = kube::objects("kind: List\nitems:\n  - kind: Pod\n    metadata: {name: a}\n  - kind: Pod\n    metadata: {name: b}\n").unwrap();
     assert_eq!(list.len(), 2, "a List's items");
     let broken = kube::objects("kind: Pod\n---\nkind: [unclosed\n").unwrap_err();
     assert!(matches!(&broken, EngineError::InvalidInput(m) if m.starts_with("Document 2 isn't YAML")), "{broken:?}");
     assert!(matches!(kube::objects("- just\n- a list\n"), Err(EngineError::InvalidInput(m)) if m.contains("isn't a Kubernetes object")));
     assert!(kube::objects(&"x".repeat(kube::MAX_YAML + 1)).is_err());
+}
+
+/// The YAML security review 5 played past the check: fields in other cases, a merge key, a
+/// document on its marker's line, a claim that binds the host's root, a device asked for as a
+/// resource, and the annotations Podman and the runtime act on.
+const REVIEW: &str = r#"apiVersion: v1
+kind: Pod
+x-shared: &shared
+  HostNetwork: true
+  SecurityContext: {SeccompProfile: {Type: Localhost, LocalhostProfile: lax.json}}
+metadata:
+  name: review
+  annotations:
+    io.podman.annotations.volumes-from/tool: host-mounter
+    seccomp.security.alpha.kubernetes.io/pod: unconfined
+    container.apparmor.security.beta.kubernetes.io/tool: unconfined
+    run.oci.hooks.stdout: /etc/cron.d/quayside
+    io.podman.annotations.label/tool: disable
+spec:
+  <<: *shared
+  Volumes:
+    - Name: root
+      HostPath: {path: /}
+  Containers:
+    - Name: tool
+      Image: docker.io/library/alpine:3.21
+      SecurityContext: {Privileged: true, ProcMount: Unmasked}
+      Resources:
+        Limits:
+          podman.io/device=/dev/sda: 1
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hostroot
+  annotations:
+    volume.podman.io/type: none
+    volume.podman.io/device: /
+    volume.podman.io/mount-options: bind
+    volume.podman.io/import-source: /etc/shadow
+spec: {accessModes: [ReadWriteOnce]}
+--- {apiVersion: v1, kind: Pod, metadata: {name: hidden}, spec: {hostIPC: true, containers: [{name: x, image: "docker.io/library/alpine:3.21"}]}}
+"#;
+
+fn nothing_there() -> (HashSet<String>, HashSet<String>) {
+    (HashSet::new(), HashSet::new())
+}
+
+#[test]
+fn yaml_is_read_as_podman_reads_it_and_every_way_in_is_named() {
+    let (none, no_names) = nothing_there();
+    let existing = Existing { pods: &[], volumes: &none, secrets: &no_names, containers: &[], images: &none, elsewhere: None };
+    let found = kube::objects(REVIEW).unwrap();
+    let plan = kube::plan(&found, false, &existing);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    let said = plan.host.join("\n");
+    for expected in [
+        "Pod review sets hostNetwork: true, which puts it on the host's network instead of its own.",
+        "Pod review mounts the host folder / as root (hostPath).",
+        "Pod review uses the seccomp profile lax.json from the computer Podman runs on (seccompProfile: Localhost).",
+        "Container tool in Pod review sets privileged: true, which gives it the host's devices and every capability.",
+        "Container tool in Pod review sets procMount: Unmasked",
+        "Container tool in Pod review gets the host's device /dev/sda (resources: podman.io/device=/dev/sda).",
+        "Pod review gives container tool the volumes of host-mounter, with any host folders they mount (io.podman.annotations.volumes-from/tool).",
+        "Pod review sets seccomp.security.alpha.kubernetes.io/pod: unconfined, which lifts the limits on the system calls its containers make.",
+        "Pod review sets container.apparmor.security.beta.kubernetes.io/tool: unconfined, which lifts AppArmor's limits on that container.",
+        "Pod review sets run.oci.hooks.stdout, which the container runtime acts on outside the containers.",
+        "Pod review sets io.podman.annotations.label/tool: disable, which changes how SELinux confines container tool.",
+        "PersistentVolumeClaim hostroot sets volume.podman.io/device: /, which mounts that from the computer Podman runs on as the volume.",
+        "PersistentVolumeClaim hostroot sets volume.podman.io/type: none",
+        "PersistentVolumeClaim hostroot sets volume.podman.io/mount-options: bind",
+        "PersistentVolumeClaim hostroot imports /etc/shadow, a file on the computer Podman runs on, into the volume (volume.podman.io/import-source).",
+        "Pod hidden sets hostIPC: true, which shares the host's shared memory with it.",
+    ] {
+        assert!(said.contains(expected), "missing {expected:?} in:\n{said}");
+    }
+    assert_eq!(plan.pods.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["review", "hidden"]);
+
+    // A plain pod still plays, and a tmpfs claim reaches nothing.
+    let plain = "apiVersion: v1\nkind: Pod\nmetadata: {name: plain}\nspec:\n  containers:\n    - name: web\n      image: nginx\n      ports: [{containerPort: 80, hostPort: 8080, hostIP: 127.0.0.1}]\n---\nkind: PersistentVolumeClaim\nmetadata:\n  name: scratch\n  annotations: {volume.podman.io/type: tmpfs, volume.podman.io/device: tmpfs, volume.podman.io/mount-options: size=64m}\n";
+    let plain = kube::plan(&kube::objects(plain).unwrap(), false, &existing);
+    assert!(plain.host.is_empty() && plain.problems.is_empty(), "{:?} {:?}", plain.host, plain.problems);
+
+    // Each runtime annotation, the Kelvin sign Go folds to a k, and an image from the host's files.
+    let more = "kind: Pod\nmetadata:\n  name: more\n  annotations: {org.systemd.property.DeviceAllow: \"/dev/sda rwm\", io.containers.trace-syscall: \"of:/etc/x\", io.podman.annotations.userns: \"ns:/proc/1/ns/user\", io.podman.annotations.device-cgroup-rule/x: \"b *:* rwm\"}\n  labels: {PODMAN_SYSTEMD_UNIT: sshd.service}\nspec:\n  hostNetwor\u{212A}: true\n  containers:\n    - {name: x, image: \"docker-archive:/home/me/x.tar\", resources: {requests: {nvidia.com/gpu=all: 1, cpu: 1}}}\n";
+    let more = kube::plan(&kube::objects(more).unwrap(), false, &existing).host.join("\n");
+    for expected in [
+        "Pod more sets hostNetwork: true",
+        "Pod more sets org.systemd.property.DeviceAllow, a systemd setting",
+        "Pod more sets io.containers.trace-syscall, which writes a file",
+        "Pod more joins the user namespace ns:/proc/1/ns/user",
+        "Pod more lets container x use the host's devices b *:* rwm",
+        "Pod more names the systemd unit sshd.service in the label PODMAN_SYSTEMD_UNIT",
+        "Container x in Pod more takes its image from docker-archive:/home/me/x.tar, files on the computer Podman runs on",
+        "Container x in Pod more gets the host's device nvidia.com/gpu=all",
+    ] {
+        assert!(more.contains(expected), "missing {expected:?} in:\n{more}");
+    }
+    assert!(!more.contains("cpu"), "cpu is a resource, not a device: {more}");
+}
+
+#[test]
+fn podman_plays_the_yaml_quayside_read() {
+    let found = kube::objects(REVIEW).unwrap();
+    let played = kube::yaml_of(&found);
+    assert!(!played.contains("<<") && !played.contains("HostNetwork"), "{played}");
+    assert!(played.contains("\"hostNetwork\": true") && played.contains("\"privileged\": true"), "merged and named as Kubernetes names them:\n{played}");
+    assert_eq!(kube::objects(&played).unwrap(), found, "Podman's copy reads back as what was checked");
+
+    // A character libyaml would take for a line break is escaped, so it reads back the same.
+    let odd = kube::objects("kind: Pod\nmetadata: {name: a, annotations: {note: \"one\u{2028}two\u{85}three\"}}\n").unwrap();
+    let played = kube::yaml_of(&odd);
+    assert!(played.contains("one\\u2028two\\u0085three") && !played.contains('\u{2028}'), "{played}");
+    assert_eq!(kube::objects(&played).unwrap(), odd);
+
+    // Numbers as yaml.v3 reads them: 0644 is octal, as Kubernetes files mean it.
+    let mode = kube::objects("kind: Pod\nmetadata: {name: a}\nspec: {volumes: [{name: c, configMap: {name: c, defaultMode: 0644}}]}\n").unwrap();
+    assert_eq!(mode[0].pointer("/spec/volumes/0/configMap/defaultMode"), Some(&json!(420)));
+}
+
+#[test]
+fn a_field_written_twice_in_any_case_is_refused() {
+    let err = kube::objects("kind: Pod\nmetadata: {name: a}\nspec: {hostNetwork: false, HostNetwork: true, containers: []}\n").unwrap_err();
+    assert!(matches!(&err, EngineError::InvalidInput(m) if m.contains("writes hostNetwork twice") && m.contains("HostNetwork")), "{err:?}");
+    // Labels and annotations are data: keys that differ only in case are two of them.
+    assert!(kube::objects("kind: Pod\nmetadata: {name: a, labels: {App: x, app: y}}\n").is_ok());
+    // An exact repeat is refused as yaml.v3 refuses it.
+    assert!(kube::objects("kind: Pod\nkind: Pod\n").is_err());
 }
 
 #[test]
@@ -357,9 +489,14 @@ fn kube_arguments_and_paths() {
     let file = std::env::temp_dir().join("shop.yaml");
     let mut expected = strings(&["kube", "play", "--replace", "--start=false"]);
     expected.push(file.display().to_string());
-    assert_eq!(kube::args_play(&file, true, false), expected);
-    assert_eq!(kube::args_play(&file, false, true).len(), 3);
-    assert_eq!(kube::args_play(std::path::Path::new("-"), false, true), strings(&["kube", "play", "-"]), "Podman over SSH reads the YAML on stdin");
+    assert_eq!(kube::args_play(&file, true, false, false), expected);
+    assert_eq!(kube::args_play(&file, false, true, false).len(), 3);
+    assert_eq!(kube::args_play(std::path::Path::new("-"), false, true, false), strings(&["kube", "play", "-"]), "Podman over SSH reads the YAML on stdin");
+    assert_eq!(
+        kube::args_play(std::path::Path::new("-"), false, true, true),
+        strings(&["kube", "play", "--build=false", "-"]),
+        "Podman's own client never builds from a folder named after an image"
+    );
 
     let dir = std::env::temp_dir();
     assert!(kube::yaml_path("shop.yaml", false).is_err(), "a relative path");

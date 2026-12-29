@@ -191,7 +191,9 @@ function status(): WindowsStatus {
     if (!containersOn) changes.push(change("Turn on Windows' Containers feature.", true, true));
     changes.push(change(`Copy the engine into ${PROGRAMS}, where only administrators can change it, and check its SHA-256 there.`, true, false));
     changes.push(change(`Register the service ${SERVICE}, listening on ${PIPE}. It starts only when Quayside needs it.`, true, false));
-    changes.push(change(`Keep its images, containers and volumes in ${DATA}.`, true, false));
+    changes.push(
+      change(`Keep its images, containers and volumes in ${DATA}, which only administrators can change. A folder there that others can change, or a link, is moved aside first.`, true, false),
+    );
     changes.push(change("Let your account start and stop the service and use its pipe, so Quayside never asks for administrator rights again.", true, false));
   }
   const verdict: WindowsStatus["verdict"] = blocked

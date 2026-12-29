@@ -14,7 +14,8 @@ pub fn override_for(file: &Path) -> Option<PathBuf> {
         _ => return None,
     };
     let dir = file.parent()?;
-    ["yaml", "yml"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.is_file())
+    // A missing one is noted as looked for, so one made later counts as a change (`compose::Inputs`).
+    ["yaml", "yml"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| super::compose::input_exists(p))
 }
 
 fn key(k: &str) -> Yaml {

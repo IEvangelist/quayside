@@ -2,8 +2,11 @@
 //! Podman (other engines refuse with their reason). `pod_action` and `play_kube` ask first, and
 //! `play_kube` shows the plan of what the YAML makes. An agent can't play YAML that reaches past its
 //! containers (`KubePlan::host`), as `run_container` holds it to named volumes, its own network
-//! and ports on 127.0.0.1, and every image the YAML names goes through the organization's
-//! registry list. No tool takes a secret's value: an agent's
+//! and ports on 127.0.0.1: that covers Podman's own ways in too, such as a PersistentVolumeClaim
+//! annotated to bind a host folder, a device asked for as a resource, and annotations the runtime
+//! acts on. The YAML is read as Podman reads it and Podman gets what was read (`kube::yaml_of`),
+//! and every image the YAML names goes through the organization's registry list. No tool takes a
+//! secret's value: an agent's
 //! arguments go to the call log, so secrets are made in Quayside's window, and YAML with a Secret
 //! in it is refused here for the same reason.
 
@@ -143,9 +146,9 @@ pub(super) async fn play(ctx: &Ctx, spec: &Spec, a: PlayArgs, consent: &mut Opti
     if let Some(refusal) = reaches_host(&plan.host) {
         return Err(Stop::Invalid(refusal));
     }
-    // Every image it names, whether or not the engine has it, as an agent's pull would be.
-    for image in plan.pods.iter().flat_map(|p| &p.containers).map(|c| c.image.as_str()) {
-        crate::org::allow::enforce(backend.kind, image)?;
+    // Every image it names, mounted ones too, whether or not the engine has it, as an agent's pull would be.
+    for (image, _) in crate::podman::kube::images(&crate::podman::kube::objects(&a.yaml)?) {
+        crate::org::allow::enforce(backend.kind, &image)?;
     }
     let (engine, on) = (backend.kind, backend.kind.display_name());
     ask(ctx, spec, engine, "Play this Kubernetes YAML?".into(), plan_text(&plan, on), consent).await?;
@@ -177,6 +180,43 @@ mod tests {
         assert!(matches!(holds_secret("kind: Pod\nmetadata: {name: a}\n---\nkind: Secret\nmetadata: {name: b}\nstringData: {x: y}\n"), Ok(true)));
         assert!(matches!(holds_secret("kind: Pod\nmetadata: {name: a}\n"), Ok(false)));
         assert!(holds_secret("kind: [").is_err());
+    }
+
+    #[test]
+    fn an_agent_cant_play_what_podman_reads_as_reaching_the_host() {
+        use std::collections::HashSet;
+
+        use crate::podman::kube::{self, Existing};
+        let (none, no_names) = (HashSet::new(), HashSet::new());
+        let existing = Existing { pods: &[], volumes: &none, secrets: &no_names, containers: &[], images: &none, elsewhere: None };
+        let refused = |yaml: &str| reaches_host(&kube::plan(&kube::objects(yaml).unwrap(), false, &existing).host);
+        for (yaml, says) in [
+            ("kind: Pod\nmetadata: {name: a}\nSpec: {HostNetwork: true, Containers: [{name: x, image: alpine}]}\n", "sets hostNetwork: true"),
+            (
+                "kind: Pod\nmetadata: {name: a}\nspec:\n  base: &b {securityContext: {privileged: true}}\n  containers: [{<<: *b, name: x, image: alpine}]\n",
+                "sets privileged: true",
+            ),
+            (
+                "kind: PersistentVolumeClaim\nmetadata: {name: c, annotations: {volume.podman.io/type: none, volume.podman.io/device: /, volume.podman.io/mount-options: bind}}\n",
+                "volume.podman.io/device: /",
+            ),
+            (
+                "kind: Pod\nmetadata: {name: a}\nspec: {containers: [{name: x, image: alpine, resources: {limits: {podman.io/device=/dev/mem: 1}}}]}\n",
+                "device /dev/mem",
+            ),
+            (
+                "kind: Pod\nmetadata: {name: a, annotations: {io.podman.annotations.volumes-from/x: host}}\nspec: {containers: [{name: x, image: alpine}]}\n",
+                "the volumes of host",
+            ),
+            (
+                "kind: Pod\nmetadata: {name: a, annotations: {seccomp.security.alpha.kubernetes.io/pod: unconfined}}\nspec: {containers: [{name: x, image: alpine}]}\n",
+                "unconfined",
+            ),
+        ] {
+            let refusal = refused(yaml).unwrap_or_else(|| panic!("an agent may play {yaml}"));
+            assert!(refusal.starts_with("Agents can't play YAML that reaches past its containers") && refusal.contains(says), "{refusal}");
+        }
+        assert_eq!(refused("kind: Pod\nmetadata: {name: a}\nspec: {containers: [{name: x, image: alpine}]}\n"), None, "a plain pod still plays");
     }
 
     #[test]

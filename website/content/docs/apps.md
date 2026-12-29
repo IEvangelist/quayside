@@ -164,7 +164,7 @@ The override replaces the stack's ports with `!override`, which needs Docker Com
 
 ### Agents
 
-An agent working in a worktree can give [`start_app`](/docs/mcp-server) a path in it, such as the folder it works in, and Quayside starts that worktree's stack. You're asked first, as for any start, and the question names the stack and its ports. With the flag on, the `stacks` toolset's `get_stack` tells an agent which app a worktree runs as and where each of its services listens.
+An agent working in a worktree can give [`start_app`](/docs/mcp-server) a path in it, such as the folder it works in, and Quayside starts that worktree's stack. You're asked first, as for any start, and the question names the stack and its ports. With the flag on, the `stacks` toolset's `get_stack` tells an agent which app a worktree runs as and where each of its services listens. An agent's start runs only the files you were asked about: if the compose file, an env file or an override changes before it runs, Quayside refuses it and names the file, and a service on the host's network or another container's is refused for agents (see [Starts that reach this computer](/docs/mcp-server#starts-that-reach-this-computer)).
 
 ### With the flag off
 

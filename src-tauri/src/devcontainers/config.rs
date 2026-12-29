@@ -159,6 +159,49 @@ pub fn read(config: &str, folder: &str) -> Read {
     }
 }
 
+/// `read`, now, with every file a rebuild builds from and the SHA-256 of what was read: the
+/// devcontainer.json, the Dockerfile and Compose files it names with each file those read (env
+/// files, `extends`, `include`), and its local features' devcontainer-feature.json. A rebuild for an
+/// agent checks them again just before the Dev Container CLI reads them, and refuses when any
+/// changed (`compose::Inputs::changed`).
+pub fn read_checked(config: &str, folder: &str) -> (Read, crate::engine::compose::Inputs) {
+    let mut inputs = crate::engine::compose::Inputs::default();
+    let path = Path::new(config);
+    let bytes = crate::mounts::may_touch(config).then(|| std::fs::read(path).ok()).flatten();
+    inputs.add(path, bytes.as_deref());
+    let read = match &bytes {
+        Some(b) if b.len() as u64 <= MAX_BYTES => parse(&String::from_utf8_lossy(b), config, folder),
+        _ => read(config, folder),
+    };
+    if let Read::Config(c) = &read {
+        match &c.source {
+            Source::Dockerfile { dockerfile, .. } => add_input(&mut inputs, dockerfile),
+            Source::Compose { files, .. } => {
+                for file in files {
+                    add_input(&mut inputs, file);
+                    if crate::mounts::may_touch(file) {
+                        let (_, read) = crate::engine::compose::recorded(|| crate::engine::compose::load_lenient(Path::new(file)));
+                        inputs.extend(read);
+                    }
+                }
+            }
+            _ => {}
+        }
+        for feature in c.features.iter().filter(|f| f.id.starts_with("./") || f.id.starts_with("../")) {
+            add_input(&mut inputs, &paths::join(&paths::parent(config), &[feature.id.as_str(), "devcontainer-feature.json"]));
+        }
+    }
+    (read, inputs)
+}
+
+/// Notes a file a rebuild reads, with its hash, or as missing.
+fn add_input(inputs: &mut crate::engine::compose::Inputs, file: &str) {
+    if crate::mounts::may_touch(file) {
+        let path = Path::new(file);
+        inputs.add(path, std::fs::read(path).ok().as_deref());
+    }
+}
+
 /// Summarizes a devcontainer.json's text. Relative paths in it are from the file's own folder.
 pub fn parse(text: &str, config: &str, folder: &str) -> Read {
     match jsonc::parse(text) {

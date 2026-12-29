@@ -3,7 +3,9 @@
 //! [`screen_start`] once it's awake:
 //!
 //! - Pulls (`POST /images/create`, libpod's `/images/pull`) and pushes (`/images/{name}/push`, and
-//!   libpod's image and manifest list pushes), against `registries.allow`.
+//!   libpod's image and manifest list pushes), against `registries.allow`. Docker's plugin pulls,
+//!   upgrades and pushes count too, and so do Swarm service creates and updates, by the image their
+//!   spec names.
 //! - Builds (`POST /build`, libpod's `/build`). The context streams in as a tar, and the Dockerfile
 //!   is read out of it as it goes by and its base images checked; what was read goes on to the
 //!   engine ahead of the rest. The rest is read too, and a second Dockerfile in it, or a link where
@@ -186,6 +188,15 @@ enum Op {
     },
     /// libpod's Kubernetes play (`play/kube`, `kube/play` from Podman 5).
     KubePlay,
+    /// Docker's plugin pull (`plugins/pull`) or upgrade (`plugins/{name}/upgrade`), from the
+    /// registry its `remote` names.
+    PluginPull,
+    /// Docker's plugin push, to the registry its name names.
+    PluginPush {
+        name: String,
+    },
+    /// A Swarm service's create or update, which pulls the image its spec names.
+    Service,
     Other,
 }
 
@@ -213,6 +224,10 @@ impl Op {
             ["containers", id, "start" | "restart"] => Op::Start { id: id.to_string() },
             ["pods", name, "start" | "restart"] if libpod => Op::PodStart { name: name.to_string() },
             ["play", "kube"] | ["kube", "play"] if libpod => Op::KubePlay,
+            ["plugins", "pull"] if !libpod => Op::PluginPull,
+            ["plugins", name @ .., "upgrade"] if !libpod && !name.is_empty() => Op::PluginPull,
+            ["plugins", name @ .., "push"] if !libpod && !name.is_empty() => Op::PluginPush { name: name.join("/") },
+            ["services", "create"] | ["services", _, "update"] if !libpod => Op::Service,
             _ => Op::Other,
         }
     }
@@ -226,7 +241,8 @@ impl Op {
             Op::ManifestPush { .. } => &["destination"],
             Op::Build { .. } => &["dockerfile", "buildargs", "cachefrom", "cacheto", "remote", "version", "from", "outputs"],
             Op::KubePlay => &["start", "build"],
-            Op::Start { .. } | Op::PodStart { .. } | Op::Other => &[],
+            Op::PluginPull => &["remote"],
+            Op::Start { .. } | Op::PodStart { .. } | Op::PluginPush { .. } | Op::Service | Op::Other => &[],
         }
     }
 }
@@ -327,6 +343,9 @@ pub async fn screen(engine: EngineKind, req: Request<Incoming>) -> Screened {
         }
         Op::Push { name, libpod: true } => check(Some(query.get("destination").unwrap_or(name.as_str()))),
         Op::ManifestPush { destination } => check(destination.as_deref().or(query.get("destination"))),
+        Op::PluginPull => check(query.get("remote")),
+        Op::PluginPush { name } => check(Some(name)),
+        Op::Service => return service(engine, &allow, req).await,
         Op::Build { libpod } if engine != EngineKind::Apple => return build(engine, *libpod, &allow, req, &query).await,
         _ => Ok(()),
     };
@@ -411,7 +430,8 @@ async fn pod_signatures(conn: &Conn, pod: &str) -> Result<(), String> {
 
 /// Reads libpod's Kubernetes play: each image it would pull is checked against the registry list,
 /// and with signed images required and the pods starting, each image must be on the engine already
-/// with a signature cosign verifies. The YAML read goes on to the engine.
+/// with a signature cosign verifies. The engine gets the YAML as Quayside read it, written out
+/// again (`podman::kube::yaml_of`), so what plays is what was checked.
 async fn kube_play(conn: &Conn, engine: EngineKind, allow: &Allowlist, signed: bool, req: Request<Incoming>) -> Screened {
     let query = Query::of(req.uri().query());
     let checked = format!("Quayside checks the images Kubernetes YAML runs against your organization's policy ({})", keys(!allow.is_empty(), signed));
@@ -461,7 +481,59 @@ async fn kube_play(conn: &Conn, engine: EngineKind, allow: &Allowlist, signed: b
             }
         }
     }
-    Screened::Send(Request::from_parts(parts, proxy::full(text.into_bytes())))
+    // The engine gets the YAML as Quayside read and checked it, never the text that came in.
+    let mut parts = parts;
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::TRANSFER_ENCODING);
+    Screened::Send(Request::from_parts(parts, proxy::full(crate::podman::kube::yaml_of(&objects).into_bytes())))
+}
+
+// ───────────── Swarm services ─────────────
+
+/// The most of a service's spec Quayside reads.
+const MAX_SPEC: usize = 1 << 20;
+
+/// The values in a JSON object whose keys Go's encoding/json would read as `key`: in any case.
+fn fields<'a>(value: &'a Value, key: &str) -> Vec<&'a Value> {
+    let want = crate::podman::kube::fold(key);
+    value.as_object().into_iter().flatten().filter(|(k, _)| crate::podman::kube::fold(k) == want).map(|(_, v)| v).collect()
+}
+
+/// The images a service's spec pulls: its container's image, or a plugin service's `Remote`. Docker
+/// reads one of each set of keys that differ only in case; every one is listed, so each is checked.
+fn service_images(spec: &Value) -> Vec<String> {
+    let mut images = Vec::new();
+    for task in fields(spec, "TaskTemplate") {
+        for (spec, key) in [("ContainerSpec", "Image"), ("PluginSpec", "Remote")] {
+            for part in fields(task, spec) {
+                images.extend(fields(part, key).into_iter().filter_map(Value::as_str).map(str::trim).filter(|i| !i.is_empty()).map(str::to_string));
+            }
+        }
+    }
+    images
+}
+
+/// A Swarm service's create or update, whose image Docker resolves at a registry and each node
+/// pulls: checked against the registries the policy allows before it goes on, as it came.
+async fn service(engine: EngineKind, allow: &Allowlist, req: Request<Incoming>) -> Screened {
+    let checked = format!("Quayside checks the image a Swarm service runs against your organization's registries ({})", super::allow::KEY);
+    let (mut parts, body) = req.into_parts();
+    let bytes = match Limited::new(body, MAX_SPEC).collect().await {
+        Ok(body) => body.to_bytes(),
+        Err(_) => return refuse(format!("{checked}, and couldn't read this request's spec, which may be larger than 1 MB.")),
+    };
+    let spec: Value = match serde_json::from_slice(&bytes) {
+        Ok(spec) => spec,
+        Err(e) => return refuse(format!("{checked}, and couldn't read this request's spec: {e}")),
+    };
+    for image in service_images(&spec) {
+        if let Err(refusal) = allow.check(Some(engine), &image) {
+            return refuse(refusal.message);
+        }
+    }
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::TRANSFER_ENCODING);
+    Screened::Send(Request::from_parts(parts, proxy::full(bytes)))
 }
 
 // ───────────── Builds ─────────────
@@ -1127,6 +1199,30 @@ mod tests {
         assert_eq!(remote_ref(EngineKind::Podman, "docker://evil.io/x"), Some("evil.io/x"));
         assert_eq!(remote_ref(EngineKind::Podman, "oci-archive:/tmp/x.tar"), None, "an archive reaches no registry");
         assert_eq!(remote_ref(EngineKind::Docker, "oci:5000/x"), Some("oci:5000/x"), "Docker has no transports");
+    }
+
+    #[test]
+    fn plugin_pulls_and_swarm_services_are_read_as_pulls() {
+        let op = |uri: &str| read(&get(Method::POST, uri), "registries.allow");
+        assert_eq!(op("/v1.44/plugins/pull?remote=vieux/sshfs&name=sshfs"), Ok(Op::PluginPull));
+        assert_eq!(op("/v1.44/plugins/vieux/sshfs:latest/upgrade?remote=vieux/sshfs:next"), Ok(Op::PluginPull));
+        assert_eq!(op("/v1.44/plugins/ghcr.io/team/p:1/push"), Ok(Op::PluginPush { name: "ghcr.io/team/p:1".into() }));
+        assert_eq!(op("/v1.44/services/create"), Ok(Op::Service));
+        assert_eq!(op("/v1.44/services/web/update?version=3"), Ok(Op::Service));
+        assert!(op("/v1.44/plugins/pull?remote=mcr.microsoft.com/p&remote=evil.io/p").unwrap_err().contains("gives remote more than once"));
+        assert_eq!(op("/v1.44/plugins/create?name=p"), Ok(Op::Other), "a plugin made from a tar sent here reaches no registry");
+        assert_eq!(op("/v4.0.0/libpod/services/create"), Ok(Op::Other), "Podman has no Swarm");
+
+        // Docker matches a spec's keys in any case, the long s as an s, and reads one of each set;
+        // all are listed, so each is checked.
+        let spec = serde_json::json!({
+            "TaskTemplate": {"ContainerSpec": {"Image": "a", "IMAGE": "b"}, "containerſpec": {"image": "c"}, "PluginSpec": {"remote": "d"}},
+            "taskTemplate": {"ContainerSpec": {"Image": " "}},
+            "Labels": {"Image": "not-an-image"}
+        });
+        let mut images = service_images(&spec);
+        images.sort();
+        assert_eq!(images, ["a", "b", "c", "d"]);
     }
 
     #[test]

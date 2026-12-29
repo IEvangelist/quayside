@@ -51,13 +51,17 @@ fn check(token: &CancellationToken) -> EngineResult<()> {
 }
 
 /// Runs an action on a dev container, its output through `on_event`. Rebuild needs the CLI and its
-/// route to the engine (`tool::route`). Returns a sentence saying what happened.
+/// route to the engine (`tool::route`). An agent's rebuild (`checked`, what its request was checked
+/// against: `config::read_checked`) reads devcontainer.json and the files it names again just before
+/// the CLI does, and refuses when any changed. Returns a sentence saying what happened.
+#[allow(clippy::too_many_arguments)]
 pub async fn run(
     backend: &Backend,
     dev: &DevContainerApp,
     op: &Op,
     who: Who,
     rebuild: Option<(&Cli, &Route)>,
+    checked: Option<&crate::engine::compose::Inputs>,
     token: &CancellationToken,
     on_event: &mut (dyn FnMut(JobEvent) + Send),
 ) -> EngineResult<String> {
@@ -68,6 +72,15 @@ pub async fn run(
         let (cli, route) = rebuild.ok_or_else(|| EngineError::Unsupported("Rebuild needs the Dev Container CLI.".into()))?;
         if info.problem.is_some() || info.config_missing {
             return Err(EngineError::InvalidInput(format!("Fix {name}'s devcontainer.json first: the Dev Container CLI can't build from it as it is.")));
+        }
+        if let Some(checked) = checked {
+            let (_, now) = super::config::read_checked(&info.config_file, &info.folder);
+            if let Some(changed) = checked.changed(&now) {
+                return Err(EngineError::InvalidInput(format!(
+                    "{} changed after {name}'s rebuild was checked, so Quayside didn't run it. Ask again to see what it does now.",
+                    changed.display()
+                )));
+            }
         }
         let target = tool::Target { folder: &info.folder, config: &info.config_file, has_container: dev.has_container() };
         let args = tool::up_args(cli, route, &target, op.no_cache);
