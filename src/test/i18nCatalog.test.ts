@@ -34,6 +34,11 @@ describe("the English catalog", () => {
     expect(problemsIn(`t("a.b", "Hello {{first name}}")`)).toEqual(["a.b: {{first name}} isn't a placeholder; use letters, digits and _"]);
     expect(problemsIn(`<T id="a.b" message="Hello {{#b}}there{{/b}}" values={{ b: (x) => x }} />`, `t("a.b", "Hello {{#b}}there{{/b}}")`)).toEqual([]);
   });
+
+  it("collects messages inside code attributes, such as an action's button", () => {
+    const { messages } = scan(`<Empty action={<Button>{t("a.retry", "Retry")}</Button>} value={t("a.value", "Hello")} />`);
+    expect(messages.map((m) => m.id)).toEqual(["a.retry", "a.value"]);
+  });
 });
 
 describe("the Preview languages' files", () => {
@@ -86,6 +91,8 @@ describe("the untranslated text ratchet", () => {
     expect(texts(`const a = { label: "Theme", mode: "light", hint: "Used for primary actions." }`)).toEqual(["Theme", "Used for primary actions."]);
     expect(texts("const b = `Read ${n} files`; const c = `quayside.${key}.v1`;")).toEqual(["Read files"]);
     expect(texts(`t("a.b", "Open {{what}}", { what: "Settings" })`)).toEqual(["Settings"]);
+    // A code attribute's literals are code, but JSX inside one is what people read.
+    expect(texts(`<Fact className="Wide Fact" action={<CopyButton value={id} label="Copy ID" />} />`)).toEqual(["Copy ID"]);
   });
 
   it("leaves out code: imports, types, comparisons, selectors, console and ignored lines", () => {
