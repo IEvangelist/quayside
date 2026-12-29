@@ -146,8 +146,56 @@
 		}
 	},
 	"nav": {
+		"ai": {
+			"attention": {
+				"one": "1 insight needs attention",
+				"other": "{{count}} insights need attention"
+			},
+			"label": "AI"
+		},
+		"apps": "Apps",
+		"builds": "Builds",
+		"collapse": "Collapse Sidebar",
+		"containers": "Containers",
+		"deploy": "Deploy",
 		"devices": "Devices",
-		"extensionPages": "Extensions"
+		"diagnostics": "Diagnostics",
+		"expand": "Expand Sidebar",
+		"explore": "Explore",
+		"extensionPages": "Extensions",
+		"extensions": "Extensions",
+		"group": {
+			"collapseShort": "Collapse",
+			"engine": "Engine",
+			"expandShort": "Expand",
+			"workflows": "Workflows"
+		},
+		"hide": "Hide from Sidebar",
+		"images": "Images",
+		"kubernetes": "Kubernetes",
+		"label": "Primary",
+		"machines": "Machines",
+		"models": "Models",
+		"more": {
+			"hidden": "Hidden",
+			"label": "More",
+			"name": {
+				"one": "More, {{count}} page",
+				"other": "More, {{count}} pages"
+			}
+		},
+		"networks": "Networks",
+		"pods": "Pods",
+		"ports": "Ports",
+		"sandboxes": "Sandboxes",
+		"security": "Security",
+		"settings": "Settings",
+		"showAll": "Show Hidden Pages",
+		"storage": "Storage",
+		"templates": "Templates",
+		"tests": "Tests",
+		"tools": "Tools",
+		"volumes": "Volumes"
 	},
 	"palette": {
 		"extensions": {

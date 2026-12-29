@@ -1,5 +1,5 @@
 {
-  "src/App.tsx": 65,
+  "src/App.tsx": 36,
   "src/components/About.tsx": 52,
   "src/components/Activity.tsx": 62,
   "src/components/AddRemoteEngine.tsx": 70,
@@ -108,6 +108,7 @@
   "src/components/Security.tsx": 70,
   "src/components/SelectionBar.tsx": 4,
   "src/components/ShortcutsSheet.tsx": 19,
+  "src/components/Sidebar.tsx": 0,
   "src/components/Snippet.tsx": 0,
   "src/components/Sparkline.tsx": 0,
   "src/components/Splash.tsx": 6,
@@ -273,6 +274,7 @@
   "src/lib/savepoints.ts": 24,
   "src/lib/searchParams.ts": 0,
   "src/lib/shortcuts.ts": 99,
+  "src/lib/sidebarLayout.ts": 0,
   "src/lib/stacks.ts": 1,
   "src/lib/storage.ts": 0,
   "src/lib/templates.ts": 6,

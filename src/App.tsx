@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Server, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, Usb, type LucideIcon } from "lucide-react";
+import { LoaderCircle, RotateCw, Unplug } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
-import { Button as AriaButton, RouterProvider } from "react-aria-components";
-import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
+import { RouterProvider } from "react-aria-components";
+import { Navigate, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
 import { ContainerOpsHost } from "./components/ContainerOps";
@@ -11,7 +11,7 @@ import { PodmanHost } from "./components/podman/Host";
 import { AssistHost } from "./components/ai/Assist";
 import { RemoteEngineDialogHost } from "./components/RemoteEngines";
 import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
-import { EngineSwitcher } from "./components/EngineSwitcher";
+import { Sidebar } from "./components/Sidebar";
 import { canGoBack, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { McpConfirm } from "./components/McpConfirm";
@@ -23,12 +23,8 @@ import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
 import type { EngineErrorPayload } from "./lib/api";
-import { formatCount } from "./lib/format";
 import { whenIdle } from "./lib/idle";
-import { attention, useInsights } from "./lib/insights";
 import { usePreferences } from "./lib/preferences";
-import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
-import { ariaShortcut, shortcutText } from "./lib/platform";
 import { useShortcuts } from "./lib/shortcuts";
 import { refreshEngine } from "./lib/refresh";
 import { useUi, useUiFlags } from "./lib/ui";
@@ -40,7 +36,6 @@ import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
 import { useSavePointBridge } from "./lib/savepoints";
 import { useResourceSaverBridge } from "./lib/resourceSaver";
-import { pagesOf, useQuaysideExtensions } from "./lib/quaysideExtensions";
 import { Splash } from "./components/Splash";
 
 /** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
@@ -132,7 +127,6 @@ const PodsPage = page(pages.pods, (m) => m.PodsPage);
 const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
 const ModelsPage = page(pages.models, (m) => m.ModelsPage);
 /** Models' sidebar glyph loads with its code, so the Labs page adds only its route to startup. */
-const ModelsIcon = lazy(() => import("./lib/models").then((m) => ({ default: m.ModelsIcon })));
 const TestsPage = page(pages.tests, (m) => m.TestsPage);
 const TestSessionPage = page(pages.tests, (m) => m.TestSessionPage);
 const MachinesPage = page(pages.machines, (m) => m.MachinesPage);
@@ -266,137 +260,6 @@ const titles: [RegExp, string | ((t: Translate) => string)][] = [
   [/^\/settings/, "Settings"],
   [/^\/diagnostics/, "Diagnostics"],
 ];
-
-function NavItem({ to, icon: Icon, label, count, alert }: { to: string; icon: LucideIcon; label: string; count?: number; alert?: { count: number; tone: "danger" | "warn"; words: string } }) {
-  const name = alert ? `${label}, ${alert.words}` : count != null ? `${label} ${formatCount(count)}` : label;
-  return (
-    <li>
-      <NavLink to={to} className="nav-link" data-label={alert ? name : label} data-alert={alert?.tone} aria-label={name}>
-        <Icon className="nav-icon" size={16} aria-hidden="true" />
-        <span className="nav-label">{label}</span>{" "}
-        {count != null && (
-          <span className="nav-count" aria-hidden="true">
-            {formatCount(count)}
-          </span>
-        )}
-        {alert && (
-          <span className="nav-count nav-alert" data-tone={alert.tone} aria-hidden="true">
-            {formatCount(alert.count)}
-          </span>
-        )}
-      </NavLink>
-    </li>
-  );
-}
-
-/** AI, with how many insights need attention (problems and warnings; info never counts). */
-function AiNavItem() {
-  const { shown } = useInsights();
-  const { count, tone } = attention(shown);
-  const alert = tone ? { count, tone, words: count === 1 ? "1 insight needs attention" : `${formatCount(count)} insights need attention` } : undefined;
-  return <NavItem to="/ai" icon={Sparkles} label="AI" alert={alert} />;
-}
-
-function SidebarToggle() {
-  const { toggleSidebar } = useUi();
-  const { sidebarRail } = useUiFlags();
-  const label = sidebarRail ? "Expand Sidebar" : "Collapse Sidebar";
-  const Icon = sidebarRail ? PanelLeftOpen : PanelLeftClose;
-  return (
-    <AriaButton className="nav-link nav-toggle" data-label={`${label} (${shortcutText("Ctrl+B")})`} aria-keyshortcuts={ariaShortcut("Control+B")} onPress={toggleSidebar}>
-      <Icon className="nav-icon" size={16} aria-hidden="true" />
-      <span className="nav-label">{label}</span>{" "}
-      <span className="nav-count">{shortcutText("Ctrl+B")}</span>
-    </AriaButton>
-  );
-}
-
-/** Pages Quayside extensions add, while they're on. */
-function ExtensionNav() {
-  const t = useT();
-  const entries = pagesOf(useQuaysideExtensions().data);
-  if (!entries.length) return null;
-  return (
-    <div className="nav-group">
-      <span className="nav-heading" id="nav-extension-pages">
-        <span className="nav-heading-text">{t("nav.extensionPages", "Extensions")}</span>
-      </span>
-      <ul className="nav" aria-labelledby="nav-extension-pages">
-        {entries.map((e) => (
-          <NavItem key={e.href} to={e.href} icon={Puzzle} label={e.page.title} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Sidebar() {
-  const containers = useContainers();
-  const images = useImages();
-  const volumes = useVolumes();
-  const networks = useNetworks();
-  // Pods are Podman's own; the item shows only while it's the engine in use.
-  const podman = useEngine().active?.kind === "podman";
-  const modelsOn = isOn(useFeatures().data, "local-models");
-  // Machines shows while its Labs flag is on.
-  const machines = isOn(useFeatures().data, "linux-machines");
-  // Devices shows while its Labs flag is on.
-  const devices = isOn(useFeatures().data, "usb-devices");
-  const t = useT();
-  return (
-    <nav className="sidebar" aria-label="Primary">
-      <EngineSwitcher />
-      <div className="nav-group">
-        <span className="nav-heading" id="nav-engine">
-          <span className="nav-heading-text">Engine</span>
-        </span>
-        <ul className="nav" aria-labelledby="nav-engine">
-          <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
-          {podman && <NavItem to="/pods" icon={Group} label="Pods" />}
-          <NavItem to="/apps" icon={Blocks} label="Apps" />
-          <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
-          <NavItem to="/builds" icon={Hammer} label="Builds" />
-          <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
-          <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
-          <NavItem to="/ports" icon={EthernetPort} label="Ports" />
-          {devices && <NavItem to="/devices" icon={Usb} label={t("nav.devices", "Devices")} />}
-        </ul>
-      </div>
-      <div className="nav-group">
-        <span className="nav-heading" id="nav-workflows">
-          <span className="nav-heading-text">Workflows</span>
-        </span>
-        <ul className="nav" aria-labelledby="nav-workflows">
-          <NavItem to="/explore" icon={Telescope} label="Explore" />
-          <NavItem to="/templates" icon={LayoutTemplate} label="Templates" />
-          {modelsOn && (
-            <Suspense fallback={null}>
-              <NavItem to="/models" icon={ModelsIcon} label="Models" />
-            </Suspense>
-          )}
-          <NavItem to="/deploy" icon={Rocket} label="Deploy" />
-          <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
-          <NavItem to="/sandboxes" icon={Box} label="Sandboxes" />
-          <NavItem to="/tests" icon={TestTubeDiagonal} label="Tests" />
-          {machines && <NavItem to="/machines" icon={Server} label="Machines" />}
-          <NavItem to="/security" icon={ShieldCheck} label="Security" />
-          <NavItem to="/storage" icon={Database} label="Storage" />
-        </ul>
-      </div>
-      <ExtensionNav />
-      <span className="nav-spacer" />
-      <ul className="nav">
-        <NavItem to="/extensions" icon={Puzzle} label="Extensions" />
-        <AiNavItem />
-        <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
-        <NavItem to="/settings" icon={Settings} label="Settings" />
-        <li>
-          <SidebarToggle />
-        </li>
-      </ul>
-    </nav>
-  );
-}
 
 /** A slim bar pinned above the page while the engine is unreachable or restarting. */
 function ConnectionBanner() {

@@ -1,0 +1,4 @@
+{
+  "collapsed": ["workflows"],
+  "hidden": ["/tests", "/kubernetes"]
+}

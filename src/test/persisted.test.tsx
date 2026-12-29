@@ -13,6 +13,8 @@ import browserPorts from "./fixtures/v0.12.0/browser-ports.json";
 import preferences from "./fixtures/v0.12.0/preferences.json";
 import preferencesLanguage from "./fixtures/v0.12.0/preferences-language.json";
 import compactWhenIdle from "./fixtures/v0.12.0/wsl-compact-when-idle.json";
+import sidebarLayout from "./fixtures/v0.12.0/sidebar-layout.json";
+import { sanitizeSidebarLayout } from "../lib/sidebarLayout";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
 import { sanitizePreferences } from "../lib/preferences";
@@ -84,5 +86,10 @@ describe("state saved by earlier versions", () => {
     reloadSchedule();
     expect(readSchedule()).toEqual(compactWhenIdle);
     expect(dueNow(readSchedule(), "docker", [])).toEqual(["docker:data"]);
+  });
+
+  it("keeps the sidebar groups 0.12.0 folded and the pages it hid, and drops what isn't a name", () => {
+    expect(sanitizeSidebarLayout(sidebarLayout)).toEqual(sidebarLayout);
+    expect(sanitizeSidebarLayout({ collapsed: "workflows", hidden: ["/tests", 3, null] })).toEqual({ collapsed: [], hidden: ["/tests"] });
   });
 });

@@ -449,6 +449,138 @@ textarea {
   flex: 1;
 }
 
+/* The page groups take the room the window has; pages past its end move into More rather than scroll. */
+.nav-groups {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
+  overflow: visible clip;
+}
+
+.nav-groups [data-overflow] {
+  visibility: hidden;
+}
+
+/* Folding a group slides its pages shut rather than dropping them; the gap lives inside each page so it folds too. */
+.nav-groups .nav {
+  gap: 0;
+}
+
+.nav-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out);
+}
+
+.nav-fold[data-folded] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.nav-fold-clip {
+  min-height: 0;
+}
+
+/* The rail never folds, and clipping there would cut off its hover labels. */
+:root[data-sidebar="full"] .nav-fold-clip {
+  overflow: clip;
+  overflow-clip-margin: calc(2 * var(--ring));
+}
+
+.nav-fold-inner {
+  padding-bottom: var(--s0);
+}
+
+.nav-more-list {
+  animation: nav-more-in var(--dur-2) var(--ease-out);
+}
+
+@keyframes nav-more-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+}
+
+.nav-heading.nav-heading-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  width: 100%;
+  min-height: 1.5rem;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.nav-heading-toggle[data-hovered] {
+  color: var(--ink);
+}
+
+.nav-heading-toggle[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+}
+
+.nav-heading-chevron {
+  flex: none;
+  margin-inline-start: auto;
+  /* Sits exactly where the engine switcher's chevron does, one hairline in from the link edge. */
+  margin-inline-end: var(--hairline);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.nav-heading-toggle[aria-expanded="false"] .nav-heading-chevron {
+  transform: rotate(-90deg);
+}
+
+/* More belongs to no group: it sits apart, above the tool row. */
+.nav-more-list {
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+/* More stands in for the current page when that page is in its menu. */
+.nav-more[data-active] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.nav-more[data-active] .nav-icon {
+  color: var(--accent);
+}
+
+/* Extensions, AI, Diagnostics, Settings and the toggle sit in one row of icons under the full sidebar. */
+:root[data-sidebar="full"] .nav-tools {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+:root[data-sidebar="full"] .nav-tools .nav-link {
+  position: relative;
+  justify-content: center;
+  width: auto;
+  min-width: 2.125rem;
+  padding: 0;
+}
+
+:root[data-sidebar="full"] .nav-tools :is(.nav-label, .nav-count) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .nav-group {
   display: flex;
   flex-direction: column;
@@ -525,6 +657,11 @@ textarea {
   color: var(--ink-3);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+/* Counts end where the chevrons above them are drawn, not at the edge of the icon's box. */
+.sidebar :is(.nav-groups, .nav-more) .nav-count {
+  margin-inline-end: var(--s1);
 }
 
 .main {
@@ -13050,7 +13187,8 @@ button.step-row[data-focus-visible] {
   display: none;
 }
 
-.language-menu-heading {
+.language-menu-heading,
+.menu-header {
   padding: var(--s2) var(--s3) var(--s1);
   color: var(--ink-3);
   font-size: var(--text-xs);
@@ -17143,12 +17281,14 @@ a.btn {
   color: inherit;
 }
 
-/* In the rail the count hides; a dot on the icon stands in for it (the label says how many). */
-:root[data-sidebar="rail"] .sidebar .nav-link[data-alert] {
+/* In the rail and the tool row the count hides; a dot on the icon stands in for it (the label says how many). */
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert],
+.nav-tools .nav-link[data-alert] {
   position: relative;
 }
 
-:root[data-sidebar="rail"] .sidebar .nav-link[data-alert]::before {
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert]::before,
+:root[data-sidebar="full"] .nav-tools .nav-link[data-alert]::before {
   content: "";
   position: absolute;
   top: var(--s1);
@@ -17159,7 +17299,8 @@ a.btn {
   background: var(--warn);
 }
 
-:root[data-sidebar="rail"] .sidebar .nav-link[data-alert="danger"]::before {
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert="danger"]::before,
+:root[data-sidebar="full"] .nav-tools .nav-link[data-alert="danger"]::before {
   background: var(--danger);
 }
 /* ───────────── Ask Quayside ───────────── */

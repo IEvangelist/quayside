@@ -29,6 +29,8 @@ export const flows = [
     id: "machines-off",
     title: "With the flag off the page says what it does, and turning it on in Labs lists the machines",
     route: MACHINES,
+    // Tall enough that Machines, last in Workflows, shows in the sidebar rather than under More.
+    viewport: { width: 1600, height: 1000 },
     steps: [
       { expect: { text: "Linux machines is off" } },
       { expect: { role: "link", name: "Machines" }, count: 0 },

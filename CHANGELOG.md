@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### A shorter sidebar
+
+- Select **Engine** or **Workflows** to fold that group. The page you're on stays showing, and Quayside remembers which groups you folded.
+- Right-click a page in the sidebar and choose **Hide from Sidebar** to take it out. Hidden pages wait in **More**, at the bottom of the sidebar, along with **Show Hidden Pages** to bring them all back.
+- When the window is too short for every page, the ones that don't fit move into **More** instead of the sidebar scrolling.
+- Extensions, AI, Diagnostics, Settings and **Collapse Sidebar** share one row of icons at the bottom.
+
 ### Languages (Labs)
 
 - **Settings** > **Appearance** > **Language** sets the window's language: **System**, which follows your OS when Quayside has its language, or **English**.
