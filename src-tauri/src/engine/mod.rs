@@ -1404,7 +1404,9 @@ impl Backend {
             (EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers, ObjectType::Network) => {
                 &["network", "ls", "--no-trunc", "--format", "{{json .}}"]
             }
-            (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--format", "json"],
+            // `--pod` fills in each container's `PodName`, which Podman leaves empty without it; rules
+            // on a pod read it (`podman::pods_of`).
+            (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--pod", "--format", "json"],
             (EngineKind::Podman, ObjectType::Image) => &["images", "--format", "json"],
             (EngineKind::Podman, ObjectType::Volume) => &["volume", "ls", "--format", "json"],
             (EngineKind::Podman, ObjectType::Network) => &["network", "ls", "--format", "json"],
@@ -1607,6 +1609,13 @@ mod tests {
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
         assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn podman_lists_each_containers_pod_by_name() {
+        // Without --pod, Podman leaves PodName empty, and an alert rule on a pod follows nothing.
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman".into(), prefix: Vec::new() };
+        assert!(podman.args_list(ObjectType::Container).iter().any(|a| a == "--pod"));
     }
 
     #[test]
