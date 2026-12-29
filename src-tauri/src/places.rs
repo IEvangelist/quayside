@@ -152,7 +152,9 @@ pub fn is_protected(dir: &Path) -> bool {
     #[cfg(windows)]
     {
         let Ok(user) = crate::mcp::pipe::current_user_sid() else { return false };
-        acl::read_owned(dir).is_ok_and(|(owner, dacl)| [user.as_str(), "SY", "BA"].contains(&owner.as_str()) && acl::only(&dacl, &user))
+        let name = acl::sddl_name(&user).unwrap_or_else(|_| user.clone());
+        let us = [user.as_str(), name.as_str()];
+        acl::read_owned(dir).is_ok_and(|(owner, dacl)| (us.contains(&owner.as_str()) || ["SY", "BA"].contains(&owner.as_str())) && acl::only(&dacl, &us))
     }
     #[cfg(unix)]
     {
@@ -241,46 +243,65 @@ pub mod acl {
         if status != ERROR_SUCCESS {
             return Err(io::Error::from_raw_os_error(status as i32));
         }
-        let mut text: *mut u16 = std::ptr::null_mut();
-        // SAFETY: `sd` is the descriptor read above; `text` is LocalAlloc'd on success and freed below.
-        let ok = unsafe { ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, parts, &mut text, std::ptr::null_mut()) };
-        let result = if ok == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            // SAFETY: `text` is a NUL-terminated string the call above returned.
-            let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
-            // SAFETY: `len` UTF-16 units precede the NUL.
-            Ok(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) }))
-        };
-        // SAFETY: both were allocated by the calls above, each freed once.
-        unsafe {
-            if !text.is_null() {
-                LocalFree(text.cast());
-            }
-            LocalFree(sd);
-        }
+        let result = text_of(sd, parts);
+        // SAFETY: allocated by GetNamedSecurityInfoW, freed once.
+        unsafe { LocalFree(sd) };
         result
     }
 
-    /// Whether `sddl` is exactly the private DACL for `user`, however Windows marks it inherited.
-    pub fn is_private(sddl_read: &str, user: &str) -> bool {
-        let want = sddl(user);
-        let aces = |s: &str| s.find('(').map(|at| s[at..].to_string());
-        let protected = sddl_read.starts_with("D:P");
-        protected && aces(sddl_read) == aces(&want)
+    /// `parts` of the descriptor `sd` as SDDL.
+    fn text_of(sd: PSECURITY_DESCRIPTOR, parts: OBJECT_SECURITY_INFORMATION) -> io::Result<String> {
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: `sd` is a valid descriptor; `text` is LocalAlloc'd on success and freed below.
+        let ok = unsafe { ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, parts, &mut text, std::ptr::null_mut()) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `text` is a NUL-terminated string the call above returned.
+        let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+        // SAFETY: `len` UTF-16 units precede the NUL.
+        let out = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) });
+        // SAFETY: allocated by the call above, freed once.
+        unsafe { LocalFree(text.cast()) };
+        Ok(out)
     }
 
-    /// Whether a DACL lets in nobody but `user`, SYSTEM and administrators, whether its entries
-    /// are its own or inherited. Entries that deny don't count; a DACL with no entries at all lets
-    /// nobody in, and one that's missing (`NO_ACCESS_CONTROL`) lets everyone in.
-    pub fn only(dacl: &str, user: &str) -> bool {
+    /// How SDDL writes `sid` when Windows reads one back: an alias where SDDL has one, such as `LA`
+    /// for the computer's built-in Administrator account, and the SID itself otherwise.
+    pub fn sddl_name(sid: &str) -> io::Result<String> {
+        let text: Vec<u16> = format!("O:{sid}").encode_utf16().chain(Some(0)).collect();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `text` is NUL-terminated; `sd` receives a LocalAlloc'd descriptor, freed below.
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let result = text_of(sd, OWNER_SECURITY_INFORMATION);
+        // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW, freed once.
+        unsafe { LocalFree(sd) };
+        let owner = result?;
+        Ok(owner.strip_prefix("O:").unwrap_or(&owner).to_string())
+    }
+
+    /// Whether `sddl` is exactly the private DACL for `user`, however Windows marks it inherited
+    /// and whichever name SDDL gives the user.
+    pub fn is_private(sddl_read: &str, user: &str) -> bool {
+        let aces = |s: &str| s.find('(').map(|at| s[at..].to_string());
+        let name = sddl_name(user).unwrap_or_else(|_| user.to_string());
+        sddl_read.starts_with("D:P") && [user, name.as_str()].iter().any(|us| aces(sddl_read) == aces(&sddl(us)))
+    }
+
+    /// Whether a DACL lets in nobody but `us` (the user, by SID or by the name SDDL gives it),
+    /// SYSTEM and administrators, whether its entries are its own or inherited. Entries that deny
+    /// don't count; a DACL with no entries at all lets nobody in, and one that's missing
+    /// (`NO_ACCESS_CONTROL`) lets everyone in.
+    pub fn only(dacl: &str, us: &[&str]) -> bool {
         if dacl.contains("NO_ACCESS_CONTROL") {
             return false;
         }
         dacl.split('(').skip(1).all(|ace| {
             let fields: Vec<&str> = ace.trim_end_matches(')').split(';').collect();
             let denies = fields.first().is_some_and(|kind| kind.starts_with('D') || kind.starts_with("OD") || kind.starts_with("XD"));
-            denies || fields.get(5).is_some_and(|sid| [user, "SY", "BA"].contains(sid))
+            denies || fields.get(5).is_some_and(|sid| us.contains(sid) || ["SY", "BA"].contains(sid))
         })
     }
 
@@ -410,7 +431,8 @@ mod tests {
             let read = acl::read(&tools).unwrap();
             assert!(acl::is_private(&read, &user), "{read}");
             let sids: Vec<&str> = read.split('(').skip(1).map(|ace| ace.trim_end_matches(')').rsplit(';').next().unwrap()).collect();
-            assert_eq!(sids, [user.as_str(), "SY", "BA"], "nobody else has an entry: {read}");
+            let name = acl::sddl_name(&user).unwrap();
+            assert_eq!(sids, [name.as_str(), "SY", "BA"], "nobody else has an entry: {read}");
             assert!(read.starts_with("D:P"), "the drive's entries don't flow in: {read}");
             // What's made inside inherits it, and nothing else.
             std::fs::create_dir_all(tools.join("docker")).unwrap();
@@ -473,12 +495,17 @@ mod tests {
     #[test]
     fn only_the_user_system_and_administrators_count_as_protected() {
         let user = "S-1-5-21-1-2-3-1001";
-        assert!(acl::only(&acl::sddl(user), user), "Quayside's own");
-        assert!(acl::only(&format!("D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;{user})"), user), "a home folder's, inherited");
-        assert!(acl::only(&format!("D:P(D;OICI;FA;;;WD)(A;OICI;FA;;;{user})"), user), "an entry that denies lets nobody in");
-        assert!(!acl::only(&format!("D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1301bf;;;AU)(A;OICIID;FA;;;{user})"), user), "a second drive's");
-        assert!(!acl::only("D:P(A;OICI;FA;;;S-1-5-21-1-2-3-1002)", user), "another account's");
-        assert!(!acl::only("D:(A;OICIIO;FA;;;CO)", user), "whoever makes a file in it");
-        assert!(!acl::only("D:NO_ACCESS_CONTROL", user), "a drive with no permissions");
+        let us = [user];
+        assert!(acl::only(&acl::sddl(user), &us), "Quayside's own");
+        assert!(acl::only(&format!("D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;{user})"), &us), "a home folder's, inherited");
+        assert!(acl::only(&format!("D:P(D;OICI;FA;;;WD)(A;OICI;FA;;;{user})"), &us), "an entry that denies lets nobody in");
+        assert!(!acl::only(&format!("D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1301bf;;;AU)(A;OICIID;FA;;;{user})"), &us), "a second drive's");
+        assert!(!acl::only("D:P(A;OICI;FA;;;S-1-5-21-1-2-3-1002)", &us), "another account's");
+        assert!(!acl::only("D:(A;OICIIO;FA;;;CO)", &us), "whoever makes a file in it");
+        assert!(!acl::only("D:NO_ACCESS_CONTROL", &us), "a drive with no permissions");
+        // The computer's built-in Administrator account, as on CI's runners, reads back as `LA`.
+        assert!(acl::only("D:PAI(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &["S-1-5-21-1-2-3-500", "LA"]));
+        assert_eq!(acl::sddl_name("S-1-5-18").unwrap(), "SY");
+        assert_eq!(acl::sddl_name(user).unwrap(), user, "an account with no alias keeps its SID");
     }
 }
