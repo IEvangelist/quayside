@@ -6,12 +6,14 @@
 //! four slashes; some tools write `npipe://localhost/pipe/<name>`, or the Windows path itself with
 //! backslashes. [`parse`] reads every one of them as the same pipe, wherever the address comes
 //! from: `DOCKER_HOST`, a Docker context, `podman info`, k3d, or something a person pasted.
-//! [`Address::for_client`] writes the form a client reads; which form that is comes from running
-//! each client against Quayside's pipe (`dockerapi::clients`, `tests/golden/docker-clients.json`).
+//! Which form each client reads comes from running it against Quayside's pipe (`dockerapi::clients`,
+//! `tests/golden/docker-clients.json`); `Address::for_client` writes that form for the tests, and
+//! `src/lib/dockerClients.ts` for Settings.
 
 use std::fmt;
 
 /// A Docker client, as far as the address it reads goes.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Client {
     /// The docker CLI, Compose and Buildx.
@@ -157,6 +159,7 @@ impl Address {
     /// The address in the form `client` reads, or `None` when it can't read one for this address:
     /// Testcontainers for Node.js parses `DOCKER_HOST` as a URL, which drops the `.` from
     /// `//./pipe/`, so it reaches no pipe but Windows' default one, which it finds by itself.
+    #[cfg(test)]
     pub fn for_client(&self, client: Client) -> Option<String> {
         match (self, client) {
             (Address::Pipe(name), Client::Dotnet) => Some(format!("npipe://./pipe/{}", name.replace('\\', "/"))),

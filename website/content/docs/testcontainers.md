@@ -38,6 +38,7 @@ Whether a library sends the header depends on its HTTP client, so each sample in
 | Testcontainers for Python | `opentelemetry-instrumentation-requests`, turned on with `RequestsInstrumentor().instrument()`. docker-py sends its requests with `requests` |
 | Testcontainers for Node.js | `@opentelemetry/instrumentation-http`, registered before Testcontainers loads, with a context manager such as `AsyncLocalStorageContextManager`. dockerode sends its requests with Node.js's `http` |
 | Testcontainers for .NET | A handler. Docker.DotNet sends requests over the pipe through a handler of its own, which .NET's propagation never sees, so an `Activity` alone doesn't reach it. A `DelegatingHandler` that writes `Activity.Current` into each request does: give it to a builder with `WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint, new TraceContext()))`. `TraceContext` in the .NET sample is one |
+| Testcontainers for Java | Nothing: docker-java sends Testcontainers' requests through its own copy of Apache HttpClient, which the OpenTelemetry Java agent doesn't instrument, so they carry no `traceparent` with the agent or without it |
 | docker CLI | Nothing: it sends no `traceparent`, whatever `TRACEPARENT` or OpenTelemetry variables are set |
 
 ### Node.js on Windows

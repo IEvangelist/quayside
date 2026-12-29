@@ -234,8 +234,15 @@ fn in_trace(trace: &str) -> Vec<crate::telemetry::Call> {
 async fn a_clients_traceparent_puts_its_request_and_what_it_caused_in_the_clients_trace() {
     const TRACE: &str = "5a1c2d3e4f5061728394a5b6c7d8e9f0";
     const CALLER: &str = "1122334455667788";
-    let target =
-        Arc::new(Target { kind: EngineKind::Wslc, generation: 1, handler: Handler::Wslc, cli: Arc::new(Steps), connect: Arc::new(Arc::new(Daemon::default())), session: wslc::Session::default(), route: "test".into() });
+    let target = Arc::new(Target {
+        kind: EngineKind::Wslc,
+        generation: 1,
+        handler: Handler::Wslc,
+        cli: Arc::new(Steps),
+        connect: Arc::new(Arc::new(Daemon::default())),
+        session: wslc::Session::default(),
+        route: "test".into(),
+    });
     let mut client = client(Ok(target)).await;
     let mut req = request(Method::POST, "/v1.44/containers/create?name=traced", Some(json!({"Image": "nginx:1.29"})));
     req.headers_mut().insert("traceparent", format!("00-{TRACE}-{CALLER}-01").parse().unwrap());

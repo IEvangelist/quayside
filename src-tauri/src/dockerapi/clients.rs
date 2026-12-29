@@ -269,9 +269,8 @@ mod windows {
 
     /// A program on PATH, including Windows' `.cmd` shims (npm, mvn).
     fn program(name: &str) -> Option<PathBuf> {
-        cli::find_executable(name, &[]).or_else(|| {
-            std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|dir| dir.join(format!("{name}.cmd"))).find(|p| p.is_file()))
-        })
+        cli::find_executable(name, &[])
+            .or_else(|| std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|dir| dir.join(format!("{name}.cmd"))).find(|p| p.is_file())))
     }
 
     /// How to run one client's probe: its program, arguments and folder, and anything else it needs.
@@ -287,7 +286,8 @@ mod windows {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
         let mut cmd = cli::command(exe, &args);
         cmd.current_dir(dir).env("DOTNET_CLI_TELEMETRY_OPTOUT", "1").env("DOTNET_NOLOGO", "1");
-        let out = tokio::time::timeout(Duration::from_secs(900), cmd.output()).await.map_err(|_| "took over 15 minutes".to_string())?.map_err(|e| e.to_string())?;
+        let out =
+            tokio::time::timeout(Duration::from_secs(900), cmd.output()).await.map_err(|_| "took over 15 minutes".to_string())?.map_err(|e| e.to_string())?;
         if out.status.success() {
             return Ok(());
         }
@@ -403,18 +403,14 @@ mod windows {
                 None => format!("tcp://127.0.0.1:{port}"),
             };
             let output = run(carrying, &host, &context, &scratch).await;
+            // What the run printed shows the tracing it ran with, such as the Java agent's version.
+            eprintln!("{name} in a test's trace with DOCKER_HOST={host}:\n{}", output.trim());
             assert!(output.contains(&nonce), "{name} reached Quayside at {host} to say whether it carries a trace:\n{output}");
             traceparent = Some(carried(&standin, from, &trace_id));
         }
         let agents: Vec<String> = standin.seen.lock().unwrap().iter().filter_map(|(a, _)| a.clone()).collect();
-        let found = Finding {
-            id: id.into(),
-            name: name.into(),
-            version: version_of(&agents, id),
-            reads,
-            traceparent: traceparent.unwrap_or(false),
-            ran: ran(),
-        };
+        let found =
+            Finding { id: id.into(), name: name.into(), version: version_of(&agents, id), reads, traceparent: traceparent.unwrap_or(false), ran: ran() };
         let _ = std::fs::remove_dir_all(&scratch);
         eprintln!("{name}: {found:?}");
         keep(found);
@@ -440,7 +436,8 @@ mod windows {
 
     /// Checks a client's finding against the kept one, or keeps it with `QUAYSIDE_GOLDEN=update`.
     fn keep(found: Finding) {
-        let _held = GOLDEN.lock().unwrap();
+        // A client that failed here doesn't fail the ones after it.
+        let _held = GOLDEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut findings: Findings = load();
         let update = std::env::var("QUAYSIDE_GOLDEN").as_deref() == Ok("update");
         let at = findings.clients.iter().position(|c| c.id == found.id);
@@ -495,7 +492,8 @@ mod windows {
             panic!("{e}");
         }
         let dll = out.join("QuaysideTestcontainers.dll").display().to_string();
-        matrix("dotnet", "Testcontainers for .NET", Probe { exe: dotnet.clone(), args: vec![dll.clone(), "probe".into()], dir: None, env: Vec::new() }, None).await;
+        matrix("dotnet", "Testcontainers for .NET", Probe { exe: dotnet.clone(), args: vec![dll.clone(), "probe".into()], dir: None, env: Vec::new() }, None)
+            .await;
         // It carries no trace by itself; through a handler that adds one (TraceContext in the
         // sample), it does, as testcontainers.md shows.
         let handler = Probe { exe: dotnet, args: vec![dll, "probe".into(), "handler".into()], dir: None, env: Vec::new() };
@@ -539,7 +537,14 @@ mod windows {
         let classpath = work.join("classpath.txt");
         let steps: [Vec<String>; 2] = [
             vec!["-B".into(), "-q".into(), "compile".into(), "dependency:build-classpath".into(), format!("-Dmdep.outputFile={}", classpath.display())],
-            vec!["-B".into(), "-q".into(), "dependency:copy".into(), format!("-Dartifact={JAVA_AGENT}"), format!("-DoutputDirectory={}", work.display()), "-Dmdep.stripVersion=true".into()],
+            vec![
+                "-B".into(),
+                "-q".into(),
+                "dependency:copy".into(),
+                format!("-Dartifact={JAVA_AGENT}"),
+                format!("-DoutputDirectory={}", work.display()),
+                "-Dmdep.stripVersion=true".into(),
+            ],
         ];
         for args in steps {
             let args: Vec<&str> = args.iter().map(String::as_str).collect();

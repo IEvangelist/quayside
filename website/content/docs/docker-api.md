@@ -31,6 +31,7 @@ The table comes from running each client against Quayside's pipe on Windows with
 |---|---|---|---|---|---|---|
 | docker CLI 29.10.2 | Yes | No | No | No | No | No |
 | Testcontainers for Go 0.45.0 | Yes | No | No | Yes | No | Yes |
+| Testcontainers for Java 2.0.5 | Yes | No | No | No | No | No |
 | Testcontainers for Python 4.15.0 | Yes | No | No | No | Yes | Yes |
 | Testcontainers for .NET 4.17.0 | No | Yes | Yes | No | No | No |
 | Testcontainers for Node.js 12.2.3 | No | No | No | No | No | Yes |

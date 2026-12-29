@@ -94,8 +94,9 @@ impl Lang {
 
     /// Whether the sample's requests carry its test's trace, from `QUAYSIDE_TRACEPARENT`, set up the
     /// way a test would be: Go's propagator, OpenTelemetry's instrumentation for Python's requests
-    /// and Node.js's http, and .NET's `TraceContext` handler on its first container. Java's takes
-    /// the OpenTelemetry Java agent, which the sample doesn't run with.
+    /// and Node.js's http, and .NET's `TraceContext` handler on its first container. Java's can't:
+    /// docker-java sends through its own copy of Apache HttpClient, which the OpenTelemetry Java
+    /// agent doesn't instrument (`tests/golden/docker-clients.json`).
     fn traced(self) -> bool {
         !matches!(self, Lang::Java)
     }

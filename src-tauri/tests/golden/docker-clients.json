@@ -45,6 +45,16 @@
       "ran": "Windows, build 26300"
     },
     {
+      "id": "java",
+      "name": "Testcontainers for Java",
+      "version": "2.0.5",
+      "reads": [
+        "four"
+      ],
+      "traceparent": false,
+      "ran": "GitHub's Windows runner, build 26100"
+    },
+    {
       "id": "python",
       "name": "Testcontainers for Python",
       "version": "4.15.0",
