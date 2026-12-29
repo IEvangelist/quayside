@@ -57,6 +57,7 @@ import {
 import { findingCounts, vscodeFileLink, workbenchHref } from "../lib/craft";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
+import { T, useT } from "../lib/i18n";
 import { setWatching } from "../lib/watching";
 
 /** The assistant's panel loads only when Refine with AI is pressed. */
@@ -97,6 +98,7 @@ interface Edits {
  * replaced only after its changes are shown and ticked.
  */
 export function ContainerizePage() {
+  const t = useT();
   const [params] = useSearchParams();
   const folder = params.get("path");
   const navigate = useNavigate();
@@ -106,18 +108,17 @@ export function ContainerizePage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="Containerize a folder"
+          title={t("containerize.containerizeFolder", "Containerize a folder")}
           actions={
             <>
-              <Button onPress={() => navigate("/builds")}>Back to Builds</Button>
+              <Button onPress={() => navigate("/builds")}>{t("containerize.backBuilds", "Back to Builds")}</Button>
               <Button variant="primary" icon={FolderSearch} onPress={choose}>
-                Choose Folder…
+                {t("containerize.chooseFolder", "Choose Folder…")}
               </Button>
             </>
           }
         >
-          Choose a project folder. Quayside reads it, says what it found and how it knows, and drafts a Dockerfile, a .dockerignore and a compose.yaml for you to review. Nothing is written until
-          you say so.
+          {t("containerize.chooseProjectFolderQuayside", "Choose a project folder. Quayside reads it, says what it found and how it knows, and drafts a Dockerfile, a .dockerignore and a compose.yaml for you to review. Nothing is written until you say so.")}
         </EmptyState>
       </div>
     );
@@ -126,6 +127,7 @@ export function ContainerizePage() {
 }
 
 function Containerize({ folder, onChoose }: { folder: string; onChoose: () => void }) {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const base = params.get("base");
   const portParam = params.get("port");
@@ -159,10 +161,10 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/builds">Builds</Link>
+            <Link href="/builds">{t("containerize.containerize.builds", "Builds")}</Link>
           </Breadcrumb>
           <Breadcrumb>
-            <Link aria-current="page">Containerize a Folder</Link>
+            <Link aria-current="page">{t("containerize.containerize.containerizeFolder", "Containerize a Folder")}</Link>
           </Breadcrumb>
         </Breadcrumbs>
       </div>
@@ -171,10 +173,9 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
           <span className="df-title">
             <PackageOpen size={20} aria-hidden="true" />
             <span>
-              Containerize{" "}
-              <span className="mono" translate="no">
+              <T id="containerize.containerize.containerize" message="Containerize {{name}}" values={{ name: <span className="mono" translate="no">
                 {name}
-              </span>
+              </span> }} />
             </span>
           </span>
         }
@@ -187,42 +188,42 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
             </MetaItem>
             {data && (
               <MetaItem>
-                Read {pluralize(data.scanned, "file")} in {data.tookMs.toLocaleString()} ms
+                {t("containerize.containerize.readMs", "Read {{scanned}} in {{tookMs}} ms", { scanned: pluralize(data.scanned, "file"), tookMs: data.tookMs.toLocaleString() })}
               </MetaItem>
             )}
           </>
         }
         actions={
           <>
-            <CopyButton value={folder} label="Copy folder path" />
+            <CopyButton value={folder} label={t("containerize.containerize.copyFolderPath", "Copy folder path")} />
             <IconButton
               icon={FolderOpen}
-              label="Show in folder"
-              tooltip="Show in folder"
-              onPress={() => void revealItemInDir(folder).catch((e: unknown) => notify({ tone: "danger", title: "Couldn't show the folder", description: String(e) }, "failure"))}
+              label={t("containerize.containerize.showFolder", "Show in folder")}
+              tooltip={t("containerize.containerize.showFolder", "Show in folder")}
+              onPress={() => void revealItemInDir(folder).catch((e: unknown) => notify({ tone: "danger", title: t("containerize.containerize.couldntShowFolder", "Couldn't show the folder"), description: String(e) }, "failure"))}
             />
-            <IconButton icon={RefreshCw} label="Read the folder again" tooltip="Read again" isDisabled={proposal.isFetching} onPress={() => void proposal.refetch()} />
+            <IconButton icon={RefreshCw} label={t("containerize.containerize.readFolderAgain", "Read the folder again")} tooltip={t("containerize.containerize.readAgain", "Read again")} isDisabled={proposal.isFetching} onPress={() => void proposal.refetch()} />
             <Button icon={FolderSearch} onPress={onChoose}>
-              Choose Another Folder…
+              {t("containerize.containerize.chooseAnotherFolder", "Choose Another Folder…")}
             </Button>
           </>
         }
       />
 
       {proposal.isPending ? (
-        <SkeletonRows rows={8} label="Reading the folder" />
+        <SkeletonRows rows={8} label={t("containerize.containerize.readingFolder", "Reading the folder")} />
       ) : proposal.error ? (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title="Couldn't read this folder"
+          title={t("containerize.containerize.couldntReadFolder", "Couldn't read this folder")}
           actions={
             <>
               <Button size="sm" onPress={() => void proposal.refetch()}>
-                Try Again
+                {t("containerize.containerize.tryAgain", "Try Again")}
               </Button>
               <Button size="sm" onPress={onChoose}>
-                Choose Another Folder…
+                {t("containerize.containerize.chooseAnotherFolder", "Choose Another Folder…")}
               </Button>
             </>
           }
@@ -240,14 +241,15 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
 
 /** A folder Quayside found no project in: the projects in its subfolders, or what it looks for. */
 function NoProject({ proposal, onChoose }: { proposal: Proposal; onChoose: () => void }) {
+  const t = useT();
   const navigate = useNavigate();
   if (proposal.subprojects.length > 0) {
     return (
       <section className="cz-subprojects" aria-labelledby="cz-sub-title">
         <h2 id="cz-sub-title" className="cz-sub-title">
-          {proposal.name} holds {pluralize(proposal.subprojects.length, "project")}
+          {t("containerize.noProject.holds", "{{name}} holds {{subprojects}}", { name: proposal.name, subprojects: pluralize(proposal.subprojects.length, "project") })}
         </h2>
-        <p className="subtle">Each one gets its own Dockerfile. Choose one to containerize; come back for the others.</p>
+        <p className="subtle">{t("containerize.noProject.eachOneGetsOwn", "Each one gets its own Dockerfile. Choose one to containerize; come back for the others.")}</p>
         <ul className="cz-sub-list">
           {proposal.subprojects.map((s) => (
             <li key={s.folder} className="cz-sub">
@@ -258,8 +260,8 @@ function NoProject({ proposal, onChoose }: { proposal: Proposal; onChoose: () =>
                 </span>
                 <span className="subtle">{STACK_NAMES[s.stack]}</span>
               </span>
-              <Button size="sm" icon={PackageOpen} onPress={() => navigate(containerizeHref(subfolder(proposal.folder, s.folder)))} aria-label={`Containerize ${s.folder}`}>
-                Containerize
+              <Button size="sm" icon={PackageOpen} onPress={() => navigate(containerizeHref(subfolder(proposal.folder, s.folder)))} aria-label={t("containerize.noProject.containerize", "Containerize {{folder}}", { folder: s.folder })}>
+                {t("containerize.noProject.containerize2", "Containerize")}
               </Button>
             </li>
           ))}
@@ -270,14 +272,14 @@ function NoProject({ proposal, onChoose }: { proposal: Proposal; onChoose: () =>
   return (
     <EmptyState
       art={<ContainerArt />}
-      title="No project Quayside knows here"
+      title={t("containerize.noProject.noProjectQuaysideKnows", "No project Quayside knows here")}
       actions={
         <Button variant="primary" icon={FolderSearch} onPress={onChoose}>
-          Choose Another Folder…
+          {t("containerize.noProject.chooseAnotherFolder", "Choose Another Folder…")}
         </Button>
       }
     >
-      Quayside looks for {STACK_HINTS} in the folder or in the folders just below it. Choose the folder that holds one.
+      {t("containerize.noProject.quaysideLooksFolderFolders", "Quayside looks for {{stackHints}} in the folder or in the folders just below it. Choose the folder that holds one.", { stackHints: STACK_HINTS })}
     </EmptyState>
   );
 }
@@ -314,6 +316,7 @@ function Step({ id, state, title, result, actions, children }: { id: string; sta
 }
 
 function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating: boolean; onChoose: (next: ChoiceSet) => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const aiOn = useAiOn();
   const navigate = useNavigate();
@@ -354,16 +357,16 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       setEdits({ of: proposal, refined: mine?.refined ?? {}, review: mine?.review ?? null, written: [...(mine?.written ?? []), ...names] });
       setReplace(new Set());
       void queryClient.invalidateQueries({ queryKey: ["craft"] });
-      notify({ tone: "ok", title: `Wrote ${joinNames(names)}`, description: written.folder }, "success");
+      notify({ tone: "ok", title: t("containerize.steps.wrote", "Wrote {{names}}", { names: joinNames(names) }), description: written.folder }, "success");
     },
-    onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: "Couldn't write the files", description: e.message }, "failure"),
+    onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: t("containerize.steps.couldntWriteFiles", "Couldn't write the files"), description: e.message }, "failure"),
   });
 
   const applyRefinement = (r: Refinement) => {
     const refined = { ...(mine?.refined ?? {}) };
     for (const f of r.files) refined[f.name] = { text: f.text, state: f.state, current: f.current, diff: f.replaces };
     setEdits({ of: proposal, refined, review: r.review ?? mine?.review ?? null, written: (mine?.written ?? []).filter((n) => !refined[n]) });
-    notify({ tone: "ok", title: `Using the changes to ${joinNames(r.files.map((f) => f.name))}` }, "info");
+    notify({ tone: "ok", title: t("containerize.steps.usingChanges", "Using the changes to {{map}}", { map: joinNames(r.files.map((f) => f.name)) }) }, "info");
   };
   const undoRefinement = () => setEdits(mine ? { ...mine, refined: {}, review: null } : null);
 
@@ -374,15 +377,15 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
       const app = { name: project.name, file: project.file };
       const href = `/apps/${encodeURIComponent(app.name)}`;
-      runTask(engine, `Start ${app.name}`, (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput), {
-        title: `Started ${app.name}`,
-        action: { label: "View App", href },
+      runTask(engine, t("containerize.steps.start", "Start {{name}}", { name: app.name }), (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput), {
+        title: t("containerize.steps.started", "Started {{name}}", { name: app.name }),
+        action: { label: t("containerize.steps.viewApp", "View App"), href },
         invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
         after: () => void setWatching(engine, app, true, { notify, queryClient }),
       });
       navigate(href);
     } catch (e) {
-      notify({ tone: "danger", title: "Quayside can't open that as an app", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("containerize.steps.quaysideCantOpenApp", "Quayside can't open that as an app"), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
 
@@ -394,7 +397,7 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
   const appLabel = proposal.project ? `${fileStem(proposal.project)} · ` : "";
   const filesLamp: LampSpec | null = counts
     ? counts.problems + counts.warnings === 0
-      ? { tone: "ok", label: "No problems or warnings", icon: CircleCheck }
+      ? { tone: "ok", label: t("containerize.steps.noProblemsWarnings", "No problems or warnings"), icon: CircleCheck }
       : counts.problems
         ? { tone: "danger", label: pluralize(counts.problems, "problem"), icon: TriangleExclamationPoint }
         : { tone: "warn", label: pluralize(counts.warnings, "warning"), icon: TriangleExclamationPoint }
@@ -404,18 +407,18 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
 
   return (
     <ol className="cz-steps" aria-busy={updating || undefined}>
-      <Step id="cz-found" state="done" title="The project" result={<Lamp spec={{ tone: "ok", label: stackLine, icon: CircleCheck }} />}>
+      <Step id="cz-found" state="done" title={t("containerize.steps.project", "The project")} result={<Lamp spec={{ tone: "ok", label: stackLine, icon: CircleCheck }} />}>
         <Found proposal={proposal} />
       </Step>
 
-      <Step id="cz-choices" state="done" title="Your choices" result={<span className="subtle">{appLabel}{proposal.port ? `${baseLabel} · port ${proposal.port}` : baseLabel}</span>}>
+      <Step id="cz-choices" state="done" title={t("containerize.steps.choices", "Your choices")} result={<span className="subtle">{appLabel}{proposal.port ? `${baseLabel} · port ${proposal.port}` : baseLabel}</span>}>
         <Choices proposal={proposal} onChoose={onChoose} />
       </Step>
 
       <Step
         id="cz-files"
         state="done"
-        title="The files"
+        title={t("containerize.steps.files", "The files")}
         result={filesLamp && <Lamp spec={filesLamp} />}
         actions={
           aiOn && (
@@ -427,7 +430,7 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
               aria-expanded={refining !== null}
               onPress={() => setRefining((r) => (r ? null : { input: { assist: "containerize", engine, folder: proposal.folder, files: files.map((f) => ({ name: f.name, text: f.text })) }, key: Date.now() }))}
             >
-              Refine with AI
+              {t("containerize.steps.refineAi", "Refine with AI")}
             </Button>
           )
         }
@@ -436,23 +439,23 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
           <Banner
             tone="info"
             icon={Sparkles}
-            title={`Using Refine with AI's changes to ${joinNames(refinedNames)}`}
+            title={t("containerize.steps.usingRefineAisChanges", "Using Refine with AI's changes to {{refinedNames}}", { refinedNames: joinNames(refinedNames) })}
             quiet
             actions={
               canUndo && (
                 <Button size="sm" icon={Undo2} onPress={undoRefinement}>
-                  Back to Quayside's Draft
+                  {t("containerize.steps.backQuaysidesDraft", "Back to Quayside's Draft")}
                 </Button>
               )
             }
           >
-            Quayside checked the changed Dockerfile again; its findings are below.
+            {t("containerize.steps.quaysideCheckedChangedDockerfile", "Quayside checked the changed Dockerfile again; its findings are below.")}
           </Banner>
         )}
         <FileTabs files={files} review={review} watch={proposal.watch} service={proposal.service} />
         {refining && (
           <Suspense fallback={<div className="assist assist-loading" aria-hidden="true" />}>
-            <AssistPanel key={refining.key} title="Refine with AI" subject={proposal.name} input={refining.input} onClose={() => setRefining(null)} onRefine={applyRefinement} />
+            <AssistPanel key={refining.key} title={t("containerize.steps.refineAi", "Refine with AI")} subject={proposal.name} input={refining.input} onClose={() => setRefining(null)} onRefine={applyRefinement} />
           </Suspense>
         )}
       </Step>
@@ -460,14 +463,14 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       <Step
         id="cz-write"
         state={allThere ? "done" : "current"}
-        title="Write the files"
+        title={t("containerize.steps.writeFiles", "Write the files")}
         result={
           written ? (
-            <Lamp spec={{ tone: "ok", label: "Written", icon: CircleCheck }} />
+            <Lamp spec={{ tone: "ok", label: t("containerize.steps.written", "Written"), icon: CircleCheck }} />
           ) : allThere ? (
-            <Lamp spec={{ tone: "ok", label: "Already in the folder", icon: CircleCheck }} />
+            <Lamp spec={{ tone: "ok", label: t("containerize.steps.alreadyFolder", "Already in the folder"), icon: CircleCheck }} />
           ) : (
-            <Lamp spec={{ tone: "idle", label: "Not written yet", icon: Circle }} />
+            <Lamp spec={{ tone: "idle", label: t("containerize.steps.notWrittenYet", "Not written yet"), icon: Circle }} />
           )
         }
       >
@@ -475,25 +478,25 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
         <div className="cz-step-foot">
           {(toWrite.length > 0 || plan.replace.length > 0) && (
             <Button variant="primary" icon={FilePlus} isDisabled={toWrite.length === 0 || updating} isPending={write.isPending} onPress={() => write.mutate(toWrite)}>
-              Write Files
+              {t("containerize.steps.writeFiles2", "Write Files")}
             </Button>
           )}
           <span className="subtle cz-foot-note" role="status">
             {toWrite.length > 0
-              ? `Writes ${joinNames(toWrite)} into ${proposal.name}.`
+              ? t("containerize.steps.writes", "Writes {{toWrite}} into {{name}}.", { toWrite: joinNames(toWrite), name: proposal.name })
               : plan.replace.length > 0
-                ? `Tick a file to replace it, or keep yours.`
+                ? t("containerize.steps.tickFileReplaceKeep", "Tick a file to replace it, or keep yours.")
                 : written
-                  ? `Wrote the files into ${proposal.name}.`
-                  : `Nothing to write: ${proposal.name} already has these files.`}
+                  ? t("containerize.steps.wroteFiles", "Wrote the files into {{name}}.", { name: proposal.name })
+                  : t("containerize.steps.nothingWriteAlreadyHas", "Nothing to write: {{name}} already has these files.", { name: proposal.name })}
           </span>
           {written && dockerfile && (
             <>
               <Button size="sm" variant="quiet" icon={Code} onPress={() => void openUrl(vscodeFileLink(dockerfile.path)).catch(() => undefined)}>
-                Open in VS Code
+                {t("containerize.steps.openVsCode", "Open in VS Code")}
               </Button>
               <Button size="sm" variant="quiet" icon={ListChecks} onPress={() => navigate(workbenchHref(dockerfile.path, proposal.folder))}>
-                Open in the Workbench
+                {t("containerize.steps.openWorkbench", "Open in the Workbench")}
               </Button>
             </>
           )}
@@ -503,18 +506,17 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       <Step
         id="cz-run"
         state={canRun ? "current" : "waiting"}
-        title="Build and run"
-        result={canRun ? <span className="subtle">On {engineNames[engine]}</span> : <Lamp spec={{ tone: "idle", label: "Waiting for the files", icon: Circle }} />}
+        title={t("containerize.steps.buildRun", "Build and run")}
+        result={canRun ? <span className="subtle">{t("containerize.steps.on", "On {{engineNames}}", { engineNames: engineNames[engine] })}</span> : <Lamp spec={{ tone: "idle", label: t("containerize.steps.waitingFiles", "Waiting for the files"), icon: Circle }} />}
       >
         <p className="cz-run-text">
-          Opens {compose?.name ?? "compose.yaml"} as an app, builds the image, starts {proposal.service ?? "the app"}
-          {proposal.port ? ` on http://localhost:${proposal.port}` : ""} and turns on Watch, so saving a file in {proposal.name} updates the running container.
+          {t("containerize.steps.opensAppBuildsImage", "Opens {{name}} as an app, builds the image, starts {{service}}{{port}} and turns on Watch, so saving a file in {{name2}} updates the running container.", { name: compose?.name ?? "compose.yaml", service: proposal.service ?? t("containerize.steps.app", "the app"), port: proposal.port ? ` on http://localhost:${proposal.port}` : "", name2: proposal.name })}
         </p>
         <div className="cz-step-foot">
           <Button variant="primary" icon={Play} isDisabled={!canRun || updating} onPress={() => void buildAndRun()}>
-            Build and Run
+            {t("containerize.steps.buildAndRun", "Build and Run")}
           </Button>
-          {!canRun && <span className="subtle cz-foot-note">Write the Dockerfile and compose.yaml first.</span>}
+          {!canRun && <span className="subtle cz-foot-note">{t("containerize.steps.writeDockerfileComposeYaml", "Write the Dockerfile and compose.yaml first.")}</span>}
         </div>
       </Step>
     </ol>
@@ -523,6 +525,7 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
 
 /** A fact and where it came from: a file, or Quayside's default. */
 function FactValue({ value, from, mono = false }: { value: string; from: string | null; mono?: boolean }) {
+  const t = useT();
   return (
     <span className="cz-fact">
       <span className={mono ? "mono cz-fact-value" : "cz-fact-value"} translate={mono ? "no" : undefined}>
@@ -531,13 +534,12 @@ function FactValue({ value, from, mono = false }: { value: string; from: string 
       <span className="cz-fact-from">
         {from ? (
           <>
-            from{" "}
-            <span className="mono" translate="no">
+            <T id="containerize.factValue.text" message="from {{from}}" values={{ from: <span className="mono" translate="no">
               {from}
-            </span>
+            </span> }} />
           </>
         ) : (
-          "Quayside's default"
+          t("containerize.factValue.quaysidesDefault", "Quayside's default")
         )}
       </span>
     </span>
@@ -545,29 +547,30 @@ function FactValue({ value, from, mono = false }: { value: string; from: string 
 }
 
 function Found({ proposal }: { proposal: Proposal }) {
+  const t = useT();
   const r = proposal.report!;
   return (
     <div className="cz-found">
-      <Facts label="The project">
-        <Fact icon={Boxes} label="Stack">
+      <Facts label={t("containerize.found.project", "The project")}>
+        <Fact icon={Boxes} label={t("containerize.found.stack", "Stack")}>
           <FactValue value={r.framework ? `${r.framework} on ${r.label}` : r.label} from={r.evidence[0]?.file ?? null} />
         </Fact>
-        <Fact icon={Cpu} label="Runtime">
+        <Fact icon={Cpu} label={t("containerize.found.runtime", "Runtime")}>
           <FactValue value={`${r.label} ${r.version.value}`} from={r.version.from} />
         </Fact>
-        <Fact icon={PackageOpen} label="Installs with">
+        <Fact icon={PackageOpen} label={t("containerize.found.installs", "Installs with")}>
           <FactValue value={r.tool.value} from={r.tool.from} />
         </Fact>
-        <Fact icon={SquareTerminal} label="Runs">
-          {r.entry ? <FactValue value={r.entry.value} from={r.entry.from} mono /> : <span className="subtle">No entry point found</span>}
+        <Fact icon={SquareTerminal} label={t("containerize.found.runs", "Runs")}>
+          {r.entry ? <FactValue value={r.entry.value} from={r.entry.from} mono /> : <span className="subtle">{t("containerize.found.noEntryPointFound", "No entry point found")}</span>}
         </Fact>
-        <Fact icon={Network} label="Port">
-          {r.port ? <FactValue value={r.port.value} from={r.port.from} mono /> : <span className="subtle">None found; set one below if the app serves one</span>}
+        <Fact icon={Network} label={t("containerize.found.port", "Port")}>
+          {r.port ? <FactValue value={r.port.value} from={r.port.from} mono /> : <span className="subtle">{t("containerize.found.noneFoundSetOne", "None found; set one below if the app serves one")}</span>}
         </Fact>
       </Facts>
       {r.evidence.length > 0 && (
         <div className="cz-evidence">
-          <h3 className="cz-subhead">Evidence</h3>
+          <h3 className="cz-subhead">{t("containerize.found.evidence", "Evidence")}</h3>
           <ul className="cz-evidence-list">
             {r.evidence.map((e) => (
               <li key={`${e.file}:${e.says}`} className="cz-evidence-item">
@@ -585,8 +588,8 @@ function Found({ proposal }: { proposal: Proposal }) {
         <Banner key={n} tone="info" icon={Info} title={n} quiet />
       ))}
       {proposal.truncated && (
-        <Banner tone="info" icon={Info} title="This folder is large" quiet>
-          Quayside read the first {pluralize(proposal.scanned, "entry", "entries")}. If it holds several projects, choose the project's own folder.
+        <Banner tone="info" icon={Info} title={t("containerize.found.folderLarge", "This folder is large")} quiet>
+          {t("containerize.found.quaysideReadFirstHolds", "Quayside read the first {{scanned}}. If it holds several projects, choose the project's own folder.", { scanned: pluralize(proposal.scanned, "entry", "entries") })}
         </Banner>
       )}
     </div>
@@ -594,6 +597,7 @@ function Found({ proposal }: { proposal: Proposal }) {
 }
 
 function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: ChoiceSet) => void }) {
+  const t = useT();
   const apps = proposal.report?.apps ?? [];
   const detected = proposal.report?.port ? Number(proposal.report.port.value) : null;
   const [portText, setPortText] = useState(proposal.port ? String(proposal.port) : "");
@@ -612,7 +616,7 @@ function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: 
     <div className="cz-choices">
       {apps.length > 1 && (
         <RadioGroup className="cz-bases cz-apps" value={proposal.project ?? undefined} onChange={(path) => onChoose({ project: path === apps[0]?.path ? null : path })}>
-          <Label className="field-label">App</Label>
+          <Label className="field-label">{t("containerize.choices.app", "App")}</Label>
           <div className="cz-base-list">
             {apps.map((a) => (
               <Radio key={a.path} value={a.path} className="cz-base">
@@ -630,7 +634,7 @@ function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: 
         </RadioGroup>
       )}
       <RadioGroup className="cz-bases" value={proposal.base ?? undefined} onChange={(id) => onChoose({ base: id === proposal.bases[0]?.id ? null : id })}>
-        <Label className="field-label">Base image</Label>
+        <Label className="field-label">{t("containerize.choices.baseImage", "Base image")}</Label>
         <div className="cz-base-list">
           {proposal.bases.map((b) => (
             <Radio key={b.id} value={b.id} className="cz-base">
@@ -654,16 +658,16 @@ function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: 
         }}
       >
         <TextField className="field" value={portText} onChange={setPortText} onBlur={apply} isInvalid={invalid} name="port">
-          <Label className="field-label">Port</Label>
-          <Input className="input mono" inputMode="numeric" placeholder="None" spellCheck={false} autoComplete="off" />
+          <Label className="field-label">{t("containerize.choices.port", "Port")}</Label>
+          <Input className="input mono" inputMode="numeric" placeholder={t("containerize.choices.none", "None")} spellCheck={false} autoComplete="off" />
           <Text slot="description" className="field-description">
-            {detected ? `The app listens on ${detected}, from ${proposal.report?.port?.from ?? "its code"}.` : "Quayside found no port. Leave it empty for a worker."}
+            {detected ? t("containerize.choices.appListensOn", "The app listens on {{detected}}, from {{from}}.", { detected, from: proposal.report?.port?.from ?? t("containerize.choices.code", "its code") }) : t("containerize.choices.quaysideFoundNoPort", "Quayside found no port. Leave it empty for a worker.")}
           </Text>
-          {invalid && <p className="field-error">Choose a port from 1 to 65535.</p>}
+          {invalid && <p className="field-error">{t("containerize.choices.choosePort165535", "Choose a port from 1 to 65535.")}</p>}
         </TextField>
         {proposal.port !== detected && detected != null && (
           <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => onChoose({ port: null })}>
-            Use {detected}
+            {t("containerize.choices.use", "Use {{detected}}", { detected })}
           </Button>
         )}
       </form>
@@ -672,10 +676,11 @@ function Choices({ proposal, onChoose }: { proposal: Proposal; onChoose: (next: 
 }
 
 function FileTabs({ files, review, watch, service }: { files: Draft[]; review: Review | null; watch: ProposedWatchRule[]; service: string | null }) {
+  const t = useT();
   const [tab, setTab] = useState<Key>(files[0]?.name ?? "");
   return (
     <Tabs className="tabs cz-files" selectedKey={tab} onSelectionChange={setTab}>
-      <TabList className="tab-list" aria-label="Drafted files">
+      <TabList className="tab-list" aria-label={t("containerize.fileTabs.draftedFiles", "Drafted files")}>
         {files.map((f) => (
           <Tab key={f.name} id={f.name} className="tab">
             <FileCode size={14} aria-hidden="true" />
@@ -687,7 +692,7 @@ function FileTabs({ files, review, watch, service }: { files: Draft[]; review: R
             </span>
             {f.refined && (
               <span className="tag">
-                <Sparkles size={12} aria-hidden="true" /> Refined
+                <Sparkles size={12} aria-hidden="true" /> {t("containerize.fileTabs.refined", "Refined")}
               </span>
             )}
           </Tab>
@@ -703,6 +708,7 @@ function FileTabs({ files, review, watch, service }: { files: Draft[]; review: R
 }
 
 function FilePanel({ file, review, watch, service }: { file: Draft; review: Review | null; watch: ProposedWatchRule[]; service: string | null }) {
+  const t = useT();
   const [view, setView] = useState<"draft" | "changes">("draft");
   const [selected, setSelected] = useState<string | null>(null);
   const showChanges = file.state === "changed" && view === "changes";
@@ -712,17 +718,17 @@ function FilePanel({ file, review, watch, service }: { file: Draft; review: Revi
         <span className="subtle">{FILE_ABOUT[file.name] ?? FILE_ABOUT[file.name.replace(/^docker-/, "")] ?? ""}</span>
         {file.state === "changed" && (
           <Segmented
-            label={`Show ${file.name}`}
+            label={t("containerize.filePanel.show", "Show {{name}}", { name: file.name })}
             value={view}
             onChange={setView}
             options={[
-              { id: "draft", label: "Draft" },
-              { id: "changes", label: "Changes" },
+              { id: "draft", label: t("containerize.filePanel.draft", "Draft") },
+              { id: "changes", label: t("containerize.filePanel.changes", "Changes") },
             ]}
           />
         )}
       </div>
-      {file.state === "changed" && <p className="subtle cz-file-note">{file.name} is already in the folder and differs. Write Files replaces it only if you tick it.</p>}
+      {file.state === "changed" && <p className="subtle cz-file-note">{t("containerize.filePanel.alreadyFolderDiffersWrite", "{{name}} is already in the folder and differs. Write Files replaces it only if you tick it.", { name: file.name })}</p>}
       {showChanges ? (
         <DiffView file={file.path} diff={file.diff} />
       ) : review ? (
@@ -733,7 +739,7 @@ function FilePanel({ file, review, watch, service }: { file: Draft; review: Revi
               <DockerfileCode check={{ text: file.text, findings: review.findings, instructions: review.instructions }} selected={selected} onSelect={setSelected} />
             </div>
             <div className="df-side">
-              <FindingsList check={review} selected={selected} onSelect={setSelected} empty="Quayside's checks find nothing in this draft." />
+              <FindingsList check={review} selected={selected} onSelect={setSelected} empty={t("containerize.filePanel.quaysidesChecksFindNothing", "Quayside's checks find nothing in this draft.")} />
             </div>
           </div>
         </>
@@ -764,10 +770,11 @@ const ACTION_WORDS: Record<ProposedWatchRule["action"], string> = {
 };
 
 function WatchRules({ rules, service }: { rules: ProposedWatchRule[]; service: string | null }) {
+  const t = useT();
   return (
     <div className="cz-watch">
       <h3 className="cz-subhead">
-        <Eye size={14} aria-hidden="true" /> Watch rules
+        <Eye size={14} aria-hidden="true" /> {t("containerize.watchRules.watchRules", "Watch rules")}
       </h3>
       <ul className="cz-watch-list">
         {rules.map((r) => (
@@ -781,10 +788,9 @@ function WatchRules({ rules, service }: { rules: ProposedWatchRule[]; service: s
               {r.target ? (
                 <>
                   {" "}
-                  at{" "}
-                  <span className="mono" translate="no">
+                  <T id="containerize.watchRules.text" message="at {{target}}" values={{ target: <span className="mono" translate="no">
                     {r.target}
-                  </span>
+                  </span> }} />
                 </>
               ) : null}
             </span>
@@ -798,6 +804,7 @@ function WatchRules({ rules, service }: { rules: ProposedWatchRule[]; service: s
 
 /** What Write Files does with each file; a file already in the folder shows its changes beside the box that replaces it. */
 function WritePlan({ files, replace, onReplace }: { files: Draft[]; replace: Set<string>; onReplace: (next: Set<string>) => void }) {
+  const t = useT();
   return (
     <ul className="cz-plan">
       {files.map((f) => (
@@ -820,11 +827,9 @@ function WritePlan({ files, replace, onReplace }: { files: Draft[]; replace: Set
                       {isSelected && <Check size={12} strokeWidth={3} />}
                     </span>
                     <span>
-                      Replace{" "}
-                      <span className="mono" translate="no">
+                      <T id="containerize.writePlan.replaceDraftChanges" message="Replace {{name}} {{#span}}with the draft. Its changes:{{/span}}" values={{ name: <span className="mono" translate="no">
                         {f.name}
-                      </span>{" "}
-                      <span className="subtle">with the draft. Its changes:</span>
+                      </span>, span: (text) => <span className="subtle">{text}</span> }} />
                     </span>
                   </>
                 )}
@@ -835,11 +840,11 @@ function WritePlan({ files, replace, onReplace }: { files: Draft[]; replace: Set
             <span className="cz-plan-line">
               {f.state === "new" ? <FilePlus size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
               <span>
-                {f.state === "new" ? "Creates " : ""}
+                {f.state === "new" ? t("containerize.writePlan.creates", "Creates ") : ""}
                 <span className="mono" translate="no">
                   {f.name}
                 </span>
-                {f.state === "same" ? " is in the folder as drafted." : "."}
+                {f.state === "same" ? t("containerize.writePlan.folderDrafted", " is in the folder as drafted.") : "."}
               </span>
             </span>
           )}
