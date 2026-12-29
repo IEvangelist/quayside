@@ -78,7 +78,7 @@ import {
   type Verdict,
 } from "../lib/convert";
 import { useActiveKind } from "../lib/engine";
-import { pluralize } from "../lib/format";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi, useKubeCluster, useKubeStatus } from "../lib/kube";
 import { useUi } from "../lib/ui";
 
@@ -92,22 +92,26 @@ import { useUi } from "../lib/ui";
 const message = (e: unknown) => (e as { message?: string } | null)?.message ?? String(e);
 const NO_CHOICES: ConvertChoices = { namespace: null, picks: {}, registry: null };
 
+/** Each app's deploy job, by its id: its title follows the language, so it can't be the key. */
+const deployJobs = new Map<string, string>();
+
 /** A report item's lamp: a shape and a word, as everywhere. */
-const VERDICT_LAMP: Record<Verdict, LampSpec> = {
-  check: { tone: "warn", label: "Check", icon: TriangleExclamationPoint },
-  changed: { tone: "info", label: "Changes", icon: ArrowRightLeft },
-  leftOut: { tone: "idle", label: "Left out", icon: Ban },
-  kept: { tone: "ok", label: "Kept", icon: CircleCheck },
+const VERDICT_LAMP: Record<Verdict, (t: Translate) => LampSpec> = {
+  check: (t) => ({ tone: "warn", label: t("composeToKube.verdict.check", "Check"), icon: TriangleExclamationPoint }),
+  changed: (t) => ({ tone: "info", label: t("composeToKube.verdict.changed", "Changes"), icon: ArrowRightLeft }),
+  leftOut: (t) => ({ tone: "idle", label: t("composeToKube.verdict.leftOut", "Left out"), icon: Ban }),
+  kept: (t) => ({ tone: "ok", label: t("composeToKube.verdict.kept", "Kept"), icon: CircleCheck }),
 };
 
-const GROUPS: { verdict: Verdict; title: string }[] = [
-  { verdict: "check", title: "Check before deploying" },
-  { verdict: "changed", title: "Works differently" },
-  { verdict: "leftOut", title: "Left out" },
-  { verdict: "kept", title: "Kept as it is" },
+const GROUPS: { verdict: Verdict; title: (t: Translate) => string }[] = [
+  { verdict: "check", title: (t) => t("composeToKube.group.check", "Check before deploying") },
+  { verdict: "changed", title: (t) => t("composeToKube.group.changed", "Works differently") },
+  { verdict: "leftOut", title: (t) => t("composeToKube.group.leftOut", "Left out") },
+  { verdict: "kept", title: (t) => t("composeToKube.group.kept", "Kept as it is") },
 ];
 
 /** Workloads first, then what reaches them, then what they read. */
+// i18n-ignore: Kubernetes kinds
 const KIND_ORDER = ["Deployment", "StatefulSet", "Job", "Service", "PersistentVolumeClaim", "ConfigMap", "Secret", "NetworkPolicy", "Namespace"];
 const kindRank = (kind: string) => {
   const i = KIND_ORDER.indexOf(kind);
@@ -123,29 +127,32 @@ function reduced() {
 function useDebounced<T>(value: T, ms: number) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
-    const t = window.setTimeout(() => setSettled(value), ms);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
   }, [value, ms]);
   return settled;
 }
 
-function summaryLamp(c: Conversion | undefined, busy: boolean, failed: boolean): LampSpec {
-  if (busy || (!c && !failed)) return { tone: "info", label: "Converting…", icon: LoaderCircle, spin: true };
-  if (!c) return { tone: "danger", label: "Can't convert", icon: CircleX };
-  if (c.summary.check > 0) return { tone: "warn", label: `${c.summary.check} to check`, icon: TriangleExclamationPoint };
-  return { tone: "ok", label: "Ready to deploy", icon: CircleCheck };
+function summaryLamp(c: Conversion | undefined, busy: boolean, failed: boolean, t: Translate): LampSpec {
+  if (busy || (!c && !failed)) return { tone: "info", label: t("composeToKube.lamp.converting", "Converting…"), icon: LoaderCircle, spin: true };
+  if (!c) return { tone: "danger", label: t("composeToKube.lamp.cantConvert", "Can't convert"), icon: CircleX };
+  if (c.summary.check > 0) {
+    return { tone: "warn", label: t("composeToKube.lamp.toCheck", { one: "{{count}} to check", other: "{{count}} to check" }, { count: c.summary.check }), icon: TriangleExclamationPoint };
+  }
+  return { tone: "ok", label: t("composeToKube.lamp.ready", "Ready to deploy"), icon: CircleCheck };
 }
 
 /** Why Deploy can't start yet, or null when it can. */
-function deployBlock(data: Conversion | undefined, target: DeployTarget | null, nsError: string | null, running: boolean): string | null {
-  if (!data) return "Waiting for the conversion.";
-  if (!target) return "There's no cluster to deploy to.";
-  return target.blocked ?? nsError ?? (running ? "It's deploying." : null);
+function deployBlock(data: Conversion | undefined, target: DeployTarget | null, nsError: string | null, running: boolean, t: Translate): string | null {
+  if (!data) return t("composeToKube.blocked.waiting", "Waiting for the conversion.");
+  if (!target) return t("composeToKube.blocked.noCluster", "There's no cluster to deploy to.");
+  return target.blocked ?? nsError ?? (running ? t("composeToKube.blocked.deploying", "It's deploying.") : null);
 }
 
 // ───────────── The page ─────────────
 
 export function ComposeToKubePage() {
+  const t = useT();
   const { name: raw = "" } = useParams();
   const name = decodeURIComponent(raw);
   const navigate = useNavigate();
@@ -157,7 +164,7 @@ export function ComposeToKubePage() {
   const status = useKubeStatus();
   const cluster = useKubeCluster();
   const targets = useMemo(() => deployTargets(status.data, cluster.data), [status.data, cluster.data]);
-  const target = targets.find((t) => t.id === params.get("context")) ?? defaultTarget(targets, status.data);
+  const target = targets.find((target) => target.id === params.get("context")) ?? defaultTarget(targets, status.data);
   const context = target?.id ?? null;
   const settled = !status.isPending && !cluster.isPending;
 
@@ -184,18 +191,18 @@ export function ComposeToKubePage() {
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!flash) return;
-    const t = window.setTimeout(() => setFlash(null), 2000);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setFlash(null), 2000);
+    return () => window.clearTimeout(timer);
   }, [flash]);
   const [deploying, setDeploying] = useState(false);
   const { jobs } = useActivity();
-  const running = jobs.find((j) => j.status === "running" && j.title.startsWith(`Deploy ${name} to `));
+  const running = jobs.find((j) => j.status === "running" && j.id === deployJobs.get(name));
   const save = useSaveFolder(name, app?.dir ?? null);
 
   if (apps.isPending) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading app" />
+        <SkeletonRows rows={3} label={t("composeToKube.loadingApp", "Loading app")} />
       </div>
     );
   }
@@ -204,14 +211,14 @@ export function ComposeToKubePage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This app isn't here anymore"
+          title={t("composeToKube.appIsntHereAnymore", "This app isn't here anymore")}
           actions={
             <Button variant="primary" onPress={() => navigate("/apps")}>
-              Back to Apps
+              {t("composeToKube.backApps", "Back to Apps")}
             </Button>
           }
         >
-          Quayside converts the Compose apps on the Apps page. Open the app's compose file again to bring it back.
+          {t("composeToKube.quaysideConvertsComposeApps", "Quayside converts the Compose apps on the Apps page. Open the app's compose file again to bring it back.")}
         </EmptyState>
       </div>
     );
@@ -221,14 +228,14 @@ export function ComposeToKubePage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title={`Quayside doesn't know where ${name}'s compose file is`}
+          title={t("composeToKube.quaysideDoesntKnowWhere", "Quayside doesn't know where {{name}}'s compose file is", { name })}
           actions={
             <Button variant="primary" onPress={() => navigate(`/apps/${encodeURIComponent(name)}`)}>
-              Open {name}
+              {t("composeToKube.open", "Open {{name}}", { name })}
             </Button>
           }
         >
-          Its containers don't say where the file is, and the conversion reads it. Open the file from the app's page, then come back.
+          {t("composeToKube.containersDontSayWhere", "Its containers don't say where the file is, and the conversion reads it. Open the file from the app's page, then come back.")}
         </EmptyState>
       </div>
     );
@@ -241,7 +248,7 @@ export function ComposeToKubePage() {
   const showService = (svc: string) => {
     setService(svc);
     document.getElementById("c2k-services")?.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
-    window.setTimeout(() => [...document.querySelectorAll<HTMLElement>("#c2k-services [role=tab]")].find((t) => t.textContent?.trim() === svc)?.focus({ preventScroll: true }), 0);
+    window.setTimeout(() => [...document.querySelectorAll<HTMLElement>("#c2k-services [role=tab]")].find((target) => target.textContent?.trim() === svc)?.focus({ preventScroll: true }), 0);
   };
   const showItem = (id: string) => {
     setFlash(id);
@@ -250,8 +257,8 @@ export function ComposeToKubePage() {
     el?.focus({ preventScroll: true });
   };
 
-  const lamp = summaryLamp(data, conversion.isFetching, !!conversion.error);
-  const blocked = deployBlock(data, target, nsError, !!running);
+  const lamp = summaryLamp(data, conversion.isFetching, !!conversion.error, t);
+  const blocked = deployBlock(data, target, nsError, !!running, t);
   // The lamp says how many to check, so the line beside it says the rest of the report.
   const onlyChecks = !!data && data.summary.check > 0 && data.summary.changed + data.summary.leftOut + data.summary.kept === 0;
 
@@ -260,28 +267,29 @@ export function ComposeToKubePage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/apps">Apps</Link>
+            <Link href="/apps">{t("composeToKube.apps", "Apps")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link href={`/apps/${encodeURIComponent(name)}`}>{name}</Link>
           </Breadcrumb>
           <Breadcrumb>
+            {/* i18n-ignore: a product name */}
             <Link aria-current="page">Kubernetes</Link>
           </Breadcrumb>
         </Breadcrumbs>
       </div>
 
       <DetailHeader
-        title={`${name} for Kubernetes`}
+        title={t("composeToKube.kubernetes", "{{name}} for Kubernetes", { name })}
         status={
           <>
             <span role="status" className="c2k-lamp">
-              <Lamp spec={running ? { tone: "info", label: "Deploying…", icon: LoaderCircle, spin: true } : lamp} />
+              <Lamp spec={running ? { tone: "info", label: t("composeToKube.deploying", "Deploying…"), icon: LoaderCircle, spin: true } : lamp} />
             </span>
-            {data && <MetaItem>{pluralize(data.summary.objects, "object")}</MetaItem>}
+            {data && <MetaItem>{t("composeToKube.objectCount", { one: "{{count}} object", other: "{{count}} objects" }, { count: data.summary.objects })}</MetaItem>}
             {data && !onlyChecks && <MetaItem>{reportSummary({ ...data.summary, check: 0 })}</MetaItem>}
             {data && (
-              <MetaItem title="The namespace the objects go in">
+              <MetaItem title={t("composeToKube.namespaceObjectsGo", "The namespace the objects go in")}>
                 <span className="mono" translate="no">
                   {data.namespace}
                 </span>
@@ -292,10 +300,12 @@ export function ComposeToKubePage() {
         actions={
           <>
             <Button icon={FolderDown} isDisabled={!data || !!nsError} isPending={save.busy} onPress={() => void save.run(engine, file, choices, context)}>
-              Save as Kustomize Folder…
+              {t("composeToKube.saveKustomizeFolder", "Save as Kustomize Folder…")}
             </Button>
             <Button variant="primary" icon={Rocket} isDisabled={!!blocked} onPress={() => setDeploying(true)}>
-              {target ? `Deploy to ${target.label}…` : "Deploy…"}
+              {target
+                ? t("composeToKube.deployTo", { own: "Deploy to Quayside's cluster…", other: "Deploy to {{cluster}}…" }, { select: target.own ? "own" : "other", cluster: target.label })
+                : t("composeToKube.deploy", "Deploy…")}
             </Button>
           </>
         }
@@ -307,21 +317,29 @@ export function ComposeToKubePage() {
         <Banner
           tone="info"
           icon={ShipWheel}
-          title="No cluster to deploy to"
+          title={t("composeToKube.noClusterDeploy", "No cluster to deploy to")}
           actions={
             <Button size="sm" icon={ShipWheel} onPress={() => navigate("/settings?section=kubernetes")}>
-              Set Up Quayside's Cluster
+              {t("composeToKube.setUpQuaysidesCluster", "Set Up Quayside's Cluster")}
             </Button>
           }
         >
-          {status.data?.problem ?? "Your kubeconfig has no contexts and Quayside's cluster isn't set up."} The preview and Save as Kustomize Folder work without one.
+          {t("composeToKube.previewSaveKustomizeFolder", "{{problem}} The preview and Save as Kustomize Folder work without one.", { problem: status.data?.problem ?? t("composeToKube.kubeconfigHasNoContexts", "Your kubeconfig has no contexts and Quayside's cluster isn't set up.") })}
         </Banner>
       )}
       {target?.blocked &&
         (target.own && cluster.data?.state === "stopped" ? (
           <StartCluster />
         ) : (
-          <Banner tone="warn" icon={TriangleExclamationPoint} title={`Quayside can't deploy to ${target.label} yet`}>
+          <Banner
+            tone="warn"
+            icon={TriangleExclamationPoint}
+            title={t(
+              "composeToKube.quaysideCantDeployYet",
+              { own: "Quayside can't deploy to Quayside's cluster yet", other: "Quayside can't deploy to {{cluster}} yet" },
+              { select: target.own ? "own" : "other", cluster: target.label },
+            )}
+          >
             {target.blocked}
           </Banner>
         ))}
@@ -330,42 +348,42 @@ export function ComposeToKubePage() {
         <Banner
           tone="danger"
           icon={CircleX}
-          title={`Quayside can't convert ${name}`}
+          title={t("composeToKube.quaysideCantConvert", "Quayside can't convert {{name}}", { name })}
           actions={
             <Button size="sm" icon={RefreshCw} onPress={() => void conversion.refetch()}>
-              Try Again
+              {t("composeToKube.tryAgain", "Try Again")}
             </Button>
           }
         >
           <span className="c2k-error">{message(conversion.error)}</span>
         </Banner>
       ) : !data ? (
-        <SkeletonRows rows={6} label="Converting" />
+        <SkeletonRows rows={6} label={t("composeToKube.converting", "Converting")} />
       ) : (
         <div className="c2k-body" data-stale={conversion.isFetching || undefined}>
           {conversion.error && (
-            <Banner tone="warn" icon={TriangleExclamationPoint} title="Those choices didn't convert">
-              <span className="c2k-error">{message(conversion.error)}</span> The page shows the last conversion that worked.
+            <Banner tone="warn" icon={TriangleExclamationPoint} title={t("composeToKube.choicesDidntConvert", "Those choices didn't convert")}>
+              <T id="composeToKube.pageShowsLastConversion" message="{{message}} The page shows the last conversion that worked." values={{ message: <span className="c2k-error">{message(conversion.error)}</span> }} />
             </Banner>
           )}
           <Section
             id="c2k-report"
-            title="What changes"
+            title={t("composeToKube.whatChanges", "What changes")}
             count={data.report.length}
             actions={
               picked ? (
                 <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => setChoices((c) => ({ ...c, picks: {} }))}>
-                  Use Quayside's Choices
+                  {t("composeToKube.useQuaysidesChoices", "Use Quayside's Choices")}
                 </Button>
               ) : undefined
             }
           >
             <ParityReport conversion={data} registry={registryDraft ?? choices.registry ?? ""} onRegistry={setRegistryDraft} onChoose={choose} onService={showService} flash={flash} />
           </Section>
-          <Section id="c2k-services" elementId="c2k-services" title="Services and their objects" count={data.services.length}>
+          <Section id="c2k-services" elementId="c2k-services" title={t("composeToKube.servicesTheirObjects", "Services and their objects")} count={data.services.length}>
             <ServicesView conversion={data} selected={service} onSelect={setService} onItem={showItem} />
           </Section>
-          <Section id="c2k-folder" title="Kustomize folder" count={data.files.length}>
+          <Section id="c2k-folder" title={t("composeToKube.kustomizeFolder", "Kustomize folder")} count={data.files.length}>
             <FolderView conversion={data} />
           </Section>
         </div>
@@ -395,23 +413,24 @@ function TargetBar({
   nsError: string | null;
   onNamespace: (ns: string) => void;
 }) {
+  const t = useT();
   return (
-    <div className="c2k-target" role="group" aria-label="Where the app goes">
+    <div className="c2k-target" role="group" aria-label={t("composeToKube.targetBar.whereAppGoes", "Where the app goes")}>
       {targets.length > 0 && (
         <Select className="field c2k-cluster" selectedKey={target?.id ?? null} onSelectionChange={(k: Key | null) => k != null && onPick(String(k))}>
-          <Label className="field-label">Cluster</Label>
+          <Label className="field-label">{t("composeToKube.targetBar.cluster", "Cluster")}</Label>
           <AriaButton className="input select-trigger">
             <SelectValue>{({ selectedText }) => <span className={target?.own ? "truncate" : "truncate mono"}>{selectedText}</span>}</SelectValue>
             <ChevronDown size={14} aria-hidden="true" className="subtle" />
           </AriaButton>
           <Popover className="popover" placement="bottom start">
             <ListBox className="menu" items={targets}>
-              {(t) => (
-                <ListBoxItem id={t.id} className="menu-item" textValue={t.label}>
-                  <span className={t.own ? "menu-item-label" : "menu-item-label mono"} translate={t.own ? undefined : "no"}>
-                    {t.label}
+              {(target) => (
+                <ListBoxItem id={target.id} className="menu-item" textValue={target.label}>
+                  <span className={target.own ? "menu-item-label" : "menu-item-label mono"} translate={target.own ? undefined : "no"}>
+                    {target.label}
                   </span>
-                  {t.hint && <span className={t.own ? "menu-item-hint" : "menu-item-hint mono"}>{t.hint}</span>}
+                  {target.hint && <span className={target.own ? "menu-item-hint" : "menu-item-hint mono"}>{target.hint}</span>}
                 </ListBoxItem>
               )}
             </ListBox>
@@ -419,7 +438,7 @@ function TargetBar({
         </Select>
       )}
       <TextField className="field c2k-namespace" value={namespace} onChange={onNamespace} isInvalid={!!nsError}>
-        <Label className="field-label">Namespace</Label>
+        <Label className="field-label">{t("composeToKube.targetBar.namespace", "Namespace")}</Label>
         <Input className="input mono" autoComplete="off" spellCheck={false} />
         {nsError && (
           <Text slot="errorMessage" className="field-error">
@@ -429,10 +448,10 @@ function TargetBar({
       </TextField>
       <p className="c2k-target-note subtle">
         {target?.own
-          ? "Images built here are copied into Quayside's cluster, with no registry."
+          ? t("composeToKube.targetBar.imagesBuiltHereCopied", "Images built here are copied into Quayside's cluster, with no registry.")
           : target
-            ? "The cluster pulls every image, so images built here need a registry it reaches."
-            : "Every object goes in this namespace."}
+            ? t("composeToKube.targetBar.clusterPullsEveryImage", "The cluster pulls every image, so images built here need a registry it reaches.")
+            : t("composeToKube.targetBar.everyObjectGoesNamespace", "Every object goes in this namespace.")}
       </p>
     </div>
   );
@@ -440,6 +459,7 @@ function TargetBar({
 
 /** Quayside's cluster is set up but stopped: start it from here, as Settings would. */
 function StartCluster() {
+  const t = useT();
   const { runTask } = useActivity();
   const engine = useActiveKind();
   const client = useQueryClient();
@@ -447,24 +467,24 @@ function StartCluster() {
     <Banner
       tone="info"
       icon={ShipWheel}
-      title="Quayside's cluster is stopped"
+      title={t("composeToKube.startCluster.quaysidesClusterStopped", "Quayside's cluster is stopped")}
       actions={
         <Button
           size="sm"
           icon={ShipWheel}
           onPress={() =>
-            runTask(engine, "Start Quayside's cluster", (id, out) => kubeApi.clusterStart(id, out), {
-              title: "Quayside's cluster is running",
+            runTask(engine, t("composeToKube.startCluster.startQuaysidesCluster", "Start Quayside's cluster"), (id, out) => kubeApi.clusterStart(id, out), {
+              title: t("composeToKube.startCluster.quaysidesClusterRunning", "Quayside's cluster is running"),
               invalidate: [],
               after: () => void client.invalidateQueries({ queryKey: KUBE_CLUSTER_KEY }),
             })
           }
         >
-          Start Cluster
+          {t("composeToKube.startCluster.startCluster", "Start Cluster")}
         </Button>
       }
     >
-      Start it to deploy there. The preview and Save as Kustomize Folder don't need it.
+      {t("composeToKube.startCluster.startDeployTherePreview", "Start it to deploy there. The preview and Save as Kustomize Folder don't need it.")}
     </Banner>
   );
 }
@@ -486,8 +506,9 @@ function ParityReport({
   onService: (svc: string) => void;
   flash: string | null;
 }) {
+  const t = useT();
   if (!conversion.report.length) {
-    return <p className="subtle">Everything in this compose file means the same in Kubernetes.</p>;
+    return <p className="subtle">{t("composeToKube.parityReport.everythingComposeFileMeans", "Everything in this compose file means the same in Kubernetes.")}</p>;
   }
   return (
     <div className="c2k-report">
@@ -497,7 +518,7 @@ function ParityReport({
         return (
           <section key={g.verdict} className="c2k-group" aria-labelledby={`c2k-group-${g.verdict}`}>
             <h3 id={`c2k-group-${g.verdict}`} className="c2k-group-title">
-              {g.title} <span className="summary-count num">{items.length}</span>
+              {g.title(t)} <span className="summary-count num">{items.length}</span>
             </h3>
             <ul className="c2k-items">
               {items.map((item) => (
@@ -526,12 +547,13 @@ function ParityRow({
   onService: (svc: string) => void;
   flash: boolean;
 }) {
+  const t = useT();
   const titleId = `${itemAnchor(item.id)}-title`;
   const disabled = item.options.filter((o) => o.unavailable).map((o) => o.id);
   return (
     <li id={itemAnchor(item.id)} className="c2k-item" data-verdict={item.verdict} data-flash={flash || undefined} tabIndex={-1} aria-labelledby={titleId}>
       <span className="c2k-item-lamp">
-        <Lamp spec={VERDICT_LAMP[item.verdict]} />
+        <Lamp spec={VERDICT_LAMP[item.verdict](t)} />
       </span>
       <div className="c2k-item-text">
         <div className="c2k-item-head">
@@ -543,9 +565,9 @@ function ParityRow({
         <p className="c2k-item-detail">{item.detail}</p>
         {item.services.length > 0 && (
           <p className="c2k-item-services">
-            <span className="visually-hidden">Services: </span>
+            <span className="visually-hidden">{t("composeToKube.parityRow.services", "Services:")} </span>
             {item.services.map((s) => (
-              <AriaButton key={s} className="c2k-chip mono" onPress={() => onService(s)} aria-label={`Show ${s} beside its objects`}>
+              <AriaButton key={s} className="c2k-chip mono" onPress={() => onService(s)} aria-label={t("composeToKube.parityRow.showBesideObjects", "Show {{service}} beside its objects", { service: s })}>
                 {s}
               </AriaButton>
             ))}
@@ -553,10 +575,10 @@ function ParityRow({
         )}
         {item.id === "builds" && item.chosen === "push" && (
           <TextField className="field c2k-registry" value={registry} onChange={onRegistry}>
-            <Label className="field-label">Registry</Label>
-            <Input className="input mono" placeholder="ghcr.io/you" autoComplete="off" spellCheck={false} />
+            <Label className="field-label">{t("composeToKube.parityRow.registry", "Registry")}</Label>
+            <Input className="input mono" placeholder={t("composeToKube.parityRow.registryPlaceholder", "ghcr.io/you")} autoComplete="off" spellCheck={false} />
             <Text slot="description" className="field-description">
-              Deploying tags each image for it and pushes it there. Sign in to it first.
+              {t("composeToKube.parityRow.deployingTagsEachImage", "Deploying tags each image for it and pushes it there. Sign in to it first.")}
             </Text>
           </TextField>
         )}
@@ -564,7 +586,7 @@ function ParityRow({
       {item.options.length > 0 && (
         <Select
           className="field c2k-item-choice"
-          aria-label={`What to do: ${item.title}`}
+          aria-label={t("composeToKube.parityRow.whatDo", "What to do: {{title}}", { title: item.title })}
           selectedKey={item.chosen}
           disabledKeys={disabled}
           onSelectionChange={(k: Key | null) => k != null && String(k) !== item.chosen && onChoose(item.id, String(k))}
@@ -594,18 +616,19 @@ function ParityRow({
 // ───────────── Services beside their objects ─────────────
 
 function ServicesView({ conversion, selected, onSelect, onItem }: { conversion: Conversion; selected: string | null; onSelect: (svc: string) => void; onItem: (id: string) => void }) {
+  const t = useT();
   const services = conversion.services;
   const current = services.find((s) => s.name === selected) ?? services[0];
-  if (!current) return <p className="subtle">This compose file has no services.</p>;
+  if (!current) return <p className="subtle">{t("composeToKube.servicesView.composeFileHasNo", "This compose file has no services.")}</p>;
   return (
     <Tabs className="c2k-services" selectedKey={current.name} onSelectionChange={(k: Key) => onSelect(String(k))}>
-      <TabList className="tab-list c2k-service-tabs" aria-label="Services" items={services}>
+      <TabList className="tab-list c2k-service-tabs" aria-label={t("composeToKube.servicesView.services", "Services")} items={services} dependencies={[t]}>
         {(s) => (
           <Tab id={s.name} className="tab">
             <span className="mono" translate="no">
               {s.name}
             </span>
-            {s.leftOut && <Ban size={12} aria-label="left out" className="c2k-tab-mark" />}
+            {s.leftOut && <Ban size={12} aria-label={t("composeToKube.servicesView.leftOut", "left out")} className="c2k-tab-mark" />}
           </Tab>
         )}
       </TabList>
@@ -618,40 +641,41 @@ function ServicesView({ conversion, selected, onSelect, onItem }: { conversion: 
   );
 }
 
-function roleLine(s: ConvertedService): string | null {
-  if (s.role === "init") return `Runs to completion before ${listOf(s.runsIn)} starts, as an init container in its pod.`;
-  if (s.role === "sidecar") return `Runs beside ${listOf(s.runsIn)}, as a container in the same pod.`;
+function roleLine(s: ConvertedService, t: Translate): string | null {
+  if (s.role === "init") return t("composeToKube.role.init", "Runs to completion before {{services}} starts, as an init container in its pod.", { services: listOf(s.runsIn) });
+  if (s.role === "sidecar") return t("composeToKube.role.sidecar", "Runs beside {{services}}, as a container in the same pod.", { services: listOf(s.runsIn) });
   return null;
 }
 
 function ServicePanel({ conversion, service, onItem }: { conversion: Conversion; service: ConvertedService; onItem: (id: string) => void }) {
+  const t = useT();
   const objects = useMemo(() => [...service.objects].sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.name.localeCompare(b.name)), [service.objects]);
   const [shown, setShown] = useState<string | null>(null);
   const key = (o: { kind: string; name: string }) => `${o.kind}/${o.name}`;
   const current = objects.find((o) => key(o) === shown) ?? objects[0];
   const object = current && conversion.objects.find((o) => o.kind === current.kind && o.name === current.name);
   const items = service.items.map((id) => conversion.report.find((i) => i.id === id)).filter((i): i is ParityItem => !!i);
-  const role = roleLine(service);
+  const role = roleLine(service, t);
   return (
     <div className="c2k-service">
       <div className="c2k-service-head">
         <span className="mono subtle truncate" translate="no" title={service.image}>
           {service.image}
         </span>
-        {service.build && <span className="tag">Built here</span>}
+        {service.build && <span className="tag">{t("composeToKube.servicePanel.builtHere", "Built here")}</span>}
         {service.k8sName !== service.name && (
           <span className="subtle">
-            named <span className="mono">{service.k8sName}</span> in the cluster
+            <T id="composeToKube.servicePanel.namedCluster" message="named {{k8sName}} in the cluster" values={{ k8sName: <span className="mono">{service.k8sName}</span> }} />
           </span>
         )}
         {role && <span className="subtle">{role}</span>}
       </div>
       {items.length > 0 && (
-        <ul className="c2k-service-notes" aria-label={`What changes for ${service.name}`}>
+        <ul className="c2k-service-notes" aria-label={t("composeToKube.servicePanel.whatChanges", "What changes for {{name}}", { name: service.name })}>
           {items.map((i) => (
             <li key={i.id}>
               <AriaButton className="c2k-note" onPress={() => onItem(i.id)}>
-                <Lamp spec={{ ...VERDICT_LAMP[i.verdict], label: i.title }} />
+                <Lamp spec={{ ...VERDICT_LAMP[i.verdict](t), label: i.title }} />
               </AriaButton>
             </li>
           ))}
@@ -660,29 +684,29 @@ function ServicePanel({ conversion, service, onItem }: { conversion: Conversion;
       <div className="c2k-crosswalk">
         <section className="c2k-pane" aria-labelledby={`c2k-compose-${slug(service.name)}`}>
           <h3 id={`c2k-compose-${slug(service.name)}`} className="c2k-pane-title">
-            <FileCode size={14} aria-hidden="true" /> In compose.yaml
+            <FileCode size={14} aria-hidden="true" /> {t("composeToKube.servicePanel.composeYaml", "In compose.yaml")}
           </h3>
           {service.written ? (
-            <div className="c2k-code" tabIndex={0} role="region" aria-label={`${service.name} as compose.yaml writes it`}>
+            <div className="c2k-code" tabIndex={0} role="region" aria-label={t("composeToKube.servicePanel.composeYamlWrites", "{{name}} as compose.yaml writes it", { name: service.name })}>
               <CodeView text={service.written.replace(/\r?\n$/, "")} lang="yaml" />
             </div>
           ) : (
-            <p className="subtle">It comes from a file compose.yaml includes.</p>
+            <p className="subtle">{t("composeToKube.servicePanel.comesFileComposeYaml", "It comes from a file compose.yaml includes.")}</p>
           )}
         </section>
         <section className="c2k-pane" aria-labelledby={`c2k-kube-${slug(service.name)}`}>
           <h3 id={`c2k-kube-${slug(service.name)}`} className="c2k-pane-title">
-            <ShipWheel size={14} aria-hidden="true" /> In Kubernetes
+            <ShipWheel size={14} aria-hidden="true" /> {t("composeToKube.servicePanel.kubernetes", "In Kubernetes")}
           </h3>
           {service.leftOut ? (
             <p className="c2k-left-out">
               <Ban size={14} aria-hidden="true" /> {service.leftOut}
             </p>
           ) : objects.length === 0 ? (
-            <p className="subtle">It becomes part of {listOf(service.runsIn)}: see {listOf(service.runsIn)}'s objects.</p>
+            <p className="subtle">{t("composeToKube.servicePanel.becomesPartSeeObjects", "It becomes part of {{services}}: see {{services}}'s objects.", { services: listOf(service.runsIn) })}</p>
           ) : (
             <Tabs className="c2k-objects" selectedKey={current ? key(current) : undefined} onSelectionChange={(k: Key) => setShown(String(k))}>
-              <TabList className="c2k-object-tabs" aria-label={`${service.name}'s objects`} items={objects.map((o) => ({ ...o, id: key(o) }))}>
+              <TabList className="c2k-object-tabs" aria-label={t("composeToKube.servicePanel.objects", "{{name}}'s objects", { name: service.name })} items={objects.map((o) => ({ ...o, id: key(o) }))}>
                 {(o) => (
                   <Tab id={o.id} className="c2k-object-tab">
                     <span className="c2k-object-kind">{o.kind}</span>{" "}
@@ -697,10 +721,10 @@ function ServicePanel({ conversion, service, onItem }: { conversion: Conversion;
                   {object && (
                     <>
                       <p className="c2k-object-file subtle">
-                        In <span className="mono">{object.file}</span>
-                        {object.services.length > 1 && <> · for {listOf(object.services)}</>}
+                        <T id="composeToKube.servicePanel.inFile" message="In {{file}}" values={{ file: <span className="mono">{object.file}</span> }} />
+                        {object.services.length > 1 && <> {t("composeToKube.servicePanel.forServices", "· for {{services}}", { services: listOf(object.services) })}</>}
                       </p>
-                      <div className="c2k-code" tabIndex={0} role="region" aria-label={`${object.kind} ${object.name} as YAML`}>
+                      <div className="c2k-code" tabIndex={0} role="region" aria-label={t("composeToKube.servicePanel.yaml", "{{kind}} {{name}} as YAML", { kind: object.kind, name: object.name })}>
                         <CodeView text={object.yaml.replace(/\r?\n$/, "")} lang="yaml" />
                       </div>
                     </>
@@ -718,10 +742,12 @@ function ServicePanel({ conversion, service, onItem }: { conversion: Conversion;
 // ───────────── The folder ─────────────
 
 function FolderView({ conversion }: { conversion: Conversion }) {
-  const command = "kubectl apply -k .";
+  const t = useT();
+  const { tag } = useLanguage();
+  const command = "kubectl apply -k ."; // i18n-ignore: a command
   return (
     <div className="c2k-folder">
-      <ul className="c2k-files" aria-label="Files in the folder">
+      <ul className="c2k-files" aria-label={t("composeToKube.folderView.filesFolder", "Files in the folder")}>
         {conversion.files.map((f) => (
           <li key={f.path} className="c2k-file">
             <span className="c2k-file-icon" aria-hidden="true">
@@ -730,43 +756,48 @@ function FolderView({ conversion }: { conversion: Conversion }) {
             <span className="mono c2k-file-name" translate="no">
               {f.path}
             </span>
-            <span className="c2k-file-what subtle">{fileWhat(f.path, f.objects)}</span>
-            {f.secret && <span className="tag">Kept out of git</span>}
+            <span className="c2k-file-what subtle">{fileWhat(f.path, f.objects, t, tag)}</span>
+            {f.secret && <span className="tag">{t("composeToKube.folderView.keptOutGit", "Kept out of git")}</span>}
           </li>
         ))}
       </ul>
       <p className="c2k-apply subtle">
-        From the saved folder, <code className="mono">{command}</code> applies it, as Deploy does.
-        <CopyButton value={command} label="Copy the kubectl command" />
+        <T id="composeToKube.folderView.savedFolderAppliesDeploy" message="From the saved folder, {{command}} applies it, as Deploy does." values={{ command: <code className="mono">{command}</code> }} />
+        <CopyButton value={command} label={t("composeToKube.folderView.copyKubectlCommand", "Copy the kubectl command")} />
       </p>
     </div>
   );
 }
 
-function fileWhat(path: string, objects: { kind: string; name: string }[]): string {
-  if (path === "kustomization.yaml") return "Lists the files below and sets the namespace";
-  if (path === ".gitignore") return "Keeps secrets.yaml out of git";
-  if (path === "README.md") return "What changes on the way, as this page says it";
+function fileWhat(path: string, objects: { kind: string; name: string }[], t: Translate, tag: string): string {
+  if (path === "kustomization.yaml") return t("composeToKube.file.kustomization", "Lists the files below and sets the namespace");
+  if (path === ".gitignore") return t("composeToKube.file.gitignore", "Keeps secrets.yaml out of git");
+  if (path === "README.md") return t("composeToKube.file.readme", "What changes on the way, as this page says it");
   if (!objects.length) return "";
-  return objects.map((o) => `${o.kind} ${o.name}`).join(", ");
+  return new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(objects.map((o) => `${o.kind} ${o.name}`));
 }
 
 function useSaveFolder(app: string, dir: string | null) {
+  const t = useT();
   const { notify } = useActivity();
   const { confirm } = useUi();
   const [busy, setBusy] = useState(false);
   const run = async (engine: ReturnType<typeof useActiveKind>, file: string, choices: ConvertChoices, context: string | null) => {
-    const folder = await open({ directory: true, title: `Save ${app} as a Kustomize folder`, defaultPath: dir ?? undefined });
+    const folder = await open({ directory: true, title: t("composeToKube.saveFolder.saveKustomizeFolder", "Save {{app}} as a Kustomize folder", { app }), defaultPath: dir ?? undefined });
     if (typeof folder !== "string") return;
     setBusy(true);
     try {
       let saved = await convertApi.save(engine, file, choices, context, folder, false);
       if (saved.held.length) {
         const ok = await confirm({
-          title: `Replace ${pluralize(saved.held.length, "file")} in ${folder.split(/[\\/]/).pop() || folder}?`,
+          title: t(
+            "composeToKube.saveFolder.replace",
+            { one: "Replace {{count}} file in {{folder}}?", other: "Replace {{count}} files in {{folder}}?" },
+            { count: saved.held.length, folder: folder.split(/[\\/]/).pop() || folder },
+          ),
           body: (
             <>
-              <p>These files are there already and differ from what Quayside would write. Replacing them loses any changes made to them.</p>
+              <p>{t("composeToKube.saveFolder.filesThereAlreadyDiffer", "These files are there already and differ from what Quayside would write. Replacing them loses any changes made to them.")}</p>
               <ul className="c2k-held">
                 {saved.held.map((f) => (
                   <li key={f} className="mono">
@@ -776,7 +807,7 @@ function useSaveFolder(app: string, dir: string | null) {
               </ul>
             </>
           ),
-          confirmLabel: "Replace Files",
+          confirmLabel: t("composeToKube.saveFolder.replaceFiles", "Replace Files"),
         });
         if (!ok) return;
         saved = await convertApi.save(engine, file, choices, context, folder, true);
@@ -785,14 +816,16 @@ function useSaveFolder(app: string, dir: string | null) {
       notify(
         {
           tone: "ok",
-          title: saved.written.length ? `Saved ${app} as a Kustomize folder` : `The folder already matches ${app}`,
-          description: saved.written.length ? `${pluralize(saved.written.length, "file")} written to ${folder}.` : undefined,
-          action: { label: "Show in Folder", run: () => void revealItemInDir(`${folder.replace(/[\\/]$/, "")}${sep}kustomization.yaml`) },
+          title: saved.written.length ? t("composeToKube.saveFolder.savedKustomizeFolder", "Saved {{app}} as a Kustomize folder", { app }) : t("composeToKube.saveFolder.folderAlreadyMatches", "The folder already matches {{app}}", { app }),
+          description: saved.written.length
+            ? t("composeToKube.saveFolder.written", { one: "{{count}} file written to {{folder}}.", other: "{{count}} files written to {{folder}}." }, { count: saved.written.length, folder })
+            : undefined,
+          action: { label: t("composeToKube.saveFolder.showFolder", "Show in Folder"), run: () => void revealItemInDir(`${folder.replace(/[\\/]$/, "")}${sep}kustomization.yaml`) },
         },
         "success",
       );
     } catch (e) {
-      notify({ tone: "danger", title: "Quayside couldn't save the folder", description: message(e) }, "failure");
+      notify({ tone: "danger", title: t("composeToKube.saveFolder.quaysideCouldntSaveFolder", "Quayside couldn't save the folder"), description: message(e) }, "failure");
     } finally {
       setBusy(false);
     }
@@ -835,26 +868,62 @@ interface Step {
 }
 
 /** What deploying does, in the order it does it. */
-function stepsOf(plan: DeployPlan, target: DeployTarget, conversion: Conversion): Step[] {
+function stepsOf(plan: DeployPlan, target: DeployTarget, conversion: Conversion, t: Translate): Step[] {
   const steps: Step[] = [];
   const builds = plan.images.filter((i) => i.buildFirst);
-  if (builds.length) steps.push({ icon: Hammer, text: <>Build {listOf(builds.map((i) => i.local))} first: the engine doesn't have {builds.length === 1 ? "it" : "them"} yet.</> });
+  if (builds.length) {
+    steps.push({
+      icon: Hammer,
+      text: t(
+        "composeToKube.step.build",
+        { one: "Build {{images}} first: the engine doesn't have it yet.", other: "Build {{images}} first: the engine doesn't have them yet." },
+        { count: builds.length, images: listOf(builds.map((i) => i.local)) },
+      ),
+    });
+  }
   const imports = plan.images.filter((i) => i.how === "import");
-  if (imports.length) steps.push({ icon: PackageOpen, text: <>Copy {listOf(imports.map((i) => i.local))} from the engine into Quayside's cluster.</> });
+  if (imports.length) steps.push({ icon: PackageOpen, text: t("composeToKube.step.copy", "Copy {{images}} from the engine into Quayside's cluster.", { images: listOf(imports.map((i) => i.local)) }) });
   const pushes = plan.images.filter((i) => i.how === "push");
-  if (pushes.length) steps.push({ icon: Upload, text: <>Tag and push {listOf(pushes.map((i) => i.image))}.</> });
-  for (const job of plan.replaces) steps.push({ icon: RefreshCw, text: <>Delete the Job {job} and make it again: a Job can't change once it's made.</> });
+  if (pushes.length) steps.push({ icon: Upload, text: t("composeToKube.step.push", "Tag and push {{images}}.", { images: listOf(pushes.map((i) => i.image)) }) });
+  for (const job of plan.replaces) steps.push({ icon: RefreshCw, text: t("composeToKube.step.replace", "Delete the Job {{job}} and make it again: a Job can't change once it's made.", { job }) });
   const applied = plan.objects.filter((o) => o.change !== "removed");
-  steps.push({ icon: ShipWheel, text: <>Apply {pluralize(applied.length, "object")} to {plan.namespace} on {target.own ? "Quayside's cluster" : target.label}, with a server-side apply.</> });
+  const apply = { count: applied.length, namespace: plan.namespace, cluster: target.label };
+  steps.push({
+    icon: ShipWheel,
+    text: target.own
+      ? t(
+          "composeToKube.step.applyOwn",
+          {
+            one: "Apply {{count}} object to {{namespace}} on Quayside's cluster, with a server-side apply.",
+            other: "Apply {{count}} objects to {{namespace}} on Quayside's cluster, with a server-side apply.",
+          },
+          apply,
+        )
+      : t(
+          "composeToKube.step.apply",
+          { one: "Apply {{count}} object to {{namespace}} on {{cluster}}, with a server-side apply.", other: "Apply {{count}} objects to {{namespace}} on {{cluster}}, with a server-side apply." },
+          apply,
+        ),
+  });
   const removed = plan.objects.filter((o) => o.change === "removed");
-  if (removed.length) steps.push({ icon: Trash, text: <>Delete what an earlier deploy made that {conversion.app} no longer has: {listOf(removed.map((o) => `${o.kind} ${o.name}`))}.</> });
-  if (plan.restarts.length) steps.push({ icon: RotateCw, text: <>Restart {listOf(plan.restarts)} so {plan.restarts.length === 1 ? "it runs" : "they run"} the new image.</> });
+  if (removed.length) {
+    steps.push({
+      icon: Trash,
+      text: t("composeToKube.step.remove", "Delete what an earlier deploy made that {{app}} no longer has: {{objects}}.", { app: conversion.app, objects: listOf(removed.map((o) => `${o.kind} ${o.name}`)) }),
+    });
+  }
+  if (plan.restarts.length) {
+    steps.push({
+      icon: RotateCw,
+      text: t("composeToKube.step.restart", { one: "Restart {{workloads}} so it runs the new image.", other: "Restart {{workloads}} so they run the new image." }, { count: plan.restarts.length, workloads: listOf(plan.restarts) }),
+    });
+  }
   const order = conversion.services.map((s) => s.k8sName);
   const workloads = applied
     .filter((o) => o.kind === "Deployment" || o.kind === "StatefulSet")
     .map((o) => o.name)
     .sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  if (workloads.length) steps.push({ icon: Timer, text: <>Wait up to 3 minutes for {listOf(workloads)} to be ready.</> });
+  if (workloads.length) steps.push({ icon: Timer, text: t("composeToKube.step.wait", "Wait up to 3 minutes for {{workloads}} to be ready.", { workloads: listOf(workloads) }) });
   return steps;
 }
 
@@ -873,14 +942,18 @@ function DeployDialog({
   onItem: (id: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const engine = useActiveKind();
   const navigate = useNavigate();
   const client = useQueryClient();
   const { runTask, notify } = useActivity();
   const { run, retry } = usePlan((jobId) => convertApi.plan(engine, file, choices, target.id, jobId));
-  const where = target.own ? "Quayside's cluster" : target.label;
+  // Quayside's cluster gets sentences of its own rather than its name put into another's.
+  const select = target.own ? "own" : "other";
+  const where = target.label;
   const checks = conversion.report.filter((i) => i.verdict === "check");
   const app = conversion.app;
+  const heading = t("composeToKube.deployDialog.deploy", { own: "Deploy {{app}} to Quayside's cluster", other: "Deploy {{app}} to {{where}}" }, { select, app, where });
 
   const deploy = (plan: DeployPlan) => {
     let result: Deployed | null = null;
@@ -897,14 +970,16 @@ function DeployDialog({
       })();
     runTask(
       engine,
-      `Deploy ${app} to ${where}`,
-      (id, out) =>
-        convertApi.deploy(plan.id, id, out).then((d) => {
+      heading,
+      (id, out) => {
+        deployJobs.set(app, id);
+        return convertApi.deploy(plan.id, id, out).then((d) => {
           result = d;
-        }),
+        });
+      },
       {
-        title: `Deployed ${app} to ${where}`,
-        action: { label: "View App", run: view },
+        title: t("composeToKube.deployDialog.deployed", { own: "Deployed {{app}} to Quayside's cluster", other: "Deployed {{app}} to {{where}}" }, { select, app, where }),
+        action: { label: t("composeToKube.deployDialog.viewApp", "View App"), run: view },
         invalidate: [],
         quiet: () => !!result && !result.ready,
         after: () => {
@@ -913,9 +988,23 @@ function DeployDialog({
             notify(
               {
                 tone: "warn",
-                title: `${app} is on ${where}, and ${pluralize(result.waiting.length, "workload")} ${result.waiting.length === 1 ? "is" : "are"} still starting`,
-                description: `${listOf(result.waiting)} ${result.waiting.length === 1 ? "wasn't" : "weren't"} ready after 3 minutes. Their pods and events say why.`,
-                action: { label: "View App", run: view },
+                title: target.own
+                  ? t(
+                      "composeToKube.deployDialog.stillStartingOwn",
+                      { one: "{{app}} is on Quayside's cluster, and {{count}} workload is still starting", other: "{{app}} is on Quayside's cluster, and {{count}} workloads are still starting" },
+                      { count: result.waiting.length, app },
+                    )
+                  : t(
+                      "composeToKube.deployDialog.stillStarting",
+                      { one: "{{app}} is on {{where}}, and {{count}} workload is still starting", other: "{{app}} is on {{where}}, and {{count}} workloads are still starting" },
+                      { count: result.waiting.length, app, where },
+                    ),
+                description: t(
+                  "composeToKube.deployDialog.notReady",
+                  { one: "{{workloads}} wasn't ready after 3 minutes. Their pods and events say why.", other: "{{workloads}} weren't ready after 3 minutes. Their pods and events say why." },
+                  { count: result.waiting.length, workloads: listOf(result.waiting) },
+                ),
+                action: { label: t("composeToKube.deployDialog.viewApp", "View App"), run: view },
               },
               "success",
             );
@@ -929,34 +1018,41 @@ function DeployDialog({
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal className="modal modal-wide c2k-modal">
-        <Dialog className="dialog" aria-label={`Deploy ${app} to ${where}`}>
+        <Dialog className="dialog" aria-label={heading}>
           <div className="run-form">
             <div>
               <Heading slot="title" className="dialog-title">
-                Deploy {app} to {where}
+                {heading}
               </Heading>
               <p className="muted">
                 {run.status === "done"
                   ? run.plan.checked === "server"
-                    ? `The API server checked every object with a dry run in ${run.plan.namespace}. Nothing has changed yet.`
-                    : `${run.plan.namespace} isn't on ${where} yet, so this is every object as Quayside wrote it. Deploying makes the namespace, and the API server checks each object then.`
-                  : `Into ${conversion.namespace}, with the choices on the page.`}
+                    ? t("composeToKube.deployDialog.apiServerCheckedEvery", "The API server checked every object with a dry run in {{namespace}}. Nothing has changed yet.", { namespace: run.plan.namespace })
+                    : t(
+                        "composeToKube.deployDialog.isntOnYetEvery",
+                        {
+                          own: "{{namespace}} isn't on Quayside's cluster yet, so this is every object as Quayside wrote it. Deploying makes the namespace, and the API server checks each object then.",
+                          other: "{{namespace}} isn't on {{where}} yet, so this is every object as Quayside wrote it. Deploying makes the namespace, and the API server checks each object then.",
+                        },
+                        { select, namespace: run.plan.namespace, where },
+                      )
+                  : t("composeToKube.deployDialog.choicesOnPage", "Into {{namespace}}, with the choices on the page.", { namespace: conversion.namespace })}
               </p>
             </div>
             {run.status === "running" && (
               <div className="helm-preview-wait" role="status">
                 <LoaderCircle className="lamp-spin" size={16} aria-hidden="true" />
-                <span>Asking {where} what deploying would change…</span>
+                <span>{t("composeToKube.deployDialog.askingWhatDeployingWould", { own: "Asking Quayside's cluster what deploying would change…", other: "Asking {{where}} what deploying would change…" }, { select, where })}</span>
               </div>
             )}
             {run.status === "failed" && (
               <Banner
                 tone="danger"
                 icon={CircleX}
-                title={`${where} didn't answer the dry run`}
+                title={t("composeToKube.deployDialog.didntAnswerDryRun", { own: "Quayside's cluster didn't answer the dry run", other: "{{where}} didn't answer the dry run" }, { select, where })}
                 actions={
                   <Button size="sm" icon={RefreshCw} onPress={retry}>
-                    Try Again
+                    {t("composeToKube.deployDialog.tryAgain", "Try Again")}
                   </Button>
                 }
               >
@@ -966,7 +1062,7 @@ function DeployDialog({
             {run.status === "done" && (
               <>
                 {checks.length > 0 && (
-                  <Banner tone="warn" icon={TriangleExclamationPoint} title={`${pluralize(checks.length, "thing")} to check first`}>
+                  <Banner tone="warn" icon={TriangleExclamationPoint} title={t("composeToKube.deployDialog.checkFirst", { one: "{{count}} thing to check first", other: "{{count}} things to check first" }, { count: checks.length })}>
                     <ul className="c2k-checks">
                       {checks.map((i) => (
                         <li key={i.id}>
@@ -986,10 +1082,10 @@ function DeployDialog({
                 )}
                 <section aria-labelledby="c2k-steps-title" className="c2k-steps-wrap">
                   <h3 id="c2k-steps-title" className="c2k-pane-title">
-                    What deploying does
+                    {t("composeToKube.deployDialog.whatDeployingDoes", "What deploying does")}
                   </h3>
                   <ol className="steps c2k-steps">
-                    {stepsOf(run.plan, target, conversion).map((s, i) => (
+                    {stepsOf(run.plan, target, conversion, t).map((s, i) => (
                       <li key={i} className="step">
                         <div className="step-row">
                           <span className="step-index num">{i + 1}</span>
@@ -1000,13 +1096,16 @@ function DeployDialog({
                     ))}
                   </ol>
                 </section>
-                <ObjectDiffs objects={run.plan.objects} label={`What deploying changes on ${where}`} />
+                <ObjectDiffs
+                  objects={run.plan.objects}
+                  label={t("composeToKube.deployDialog.whatDeployingChangesOn", { own: "What deploying changes on Quayside's cluster", other: "What deploying changes on {{where}}" }, { select, where })}
+                />
               </>
             )}
             <div className="dialog-actions">
-              <Button onPress={onClose}>Cancel</Button>
+              <Button onPress={onClose}>{t("composeToKube.deployDialog.cancel", "Cancel")}</Button>
               <Button variant="primary" icon={Rocket} isDisabled={run.status !== "done"} onPress={() => run.status === "done" && deploy(run.plan)}>
-                Deploy to {where}
+                {t("composeToKube.deployDialog.deployTo", { own: "Deploy to Quayside's cluster", other: "Deploy to {{where}}" }, { select, where })}
               </Button>
             </div>
           </div>
