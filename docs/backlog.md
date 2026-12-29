@@ -34,20 +34,20 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Done |
 | Depth | [Bake, builders and build cache options](specs/w2-builds-bake.md) |  | Done |
 | Depth | [Will this app run on that engine?](specs/w2-portability.md) |  | Done |
-| Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Planned |
-| Depth | [Dev Containers as apps](specs/w2-devcontainers.md) |  | Planned |
+| Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Done |
+| Depth | [Dev Containers as apps](specs/w2-devcontainers.md) |  | Done |
 | Depth | [What changed before it broke](specs/w2-change-timeline.md) | `change-timeline` | Done |
 | Depth | [Log queries and alert rules](specs/w2-log-queries.md) | `log-alerts` | Done |
 | Depth | [Compose to Kubernetes, with what changes spelled out](specs/w2-compose-to-k8s.md) |  | Done |
-| Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Planned |
+| Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Done |
 | Labs and big bets | [microVM sandboxes on Windows](specs/w3-microvm-windows.md) | `microvm-sandboxes` | Planned |
 | Labs and big bets | [An MCP gateway with approvals](specs/w3-mcp-gateway.md) | `mcp-gateway` | Planned |
 | Labs and big bets | [Local domains with HTTPS](specs/w3-local-domains.md) | `local-domains` | Done |
-| Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Planned |
+| Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Done |
 | Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Planned |
 | Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Planned |
 | Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Done |
-| Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Planned |
+| Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Done |
 | Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Done |
 | Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |
 | Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Planned |
@@ -58,6 +58,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
 | Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Planned |
+| Performance | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Planned |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
