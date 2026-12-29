@@ -66,11 +66,15 @@ export const a11y = [
   { id: "extension-off", route: HELLO, steps: [{ wait: 900 }], probe: ".empty" },
 ];
 
+// Tall enough that the extension pages group, last in the sidebar, shows rather than moving into More.
+const TALL = { width: 1600, height: 1000 };
+
 export const flows = [
   {
     id: "extensions-quayside-list",
     title: "Quayside and Docker Desktop extensions list together, each card saying which it is, Hello marked as dev mode",
     route: EXTENSIONS,
+    viewport: TALL,
     flags: FLAG,
     steps: [
       { waitFor: card("Hello") },
@@ -91,6 +95,7 @@ export const flows = [
     id: "extension-page-calls-quayside",
     title: "Open Hello's page from the sidebar: it counts the running containers through the bridge, says hello in a notification that names it, and its calls show as allowed",
     route: EXTENSIONS,
+    viewport: TALL,
     flags: FLAG,
     steps: [
       { click: { role: "link", name: "Hello" } },
@@ -171,6 +176,7 @@ export const flows = [
     id: "extension-install-image",
     title: "Install an extension from an image: the review shows who signed it and each permission, with Cancel focused, then it installs and its page joins the sidebar",
     route: EXTENSIONS,
+    viewport: TALL,
     flags: FLAG,
     steps: [
       ...installImage(PORT_NOTES),
