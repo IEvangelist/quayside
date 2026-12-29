@@ -23,7 +23,8 @@ import { api, supportOf, type ContainerState, type FileEntry, type FileSource } 
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { describeAccess, fileType } from "../lib/fileTypes";
-import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
+import { T, useT } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
@@ -31,12 +32,12 @@ import { FilePreview } from "./FilePreview";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows } from "./ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 
-const FILE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "name", label: "Name", className: "", min: 160, max: 480, grow: 1 },
-  { id: "size", label: "Size", className: "col-size", min: 64, hide: 1, keep: true },
-  { id: "modified", label: "Modified", className: "col-created", min: 96, hide: 2 },
-  { id: "mode", label: "Access", className: "col-access", min: 96, max: 220, hide: 3 },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+const FILE_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
+  { id: "name", className: "", min: 160, max: 480, grow: 1 },
+  { id: "size", className: "col-size", min: 64, hide: 1, keep: true },
+  { id: "modified", className: "col-created", min: 96, hide: 2 },
+  { id: "mode", className: "col-access", min: 96, max: 220, hide: 3 },
+  { id: "actions", className: "col-actions", fixed: true },
 ];
 
 function join(dir: string, name: string) {
@@ -108,6 +109,7 @@ export function ContainerFiles({
 }
 
 function AccessCell({ entry }: { entry: FileEntry }) {
+  useT();
   const access = describeAccess(entry.mode, entry.isDir);
   return (
     <TooltipTrigger delay={400}>
@@ -135,6 +137,7 @@ function AccessCell({ entry }: { entry: FileEntry }) {
  * returns to wherever you just were, folder or file.
  */
 export function FileBrowser({ target: where }: { target: FilesTarget }) {
+  const t = useT();
   const containerName = where.name;
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
@@ -285,56 +288,76 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     if (filesElsewhere) return;
     const from = join(dir, entry.name);
     const destination = entry.isDir
-      ? await open({ directory: true, title: `Choose where to save the ${entry.name} folder` })
-      : await save({ defaultPath: entry.name, title: `Save ${entry.name}` });
+      ? await open({ directory: true, title: t("files.download.folderTitle", "Choose where to save the {{name}} folder", { name: entry.name }) })
+      : await save({ defaultPath: entry.name, title: t("files.download.fileTitle", "Save {{name}}", { name: entry.name }) });
     if (!destination) return;
     const saved = entry.isDir ? windowsJoin(destination, entry.name) : destination;
-    await transfer(`Downloading ${entry.name}…`, () =>
+    await transfer(t("files.download.busy", "Downloading {{name}}…", { name: entry.name }), () =>
       ops.copyFrom(from, destination, entry.isDir).then(
         () =>
           notify(
-            { tone: "ok", title: `Downloaded ${entry.name}`, description: saved, action: { label: "Show in Folder", run: () => void revealItemInDir(saved) } },
+            {
+              tone: "ok",
+              title: t("files.download.done", "Downloaded {{name}}", { name: entry.name }),
+              description: saved,
+              action: { label: t("files.download.show", "Show in Folder"), run: () => void revealItemInDir(saved) },
+            },
             "success",
           ),
-        (e: { message: string }) => notify({ tone: "danger", title: `Couldn't download ${entry.name}`, description: e.message }, "failure"),
+        (e: { message: string }) => notify({ tone: "danger", title: t("files.download.failed", "Couldn't download {{name}}", { name: entry.name }), description: e.message }, "failure"),
       ),
     );
   };
 
   const upload = async (directory: boolean) => {
-    const picked = await open({ directory, multiple: true, title: directory ? `Upload folders to ${path}` : `Upload files to ${path}` });
+    const picked = await open({
+      directory,
+      multiple: true,
+      title: directory ? t("files.upload.foldersTitle", "Upload folders to {{path}}", { path }) : t("files.upload.filesTitle", "Upload files to {{path}}", { path }),
+    });
     const sources = picked == null ? [] : Array.isArray(picked) ? picked : [picked];
     if (sources.length === 0) return;
-    const noun = directory ? "folder" : "file";
-    await transfer(`Uploading ${pluralize(sources.length, noun)}…`, async () => {
+    const busyLabel = directory
+      ? t("files.upload.busyFolders", { one: "Uploading {{count}} folder…", other: "Uploading {{count}} folders…" }, { count: sources.length })
+      : t("files.upload.busyFiles", { one: "Uploading {{count}} file…", other: "Uploading {{count}} files…" }, { count: sources.length });
+    await transfer(busyLabel, async () => {
       const failures: string[] = [];
       for (const s of sources) {
         await ops.copyTo(s, path).catch((e: { message: string }) => failures.push(`${s}: ${e.message}`));
       }
       void queryClient.invalidateQueries({ queryKey: queryKey(path) });
-      if (failures.length === 0) notify({ tone: "ok", title: `Uploaded ${pluralize(sources.length, noun)} to ${path}` }, "success");
-      else notify({ tone: "danger", title: `Couldn't upload ${pluralize(failures.length, noun)}`, description: failures.join("\n") }, "failure");
+      if (failures.length === 0) {
+        const title = directory
+          ? t("files.upload.doneFolders", { one: "Uploaded {{count}} folder to {{path}}", other: "Uploaded {{count}} folders to {{path}}" }, { count: sources.length, path })
+          : t("files.upload.doneFiles", { one: "Uploaded {{count}} file to {{path}}", other: "Uploaded {{count}} files to {{path}}" }, { count: sources.length, path });
+        notify({ tone: "ok", title }, "success");
+      } else {
+        const title = directory
+          ? t("files.upload.failedFolders", { one: "Couldn't upload {{count}} folder", other: "Couldn't upload {{count}} folders" }, { count: failures.length })
+          : t("files.upload.failedFiles", { one: "Couldn't upload {{count}} file", other: "Couldn't upload {{count}} files" }, { count: failures.length });
+        notify({ tone: "danger", title, description: failures.join("\n") }, "failure");
+      }
     });
   };
 
   const remove = async (entry: FileEntry) => {
     const target = join(path, entry.name);
     const ok = await confirm({
-      title: `Delete ${entry.name}?`,
+      title: t("files.delete.title", "Delete {{name}}?", { name: entry.name }),
       body: entry.isDir
-        ? `The ${target} folder and everything in it is deleted from ${containerName}. This can't be undone.`
-        : `${target} is deleted from ${containerName}. This can't be undone.`,
-      confirmLabel: entry.isDir ? "Delete Folder" : "Delete File",
+        ? t("files.delete.folderBody", "The {{path}} folder and everything in it is deleted from {{container}}. This can't be undone.", { path: target, container: containerName })
+        : t("files.delete.fileBody", "{{path}} is deleted from {{container}}. This can't be undone.", { path: target, container: containerName }),
+      confirmLabel: entry.isDir ? t("files.delete.folderConfirm", "Delete Folder") : t("files.delete.fileConfirm", "Delete File"),
     });
     if (!ok) return;
-    await transfer(`Deleting ${entry.name}…`, () =>
+    await transfer(t("files.delete.busy", "Deleting {{name}}…", { name: entry.name }), () =>
       ops.remove(target).then(
         () => {
           if (selected === entry.name) closeFile();
           void queryClient.invalidateQueries({ queryKey: queryKey(path) });
-          notify({ tone: "ok", title: `Deleted ${entry.name}` }, "success");
+          notify({ tone: "ok", title: t("files.delete.done", "Deleted {{name}}", { name: entry.name }) }, "success");
         },
-        (e: { message: string }) => notify({ tone: "danger", title: `Couldn't delete ${entry.name}`, description: e.message }, "failure"),
+        (e: { message: string }) => notify({ tone: "danger", title: t("files.delete.failed", "Couldn't delete {{name}}", { name: entry.name }), description: e.message }, "failure"),
       ),
     );
   };
@@ -389,14 +412,14 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   if (!running && where.kind === "container") {
     return (
       <EmptyState
-        title="Start the container to browse its files"
+        title={t("files.stopped.title", "Start the container to browse its files")}
         actions={
           <Button variant="primary" icon={PlayIcon} onPress={where.onStart}>
-            Start
+            {t("files.stopped.start", "Start")}
           </Button>
         }
       >
-        Quayside reads files through the running container.
+        {t("files.stopped.body", "Quayside reads files through the running container.")}
       </EmptyState>
     );
   }
@@ -406,21 +429,30 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const current = crumbs.at(-1)?.path ?? "/";
   const folderCount = entries.filter((e) => e.isDir).length;
   const viewingFile = selected !== null && (openEntry !== undefined || files.isPending);
+  const columnLabels: Record<string, string> = {
+    name: t("files.column.name", "Name"),
+    size: t("files.column.size", "Size"),
+    modified: t("files.column.modified", "Modified"),
+    mode: t("files.column.access", "Access"),
+    actions: t("files.column.actions", "Actions"),
+  };
+  const counts = `${t("files.foot.folders", { one: "{{count}} folder", other: "{{count}} folders" }, { count: folderCount })} · ${t("files.foot.files", { one: "{{count}} file", other: "{{count}} files" }, { count: entries.length - folderCount })}`;
+  const footer = filter ? t("files.foot.matching", "{{counts}} matching “{{filter}}”", { counts, filter }) : counts;
   return (
     <div className="files explorer" ref={frameRef} tabIndex={-1} data-view={viewingFile ? "file" : "folder"}>
       <div className="files-toolbar">
         <IconButton
           variant="default"
           icon={ArrowLeft}
-          label="Back"
-          tooltip="Back (Alt+←)"
+          label={t("files.back.label", "Back")}
+          tooltip={t("files.back.tooltip", "Back ({{shortcut}})", { shortcut: "Alt+←" })}
           isDisabled={history.current.back.length === 0}
           onPress={back}
         />
         {editing ? (
           <TextField
             className="files-pathbar"
-            aria-label="Go to path"
+            aria-label={t("files.path.label", "Go to path")}
             value={draft}
             onChange={setDraft}
             autoFocus
@@ -439,7 +471,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
         ) : (
           // Clicking the empty part of the path bar edits it, like Explorer's address bar.
           <div className="files-pathbar" onClick={(e) => e.target === e.currentTarget && setEditing(true)}>
-            <Breadcrumbs className="files-path" aria-label="Location">
+            <Breadcrumbs className="files-path" aria-label={t("files.path.location", "Location")}>
               <Breadcrumb id="/">
                 {current === "/" ? (
                   <span className="files-crumb files-crumb-root" aria-current="location">
@@ -447,7 +479,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                     {containerName}
                   </span>
                 ) : (
-                  <AriaButton className="files-crumb files-crumb-root" aria-label={`${containerName} (top level)`} onPress={() => go("/")}>
+                  <AriaButton className="files-crumb files-crumb-root" aria-label={t("files.path.root", "{{name}} (top level)", { name: containerName })} onPress={() => go("/")}>
                     <RootIcon size={14} aria-hidden="true" />
                     {containerName}
                   </AriaButton>
@@ -467,31 +499,31 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                 </Breadcrumb>
               ))}
             </Breadcrumbs>
-            <AriaButton className="files-path-edit" aria-label={`Type a path (${shortcutText("Ctrl+L")})`} onPress={() => setEditing(true)}>
-              <span aria-hidden="true">Type a path</span>
+            <AriaButton className="files-path-edit" aria-label={t("files.path.editLabel", "Type a path ({{shortcut}})", { shortcut: shortcutText("Ctrl+L") })} onPress={() => setEditing(true)}>
+              <span aria-hidden="true">{t("files.path.edit", "Type a path")}</span>
             </AriaButton>
           </div>
         )}
         {!viewingFile && (
           <>
-            <SearchFilter label="Filter this folder" value={filter} onChange={setFilter} placeholder="Filter…" />
+            <SearchFilter label={t("files.filter.label", "Filter this folder")} value={filter} onChange={setFilter} placeholder={t("files.filter.placeholder", "Filter…")} />
             <IconButton
               icon={RefreshCw}
-              label="Refresh"
+              label={t("files.refresh", "Refresh")}
               isDisabled={files.isRefetching}
               onPress={() => void queryClient.invalidateQueries({ queryKey: [engine, "files"] })}
             />
             <ActionMenu
-              label="Upload"
+              label={t("files.upload.label", "Upload")}
               actions={[
-                { id: "files", label: "Upload Files…", icon: Upload },
-                { id: "folder", label: "Upload a Folder…", icon: FolderUp },
+                { id: "files", label: t("files.upload.files", "Upload Files…"), icon: Upload },
+                { id: "folder", label: t("files.upload.folder", "Upload a Folder…"), icon: FolderUp },
               ]}
               onAction={(id) => void upload(id === "folder")}
               trigger={
                 <AriaButton className="btn" isDisabled={busy !== null || !!filesElsewhere}>
                   <Upload size={16} aria-hidden="true" />
-                  Upload
+                  {t("files.upload.label", "Upload")}
                 </AriaButton>
               }
             />
@@ -500,27 +532,27 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
       </div>
 
       {filesElsewhere && (
-        <Banner tone="info" icon={Info} title="Upload and Download need an engine that reaches this computer's files">
+        <Banner tone="info" icon={Info} title={t("files.elsewhere.title", "Upload and Download need an engine that reaches this computer's files")}>
           {filesElsewhere}
         </Banner>
       )}
 
       <div className="explorer-body">
         {files.isPending ? (
-          <SkeletonRows rows={8} label="Loading files" />
+          <SkeletonRows rows={8} label={t("files.loading", "Loading files")} />
         ) : files.error ? (
           <Banner
             tone={files.error.code === "invalidInput" ? "warn" : "danger"}
             icon={TriangleExclamationPoint}
-            title={files.error.code === "invalidInput" ? "Folder not found" : "Couldn't list files"}
+            title={files.error.code === "invalidInput" ? t("files.error.notFound", "Folder not found") : t("files.error.failed", "Couldn't list files")}
             actions={
               path !== "/" ? (
                 <Button size="sm" onPress={() => go("/")}>
-                  Go to Top Level
+                  {t("files.error.top", "Go to Top Level")}
                 </Button>
               ) : (
                 <Button size="sm" onPress={() => void files.refetch()}>
-                  Try Again
+                  {t("files.error.retry", "Try Again")}
                 </Button>
               )
             }
@@ -536,34 +568,63 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
             onDownload={filesElsewhere ? undefined : () => void download(openEntry)}
             nav={
               siblings.length > 1 && (
-                <span className="pager" role="group" aria-label="Files in this folder">
-                  <IconButton size="sm" icon={ChevronLeft} label="Previous file" tooltip={prevFile ? `${prevFile.name} ([)` : "Previous file ([)"} isDisabled={!prevFile} onPress={() => flip(prevFile)} />
+                <span className="pager" role="group" aria-label={t("files.pager.label", "Files in this folder")}>
+                  <IconButton
+                    size="sm"
+                    icon={ChevronLeft}
+                    label={t("files.pager.previous", "Previous file")}
+                    tooltip={prevFile ? `${prevFile.name} ([)` : t("files.pager.previousTooltip", "Previous file ({{key}})", { key: "[" })}
+                    isDisabled={!prevFile}
+                    onPress={() => flip(prevFile)}
+                  />
                   <span className="pager-count" aria-live="polite">
-                    <span className="visually-hidden">File </span>
-                    <b>{index + 1}</b> of {siblings.length}
+                    <T
+                      id="files.pager.count"
+                      message="{{#hidden}}File {{/hidden}}{{#strong}}{{index}}{{/strong}} of {{total}}"
+                      values={{ hidden: (text) => <span className="visually-hidden">{text}</span>, strong: (text) => <b>{text}</b>, index: index + 1, total: siblings.length }}
+                    />
                   </span>
-                  <IconButton size="sm" icon={ChevronRight} label="Next file" tooltip={nextFile ? `${nextFile.name} (])` : "Next file (])"} isDisabled={!nextFile} onPress={() => flip(nextFile)} />
+                  <IconButton
+                    size="sm"
+                    icon={ChevronRight}
+                    label={t("files.pager.next", "Next file")}
+                    tooltip={nextFile ? `${nextFile.name} (])` : t("files.pager.nextTooltip", "Next file ({{key}})", { key: "]" })}
+                    isDisabled={!nextFile}
+                    onPress={() => flip(nextFile)}
+                  />
                 </span>
               )
             }
           />
         ) : entries.length === 0 ? (
           filter ? (
-            <NoResults what="files or folders" query={filter} onClear={() => setFilter("")} />
+            <NoResults
+              // i18n-ignore: it picks the quip; `fact` says what didn't match
+              what="files or folders"
+              fact={
+                filter.trim() ? (
+                  <T id="files.noResults.query" message="No files or folders match “{{query}}”." values={{ query: <span className="no-results-query">{filter.trim()}</span> }} />
+                ) : (
+                  t("files.noResults.filters", "No files or folders match these filters.")
+                )
+              }
+              query={filter}
+              onClear={() => setFilter("")}
+            />
           ) : (
-            <p className="files-empty">This folder is empty.</p>
+            <p className="files-empty">{t("files.emptyFolder", "This folder is empty.")}</p>
           )
         ) : (
           <div className="explorer-list" ref={listRef}>
           <TableFrame ref={layout.ref} {...layout.containerProps}>
-            <Table aria-label={`Contents of ${path}`} className="table files-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => {
+            <Table aria-label={t("files.table.label", "Contents of {{path}}", { path })} className="table files-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => {
               const entry = entries.find((e) => e.name === key);
               if (entry) activate(entry);
             }}>
-              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps, t]}>
                 {(col) => (
                   <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
-                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                    {col.id === "actions" ? <span className="visually-hidden">{columnLabels[col.id]}</span> : columnLabels[col.id]}
                   </SortableColumn>
                 )}
               </TableHeader>
@@ -582,9 +643,9 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                                 <span className="files-name" translate="no" title={`${entry.name} · ${type.label}`}>
                                   <Icon size={16} className="files-icon" data-tone={type.tone} aria-hidden="true" />
                                   <span className="truncate">{entry.name}</span>
-                                  {empty && <span className="files-tag">Empty</span>}
-                                  {entry.isDir && entry.contents === "unreadable" && <Lock size={12} className="subtle" aria-label="May not be readable" />}
-                                  {entry.kind === "link" && <span className="visually-hidden">(link)</span>}
+                                  {empty && <span className="files-tag">{t("files.row.empty", "Empty")}</span>}
+                                  {entry.isDir && entry.contents === "unreadable" && <Lock size={12} className="subtle" aria-label={t("files.row.unreadable", "May not be readable")} />}
+                                  {entry.kind === "link" && <span className="visually-hidden">{t("files.row.link", "(link)")}</span>}
                                   {entry.isDir && !empty && <ChevronRight size={14} className="files-go" aria-hidden="true" />}
                                 </span>
                               </Cell>
@@ -615,17 +676,22 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                               <Cell>
                                 <span className="cell-actions">
                                   <ActionMenu
-                                    label={`Actions for ${entry.name}`}
+                                    label={t("files.actions.label", "Actions for {{name}}", { name: entry.name })}
                                     actions={[
                                       ...(entry.isDir
-                                        ? [{ id: "open", label: "Open", icon: FolderOpen, disabled: empty, hint: empty ? "Empty" : undefined }]
-                                        : [{ id: "open", label: "Open", icon: Eye }]),
-                                      { id: "download", label: entry.isDir ? "Download Folder…" : "Download…", icon: Download, disabled: !!filesElsewhere },
-                                      { id: "delete", label: "Delete…", icon: Trash, danger: true, separatorBefore: true },
+                                        ? [{ id: "open", label: t("files.actions.open", "Open"), icon: FolderOpen, disabled: empty, hint: empty ? t("files.row.empty", "Empty") : undefined }]
+                                        : [{ id: "open", label: t("files.actions.open", "Open"), icon: Eye }]),
+                                      {
+                                        id: "download",
+                                        label: entry.isDir ? t("files.actions.downloadFolder", "Download Folder…") : t("files.actions.download", "Download…"),
+                                        icon: Download,
+                                        disabled: !!filesElsewhere,
+                                      },
+                                      { id: "delete", label: t("files.actions.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: true },
                                     ]}
                                     onAction={(id) => void (id === "download" ? download(entry) : id === "delete" ? remove(entry) : activate(entry))}
                                     trigger={
-                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${entry.name}`}>
+                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("files.actions.more", "More actions for {{name}}", { name: entry.name })}>
                                         <Ellipsis size={16} aria-hidden="true" />
                                       </AriaButton>
                                     }
@@ -647,7 +713,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
 
       {(!viewingFile || busy) && (
         <div className="files-foot" role="status">
-          {busy ?? (files.data ? `${pluralize(folderCount, "folder")} · ${pluralize(entries.length - folderCount, "file")}${filter ? ` matching “${filter}”` : ""}` : "")}
+          {busy ?? (files.data ? footer : "")}
         </div>
       )}
     </div>

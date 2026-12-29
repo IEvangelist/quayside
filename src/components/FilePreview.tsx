@@ -8,8 +8,9 @@ import { api, type FileEntry, type FileSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { describeAccess, fileType, looksBinary, previewLimit, type FileType } from "../lib/fileTypes";
-import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
+import { formatBytes, formatCount, formatDateTime, formatRelative } from "../lib/format";
 import { canHighlight, highlight } from "../lib/highlight";
+import { useT } from "../lib/i18n";
 import { Button, IconButton, Segmented } from "./ui";
 
 /** Highlighting very large files freezes the UI for seconds; past this, show plain text. */
@@ -134,9 +135,10 @@ export function MarkdownView({ text }: { text: string }) {
 }
 
 function HexView({ bytes }: { bytes: Uint8Array }) {
+  const t = useT();
   const rows = useMemo(() => hexDump(bytes), [bytes]);
   return (
-    <div className="preview-hex mono" role="table" aria-label="Hex view">
+    <div className="preview-hex mono" role="table" aria-label={t("filePreview.hex.label", "Hex view")}>
       {rows.map((r) => (
         <div key={r.offset} role="row" className="preview-hex-row">
           <span role="cell" className="preview-hex-offset">
@@ -174,6 +176,7 @@ export function FilePreview({
   /** Previous/next controls, shown at the end of the header. */
   nav?: ReactNode;
 }) {
+  const t = useT();
   const engine = useActiveKind();
   const { notify } = useActivity();
   const type: FileType = fileType(entry);
@@ -207,12 +210,18 @@ export function FilePreview({
   const measure = (e: React.SyntheticEvent<HTMLImageElement>) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
 
   const body = () => {
-    if (tooBig) return <PreviewNote>This {type.label.toLowerCase()} is {formatBytes(entry.size)}, too large to preview here. Open it or download it instead.</PreviewNote>;
-    if (entry.kind === "other") return <PreviewNote>This is a special file (a device, socket or pipe), so it has no contents to show.</PreviewNote>;
-    if (read.isPending) return <div className="preview-loading skeleton" aria-label="Loading preview" />;
+    if (tooBig) {
+      return (
+        <PreviewNote>
+          {t("filePreview.tooBig", "This {{kind}} is {{size}}, too large to preview here. Open it or download it instead.", { kind: type.label.toLowerCase(), size: formatBytes(entry.size) })}
+        </PreviewNote>
+      );
+    }
+    if (entry.kind === "other") return <PreviewNote>{t("filePreview.special", "This is a special file (a device, socket or pipe), so it has no contents to show.")}</PreviewNote>;
+    if (read.isPending) return <div className="preview-loading skeleton" aria-label={t("filePreview.loading", "Loading preview")} />;
     if (read.error) return <PreviewNote tone="warn">{read.error.message}</PreviewNote>;
     if (!bytes) return null;
-    if (bytes.length === 0) return <PreviewNote>This file is empty.</PreviewNote>;
+    if (bytes.length === 0) return <PreviewNote>{t("filePreview.empty", "This file is empty.")}</PreviewNote>;
     if (view === "hex" || type.preview === "binary" || binary) return <HexView bytes={bytes.subarray(0, 16 << 10)} />;
     switch (type.preview) {
       case "image":
@@ -233,7 +242,7 @@ export function FilePreview({
 
   const Icon = type.icon;
   return (
-    <section className="preview" tabIndex={-1} aria-label={`Preview of ${entry.name}`}>
+    <section className="preview" tabIndex={-1} aria-label={t("filePreview.label", "Preview of {{name}}", { name: entry.name })}>
       <header className="preview-head">
         <Icon size={18} className="files-icon" data-tone={type.tone} aria-hidden="true" />
         <h3 className="preview-name truncate" title={path} translate="no">
@@ -242,13 +251,20 @@ export function FilePreview({
         <span className="toolbar-spacer" />
         {!tooBig && bytes && bytes.length > 0 && !(type.preview === "binary" || binary) && (
           <Segmented<View>
-            label="View"
+            label={t("filePreview.view.label", "View")}
             value={view}
             onChange={setView}
             options={[
-              { id: "preview", label: rich ? (formatted !== null ? "Formatted" : "Preview") : "Text" },
-              ...(rich ? [{ id: "source" as View, label: formatted !== null ? "Raw" : "Source" }] : []),
-              { id: "hex", label: "Hex" },
+              {
+                id: "preview",
+                label: rich
+                  ? formatted !== null
+                    ? t("filePreview.view.formatted", "Formatted")
+                    : t("filePreview.view.preview", "Preview")
+                  : t("filePreview.view.text", "Text"),
+              },
+              ...(rich ? [{ id: "source" as View, label: formatted !== null ? t("filePreview.view.raw", "Raw") : t("filePreview.view.source", "Source") }] : []),
+              { id: "hex", label: t("filePreview.view.hex", "Hex") },
             ]}
           />
         )}
@@ -256,39 +272,43 @@ export function FilePreview({
         <IconButton
           size="sm"
           icon={Copy}
-          label="Copy path"
-          onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: "Copied path" }, "info"))}
+          label={t("filePreview.copyPath", "Copy path")}
+          onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: t("filePreview.copiedPath", "Copied path") }, "info"))}
         />
-        {onDownload && <IconButton size="sm" icon={Download} label="Download…" onPress={onDownload} />}
+        {onDownload && <IconButton size="sm" icon={Download} label={t("filePreview.download", "Download…")} onPress={onDownload} />}
         <Button
           size="sm"
           icon={ExternalLink}
           onPress={() =>
             void api
               .openFileExternally(engine, source, path)
-              .catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't open ${entry.name}`, description: e.message }, "failure"))
+              .catch((e: { message: string }) => notify({ tone: "danger", title: t("filePreview.openFailed", "Couldn't open {{name}}", { name: entry.name }), description: e.message }, "failure"))
           }
         >
-          Open
+          {t("filePreview.open", "Open")}
         </Button>
         {nav}
       </header>
       {truncated && view !== "hex" && type.preview !== "image" && (
         <p className="preview-truncated">
-          Showing the first {formatBytes(bytes!.length)} of {formatBytes(entry.size)}. Open or download the file for all of it.
+          {t("filePreview.truncated", "Showing the first {{shown}} of {{total}}. Open or download the file for all of it.", { shown: formatBytes(bytes!.length), total: formatBytes(entry.size) })}
         </p>
       )}
-      <div className="preview-body" tabIndex={0} aria-label={`Contents of ${entry.name}`}>
+      <div className="preview-body" tabIndex={0} aria-label={t("filePreview.contents", "Contents of {{name}}", { name: entry.name })}>
         {body()}
       </div>
       <footer className="preview-foot">
         <span>{type.label}</span>
-        {lines > 0 && <span className="num">{`${lines.toLocaleString()}${truncated ? "+" : ""} ${lines === 1 && !truncated ? "line" : "lines"}`}</span>}
-        {dims && <span className="num">{`${dims.w.toLocaleString()} × ${dims.h.toLocaleString()} px`}</span>}
+        {lines > 0 && (
+          <span className="num">
+            {truncated ? t("filePreview.foot.linesMore", "{{count}}+ lines", { count: lines }) : t("filePreview.foot.lines", { one: "{{count}} line", other: "{{count}} lines" }, { count: lines })}
+          </span>
+        )}
+        {dims && <span className="num">{`${formatCount(dims.w)} × ${formatCount(dims.h)} px`}</span>}
         <span className="toolbar-spacer" />
         <span>{describeAccess(entry.mode, false).label}</span>
         <span className="num">{formatBytes(entry.size)}</span>
-        <span title={formatDateTime(entry.modified)}>Modified {formatRelative(entry.modified)}</span>
+        <span title={formatDateTime(entry.modified)}>{t("filePreview.foot.modified", "Modified {{when}}", { when: formatRelative(entry.modified) })}</span>
       </footer>
     </section>
   );

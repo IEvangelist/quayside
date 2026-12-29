@@ -3,6 +3,7 @@ import { useId } from "react";
 import { Checkbox, Link } from "react-aria-components";
 import { engineNames, toEngineError, type EngineKind } from "../lib/api";
 import { apiLabels, choiceLine, useEngineGpus, useGpuHost, type GpuApiKind } from "../lib/gpus";
+import { useT } from "../lib/i18n";
 import { Segmented } from "./ui";
 
 // The Run dialog's GPUs, and the API chips Settings shares. The list's chip is in GpuChip.tsx, a
@@ -13,9 +14,11 @@ export type GpuMode = "none" | "all" | "choose";
 
 /** What a row's containers can use: "DirectX 12", "CUDA". */
 export function ApiChips({ apis }: { apis: GpuApiKind[] }) {
+  const t = useT();
   if (!apis.length) return null;
+  const names = apis.map((a) => apiLabels[a]).reduce((first, second) => t("gpusPanel.apis.and", "{{first}} and {{second}}", { first, second }));
   return (
-    <span className="gpu-apis" aria-label={`Containers can use ${apis.map((a) => apiLabels[a]).join(" and ")}`} role="group">
+    <span className="gpu-apis" aria-label={t("gpusPanel.apis.label", "Containers can use {{apis}}", { apis: names })} role="group">
       {apis.map((a) => (
         <span key={a} className="gpu-api" data-api={a}>
           {apiLabels[a]}
@@ -46,23 +49,31 @@ export function GpuField({
   onChosen: (chosen: string[]) => void;
   problem: string | null;
 }) {
+  const t = useT();
   const status = useEngineGpus(engine);
   const host = useGpuHost();
   const groupId = useId();
   const s = status.data;
   const canChoose = !!s && s.choices.length > 0;
-  const options: { id: GpuMode; label: string }[] = [{ id: "none", label: "None" }, { id: "all", label: "All" }, ...(canChoose ? [{ id: "choose" as const, label: "Choose" }] : [])];
+  const options: { id: GpuMode; label: string }[] = [
+    { id: "none", label: t("gpusPanel.mode.none", "None") },
+    { id: "all", label: t("gpusPanel.mode.all", "All") },
+    ...(canChoose ? [{ id: "choose" as const, label: t("gpusPanel.mode.choose", "Choose") }] : []),
+  ];
+  const label = t("gpusPanel.field.label", "GPUs");
   return (
     <fieldset className="run-section" data-section="gpus">
-      <legend className="field-label">GPUs</legend>
+      <legend className="field-label">{label}</legend>
       {!s ? (
         <p className="field-description" aria-busy={!status.isError || undefined}>
-          {status.isError ? `Quayside couldn't tell what ${engineNames[engine]} can do with GPUs: ${toEngineError(status.error).message}` : `Checking what ${engineNames[engine]} can do with this computer's GPUs…`}
+          {status.isError
+            ? t("gpusPanel.field.failed", "Quayside couldn't tell what {{engine}} can do with GPUs: {{error}}", { engine: engineNames[engine], error: toEngineError(status.error).message })
+            : t("gpusPanel.field.checking", "Checking what {{engine}} can do with this computer's GPUs…", { engine: engineNames[engine] })}
         </p>
       ) : (
         <>
           <div className="gpu-field-row">
-            <Segmented<GpuMode> label="GPUs" value={mode} onChange={onMode} options={options} isDisabled={!s.all && mode === "none"} />
+            <Segmented<GpuMode> label={label} value={mode} onChange={onMode} options={options} isDisabled={!s.all && mode === "none"} />
             {s.all && <ApiChips apis={s.apis} />}
           </div>
           <p className="field-description gpu-field-note">
@@ -71,13 +82,13 @@ export function GpuField({
           </p>
           {s.state === "setup" && (
             <Link className="link gpu-field-link" href="/settings?section=engines">
-              Set up GPUs in Settings
+              {t("gpusPanel.field.setUp", "Set up GPUs in Settings")}
             </Link>
           )}
           {mode === "choose" && canChoose && (
             <div className="gpu-choices" role="group" aria-labelledby={groupId}>
               <span id={groupId} className="visually-hidden">
-                GPUs to give the container
+                {t("gpusPanel.choices.label", "GPUs to give the container")}
               </span>
               {s.choices.map((c) => {
                 const line = choiceLine(c, host.data);

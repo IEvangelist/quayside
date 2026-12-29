@@ -10,7 +10,8 @@ import { api, type EngineErrorPayload, type EngineKind, type ImageLayers, type L
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { fileType } from "../lib/fileTypes";
-import { formatBytes, formatCount, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import {
   asFileEntry,
   buildFileTree,
@@ -111,6 +112,7 @@ export function fetching(diffId: string) {
 
 /** Starts reads and downloads as Activity jobs, so they keep going when you leave the page. */
 export function useLayerJobs() {
+  const t = useT();
   const { runTask } = useActivity();
   const queryClient = useQueryClient();
 
@@ -122,7 +124,7 @@ export function useLayerJobs() {
       let last = "";
       runTask(
         engine,
-        `Read the files in ${reference}`,
+        t("layerBrowser.read.task", "Read the files in {{reference}}", { reference }),
         (jobId, onOutput) => {
           setJob(key, { jobId });
           return api
@@ -142,10 +144,15 @@ export function useLayerJobs() {
               throw error;
             });
         },
-        { title: `The files in ${reference} are ready`, invalidate: [], quiet: onScreen(reference), action: { label: "Browse Files", href: `/images/${encodeURIComponent(reference)}?tab=layers` } },
+        {
+          title: t("layerBrowser.read.done", "The files in {{reference}} are ready", { reference }),
+          invalidate: [],
+          quiet: onScreen(reference),
+          action: { label: t("layerBrowser.browseFiles", "Browse Files"), href: `/images/${encodeURIComponent(reference)}?tab=layers` },
+        },
       );
     },
-    [runTask, queryClient],
+    [runTask, queryClient, t],
   );
 
   const fetchRemote = useCallback(
@@ -154,11 +161,10 @@ export function useLayerJobs() {
       const key = fetchKey(ids);
       if (store.jobs.get(key)?.status === "running") return;
       setJob(key, { status: "running", progress: null, error: null, jobId: null, layers: ids, result: null });
-      const what = layers.length === 1 ? "a layer" : `${layers.length} layers`;
       let last = "";
       runTask(
         engine,
-        `Download ${what} of ${reference}`,
+        t("layerBrowser.fetch.task", { "=1": "Download a layer of {{reference}}", other: "Download {{count}} layers of {{reference}}" }, { count: layers.length, reference }),
         (jobId, onOutput) => {
           setJob(key, { jobId });
           return api
@@ -177,10 +183,15 @@ export function useLayerJobs() {
               throw error;
             });
         },
-        { title: `Downloaded ${what} of ${reference}`, invalidate: [], quiet: onScreen(reference), action: { label: "Browse Files", href } },
+        {
+          title: t("layerBrowser.fetch.done", { "=1": "Downloaded a layer of {{reference}}", other: "Downloaded {{count}} layers of {{reference}}" }, { count: layers.length, reference }),
+          invalidate: [],
+          quiet: onScreen(reference),
+          action: { label: t("layerBrowser.browseFiles", "Browse Files"), href },
+        },
       );
     },
-    [runTask],
+    [runTask, t],
   );
 
   return { readLocal, fetchRemote };
@@ -200,19 +211,27 @@ export function Instruction({ text }: { text: string }) {
   );
 }
 
-const CHANGE_MARK: Record<ChangeName, { icon: typeof SquarePlus; label: string }> = {
-  added: { icon: SquarePlus, label: "Added" },
-  modified: { icon: SquareDot, label: "Modified" },
-  removed: { icon: SquareMinus, label: "Removed" },
-};
+const CHANGE_ICON: Record<ChangeName, typeof SquarePlus> = { added: SquarePlus, modified: SquareDot, removed: SquareMinus };
+
+function changeLabel(t: Translate, change: ChangeName): string {
+  switch (change) {
+    case "added":
+      return t("layerBrowser.change.added", "Added");
+    case "modified":
+      return t("layerBrowser.change.modified", "Modified");
+    case "removed":
+      return t("layerBrowser.change.removed", "Removed");
+  }
+}
 
 /** Added, modified or removed: a shape and a word, tinted, never color alone. */
 export function ChangeMark({ change }: { change: ChangeName }) {
-  const { icon: Icon, label } = CHANGE_MARK[change];
+  const t = useT();
+  const Icon = CHANGE_ICON[change];
   return (
     <span className="change-mark" data-change={change}>
       <Icon size={12} aria-hidden="true" />
-      {label}
+      {changeLabel(t, change)}
     </span>
   );
 }
@@ -222,10 +241,18 @@ function shortDigest(digest: string) {
 }
 
 export function ProgressBar({ progress }: { progress: LayersProgress | null }) {
+  const t = useT();
   const fraction = progress && progress.total > 0 ? Math.min(1, (progress.done + (progress.size ? Math.min(1, progress.bytes / progress.size) : 0)) / progress.total) : null;
   return (
     <div className={fraction == null ? "progress progress-indeterminate layer-progress" : "progress layer-progress"}>
-      <div className="progress-track" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fraction == null ? undefined : Math.round(fraction * 100)}>
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={t("layerBrowser.progress", "Progress")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={fraction == null ? undefined : Math.round(fraction * 100)}
+      >
         <div className="progress-fill" style={fraction == null ? undefined : { transform: `scaleX(${fraction})` }} />
       </div>
     </div>
@@ -259,18 +286,19 @@ function LayerList({
   isReady: (l: LayerInfo) => boolean;
   reading: (l: LayerInfo) => boolean;
 }) {
+  const t = useT();
   const largest = Math.max(1, ...info.layers.map((l) => l.size));
   const total = info.layers.reduce((sum, l) => sum + l.size, 0);
   const configOnly = info.steps.flatMap((s, i) => (s.layer == null ? [`step-${i}`] : []));
   return (
-    <aside className="layer-steps" aria-label="Layers">
+    <aside className="layer-steps" aria-label={t("layerBrowser.layers.label", "Layers")}>
       <p className="layer-steps-head">
-        <span>{pluralize(info.layers.length, "layer")}</span>
-        {total > 0 && <span className="num">{info.remote ? `${formatBytes(total)} to download` : formatBytes(total)}</span>}
+        <span>{t("layerBrowser.layers.count", { one: "{{count}} layer", other: "{{count}} layers" }, { count: info.layers.length })}</span>
+        {total > 0 && <span className="num">{info.remote ? t("layerBrowser.layers.toDownload", "{{size}} to download", { size: formatBytes(total) }) : formatBytes(total)}</span>}
       </p>
       <ListBox
         className="layer-step-list"
-        aria-label={`Layers of ${info.reference}, base first`}
+        aria-label={t("layerBrowser.layers.listLabel", "Layers of {{reference}}, base first", { reference: info.reference })}
         selectionMode="single"
         selectionBehavior="replace"
         disallowEmptySelection
@@ -289,20 +317,21 @@ function LayerList({
                 <code className="layer-step-text mono truncate" title={step.instruction} translate="no">
                   <Instruction text={step.instruction} />
                 </code>
-                <span className="layer-step-tag">No files</span>
+                <span className="layer-step-tag">{t("layerBrowser.layers.noFiles", "No files")}</span>
               </ListBoxItem>
             );
           }
           const layer = info.layers[step.layer];
           const ready = isReady(layer);
           const busy = !ready && reading(layer);
-          const label = step.instruction || `Layer ${step.layer + 1}`;
+          const position = String(step.layer + 1);
+          const label = step.instruction || t("layerBrowser.layers.layer", "Layer {{number}}", { number: position });
           return (
-            <ListBoxItem key={`layer-${step.layer}`} id={`layer-${step.layer}`} className="layer-step" textValue={`Layer ${step.layer + 1}: ${label}`}>
+            <ListBoxItem key={`layer-${step.layer}`} id={`layer-${step.layer}`} className="layer-step" textValue={t("layerBrowser.layers.itemText", "Layer {{number}}: {{label}}", { number: position, label })}>
               <span className="layer-step-index num">{step.layer + 1}</span>
               <span className="layer-step-body">
                 <code className="layer-step-text mono clamp-2" title={step.instruction || undefined} translate="no">
-                  {step.instruction ? <Instruction text={step.instruction} /> : <span className="subtle">{`Layer ${step.layer + 1}`}</span>}
+                  {step.instruction ? <Instruction text={step.instruction} /> : <span className="subtle">{t("layerBrowser.layers.layer", "Layer {{number}}", { number: position })}</span>}
                 </code>
                 <span className="layer-step-meta">
                   <span className="mono" title={layer.diffId} translate="no">
@@ -311,14 +340,14 @@ function LayerList({
                   {busy ? (
                     <span className="layer-step-state">
                       <LoaderCircle size={12} className="lamp-spin" aria-hidden="true" />
-                      {info.remote ? "Downloading" : "Reading"}
+                      {info.remote ? t("layerBrowser.layers.downloading", "Downloading") : t("layerBrowser.layers.reading", "Reading")}
                     </span>
                   ) : (
                     !ready &&
                     info.remote && (
                       <span className="layer-step-state">
                         <CloudDownload size={12} aria-hidden="true" />
-                        Not downloaded
+                        {t("layerBrowser.layers.notDownloaded", "Not downloaded")}
                       </span>
                     )
                   )}
@@ -366,6 +395,7 @@ function TreeView({
   posInSet: (i: number) => [number, number];
 }) {
   const id = useId();
+  const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 32, overscan: 16 });
   const activeRow = Math.max(0, rows.indexOf(active));
@@ -438,7 +468,7 @@ function TreeView({
       onKeyDown={onKeyDown}
     >
       <span id={`${id}-keys`} hidden>
-        Press H for the history of the selected path.
+        {t("layerBrowser.tree.keys", "Press H for the history of the selected path.")}
       </span>
       <div className="tree-canvas" style={{ blockSize: `${virtual.getTotalSize()}px` }}>
         {virtual.getVirtualItems().map((item) => {
@@ -493,7 +523,7 @@ function TreeView({
               <span
                 className="tree-history"
                 aria-hidden="true"
-                title="History (H)"
+                title={t("layerBrowser.tree.history", "History (H)")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onActive(i);
@@ -518,22 +548,24 @@ export type LayerSource =
   | { kind: "remote"; reference: string; platform: string | null };
 
 function Totals({ tree, merged }: { tree: LayerTree; merged: boolean }) {
-  const t = tree.totals;
+  const t = useT();
+  const totals = tree.totals;
   const parts: string[] = [];
-  if (t.added) parts.push(`${formatCount(t.added)} added (${formatBytes(t.addedBytes)})`);
-  if (t.modified) parts.push(`${formatCount(t.modified)} modified (${formatBytes(t.modifiedBytes)})`);
-  if (t.removed) parts.push(`${formatCount(t.removed)} removed`);
-  const changes = parts.length ? parts.join(" · ") : tree.baseline ? "No file changes" : null;
+  if (totals.added) parts.push(t("layerBrowser.totals.added", { one: "{{count}} added ({{size}})", other: "{{count}} added ({{size}})" }, { count: totals.added, size: formatBytes(totals.addedBytes) }));
+  if (totals.modified) parts.push(t("layerBrowser.totals.modified", { one: "{{count}} modified ({{size}})", other: "{{count}} modified ({{size}})" }, { count: totals.modified, size: formatBytes(totals.modifiedBytes) }));
+  if (totals.removed) parts.push(t("layerBrowser.totals.removed", { one: "{{count}} removed", other: "{{count}} removed" }, { count: totals.removed }));
+  const changes = parts.length ? parts.join(" · ") : tree.baseline ? t("layerBrowser.totals.noChanges", "No file changes") : null;
   return (
     <p className="layer-totals" aria-live="polite">
-      <span className="num">{`${pluralize(t.files, "file")} · ${formatBytes(t.bytes)}`}</span>
+      <span className="num">{t("layerBrowser.totals.files", { one: "{{count}} file · {{size}}", other: "{{count}} files · {{size}}" }, { count: totals.files, size: formatBytes(totals.bytes) })}</span>
       {changes && <span className="visually-hidden">. </span>}
-      {changes && <span>{merged ? `This layer: ${changes}` : changes}</span>}
+      {changes && <span>{merged ? t("layerBrowser.totals.thisLayer", "This layer: {{changes}}", { changes }) : changes}</span>}
     </p>
   );
 }
 
 export function LayerBrowser({ source }: { source: LayerSource }) {
+  const t = useT();
   useLayerStore();
   useWatching(source.reference);
   const engine = useActiveKind();
@@ -747,11 +779,20 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
 
   const download = async (path: string, diffId: string) => {
     const name = path.split("/").pop() || "file";
-    const destination = await save({ defaultPath: name, title: `Save ${name}` });
+    const destination = await save({ defaultPath: name, title: t("layerBrowser.save.dialogTitle", "Save {{name}}", { name }) });
     if (!destination) return;
     await api.layerFileSave(diffId, path, destination).then(
-      () => notify({ tone: "ok", title: `Saved ${name}`, description: destination, action: { label: "Show in Folder", run: () => void revealItemInDir(destination) } }, "success"),
-      (e: { message: string }) => notify({ tone: "danger", title: `Couldn't save ${name}`, description: e.message }, "failure"),
+      () =>
+        notify(
+          {
+            tone: "ok",
+            title: t("layerBrowser.save.done", "Saved {{name}}", { name }),
+            description: destination,
+            action: { label: t("layerBrowser.save.showInFolder", "Show in Folder"), run: () => void revealItemInDir(destination) },
+          },
+          "success",
+        ),
+      (e: { message: string }) => notify({ tone: "danger", title: t("layerBrowser.save.failed", "Couldn't save {{name}}", { name }), description: e.message }, "failure"),
     );
   };
 
@@ -759,14 +800,19 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
 
   if (!local && remote.error) {
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${reference}`} actions={<Button size="sm" onPress={() => void remote.refetch()}>Try Again</Button>}>
+      <Banner
+        tone="danger"
+        icon={TriangleExclamationPoint}
+        title={t("layerBrowser.error.read", "Couldn't read {{reference}}", { reference })}
+        actions={<Button size="sm" onPress={() => void remote.refetch()}>{t("layerBrowser.retry", "Try Again")}</Button>}
+      >
         {remote.error.message}
       </Banner>
     );
   }
-  if (!info) return <SkeletonRows rows={8} label="Loading layers" />;
+  if (!info) return <SkeletonRows rows={8} label={t("layerBrowser.loading.layers", "Loading layers")} />;
   if (info.layers.length === 0) {
-    return <PaneNote title="This image has no layers">It's made of configuration only, so there are no files to show.</PaneNote>;
+    return <PaneNote title={t("layerBrowser.noLayers.title", "This image has no layers")}>{t("layerBrowser.noLayers.body", "It's made of configuration only, so there are no files to show.")}</PaneNote>;
   }
 
   const fetchJob = current ? fetching(current.diffId) : null;
@@ -785,64 +831,76 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
             actions={
               localJob?.jobId && (
                 <Button size="sm" onPress={() => cancel(localJob.jobId!)}>
-                  Cancel
+                  {t("layerBrowser.cancel", "Cancel")}
                 </Button>
               )
             }
           >
             <ProgressBar progress={localJob?.progress ?? null} />
-            <p>Quayside exports the image through the engine and reads each layer once. Layers appear as soon as they're read.</p>
+            <p>{t("layerBrowser.local.reading", "Quayside exports the image through the engine and reads each layer once. Layers appear as soon as they're read.")}</p>
           </PaneNote>
         );
       }
       if (localJob?.status === "failed") {
         return (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read this image's files" actions={<Button size="sm" onPress={startLocal}>Try Again</Button>}>
+          <Banner
+            tone="danger"
+            icon={TriangleExclamationPoint}
+            title={t("layerBrowser.local.failed", "Couldn't read this image's files")}
+            actions={<Button size="sm" onPress={startLocal}>{t("layerBrowser.retry", "Try Again")}</Button>}
+          >
             {localJob.error?.message}
           </Banner>
         );
       }
-      if (!cached.isSuccess) return <SkeletonRows rows={8} label="Loading layers" />;
+      if (!cached.isSuccess) return <SkeletonRows rows={8} label={t("layerBrowser.loading.layers", "Loading layers")} />;
       return (
         <PaneNote
-          title="Read this image's files"
+          title={t("layerBrowser.local.prompt.title", "Read this image's files")}
           actions={
             <Button variant="primary" onPress={startLocal}>
-              Read Files
+              {t("layerBrowser.local.prompt.read", "Read Files")}
             </Button>
           }
         >
           {localJob?.status === "cancelled"
-            ? "Reading stopped. Start again whenever you're ready."
-            : `Quayside exports the image (${formatBytes(source.kind === "local" ? source.sizeBytes : null)}) through the engine and reads each layer once, without running it.`}
+            ? t("layerBrowser.local.prompt.cancelled", "Reading stopped. Start again whenever you're ready.")
+            : t("layerBrowser.local.prompt.body", "Quayside exports the image ({{size}}) through the engine and reads each layer once, without running it.", {
+                size: formatBytes(source.kind === "local" ? source.sizeBytes : null),
+              })}
         </PaneNote>
       );
     }
     if (!local && !currentReady) {
       if (fetchJob) {
         return (
-          <PaneNote busy title={describeProgress(fetchJob.progress)} actions={fetchJob.jobId && <Button size="sm" onPress={() => cancel(fetchJob.jobId!)}>Cancel</Button>}>
+          <PaneNote busy title={describeProgress(fetchJob.progress)} actions={fetchJob.jobId && <Button size="sm" onPress={() => cancel(fetchJob.jobId!)}>{t("layerBrowser.cancel", "Cancel")}</Button>}>
             <ProgressBar progress={fetchJob.progress} />
           </PaneNote>
         );
       }
       if (failedFetch?.status === "failed") {
         return (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't download this layer" actions={<Button size="sm" onPress={fetchMissing}>Try Again</Button>}>
+          <Banner
+            tone="danger"
+            icon={TriangleExclamationPoint}
+            title={t("layerBrowser.remote.failed", "Couldn't download this layer")}
+            actions={<Button size="sm" onPress={fetchMissing}>{t("layerBrowser.retry", "Try Again")}</Button>}
+          >
             {failedFetch.error?.message}
           </Banner>
         );
       }
       return (
         <PaneNote
-          title={`This layer is ${formatBytes(current.size)} to download`}
+          title={t("layerBrowser.remote.prompt.title", "This layer is {{size}} to download", { size: formatBytes(current.size) })}
           actions={
             <Button variant="primary" icon={CloudDownload} onPress={() => jobs.fetchRemote(engine, reference, [current], here)}>
-              Download Layer
+              {t("layerBrowser.remote.prompt.download", "Download Layer")}
             </Button>
           }
         >
-          Quayside reads it straight from the registry, without pulling the image, and keeps it for next time.
+          {t("layerBrowser.remote.prompt.body", "Quayside reads it straight from the registry, without pulling the image, and keeps it for next time.")}
         </PaneNote>
       );
     }
@@ -851,31 +909,42 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
       return (
         <PaneNote
           busy={busy}
-          title={busy ? "Reading the layers below this one…" : `Everything up to here needs ${pluralize(missingBelow.length, "more layer")}`}
+          title={
+            busy
+              ? t("layerBrowser.merged.reading", "Reading the layers below this one…")
+              : t("layerBrowser.merged.needs", { one: "Everything up to here needs {{count}} more layer", other: "Everything up to here needs {{count}} more layers" }, { count: missingBelow.length })
+          }
           actions={
             !busy &&
             !local && (
               <>
-                <Button onPress={() => setParam({ files: "layer" })}>Show This Layer Only</Button>
+                <Button onPress={() => setParam({ files: "layer" })}>{t("layerBrowser.merged.thisLayerOnly", "Show This Layer Only")}</Button>
                 <Button variant="primary" icon={CloudDownload} onPress={fetchMissing}>
-                  {`Download ${pluralize(missingBelow.length, "Layer")} (${formatBytes(missingBytes)})`}
+                  {t("layerBrowser.downloadLayers", { one: "Download {{count}} Layer ({{size}})", other: "Download {{count}} Layers ({{size}})" }, { count: missingBelow.length, size: formatBytes(missingBytes) })}
                 </Button>
               </>
             )
           }
         >
-          {busy ? describeProgress((missingBelow.map((l) => fetching(l.diffId)).find(Boolean) ?? localJob)?.progress) : "The merged view combines every layer from the base up, so it needs them all."}
+          {busy
+            ? describeProgress((missingBelow.map((l) => fetching(l.diffId)).find(Boolean) ?? localJob)?.progress)
+            : t("layerBrowser.merged.body", "The merged view combines every layer from the base up, so it needs them all.")}
         </PaneNote>
       );
     }
     if (tree.error && !tree.data) {
       return (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't show these files" actions={<Button size="sm" onPress={() => void tree.refetch()}>Try Again</Button>}>
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title={t("layerBrowser.tree.failed", "Couldn't show these files")}
+          actions={<Button size="sm" onPress={() => void tree.refetch()}>{t("layerBrowser.retry", "Try Again")}</Button>}
+        >
           {tree.error.message}
         </Banner>
       );
     }
-    if (!showingTree || !fileTree) return <SkeletonRows rows={10} label="Loading files" />;
+    if (!showingTree || !fileTree) return <SkeletonRows rows={10} label={t("layerBrowser.loading.files", "Loading files")} />;
 
     if (openNode !== undefined) {
       const node = fileTree.nodes[openNode];
@@ -886,23 +955,36 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
       if (node[F.change] === CHANGE.removed) {
         return (
           <PaneNote
-            title={`${node[F.name]} was removed by this layer`}
+            title={t("layerBrowser.removed.title", "{{name}} was removed by this layer", { name: node[F.name] })}
             actions={
               layerOf >= 0 && (
-                <Button onPress={() => setParam({ layer: String(layerOf + 1), files: "all" })}>{`Show in Layer ${layerOf + 1}`}</Button>
+                <Button onPress={() => setParam({ layer: String(layerOf + 1), files: "all" })}>
+                  {t("layerBrowser.removed.show", "Show in Layer {{number}}", { number: String(layerOf + 1) })}
+                </Button>
               )
             }
           >
-            {layerOf >= 0 ? `It came from layer ${layerOf + 1}. Its contents are still in that layer, so the image still carries them.` : "Read the layers below this one to see where it came from."}
+            {layerOf >= 0
+              ? t("layerBrowser.removed.from", "It came from layer {{number}}. Its contents are still in that layer, so the image still carries them.", { number: String(layerOf + 1) })
+              : t("layerBrowser.removed.unknown", "Read the layers below this one to see where it came from.")}
           </PaneNote>
         );
       }
       if (node[F.kind] === KIND.symlink) {
         const target = resolveLink(path, node[F.link]);
         return (
-          <PaneNote title={`${node[F.name]} is a link`} actions={index.has(target) && <Button onPress={() => reveal(target)}>Go to Target</Button>}>
+          <PaneNote
+            title={t("layerBrowser.link.title", "{{name}} is a link", { name: node[F.name] })}
+            actions={index.has(target) && <Button onPress={() => reveal(target)}>{t("layerBrowser.link.go", "Go to Target")}</Button>}
+          >
             <span className="mono" translate="no">{`${path} → ${node[F.link]}`}</span>
-            {!index.has(target) && <p>{merged ? "The target isn't in this image." : "The target isn't in this layer. Show everything up to here to find it."}</p>}
+            {!index.has(target) && (
+              <p>
+                {merged
+                  ? t("layerBrowser.link.missingImage", "The target isn't in this image.")
+                  : t("layerBrowser.link.missingLayer", "The target isn't in this layer. Show everything up to here to find it.")}
+              </p>
+            )}
           </PaneNote>
         );
       }
@@ -918,25 +1000,50 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
     }
 
     if (fileTree.nodes.length === 0) {
-      return <PaneNote title="No files here">{merged ? "Nothing is in the image's filesystem as of this layer." : "This layer doesn't change any files. It only records its step."}</PaneNote>;
+      return (
+        <PaneNote title={t("layerBrowser.noFiles.title", "No files here")}>
+          {merged
+            ? t("layerBrowser.noFiles.merged", "Nothing is in the image's filesystem as of this layer.")
+            : t("layerBrowser.noFiles.layer", "This layer doesn't change any files. It only records its step.")}
+        </PaneNote>
+      );
     }
-    if (rows.length === 0 && query) return <NoResults what="files" query={query} onClear={() => setFilter("")} />;
+    if (rows.length === 0 && query) {
+      return (
+        <NoResults
+          what="files"
+          fact={
+            query.trim() ? (
+              <T id="layerBrowser.noResults.query" message="No files match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} />
+            ) : (
+              t("layerBrowser.noResults.filters", "No files match these filters.")
+            )
+          }
+          query={query}
+          onClear={() => setFilter("")}
+        />
+      );
+    }
     return (
       <div ref={treeFocus} className="layer-tree-frame" data-stale={tree.isPlaceholderData || undefined}>
         {!tree.data!.baseline && (
           <Banner
             tone="info"
             icon={FileWarning}
-            title="Added and modified marks need the layers below"
+            title={t("layerBrowser.baseline.title", "Added and modified marks need the layers below")}
             actions={
               !local && (
                 <Button size="sm" icon={CloudDownload} onPress={fetchMissing}>
-                  {`Download ${pluralize(missingBelow.length, "Layer")} (${formatBytes(missingBelow.reduce((s, l) => s + l.size, 0))})`}
+                  {t(
+                    "layerBrowser.downloadLayers",
+                    { one: "Download {{count}} Layer ({{size}})", other: "Download {{count}} Layers ({{size}})" },
+                    { count: missingBelow.length, size: formatBytes(missingBelow.reduce((s, l) => s + l.size, 0)) },
+                  )}
                 </Button>
               )
             }
           >
-            Until then, only what this layer removes is marked.
+            {t("layerBrowser.baseline.body", "Until then, only what this layer removes is marked.")}
           </Banner>
         )}
         <TreeView
@@ -945,7 +1052,7 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
           open={isOpen}
           active={active}
           chosen={activePath !== null}
-          label={merged ? `Files up to layer ${selected + 1}` : `Files in layer ${selected + 1}`}
+          label={merged ? t("layerBrowser.files.upTo", "Files up to layer {{number}}", { number: String(selected + 1) }) : t("layerBrowser.files.inLayer", "Files in layer {{number}}", { number: String(selected + 1) })}
           onActive={setActive}
           onToggle={toggle}
           onOpen={openFile}
@@ -967,40 +1074,57 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
         isReady={isReady}
         reading={(l) => (local ? localRunning : !!fetching(l.diffId))}
       />
-      <section className="layer-files" aria-label={`Files in layer ${selected + 1}`}>
+      <section className="layer-files" aria-label={t("layerBrowser.files.inLayer", "Files in layer {{number}}", { number: String(selected + 1) })}>
         <div className="layer-files-bar">
           {filePath ? (
             <>
-              <IconButton variant="default" icon={ArrowLeft} label="Back to files" tooltip="Back to files (Esc)" onPress={closeFile} />
+              <IconButton
+                variant="default"
+                icon={ArrowLeft}
+                label={t("layerBrowser.file.back", "Back to files")}
+                tooltip={t("layerBrowser.file.backTooltip", "Back to files (Esc)")}
+                onPress={closeFile}
+              />
               <span className="layer-files-path mono truncate" title={filePath} translate="no">
                 {filePath}
               </span>
-              {merged && fromLayer >= 0 && <span className="tag">{fromLayer === selected ? "From this layer" : `From layer ${fromLayer + 1}`}</span>}
+              {merged && fromLayer >= 0 && (
+                <span className="tag">
+                  {fromLayer === selected
+                    ? t("layerBrowser.file.fromThisLayer", "From this layer")
+                    : t("layerBrowser.file.fromLayer", "From layer {{number}}", { number: String(fromLayer + 1) })}
+                </span>
+              )}
               <span ref={fileHistoryAnchor}>
                 <Button size="sm" variant="quiet" icon={History} onPress={() => showHistory(filePath, fileHistoryAnchor.current)}>
-                  History
+                  {t("layerBrowser.file.history", "History")}
                 </Button>
               </span>
             </>
           ) : (
             <>
               <Segmented<"layer" | "all">
-                label="Show"
+                label={t("layerBrowser.toolbar.show", "Show")}
                 value={merged ? "all" : "layer"}
                 onChange={(v) => setParam({ files: v, open: null })}
                 options={[
-                  { id: "layer", label: "This Layer" },
-                  { id: "all", label: "Everything Up to Here" },
+                  { id: "layer", label: t("layerBrowser.toolbar.thisLayer", "This Layer") },
+                  { id: "all", label: t("layerBrowser.toolbar.upToHere", "Everything Up to Here") },
                 ]}
               />
-              <SearchFilter label="Filter files by path" value={filter} onChange={setFilter} placeholder="Filter by path…" />
+              <SearchFilter
+                label={t("layerBrowser.toolbar.filter.label", "Filter files by path")}
+                value={filter}
+                onChange={setFilter}
+                placeholder={t("layerBrowser.toolbar.filter.placeholder", "Filter by path…")}
+              />
               <Segmented<SortKey>
-                label="Sort"
+                label={t("layerBrowser.toolbar.sort", "Sort")}
                 value={sort}
                 onChange={setSort}
                 options={[
-                  { id: "name", label: "Name" },
-                  { id: "size", label: "Size" },
+                  { id: "name", label: t("layerBrowser.toolbar.sortName", "Name") },
+                  { id: "size", label: t("layerBrowser.toolbar.sortSize", "Size") },
                 ]}
               />
               <span className="toolbar-spacer" />

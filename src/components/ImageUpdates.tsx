@@ -22,7 +22,8 @@ import { Checkbox, Dialog, FieldError, Heading, Input, Label, Link, Modal, Modal
 import type { Container, Image } from "../lib/api";
 import { compareHref } from "../lib/compare";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, formatDate, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatDate, formatDateTime, formatRelative } from "../lib/format";
+import { T, t, useT } from "../lib/i18n";
 import {
   checkFor,
   digestGroups,
@@ -72,19 +73,33 @@ export function DigestCode({ digest, length = 16 }: { digest: string; length?: n
 
 /** Severity pills for what an update fixes or brings, leaving out the severities it doesn't touch. */
 function SeverityPills({ counts, none }: { counts: SeverityCounts; none: string }) {
+  const t = useT();
   const shown = SEVERITY_ORDER.filter((s) => counts[s] > 0);
   if (shown.length === 0 && counts.unknown === 0) return <span className="subtle">{none}</span>;
-  const words = [...shown.map((s) => `${counts[s]} ${s}`), ...(counts.unknown ? [`${counts.unknown} unrated`] : [])];
+  const said = (severity: keyof SeverityCounts) =>
+    t(
+      "imageUpdatesPanel.severity.count",
+      { critical: "{{number}} critical", high: "{{number}} high", medium: "{{number}} medium", low: "{{number}} low", other: "{{number}} unrated" },
+      { select: severity, number: counts[severity] },
+    );
+  const pill = (severity: keyof SeverityCounts) => (
+    <T
+      id="imageUpdatesPanel.severity.pill"
+      message={{ critical: "{{number}} Critical", high: "{{number}} High", medium: "{{number}} Medium", low: "{{number}} Low", other: "{{number}} Unrated" }}
+      values={{ select: severity, number: <b>{counts[severity]}</b> }}
+    />
+  );
+  const words = [...shown.map((s) => said(s)), ...(counts.unknown ? [said("unknown")] : [])];
   return (
     <span className="sev-counts" role="img" aria-label={words.join(", ")}>
       {shown.map((s) => (
         <span key={s} className="sev-pill" data-sev={s} aria-hidden="true">
-          <b>{counts[s]}</b> {s[0].toUpperCase() + s.slice(1)}
+          {pill(s)}
         </span>
       ))}
       {counts.unknown > 0 && (
         <span className="sev-pill" data-sev="unknown" aria-hidden="true">
-          <b>{counts.unknown}</b> Unrated
+          {pill("unknown")}
         </span>
       )}
     </span>
@@ -92,20 +107,27 @@ function SeverityPills({ counts, none }: { counts: SeverityCounts; none: string 
 }
 
 /** One side of the update: its digest, when it was built and what it holds. */
-function SidePlate({ label, digest, side }: { label: string; digest: string | null; side: UpdateSide | undefined }) {
+function SidePlate({ label, copyLabel, digest, side }: { label: string; copyLabel: string; digest: string | null; side: UpdateSide | undefined }) {
+  const t = useT();
   const built = seconds(side?.created);
   return (
     <div className="cmp-side upd-side" data-copy-scope="">
       <span className="cmp-side-label stencil">{label}</span>
-      <span className="cmp-side-name">{digest ? <DigestCode digest={digest} /> : <span className="subtle">Unknown</span>}</span>
+      <span className="cmp-side-name">{digest ? <DigestCode digest={digest} /> : <span className="subtle">{t("imageUpdatesPanel.side.unknown", "Unknown")}</span>}</span>
       <span className="cmp-side-meta muted">
         {side ? (
           <>
             <span className="upd-side-line" title={built != null ? formatDateTime(built) : undefined}>
-              {[built != null ? `Built ${formatDate(built)}` : "Build date not recorded", side.platform].filter(Boolean).join(" · ")}
+              {[built != null ? t("imageUpdatesPanel.side.built", "Built {{date}}", { date: formatDate(built) }) : t("imageUpdatesPanel.side.noBuildDate", "Build date not recorded"), side.platform].filter(Boolean).join(" · ")}
             </span>
             <span className="upd-side-line">
-              {[side.size != null ? formatBytes(side.size) : null, pluralize(side.layers, "layer"), side.localOnly ? "only on this engine now" : null].filter(Boolean).join(" · ")}
+              {[
+                side.size != null ? formatBytes(side.size) : null,
+                t("imageUpdatesPanel.side.layers", { one: "{{count}} layer", other: "{{count}} layers" }, { count: side.layers }),
+                side.localOnly ? t("imageUpdatesPanel.side.localOnly", "only on this engine now") : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </>
         ) : (
@@ -114,7 +136,7 @@ function SidePlate({ label, digest, side }: { label: string; digest: string | nu
       </span>
       {digest && (
         <span className="cmp-side-change">
-          <CopyButton value={digest} label={`Copy ${label.toLowerCase()} digest`} />
+          <CopyButton value={digest} label={copyLabel} />
         </span>
       )}
     </div>
@@ -123,7 +145,8 @@ function SidePlate({ label, digest, side }: { label: string; digest: string | nu
 
 /** What taking the update changes, as fact tiles that each open Compare. */
 function ChangeTiles({ preview, reference, repository, busy }: { preview: UpdatePreview | null; reference: string; repository: string; busy: { packages: boolean; vulnerabilities: boolean } }) {
-  if (!preview) return <SkeletonRows rows={2} label="Reading both images" />;
+  const t = useT();
+  if (!preview) return <SkeletonRows rows={2} label={t("imageUpdatesPanel.tiles.loading", "Reading both images")} />;
   const compare = (tab: "summary" | "layers") =>
     `${compareHref({ kind: "local", ref: reference }, { kind: "remote", ref: `${repository}@${preview.latest.digest}`, platform: preview.latest.platform })}${tab === "summary" ? "" : `&tab=${tab}`}`;
   const delta = sizeDelta(preview.current.size, preview.latest.size, formatBytes);
@@ -139,59 +162,61 @@ function ChangeTiles({ preview, reference, repository, busy }: { preview: Update
     </span>
   );
   return (
-    <Facts label="What the update changes">
-      <Fact icon={CloudDownload} label="Download">
+    <Facts label={t("imageUpdatesPanel.tiles.label", "What the update changes")}>
+      <Fact icon={CloudDownload} label={t("imageUpdatesPanel.download.label", "Download")}>
         <Link className="upd-tile-link" href={compare("layers")}>
-          <span className="num">{preview.samePlatform ? "Nothing" : formatBytes(preview.layers.downloadBytes)}</span>
+          <span className="num">{preview.samePlatform ? t("imageUpdatesPanel.download.nothing", "Nothing") : formatBytes(preview.layers.downloadBytes)}</span>
           <span className="upd-tile-sub muted">
-            {preview.samePlatform ? "This platform's image didn't change" : `${fresh} of ${pluralize(total, "layer")} new${delta ? ` · ${delta}` : ""}`}
+            {preview.samePlatform
+              ? t("imageUpdatesPanel.download.samePlatform", "This platform's image didn't change")
+              : `${t("imageUpdatesPanel.download.newLayers", { one: "{{fresh}} of {{count}} layer new", other: "{{fresh}} of {{count}} layers new" }, { fresh, count: total })}${delta ? ` · ${delta}` : ""}`}
           </span>
-          <span className="visually-hidden">, compare layers</span>
+          <span className="visually-hidden">{t("imageUpdatesPanel.download.compare", ", compare layers")}</span>
         </Link>
       </Fact>
-      <Fact icon={PackageCheck} label="Packages">
+      <Fact icon={PackageCheck} label={t("imageUpdatesPanel.packages.label", "Packages")}>
         {pkg ? (
           <Link className="upd-tile-link" href={compare("summary")}>
-            <span className="num">{pkg.changed + pkg.added + pkg.removed === 0 ? "No changes" : `${pkg.changed} changed`}</span>
-            <span className="upd-tile-sub muted">{`${pkg.added} added · ${pkg.removed} removed`}</span>
-            <span className="visually-hidden">, compare packages</span>
+            <span className="num">{pkg.changed + pkg.added + pkg.removed === 0 ? t("imageUpdatesPanel.noChanges", "No changes") : t("imageUpdatesPanel.packages.changed", "{{count}} changed", { count: pkg.changed })}</span>
+            <span className="upd-tile-sub muted">{t("imageUpdatesPanel.packages.addedRemoved", "{{added}} added · {{removed}} removed", { added: pkg.added, removed: pkg.removed })}</span>
+            <span className="visually-hidden">{t("imageUpdatesPanel.packages.compare", ", compare packages")}</span>
           </Link>
         ) : busy.packages ? (
-          waiting("Reading packages")
+          waiting(t("imageUpdatesPanel.packages.reading", "Reading packages"))
         ) : (
           <span className="upd-tile-note subtle" title={preview.packagesNote ?? undefined}>
-            Not known
+            {t("imageUpdatesPanel.packages.notKnown", "Not known")}
             <span className="upd-tile-sub">{preview.packagesNote}</span>
           </span>
         )}
       </Fact>
-      <Fact icon={BugOff} label="Fixed">
+      <Fact icon={BugOff} label={t("imageUpdatesPanel.vulnerabilities.fixed", "Fixed")}>
         {vulns ? (
           <Link className="upd-tile-link" href={compare("summary")}>
-            <SeverityPills counts={vulns.fixed} none="None" />
-            <span className="visually-hidden">, compare the images</span>
+            <SeverityPills counts={vulns.fixed} none={t("imageUpdatesPanel.severity.none", "None")} />
+            <span className="visually-hidden">{t("imageUpdatesPanel.vulnerabilities.compare", ", compare the images")}</span>
           </Link>
         ) : busy.vulnerabilities ? (
-          waiting("Scanning")
+          waiting(t("imageUpdatesPanel.vulnerabilities.scanning", "Scanning"))
         ) : (
           <VulnerabilityNote note={preview.vulnerabilitiesNote} />
         )}
       </Fact>
-      <Fact icon={Bug} label="New">
+      <Fact icon={Bug} label={t("imageUpdatesPanel.vulnerabilities.new", "New")}>
         {vulns ? (
           <Link className="upd-tile-link" href={compare("summary")}>
-            <SeverityPills counts={vulns.new} none="None" />
-            <span className="visually-hidden">, compare the images</span>
+            <SeverityPills counts={vulns.new} none={t("imageUpdatesPanel.severity.none", "None")} />
+            <span className="visually-hidden">{t("imageUpdatesPanel.vulnerabilities.compare", ", compare the images")}</span>
           </Link>
         ) : busy.vulnerabilities ? (
-          waiting("Scanning")
+          waiting(t("imageUpdatesPanel.vulnerabilities.scanning", "Scanning"))
         ) : (
           <VulnerabilityNote note={preview.vulnerabilitiesNote} />
         )}
       </Fact>
-      <Fact icon={FileCog} label="Settings">
+      <Fact icon={FileCog} label={t("imageUpdatesPanel.settings.label", "Settings")}>
         <Link className="upd-tile-link" href={compare("summary")}>
-          <span className="num">{settings === 0 ? "No changes" : `${pluralize(settings, "change")}`}</span>
+          <span className="num">{settings === 0 ? t("imageUpdatesPanel.noChanges", "No changes") : t("imageUpdatesPanel.settings.changes", { one: "{{count}} change", other: "{{count}} changes" }, { count: settings })}</span>
           {settings > 0 && (
             <span className="upd-tile-sub muted mono truncate" translate="no">
               {preview.config
@@ -200,7 +225,7 @@ function ChangeTiles({ preview, reference, repository, busy }: { preview: Update
                 .join(", ")}
             </span>
           )}
-          <span className="visually-hidden">, compare settings</span>
+          <span className="visually-hidden">{t("imageUpdatesPanel.settings.compare", ", compare settings")}</span>
         </Link>
       </Fact>
     </Facts>
@@ -208,15 +233,17 @@ function ChangeTiles({ preview, reference, repository, busy }: { preview: Update
 }
 
 function VulnerabilityNote({ note }: { note: string | null }) {
+  const t = useT();
+  // i18n-ignore: matches the start of the backend's English note, never shown
   const needsScanner = note?.startsWith("Install");
   return (
     <span className="upd-tile-note subtle">
       {needsScanner ? (
         <Link className="link" href="/security">
-          Get a scanner
+          {t("imageUpdatesPanel.vulnerabilities.getScanner", "Get a scanner")}
         </Link>
       ) : (
-        "Not compared"
+        t("imageUpdatesPanel.vulnerabilities.notCompared", "Not compared")
       )}
       <span className="upd-tile-sub">{note}</span>
     </span>
@@ -225,15 +252,18 @@ function VulnerabilityNote({ note }: { note: string | null }) {
 
 // ───────────── Trust ─────────────
 
+// i18n-ignore-start: the issuers' names
 const ISSUERS = [
   { id: "https://token.actions.githubusercontent.com", label: "GitHub Actions" },
   { id: "https://accounts.google.com", label: "Google" },
   { id: "https://gitlab.com", label: "GitLab" },
   { id: "https://login.microsoftonline.com", label: "Microsoft" },
 ];
+// i18n-ignore-end
 
 /** Says whose signature to expect for a repository: an identity and issuer, or a public key. */
 function ExpectSignerDialog({ isOpen, onClose, repository, onSubmit }: { isOpen: boolean; onClose: () => void; repository: string; onSubmit: (expected: Expected) => Promise<boolean> }) {
+  const t = useT();
   const [kind, setKind] = useState<"keyless" | "key">("keyless");
   const [identity, setIdentity] = useState("");
   const [issuer, setIssuer] = useState(ISSUERS[0].id);
@@ -244,11 +274,20 @@ function ExpectSignerDialog({ isOpen, onClose, repository, onSubmit }: { isOpen:
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(o) => !o && onClose()}
-      title="Expect a Signer"
-      submitLabel="Check Signature"
+      title={t("imageUpdatesPanel.expect.title", "Expect a Signer")}
+      submitLabel={t("imageUpdatesPanel.expect.submit", "Check Signature")}
       isPending={pending}
       onSubmit={async () => {
-        const missing = kind === "keyless" ? (!identity.trim() ? "Enter the identity that signs this image." : !issuer.trim() ? "Enter its issuer." : null) : !key.trim() ? "Enter a key file or an https address." : null;
+        const missing =
+          kind === "keyless"
+            ? !identity.trim()
+              ? t("imageUpdatesPanel.expect.identityMissing", "Enter the identity that signs this image.")
+              : !issuer.trim()
+                ? t("imageUpdatesPanel.expect.issuerMissing", "Enter its issuer.")
+                : null
+            : !key.trim()
+              ? t("imageUpdatesPanel.expect.keyMissing", "Enter a key file or an https address.")
+              : null;
         setError(missing);
         if (missing) return false;
         setPending(true);
@@ -260,29 +299,34 @@ function ExpectSignerDialog({ isOpen, onClose, repository, onSubmit }: { isOpen:
       }}
     >
       <p className="muted" style={{ margin: 0 }}>
-        Quayside checks every image from <span className="mono">{repository}</span> against this signer from now on. Ask the publisher which identity or key they sign with.
+        <T
+          id="imageUpdatesPanel.expect.intro"
+          message="Quayside checks every image from {{repository}} against this signer from now on. Ask the publisher which identity or key they sign with."
+          values={{ repository: <span className="mono">{repository}</span> }}
+        />
       </p>
       <Segmented
-        label="Kind of signature"
+        label={t("imageUpdatesPanel.expect.kind", "Kind of signature")}
         value={kind}
         onChange={(k) => (setKind(k), setError(null))}
         options={[
-          { id: "keyless", label: "Keyless" },
-          { id: "key", label: "Public Key" },
+          { id: "keyless", label: t("imageUpdatesPanel.expect.keyless", "Keyless") },
+          { id: "key", label: t("imageUpdatesPanel.expect.publicKey", "Public Key") },
         ]}
       />
       {kind === "keyless" ? (
         <>
           <TextField className="field" value={identity} onChange={(v) => (setIdentity(v), setError(null))} isInvalid={!!error && !identity.trim()} autoFocus name="signer-identity">
-            <Label className="field-label">Identity</Label>
+            <Label className="field-label">{t("imageUpdatesPanel.expect.identity", "Identity")}</Label>
+            {/* i18n-ignore: an example address */}
             <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main" />
             <Text slot="description" className="field-description">
-              A workflow address for builds on GitHub Actions, or an email address.
+              {t("imageUpdatesPanel.expect.identityHint", "A workflow address for builds on GitHub Actions, or an email address.")}
             </Text>
             <FieldError className="field-error">{error}</FieldError>
           </TextField>
           <TextField className="field" value={issuer} onChange={(v) => (setIssuer(v), setError(null))} name="signer-issuer">
-            <Label className="field-label">Issuer</Label>
+            <Label className="field-label">{t("imageUpdatesPanel.signer.issuer", "Issuer")}</Label>
             <Input className="input mono" spellCheck={false} autoComplete="off" list="signer-issuers" />
             <datalist id="signer-issuers">
               {ISSUERS.map((i) => (
@@ -292,16 +336,17 @@ function ExpectSignerDialog({ isOpen, onClose, repository, onSubmit }: { isOpen:
               ))}
             </datalist>
             <Text slot="description" className="field-description">
-              Who vouched for the identity: GitHub Actions, Google, GitLab or Microsoft.
+              {t("imageUpdatesPanel.expect.issuerHint", "Who vouched for the identity: GitHub Actions, Google, GitLab or Microsoft.")}
             </Text>
           </TextField>
         </>
       ) : (
         <TextField className="field" value={key} onChange={(v) => (setKey(v), setError(null))} isInvalid={!!error} autoFocus name="signer-key">
-          <Label className="field-label">Public key</Label>
+          <Label className="field-label">{t("imageUpdatesPanel.expect.key", "Public key")}</Label>
+          {/* i18n-ignore: an example address */}
           <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="https://example.com/cosign.pub" />
           <Text slot="description" className="field-description">
-            A .pub file on this computer, or an https address the publisher gives.
+            {t("imageUpdatesPanel.expect.keyHint", "A .pub file on this computer, or an https address the publisher gives.")}
           </Text>
           <FieldError className="field-error">{error}</FieldError>
         </TextField>
@@ -323,7 +368,7 @@ function runText(url: string) {
   try {
     const u = new URL(url);
     const m = u.pathname.match(/^\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/);
-    return m ? `${m[1]} run ${m[2]}` : `${u.host}${u.pathname}`;
+    return m ? t("imageUpdatesPanel.trust.runText", "{{repository}} run {{run}}", { repository: m[1], run: m[2] }) : `${u.host}${u.pathname}`;
   } catch {
     return url;
   }
@@ -331,6 +376,7 @@ function runText(url: string) {
 
 /** A field in the Trust panel's grid; long values truncate with the full text on hover. Addresses drop their `https://`. */
 function TrustField({ label, value, href, mono = true }: { label: string; value: string | null | undefined; href?: string | null; mono?: boolean }) {
+  const t = useT();
   if (!value) return null;
   const shown = value.replace(/^https?:\/\//, "");
   return (
@@ -338,7 +384,7 @@ function TrustField({ label, value, href, mono = true }: { label: string; value:
       <dt>{label}</dt>
       <dd className={mono ? "mono truncate" : "truncate"} title={value} translate="no">
         {href ? (
-          <Link className="link" onPress={() => void openUrl(href)} aria-label={`${label}: ${shown}, opens in your browser`}>
+          <Link className="link" onPress={() => void openUrl(href)} aria-label={t("imageUpdatesPanel.trust.openField", "{{label}}: {{value}}, opens in your browser", { label, value: shown })}>
             {shown}
           </Link>
         ) : (
@@ -349,10 +395,18 @@ function TrustField({ label, value, href, mono = true }: { label: string; value:
   );
 }
 
-const ATTACHED: Record<string, string> = { sbom: "SBOM", provenance: "Provenance", vex: "VEX", signature: "Signature", other: "Attestation" };
+/** What's attached to an image, by its kind. */
+const attachedKinds = (): Record<string, string> => ({
+  sbom: "SBOM",
+  provenance: t("imageUpdatesPanel.attachment.provenance", "Provenance"),
+  vex: "VEX",
+  signature: t("imageUpdatesPanel.attachment.signature", "Signature"),
+  other: t("imageUpdatesPanel.attachment.attestation", "Attestation"),
+});
 
 /** Who signed the image at `digest`, its provenance and what's attached to it. */
 export function TrustPanel({ reference, repository, digest, current, title }: { reference: string; repository: string; digest: string; current: string | null; title: string }) {
+  const t = useT();
   const trust = useTrust(reference, digest, current);
   const cosign = useCosign();
   const queryClient = useQueryClient();
@@ -364,19 +418,25 @@ export function TrustPanel({ reference, repository, digest, current, title }: { 
   const recheck = () => void trust.refetch();
   const needsCosign = report?.verdict === "notChecked" && !cosign.data?.path;
   const chosen = report?.publisher?.chosen;
+  const kinds = attachedKinds();
+  const expected = report?.publisher && (
+    <span className="mono" translate="no">
+      {report.publisher.expected.kind === "keyless" ? report.publisher.expected.identity : report.publisher.expected.key}
+    </span>
+  );
 
   const actions = (
     <>
       {needsCosign && (
         <Button size="sm" variant="primary" icon={CloudDownload} isPending={cosign.installing} onPress={() => void cosign.install().then((ok) => ok && recheck())}>
-          Get cosign
+          {t("imageUpdatesPanel.trust.getCosign", "Get cosign")}
         </Button>
       )}
       <Button size="sm" icon={Signature} onPress={() => setExpecting(true)}>
-        {chosen ? "Change Signer…" : "Expect a Signer…"}
+        {chosen ? t("imageUpdatesPanel.trust.changeSigner", "Change Signer…") : t("imageUpdatesPanel.trust.expectSigner", "Expect a Signer…")}
       </Button>
       <Button size="sm" icon={RefreshCw} isPending={checking} onPress={recheck}>
-        Check Again
+        {t("imageUpdatesPanel.checkAgain", "Check Again")}
       </Button>
     </>
   );
@@ -387,68 +447,81 @@ export function TrustPanel({ reference, repository, digest, current, title }: { 
         <div className="trust-head">
           <Lamp spec={trustLamp(report, checking && !report)} />
           {report && <span className="trust-summary truncate" title={report.summary}>{report.summary !== trustLamp(report, false).label ? report.summary : null}</span>}
-          {report && <span className="subtle trust-when">{`checked ${formatRelative(report.checkedMs / 1000)}`}</span>}
+          {report && <span className="subtle trust-when">{t("imageUpdatesPanel.checked", "checked {{when}}", { when: formatRelative(report.checkedMs / 1000) })}</span>}
         </div>
         {trust.error && (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't check the signature">
+          <Banner tone="danger" icon={TriangleExclamationPoint} title={t("imageUpdatesPanel.trust.failed", "Couldn't check the signature")}>
             {trust.error.message}
           </Banner>
         )}
         {report?.reason && <p className="trust-reason muted">{report.reason}</p>}
         {report?.publisher && (
           <p className="trust-expected muted">
-            {chosen ? "You expect " : report.verdict === "verified" ? `This is the signer ${report.publisher.name} uses.` : `Expected from ${report.publisher.name}: `}
-            {(chosen || report.verdict !== "verified") && (
-              <span className="mono" translate="no">
-                {report.publisher.expected.kind === "keyless" ? report.publisher.expected.identity : report.publisher.expected.key}
-              </span>
-            )}
-            {chosen && (
+            {chosen ? (
               <>
-                {" "}
+                <T id="imageUpdatesPanel.trust.youExpect" message="You expect {{signer}}" values={{ signer: expected }} />{" "}
                 <Link
                   className="link"
                   onPress={() =>
                     void imageUpdatesApi.forgetSigner(reference).then(() => queryClient.invalidateQueries({ queryKey: ["imageTrust", reference] }))
                   }
                 >
-                  Forget
+                  {t("imageUpdatesPanel.trust.forget", "Forget")}
                 </Link>
               </>
+            ) : report.verdict === "verified" ? (
+              t("imageUpdatesPanel.trust.publisherSigner", "This is the signer {{publisher}} uses.", { publisher: report.publisher.name })
+            ) : (
+              <T id="imageUpdatesPanel.trust.expectedFrom" message="Expected from {{publisher}}: {{signer}}" values={{ publisher: report.publisher.name, signer: expected }} />
             )}
           </p>
         )}
         {(signer || provenance) && (
-          <dl className="summary-grid trust-grid" aria-label="Signature details">
-            <TrustField label="Signed by" value={signer?.identity ?? (signer?.key ? "A key" : null)} />
-            <TrustField label="Issuer" value={signer?.issuer ? hostOf(signer.issuer) : null} />
-            <TrustField label="Signed" value={signer?.signedAt ? formatDateTime(seconds(signer.signedAt)) : null} mono={false} />
-            <TrustField label="Transparency log" value={signer?.logIndex != null ? `Entry ${signer.logIndex}${signer.log ? ` in ${hostOf(signer.log)}` : ""}` : signer?.log ? hostOf(signer.log) : null} href={signer?.logUrl} mono={false} />
-            <TrustField label="Built from" value={provenance?.sourceRepository ?? signer?.sourceRepository} href={(provenance?.sourceRepository ?? signer?.sourceRepository)?.startsWith("https://") ? (provenance?.sourceRepository ?? signer?.sourceRepository) : null} />
-            <TrustField label="Commit" value={(provenance?.commit ?? signer?.sourceCommit)?.slice(0, 12)} />
-            <TrustField label="Builder" value={provenance?.builder} />
-            <TrustField label="Build date" value={provenance?.built ? formatDateTime(seconds(provenance.built)) : null} mono={false} />
-            <TrustField label="Workflow run" value={signer?.run ? runText(signer.run) : null} href={signer?.run} mono={false} />
+          <dl className="summary-grid trust-grid" aria-label={t("imageUpdatesPanel.trust.details", "Signature details")}>
+            <TrustField label={t("imageUpdatesPanel.trust.signedBy", "Signed by")} value={signer?.identity ?? (signer?.key ? t("imageUpdatesPanel.trust.aKey", "A key") : null)} />
+            <TrustField label={t("imageUpdatesPanel.signer.issuer", "Issuer")} value={signer?.issuer ? hostOf(signer.issuer) : null} />
+            <TrustField label={t("imageUpdatesPanel.trust.signed", "Signed")} value={signer?.signedAt ? formatDateTime(seconds(signer.signedAt)) : null} mono={false} />
+            <TrustField
+              label={t("imageUpdatesPanel.trust.log", "Transparency log")}
+              value={
+                signer?.logIndex != null
+                  ? signer.log
+                    ? t("imageUpdatesPanel.trust.logEntryIn", "Entry {{entry}} in {{log}}", { entry: String(signer.logIndex), log: hostOf(signer.log) })
+                    : t("imageUpdatesPanel.trust.logEntry", "Entry {{entry}}", { entry: String(signer.logIndex) })
+                  : signer?.log
+                    ? hostOf(signer.log)
+                    : null
+              }
+              href={signer?.logUrl}
+              mono={false}
+            />
+            <TrustField label={t("imageUpdatesPanel.trust.builtFrom", "Built from")} value={provenance?.sourceRepository ?? signer?.sourceRepository} href={(provenance?.sourceRepository ?? signer?.sourceRepository)?.startsWith("https://") ? (provenance?.sourceRepository ?? signer?.sourceRepository) : null} />
+            <TrustField label={t("imageUpdatesPanel.trust.commit", "Commit")} value={(provenance?.commit ?? signer?.sourceCommit)?.slice(0, 12)} />
+            <TrustField label={t("imageUpdatesPanel.trust.builder", "Builder")} value={provenance?.builder} />
+            <TrustField label={t("imageUpdatesPanel.trust.buildDate", "Build date")} value={provenance?.built ? formatDateTime(seconds(provenance.built)) : null} mono={false} />
+            <TrustField label={t("imageUpdatesPanel.trust.workflowRun", "Workflow run")} value={signer?.run ? runText(signer.run) : null} href={signer?.run} mono={false} />
           </dl>
         )}
         {provenance && (
-          <p className="trust-provenance subtle">{provenance.verified ? "Provenance is signed by the same signer and checked." : "Provenance from the build, not signed."}</p>
+          <p className="trust-provenance subtle">
+            {provenance.verified ? t("imageUpdatesPanel.trust.provenanceChecked", "Provenance is signed by the same signer and checked.") : t("imageUpdatesPanel.trust.provenanceUnsigned", "Provenance from the build, not signed.")}
+          </p>
         )}
         {report && report.attached.length > 0 && (
-          <ul className="trust-attached" aria-label="Attached to the image">
+          <ul className="trust-attached" aria-label={t("imageUpdatesPanel.trust.attached", "Attached to the image")}>
             {report.attached.map((a, i) => (
               <li key={i} className="tag" title={a.predicateType ?? undefined}>
-                {ATTACHED[a.kind] ?? a.kind}
+                {kinds[a.kind] ?? a.kind}
                 {a.signed && (
                   <span className="trust-attached-signed">
-                    <ShieldCheck size={12} aria-hidden="true" /> signed
+                    <ShieldCheck size={12} aria-hidden="true" /> {t("imageUpdatesPanel.trust.attachedSigned", "signed")}
                   </span>
                 )}
               </li>
             ))}
           </ul>
         )}
-        {!report && checking && <p className="subtle trust-reason">Checking who signed it…</p>}
+        {!report && checking && <p className="subtle trust-reason">{t("imageUpdatesPanel.trust.checking", "Checking who signed it…")}</p>}
       </div>
       <ExpectSignerDialog
         isOpen={expecting}
@@ -472,6 +545,7 @@ export function TrustPanel({ reference, repository, digest, current, title }: { 
 
 /** Roll Back's question. When the update took save points, it offers to put the data back too. */
 function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpdate | null; onClose: () => void; onRollBack: (applied: AppliedUpdate, restore: boolean) => void }) {
+  const t = useT();
   const [restore, setRestore] = useState(false);
   // What it asks about stays while the dialog closes.
   const [shown, setShown] = useState(applied);
@@ -491,11 +565,16 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
             a && (
               <>
                 <Heading slot="title" className="dialog-title">
-                  {`Roll back ${a.reference}?`}
+                  {t("imageUpdatesPanel.rollBack.title", "Roll back {{reference}}?", { reference: a.reference })}
                 </Heading>
                 <div className="dialog-body upd-rollback">
                   <p>
-                    {`Quayside tags the previous image as ${a.reference} again${a.containers.length ? ` and recreates ${nameList(a.containers)} on it` : ""}. The newer image stays until you remove it.`}
+                    {a.containers.length
+                      ? t("imageUpdatesPanel.rollBack.bodyRecreate", "Quayside tags the previous image as {{reference}} again and recreates {{containers}} on it. The newer image stays until you remove it.", {
+                          reference: a.reference,
+                          containers: nameList(a.containers),
+                        })
+                      : t("imageUpdatesPanel.rollBack.body", "Quayside tags the previous image as {{reference}} again. The newer image stays until you remove it.", { reference: a.reference })}
                   </p>
                   {a.saved && (
                     <Checkbox className="checkbox upd-tick" isSelected={restore} onChange={setRestore}>
@@ -505,9 +584,11 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
                             {isSelected && <Check size={12} strokeWidth={3} />}
                           </span>
                           <span className="upd-tick-text">
-                            <span>{`Put back the data in ${nameList(a.saved!.volumes)} from before the update`}</span>
+                            <span>{t("imageUpdatesPanel.rollBack.restore", "Put back the data in {{volumes}} from before the update", { volumes: nameList(a.saved!.volumes) })}</span>
                             <span className="subtle">
-                              {`From the save point taken ${formatRelative(a.atMs / 1000, now)}. What's there now is replaced, and Quayside keeps a save point of it first.`}
+                              {t("imageUpdatesPanel.rollBack.restoreHint", "From the save point taken {{when}}. What's there now is replaced, and Quayside keeps a save point of it first.", {
+                                when: formatRelative(a.atMs / 1000, now),
+                              })}
                             </span>
                           </span>
                         </>
@@ -517,7 +598,7 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
                 </div>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
-                    Cancel
+                    {t("imageUpdatesPanel.rollBack.cancel", "Cancel")}
                   </Button>
                   <Button
                     variant="primary"
@@ -527,7 +608,7 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
                       close();
                     }}
                   >
-                    Roll Back
+                    {t("imageUpdatesPanel.rollBack.action", "Roll Back")}
                   </Button>
                 </div>
               </>
@@ -543,6 +624,7 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
 
 /** The Updates tab: whether a newer image is published under this tag, what it changes, who signed it, and taking it or rolling it back. */
 export function ImageUpdates({ image, reference, usedBy }: { image: Image; reference: string; usedBy: Container[] }) {
+  const t = useT();
   const engine = useActiveKind();
   const updates = useImageUpdates();
   const { check: runCheck, progress } = useUpdateCheck();
@@ -561,43 +643,58 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
 
   const meta = useMemo(() => {
     if (!check) return null;
-    const parts = [check.status === "updateAvailable" ? publishedText(check.published, now) : null, `checked ${formatRelative(check.checkedMs / 1000, now)}`];
+    const parts = [check.status === "updateAvailable" ? publishedText(check.published, now) : null, t("imageUpdatesPanel.checked", "checked {{when}}", { when: formatRelative(check.checkedMs / 1000, now) })];
     return parts.filter(Boolean).join(" · ");
-  }, [check, now]);
+  }, [check, now, t]);
 
-  if (updates.isPending) return <SkeletonRows rows={4} label="Loading update checks" />;
+  if (updates.isPending) return <SkeletonRows rows={4} label={t("imageUpdatesPanel.loading", "Loading update checks")} />;
 
   const rollBackDialog = <RollBackDialog applied={rollingBack} onClose={() => setRollingBack(null)} onRollBack={(a, restore) => void actions.rollBack(a, restore)} />;
   const rollBackBanner = undoable && (
     <Banner
       tone="info"
       icon={Undo2}
-      title={`Updated ${formatRelative(undoable.atMs / 1000, now)}`}
+      title={t("imageUpdatesPanel.rollBack.updated", "Updated {{when}}", { when: formatRelative(undoable.atMs / 1000, now) })}
       actions={
         <Button size="sm" icon={RotateCcw} isPending={actions.pending === reference} onPress={() => setRollingBack(undoable)}>
-          Roll Back
+          {t("imageUpdatesPanel.rollBack.action", "Roll Back")}
         </Button>
       }
     >
-      {`The previous image is kept until ${formatDateTime(undoable.untilMs / 1000)}, so you can go back to it${undoable.containers.length ? ` and recreate ${undoable.containers.join(", ")} on it` : ""}.${undoable.saved ? ` The save point of ${nameList(undoable.saved.volumes)} taken before the update can put the data back too.` : ""}`}
+      {[
+        undoable.containers.length
+          ? t("imageUpdatesPanel.rollBack.keptRecreate", "The previous image is kept until {{until}}, so you can go back to it and recreate {{containers}} on it.", {
+              until: formatDateTime(undoable.untilMs / 1000),
+              containers: undoable.containers.join(", "),
+            })
+          : t("imageUpdatesPanel.rollBack.kept", "The previous image is kept until {{until}}, so you can go back to it.", { until: formatDateTime(undoable.untilMs / 1000) }),
+        undoable.saved ? t("imageUpdatesPanel.rollBack.keptData", "The save point of {{volumes}} taken before the update can put the data back too.", { volumes: nameList(undoable.saved.volumes) }) : null,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     </Banner>
   );
 
   if (!check) {
+    // i18n-ignore: a product name
+    const registry = repository.includes("/") && repository.split("/")[0].includes(".") ? repository.split("/")[0] : "Docker Hub";
     return (
       <div className="summary upd">
         {rollBackBanner}
         {rollBackDialog}
         <EmptyState
-          title={checkingThis ? "Checking for an update…" : "Not checked yet"}
+          title={checkingThis ? t("imageUpdatesPanel.notChecked.checking", "Checking for an update…") : t("imageUpdatesPanel.notChecked.title", "Not checked yet")}
           actions={
             <Button variant="primary" icon={CircleArrowUp} isPending={checkingThis} onPress={recheck}>
-              Check for Updates
+              {t("imageUpdatesPanel.notChecked.check", "Check for Updates")}
             </Button>
           }
         >
-          Quayside asks {repository.includes("/") && repository.split("/")[0].includes(".") ? repository.split("/")[0] : "Docker Hub"} for the digest of{" "}
-          <span className="mono">{reference}</span> and compares it with this image. Nothing is downloaded.
+          <T
+            id="imageUpdatesPanel.notChecked.hint"
+            message="Quayside asks {{registry}} for the digest of {{reference}} and compares it with this image. Nothing is downloaded."
+            values={{ registry, reference: <span className="mono">{reference}</span> }}
+          />
         </EmptyState>
       </div>
     );
@@ -611,12 +708,12 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
         <span className="toolbar-spacer" />
         <div className="detail-actions">
           <Button size="sm" variant={available ? "default" : "quiet"} icon={RefreshCw} isPending={checkingThis} onPress={recheck}>
-            Check Again
+            {t("imageUpdatesPanel.checkAgain", "Check Again")}
           </Button>
           {available && (
             <>
               <Button size="sm" icon={CloudDownload} isDisabled={!!actions.pending} onPress={() => void actions.update(reference, check.latest, false, [])}>
-                {recreating ? "Update Image Only" : "Update"}
+                {recreating ? t("imageUpdatesPanel.update.imageOnly", "Update Image Only") : t("imageUpdatesPanel.update.image", "Update")}
               </Button>
               {recreating > 0 && (
                 <Button
@@ -627,7 +724,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
                   isDisabled={!!actions.pending && actions.pending !== reference}
                   onPress={() => void actions.update(reference, check.latest, true, preview.data?.containers.map((c) => c.name) ?? usedBy.map((c) => c.name))}
                 >
-                  {`Update and Recreate ${pluralize(recreating, "Container")}`}
+                  {t("imageUpdatesPanel.update.recreate", { one: "Update and Recreate {{count}} Container", other: "Update and Recreate {{count}} Containers" }, { count: recreating })}
                 </Button>
               )}
             </>
@@ -637,37 +734,37 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
       {rollBackBanner}
       {rollBackDialog}
       {check.status === "local" && (
-        <p className="eff-note muted">{check.message ?? "This image was built or loaded on this computer, so there's no registry copy to compare it with."}</p>
+        <p className="eff-note muted">{check.message ?? t("imageUpdatesPanel.local", "This image was built or loaded on this computer, so there's no registry copy to compare it with.")}</p>
       )}
       {(check.status === "notFound" || check.status === "needsSignIn" || check.status === "error") && (
         <Banner
           tone={check.status === "needsSignIn" ? "warn" : "danger"}
           icon={check.status === "needsSignIn" ? KeyRound : TriangleExclamationPoint}
-          title={lamp?.title ?? "Couldn't check this image"}
+          title={lamp?.title ?? t("imageUpdatesPanel.checkFailed", "Couldn't check this image")}
           actions={
             check.status === "needsSignIn" ? (
               <Link className="link" href="/settings?section=registries">
-                Sign In to {check.registry}
+                {t("imageUpdatesPanel.signIn.action", "Sign In to {{registry}}", { registry: check.registry })}
               </Link>
             ) : undefined
           }
         >
-          {check.status === "needsSignIn" ? `${check.registry} only answers signed-in requests for this repository.` : null}
+          {check.status === "needsSignIn" ? t("imageUpdatesPanel.signIn.hint", "{{registry}} only answers signed-in requests for this repository.", { registry: check.registry }) : null}
         </Banner>
       )}
       {(check.status === "upToDate" || available) && (
         <div className="cmp-sides upd-sides">
-          <SidePlate label="Current" digest={check.current} side={preview.data?.current} />
+          <SidePlate label={t("imageUpdatesPanel.side.current", "Current")} copyLabel={t("imageUpdatesPanel.side.copyCurrent", "Copy current digest")} digest={check.current} side={preview.data?.current} />
           <ArrowRight size={18} className="cmp-sides-arrow subtle" aria-hidden="true" />
           {available ? (
-            <SidePlate label="Latest" digest={check.latest} side={preview.data?.latest} />
+            <SidePlate label={t("imageUpdatesPanel.side.latest", "Latest")} copyLabel={t("imageUpdatesPanel.side.copyLatest", "Copy latest digest")} digest={check.latest} side={preview.data?.latest} />
           ) : (
             <div className="cmp-side upd-side upd-side-same">
-              <span className="cmp-side-label stencil">Latest</span>
+              <span className="cmp-side-label stencil">{t("imageUpdatesPanel.side.latest", "Latest")}</span>
               <span className="cmp-side-name">
-                <Lamp spec={{ tone: "ok", label: "Same image", icon: ShieldCheck }} />
+                <Lamp spec={{ tone: "ok", label: t("imageUpdatesPanel.side.same", "Same image"), icon: ShieldCheck }} />
               </span>
-              <span className="cmp-side-meta muted">{`${check.registry} still has this digest under ${reference.slice(repository.length + 1)}`}</span>
+              <span className="cmp-side-meta muted">{t("imageUpdatesPanel.side.sameHint", "{{registry}} still has this digest under {{tag}}", { registry: check.registry, tag: reference.slice(repository.length + 1) })}</span>
             </div>
           )}
         </div>
@@ -675,7 +772,16 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
       {available && (
         <>
           {preview.error && (
-            <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read the update" actions={<Button size="sm" onPress={() => void preview.refetch()}>Try Again</Button>}>
+            <Banner
+              tone="danger"
+              icon={TriangleExclamationPoint}
+              title={t("imageUpdatesPanel.preview.failed", "Couldn't read the update")}
+              actions={
+                <Button size="sm" onPress={() => void preview.refetch()}>
+                  {t("imageUpdatesPanel.preview.retry", "Try Again")}
+                </Button>
+              }
+            >
               {preview.error.message}
             </Banner>
           )}
@@ -692,7 +798,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
           repository={repository}
           digest={(available ? check.latest : check.current)!}
           current={available ? check.current : null}
-          title={available ? "Trust (latest)" : "Trust"}
+          title={available ? t("imageUpdatesPanel.trust.titleLatest", "Trust (latest)") : t("imageUpdatesPanel.trust.title", "Trust")}
         />
       )}
     </div>

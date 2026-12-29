@@ -17,11 +17,13 @@ import {
   type ContainerGpus,
   type GpuReading,
 } from "../lib/gpus";
+import { useT } from "../lib/i18n";
 import { platform } from "../lib/platform";
 import { Chart } from "./Inspect";
 
 /** "Every GPU · CUDA and DirectX 12", for the container's fact tile. */
 export function GpuFact({ gpus, engine }: { gpus: ContainerGpus; engine: EngineKind }) {
+  useT();
   const status = useEngineGpus(engine);
   return (
     <>
@@ -30,21 +32,15 @@ export function GpuFact({ gpus, engine }: { gpus: ContainerGpus; engine: EngineK
   );
 }
 
-/** Where to see GPU use without NVIDIA's driver. */
-const elsewhere: Record<typeof platform, string> = {
-  windows: "Task Manager shows it under Performance > GPU.",
-  macos: "Activity Monitor shows it under Window > GPU History.",
-  linux: "Tools such as radeontop and intel_gpu_top show it.",
-};
-
 function GpuCharts({ reading }: { reading: GpuReading }) {
+  const t = useT();
   const history = useGpuHistory(reading);
-  const memoryNote = reading.memoryTotalBytes ? `of ${formatGpuMemory(reading.memoryTotalBytes)}` : undefined;
+  const memoryNote = reading.memoryTotalBytes ? t("gpuStats.chart.memoryOf", "of {{total}}", { total: formatGpuMemory(reading.memoryTotalBytes) }) : undefined;
   const facts = [reading.temperatureC != null ? `${Math.round(reading.temperatureC)}\u00a0°C` : null, reading.powerW != null ? `${Math.round(reading.powerW)}\u00a0W` : null].filter(Boolean).join(" · ");
   return (
     <>
       <Chart
-        label={`GPU ${reading.index} use`}
+        label={t("gpuStats.chart.use", "GPU {{index}} use", { index: String(reading.index) })}
         value={formatPercent(reading.utilization)}
         samples={history.map((p) => p.utilization)}
         max={100}
@@ -53,7 +49,7 @@ function GpuCharts({ reading }: { reading: GpuReading }) {
         formatScale={formatPercent}
       />
       <Chart
-        label={`GPU ${reading.index} memory`}
+        label={t("gpuStats.chart.memory", "GPU {{index}} memory", { index: String(reading.index) })}
         value={formatGpuMemory(reading.memoryUsedBytes)}
         samples={history.map((p) => p.memory)}
         max={reading.memoryTotalBytes ?? undefined}
@@ -71,6 +67,7 @@ function GpuCharts({ reading }: { reading: GpuReading }) {
  * with anything else using it.
  */
 export function GpuStats({ container }: { container: Container }) {
+  const t = useT();
   const engine = useActiveKind();
   const find = useContainersGpus([container.id]);
   const gpus = find(container.id);
@@ -80,16 +77,35 @@ export function GpuStats({ container }: { container: Container }) {
   const nvidia = !!host.data?.gpus.some((g) => g.vendor === "nvidia");
   const sample = useGpuSample(sampleIds(gpus), has && nvidia && container.state === "running");
   if (!gpus || !has || !host.data) return null;
-  const how = `${container.name} has ${gpusPhrase(gpus.gpus)}, with ${gpuReach(gpus, status.data?.apis)}.`;
+  const how = t("gpuStats.how", "{{name}} has {{gpus}}, with {{reach}}.", { name: container.name, gpus: gpusPhrase(gpus.gpus), reach: gpuReach(gpus, status.data?.apis) });
+  const region = t("gpuStats.region", "GPU use");
   if (!nvidia) {
-    const names = host.data.gpus.map((g) => `the ${g.name}`);
-    const which = names.length ? names.join(" and ") : "this computer's GPU";
+    const names = host.data.gpus.map((g) => t("gpuStats.gpuName", "the {{name}}", { name: g.name }));
+    const which = names.length ? names.reduce((first, second) => t("gpuStats.and", "{{first}} and {{second}}", { first, second })) : "";
+    const busy = t(
+      "gpuStats.noNvidia",
+      {
+        "=0": "Quayside reads GPU use with nvidia-smi, which only NVIDIA's driver has, so it can't show how busy this computer's GPU is.",
+        other: "Quayside reads GPU use with nvidia-smi, which only NVIDIA's driver has, so it can't show how busy {{gpus}} is.",
+      },
+      { count: names.length, gpus: which },
+    );
+    // Where to see GPU use without NVIDIA's driver.
+    const elsewhere = t(
+      "gpuStats.elsewhere",
+      {
+        windows: "Task Manager shows it under Performance > GPU.",
+        macos: "Activity Monitor shows it under Window > GPU History.",
+        other: "Tools such as radeontop and intel_gpu_top show it.",
+      },
+      { select: platform },
+    );
     return (
-      <section className="gpu-stats" aria-label="GPU use">
+      <section className="gpu-stats" aria-label={region}>
         <p className="gpu-stats-note">
           <GpuIcon size={14} aria-hidden="true" />
           <span>
-            {how} Quayside reads GPU use with nvidia-smi, which only NVIDIA's driver has, so it can't show how busy {which} is. {elsewhere[platform]}
+            {how} {busy} {elsewhere}
           </span>
         </p>
       </section>
@@ -97,7 +113,7 @@ export function GpuStats({ container }: { container: Container }) {
   }
   const readings = sample.data?.gpus ?? [];
   return (
-    <section className="gpu-stats" aria-label="GPU use">
+    <section className="gpu-stats" aria-label={region}>
       {sample.data?.unavailable ? (
         <p className="gpu-stats-note">
           <TriangleExclamationPoint size={14} aria-hidden="true" />
@@ -106,7 +122,7 @@ export function GpuStats({ container }: { container: Container }) {
       ) : sample.isError ? (
         <p className="gpu-stats-note">
           <TriangleExclamationPoint size={14} aria-hidden="true" />
-          <span>Quayside couldn't read GPU use: {toEngineError(sample.error).message}</span>
+          <span>{t("gpuStats.failed", "Quayside couldn't read GPU use: {{error}}", { error: toEngineError(sample.error).message })}</span>
         </p>
       ) : (
         <div className="charts">
@@ -116,7 +132,7 @@ export function GpuStats({ container }: { container: Container }) {
         </div>
       )}
       <p className="subtle gpu-stats-caption">
-        {how} GPU use is the whole GPU's, shared with anything else using it, sampled every {GPU_SAMPLE_INTERVAL / 1000} seconds while this tab is open.
+        {how} {t("gpuStats.caption", "GPU use is the whole GPU's, shared with anything else using it, sampled every {{seconds}} seconds while this tab is open.", { seconds: GPU_SAMPLE_INTERVAL / 1000 })}
       </p>
     </section>
   );

@@ -4,20 +4,23 @@ import { ChevronDown, FileUp, FolderUp, ShieldAlert, ShipWheel, TriangleExclamat
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, type Key } from "react-aria-components";
 import type { KubeApps, KubeStatus } from "../lib/api";
+import { useT } from "../lib/i18n";
 import { KUBE_STATUS_KEY, kubeApi, useKubeJob, useKubeSelect, useKubeStatus } from "../lib/kube";
-import { pluralize } from "../lib/format";
 import { Banner, Button } from "./ui";
 import { KubeSetup } from "./KubeCluster";
 
 const ALL = "*";
 const NONE = "";
+// i18n-ignore: a product name, the same in every language
+const KUBERNETES = "Kubernetes";
 
 /** What's missing for Kubernetes, and a click to fix each where Quayside can. */
 function NotSetUp({ status, onRecheck, checking }: { status: KubeStatus; onRecheck: () => void; checking: boolean }) {
+  const t = useT();
   return (
     <div className="kube-setup">
       <Heading slot="title" className="kube-title">
-        Set up Kubernetes
+        {t("kubePanel.setup.title", "Set up Kubernetes")}
       </Heading>
       <KubeSetup status={status} checking={checking} onRecheck={onRecheck} />
     </div>
@@ -25,32 +28,35 @@ function NotSetUp({ status, onRecheck, checking }: { status: KubeStatus; onReche
 }
 
 function ContextPicker({ status, onDone }: { status: KubeStatus; onDone: () => void }) {
+  const t = useT();
   const select = useKubeSelect();
   const kubeJob = useKubeJob();
   const context = status.context;
   const namespaces = useQuery({ queryKey: ["kube", "namespaces", context], queryFn: () => kubeApi.namespaces(context!), enabled: !!context, staleTime: 30_000, retry: false });
   const contextDefault = (name: string | null) => status.contexts.find((c) => c.name === name)?.namespace ?? "default";
   const listed = namespaces.data ?? [];
-  const nsItems = [{ id: ALL, label: "All namespaces" }, ...[...new Set([...listed, ...(status.namespace ? [status.namespace] : []), ...(context ? [contextDefault(context)] : [])])].sort().map((n) => ({ id: n, label: n }))];
-  const contextItems = [...status.contexts.map((c) => ({ id: c.name, label: c.name, hint: c.server ?? c.cluster ?? "" })), { id: NONE, label: "Don't show Kubernetes apps", hint: "" }];
+  const nsItems = [{ id: ALL, label: t("kubePanel.namespace.all", "All namespaces") }, ...[...new Set([...listed, ...(status.namespace ? [status.namespace] : []), ...(context ? [contextDefault(context)] : [])])].sort().map((n) => ({ id: n, label: n }))];
+  const contextItems = [...status.contexts.map((c) => ({ id: c.name, label: c.name, hint: c.server ?? c.cluster ?? "" })), { id: NONE, label: t("kubePanel.context.none", "Don't show Kubernetes apps"), hint: "" }];
 
   const apply = async (directory: boolean) => {
     if (!context) return;
     const picked = await open(
-      directory ? { title: "Apply a folder of manifests", directory: true } : { title: "Apply a manifest", filters: [{ name: "Kubernetes manifest", extensions: ["yaml", "yml", "json"] }] },
+      directory
+        ? { title: t("kubePanel.apply.folderTitle", "Apply a folder of manifests"), directory: true }
+        : { title: t("kubePanel.apply.fileTitle", "Apply a manifest"), filters: [{ name: t("kubePanel.apply.filter", "Kubernetes manifest"), extensions: ["yaml", "yml", "json"] }] },
     );
     if (typeof picked !== "string") return;
     onDone();
     const name = picked.split(/[\\/]/).pop() ?? picked;
-    kubeJob(context, { action: "apply", path: picked, namespace: status.namespace }, `Apply ${name}`, `Applied ${name}`);
+    kubeJob(context, { action: "apply", path: picked, namespace: status.namespace }, t("kubePanel.apply.task", "Apply {{name}}", { name }), t("kubePanel.apply.done", "Applied {{name}}", { name }));
   };
 
   return (
     <div className="kube-picker">
       <Heading slot="title" className="kube-title">
-        Kubernetes
+        {KUBERNETES}
       </Heading>
-      <p className="subtle">Apps in a kubectl context show here beside Compose apps.</p>
+      <p className="subtle">{t("kubePanel.picker.hint", "Apps in a kubectl context show here beside Compose apps.")}</p>
       <Select
         className="field"
         selectedKey={context ?? NONE}
@@ -60,7 +66,7 @@ function ContextPicker({ status, onDone }: { status: KubeStatus; onDone: () => v
           void select(next, next ? contextDefault(next) : null);
         }}
       >
-        <Label className="field-label">Context</Label>
+        <Label className="field-label">{t("kubePanel.context.label", "Context")}</Label>
         <AriaButton className="input select-trigger">
           <SelectValue>{({ selectedText }) => <span className="truncate">{selectedText}</span>}</SelectValue>
           <ChevronDown size={14} aria-hidden="true" className="subtle" />
@@ -80,7 +86,7 @@ function ContextPicker({ status, onDone }: { status: KubeStatus; onDone: () => v
       </Select>
       {context && (
         <Select className="field" selectedKey={status.namespace ?? ALL} onSelectionChange={(k: Key | null) => k != null && void select(context, k === ALL ? null : String(k))}>
-          <Label className="field-label">Namespace</Label>
+          <Label className="field-label">{t("kubePanel.namespace.label", "Namespace")}</Label>
           <AriaButton className="input select-trigger">
             <SelectValue>{({ selectedText }) => <span className="truncate">{selectedText}</span>}</SelectValue>
             <ChevronDown size={14} aria-hidden="true" className="subtle" />
@@ -98,20 +104,21 @@ function ContextPicker({ status, onDone }: { status: KubeStatus; onDone: () => v
           </Popover>
         </Select>
       )}
-      {namespaces.error && <p className="subtle kube-note">Quayside can't list namespaces: {namespaces.error.message}</p>}
-      {context && !status.namespace && <p className="subtle kube-note">Every namespace but the cluster's own (kube-system and the like).</p>}
+      {namespaces.error && <p className="subtle kube-note">{t("kubePanel.namespace.failed", "Quayside can't list namespaces: {{error}}", { error: namespaces.error.message })}</p>}
+      {context && !status.namespace && <p className="subtle kube-note">{t("kubePanel.namespace.allHint", "Every namespace but the cluster's own (kube-system and the like).")}</p>}
       {context && (
         <div className="kube-actions">
           <Button size="sm" icon={FileUp} onPress={() => void apply(false)}>
-            Apply Manifest…
+            {t("kubePanel.apply.manifest", "Apply Manifest…")}
           </Button>
           <Button size="sm" icon={FolderUp} onPress={() => void apply(true)}>
-            Apply Folder…
+            {t("kubePanel.apply.folder", "Apply Folder…")}
           </Button>
         </div>
       )}
       {status.kubectl && (
         <p className="subtle kube-note mono truncate" title={status.kubectl} translate="no">
+          {/* i18n-ignore: the tool's name, its version and its path */}
           kubectl {status.version ?? ""} · {status.kubectl}
         </p>
       )}
@@ -121,12 +128,13 @@ function ContextPicker({ status, onDone }: { status: KubeStatus; onDone: () => v
 
 /** The Apps page's Kubernetes control: which context and namespace it shows, or why it can't. */
 export function KubeControls() {
+  const t = useT();
   const status = useKubeStatus();
   const queryClient = useQueryClient();
   const [isOpen, setOpen] = useState(false);
   const s = status.data;
   if (!s) return null;
-  const label = s.problem ? "Kubernetes" : s.context ? `${s.context} · ${s.namespace ?? "all namespaces"}` : "Kubernetes";
+  const label = s.problem ? KUBERNETES : s.context ? (s.namespace != null ? `${s.context} · ${s.namespace}` : t("kubePanel.trigger.allNamespaces", "{{context}} · all namespaces", { context: s.context })) : KUBERNETES;
   return (
     <DialogTrigger isOpen={isOpen} onOpenChange={setOpen}>
       <Button variant="quiet" icon={ShipWheel} className="kube-trigger">
@@ -135,7 +143,7 @@ export function KubeControls() {
         </span>
       </Button>
       <Popover className="popover kube-popover" placement="bottom end" offset={6}>
-        <Dialog className="kube-dialog" aria-label="Kubernetes">
+        <Dialog className="kube-dialog" aria-label={KUBERNETES}>
           {s.problem ? (
             <NotSetUp status={s} checking={status.isFetching} onRecheck={() => void queryClient.invalidateQueries({ queryKey: KUBE_STATUS_KEY })} />
           ) : (
@@ -149,16 +157,29 @@ export function KubeControls() {
 
 /** What kept Kubernetes apps from listing: the cluster's error, or RBAC denials as the API server said them. */
 export function KubeNotices({ apps, error, context }: { apps: KubeApps | undefined; error: { message: string } | null; context: string | null }) {
+  const t = useT();
   if (error) {
     return (
-      <Banner tone="warn" icon={TriangleExclamationPoint} title={`Quayside can't list Kubernetes apps in ${context ?? "this context"}`}>
+      <Banner
+        tone="warn"
+        icon={TriangleExclamationPoint}
+        title={context != null ? t("kubePanel.notices.failed", "Quayside can't list Kubernetes apps in {{context}}", { context }) : t("kubePanel.notices.failedHere", "Quayside can't list Kubernetes apps in this context")}
+      >
         {error.message}
       </Banner>
     );
   }
   if (!apps || apps.warnings.length === 0) return null;
   return (
-    <Banner tone="warn" icon={ShieldAlert} title={`This account can't list ${pluralize(apps.warnings.length, "kind")} of object in ${apps.context}`}>
+    <Banner
+      tone="warn"
+      icon={ShieldAlert}
+      title={t(
+        "kubePanel.notices.denied",
+        { one: "This account can't list {{count}} kind of object in {{context}}", other: "This account can't list {{count}} kinds of object in {{context}}" },
+        { count: apps.warnings.length, context: apps.context },
+      )}
+    >
       <ul className="app-warnings">
         {apps.warnings.map((w) => (
           <li key={w} className="mono" translate="no">

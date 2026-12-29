@@ -23,6 +23,7 @@ import { Input, Label, Radio, RadioGroup, Text, TextArea, TextField } from "reac
 import { useActivity } from "../lib/activity";
 import { api, toEngineError } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
+import { T, t, useT } from "../lib/i18n";
 import {
   expiry,
   formatFingerprint,
@@ -55,10 +56,11 @@ function useApply() {
   };
 }
 
-export function LockNote({ children = "Set by your organization" }: { children?: string }) {
+export function LockNote({ children }: { children?: string }) {
+  const t = useT();
   return (
     <span className="network-lock">
-      <Lock size={14} aria-hidden="true" /> {children}
+      <Lock size={14} aria-hidden="true" /> {children ?? t("networkSettings.locked", "Set by your organization")}
     </span>
   );
 }
@@ -68,15 +70,23 @@ export function proxyHint(status: NetworkStatus, mode: ProxyMode): string {
   switch (mode) {
     case "system": {
       const vars = status.system.variables;
-      if (vars.length) return `${joinNames(vars)} ${vars.length === 1 ? "is" : "are"} set, so Quayside follows ${vars.length === 1 ? "it" : "them"}.`;
-      return `Follows ${status.system.source}${status.system.pac ? ", including automatic detection and auto-config scripts" : ". Auto-config scripts aren't supported on Linux yet"}.`;
+      if (vars.length) {
+        return t(
+          "networkSettings.proxyHint.variables",
+          { one: "{{names}} is set, so Quayside follows it.", other: "{{names}} are set, so Quayside follows them." },
+          { count: vars.length, names: joinNames(vars) },
+        );
+      }
+      return status.system.pac
+        ? t("networkSettings.proxyHint.system", "Follows {{source}}, including automatic detection and auto-config scripts.", { source: status.system.source })
+        : t("networkSettings.proxyHint.systemNoScripts", "Follows {{source}}. Auto-config scripts aren't supported on Linux yet.", { source: status.system.source });
     }
     case "manual":
-      return "Enter the proxy and the addresses that skip it. Addresses on this computer always connect directly.";
+      return t("networkSettings.proxyHint.manual", "Enter the proxy and the addresses that skip it. Addresses on this computer always connect directly.");
     case "pac":
-      return "Quayside runs the script for each address it connects to, as browsers do.";
+      return t("networkSettings.proxyHint.pac", "Quayside runs the script for each address it connects to, as browsers do.");
     case "off":
-      return "Quayside and the tools it runs connect directly, whatever the system or the proxy variables say.";
+      return t("networkSettings.proxyHint.off", "Quayside and the tools it runs connect directly, whatever the system or the proxy variables say.");
   }
 }
 
@@ -84,6 +94,7 @@ const modes: ProxyMode[] = ["system", "manual", "pac", "off"];
 
 /** The proxy mode and, for Manual and PAC Script, its fields. A mode that needs nothing typed saves at once. */
 export function ProxySettings({ status, draft, onDraft }: { status: NetworkStatus; draft: NetworkSettings; onDraft: (next: NetworkSettings) => void }) {
+  const t = useT();
   const apply = useApply();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +145,7 @@ export function ProxySettings({ status, draft, onDraft }: { status: NetworkStatu
   return (
     <div className="network-proxy">
       <div className="network-mode">
-        <RadioGroup className="segmented choice" aria-label="Proxy" value={draft.mode} onChange={(v) => choose(v as ProxyMode)} orientation="horizontal" isDisabled={locks.mode || busy}>
+        <RadioGroup className="segmented choice" aria-label={t("networkSettings.proxy.mode", "Proxy")} value={draft.mode} onChange={(v) => choose(v as ProxyMode)} orientation="horizontal" isDisabled={locks.mode || busy}>
           {modes.map((m) => (
             <Radio key={m} value={m} className="segment" isDisabled={m === "pac" && !status.system.pac}>
               {modeLabels[m]}
@@ -146,27 +157,40 @@ export function ProxySettings({ status, draft, onDraft }: { status: NetworkStatu
       {!status.system.pac && <p className="setting-hint">{status.system.pacReason}</p>}
       {draft.mode === "manual" && (
         <div className="network-fields">
-          {field("httpProxy", "HTTP proxy", "http://proxy.contoso.com:8080")}
-          {field("httpsProxy", "HTTPS proxy", "Same as HTTP", "For https:// addresses. Most proxies use one address for both.")}
+          {field("httpProxy", t("networkSettings.proxy.http.label", "HTTP proxy"), "http://proxy.contoso.com:8080")}
+          {field(
+            "httpsProxy",
+            t("networkSettings.proxy.https.label", "HTTPS proxy"),
+            t("networkSettings.proxy.https.placeholder", "Same as HTTP"),
+            t("networkSettings.proxy.https.description", "For {{scheme}} addresses. Most proxies use one address for both.", { scheme: "https://" }),
+          )}
           <TextField className="field network-bypass" value={draft.bypass} onChange={(bypass) => onDraft({ ...draft, bypass })} isDisabled={busy} isReadOnly={locks.bypass}>
-            <Label className="field-label">Skip the proxy for</Label>
+            <Label className="field-label">{t("networkSettings.proxy.bypass.label", "Skip the proxy for")}</Label>
+            {/* i18n-ignore: an example of what the field takes, in its own syntax */}
             <TextArea className="input mono network-textarea" rows={2} placeholder=".contoso.com, 10.0.0.0/8, <local>" spellCheck={false} />
             <Text slot="description" className="field-description">
-              {locks.bypass ? <LockNote /> : "Hosts, domains such as .contoso.com, addresses and networks, separated by commas. <local> covers names without a dot."}
+              {locks.bypass ? (
+                <LockNote />
+              ) : (
+                t("networkSettings.proxy.bypass.description", "Hosts, domains such as {{domain}}, addresses and networks, separated by commas. {{local}} covers names without a dot.", {
+                  domain: ".contoso.com",
+                  local: "<local>",
+                })
+              )}
             </Text>
           </TextField>
         </div>
       )}
-      {draft.mode === "pac" && status.system.pac && <div className="network-fields">{field("pacUrl", "Script address", "http://wpad.contoso.com/wpad.dat")}</div>}
+      {draft.mode === "pac" && status.system.pac && <div className="network-fields">{field("pacUrl", t("networkSettings.proxy.pac.label", "Script address"), "http://wpad.contoso.com/wpad.dat")}</div>}
       {(draft.mode === "manual" || draft.mode === "pac") && changed && (
         <div className="network-actions">
           <Button size="sm" variant="primary" icon={Save} isDisabled={!!missing || busy} onPress={() => void save(draft)}>
-            Save Proxy
+            {t("networkSettings.proxy.save", "Save Proxy")}
           </Button>
           <Button size="sm" variant="quiet" icon={Undo2} isDisabled={busy} onPress={() => onDraft(saved)}>
-            Undo Changes
+            {t("networkSettings.proxy.undo", "Undo Changes")}
           </Button>
-          {missing ? <span className="setting-hint">{missing}</span> : <span className="setting-hint">Not saved yet. Test them first if you like.</span>}
+          {missing ? <span className="setting-hint">{missing}</span> : <span className="setting-hint">{t("networkSettings.proxy.unsaved", "Not saved yet. Test them first if you like.")}</span>}
         </div>
       )}
       {error && (
@@ -180,6 +204,7 @@ export function ProxySettings({ status, draft, onDraft }: { status: NetworkStatu
 
 /** How the usual addresses connect now, and anything that went wrong finding out. */
 export function RouteLine({ status }: { status: NetworkStatus }) {
+  useT();
   return (
     <>
       <span className="setting-hint network-routes" aria-live="polite">
@@ -196,6 +221,7 @@ export function RouteLine({ status }: { status: NetworkStatus }) {
 
 /** A user name and password for proxies that ask for one (Basic), kept in the credential store. */
 export function SignInDialog({ isOpen, onOpenChange, username }: { isOpen: boolean; onOpenChange: (open: boolean) => void; username: string }) {
+  const t = useT();
   const apply = useApply();
   const [user, setUser] = useState(username);
   const [password, setPassword] = useState("");
@@ -212,8 +238,8 @@ export function SignInDialog({ isOpen, onOpenChange, username }: { isOpen: boole
     <FormDialog
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      title="Proxy Sign-In"
-      submitLabel="Save"
+      title={t("networkSettings.signIn.title", "Proxy Sign-In")}
+      submitLabel={t("networkSettings.signIn.save", "Save")}
       isPending={busy}
       onSubmit={async () => {
         setBusy(true);
@@ -229,13 +255,13 @@ export function SignInDialog({ isOpen, onOpenChange, username }: { isOpen: boole
         }
       }}
     >
-      <p className="muted">For proxies that ask for a user name and password. The password goes to the credential store, never to Quayside's settings file.</p>
+      <p className="muted">{t("networkSettings.signIn.intro", "For proxies that ask for a user name and password. The password goes to the credential store, never to Quayside's settings file.")}</p>
       <TextField className="field" value={user} onChange={setUser} isRequired autoFocus>
-        <Label className="field-label">User name</Label>
+        <Label className="field-label">{t("networkSettings.signIn.user", "User name")}</Label>
         <Input className="input" autoComplete="username" spellCheck={false} />
       </TextField>
       <TextField className="field" value={password} onChange={setPassword} isRequired type="password">
-        <Label className="field-label">Password</Label>
+        <Label className="field-label">{t("networkSettings.signIn.password", "Password")}</Label>
         <Input className="input" autoComplete="current-password" />
       </TextField>
       {error && (
@@ -248,12 +274,13 @@ export function SignInDialog({ isOpen, onOpenChange, username }: { isOpen: boole
 }
 
 export function SignInControls({ status, onSignIn }: { status: NetworkStatus; onSignIn: () => void }) {
+  const t = useT();
   const apply = useApply();
   const { notify } = useActivity();
   if (!status.signedIn) {
     return (
       <Button size="sm" icon={KeyRound} isDisabled={!status.credentialStore} onPress={onSignIn}>
-        Sign In to Proxy…
+        {t("networkSettings.signIn.open", "Sign In to Proxy…")}
       </Button>
     );
   }
@@ -261,31 +288,80 @@ export function SignInControls({ status, onSignIn }: { status: NetworkStatus; on
     void networkApi
       .signOut()
       .then(apply)
-      .catch((e) => notify({ tone: "danger", title: "Couldn't sign out of the proxy", description: toEngineError(e).message }, "failure"));
+      .catch((e) => notify({ tone: "danger", title: t("networkSettings.signOut.failed", "Couldn't sign out of the proxy"), description: toEngineError(e).message }, "failure"));
   return (
     <div className="network-actions">
       <Button size="sm" icon={KeyRound} onPress={onSignIn}>
-        Change Sign-In…
+        {t("networkSettings.signIn.change", "Change Sign-In…")}
       </Button>
       <Button size="sm" variant="quiet" icon={LogOut} onPress={signOut}>
-        Sign Out of Proxy
+        {t("networkSettings.signOut.label", "Sign Out of Proxy")}
       </Button>
     </div>
   );
 }
 
 const stepLamp: Record<TestStepStatus, LampSpec> = {
-  pending: { tone: "idle", label: "Waiting", icon: Circle },
-  running: { tone: "info", label: "Running", icon: LoaderCircle, spin: true },
-  pass: { tone: "ok", label: "Passed", icon: CircleCheck },
-  warn: { tone: "warn", label: "Warning", icon: TriangleExclamationPoint },
-  fail: { tone: "danger", label: "Failed", icon: CircleX },
+  pending: {
+    tone: "idle",
+    icon: Circle,
+    get label() {
+      return t("networkSettings.test.step.pending", "Waiting");
+    },
+  },
+  running: {
+    tone: "info",
+    icon: LoaderCircle,
+    spin: true,
+    get label() {
+      return t("networkSettings.test.step.running", "Running");
+    },
+  },
+  pass: {
+    tone: "ok",
+    icon: CircleCheck,
+    get label() {
+      return t("networkSettings.test.step.pass", "Passed");
+    },
+  },
+  warn: {
+    tone: "warn",
+    icon: TriangleExclamationPoint,
+    get label() {
+      return t("networkSettings.test.step.warn", "Warning");
+    },
+  },
+  fail: {
+    tone: "danger",
+    icon: CircleX,
+    get label() {
+      return t("networkSettings.test.step.fail", "Failed");
+    },
+  },
 };
 
 const verdictLook = {
-  pass: { tone: "ok", icon: CircleCheck, word: "Connected" },
-  warn: { tone: "warn", icon: TriangleExclamationPoint, word: "Connected, with a warning" },
-  fail: { tone: "danger", icon: CircleX, word: "Couldn't connect" },
+  pass: {
+    tone: "ok",
+    icon: CircleCheck,
+    get word() {
+      return t("networkSettings.test.verdict.pass", "Connected");
+    },
+  },
+  warn: {
+    tone: "warn",
+    icon: TriangleExclamationPoint,
+    get word() {
+      return t("networkSettings.test.verdict.warn", "Connected, with a warning");
+    },
+  },
+  fail: {
+    tone: "danger",
+    icon: CircleX,
+    get word() {
+      return t("networkSettings.test.verdict.fail", "Couldn't connect");
+    },
+  },
 } as const;
 
 function elapsed(ms: number | null): string {
@@ -294,6 +370,7 @@ function elapsed(ms: number | null): string {
 }
 
 function TestResult({ report, running, onSignIn }: { report: TestReport; running: boolean; onSignIn: () => void }) {
+  const t = useT();
   const apply = useApply();
   const { notify } = useActivity();
   const [adding, setAdding] = useState(false);
@@ -306,9 +383,9 @@ function TestResult({ report, running, onSignIn }: { report: TestReport; running
     setAdding(true);
     try {
       apply(await networkApi.trustCertificate(certificate.fingerprint));
-      notify({ tone: "ok", title: `Added ${certificate.subject}`, description: "Test again to check the connection." }, "success");
+      notify({ tone: "ok", title: t("networkSettings.certificate.added", "Added {{name}}", { name: certificate.subject }), description: t("networkSettings.test.testAgain", "Test again to check the connection.") }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't add the certificate", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("networkSettings.certificate.addFailed", "Couldn't add the certificate"), description: toEngineError(e).message }, "failure");
     } finally {
       setAdding(false);
     }
@@ -316,28 +393,32 @@ function TestResult({ report, running, onSignIn }: { report: TestReport; running
   return (
     <div className="trace-result network-result">
       <p className="visually-hidden" role="status">
-        {verdict ? `${look?.word ?? ""}. ${verdict.summary}` : latest ? `${latest.title}: ${stepLamp[latest.status].label}. ${latest.summary}` : "Testing the connection"}
+        {verdict
+          ? t("networkSettings.test.status.verdict", "{{verdict}}. {{summary}}", { verdict: look?.word ?? "", summary: verdict.summary })
+          : latest
+            ? t("networkSettings.test.status.step", "{{step}}: {{status}}. {{summary}}", { step: latest.title, status: stepLamp[latest.status].label, summary: latest.summary })
+            : t("networkSettings.test.status.testing", "Testing the connection")}
       </p>
       {verdict && look && (
         <Banner
           tone={look.tone}
           icon={look.icon}
-          title={`${look.word}: ${verdict.summary}`}
+          title={t("networkSettings.test.verdict.title", "{{verdict}}: {{summary}}", { verdict: look.word, summary: verdict.summary })}
           quiet
           actions={
             (verdict.action === "signIn" && (
               <Button size="sm" variant="primary" icon={KeyRound} onPress={onSignIn}>
-                Sign In to Proxy…
+                {t("networkSettings.signIn.open", "Sign In to Proxy…")}
               </Button>
             )) ||
             (verdict.action === "trustCertificate" && certificate && (
               <Button size="sm" variant="primary" icon={ShieldCheck} isPending={adding} onPress={() => void trust()}>
-                Add This Certificate
+                {t("networkSettings.certificate.addThis", "Add This Certificate")}
               </Button>
             )) ||
             (verdict.action === "useRelay" && (
               <Button size="sm" icon={BookOpen} onPress={() => void openUrl(`${DOCS_URL}troubleshooting#behind-a-corporate-proxy`)}>
-                Read About Relays
+                {t("networkSettings.test.relays", "Read About Relays")}
               </Button>
             )) ||
             undefined
@@ -346,13 +427,17 @@ function TestResult({ report, running, onSignIn }: { report: TestReport; running
           {verdict.fix && <p className="trace-fix">{verdict.fix}</p>}
           {certificate && (
             <p className="trace-fix">
-              {certificate.subject}, SHA-256 <span className="mono">{formatFingerprint(certificate.fingerprint, 8)}</span>
+              <T
+                id="networkSettings.test.certificate"
+                message="{{name}}, SHA-256 {{fingerprint}}"
+                values={{ name: certificate.subject, fingerprint: <span className="mono">{formatFingerprint(certificate.fingerprint, 8)}</span> }}
+              />
             </p>
           )}
-          {report.draft && <p className="trace-fix">These settings aren't saved yet.</p>}
+          {report.draft && <p className="trace-fix">{t("networkSettings.test.draft", "These settings aren't saved yet.")}</p>}
         </Banner>
       )}
-      <ol className="steps trace-steps" aria-label="Connection test steps" aria-busy={running || undefined}>
+      <ol className="steps trace-steps" aria-label={t("networkSettings.test.steps", "Connection test steps")} aria-busy={running || undefined}>
         {report.steps.map((step, i) => (
           <li key={step.id} className="step trace-step" data-status={step.status}>
             <div className="step-row">
@@ -374,6 +459,7 @@ function TestResult({ report, running, onSignIn }: { report: TestReport; running
 
 /** Test: find the proxy for three addresses and connect to each, as a step timeline with a verdict. */
 export function NetworkTest({ status, draft, onSignIn }: { status: NetworkStatus; draft: NetworkSettings; onSignIn: () => void }) {
+  const t = useT();
   const [report, setReport] = useState<TestReport | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -397,11 +483,11 @@ export function NetworkTest({ status, draft, onSignIn }: { status: NetworkStatus
       <div className="network-actions">
         {running ? (
           <Button size="sm" icon={CircleX} onPress={() => void api.cancelJob(running)}>
-            Cancel Test
+            {t("networkSettings.test.cancel", "Cancel Test")}
           </Button>
         ) : (
           <Button size="sm" icon={PlugZap} onPress={() => void run()}>
-            {unsaved ? "Test These Settings" : "Test"}
+            {unsaved ? t("networkSettings.test.runDraft", "Test These Settings") : t("networkSettings.test.run", "Test")}
           </Button>
         )}
       </div>
@@ -416,6 +502,7 @@ export function NetworkTest({ status, draft, onSignIn }: { status: NetworkStatus
 }
 
 function CertificateRow({ cert, onRemove }: { cert: CertificateInfo; onRemove: () => void }) {
+  const t = useT();
   const state = expiry(cert);
   return (
     <li className="network-cert">
@@ -423,15 +510,20 @@ function CertificateRow({ cert, onRemove }: { cert: CertificateInfo; onRemove: (
       <span className="network-cert-text">
         <span className="network-cert-name">{cert.subject}</span>
         <span className="subtle">
-          {cert.selfSigned ? "Root" : `Issued by ${cert.issuer}`} · {state.detail}
+          {cert.selfSigned ? t("networkSettings.certificate.root", "Root") : t("networkSettings.certificate.issuedBy", "Issued by {{issuer}}", { issuer: cert.issuer })} · {state.detail}
         </span>
         <span className="subtle network-fingerprint" translate="no">
+          {/* i18n-ignore: the hash's name, before the fingerprint */}
           SHA-256 <span className="mono">{formatFingerprint(cert.fingerprint, 8)}</span>
         </span>
       </span>
       <span className="network-cert-actions">
-        <CopyButton value={formatFingerprint(cert.fingerprint)} label={`Copy ${cert.subject}'s fingerprint`} />
-        {cert.managed ? <LockNote>Added by your organization</LockNote> : <IconButton label={`Remove ${cert.subject}`} icon={Trash2} onPress={onRemove} />}
+        <CopyButton value={formatFingerprint(cert.fingerprint)} label={t("networkSettings.certificate.copy", "Copy {{name}}'s fingerprint", { name: cert.subject })} />
+        {cert.managed ? (
+          <LockNote>{t("networkSettings.certificate.managed", "Added by your organization")}</LockNote>
+        ) : (
+          <IconButton label={t("networkSettings.certificate.remove", "Remove {{name}}", { name: cert.subject })} icon={Trash2} onPress={onRemove} />
+        )}
       </span>
     </li>
   );
@@ -439,20 +531,26 @@ function CertificateRow({ cert, onRemove }: { cert: CertificateInfo; onRemove: (
 
 /** The added certificates, each with its dates as a lamp, and Add Certificate…. */
 export function Certificates({ status }: { status: NetworkStatus }) {
+  const t = useT();
   const apply = useApply();
   const { notify } = useActivity();
   const [removing, setRemoving] = useState<CertificateInfo | null>(null);
   const [adding, setAdding] = useState(false);
   const add = async () => {
-    const path = await open({ multiple: false, directory: false, title: "Add a certificate", filters: [{ name: "Certificates", extensions: ["pem", "crt", "cer", "der"] }] });
+    const path = await open({
+      multiple: false,
+      directory: false,
+      title: t("networkSettings.certificates.choose", "Add a certificate"),
+      filters: [{ name: t("networkSettings.certificates.files", "Certificates"), extensions: ["pem", "crt", "cer", "der"] }],
+    });
     if (typeof path !== "string") return;
     setAdding(true);
     try {
       const fresh = await networkApi.addCertificate(path);
       apply(fresh);
-      notify({ tone: "ok", title: "Certificate added", description: "Quayside and the tools it runs trust it now." }, "success");
+      notify({ tone: "ok", title: t("networkSettings.certificates.fileAdded", "Certificate added"), description: t("networkSettings.certificate.trusted", "Quayside and the tools it runs trust it now.") }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't add the certificate", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("networkSettings.certificate.addFailed", "Couldn't add the certificate"), description: toEngineError(e).message }, "failure");
     } finally {
       setAdding(false);
     }
@@ -461,11 +559,11 @@ export function Certificates({ status }: { status: NetworkStatus }) {
     void networkApi
       .removeCertificate(cert.fingerprint)
       .then(apply)
-      .catch((e) => notify({ tone: "danger", title: "Couldn't remove the certificate", description: toEngineError(e).message }, "failure"));
+      .catch((e) => notify({ tone: "danger", title: t("networkSettings.certificate.removeFailed", "Couldn't remove the certificate"), description: toEngineError(e).message }, "failure"));
   return (
     <div className="network-certs">
       {status.certificates.length > 0 && (
-        <ul className="network-cert-list" aria-label="Added certificates">
+        <ul className="network-cert-list" aria-label={t("networkSettings.certificates.list", "Added certificates")}>
           {status.certificates.map((c) => (
             <CertificateRow key={c.fingerprint} cert={c} onRemove={() => setRemoving(c)} />
           ))}
@@ -473,7 +571,7 @@ export function Certificates({ status }: { status: NetworkStatus }) {
       )}
       <div className="network-actions">
         <Button size="sm" icon={FilePlus2} isPending={adding} onPress={() => void add()}>
-          Add Certificate…
+          {t("networkSettings.certificates.add", "Add Certificate…")}
         </Button>
       </div>
       <ConfirmDialog
@@ -481,9 +579,9 @@ export function Certificates({ status }: { status: NetworkStatus }) {
         onOpenChange={(isOpen) => !isOpen && setRemoving(null)}
         options={
           removing && {
-            title: `Remove ${removing.subject}?`,
-            body: "Quayside and the tools it runs stop trusting it, so connections it signs fail. You can add it again later.",
-            confirmLabel: "Remove",
+            title: t("networkSettings.certificates.removeConfirm.title", "Remove {{name}}?", { name: removing.subject }),
+            body: t("networkSettings.certificates.removeConfirm.body", "Quayside and the tools it runs stop trusting it, so connections it signs fail. You can add it again later."),
+            confirmLabel: t("networkSettings.certificates.removeConfirm.confirm", "Remove"),
           }
         }
         onConfirm={() => removing && remove(removing)}
@@ -495,33 +593,48 @@ export function Certificates({ status }: { status: NetworkStatus }) {
 /** The inspection row's hint, or null when there's nothing to say. */
 export function inspectionHint(inspection: Inspection | undefined): string | null {
   if (!inspection || !inspection.issuer) return null;
+  // i18n-ignore: a product's name
   const host = inspection.host === "registry-1.docker.io" ? "Docker Hub" : inspection.host;
-  if (inspection.state === "untrusted") return `Something on your network signs HTTPS for ${host} as ${inspection.issuer}, which this computer doesn't trust, so pulls and Explore fail. Add its certificate to trust it.`;
-  if (inspection.state === "trusted") return `Something on your network signs HTTPS for ${host} as ${inspection.issuer}, which this computer trusts.${inspection.added ? "" : " Add it here too, so the tools Quayside runs on Linux trust it."}`;
+  if (inspection.state === "untrusted") {
+    return t(
+      "networkSettings.inspectionHint.untrusted",
+      "Something on your network signs HTTPS for {{host}} as {{issuer}}, which this computer doesn't trust, so pulls and Explore fail. Add its certificate to trust it.",
+      { host, issuer: inspection.issuer },
+    );
+  }
+  if (inspection.state === "trusted") {
+    return inspection.added
+      ? t("networkSettings.inspectionHint.trusted", "Something on your network signs HTTPS for {{host}} as {{issuer}}, which this computer trusts.", { host, issuer: inspection.issuer })
+      : t("networkSettings.inspectionHint.trustedNotAdded", "Something on your network signs HTTPS for {{host}} as {{issuer}}, which this computer trusts. Add it here too, so the tools Quayside runs on Linux trust it.", {
+          host,
+          issuer: inspection.issuer,
+        });
+  }
   return null;
 }
 
 export function InspectionAction({ inspection }: { inspection: Inspection }) {
+  const t = useT();
   const apply = useApply();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
   const cert = inspection.certificate;
   if (!cert) return null;
-  if (inspection.added) return <Lamp spec={{ tone: "ok", label: "Added", icon: CircleCheck }} />;
+  if (inspection.added) return <Lamp spec={{ tone: "ok", label: t("networkSettings.inspection.added", "Added"), icon: CircleCheck }} />;
   const trust = async () => {
     setBusy(true);
     try {
       apply(await networkApi.trustCertificate(cert.fingerprint));
-      notify({ tone: "ok", title: `Added ${cert.subject}`, description: "Quayside and the tools it runs trust it now." }, "success");
+      notify({ tone: "ok", title: t("networkSettings.certificate.added", "Added {{name}}", { name: cert.subject }), description: t("networkSettings.certificate.trusted", "Quayside and the tools it runs trust it now.") }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't add the certificate", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("networkSettings.certificate.addFailed", "Couldn't add the certificate"), description: toEngineError(e).message }, "failure");
     } finally {
       setBusy(false);
     }
   };
   return (
     <Button size="sm" variant={inspection.state === "untrusted" ? "primary" : "default"} icon={ShieldCheck} isPending={busy} onPress={() => void trust()}>
-      Add This Certificate
+      {t("networkSettings.certificate.addThis", "Add This Certificate")}
     </Button>
   );
 }
