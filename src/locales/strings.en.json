@@ -1968,6 +1968,7 @@
 			"tooltip": "Copy Compose Command"
 		},
 		"fact": {
+			"copyWorktree": "Copy worktree path",
 			"noPorts": "No fixed host ports",
 			"open": "{{#hidden}}Open{{/hidden}} {{move}}",
 			"ports": "Stack ports",
