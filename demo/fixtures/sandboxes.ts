@@ -280,7 +280,7 @@ function installer(install: string) {
   return {
     host: "registry.npmjs.org",
     ok: [`npm install -g ${pkg}`, "added 3 packages in 7s", "1 package is looking for funding", "  run `npm fund` for details"],
-    refused: ["npm error code E403", `npm error 403 403 Forbidden - GET https://registry.npmjs.org/${pkg.replace("/", "%2f")}`],
+    refused: ["npm error code E403", `npm error 403 403 Forbidden - GET https://registry.npmjs.org/${pkg.replaceAll("/", "%2f")}`],
   };
 }
 
