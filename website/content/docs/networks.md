@@ -86,6 +86,18 @@ On Windows and macOS, Docker Engine and Podman run in a VM, so containers on the
 
 ::engines Network list, create
 
+### From a terminal
+
+[`quayside networks`](/docs/command-line) lists the engine's networks with their driver and subnets, and `quayside networks create <name>` takes the dialog's options: `--driver`, `--subnet`, `--gateway`, `--ip-range`, `--ipv6` and `--ipv6-subnet`, `--dns` (up to three times), `--internal`, `--attachable`, `--label key=value` (once for each) and `--parent`. `--subnet free` asks Suggest a Free Subnet and says what it checked:
+
+```text
+> quayside networks create payments --subnet free --internal
+Made the bridge network payments on 172.22.0.0/24.
+172.22.0.0/24 is free: it's clear of 3 networks and 5 routes, GlobalProtect's among them.
+```
+
+The engine checks the rest as the dialog does, and a setting it can't take exits with code 6 and says why.
+
 ## Network details
 
 A network's page shows its subnet and gateway, access, IPv6, ID and when it was created. **Connect a Container…** adds a container to the network. Pick the container, and optionally give it an **Alias** that other containers on the network can use to reach it as well as its container name. The `host` and `none` networks don't take connections.
@@ -134,6 +146,8 @@ The first trace offers **Pull Helper and Trace**, which pulls a small `busybox` 
 ### Through the host
 
 **Through the Host**, beside **Between Containers** at the top of the trace, runs [Network Doctor](/docs/diagnostics#network-doctor) from the same source: on a container's Network tab, it checks the way out of that container to a host on the internet, through where the engine runs, this computer and the proxy. A trace to a host outside your containers that fails offers **Run Network Doctor**, which switches to Through the Host with that host filled in.
+
+From a terminal, [`quayside trace <from> <to>`](/docs/command-line#find-where-a-request-stops) runs the same trace and prints each step as it settles, then the verdict and its fix. It asks before pulling the helper the first time, and exits with code 1 when the request doesn't get through, so a script can check that one container still reaches another.
 
 ::engines Trace a request
 

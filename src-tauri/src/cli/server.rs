@@ -64,6 +64,19 @@ pub struct Request {
     pub cancel: CancellationToken,
 }
 
+/// A job a request started (`Request::job`). Its id goes to the app's command; dropping it, once
+/// the command is done, stops watching for the client to hang up.
+pub struct Job {
+    pub id: String,
+    watch: tauri::async_runtime::JoinHandle<()>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.watch.abort();
+    }
+}
+
 impl Request {
     pub fn params<T: DeserializeOwned>(&self) -> Result<T, Failure> {
         serde_json::from_value(self.params.clone()).map_err(|e| Failure::usage(format!("Quayside couldn't read what the command line sent: {e}")))
@@ -71,6 +84,41 @@ impl Request {
 
     pub fn state(&self) -> tauri::State<'_, AppState> {
         self.app.state::<AppState>()
+    }
+
+    /// A job for one of the app's own commands to run, as the window runs it in Activity. Hanging
+    /// up, which is how Ctrl+C reaches the app, cancels it as Cancel in Activity would.
+    pub fn job(&self, what: &str) -> Job {
+        let id = format!("cli-{what}-{:016x}", telemetry::random_u64());
+        let (app, cancel, job) = (self.app.clone(), self.cancel.clone(), id.clone());
+        let watch = tauri::async_runtime::spawn(async move {
+            cancel.cancelled().await;
+            // The command may not have started its job yet; it's cancelled as soon as it has.
+            while !app.state::<AppState>().cancel_job(&job) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+        Job { id, watch }
+    }
+
+    /// A channel one of the app's commands reports on, as it reports to the window: each message
+    /// goes to the client as the note `{ key: message }`.
+    pub fn channel<T>(&self, key: &'static str) -> tauri::ipc::Channel<T> {
+        self.channel_seeing(key, |_| {})
+    }
+
+    /// `channel`, handing each message to `seen` too, such as to keep the last one.
+    pub fn channel_seeing<T>(&self, key: &'static str, seen: impl Fn(&Value) + Send + Sync + 'static) -> tauri::ipc::Channel<T> {
+        let notes = self.notes.clone();
+        tauri::ipc::Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(text) = body
+                && let Ok(message) = serde_json::from_str::<Value>(&text)
+            {
+                seen(&message);
+                notes.send(serde_json::json!({ key: message }));
+            }
+            Ok(())
+        })
     }
 
     /// The active engine. When the window hasn't picked one yet, as when the command line just

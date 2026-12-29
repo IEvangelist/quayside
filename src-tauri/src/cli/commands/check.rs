@@ -67,7 +67,7 @@ fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
 
 /// The compose file `target` names when it's a path: a file, or a folder with one. `None` when it's
 /// a word that names no file here, which makes it an app's name.
-fn local(target: &str) -> Result<Option<PathBuf>, Failure> {
+pub(super) fn local(target: &str) -> Result<Option<PathBuf>, Failure> {
     let shown: String = target.chars().filter(|c| !c.is_control()).take(200).collect();
     let path = std::path::absolute(target).map_err(|e| Failure::usage(format!("{shown} isn't a path Quayside can read: {e}")))?;
     let pathlike = target.contains(['/', '\\', '.']) || target.ends_with(".yaml") || target.ends_with(".yml");

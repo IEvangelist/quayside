@@ -16,6 +16,9 @@ pub enum Kind {
     Positional { required: bool },
     /// The words after the positionals, kept as they are: the command `sandbox exec` runs.
     Rest { required: bool },
+    /// Any number of words after the positionals, with options still read among them: the targets
+    /// `bake` builds.
+    Many,
 }
 
 /// Where completions for an argument come from.
@@ -72,6 +75,11 @@ impl Arg {
         Arg { name, short: None, kind: Kind::Rest { required: false }, help, complete: Complete::Nothing }
     }
 
+    /// Any number of words, options allowed among them (`Parsed::rest` has them).
+    pub const fn many(name: &'static str, help: &'static str) -> Arg {
+        Arg { name, short: None, kind: Kind::Many, help, complete: Complete::Nothing }
+    }
+
     pub const fn complete(self, complete: Complete) -> Arg {
         Arg { complete, ..self }
     }
@@ -93,6 +101,8 @@ pub const GLOBAL: &[Arg] = &[
 pub struct Parsed {
     flags: BTreeSet<&'static str>,
     values: BTreeMap<&'static str, String>,
+    /// Every value an option was given, for options that can be repeated (`--label a=1 --label b=2`).
+    repeated: BTreeMap<&'static str, Vec<String>>,
     positionals: BTreeMap<&'static str, String>,
     rest: Vec<String>,
 }
@@ -102,8 +112,19 @@ impl Parsed {
         self.flags.contains(name)
     }
 
+    /// An option's value; the last one when it was given more than once.
     pub fn value(&self, name: &str) -> Option<&str> {
         self.values.get(name).map(String::as_str)
+    }
+
+    /// Every value an option was given, in order.
+    pub fn values(&self, name: &str) -> Vec<&str> {
+        self.repeated.get(name).map(|all| all.iter().map(String::as_str).collect()).unwrap_or_default()
+    }
+
+    fn set(&mut self, name: &'static str, value: String) {
+        self.repeated.entry(name).or_default().push(value.clone());
+        self.values.insert(name, value);
     }
 
     pub fn positional(&self, name: &str) -> Option<&str> {
@@ -142,6 +163,7 @@ pub fn parse(command: &Command, path: &str, words: &[String]) -> Result<Parsed, 
     let args: Vec<&Arg> = command.args.iter().chain(GLOBAL).collect();
     let positionals: Vec<&Arg> = args.iter().copied().filter(|a| matches!(a.kind, Kind::Positional { .. })).collect();
     let takes_rest = args.iter().any(|a| matches!(a.kind, Kind::Rest { .. }));
+    let takes_many = args.iter().any(|a| a.kind == Kind::Many);
     let mut parsed = Parsed::default();
     let mut placed = 0;
     let mut options_done = false;
@@ -176,7 +198,7 @@ pub fn parse(command: &Command, path: &str, words: &[String]) -> Result<Parsed, 
                             }
                             None => return Err(missing_value(arg, path)),
                         };
-                        parsed.values.insert(arg.name, value);
+                        parsed.set(arg.name, value);
                     }
                 }
             } else {
@@ -201,7 +223,7 @@ pub fn parse(command: &Command, path: &str, words: &[String]) -> Result<Parsed, 
                     } else {
                         return Err(missing_value(arg, path));
                     };
-                    parsed.values.insert(arg.name, value);
+                    parsed.set(arg.name, value);
                     break;
                 }
             }
@@ -210,6 +232,10 @@ pub fn parse(command: &Command, path: &str, words: &[String]) -> Result<Parsed, 
         if placed < positionals.len() {
             parsed.positionals.insert(positionals[placed].name, word.clone());
             placed += 1;
+            continue;
+        }
+        if takes_many {
+            parsed.rest.push(word.clone());
             continue;
         }
         if takes_rest {
@@ -234,14 +260,13 @@ pub fn parse(command: &Command, path: &str, words: &[String]) -> Result<Parsed, 
         return Err(Failure::usage(format!("quayside {path} needs <{}>.", rest.name)).with_hint(format!("Usage: {}", usage(command, path))));
     }
     for arg in &args {
-        let given = match arg.kind {
-            Kind::Value(_) => parsed.values.get(arg.name),
-            Kind::Positional { .. } => parsed.positionals.get(arg.name),
-            _ => None,
+        let given: Vec<&String> = match arg.kind {
+            Kind::Value(_) => parsed.repeated.get(arg.name).map(|all| all.iter().collect()).unwrap_or_default(),
+            Kind::Positional { .. } => parsed.positionals.get(arg.name).into_iter().collect(),
+            _ => Vec::new(),
         };
-        if let (Complete::Choices(choices), Some(value)) = (arg.complete, given)
-            && !choices.contains(&value.as_str())
-        {
+        let Complete::Choices(choices) = arg.complete else { continue };
+        if let Some(value) = given.into_iter().find(|value| !choices.contains(&value.as_str())) {
             let shown: String = value.chars().filter(|c| !c.is_control()).take(40).collect();
             let what = if arg.is_option() { format!("--{}", arg.name) } else { format!("<{}>", arg.name) };
             let mut failure = Failure::usage(format!("{what} is one of {}, not {shown}.", list_or(choices)));
@@ -282,6 +307,15 @@ pub fn list_or(items: &[&str]) -> String {
         [] => String::new(),
         [one] => (*one).to_string(),
         [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
+/// "a, b and c"
+pub fn list_and(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 
@@ -333,6 +367,9 @@ pub fn usage(command: &Command, path: &str) -> String {
     line.push_str(" [options]");
     if let Some(rest) = command.args.iter().find(|a| matches!(a.kind, Kind::Rest { .. })) {
         line.push_str(&format!(" [--] <{}>...", rest.name));
+    }
+    if let Some(many) = command.args.iter().find(|a| a.kind == Kind::Many) {
+        line.push_str(&format!(" [<{}>...]", many.name));
     }
     line
 }
@@ -456,10 +493,35 @@ mod tests {
     }
 
     #[test]
+    fn many_words_leave_options_among_them_as_options() {
+        const BAKE: Command = Command {
+            name: "bake",
+            summary: "Build targets",
+            args: &[Arg::flag("pull", None, "Pull first"), Arg::many("targets", "What to build")],
+            ..Command::EMPTY
+        };
+        let p = parse(&BAKE, "bake", &words("api --pull web")).unwrap();
+        assert_eq!(p.rest(), ["api", "web"]);
+        assert!(p.flag("pull"));
+        assert_eq!(parse(&BAKE, "bake", &words("-- --odd")).unwrap().rest(), ["--odd"]);
+        assert!(parse(&BAKE, "bake", &words("")).unwrap().rest().is_empty());
+        assert_eq!(usage(&BAKE, "bake"), "quayside bake [options] [<targets>...]");
+    }
+
+    #[test]
     fn numbers_are_checked() {
         let p = parse(&LOGS, "logs", &words("web -n 20000")).unwrap();
         assert_eq!(p.number("tail", 100, 10_000).unwrap_err().message, "--tail takes a whole number from 0 to 10000.");
         assert_eq!(parse(&LOGS, "logs", &words("web")).unwrap().number("tail", 100, 10_000).unwrap(), 100);
+    }
+
+    #[test]
+    fn a_repeated_option_keeps_every_value_and_each_is_checked() {
+        let p = parse(&LOGS, "logs", &words("web --since 1h -n 5 --since=1d -n7")).unwrap();
+        assert_eq!(p.values("since"), ["1h", "1d"]);
+        assert_eq!((p.value("since"), p.value("tail")), (Some("1d"), Some("7")), "the last one wins where one is read");
+        assert!(p.values("follow").is_empty());
+        assert_eq!(parse(&LOGS, "logs", &words("web --since 1x --since 1h")).unwrap_err().message, "--since is one of 1h or 1d, not 1x.");
     }
 
     #[test]

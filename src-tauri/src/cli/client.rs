@@ -77,6 +77,33 @@ pub(super) async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     params: Value,
     mut on_note: impl FnMut(Value),
 ) -> Result<Value, Failure> {
+    let answer = converse(stream, what, method, params, |note| {
+        on_note(note);
+        None
+    })
+    .await?;
+    match answer {
+        Ended::Answer(value) => Ok(value),
+        Ended::HungUp(_) => Err(Failure::interrupted()),
+    }
+}
+
+/// How a conversation with the app ended.
+pub enum Ended {
+    Answer(Value),
+    /// The command line hung up first, with this exit code.
+    HungUp(i32),
+}
+
+/// `exchange`, except that `on_note` can end it early by returning an exit code: the command line
+/// then hangs up, which the app takes as the command being done with what it asked for.
+pub(super) async fn converse<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: S,
+    what: &str,
+    method: &str,
+    params: Value,
+    mut on_note: impl FnMut(Value) -> Option<i32>,
+) -> Result<Ended, Failure> {
     let (read, mut write) = tokio::io::split(stream);
     let lost = |e: std::io::Error| Failure::failed(format!("The connection to Quayside broke: {e}"));
     write.write_all(protocol::request(1, method, &params).as_bytes()).await.map_err(lost)?;
@@ -89,8 +116,12 @@ pub(super) async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             );
         };
         match protocol::read_incoming(&line, what)? {
-            Incoming::Note(note) => on_note(note),
-            Incoming::Answer(result) => return result,
+            Incoming::Note(note) => {
+                if let Some(code) = on_note(note) {
+                    return Ok(Ended::HungUp(code));
+                }
+            }
+            Incoming::Answer(result) => return result.map(Ended::Answer),
         }
     }
 }
@@ -153,6 +184,22 @@ impl Ctx {
         let what = self.what.clone();
         let out = &mut self.out;
         runtime.block_on(exchange(stream, &what, method, params, |note| on_note(out, note)))
+    }
+
+    /// `follow`, except that `on_note` can end the request by returning an exit code. The command
+    /// line then hangs up, which tells the app it's done with what it asked for, such as a shell
+    /// the app got ready for it.
+    pub fn session(&mut self, method: &str, params: Value, mut on_note: impl FnMut(&mut Out, Value) -> Option<i32>) -> Result<Ended, Failure> {
+        let runtime = runtime()?;
+        let address = self.address()?;
+        let stream = match runtime.block_on(connect(&address))? {
+            Some(stream) => stream,
+            None if self.no_launch => return Err(not_running(true)),
+            None => runtime.block_on(self.start(&address, false))?,
+        };
+        let what = self.what.clone();
+        let out = &mut self.out;
+        runtime.block_on(converse(stream, &what, method, params, |note| on_note(out, note)))
     }
 
     /// Asks the app only if it's running, within `wait`: `None` when it isn't. Status and

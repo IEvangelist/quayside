@@ -16,6 +16,7 @@ pub mod names;
 pub mod onpath;
 mod protocol;
 pub(crate) mod server;
+pub mod steps;
 mod term;
 #[cfg(test)]
 mod tests;
@@ -28,9 +29,9 @@ pub mod commands {
 use std::ffi::OsString;
 
 pub use args::{Arg, Complete, Kind, Parsed};
-pub use client::Ctx;
+pub use client::{Ctx, Ended};
 pub use protocol::{Failure, exit};
-pub use server::{BoxFuture, Method, Notes, Request};
+pub use server::{BoxFuture, Job, Method, Notes, Request};
 pub use term::{Cell, Out, Tone};
 
 /// Set by the `quayside.cmd` shim on Windows: `quayside` alone, typed in a terminal, opens the app.
@@ -164,9 +165,9 @@ fn run_path(ctx: &mut Ctx, path: &[&str], words: &[String]) -> Result<i32, Failu
     };
     let mut names = vec![command.name];
     let mut words: Vec<String> = words.to_vec();
-    // A subcommand is the first word after the command that isn't an option.
+    // A subcommand is the first word after the command that isn't an option or an option's value.
     while !command.subcommands.is_empty() {
-        let at = words.iter().position(|w| !w.starts_with('-'));
+        let at = first_word(command, &words);
         let named = at.and_then(|i| command.sub(&words[i]).map(|sub| (i, sub)));
         match (named, at) {
             (Some((i, sub)), _) => {
@@ -206,6 +207,31 @@ fn run_path(ctx: &mut Ctx, path: &[&str], words: &[String]) -> Result<i32, Failu
             Err(Failure::usage(format!("quayside {path} needs a command.")).with_hint(format!("Run quayside {path} --help to see them.")))
         }
     }
+}
+
+/// The first word in `words` that isn't an option or the value of one, reading options as
+/// `command`, or the subcommand it runs when none is named, takes them: in `quayside gpus --engine
+/// docker`, `docker` is `--engine`'s value, not a command.
+fn first_word(command: &Command, words: &[String]) -> Option<usize> {
+    let default = command.default.and_then(|d| command.sub(d)).map_or(&[][..], |d| d.args);
+    let takes_value = |word: &str| {
+        let mut options = command.args.iter().chain(default).chain(args::GLOBAL).filter(|a| matches!(a.kind, Kind::Value(_)));
+        match word.strip_prefix("--") {
+            Some(long) => !long.contains('=') && options.any(|a| a.name == long),
+            None => word.chars().count() == 2 && options.any(|a| a.short == word.chars().nth(1)),
+        }
+    };
+    let mut value_next = false;
+    for (i, word) in words.iter().enumerate() {
+        if std::mem::take(&mut value_next) {
+            continue;
+        }
+        if !word.starts_with('-') {
+            return Some(i);
+        }
+        value_next = takes_value(word);
+    }
+    None
 }
 
 fn unknown_command(name: &str) -> Failure {

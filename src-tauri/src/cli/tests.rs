@@ -2,6 +2,8 @@
 //! (`server::serve_one`) over a real per-user pipe or socket, with canned answers in place of the
 //! app's methods. Nothing here reaches an engine.
 
+mod sweep;
+
 use std::{
     collections::HashSet,
     ffi::OsString,

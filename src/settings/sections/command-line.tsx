@@ -102,7 +102,7 @@ export function useSection(): SettingsSection {
       {
         id: "cli-completion",
         label: "Tab completion",
-        hint: `Tab completes quayside's commands and options, and the names of your containers and sandboxes while Quayside runs. Add this line to ${completion.profile} for ${completion.shell}; quayside completions also covers bash, zsh, fish and PowerShell.`,
+        hint: `Tab completes quayside's commands and options, and the names of your containers, apps, sandboxes and builders while Quayside runs. Add this line to ${completion.profile} for ${completion.shell}; quayside completions also covers bash, zsh, fish and PowerShell.`,
         keywords: "tab completion complete autocomplete shell bash zsh fish powershell profile",
         preview: () => (
           <code className="mono cli-completion-line" translate="no">

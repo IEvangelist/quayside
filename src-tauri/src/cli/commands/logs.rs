@@ -1,6 +1,7 @@
 //! `quayside logs <container>`: a container's logs, and with `-f` every new line until Ctrl+C.
 //! Lines come through the same reader as the Logs tab, so `--json` gives each one's level, format
-//! and fields as well as its text.
+//! and fields as well as its text. `--query` keeps the entries a Logs tab query matches, each with
+//! the lines that continue it, such as a stack trace's.
 
 use serde_json::{Value, json};
 
@@ -11,6 +12,8 @@ use crate::{
         logs::{LogLine, LogStream},
         model::Container,
     },
+    logalerts::Reader,
+    logquery::eval::{self, Compiled, EntryRef},
     streams::{Signal, stream_lines},
 };
 
@@ -23,13 +26,15 @@ pub const COMMAND: Command = Command {
         Arg::flag("follow", Some('f'), "Keep printing new lines until you press Ctrl+C"),
         Arg::value("tail", Some('n'), "<n>", "Start this many lines from the end (1000 unless you say, at most 10000)"),
         Arg::flag("timestamps", Some('t'), "Start each line with when it was written"),
+        Arg::value("query", Some('q'), "<query>", "Only the entries this query matches, as the Logs tab's query field reads it"),
     ],
     run: Some(run),
-    methods: &[Method { name: "logs", handler: logs }],
+    methods: &[Method { name: "logs", handler: logs }, Method { name: "logs.query", handler: logs }],
     examples: &[
         ("quayside logs web", "web's last 1000 lines"),
         ("quayside logs web -f -n 50", "The last 50 lines, then each new one as it's written"),
         ("quayside logs web --json", "Each line as JSON, with the level and fields Quayside reads from it"),
+        ("quayside logs api -f -q \"level:error and @-15m\"", "Errors from the last 15 minutes, then each new one"),
     ],
     ..Command::EMPTY
 };
@@ -37,11 +42,33 @@ pub const COMMAND: Command = Command {
 /// Lines sent to the terminal at once, as the Logs tab batches them.
 const BATCH: usize = 500;
 
+/// A query that doesn't read, with where it goes wrong marked under it.
+fn unreadable(query: &str, error: &crate::logquery::lang::QueryError) -> Failure {
+    let shown: String = query.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let marks = "^".repeat(error.len.clamp(1, 80) as usize);
+    Failure::usage(format!("The query doesn't read: {}", error.message)).with_detail(format!("{shown}\n{}{marks}", " ".repeat(error.at as usize)))
+}
+
 fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let tail = parsed.number("tail", 1000, 10_000)?;
     let (json, timestamps) = (ctx.json, parsed.flag("timestamps"));
-    let params = json!({ "container": parsed.required("container"), "follow": parsed.flag("follow"), "tail": tail });
-    ctx.follow("logs", params, |out, note| {
+    let query = parsed.value("query").map(str::trim).filter(|q| !q.is_empty());
+    // Read here first, so a query that doesn't read says where without asking Quayside.
+    if let Some(query) = query
+        && let Some(error) = crate::logquery::check(query).error
+    {
+        return Err(unreadable(query, &error));
+    }
+    let mut params = json!({ "container": parsed.required("container"), "follow": parsed.flag("follow"), "tail": tail });
+    // Its own method, so a Quayside from before queries says it can't, rather than ignoring one.
+    let method = match query {
+        Some(query) => {
+            params["query"] = json!(query);
+            "logs.query"
+        }
+        None => "logs",
+    };
+    ctx.follow(method, params, |out, note| {
         for line in note["lines"].as_array().into_iter().flatten() {
             if json {
                 out.json_line(line);
@@ -100,14 +127,23 @@ fn logs(req: Request) -> BoxFuture<Result<Value, Failure>> {
             container: String,
             follow: bool,
             tail: u32,
+            #[serde(default)]
+            query: Option<String>,
         }
         let params: Params = req.params()?;
+        let query = match params.query.as_deref() {
+            Some(text) => eval::compile(text, crate::logquery::now_ms()).map_err(|e| unreadable(text, &e))?,
+            None => None,
+        };
         let (_, backend) = req.engine().await?;
         let containers = backend.containers().await?;
         let container = find(&containers, &params.container)?.clone();
         let mut args = backend.args_logs(&container.id, params.tail)?;
         if !params.follow {
             args.retain(|a| a != "--follow");
+        }
+        if let Some(query) = query {
+            return matching(&req, &backend.exe, &args, &container, &query).await;
         }
         let (notes, cancel) = (req.notes.clone(), req.cancel.clone());
         let mut batch: Vec<LogLine> = Vec::new();
@@ -144,6 +180,50 @@ fn logs(req: Request) -> BoxFuture<Result<Value, Failure>> {
             Err(e) => Err(e.into()),
         }
     })
+}
+
+/// The lines of each entry `query` matches, folded into entries as the Logs tab folds them, so a
+/// query that matches a stack trace's text keeps the whole trace.
+async fn matching(req: &Request, exe: &std::path::Path, args: &[String], container: &Container, query: &Compiled) -> Result<Value, Failure> {
+    let (notes, cancel) = (req.notes.clone(), req.cancel.clone());
+    let source = container.compose_service.clone().unwrap_or_else(|| container.name.clone());
+    let (mut batch, mut sent, mut entries) = (Vec::<Value>::new(), 0usize, 0usize);
+    let mut keep = |done: Vec<(LogLine, Vec<String>)>, batch: &mut Vec<Value>| {
+        for (line, more) in done {
+            let entry = EntryRef { line: &line, more: &more, time: line.timestamp.as_deref().and_then(eval::time_ms), source: &source };
+            if !query.matches(&entry) {
+                continue;
+            }
+            entries += 1;
+            batch.push(serde_json::to_value(&line).unwrap_or_default());
+            batch.extend(more.iter().map(|text| json!({ "stream": line.stream, "timestamp": null, "text": text, "cont": true })));
+        }
+    };
+    let mut flush = |batch: &mut Vec<Value>| {
+        if batch.is_empty() {
+            return;
+        }
+        sent += batch.len();
+        if !notes.send(json!({ "lines": std::mem::take(batch) })) {
+            cancel.cancel();
+        }
+    };
+    let mut reader = Reader::default();
+    let result = stream_lines(exe, args, req.cancel.clone(), |signal| match signal {
+        Signal::Line { stderr, text } => reader.push(stderr, &text),
+        Signal::Tick => {
+            keep(reader.tick(), &mut batch);
+            flush(&mut batch);
+        }
+        Signal::Started => {}
+    })
+    .await;
+    keep(reader.finish(), &mut batch);
+    flush(&mut batch);
+    match result {
+        Ok(()) | Err(EngineError::Cancelled) => Ok(json!({ "container": container.name, "lines": sent, "entries": entries, "query": query.text })),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[cfg(test)]

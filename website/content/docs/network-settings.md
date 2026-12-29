@@ -67,6 +67,8 @@ While you're changing the Manual or PAC Script fields, the button reads **Test T
 
 ::shot settings-network-test | The test on a network that inspects HTTPS, with Docker Hub failing and the certificate to add
 
+From a terminal, [`quayside proxy`](/docs/command-line) says which proxy mode Quayside uses, which proxy each of these addresses goes through, how many certificates you added, and whether the engine in use and new containers get them. `quayside proxy test` runs **Test** on the settings you saved, printing each connection as it settles and then the verdict, and exits with code 1 when a connection fails. Changing the settings stays here, where locks and sign-ins are shown.
+
 ## HTTPS inspection
 
 Some company networks decrypt HTTPS at a proxy and sign it again with their own certificate authority. Quayside checks the certificate Docker Hub's registry presents through your settings. When it doesn't come from a public certificate authority (Mozilla's list, which browsers use too), Settings shows **HTTPS inspection** with the authority's name.

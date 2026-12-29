@@ -43,17 +43,28 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside engines` | The engines on this computer, each with its state and version, and the one in use. A [remote engine](/docs/engines#remote-engines) in use gets a row of its own, with its host |
 | `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple` on this computer, or to a [remote engine](/docs/engines#remote-engines) by its name or ID, as the engine switcher does |
 | `quayside engine rest` | Stops the engine in use while no container runs on it, as **Rest Now** in **Settings** > **Resource saver** does, and says how much memory that freed. `quayside engine wake` starts it again. Both need [Resource saver](/docs/engines#resource-saver) on in [Labs](/docs/labs); other commands that need a resting engine wake it first |
+| `quayside remote` | [Remote engines](/docs/engines#remote-engines), each with its state and round trip. `test <name or host>` runs the connection test step by step, `add <name> <host>` tests a host's engine and saves it (`--podman`, `--key <file>`, `--use`), and `remove <name>` forgets one |
 | `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
+| `quayside apps` | The [apps](/docs/apps) on the engine in use, with their state, ports and compose file. `up`, `down`, `start`, `stop` and `restart` take an app's name, its compose file or the folder it's in (the folder you're in unless you say) and print each step as it happens. `up` runs the [checks before starting](/docs/apps#checks-before-starting) first, and `down --volumes` deletes the app's volumes too |
+| `quayside container` | `rename`, `duplicate`, `commit` and `export` do what a container's [menu](/docs/containers#row-actions) does. `duplicate` takes `--name`, `--volumes share`, `copy` or `empty`, and `--start` or `--no-start`; `commit` takes the new image's name and `-m <message>`; `export` takes a `.tar` file |
+| `quayside debug <container>` | A [debug shell](/docs/container-details#debug-shells) in this terminal, in a container with no shell of its own too. It runs in a BusyBox toolbox beside the container, or with `--way copy` in BusyBox copied into it; `--netshoot` brings network tools. When the shell exits, `quayside` exits with its code and Quayside removes what it made |
+| `quayside devcontainers` | The [dev containers](/docs/dev-containers) on the engine and in folders opened in Quayside. `rebuild` says what the Dev Container CLI does, asks, then rebuilds one, and `open` opens one in VS Code. Both take a dev container's name or its folder, the folder you're in unless you say |
 | `quayside images updates [<image>]` | Whether a newer image is published under each tagged image's tag, as **Check for Updates** on the [Images](/docs/images#check-for-updates) page finds it, with the containers on each. Given an image, the digest you have, the one its tag names now, and until when an update you took can be rolled back. Answers less than 6 hours old are reused; `--refresh` asks the registries again |
 | `quayside ports [<port>]` | Every published port with what answers there, where it goes and the program holding it, as the [Ports](/docs/ports) page shows them. Given a port, what publishes it, what listens on it and whether Windows reserved it |
+| `quayside networks` | The engine's [networks](/docs/networks) with their subnets. `create <name>` takes what **New Network** takes: `--driver`, `--subnet` (`free` picks one clear of your networks, routes and VPNs), `--gateway`, `--ip-range`, `--ipv6`, `--dns`, `--internal`, `--attachable`, `--label` and `--parent` |
+| `quayside trace <from> <to>` | [Traces a request](/docs/networks#tracing-a-request) from a running container to another container, a service, `host:port` or a URL, printing each step as it settles and then what to fix. `-p` picks the port when the target listens on more than one. It exits with code 1 when the request doesn't get through |
+| `quayside doctor [<target>]` | [Network Doctor](/docs/diagnostics#network-doctor): checks the way out from a new container, or a running one given with `--from`, to Docker Hub's registry or the host or URL you give, hop by hop, then says where it breaks and how to fix it. It exits with code 1 when the way out fails |
 | `quayside templates` | Lists the [templates](/docs/templates) and what you've launched. `launch <template>` says what it creates, asks, then launches it and prints how to connect, with the passwords masked |
 | `quayside init [<path>]` | Drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for a project folder, as [Containerize a folder](/docs/containerize) does, and writes them once you agree. `--overwrite` replaces files that differ after showing how, and `--dry-run` prints the drafts instead. It works without Quayside running |
+| `quayside bake [<target>...]` | Builds a [Bake](/docs/builds#bake) file's targets, the default group unless you name them, each one recorded in the build history, and prints each step as it settles. `-f` names the file or its folder, `--builder` picks a builder, and `--list` prints the targets and groups instead |
+| `quayside builders` | The engine's [builders](/docs/builds#builders). `create <name>` shows the commands it runs and asks, `use <name>` makes one the builder `docker build` uses, `remove <name>` asks first, and `history [<builder>]` lists the [builds BuildKit recorded](/docs/builds#buildkit-history) on one that runs BuildKit 0.29 or later |
 | `quayside cluster` | Where [Quayside's cluster](/docs/kubernetes#quaysides-cluster) runs, its state, its k3s version and how kubectl reaches it. `setup`, `start`, `stop`, `upgrade [<version>]`, `reset` and `remove` do what **Settings** > **Kubernetes** does with it, `load <image>` copies an image from the engine into it, and `versions` lists the k3s versions it can run, without Quayside running |
 | `quayside convert [<app>]` | What changes when an app's compose file becomes Kubernetes objects, as [Preview for Kubernetes](/docs/compose-to-kubernetes#from-a-terminal) says it. `--out <folder>` saves them as a Kustomize folder, and `--deploy --context <context>` shows what the cluster's dry run says changes, asks, then deploys. It converts without Quayside running |
-| `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
+| `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written, and `-q <query>` keeps the entries a [Logs tab query](/docs/container-details#queries) matches, each with the lines that continue it |
 | `quayside timeline <name>` | What changed on an app or a container and who did it, newest first, as its **Timeline** tab shows. `-n <n>` shows that many (50 unless you say), and `--app` reads the name as an app's when a container has it too. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside models` | The [models](/docs/local-models) on the model servers that answer on this computer, with each one's size, context, GPU lamp and whether it's loaded, and a warning for a server open to your network. `--all` adds the servers that don't answer, and `--json` prints everything. Like `timeline`, it's a [Labs](/docs/labs) feature |
 | `quayside tests` | The [test sessions](/docs/testcontainers) Testcontainers ran through Quayside, newest first, with how each ended. `release <session>` lets a run that Keep Containers holds go on, named by its folder or the start of its ID, and `--all` releases every one. Keep Containers is a Labs feature: while it's off, `release` exits with code 6 |
+| `quayside gpus` | This computer's GPUs and what the engine in use can give containers, as [GPUs](/docs/gpus) describes. `--engine` asks about another engine here, and `check` runs [Check GPU](/docs/gpus#check-gpu), asking before it pulls the CUDA image |
 | `quayside volumes` | Each volume with how many [save points](/docs/volumes#save-points) it has and why the newest was taken. `list <volume>` lists one volume's save points, `save-point <volume>` takes one, `back-up <volume>` writes a [backup](/docs/volumes#backups) to a folder or a registry, and `restore <volume>` puts back a save point or a backup. [Volumes](/docs/volumes#from-a-terminal) has the options |
 | `quayside storage` | On Windows, each [WSL disk](/docs/storage#wsl-disks) with what it takes on the drive, what's used inside and about how much compacting frees, then the memory WSL's VMs hold |
 | `quayside check [<app>]` | How an app runs on each engine, as its [Portability tab](/docs/app-details#portability) shows. Give an app's name, its compose file or the folder it's in; the folder you're in unless you say. A file or folder is checked without Quayside running, so it fits a CI job. `--engine <engine>` lists what to change on that engine and exits with 1 when something stops the app there |
@@ -64,6 +75,8 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
 | `quayside sandbox` | Lists [sandboxes](/docs/sandboxes). `presets` lists the agent presets and `new <name>` makes a sandbox, from one or not. `start`, `stop` and `exec` work on one by name, `expose <name> <port>` opens one of its ports on 127.0.0.1, and `record <name>` prints its [flight record](/docs/sandboxes#flight-recorder). [Sandboxes](/docs/sandboxes#from-a-terminal) has the options |
 | `quayside update check` | Whether a newer Quayside is out. `--channel preview` checks preview builds |
+| `quayside mirrors` | The [registry mirrors](/docs/settings#mirrors), each with its health and how many pulls it served since Quayside started, and whether the engine in use pulls through them. `test` runs Settings' **Test** on each saved mirror, or on one you give by its address |
+| `quayside proxy` | The [proxy settings](/docs/network-settings), what each address Quayside reaches goes through, and whether the engine and new containers use them. `test` runs Settings' **Test** |
 | `quayside features` | Lists [Labs](/docs/labs) features. `on <feature>` and `off <feature>` turn one on or off |
 | `quayside policy check <image>` | Whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the engine in use, and why not. It exits with code 7 when they don't. `policy templates <folder>` writes the [templates for IT](/docs/managed-settings#templates-for-it) there, without Quayside running |
 | `quayside bundle` | [Offline bundles](/docs/offline). `show <file>` lists what one holds without Quayside running, `create <file>` makes one (`--include` chooses the parts, such as `cosign,helpers`), and `install <file>` checks every file, then installs it |
@@ -86,7 +99,11 @@ A container can be named by its name, its ID or the start of its ID. A word that
 
 `quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside volumes restore` names the save point or backup it puts back and the containers that stop while it copies. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on. `quayside init` names the files it's about to write, with how each one it replaces changes. `quayside cluster setup` lists the downloads, containers, volumes and ports it makes, and `quayside cluster upgrade`, `reset` and `remove` say what happens to the cluster's workloads and data. `quayside convert --out` names the files it would replace, and `--deploy` prints what changes in the cluster, object by object, before it asks.
 
+`quayside apps up` asks when the app's checks find a problem, and `quayside apps down` names the containers it deletes and, with `--volumes`, says the data in its volumes goes too. `quayside container duplicate` lists what the copy gets, `quayside container export` asks before it replaces a file, and `quayside debug --way copy` says what it copies into the container. `quayside doctor`, `quayside trace` and `quayside gpus check` ask before pulling the image they run in. `quayside remote remove`, `quayside builders create` and `remove`, and `quayside devcontainers rebuild` say what they do first.
+
 Add `--yes` (`-y`) to go ahead without being asked, and `--accept-license` to accept a template's licenses. When there's no terminal to ask in, as in a script, these commands do nothing without them and exit with code 2. A feature your organization manages stays as its policy sets it.
+
+`quayside remote add` and `quayside remote test` show a host key that nothing on this computer trusts yet, with its fingerprint, and trust it only when you answer yes. `--yes` doesn't trust one: in a script, `--host-key <fingerprint>` trusts the key it names, and the command stops with code 7 when the host offers another.
 
 ### Run a command in a sandbox
 
@@ -95,6 +112,35 @@ quayside sandbox exec untrusted-pr -- npm test
 ```
 
 The output arrives as it's written, with the command's standard error on standard error, and `quayside` exits with the command's own exit code. `-w <path>` runs it in a folder inside the sandbox.
+
+### Find where a request stops
+
+`quayside trace` and `quayside doctor` print each step as it settles, then what was found and what to change:
+
+```text
+> quayside trace shop-web-1 db:5432
+✓ Start a probe in web's network  Started busybox:1.37 in web's network
+✓ Look up db                      db → 172.20.0.3 (12 ms)
+✓ Check for a shared network      Both are on shop_default
+✗ Check what db listens on        Nothing in db listens on port 5432
+    It listens on 5433 instead.
+✗ Connect to db                   172.20.0.3:5432 refused the connection (4 ms)
+    The address answered, but nothing accepted connections on that port.
+○ Send an HTTP request            Skipped: the connection didn't succeed.
+
+✗ Nothing in db listens on port 5432.
+db listens on 5433. Use 5433 instead, or change the app's port.
+```
+
+`--json` adds each step's commands and their output, as the window's evidence shows them. The exit code is 1 when the request doesn't get through.
+
+### Open a debug shell
+
+```sh
+quayside debug rates
+```
+
+The shell runs in this terminal, with the container's processes and network, and its files at `/target`. Nothing is written into the container unless you choose `--way copy`, which copies BusyBox into it for the shell's lifetime and asks first. When you leave the shell, Quayside removes the toolbox or the copy.
 
 ### Check images for updates
 
@@ -139,20 +185,20 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | Code | Meaning |
 |---|---|
 | 0 | It worked |
-| 1 | It failed, a check in `quayside diagnose` failed, `quayside images updates` couldn't check the image it was given, or `quayside check --engine` found a blocker |
+| 1 | It failed, a check in `quayside diagnose` failed, `quayside images updates` couldn't check the image it was given, `quayside check --engine` found a blocker, a test, trace or `quayside doctor` found where things break, or a Bake target didn't build |
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
-| 5 | There's no container, image, volume, sandbox, test session, engine or page by that name, or Quayside's cluster isn't set up |
+| 5 | There's no container, app, image, volume, sandbox, test session, engine, builder, dev container or page by that name, or Quayside's cluster isn't set up |
 | 6 | The engine or this OS can't do it, or the Labs feature is off |
 | 7 | You answered no, or your organization's policy doesn't allow it |
 | 130 | It was cancelled before it finished |
 
-`quayside sandbox exec` exits with the command's exit code instead. <kbd>Ctrl</kbd> <kbd>C</kbd> stops `quayside` as it stops any program, and your shell reports that its own way, such as 130 in bash.
+`quayside sandbox exec` exits with the command's exit code instead, and `quayside debug` with the shell's. <kbd>Ctrl</kbd> <kbd>C</kbd> stops `quayside` as it stops any program, and your shell reports that its own way, such as 130 in bash.
 
 ## Tab completion
 
-Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, images, volumes, sandboxes and Labs features, and the k3s versions Quayside's cluster can run. Add the line for your shell to its profile, then open a new terminal:
+Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, apps, images, volumes, sandboxes, dev containers, builders, remote engines and Labs features, and the k3s versions Quayside's cluster can run. Add the line for your shell to its profile, then open a new terminal:
 
 | Shell | Line | Where |
 |---|---|---|

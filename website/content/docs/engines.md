@@ -274,6 +274,30 @@ Get-Service ssh-agent | Set-Service -StartupType Automatic -PassThru | Start-Ser
 
 A key without a passphrase works without the agent: choose it under **Key file**.
 
+### From a terminal
+
+[`quayside remote`](/docs/command-line) lists your remote engines with their state, version and round trip, and `quayside engine use <name>` switches to one. `quayside remote test <name>` runs the connection test on a saved engine, step by step, and `quayside remote test <host>` tries a host first. `quayside remote add <name> <host>` tests the host's engine, then saves it:
+
+```text
+> quayside remote add build-box dev@build-box.lan
+✓ SSH client    OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2
+✗ SSH connects  build-box.lan offered a host key nothing on this computer trusts yet.
+    Compare the fingerprint with build-box.lan's own (on build-box.lan, run: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Trust it only if they match.
+dev@build-box.lan offered the ED25519 host key SHA256:Xm2fQ0vXH8KcbR1o5Ywk3E9Zk7JqL4uTn6aPdS1hGc0.
+Trust dev@build-box.lan's host key? [y/N] y
+✓ SSH client       OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2
+✓ SSH connects     Signed in as dev with publickey
+✓ Engine found     /usr/bin/docker
+✓ Version          Docker Engine 27.3.1
+✓ API reachable    Answered in 41 ms through docker system dial-stdio
+✓ Round-trip time  2 ms (median of 5)
+
+✓ Docker Engine 27.3.1 on build-box.lan is ready, 2 ms away.
+Added build-box (dev@build-box.lan).
+```
+
+`--podman` adds Podman, `--key <file>` signs in with a key file rather than the agent, and `--use` switches to the engine once it's added. A script can't answer the host key question, so it gives the fingerprint it expects with `--host-key`; Quayside trusts that key and no other. `quayside remote remove <name>` forgets an engine and its context after asking.
+
 ## Verified on every engine
 
 Every workflow marked Yes in the [engine compatibility](/docs/compatibility) matrix has run against a real engine. One live test suite runs the same workflows on WSL Containers, Docker Engine and Podman.
