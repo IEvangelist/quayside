@@ -2545,7 +2545,7 @@
 		"event": {
 			"moreFiles": {
 				"one": "and {{count}} more",
-				"other": "and {{count}} mores"
+				"other": "and {{count}} more"
 			},
 			"took": "in {{took}}",
 			"viewBuild": "View Build"

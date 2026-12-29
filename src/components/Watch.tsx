@@ -90,7 +90,7 @@ function EventRow({ event }: { event: WatchEvent }) {
         {event.files.length > 0 && (
           <p className="watch-event-files mono" translate="no">
             {event.files.join(", ")}
-            {event.moreFiles > 0 && <span className="subtle"> {t("watchParts.event.moreFiles", { one: "and {{count}} more", other: "and {{count}} mores" }, { count: event.moreFiles })}</span>}
+            {event.moreFiles > 0 && <span className="subtle"> {t("watchParts.event.moreFiles", { one: "and {{count}} more", other: "and {{count}} more" }, { count: event.moreFiles })}</span>}
           </p>
         )}
         {event.detail && <p className="watch-event-detail">{event.detail}</p>}
