@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { EngineGlyph } from "./art";
 import { updateStep, useEngineUpdateNotices, useEngineVersions, versionsOf } from "./EngineUpdates";
-import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -239,6 +239,8 @@ export function EngineSwitcher() {
   const { engines, active, activeInfo, connected, refresh, remote, remotes } = useEngine();
   const { notify } = useActivity();
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const t = useT();
   useEngineUpdateNotices(engines);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
@@ -271,9 +273,22 @@ export function EngineSwitcher() {
       </AriaButton>
       <Popover className="popover engine-popover" placement="bottom start" offset={6}>
         <Dialog className="engine-list" aria-label="Container engines">
-          <Heading slot="title" className="engine-list-title">
-            Container engines
-          </Heading>
+          <div className="engine-list-head">
+            <Heading slot="title" className="engine-list-title">
+              Container engines
+            </Heading>
+            <Button
+              size="sm"
+              variant="quiet"
+              icon={Gauge}
+              onPress={() => {
+                setOpen(false);
+                navigate("/engines");
+              }}
+            >
+              {t("engines.switcher.all", "All Engines")}
+            </Button>
+          </div>
           <ul className="engine-cards-list">
             {engines.map((info) => (
               <EngineCard key={info.kind} info={info} isCurrent={!remote && active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />

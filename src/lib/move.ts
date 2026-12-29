@@ -1,5 +1,34 @@
 import { useSyncExternalStore } from "react";
-import type { MovePlan, MoveProgress, MoveRequest } from "./api";
+import type { EngineKind, MovePlan, MoveProgress, MoveRequest } from "./api";
+
+/** What Move Here asked Move for (`?from=docker&to=wslc&app=storefront`): engines Move can use, and one item to tick. */
+export interface MoveAsk {
+  from: EngineKind | null;
+  to: EngineKind | null;
+  app: string | null;
+  container: string | null;
+  image: string | null;
+}
+
+/** Reads Move Here's request from the page's query, keeping only engines in `ready`. */
+export function moveAsk(params: URLSearchParams, ready: EngineKind[]): MoveAsk {
+  const engine = (key: string) => {
+    const value = params.get(key);
+    return ready.find((kind) => kind === value) ?? null;
+  };
+  const from = engine("from");
+  const to = engine("to");
+  const name = (key: string) => params.get(key)?.trim() || null;
+  return { from, to: to !== from ? to : null, app: name("app"), container: name("container"), image: name("image") };
+}
+
+/** Whether a plan has what Move Here asked for, and it can move: the sets to tick. */
+export function askedPicks(plan: MovePlan, ask: MoveAsk): { apps: string[]; containers: string[]; images: string[] } {
+  const apps = plan.apps.filter((a) => a.name === ask.app && !a.skip).map((a) => a.name);
+  const containers = plan.containers.filter((c) => c.name === ask.container && !c.skip).map((c) => c.name);
+  const images = plan.images.filter((i) => i.reference === ask.image).map((i) => i.reference);
+  return { apps, containers, images };
+}
 
 /** What a selection moves once its apps' and containers' volumes and images come along, as the
  * backend computes it. Items that come along are listed with the app or container they belong to. */

@@ -54,6 +54,15 @@ const SETTLE_MS = 5_000;
  */
 const USB_READ = "usb_devices";
 const USB_ROUTE = "/devices";
+/**
+ * The Engines page (src/lib/engineOverview.ts): one glance at each running engine every
+ * GLANCE_INTERVAL while it shows, none while it's hidden, and none from any other page. In this
+ * world two engines run, WSL Containers and Docker Engine. Glances are counted apart from the 16,
+ * as stats samples are, since the page reads every engine rather than the one in use.
+ */
+const GLANCE = "overview_glance";
+const GLANCE_ROUTE = "/engines";
+const RUNNING_ENGINES = 2;
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
@@ -111,6 +120,7 @@ const ROUTES = [
   "/ports",
   USB_ROUTE,
   "/storage",
+  "/engines",
   "/machines",
   "/machines/wsl/Ubuntu-24.04",
   "/sandboxes",
@@ -161,19 +171,21 @@ function show(state: DocumentVisibilityState) {
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
 
-/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples, model scans and USB reads (which take no engine) on their own. */
+/** The engine calls made since `seq`, counted by command, with live stats samples and the Engines page's glances apart, and GPU and energy samples, model scans and USB reads (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
   const counts = new Map<string, number>();
   for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
   const all = [...counts.values()].reduce((a, b) => a + b, 0);
   const samples = [...counts].filter(([cmd]) => SAMPLING.has(cmd)).reduce((a, [, n]) => a + n, 0);
+  // A remote engine's glance names it by id rather than an engine kind, so every glance is counted here.
+  const glances = calls().filter((c) => c.seq > seq && c.cmd === GLANCE).length;
   const gpu = calls().filter((c) => c.seq > seq && c.cmd === GPU_SAMPLING).length;
   const energy = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_SAMPLING).length;
   const energyReads = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_STATUS).length;
   const scans = calls().filter((c) => c.seq > seq && c.cmd === MODEL_SCAN).length;
   const machines = calls().filter((c) => c.seq > seq && c.cmd === MACHINES_LIST).length;
   const usb = calls().filter((c) => c.seq > seq && c.cmd === USB_READ).length;
-  return { all, polls: all - samples, samples, gpu, energy, energyReads, scans, machines, usb, counts };
+  return { all, polls: all - samples - (counts.get(GLANCE) ?? 0), samples, glances, gpu, energy, energyReads, scans, machines, usb, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -260,6 +272,7 @@ beforeAll(async () => {
     import("../../components/EnergyStats"),
     import("../../components/EnergyStatus"),
     import("../../pages/Machines"),
+    import("../../pages/Engines"),
   ]);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
 }, 60_000);
@@ -314,10 +327,13 @@ describe("the polling budget", () => {
     const maxMachineReads = 60_000 / MACHINES_INTERVAL;
     const { USB_REFRESH } = await import("../../lib/usbDevices");
     const maxUsbReads = 60_000 / USB_REFRESH;
+    const { GLANCE_INTERVAL } = await import("../../lib/engineOverview");
+    const maxGlances = (60_000 / GLANCE_INTERVAL) * RUNNING_ENGINES;
     const results: {
       route: string;
       polls: number;
       samples: number;
+      glances: number;
       gpu: number;
       energy: number;
       energyReads: number;
@@ -325,6 +341,7 @@ describe("the polling budget", () => {
       machines: number;
       usb: number;
       hidden: number;
+      hiddenGlances: number;
       hiddenGpu: number;
       hiddenEnergy: number;
       hiddenScans: number;
@@ -357,6 +374,7 @@ describe("the polling budget", () => {
         route,
         polls: visible.polls,
         samples: visible.samples,
+        glances: visible.glances,
         gpu: visible.gpu,
         energy: visible.energy,
         energyReads: visible.energyReads + hidden.energyReads,
@@ -364,6 +382,7 @@ describe("the polling budget", () => {
         machines: visible.machines,
         usb: visible.usb,
         hidden: hidden.all,
+        hiddenGlances: hidden.glances,
         hiddenGpu: hidden.gpu,
         hiddenEnergy: hidden.energy,
         hiddenScans: hidden.scans,
@@ -400,6 +419,9 @@ describe("the polling budget", () => {
       ...(r.scans > (MODEL_ROUTES.has(r.route) ? maxScans : 0) ? [`${r.route}: ${r.scans} model server scans a minute; only Models and AI setup ask, one every ${SCAN_INTERVAL / 1000} s`] : []),
       ...(r.hiddenScans > 0 ? [`${r.route}: ${r.hiddenScans} model server scans a minute while hidden`] : []),
       ...(r.route === "/models" && r.scans === 0 ? [`${r.route}: no model server scans while showing`] : []),
+      ...(r.glances > (r.route === GLANCE_ROUTE ? maxGlances : 0) ? [`${r.route}: ${r.glances} engine glances a minute; only the Engines page glances, at each running engine every ${GLANCE_INTERVAL / 1000} s, ${maxGlances} here`] : []),
+      ...(r.hiddenGlances > 0 ? [`${r.route}: ${r.hiddenGlances} engine glances a minute while hidden`] : []),
+      ...(r.route === GLANCE_ROUTE && r.glances === 0 ? [`${r.route}: no engine glances while showing`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);

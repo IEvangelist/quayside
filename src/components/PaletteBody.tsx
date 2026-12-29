@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -108,6 +108,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]
         : []),
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      { id: "go-engines", label: t("palette.go.engines", "Go to Engines"), icon: Gauge, run: () => navigate("/engines") },
       ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: "Go to Machines", icon: Server, run: () => navigate("/machines") }] : []),
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
@@ -303,16 +304,20 @@ export function PaletteBody({ close }: { close: () => void }) {
     return { items, onScreen: here?.name ?? null };
   }, [activeInfo, containers, pathname, typedAny]);
 
-  const shown = useMemo(
-    () =>
-      withAsk(filterSections(withContainerOps(sections, containerOps.items, containerOps.onScreen), query, contains), query, aiOn, (q): Command => ({
-        id: "ask-quayside",
-        label: `Ask Quayside: ${q}`,
-        icon: Sparkles,
-        run: () => askQuestion(q),
-      })),
-    [sections, containerOps, query, contains, aiOn],
-  );
+  const shown = useMemo(() => {
+    const filtered = filterSections(withContainerOps(sections, containerOps.items, containerOps.onScreen), query, contains);
+    // What's typed can be looked for on every engine at once, on the Engines page.
+    const text = query.trim();
+    const find: Section[] = text
+      ? [{ id: "find-engines", title: t("palette.find.title", "Every engine"), items: [{ id: "find-on-engines", label: t("palette.find.label", "Find on Every Engine: {{text}}", { text }), icon: Gauge, run: () => navigate(`/engines?q=${encodeURIComponent(text)}`) }] }]
+      : [];
+    return withAsk([...filtered, ...find], query, aiOn, (q): Command => ({
+      id: "ask-quayside",
+      label: `Ask Quayside: ${q}`,
+      icon: Sparkles,
+      run: () => askQuestion(q),
+    }));
+  }, [sections, containerOps, query, contains, aiOn, t, navigate]);
   const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
 
   return (

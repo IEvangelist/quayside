@@ -40,6 +40,7 @@ pub(crate) const PAGES: &[&str] = &[
     "models",
     "tests",
     "move",
+    "engines",
     "security",
     "settings",
     "diagnostics",

@@ -77,6 +77,7 @@ const pages = {
   tests: () => import("./pages/Tests"),
   machines: () => import("./pages/Machines"),
   windowsContainers: () => import("./pages/WindowsContainers"),
+  engines: () => import("./pages/Engines"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -132,6 +133,7 @@ const TestSessionPage = page(pages.tests, (m) => m.TestSessionPage);
 const MachinesPage = page(pages.machines, (m) => m.MachinesPage);
 const MachineDetailPage = page(pages.machines, (m) => m.MachineDetailPage);
 const WindowsContainersPage = page(pages.windowsContainers, (m) => m.WindowsContainersPage);
+const EnginesPage = page(pages.engines, (m) => m.EnginesPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -255,6 +257,7 @@ const titles: [RegExp, string | ((t: Translate) => string)][] = [
   [/^\/(?:extensions\/.+|ext\/)/, "Extension"],
   [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
+  [/^\/engines/, (t) => t("nav.engines", "Engines")],
   [/^\/windows-containers/, "Windows containers"],
   [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
@@ -450,6 +453,7 @@ function Workspace() {
               <Route path="/diagnostics" element={<DiagnosticsPage />} />
               <Route path="/compatibility" element={<CompatibilityPage />} />
               <Route path="/windows-containers" element={<WindowsContainersPage />} />
+              <Route path="/engines" element={<EnginesPage />} />
               <Route path="*" element={<Navigate to="/containers" replace />} />
             </Routes>
           </Suspense>

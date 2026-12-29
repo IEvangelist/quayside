@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Blocks, Boxes, Check, CircleCheck, CircleSlash, CircleX, HardDrive, Layers, LoaderCircle, RefreshCw, TriangleExclamationPoint, Truck } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "react-aria-components";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
 import { Banner, Button, EmptyState, Segmented, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type EngineKind, type MoveItemStatus, type MovePlan, type MoveRequest } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
-import { moveSelection, setMoveState, useMoveState } from "../lib/move";
+import { askedPicks, moveAsk, moveSelection, setMoveState, useMoveState } from "../lib/move";
 import { blockersOn, namesList } from "../lib/portability";
 import { useUi } from "../lib/ui";
 import { MoveReport, MoveVerdict, PortabilityBlockers, useMovePortability } from "../components/Portability";
@@ -93,10 +93,14 @@ export function MovePage() {
   const move = useMoveState();
   const ready = engines.filter((e) => e.state.kind === "ready");
   const nameOf = (kind: EngineKind | null) => engines.find((e) => e.kind === kind)?.displayName ?? "the engine";
+  // Move Here on the Engines page opens this page with the engines and what to move in the query.
+  const [params] = useSearchParams();
+  const [ask] = useState(() => moveAsk(params, ready.map((e) => e.kind)));
+  const asked = useRef(false);
 
   // From another ready engine into the one in use is the usual move, so start there.
-  const [source, setSource] = useState<EngineKind | null>(() => ready.find((e) => e.kind !== active?.kind)?.kind ?? ready[0]?.kind ?? null);
-  const [target, setTarget] = useState<EngineKind | null>(() => (active && ready.some((e) => e.kind === active.kind) ? active.kind : null));
+  const [source, setSource] = useState<EngineKind | null>(() => ask.from ?? ready.find((e) => e.kind !== active?.kind)?.kind ?? ready[0]?.kind ?? null);
+  const [target, setTarget] = useState<EngineKind | null>(() => ask.to ?? (active && ready.some((e) => e.kind === active.kind) ? active.kind : null));
   useEffect(() => {
     if (source && target === source) setTarget(ready.find((e) => e.kind !== source)?.kind ?? null);
     if (!target && source) setTarget(ready.find((e) => e.kind !== source)?.kind ?? null);
@@ -120,6 +124,15 @@ export function MovePage() {
     setVolumes(new Set());
     setImages(new Set());
   }, [source]);
+  // Ticks what Move Here asked for, once its engine's plan has it.
+  useEffect(() => {
+    if (asked.current || !plan.data || plan.data.source !== ask.from) return;
+    asked.current = true;
+    const picks = askedPicks(plan.data, ask);
+    setApps(new Set(picks.apps));
+    setContainers(new Set(picks.containers));
+    setImages(new Set(picks.images));
+  }, [plan.data, ask]);
 
   const selection = useMemo(() => (plan.data ? moveSelection(plan.data, apps, containers, volumes, images) : null), [plan.data, apps, containers, volumes, images]);
   const total = apps.size + containers.size + (selection?.volumes.size ?? 0) + (selection?.images.size ?? 0);

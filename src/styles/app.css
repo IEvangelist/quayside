@@ -25090,6 +25090,391 @@ button.flight-row-head[data-focus-visible] {
   margin-inline-start: auto;
 }
 
+/* The switcher's title row, with All Engines beside it. */
+.engine-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s2);
+}
+
+/* ───────────── Every engine at once ───────────── */
+
+/* A tile per engine: its name and lamp, a manifest of what it runs, then what's on it. */
+.engine-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.engine-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-plate);
+  transition-property: border-color, background-color;
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-out);
+}
+
+.engine-tile[data-in-use] {
+  border-color: color-mix(in oklab, var(--accent), var(--line) 55%);
+}
+
+/* Engines that aren't running keep their color in reserve, as the switcher's cards do. */
+.engine-tile:not([data-running]) .engine-logo {
+  filter: grayscale(1);
+  opacity: var(--opacity-half);
+}
+
+.engine-tile-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.engine-tile-title {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.engine-tile-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.engine-tile-where {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.engine-tile-lamp {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.engine-tile-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.engine-tile-why,
+.engine-tile-note,
+.engine-tile-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.engine-tile-why p {
+  margin: 0 0 var(--s2);
+}
+
+.engine-tile-why[data-tone="danger"] p {
+  color: var(--danger-ink);
+}
+
+.engine-tile-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+/* The manifest: two facts a row, the last change across both. */
+.engine-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2) var(--s4);
+  margin: 0;
+}
+
+.engine-fact {
+  display: grid;
+  align-content: start;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.engine-fact[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.engine-fact dt {
+  color: var(--ink-3);
+}
+
+.engine-fact dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+}
+
+.engine-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+}
+
+.engine-change {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.engine-change .subtle {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* What's on it: each app whole and each container outside apps, with Open or Move Here. */
+.engine-tile-cargo {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1-5);
+  min-width: 0;
+}
+
+.engine-tile-label {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.engine-cargo {
+  display: grid;
+  gap: var(--s0-5);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.engine-cargo-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s0-5) var(--s1);
+  border-radius: var(--r2);
+}
+
+.engine-cargo-row:hover {
+  background: var(--surface-hover);
+}
+
+.engine-cargo-grip {
+  display: grid;
+  place-items: center;
+  width: var(--s4);
+  height: var(--s6);
+  color: var(--ink-3);
+}
+
+.engine-cargo-row[data-movable] .engine-cargo-grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.engine-cargo-text {
+  display: grid;
+  min-width: 0;
+}
+
+.engine-cargo-detail {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+/* Dragging onto the engine in use: the tile says it takes it, the ghost follows the pointer. */
+:root[data-dragging="move"],
+:root[data-dragging="move"] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.engine-tile[data-dropping] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.engine-tile[data-over] {
+  background: var(--accent-soft);
+}
+
+.engine-tile-drop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s4);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--surface-1), transparent 12%);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  pointer-events: none;
+}
+
+.engine-tile[data-over] .engine-tile-drop {
+  background: color-mix(in oklab, var(--accent-soft), transparent 8%);
+}
+
+.engine-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  max-width: 20rem;
+  padding: var(--s1) var(--s2);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  pointer-events: none;
+  transform: translate(calc(var(--drag-x) + var(--s3)), calc(var(--drag-y) + var(--s3)));
+}
+
+.engine-drag-ghost[data-over] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Finding things on every engine: containers by engine, images with every engine that has them. */
+.engines-results {
+  display: grid;
+  gap: var(--s4);
+}
+
+.engines-results-summary {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.engines-results-section {
+  display: grid;
+  gap: var(--s2);
+}
+
+.engines-results-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.engines-result-group {
+  display: grid;
+  gap: var(--s1-5);
+}
+
+.engines-result-engine {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.engines-result-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.engines-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+}
+
+.engines-result + .engines-result {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.engines-result-text {
+  display: grid;
+  min-width: 0;
+}
+
+.engines-image-on {
+  overflow-wrap: anywhere;
+}
+
+.engines-skipped,
+.engines-elsewhere {
+  display: grid;
+  gap: var(--s2);
+}
+
+.engines-skipped ul,
+.engines-elsewhere ul {
+  display: grid;
+  gap: var(--s1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.engines-skipped li,
+.engines-elsewhere li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.engines-skipped li > svg,
+.engines-elsewhere li .lamp {
+  flex: none;
+  margin-top: var(--s0-5);
+}
+
+.engines-foot {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+@media (forced-colors: active) {
+  .engine-tile[data-over] {
+    outline: var(--ring) solid Highlight;
+  }
+
+  .engine-drag-ghost {
+    border-color: CanvasText;
+  }
+}
+
 .remote-status {
   gap: var(--s2);
   max-width: 24rem;

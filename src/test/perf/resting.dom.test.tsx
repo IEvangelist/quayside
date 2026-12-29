@@ -108,6 +108,7 @@ beforeAll(async () => {
     import("../../pages/Ports"),
     import("../../pages/Sandboxes"),
     import("../../pages/Templates"),
+    import("../../pages/Engines"),
     import("../../lib/insightsRunner"),
     import("../../lib/backgroundDiagnosis"),
     import("../../components/ai/AskDock"),

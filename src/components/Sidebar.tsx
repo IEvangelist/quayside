@@ -8,6 +8,7 @@ import {
   EthernetPort,
   Eye,
   EyeOff,
+  Gauge,
   Group,
   Hammer,
   HardDrive,
@@ -154,6 +155,7 @@ function useGroups(t: Translate): NavGroup[] {
           icon: TestTubeDiagonal,
           label: t("nav.tests", "Tests"),
         },
+        { to: "/engines", icon: Gauge, label: t("nav.engines", "Engines") },
         ...(machines
           ? [
               {

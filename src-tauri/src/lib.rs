@@ -44,6 +44,7 @@ mod notes;
 mod migrate;
 mod org;
 mod otel;
+mod overview;
 mod mounts;
 mod home;
 mod host;
@@ -316,6 +317,8 @@ pub fn run() {
             engine::remote::commands::remote_engine_add,
             engine::remote::commands::remote_engine_remove,
             engine::remote::commands::remote_engine_select,
+            overview::commands::overview_glance,
+            overview::commands::overview_images,
             migrate::move_plan,
             migrate::move_run,
             storage::storage_overview,

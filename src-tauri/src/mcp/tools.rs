@@ -72,6 +72,7 @@ mod kubernetes;
 mod machines;
 mod models;
 mod organization;
+mod overview;
 mod podman;
 mod remote;
 mod sandbox;
@@ -584,6 +585,16 @@ pub const SPECS: &[Spec] = &[
         open_world: true,
     },
     reader(
+        "glance_engines",
+        "Glance at Every Engine",
+        "Every engine at once, here and remote: each running one's containers, apps, CPU, memory, disk and last change, and why the others weren't read. Starts no engine.",
+    ),
+    reader(
+        "find_on_engines",
+        "Find on Every Engine",
+        "Finds containers and images by name on every running engine, and says which engines it didn't search and why. Starts no engine.",
+    ),
+    reader(
         "helm_list",
         "List Helm Releases",
         "Helm releases in the Kubernetes context picked on Quayside's Apps page: chart and version, app version, revision, status and when each changed. Give namespace for one.",
@@ -803,6 +814,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "timeline", summary: "what changed on an app or container, and who did it", tools: &["get_timeline"] },
     Toolset { name: "containers", summary: "rename containers, commit them to images", tools: &["rename_container", "commit_container"] },
     Toolset { name: "remote", summary: "engines on other computers", tools: &["list_remote_engines", "test_remote_engine"] },
+    Toolset { name: "overview", summary: "every engine at once, and finding things on all of them", tools: &["glance_engines", "find_on_engines"] },
     Toolset { name: "logs", summary: "search logs with a query language, and log alert rules", tools: &["query_logs", "get_log_alerts"] },
     Toolset {
         name: "kubernetes",
@@ -1080,6 +1092,7 @@ fn schema(name: &str) -> Value {
             &["template"],
         ),
         "test_remote_engine" => object(json!({ "engine": { "type": "string", "description": "A name from list_remote_engines." } }), &["engine"]),
+        "find_on_engines" => object(json!({ "text": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Part of a name, such as postgres." } }), &["text"]),
         "pull_model" => object(
             json!({
                 "model": { "type": "string", "description": "As the server names it: llama3.2:1b for Ollama, ai/smollm2 for Model Runner." },
@@ -1653,6 +1666,8 @@ fn needs_engine(name: &str) -> bool {
             | "propose_container_files"
             | "list_remote_engines"
             | "test_remote_engine"
+            | "glance_engines"
+            | "find_on_engines"
             | "get_resource_saver"
             | "rest_engine"
             | "list_machines"
@@ -2236,6 +2251,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             remote::list(ctx).await.map(render)
         }),
         "test_remote_engine" => boxed(move || async move { remote::test(ctx, parse(args)?).await.map(render) }),
+        "glance_engines" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            overview::glance(ctx).await.map(render)
+        }),
+        "find_on_engines" => boxed(move || async move { overview::find(ctx, parse(args)?).await.map(render) }),
         "helm_list" | "helm_history" | "get_metrics" | "helm_upgrade" | "helm_rollback" => kubernetes::call(ctx, spec, name, args, consent),
         "get_wsl_storage" => boxed(move || async move {
             parse::<NoArgs>(args)?;

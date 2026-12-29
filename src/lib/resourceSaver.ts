@@ -197,6 +197,9 @@ export const READS = new Set([
   // USB devices where the engine's containers run, and which containers have them.
   "usb_engine",
   "containers_devices",
+  // The Engines page's glance at each engine, and its images for a search.
+  "overview_glance",
+  "overview_images",
 ]);
 
 /** Commands that name the engine as `kind`. */
