@@ -221,6 +221,8 @@ The tile of a running engine shows:
 - its last change, such as a container that stopped with exit code 137;
 - its apps and the containers outside apps, running ones first, with **Open** on the engine in use and **Move Here** on the others.
 
+The tile of the remote engine in use also counts its ports [forwarded to this computer](#forward-ports-to-this-computer), with a lamp for any that are reconnecting or that the host refused. The count opens the [Ports](/docs/ports) page.
+
 The tile of an engine that isn't running says why, and Quayside doesn't start it. Each tile's button is the engine switcher's: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine, **Wake Now** on an engine [Resource saver](#resource-saver) rests. Switching asks first when an app has something the new engine refuses, as the switcher does. Windows containers' tile says it runs Windows images only.
 
 **Move Here** opens [Move](#move-to-another-engine) from that engine to the one in use, with the app, container or image ticked and how it will run there. Dragging a row by its grip onto the engine in use does the same, and <kbd>Esc</kbd> cancels the drag. Move works between engines on this computer, so a remote engine's rows don't offer it, and neither do Windows containers and the Linux engines, since an image built for one doesn't run on the other.
