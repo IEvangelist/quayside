@@ -41,7 +41,8 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, Skele
 import { api, type BakeOrigin, type BuildProgress, type BuildRecord, type BuildSpec, type BuildStatus, type BuildStep, type CacheOption, type EngineKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CodeView } from "../components/FilePreview";
@@ -62,31 +63,56 @@ import { BuildkitHistory } from "../components/BuildkitHistory";
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
 
-const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
-  { id: "steps", label: "Steps", className: "col-steps", min: 120, max: 260, hide: 2 },
-  { id: "duration", label: "Duration", className: "col-duration", min: 72, hide: 1, keep: true },
-  { id: "started", label: "Started", className: "col-created", min: 96, hide: 3, keep: true },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+const BUILD_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
+  { id: "name", className: "", min: 160, max: 380, grow: 1 },
+  { id: "status", className: "col-status", min: 96, max: 200, keep: true },
+  { id: "steps", className: "col-steps", min: 120, max: 260, hide: 2 },
+  { id: "duration", className: "col-duration", min: 72, hide: 1, keep: true },
+  { id: "started", className: "col-created", min: 96, hide: 3, keep: true },
+  { id: "actions", className: "col-actions", fixed: true },
 ];
 
-const LAMPS: Record<BuildStatus, LampSpec> = {
-  running: { tone: "info", label: "Building", icon: LoaderCircle, spin: true },
-  succeeded: { tone: "ok", label: "Succeeded", icon: CircleCheck },
-  failed: { tone: "danger", label: "Failed", icon: CircleX },
-  cancelled: { tone: "idle", label: "Cancelled", icon: CircleSlash },
-  interrupted: { tone: "warn", label: "Interrupted", icon: TriangleExclamationPoint },
+/** The builds table's headers. */
+const buildColumnLabels = (t: Translate): Record<string, string> => ({
+  name: t("builds.column.image", "Image"),
+  status: t("builds.column.status", "Status"),
+  steps: t("builds.column.steps", "Steps"),
+  duration: t("builds.column.duration", "Duration"),
+  started: t("builds.column.started", "Started"),
+  actions: t("builds.column.actions", "Actions"),
+});
+
+const LAMP_LOOKS: Record<BuildStatus, Omit<LampSpec, "label">> = {
+  running: { tone: "info", icon: LoaderCircle, spin: true },
+  succeeded: { tone: "ok", icon: CircleCheck },
+  failed: { tone: "danger", icon: CircleX },
+  cancelled: { tone: "idle", icon: CircleSlash },
+  interrupted: { tone: "warn", icon: TriangleExclamationPoint },
 };
+
+/** A build's lamp: its status as a shape and a word. */
+function lampFor(t: Translate, status: BuildStatus): LampSpec {
+  const label = {
+    running: t("builds.status.running", "Building"),
+    succeeded: t("builds.status.succeeded", "Succeeded"),
+    failed: t("builds.status.failed", "Failed"),
+    cancelled: t("builds.status.cancelled", "Cancelled"),
+    interrupted: t("builds.status.interrupted", "Interrupted"),
+  }[status];
+  return { ...LAMP_LOOKS[status], label };
+}
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** A cache option in a few words: its folder or reference, or that it's in the image. */
-const cacheWords = (c: CacheOption) => `${c.kind === "inline" ? "Inside the image" : c.location}${c.allStages ? " (every stage)" : ""}`;
+const cacheWords = (t: Translate, c: CacheOption) => {
+  const where = c.kind === "inline" ? t("builds.cache.inline", "Inside the image") : c.location;
+  return c.allStages ? t("builds.cache.everyStage", "{{cache}} (every stage)", { cache: where }) : where;
+};
 
 /** What people call a build: its first tag, its Bake target's name, or the folder it was built from. */
-export function buildName(spec: BuildSpec, bake?: Pick<BakeOrigin, "target"> | null) {
-  return spec.tags[0] || bake?.target || folderName(spec.context) || "Untitled build";
+export function buildName(t: Translate, spec: BuildSpec, bake?: Pick<BakeOrigin, "target"> | null) {
+  return spec.tags[0] || bake?.target || folderName(spec.context) || t("builds.untitled", "Untitled build");
 }
 
 function elapsed(r: Pick<BuildRecord, "startedMs" | "finishedMs">, now: number) {
@@ -100,12 +126,12 @@ export function stepSummary(progress: BuildProgress) {
   return { total, cached };
 }
 
-function relative(ms: number, now: number) {
+function relative(t: Translate, ms: number, now: number) {
   const s = Math.round((now - ms) / 1000);
-  if (s < 45) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86_400) return pluralize(Math.round(s / 3600), "hour") + " ago";
-  return pluralize(Math.round(s / 86_400), "day") + " ago";
+  if (s < 45) return t("builds.ago.now", "just now");
+  if (s < 3600) return t("builds.ago.minutes", "{{count}} min ago", { count: Math.round(s / 60) });
+  if (s < 86_400) return t("builds.ago.hours", { one: "{{count}} hour ago", other: "{{count}} hours ago" }, { count: Math.round(s / 3600) });
+  return t("builds.ago.days", { one: "{{count}} day ago", other: "{{count}} days ago" }, { count: Math.round(s / 86_400) });
 }
 
 const absolute = (ms: number) => new Date(ms).toLocaleString();
@@ -115,8 +141,8 @@ function useNow(live: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!live) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, [live]);
   return live ? now : Date.now();
 }
@@ -132,6 +158,7 @@ function useBuilds(engine: EngineKind) {
 
 /** Build again, edit and build again, cancel and delete, shared by the list and the detail page. A Bake target runs again through Bake. */
 function useBuildActions() {
+  const t = useT();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { build, cancel, notify } = useActivity();
@@ -153,35 +180,37 @@ function useBuildActions() {
     },
     remove: async (r: BuildRecord, after?: () => void) => {
       const ok = await confirm({
-        title: `Delete this build of ${buildName(r.spec, r.bake)}?`,
-        body: "Its record and log are removed from Quayside's history. The image it built isn't touched.",
-        confirmLabel: "Delete Build",
+        title: t("builds.buildActions.deleteTitle", "Delete this build of {{name}}?", { name: buildName(t, r.spec, r.bake) }),
+        body: t("builds.buildActions.recordLogRemovedQuaysides", "Its record and log are removed from Quayside's history. The image it built isn't touched."),
+        confirmLabel: t("builds.buildActions.deleteBuild", "Delete Build"),
       });
       if (!ok) return;
       await api.buildDelete(r.id).then(
         () => (refresh(), after?.()),
-        (e: { message: string }) => notify({ tone: "danger", title: "Couldn't delete the build", description: e.message }, "failure"),
+        (e: { message: string }) => notify({ tone: "danger", title: t("builds.buildActions.couldntDeleteBuild", "Couldn't delete the build"), description: e.message }, "failure"),
       );
     },
   };
 }
 
 function CacheMeter({ total, cached }: { total: number; cached: number }) {
+  const t = useT();
   if (total === 0) return <span className="subtle">—</span>;
   return (
-    <span className="cache-meter" title={`${cached} of ${pluralize(total, "step")} came from the cache`}>
+    <span className="cache-meter" title={t("builds.cacheMeter.fromCache", { one: "{{cached}} of {{count}} step came from the cache", other: "{{cached}} of {{count}} steps came from the cache" }, { cached, count: total })}>
       <span className="cache-bar" aria-hidden="true">
         <span style={{ width: `${(cached / total) * 100}%` }} />
       </span>
       <span className="num">
-        {pluralize(total, "step")}
-        {cached > 0 && <span className="subtle"> · {cached} cached</span>}
+        {t("builds.cacheMeter.steps", { one: "{{count}} step", other: "{{count}} steps" }, { count: total })}
+        {cached > 0 && <span className="subtle"> {t("builds.cacheMeter.cached", "· {{count}} cached", { count: cached })}</span>}
       </span>
     </span>
   );
 }
 
 export function BuildsPage() {
+  const t = useT();
   const engine = useActiveKind();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -199,17 +228,18 @@ export function BuildsPage() {
   const openDockerfile = (path: string) => {
     if (isBakeFile(path)) return navigate(bakeHref({ folder: folderOf(path), files: [path] }));
     return api.buildResolveDrop(path).then(
-      (t) => navigate(workbenchHref(t.file, t.context)),
+      (target) => navigate(workbenchHref(target.file, target.context)),
       async (e: { message: string }) => {
+        // i18n-ignore: the engine's message, which stays English
         const noDockerfile = e.message.startsWith("There's no Dockerfile in");
         const bakeFolder = noDockerfile ? await buildkitApi.bakeFiles(path).catch(() => null) : null;
         if (bakeFolder?.files.length) return navigate(bakeHref({ folder: bakeFolder.folder, files: [] }));
         notify(
           {
             tone: "danger",
-            title: "That isn't a Dockerfile",
+            title: t("builds.isntDockerfile", "That isn't a Dockerfile"),
             description: e.message,
-            action: noDockerfile ? { label: "Containerize This Folder", href: containerizeHref(path) } : undefined,
+            action: noDockerfile ? { label: t("builds.containerizeFolder", "Containerize This Folder"), href: containerizeHref(path) } : undefined,
           },
           "failure",
         );
@@ -218,7 +248,7 @@ export function BuildsPage() {
   };
   const dragging = useFileDrop((path) => void openDockerfile(path));
   const choose = async (directory: boolean) => {
-    const picked = await open({ directory, multiple: false, title: directory ? "Choose a folder with a Dockerfile" : "Choose a Dockerfile" });
+    const picked = await open({ directory, multiple: false, title: directory ? t("builds.chooseFolderDockerfile", "Choose a folder with a Dockerfile") : t("builds.chooseDockerfile", "Choose a Dockerfile") });
     if (typeof picked === "string") void openDockerfile(picked);
   };
   const containerize = () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked)));
@@ -226,36 +256,37 @@ export function BuildsPage() {
   const visible = useMemo(
     () =>
       sortBy(
-        all.filter((b) => matches(list.query, buildName(b.spec, b.bake), b.spec.context, LAMPS[b.status].label)),
+        all.filter((b) => matches(list.query, buildName(t, b.spec, b.bake), b.spec.context, lampFor(t, b.status).label)),
         list.sort,
         {
           status: (b) => b.status,
-          name: (b) => buildName(b.spec, b.bake),
+          name: (b) => buildName(t, b.spec, b.bake),
           steps: (b) => stepSummary(b.progress).total,
           duration: (b) => elapsed(b, now),
           started: (b) => b.startedMs,
         },
       ),
-    [all, list.query, list.sort, now],
+    [all, list.query, list.sort, now, t],
   );
 
   const clearHistory = async () => {
     const ok = await confirm({
-      title: "Clear build history?",
-      body: "Every finished build and its log is removed from Quayside. Running builds and the images you built are kept.",
-      confirmLabel: "Clear History",
+      title: t("builds.clearBuildHistory", "Clear build history?"),
+      body: t("builds.everyFinishedBuildLog", "Every finished build and its log is removed from Quayside. Running builds and the images you built are kept."),
+      confirmLabel: t("builds.clearHistory", "Clear History"),
     });
     if (!ok) return;
     try {
       const removed = await api.buildsClear(engine);
-      notify({ tone: "ok", title: `Cleared ${pluralize(removed, "build")}` }, "info");
+      notify({ tone: "ok", title: t("builds.cleared", { one: "Cleared {{count}} build", other: "Cleared {{count}} builds" }, { count: removed }) }, "info");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't clear the build history", description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("builds.couldntClearBuildHistory", "Couldn't clear the build history"), description: (e as { message: string }).message }, "failure");
     } finally {
       void queryClient.invalidateQueries({ queryKey: ["builds"] });
     }
   };
 
+  const labels = useMemo(() => buildColumnLabels(t), [t]);
   const layout = useColumnLayout("builds", BUILD_COLUMNS, visible);
   const columns = layout.columns;
   return (
@@ -264,25 +295,25 @@ export function BuildsPage() {
         <div className="drop-zone" aria-hidden="true">
           <span className="drop-zone-card">
             <Hammer size={28} />
-            <strong>Drop to check and build</strong>
-            <span>A Dockerfile, a Bake file, or a folder with one in it.</span>
+            <strong>{t("builds.dropCheckBuild", "Drop to check and build")}</strong>
+            <span>{t("builds.dockerfileBakeFileFolder", "A Dockerfile, a Bake file, or a folder with one in it.")}</span>
           </span>
         </div>
       )}
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Builds</PageHeading>
-          {data && <span className="page-meta">{pluralize(all.length, "build")}</span>}
+          <PageHeading>{t("builds.title", "Builds")}</PageHeading>
+          {data && <span className="page-meta">{t("builds.count", { one: "{{count}} build", other: "{{count}} builds" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((b) => b.status !== "running")} onPress={() => void clearHistory()}>
-            Clear History
+            {t("builds.clearHistory", "Clear History")}
           </Button>
           <Button icon={PackageOpen} onPress={containerize}>
-            Containerize a Folder…
+            {t("builds.containerizeAFolder", "Containerize a Folder…")}
           </Button>
           <Button variant="primary" icon={Hammer} onPress={() => startBuild()}>
-            Build…
+            {t("builds.build", "Build…")}
           </Button>
         </div>
       </header>
@@ -292,7 +323,7 @@ export function BuildsPage() {
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter builds" value={list.query} onChange={list.setQuery} placeholder="Filter by image, folder or status…" />
+          <SearchFilter label={t("builds.filterBuilds", "Filter builds")} value={list.query} onChange={list.setQuery} placeholder={t("builds.filterImageFolderStatus", "Filter by image, folder or status…")} />
         </div>
       )}
 
@@ -310,40 +341,39 @@ export function BuildsPage() {
           empty={
             <EmptyState
               art={<ContainerArt />}
-              title="No builds yet"
+              title={t("builds.noBuildsYet", "No builds yet")}
               actions={
                 <>
                   <Button icon={PackageOpen} onPress={containerize}>
-                    Containerize a Folder…
+                    {t("builds.containerizeAFolder", "Containerize a Folder…")}
                   </Button>
                   <Button variant="primary" icon={Hammer} onPress={() => startBuild()}>
-                    Build…
+                    {t("builds.build", "Build…")}
                   </Button>
                 </>
               }
             >
-              Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again. No Dockerfile yet? Containerize the
-              folder and Quayside drafts one.
+              {t("builds.buildImageFolderDockerfile", "Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again. No Dockerfile yet? Containerize the folder and Quayside drafts one.")}
             </EmptyState>
           }
         >
           <TableFrame {...layout.containerProps}>
-            <Table aria-label="Builds" className="table builds-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/builds/${key}`)}>
-              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+            <Table aria-label={t("builds.table", "Builds")} className="table builds-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/builds/${key}`)}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
                 {(col) => (
                   <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
-                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                    {col.id === "actions" ? <span className="visually-hidden">{labels.actions}</span> : labels[col.id]}
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, now]}>
+              <TableBody items={visible} dependencies={[columns, now, t]}>
                 {(b) => {
-                  const name = buildName(b.spec, b.bake);
+                  const name = buildName(t, b.spec, b.bake);
                   const steps = stepSummary(b.progress);
                   const running = b.status === "running";
                   return (
                     // React Aria keeps a row's cells until its build or the clock changes, and running builds count up.
-                    <Row id={b.id} columns={columns} className="react-aria-Row row-enter" dependencies={[now]}>
+                    <Row id={b.id} columns={columns} className="react-aria-Row row-enter" dependencies={[now, t]}>
                       {(col) => {
                         switch (col.id) {
                           case "name":
@@ -355,8 +385,8 @@ export function BuildsPage() {
                                       <span title={name}>{name}</span>
                                     </Link>
                                     {b.bake && (
-                                      <span className="tag" title={`The ${b.bake.target} target of a Bake run`}>
-                                        Bake
+                                      <span className="tag" title={t("builds.targetBakeRun", "The {{target}} target of a Bake run", { target: b.bake.target })}>
+                                        {t("builds.bake", "Bake")}
                                       </span>
                                     )}
                                   </span>
@@ -368,13 +398,13 @@ export function BuildsPage() {
                             );
                           case "status":
                             return (
-                              <Cell textValue={LAMPS[b.status].label}>
-                                <Lamp spec={LAMPS[b.status]} />
+                              <Cell textValue={lampFor(t, b.status).label}>
+                                <Lamp spec={lampFor(t, b.status)} />
                               </Cell>
                             );
                           case "steps":
                             return (
-                              <Cell textValue={`${steps.total} steps`}>
+                              <Cell textValue={t("builds.cacheMeter.steps", { one: "{{count}} step", other: "{{count}} steps" }, { count: steps.total })}>
                                 <CacheMeter {...steps} />
                               </Cell>
                             );
@@ -388,7 +418,7 @@ export function BuildsPage() {
                             return (
                               <Cell textValue={absolute(b.startedMs)}>
                                 <span className="num muted" title={absolute(b.startedMs)}>
-                                  {relative(b.startedMs, now)}
+                                  {relative(t, b.startedMs, now)}
                                 </span>
                               </Cell>
                             );
@@ -397,26 +427,26 @@ export function BuildsPage() {
                               <Cell>
                                 <span className="cell-actions">
                                   <ActionMenu
-                                    label={`Actions for ${name}`}
+                                    label={t("builds.actions", "Actions for {{name}}", { name })}
                                     actions={[
                                       running
-                                        ? { id: "cancel", label: b.bake ? "Cancel Bake" : "Cancel Build", icon: Square }
-                                        : { id: "again", label: b.bake ? "Bake Again" : "Build Again", icon: RotateCcw },
-                                      { id: "edit", label: b.bake ? "Open in Bake" : "Edit and Build Again…", icon: SlidersHorizontal },
-                                      { id: "log", label: "View Log", icon: ScrollText },
-                                      { id: "copy", label: "Copy Folder Path", icon: Copy },
-                                      { id: "delete", label: "Delete…", icon: Trash, danger: true, separatorBefore: true, disabled: running },
+                                        ? { id: "cancel", label: b.bake ? t("builds.cancelBake", "Cancel Bake") : t("builds.cancelBuild", "Cancel Build"), icon: Square }
+                                        : { id: "again", label: b.bake ? t("builds.bakeAgain", "Bake Again") : t("builds.buildAgain", "Build Again"), icon: RotateCcw },
+                                      { id: "edit", label: b.bake ? t("builds.openBake", "Open in Bake") : t("builds.editBuildAgain", "Edit and Build Again…"), icon: SlidersHorizontal },
+                                      { id: "log", label: t("builds.viewLog", "View Log"), icon: ScrollText },
+                                      { id: "copy", label: t("builds.copyFolderPath", "Copy Folder Path"), icon: Copy },
+                                      { id: "delete", label: t("builds.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: true, disabled: running },
                                     ]}
                                     onAction={(id) => {
                                       if (id === "again") actions.again(b);
                                       else if (id === "cancel") actions.cancel(b);
                                       else if (id === "edit") actions.edit(b);
                                       else if (id === "log") navigate(`/builds/${b.id}?tab=log`);
-                                      else if (id === "copy") void navigator.clipboard.writeText(b.spec.context).then(() => notify({ tone: "ok", title: "Copied folder path" }, "info"));
+                                      else if (id === "copy") void navigator.clipboard.writeText(b.spec.context).then(() => notify({ tone: "ok", title: t("builds.copiedFolderPath", "Copied folder path") }, "info"));
                                       else void actions.remove(b);
                                     }}
                                     trigger={
-                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${name}`}>
+                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("builds.moreActions", "More actions for {{name}}", { name })}>
                                         <Ellipsis size={16} aria-hidden="true" />
                                       </AriaButton>
                                     }
@@ -439,15 +469,15 @@ export function BuildsPage() {
         <div className="drop-hint" data-active={dragging || undefined}>
           <FolderInput className="drop-hint-icon" size={20} aria-hidden="true" />
           <span className="drop-hint-text">
-            <strong>Drop a Dockerfile or project folder anywhere on this page</strong>
-            <span>Quayside checks the Dockerfile and shows what to fix, then you build from there.</span>
+            <strong>{t("builds.dropDockerfileProjectFolder", "Drop a Dockerfile or project folder anywhere on this page")}</strong>
+            <span>{t("builds.quaysideChecksDockerfileShows", "Quayside checks the Dockerfile and shows what to fix, then you build from there.")}</span>
           </span>
           <span className="drop-hint-actions">
             <Button size="sm" variant="quiet" onPress={() => void choose(false)}>
-              Choose Dockerfile…
+              {t("builds.chooseDockerfileButton", "Choose Dockerfile…")}
             </Button>
             <Button size="sm" onPress={() => void choose(true)}>
-              Choose Folder…
+              {t("builds.chooseFolder", "Choose Folder…")}
             </Button>
           </span>
         </div>
@@ -461,20 +491,21 @@ export function BuildsPage() {
 
 /** Dockerfiles opened in the workbench, newest first, each with what its last check found. */
 function RecentDockerfiles({ onOpen, onChoose }: { onOpen: (r: RecentDockerfile) => void; onChoose: (directory: boolean) => void }) {
+  const t = useT();
   const [list, setList] = useState(recentDockerfiles);
   return (
     <section className="df-recent" aria-labelledby="df-recent-title">
       <div className="df-recent-head">
         <h2 id="df-recent-title" className="df-recent-title">
-          Dockerfiles
+          {t("builds.recentDockerfiles.dockerfiles", "Dockerfiles")}
         </h2>
-        <span className="subtle">Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.</span>
+        <span className="subtle">{t("builds.recentDockerfiles.checkDockerfileProblemsLearn", "Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.")}</span>
         <span className="toolbar-spacer" />
         <Button size="sm" icon={FileCode} onPress={() => onChoose(false)}>
-          Open Dockerfile…
+          {t("builds.recentDockerfiles.openDockerfile", "Open Dockerfile…")}
         </Button>
         <Button size="sm" icon={FolderOpen} onPress={() => onChoose(true)}>
-          Open Folder…
+          {t("builds.recentDockerfiles.openFolder", "Open Folder…")}
         </Button>
       </div>
       {list.length > 0 && (
@@ -492,16 +523,16 @@ function RecentDockerfiles({ onOpen, onChoose }: { onOpen: (r: RecentDockerfile)
                   </span>
                 </span>
                 <span className="df-recent-counts">
-                  {r.problems > 0 && <Lamp spec={{ tone: "danger", label: pluralize(r.problems, "problem"), icon: CircleX }} />}
-                  {r.warnings > 0 && <Lamp spec={{ tone: "warn", label: pluralize(r.warnings, "warning"), icon: TriangleExclamationPoint }} />}
-                  {r.problems + r.warnings === 0 && <Lamp spec={{ tone: "ok", label: "No warnings", icon: CircleCheck }} />}
+                  {r.problems > 0 && <Lamp spec={{ tone: "danger", label: t("builds.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: r.problems }), icon: CircleX }} />}
+                  {r.warnings > 0 && <Lamp spec={{ tone: "warn", label: t("builds.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: r.warnings }), icon: TriangleExclamationPoint }} />}
+                  {r.problems + r.warnings === 0 && <Lamp spec={{ tone: "ok", label: t("builds.recentDockerfiles.noWarnings", "No warnings"), icon: CircleCheck }} />}
                 </span>
               </Link>
               <IconButton
                 size="sm"
                 icon={Eraser}
-                label={`Remove ${folderName(r.path)} from this list`}
-                tooltip="Remove from list"
+                label={t("builds.recentDockerfiles.removeFromList", "Remove {{name}} from this list", { name: folderName(r.path) })}
+                tooltip={t("builds.recentDockerfiles.removeListTooltip", "Remove from list")}
                 onPress={() => {
                   forgetDockerfile(r.path);
                   setList(recentDockerfiles());
@@ -543,14 +574,16 @@ export function failingLine(dockerfile: string, instruction: string | undefined)
 }
 
 function DockerfileView({ record }: { record: BuildRecord }) {
+  const t = useT();
+  const { tag } = useLanguage();
   const navigate = useNavigate();
   const file = useQuery({ queryKey: ["builds", "dockerfile", record.id], queryFn: () => api.buildDockerfile(record.id), staleTime: 5_000, retry: false });
   // An inline Dockerfile lives in the Bake file, which the checks can't read as one.
   const check = useDockerfileCheck(file.data && !file.data.inline ? file.data.path : null, record.spec.context);
   const [selected, setSelected] = useState<string | null>(null);
   const failed = record.progress.steps.find((s) => s.status === "failed")?.instruction;
-  if (file.isPending) return <SkeletonRows rows={6} label="Loading the Dockerfile" />;
-  if (file.error) return <Banner tone="warn" icon={TriangleExclamationPoint} title="Couldn't show the Dockerfile">{file.error.message}</Banner>;
+  if (file.isPending) return <SkeletonRows rows={6} label={t("builds.dockerfileView.loadingDockerfile", "Loading the Dockerfile")} />;
+  if (file.error) return <Banner tone="warn" icon={TriangleExclamationPoint} title={t("builds.dockerfileView.couldntShowDockerfile", "Couldn't show the Dockerfile")}>{file.error.message}</Banner>;
   const mark = failingLine(file.data.text, failed);
   const counts = check.data ? findingCounts(check.data.findings) : null;
   if (file.data.inline) {
@@ -558,11 +591,11 @@ function DockerfileView({ record }: { record: BuildRecord }) {
       <div className="build-dockerfile">
         <div className="build-log-bar">
           <span className="subtle truncate" title={file.data.path}>
-            Written inline in <span className="mono">{folderName(file.data.path)}</span>
+            <T id="builds.dockerfileView.writtenInline" message="Written inline in {{file}}" values={{ file: <span className="mono">{folderName(file.data.path)}</span> }} />
           </span>
-          {mark && <span className="tag tag-danger">Failed on line {mark}</span>}
+          {mark && <span className="tag tag-danger">{t("builds.dockerfileView.failedOnLine", "Failed on line {{line}}", { line: String(mark) })}</span>}
           <span className="toolbar-spacer" />
-          <CopyButton value={file.data.text} label="Copy the Dockerfile" />
+          <CopyButton value={file.data.text} label={t("builds.dockerfileView.copyDockerfile", "Copy the Dockerfile")} />
         </div>
         <div className="build-dockerfile-body">
           <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
@@ -576,21 +609,28 @@ function DockerfileView({ record }: { record: BuildRecord }) {
         <span className="mono subtle truncate" title={file.data.path} translate="no">
           {file.data.path}
         </span>
-        {mark && <span className="tag tag-danger">Failed on line {mark}</span>}
+        {mark && <span className="tag tag-danger">{t("builds.dockerfileView.failedOnLine", "Failed on line {{line}}", { line: String(mark) })}</span>}
         {counts && counts.problems + counts.warnings > 0 && (
-          <span className="subtle">{[counts.problems && pluralize(counts.problems, "problem"), counts.warnings && pluralize(counts.warnings, "warning")].filter(Boolean).join(", ")}</span>
+          <span className="subtle">
+            {new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(
+              [
+                counts.problems ? t("builds.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }) : "",
+                counts.warnings ? t("builds.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }) : "",
+              ].filter(Boolean),
+            )}
+          </span>
         )}
         <span className="toolbar-spacer" />
-        <CopyButton value={file.data.path} label="Copy Dockerfile path" />
+        <CopyButton value={file.data.path} label={t("builds.dockerfileView.copyDockerfilePath", "Copy Dockerfile path")} />
         <Button size="sm" icon={ClipboardCheck} onPress={() => navigate(workbenchHref(file.data.path, record.spec.context))}>
-          Open in Workbench
+          {t("builds.dockerfileView.openWorkbench", "Open in Workbench")}
         </Button>
       </div>
       {check.data ? (
         <>
           {check.data.text !== file.data.text && (
-            <Banner tone="info" icon={TriangleExclamationPoint} title="The Dockerfile changed since this build" quiet>
-              The checks below are for the file as it is now.
+            <Banner tone="info" icon={TriangleExclamationPoint} title={t("builds.dockerfileView.dockerfileChangedSinceBuild", "The Dockerfile changed since this build")} quiet>
+              {t("builds.dockerfileView.checksBelowFileNow", "The checks below are for the file as it is now.")}
             </Banner>
           )}
           <div className="df-workbench df-workbench-compact">
@@ -616,16 +656,17 @@ const stepKey = (s: BuildStep) => `${s.stage ?? ""}:${s.index}`;
 
 /** One step: its status, instruction and timing; steps with output expand to show it. */
 function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; open: boolean; onToggle: () => void }) {
+  const t = useT();
   const lamp: LampSpec =
     step.status === "running"
-      ? LAMPS.running
+      ? lampFor(t, "running")
       : step.status === "failed"
-        ? LAMPS.failed
+        ? lampFor(t, "failed")
         : step.status === "cancelled"
-          ? { tone: "idle", label: "Stopped", icon: CircleSlash }
+          ? { tone: "idle", label: t("builds.stepRow.stopped", "Stopped"), icon: CircleSlash }
           : step.status === "cached"
-            ? { tone: "info", label: "Cached", icon: Zap }
-            : { tone: "ok", label: "Done", icon: CircleCheck };
+            ? { tone: "info", label: t("builds.stepRow.cached", "Cached"), icon: Zap }
+            : { tone: "ok", label: t("builds.stepRow.done", "Done"), icon: CircleCheck };
   const ms = step.startedMs ? (step.finishedMs ?? now) - step.startedMs : null;
   const hasOutput = step.output.length > 0;
   const body = (
@@ -638,7 +679,7 @@ function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; 
       <span className="step-instruction mono truncate" title={step.instruction} translate="no">
         <Instruction text={step.instruction} />
       </span>
-      {step.status === "cached" && <span className="tag">Cached</span>}
+      {step.status === "cached" && <span className="tag">{t("builds.stepRow.cached", "Cached")}</span>}
       <span className="step-time num">{ms != null && step.status !== "cached" ? buildDuration(ms) : ""}</span>
       <ChevronRight size={14} className="step-chevron" aria-hidden="true" data-hidden={!hasOutput || undefined} />
     </>
@@ -742,6 +783,7 @@ function useBuildLog(id: string, running: boolean) {
 }
 
 function BuildLogView({ id, running }: { id: string; running: boolean }) {
+  const t = useT();
   const { notify } = useActivity();
   const [query, setQuery] = useState("");
   const log = useBuildLog(id, running);
@@ -761,27 +803,30 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
     if (el && running && pinned.current && !query) el.scrollTop = el.scrollHeight;
   }, [shown, running, query]);
 
-  if (log.isPending) return <SkeletonRows rows={6} label="Loading the log" />;
-  if (log.error) return <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read the log">{log.error.message}</Banner>;
-  if (!log.text) return <EmptyState title="No output yet">{running ? "The log fills in as the build prints." : "This build didn't print anything."}</EmptyState>;
+  if (log.isPending) return <SkeletonRows rows={6} label={t("builds.buildLogView.loadingLog", "Loading the log")} />;
+  if (log.error) return <Banner tone="danger" icon={TriangleExclamationPoint} title={t("builds.buildLogView.couldntReadLog", "Couldn't read the log")}>{log.error.message}</Banner>;
+  if (!log.text) return <EmptyState title={t("builds.buildLogView.noOutputYet", "No output yet")}>{running ? t("builds.buildLogView.logFillsBuildPrints", "The log fills in as the build prints.") : t("builds.buildLogView.buildDidntPrintAnything", "This build didn't print anything.")}</EmptyState>;
   return (
     <div className="build-log">
       <div className="build-log-bar">
-        <SearchFilter label="Filter the log" value={query} onChange={setQuery} placeholder="Filter lines…" />
+        <SearchFilter label={t("builds.buildLogView.filterLog", "Filter the log")} value={query} onChange={setQuery} placeholder={t("builds.buildLogView.filterLines", "Filter lines…")} />
         <span className="subtle num">
-          {query ? `${pluralize(shown.length, "line")} match` : pluralize(log.dropped + lines.length, "line")}
-          {log.dropped + offset > 0 && !query && ` · showing the last ${Math.min(lines.length, LOG_LINES).toLocaleString()}`}
+          {query
+            ? t("builds.buildLogView.linesMatch", { one: "{{count}} line match", other: "{{count}} lines match" }, { count: shown.length })
+            : log.dropped + offset > 0
+              ? t("builds.buildLogView.linesShowingLast", { one: "{{count}} line · showing the last {{shown}}", other: "{{count}} lines · showing the last {{shown}}" }, { count: log.dropped + lines.length, shown: Math.min(lines.length, LOG_LINES) })
+              : t("builds.buildLogView.lines", { one: "{{count}} line", other: "{{count}} lines" }, { count: log.dropped + lines.length })}
         </span>
         <span className="toolbar-spacer" />
-        <Button size="sm" icon={Copy} onPress={() => void navigator.clipboard.writeText(log.text).then(() => notify({ tone: "ok", title: "Copied the build log" }, "info"))}>
-          Copy Log
+        <Button size="sm" icon={Copy} onPress={() => void navigator.clipboard.writeText(log.text).then(() => notify({ tone: "ok", title: t("builds.buildLogView.copiedBuildLog", "Copied the build log") }, "info"))}>
+          {t("builds.buildLogView.copyLog", "Copy Log")}
         </Button>
       </div>
       <div
         className="build-log-body mono"
         ref={ref}
         tabIndex={0}
-        aria-label="Build log"
+        aria-label={t("builds.buildLogView.buildLog", "Build log")}
         onScroll={(e) => {
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
@@ -789,7 +834,7 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
       >
         {shown.length === 0 && query && (
           <div className="logs-no-results">
-            <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel="Clear Filter" />
+            <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel={t("builds.buildLogView.clearFilter", "Clear Filter")} />
           </div>
         )}
         {shown.map((l) => (
@@ -807,10 +852,11 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
 
 /** The failure, with Diagnose beside it when AI is on. */
 function BuildFailedBanner({ record }: { record: BuildRecord }) {
+  const t = useT();
   const explain = useAssist(buildFailureRequest(record));
   return (
     <>
-      <Banner tone="danger" icon={CircleX} title="The build failed" actions={explain.button}>
+      <Banner tone="danger" icon={CircleX} title={t("builds.buildFailedBanner.buildFailed", "The build failed")} actions={explain.button}>
         {record.error}
       </Banner>
       {explain.panel}
@@ -825,6 +871,7 @@ export function BuildDetailPage() {
 }
 
 function BuildDetail({ id }: { id: string }) {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const actions = useBuildActions();
@@ -851,8 +898,8 @@ function BuildDetail({ id }: { id: string }) {
   const compareWith = r?.status === "succeeded" && r.engine === engine && r.imageId && previous?.imageId && previous.imageId !== r.imageId ? previous.imageId : null;
   // Smaller, faster images: offered once a build has finished on the engine in use.
   const optimize = useAssist({
-    label: "Optimize Dockerfile",
-    subject: r ? buildName(r.spec, r.bake) : "",
+    label: t("builds.buildDetail.optimizeDockerfile", "Optimize Dockerfile"),
+    subject: r ? buildName(t, r.spec, r.bake) : "",
     enabled: !!r && r.status !== "running" && r.engine === engine,
     input: () => ({ assist: "dockerfile", engine: r!.engine, build: r!.id }),
   });
@@ -867,7 +914,7 @@ function BuildDetail({ id }: { id: string }) {
   if (record.isPending || (!record.data && starting)) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading build" />
+        <SkeletonRows rows={3} label={t("builds.buildDetail.loadingBuild", "Loading build")} />
       </div>
     );
   }
@@ -876,20 +923,20 @@ function BuildDetail({ id }: { id: string }) {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This build is no longer in the history"
+          title={t("builds.buildDetail.buildNoLongerHistory", "This build is no longer in the history")}
           actions={
             <Button variant="primary" onPress={() => navigate("/builds")}>
-              Back to Builds
+              {t("builds.buildDetail.backBuilds", "Back to Builds")}
             </Button>
           }
         >
-          It may have been deleted, or cleared with the rest of the history.
+          {t("builds.buildDetail.mayHaveBeenDeleted", "It may have been deleted, or cleared with the rest of the history.")}
         </EmptyState>
       </div>
     );
   }
 
-  const name = buildName(r.spec, r.bake);
+  const name = buildName(t, r.spec, r.bake);
   const steps = stepSummary(r.progress);
   const imageHref = r.status === "succeeded" && r.spec.tags[0] ? `/images/${encodeURIComponent(r.spec.tags[0])}` : null;
   const runningStep = r.progress.steps.find((s) => s.status === "running");
@@ -899,7 +946,7 @@ function BuildDetail({ id }: { id: string }) {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/builds">Builds</Link>
+            <Link href="/builds">{t("builds.buildDetail.builds", "Builds")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{name}</Link>
@@ -912,58 +959,58 @@ function BuildDetail({ id }: { id: string }) {
           title={name}
           status={
             <>
-              <Lamp spec={LAMPS[r.status]} />
-              {running && runningStep && <MetaItem>Step {runningStep.index} of {runningStep.total}</MetaItem>}
-              <MetaItem>{running ? `${buildDuration(elapsed(r, now))} so far` : `Took ${buildDuration(elapsed(r, now))}`}</MetaItem>
-              <MetaItem title={absolute(r.startedMs)}>Started {relative(r.startedMs, now)}</MetaItem>
+              <Lamp spec={lampFor(t, r.status)} />
+              {running && runningStep && <MetaItem>{t("builds.buildDetail.step", "Step {{step}} of {{count}}", { step: runningStep.index, count: runningStep.total })}</MetaItem>}
+              <MetaItem>{running ? t("builds.buildDetail.soFar", "{{duration}} so far", { duration: buildDuration(elapsed(r, now)) }) : t("builds.buildDetail.took", "Took {{duration}}", { duration: buildDuration(elapsed(r, now)) })}</MetaItem>
+              <MetaItem title={absolute(r.startedMs)}>{t("builds.buildDetail.started", "Started {{when}}", { when: relative(t, r.startedMs, now) })}</MetaItem>
               {optimize.button}
             </>
           }
           actions={
             <>
-              <IconButton icon={Trash} label={`Delete this build of ${name}`} tooltip={running ? "Cancel the build to delete it" : "Delete build"} isDisabled={running} onPress={() => void actions.remove(r, () => navigate("/builds"))} />
+              <IconButton icon={Trash} label={t("builds.buildDetail.deleteBuildLabel", "Delete this build of {{name}}", { name })} tooltip={running ? t("builds.buildDetail.cancelBuildDelete", "Cancel the build to delete it") : t("builds.buildDetail.deleteBuild", "Delete build")} isDisabled={running} onPress={() => void actions.remove(r, () => navigate("/builds"))} />
               {compareWith && (
                 <Button icon={GitCompareArrows} onPress={() => navigate(compareHref({ kind: "local", ref: compareWith }, { kind: "local", ref: r.imageId! }))}>
-                  Compare with Previous Build
+                  {t("builds.buildDetail.comparePreviousBuild", "Compare with Previous Build")}
                 </Button>
               )}
               {imageHref && r.engine === engine && (
                 <Button icon={ClipboardCheck} onPress={() => navigate(`${imageHref}?tab=readiness`)}>
-                  Check Readiness
+                  {t("builds.buildDetail.checkReadiness", "Check Readiness")}
                 </Button>
               )}
               <Button icon={r.bake ? Layers : SlidersHorizontal} onPress={() => actions.edit(r)}>
-                {r.bake ? "Open in Bake" : "Edit and Build Again…"}
+                {r.bake ? t("builds.buildDetail.openBake", "Open in Bake") : t("builds.buildDetail.editBuildAgain", "Edit and Build Again…")}
               </Button>
               {running ? (
                 <Button icon={Square} onPress={() => actions.cancel(r)}>
-                  {r.bake ? "Cancel Bake" : "Cancel Build"}
+                  {r.bake ? t("builds.buildDetail.cancelBake", "Cancel Bake") : t("builds.buildDetail.cancelBuild", "Cancel Build")}
                 </Button>
               ) : (
                 <Button variant="primary" icon={RotateCcw} onPress={() => actions.again(r)}>
-                  {r.bake ? `Bake ${r.bake.target} Again` : "Build Again"}
+                  {r.bake ? t("builds.buildDetail.bakeAgain", "Bake {{target}} Again", { target: r.bake.target }) : t("builds.buildDetail.buildAgain", "Build Again")}
                 </Button>
               )}
             </>
           }
         />
         {optimize.panel}
-        <Facts label={`About this build of ${name}`}>
-          <Fact icon={FolderOpen} label="Folder" wide action={<CopyButton value={r.spec.context} label="Copy folder path" />}>
+        <Facts label={t("builds.buildDetail.aboutBuild", "About this build of {{name}}", { name })}>
+          <Fact icon={FolderOpen} label={t("builds.buildDetail.folder", "Folder")} wide action={<CopyButton value={r.spec.context} label={t("builds.buildDetail.copyFolderPath", "Copy folder path")} />}>
             <span className="mono truncate fact-line" title={r.spec.context} translate="no">
               {r.spec.context}
             </span>
           </Fact>
-          <Fact icon={FileCode} label="Dockerfile">
+          <Fact icon={FileCode} label={t("builds.buildDetail.dockerfile", "Dockerfile")}>
             {r.spec.dockerfile ? (
               <span className="mono truncate fact-line" title={r.spec.dockerfile} translate="no">
                 {folderName(r.spec.dockerfile)}
               </span>
             ) : (
-              <span className="subtle">The one in the folder</span>
+              <span className="subtle">{t("builds.buildDetail.oneFolder", "The one in the folder")}</span>
             )}
           </Fact>
-          <Fact icon={Tag} label="Image">
+          <Fact icon={Tag} label={t("builds.buildDetail.image", "Image")}>
             {r.spec.tags[0] ? (
               imageHref ? (
                 <Link className="cell-link mono" href={imageHref} translate="no">
@@ -975,56 +1022,60 @@ function BuildDetail({ id }: { id: string }) {
                 </span>
               )
             ) : (
-              <span className="subtle">Untagged</span>
+              <span className="subtle">{t("builds.buildDetail.untagged", "Untagged")}</span>
             )}
           </Fact>
-          <Fact icon={Zap} label="Cache">
-            {r.spec.noCache ? "Turned off" : steps.total ? `${steps.cached} of ${pluralize(steps.total, "step")} cached` : "—"}
+          <Fact icon={Zap} label={t("builds.buildDetail.cache", "Cache")}>
+            {r.spec.noCache
+              ? t("builds.buildDetail.turnedOff", "Turned off")
+              : steps.total
+                ? t("builds.buildDetail.cached", { one: "{{cached}} of {{count}} step cached", other: "{{cached}} of {{count}} steps cached" }, { cached: steps.cached, count: steps.total })
+                : "—"}
           </Fact>
           {r.spec.target && (
-            <Fact icon={Layers} label="Target stage">
+            <Fact icon={Layers} label={t("builds.buildDetail.targetStage", "Target stage")}>
               <span className="mono">{r.spec.target}</span>
             </Fact>
           )}
           {r.spec.buildArgs.length > 0 && (
-            <Fact icon={SlidersHorizontal} label="Build arguments">
+            <Fact icon={SlidersHorizontal} label={t("builds.buildDetail.buildArguments", "Build arguments")}>
               <span className="mono truncate fact-line" title={r.spec.buildArgs.map((a) => `${a.key}=${a.value}`).join("\n")} translate="no">
                 {r.spec.buildArgs.map((a) => a.key).join(", ")}
               </span>
             </Fact>
           )}
           {r.bake && (
-            <Fact icon={Layers} label="Bake target">
+            <Fact icon={Layers} label={t("builds.buildDetail.bakeTarget", "Bake target")}>
               <span className="fact-line truncate">
                 <Link className="cell-link mono" href={bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target])} translate="no">
                   {r.bake.target}
                 </Link>
-                <span className="subtle"> in {r.bake.files.length ? r.bake.files.map(folderName).join(", ") : folderName(r.bake.folder)}</span>
+                <span className="subtle"> {t("builds.buildDetail.inFiles", "in {{files}}", { files: r.bake.files.length ? r.bake.files.map(folderName).join(", ") : folderName(r.bake.folder) })}</span>
               </span>
             </Fact>
           )}
           {(r.spec.builder || r.bake?.builder) && (
-            <Fact icon={Hammer} label="Builder">
+            <Fact icon={Hammer} label={t("builds.buildDetail.builder", "Builder")}>
               <span className="mono truncate fact-line" translate="no">
                 {r.spec.builder ?? r.bake?.builder}
               </span>
             </Fact>
           )}
           {(r.spec.cacheFrom?.length ?? 0) > 0 && (
-            <Fact icon={Zap} label="Cache read from">
-              <span className="mono truncate fact-line" title={r.spec.cacheFrom!.map(cacheWords).join("\n")} translate="no">
-                {r.spec.cacheFrom!.map(cacheWords).join(", ")}
+            <Fact icon={Zap} label={t("builds.buildDetail.cacheRead", "Cache read from")}>
+              <span className="mono truncate fact-line" title={r.spec.cacheFrom!.map((c) => cacheWords(t, c)).join("\n")} translate="no">
+                {r.spec.cacheFrom!.map((c) => cacheWords(t, c)).join(", ")}
               </span>
             </Fact>
           )}
           {r.spec.cacheTo && (
-            <Fact icon={Zap} label="Cache saved to">
-              <span className="mono truncate fact-line" title={cacheWords(r.spec.cacheTo)} translate="no">
-                {cacheWords(r.spec.cacheTo)}
+            <Fact icon={Zap} label={t("builds.buildDetail.cacheSaved", "Cache saved to")}>
+              <span className="mono truncate fact-line" title={cacheWords(t, r.spec.cacheTo)} translate="no">
+                {cacheWords(t, r.spec.cacheTo)}
               </span>
             </Fact>
           )}
-          <Fact icon={Timer} label="Duration">
+          <Fact icon={Timer} label={t("builds.buildDetail.duration", "Duration")}>
             <span className="num">{buildDuration(elapsed(r, now))}</span>
           </Fact>
         </Facts>
@@ -1032,8 +1083,8 @@ function BuildDetail({ id }: { id: string }) {
 
       {r.status === "failed" && r.error && <BuildFailedBanner record={r} />}
       {r.status === "interrupted" && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="This build was cut short">
-          Quayside closed while it was running, so it never finished. Build it again to get the image.
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("builds.buildDetail.buildWasCutShort", "This build was cut short")}>
+          {t("builds.buildDetail.quaysideClosedWhileWas", "Quayside closed while it was running, so it never finished. Build it again to get the image.")}
         </Banner>
       )}
       {r.status === "succeeded" && (
@@ -1044,23 +1095,23 @@ function BuildDetail({ id }: { id: string }) {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Build views">
+          <TabList className="tab-list" aria-label={t("builds.buildDetail.buildViews", "Build views")}>
             <Tab id="steps" className="tab">
-              Steps{steps.total ? ` (${steps.total})` : ""}
+              {steps.total ? t("builds.buildDetail.tab.stepsCount", "Steps ({{count}})", { count: steps.total }) : t("builds.buildDetail.tab.steps", "Steps")}
             </Tab>
             <Tab id="dockerfile" className="tab">
-              Dockerfile
+              {t("builds.buildDetail.dockerfile", "Dockerfile")}
             </Tab>
             <Tab id="log" className="tab">
-              Log{r.logBytes ? ` · ${formatBytes(r.logBytes)}` : ""}
+              {r.logBytes ? t("builds.buildDetail.tab.logSize", "Log · {{size}}", { size: formatBytes(r.logBytes) }) : t("builds.buildDetail.tab.log", "Log")}
             </Tab>
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
         <TabPanel id="steps" className="tab-panel">
           {r.progress.steps.length === 0 ? (
-            <EmptyState title={running ? "Waiting for the first step" : "No steps were reported"}>
-              {running ? "Steps appear here as the engine reaches them." : "The engine stopped before reaching a step. The log has what it printed."}
+            <EmptyState title={running ? t("builds.buildDetail.waitingFirstStep", "Waiting for the first step") : t("builds.buildDetail.noStepsWereReported", "No steps were reported")}>
+              {running ? t("builds.buildDetail.stepsAppearHereEngine", "Steps appear here as the engine reaches them.") : t("builds.buildDetail.engineStoppedBeforeReaching", "The engine stopped before reaching a step. The log has what it printed.")}
             </EmptyState>
           ) : (
             <ol className="steps">
@@ -1083,9 +1134,9 @@ function BuildDetail({ id }: { id: string }) {
               {r.progress.exporting && (
                 <li className="step" data-status="running">
                   <div className="step-row">
-                    <Lamp spec={LAMPS.running} hideLabel />
+                    <Lamp spec={lampFor(t, "running")} hideLabel />
                     <span className="step-index" />
-                    <span className="step-instruction">Saving the image…</span>
+                    <span className="step-instruction">{t("builds.buildDetail.savingImage", "Saving the image…")}</span>
                   </div>
                 </li>
               )}

@@ -8,6 +8,219 @@
 			"turnOn": "Turn On in Labs"
 		}
 	},
+	"builds": {
+		"actions": "Actions for {{name}}",
+		"ago": {
+			"days": {
+				"one": "{{count}} day ago",
+				"other": "{{count}} days ago"
+			},
+			"hours": {
+				"one": "{{count}} hour ago",
+				"other": "{{count}} hours ago"
+			},
+			"minutes": "{{count}} min ago",
+			"now": "just now"
+		},
+		"bake": "Bake",
+		"bakeAgain": "Bake Again",
+		"build": "Build…",
+		"buildActions": {
+			"couldntDeleteBuild": "Couldn't delete the build",
+			"deleteBuild": "Delete Build",
+			"deleteTitle": "Delete this build of {{name}}?",
+			"recordLogRemovedQuaysides": "Its record and log are removed from Quayside's history. The image it built isn't touched."
+		},
+		"buildAgain": "Build Again",
+		"buildDetail": {
+			"aboutBuild": "About this build of {{name}}",
+			"backBuilds": "Back to Builds",
+			"bakeAgain": "Bake {{target}} Again",
+			"bakeTarget": "Bake target",
+			"buildAgain": "Build Again",
+			"buildArguments": "Build arguments",
+			"buildNoLongerHistory": "This build is no longer in the history",
+			"buildViews": "Build views",
+			"buildWasCutShort": "This build was cut short",
+			"builder": "Builder",
+			"builds": "Builds",
+			"cache": "Cache",
+			"cacheRead": "Cache read from",
+			"cacheSaved": "Cache saved to",
+			"cached": {
+				"one": "{{cached}} of {{count}} step cached",
+				"other": "{{cached}} of {{count}} steps cached"
+			},
+			"cancelBake": "Cancel Bake",
+			"cancelBuild": "Cancel Build",
+			"cancelBuildDelete": "Cancel the build to delete it",
+			"checkReadiness": "Check Readiness",
+			"comparePreviousBuild": "Compare with Previous Build",
+			"deleteBuild": "Delete build",
+			"deleteBuildLabel": "Delete this build of {{name}}",
+			"dockerfile": "Dockerfile",
+			"duration": "Duration",
+			"editBuildAgain": "Edit and Build Again…",
+			"engineStoppedBeforeReaching": "The engine stopped before reaching a step. The log has what it printed.",
+			"folder": "Folder",
+			"image": "Image",
+			"inFiles": "in {{files}}",
+			"loadingBuild": "Loading build",
+			"mayHaveBeenDeleted": "It may have been deleted, or cleared with the rest of the history.",
+			"noStepsWereReported": "No steps were reported",
+			"oneFolder": "The one in the folder",
+			"openBake": "Open in Bake",
+			"optimizeDockerfile": "Optimize Dockerfile",
+			"quaysideClosedWhileWas": "Quayside closed while it was running, so it never finished. Build it again to get the image.",
+			"savingImage": "Saving the image…",
+			"soFar": "{{duration}} so far",
+			"started": "Started {{when}}",
+			"step": "Step {{step}} of {{count}}",
+			"stepsAppearHereEngine": "Steps appear here as the engine reaches them.",
+			"tab": {
+				"log": "Log",
+				"logSize": "Log · {{size}}",
+				"steps": "Steps",
+				"stepsCount": "Steps ({{count}})"
+			},
+			"targetStage": "Target stage",
+			"took": "Took {{duration}}",
+			"turnedOff": "Turned off",
+			"untagged": "Untagged",
+			"waitingFirstStep": "Waiting for the first step"
+		},
+		"buildFailedBanner": {
+			"buildFailed": "The build failed"
+		},
+		"buildImageFolderDockerfile": "Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again. No Dockerfile yet? Containerize the folder and Quayside drafts one.",
+		"buildLogView": {
+			"buildDidntPrintAnything": "This build didn't print anything.",
+			"buildLog": "Build log",
+			"clearFilter": "Clear Filter",
+			"copiedBuildLog": "Copied the build log",
+			"copyLog": "Copy Log",
+			"couldntReadLog": "Couldn't read the log",
+			"filterLines": "Filter lines…",
+			"filterLog": "Filter the log",
+			"lines": {
+				"one": "{{count}} line",
+				"other": "{{count}} lines"
+			},
+			"linesMatch": {
+				"one": "{{count}} line match",
+				"other": "{{count}} lines match"
+			},
+			"linesShowingLast": {
+				"one": "{{count}} line · showing the last {{shown}}",
+				"other": "{{count}} lines · showing the last {{shown}}"
+			},
+			"loadingLog": "Loading the log",
+			"logFillsBuildPrints": "The log fills in as the build prints.",
+			"noOutputYet": "No output yet"
+		},
+		"cache": {
+			"everyStage": "{{cache}} (every stage)",
+			"inline": "Inside the image"
+		},
+		"cacheMeter": {
+			"cached": "· {{count}} cached",
+			"fromCache": {
+				"one": "{{cached}} of {{count}} step came from the cache",
+				"other": "{{cached}} of {{count}} steps came from the cache"
+			},
+			"steps": {
+				"one": "{{count}} step",
+				"other": "{{count}} steps"
+			}
+		},
+		"cancelBake": "Cancel Bake",
+		"cancelBuild": "Cancel Build",
+		"chooseDockerfile": "Choose a Dockerfile",
+		"chooseDockerfileButton": "Choose Dockerfile…",
+		"chooseFolder": "Choose Folder…",
+		"chooseFolderDockerfile": "Choose a folder with a Dockerfile",
+		"clearBuildHistory": "Clear build history?",
+		"clearHistory": "Clear History",
+		"cleared": {
+			"one": "Cleared {{count}} build",
+			"other": "Cleared {{count}} builds"
+		},
+		"column": {
+			"actions": "Actions",
+			"duration": "Duration",
+			"image": "Image",
+			"started": "Started",
+			"status": "Status",
+			"steps": "Steps"
+		},
+		"containerizeAFolder": "Containerize a Folder…",
+		"containerizeFolder": "Containerize This Folder",
+		"copiedFolderPath": "Copied folder path",
+		"copyFolderPath": "Copy Folder Path",
+		"couldntClearBuildHistory": "Couldn't clear the build history",
+		"count": {
+			"one": "{{count}} build",
+			"other": "{{count}} builds"
+		},
+		"delete": "Delete…",
+		"dockerfileBakeFileFolder": "A Dockerfile, a Bake file, or a folder with one in it.",
+		"dockerfileView": {
+			"checksBelowFileNow": "The checks below are for the file as it is now.",
+			"copyDockerfile": "Copy the Dockerfile",
+			"copyDockerfilePath": "Copy Dockerfile path",
+			"couldntShowDockerfile": "Couldn't show the Dockerfile",
+			"dockerfileChangedSinceBuild": "The Dockerfile changed since this build",
+			"failedOnLine": "Failed on line {{line}}",
+			"loadingDockerfile": "Loading the Dockerfile",
+			"openWorkbench": "Open in Workbench",
+			"writtenInline": "Written inline in {{file}}"
+		},
+		"dropCheckBuild": "Drop to check and build",
+		"dropDockerfileProjectFolder": "Drop a Dockerfile or project folder anywhere on this page",
+		"editBuildAgain": "Edit and Build Again…",
+		"everyFinishedBuildLog": "Every finished build and its log is removed from Quayside. Running builds and the images you built are kept.",
+		"filterBuilds": "Filter builds",
+		"filterImageFolderStatus": "Filter by image, folder or status…",
+		"isntDockerfile": "That isn't a Dockerfile",
+		"moreActions": "More actions for {{name}}",
+		"noBuildsYet": "No builds yet",
+		"openBake": "Open in Bake",
+		"problems": {
+			"one": "{{count}} problem",
+			"other": "{{count}} problems"
+		},
+		"quaysideChecksDockerfileShows": "Quayside checks the Dockerfile and shows what to fix, then you build from there.",
+		"recentDockerfiles": {
+			"checkDockerfileProblemsLearn": "Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.",
+			"dockerfiles": "Dockerfiles",
+			"noWarnings": "No warnings",
+			"openDockerfile": "Open Dockerfile…",
+			"openFolder": "Open Folder…",
+			"removeFromList": "Remove {{name}} from this list",
+			"removeListTooltip": "Remove from list"
+		},
+		"status": {
+			"cancelled": "Cancelled",
+			"failed": "Failed",
+			"interrupted": "Interrupted",
+			"running": "Building",
+			"succeeded": "Succeeded"
+		},
+		"stepRow": {
+			"cached": "Cached",
+			"done": "Done",
+			"stopped": "Stopped"
+		},
+		"table": "Builds",
+		"targetBakeRun": "The {{target}} target of a Bake run",
+		"title": "Builds",
+		"untitled": "Untitled build",
+		"viewLog": "View Log",
+		"warnings": {
+			"one": "{{count}} warning",
+			"other": "{{count}} warnings"
+		}
+	},
 	"calls": {
 		"kind": {
 			"extension": "Extension"
