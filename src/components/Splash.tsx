@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useEngine } from "../lib/engine";
+import { useT } from "../lib/i18n";
 import { readString, writeString } from "../lib/storage";
 import { BrandMark } from "./art";
 
@@ -24,6 +25,7 @@ const SLOWEST_MS = 6000;
  * a filled-in workspace. It says what it's actually waiting on, and never waits past a few seconds.
  */
 export function Splash() {
+  const t = useT();
   const { phase, active, engines } = useEngine();
   const version = useAppVersion();
   const queryClient = useQueryClient();
@@ -60,20 +62,21 @@ export function Splash() {
   }, [stage]);
 
   if (gone) return null;
-  const message = stage === "engines" ? "Finding your container engines…" : `Connecting to ${name ?? "your engine"}…`;
+  const message = stage === "engines" ? t("splash.finding", "Finding your container engines…") : name == null ? t("splash.connectingAny", "Connecting to your engine…") : t("splash.connecting", "Connecting to {{name}}…", { name });
 
   return (
     <div className="splash" data-leaving={stage === "done" || undefined} role="status" aria-live="polite">
       <div className="splash-card">
         <BrandMark size={72} />
         <div className="splash-name">
+          {/* i18n-ignore: the product's name */}
           <span className="splash-word">Quayside</span>
-          {version && <span className="splash-version num">Version {version}</span>}
+          {version && <span className="splash-version num">{t("splash.version", "Version {{version}}", { version })}</span>}
         </div>
         <div className="splash-progress" aria-hidden="true">
           <span />
         </div>
-        <span className="splash-message">{stage === "done" ? "Ready" : message}</span>
+        <span className="splash-message">{stage === "done" ? t("splash.ready", "Ready") : message}</span>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
 import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
+import { T, useT } from "../lib/i18n";
 import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
@@ -14,11 +15,13 @@ import { Button, IconButton } from "./ui";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
+// i18n-ignore-start: registry names
 const SOURCES: { id: SearchSource; label: string; host: string }[] = [
   { id: "hub", label: "Docker Hub", host: "docker.io" },
   { id: "quay", label: "Quay", host: "quay.io" },
   { id: "mcr", label: "Microsoft", host: "mcr.microsoft.com" },
 ];
+// i18n-ignore-end
 
 type Filter = SearchSource | "all";
 const FILTER_KEY = "quayside.pullSource.v1";
@@ -59,6 +62,7 @@ function readFilter(): Filter {
 }
 
 export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boolean; initial: string; onClose: () => void; onPull: (reference: string) => void }) {
+  const t = useT();
   const [reference, setReference] = useState("");
   const [repository, setRepository] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +166,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             }}
           >
             <Heading slot="title" className="dialog-title">
-              Pull an Image
+              {t("pullDialog.title", "Pull an Image")}
             </Heading>
 
             <TextField
@@ -186,15 +190,15 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 }
               }}
             >
-              <Label className="field-label">Image</Label>
+              <Label className="field-label">{t("pullDialog.image.label", "Image")}</Label>
               <div className="pull-search" data-busy={busy || undefined}>
                 <Search className="pull-search-icon" size={16} aria-hidden="true" />
-                <Input ref={input} className="input mono" placeholder="Search, or type a full name like ghcr.io/org/app:1.2" spellCheck={false} autoComplete="off" />
+                <Input ref={input} className="input mono" placeholder={t("pullDialog.image.placeholder", "Search, or type a full name like ghcr.io/org/app:1.2")} spellCheck={false} autoComplete="off" />
                 <span className="pull-search-end">
                   {busy && <LoaderCircle className="pull-spinner" size={16} aria-hidden="true" />}
                   {term && (
                     <IconButton
-                      label="Clear"
+                      label={t("pullDialog.image.clear", "Clear")}
                       icon={X}
                       size="sm"
                       onPress={() => {
@@ -207,15 +211,16 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 </span>
               </div>
               <Text slot="description" className="field-description">
-                Searches Docker Hub, Quay and Microsoft; type <span className="mono">ghcr.io/owner/</span> to browse GitHub packages. Other registries pull by full name.
+                {/* i18n-ignore: what to type */}
+                <T id="pullDialog.image.hint" message="Searches Docker Hub, Quay and Microsoft; type {{prefix}} to browse GitHub packages. Other registries pull by full name." values={{ prefix: <span className="mono">ghcr.io/owner/</span> }} />
               </Text>
               <FieldError className="field-error">{problem}</FieldError>
             </TextField>
 
             {!browsing && (
-              <RadioGroup className="pull-sources" aria-label="Search in" orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
+              <RadioGroup className="pull-sources" aria-label={t("pullDialog.sources.label", "Search in")} orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
                 <Radio value="all" className="radio-chip pull-source">
-                  All
+                  {t("pullDialog.sources.all", "All")}
                   {showResults && <SourceStatus busy={debouncing || fetching} count={SOURCES.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0)} />}
                 </Radio>
                 {SOURCES.map((s) => (
@@ -236,7 +241,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             )}
 
             <p className="visually-hidden" aria-live="polite">
-              {settled ? `${total} ${total === 1 ? "result" : "results"} for ${searchTerm}` : ""}
+              {settled ? t("pullDialog.results", { one: "{{count}} result for {{term}}", other: "{{count}} results for {{term}}" }, { count: total, term: searchTerm }) : ""}
             </p>
 
             {showResults && (
@@ -267,9 +272,9 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               />
             )}
             <div className="dialog-actions">
-              <Button onPress={onClose}>Cancel</Button>
+              <Button onPress={onClose}>{t("pullDialog.cancel", "Cancel")}</Button>
               <Button type="submit" variant="primary" icon={Download} isDisabled={!target || !!refusal}>
-                {target ? `Pull ${target}` : "Pull"}
+                {target ? t("pullDialog.pullTarget", "Pull {{target}}", { target }) : t("pullDialog.pull", "Pull")}
               </Button>
             </div>
           </form>
@@ -292,8 +297,9 @@ function useSourceSearch(source: SearchSource, term: string, enabled: boolean) {
 }
 
 function SourceStatus({ busy, count, failed }: { busy: boolean; count?: number; failed?: boolean }) {
-  if (busy) return <LoaderCircle className="pull-spinner" size={13} aria-label="Searching" />;
-  if (failed) return <TriangleExclamationPoint className="pull-source-warn" size={13} aria-label="Unavailable" />;
+  const t = useT();
+  if (busy) return <LoaderCircle className="pull-spinner" size={13} aria-label={t("pullDialog.sources.searching", "Searching")} />;
+  if (failed) return <TriangleExclamationPoint className="pull-source-warn" size={13} aria-label={t("pullDialog.sources.unavailable", "Unavailable")} />;
   return count === undefined ? null : <span className="pull-source-count num">{count}</span>;
 }
 
@@ -314,6 +320,7 @@ function SourceResults({
   onChoose: (name: string) => void;
   onShowAll: () => void;
 }) {
+  const t = useT();
   const headingId = `pull-results-${source.id}`;
   const hits = (search.data ?? []).filter((h, i, all) => all.findIndex((o) => o.name === h.name) === i);
   const shown = limit ? hits.slice(0, limit) : hits;
@@ -332,7 +339,7 @@ function SourceResults({
           <LoaderCircle className="pull-spinner" size={13} aria-hidden="true" />
         ) : limit && hits.length > limit ? (
           <Button size="sm" variant="quiet" onPress={onShowAll}>
-            Show all {hits.length}
+            {t("pullDialog.showAll", "Show all {{count}}", { count: hits.length })}
           </Button>
         ) : null}
       </header>
@@ -350,7 +357,7 @@ function SourceResults({
           <TriangleExclamationPoint size={13} aria-hidden="true" /> {search.error.message}
         </p>
       ) : empty ? (
-        <NoResults what="images" query={term} compact />
+        <NoResults what={t("pullDialog.noResults.images", "images")} query={term} compact />
       ) : (
         <ListBox aria-labelledby={headingId} className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
           {shown.map((r) => (
@@ -363,6 +370,7 @@ function SourceResults({
 }
 
 function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource | "ghcr" }) {
+  const t = useT();
   const { host, path } = splitHost(hit.name);
   const slash = path.lastIndexOf("/");
   return (
@@ -376,7 +384,7 @@ function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource | "g
         {source === "hub" && hit.official && (
           <span className="tag hub-official">
             <BadgeCheck size={12} aria-hidden="true" />
-            Official
+            {t("pullDialog.result.official", "Official")}
           </span>
         )}
         <span className="toolbar-spacer" />
@@ -385,7 +393,7 @@ function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource | "g
             <Star size={12} aria-hidden="true" /> {compact.format(hit.stars)}
             <span aria-hidden="true"> · </span>
             <Download size={12} aria-hidden="true" /> {compact.format(hit.pulls)}
-            <span className="visually-hidden"> stars and pulls</span>
+            <span className="visually-hidden"> {t("pullDialog.result.stats", "stars and pulls")}</span>
           </span>
         )}
       </span>
@@ -410,6 +418,7 @@ function TagPicker({
   fallbackTag: string | null;
   onSelect: (tag: string) => void;
 }) {
+  const t = useT();
   const [filter, setFilter] = useState("");
   const all = tags.data ?? [];
   const needle = filter.trim().toLowerCase();
@@ -422,16 +431,16 @@ function TagPicker({
     <div className="field tag-field">
       <div className="tag-field-head">
         <span className="field-label" id="pull-tags-label">
-          Tags <span className="tag-field-repo mono">{repository}</span>
+          <T id="pullDialog.tags.label" message="Tags {{repository}}" values={{ repository: <span className="tag-field-repo mono">{repository}</span> }} />
         </span>
         {tags.data && <span className="pull-source-count num">{all.length}</span>}
         <span className="toolbar-spacer" />
         {all.length > TAG_FILTER_AT && (
-          <SearchField className="search tag-filter" aria-label="Filter tags" value={filter} onChange={setFilter} data-empty={filter === "" || undefined}>
+          <SearchField className="search tag-filter" aria-label={t("pullDialog.tags.filter", "Filter tags")} value={filter} onChange={setFilter} data-empty={filter === "" || undefined}>
             <Search className="search-icon" size={14} aria-hidden="true" />
             <Input
               className="input mono"
-              placeholder="Filter tags"
+              placeholder={t("pullDialog.tags.filter", "Filter tags")}
               spellCheck={false}
               autoComplete="off"
               onKeyDown={(e) => {
@@ -447,7 +456,7 @@ function TagPicker({
       </div>
 
       {tags.isPending ? (
-        <div className="tag-picker" aria-busy="true" aria-label="Loading tags">
+        <div className="tag-picker" aria-busy="true" aria-label={t("pullDialog.tags.loading", "Loading tags")}>
           {[3.5, 5, 4, 6, 3.5, 4.5].map((w, i) => (
             <span key={i} className="skeleton tag-skeleton" style={{ width: `${w}rem` }} />
           ))}
@@ -455,20 +464,20 @@ function TagPicker({
       ) : tags.error ? (
         <p className="summary-empty">{tags.error.message}</p>
       ) : all.length === 0 ? (
-        <p className="summary-empty">No tags found. The repository may be private, or need you to sign in.</p>
+        <p className="summary-empty">{t("pullDialog.tags.none", "No tags found. The repository may be private, or need you to sign in.")}</p>
       ) : shown.length === 0 ? (
-        <NoResults what="tags" query={filter} onClear={() => setFilter("")} compact />
+        <NoResults what={t("pullDialog.noResults.tags", "tags")} query={filter} onClear={() => setFilter("")} compact />
       ) : (
         <RadioGroup className="tag-picker" aria-labelledby="pull-tags-label" orientation="horizontal" value={selected ?? ""} onChange={onSelect}>
-          {shown.map((t) => (
+          {shown.map((tag) => (
             <Radio
-              key={t.name}
-              value={t.name}
+              key={tag.name}
+              value={tag.name}
               className="radio-chip tag-pick"
-              aria-label={`${t.name}${t.updated ? `, updated ${formatRelative(updated(t))}` : ""}`}
+              aria-label={tag.updated ? t("pullDialog.tags.pick", "{{tag}}, updated {{when}}", { tag: tag.name, when: formatRelative(updated(tag)) }) : tag.name}
             >
-              <span className="mono tag-pick-name">{t.name}</span>
-              {t.updated && <span className="tag-pick-age num">{formatAge(updated(t))}</span>}
+              <span className="mono tag-pick-name">{tag.name}</span>
+              {tag.updated && <span className="tag-pick-age num">{formatAge(updated(tag))}</span>}
             </Radio>
           ))}
         </RadioGroup>
@@ -476,7 +485,8 @@ function TagPicker({
 
       {fallbackTag && !selected ? (
         <p className="tag-detail">
-          There's no <span className="mono">latest</span> tag, so Quayside will pull the newest, <span className="mono">{fallbackTag}</span>.
+          {/* i18n-ignore: a tag's name */}
+          <T id="pullDialog.tags.fallback" message="There's no {{latest}} tag, so Quayside will pull the newest, {{tag}}." values={{ latest: <span className="mono">latest</span>, tag: <span className="mono">{fallbackTag}</span> }} />
         </p>
       ) : (
         detail &&
@@ -486,7 +496,7 @@ function TagPicker({
             {[
               detail.sizeBytes ? formatBytes(detail.sizeBytes) : null,
               detail.platforms.length ? detail.platforms.join(", ") : null,
-              detail.updated ? `updated ${formatRelative(updated(detail))}` : null,
+              detail.updated ? t("pullDialog.tags.updated", "updated {{when}}", { when: formatRelative(updated(detail)) }) : null,
             ]
               .filter(Boolean)
               .map((part) => (
@@ -511,6 +521,7 @@ function GhcrResults({
   stale: boolean;
   onChoose: (name: string) => void;
 }) {
+  const t = useT();
   const needle = narrow.trim().toLowerCase();
   const all = listing.data?.packages ?? [];
   const shown = needle ? all.filter((p) => p.name.slice(`ghcr.io/${owner}/`.length).includes(needle)) : all;
@@ -521,8 +532,9 @@ function GhcrResults({
     <section className="pull-group" aria-labelledby="pull-results-ghcr" data-stale={stale || (listing.isFetching && !!listing.data) || undefined}>
       <header className="pull-group-head">
         <h3 id="pull-results-ghcr" className="pull-group-title">
-          GitHub packages
+          {t("pullDialog.ghcr.title", "GitHub packages")}
         </h3>
+        {/* i18n-ignore: a registry path */}
         <span className="pull-group-host mono">ghcr.io/{owner}</span>
         <span className="toolbar-spacer" />
         {listing.isFetching ? (
@@ -546,15 +558,15 @@ function GhcrResults({
           {fix && (
             <span className="pull-fix">
               <code className="mono">{fix}</code>
-              <CopyButton value={fix} label="Copy command" />
+              <CopyButton value={fix} label={t("pullDialog.ghcr.copy", "Copy command")} />
             </span>
           )}
         </div>
       ) : shown.length === 0 ? (
         all.length === 0 ? (
-          <p className="pull-group-note">{owner} has no container packages you can see.</p>
+          <p className="pull-group-note">{t("pullDialog.ghcr.none", "{{owner}} has no container packages you can see.", { owner })}</p>
         ) : (
-          <NoResults what="packages" query={narrow} compact />
+          <NoResults what={t("pullDialog.noResults.packages", "packages")} query={narrow} compact />
         )
       ) : (
         <ListBox aria-labelledby="pull-results-ghcr" className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">

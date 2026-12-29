@@ -7,6 +7,7 @@ import { api, type ContainerState, type TerminalEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { debugApi, NO_SHELL, type DebugRequest, type DebugSession } from "../lib/debugShell";
 import { useActiveKind } from "../lib/engine";
+import { T, useT } from "../lib/i18n";
 import { shortcutText } from "../lib/platform";
 import { DebugChip, DebugChooser, DebugTools, DebugWhere } from "./DebugShell";
 import { Button, EmptyState, PlayIcon } from "./ui";
@@ -72,10 +73,13 @@ export function ContainerTerminal({
   /** What the shell runs in, for the words while it isn't running: a Linux machine's is "machine". */
   noun?: string;
 }) {
+  const t = useT();
   const engine = useActiveKind();
   const { notify } = useActivity();
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const tRef = useRef(t);
+  tRef.current = t;
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null);
@@ -103,7 +107,7 @@ export function ContainerTerminal({
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const t = new XTerm({
+    const xterm = new XTerm({
       fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"),
       ...terminalType(el),
       cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -113,17 +117,18 @@ export function ContainerTerminal({
       theme: themeFrom(el),
     });
     const f = new FitAddon();
-    t.loadAddon(f);
-    t.open(el);
-    t.attachCustomKeyEventHandler((e) => {
+    xterm.loadAddon(f);
+    xterm.open(el);
+    xterm.attachCustomKeyEventHandler((e) => {
+      const t = tRef.current;
       if (e.type !== "keydown") return true;
       if (e.key === "F6") {
         toolbar.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
         return false;
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyC") {
-        const text = t.getSelection();
-        if (text) void navigator.clipboard.writeText(text).catch(() => notifyRef.current({ tone: "danger", title: "Couldn't copy the selection" }, "info"));
+        const text = xterm.getSelection();
+        if (text) void navigator.clipboard.writeText(text).catch(() => notifyRef.current({ tone: "danger", title: t("terminal.copyFailed", "Couldn't copy the selection") }, "info"));
         return false;
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyV") {
@@ -131,19 +136,19 @@ export function ContainerTerminal({
           (text) => {
             if (text && sessionId.current) void api.terminalWrite(sessionId.current, text).catch(() => undefined);
           },
-          () => notifyRef.current({ tone: "danger", title: "Couldn't paste", description: "Quayside couldn't read the clipboard." }, "info"),
+          () => notifyRef.current({ tone: "danger", title: t("terminal.pasteFailed.title", "Couldn't paste"), description: t("terminal.pasteFailed.body", "Quayside couldn't read the clipboard.") }, "info"),
         );
         return false;
       }
       return true;
     });
-    const input = t.onData((data) => {
+    const input = xterm.onData((data) => {
       if (sessionId.current) void api.terminalWrite(sessionId.current, data).catch(() => undefined);
     });
-    term.current = t;
+    term.current = xterm;
     fit.current = f;
 
-    const retheme = () => (t.options.theme = themeFrom(el));
+    const retheme = () => (xterm.options.theme = themeFrom(el));
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", retheme);
     const observer = new MutationObserver(retheme);
@@ -153,7 +158,7 @@ export function ContainerTerminal({
       scheme.removeEventListener("change", retheme);
       observer.disconnect();
       input.dispose();
-      t.dispose();
+      xterm.dispose();
       term.current = null;
     };
   }, []);
@@ -258,26 +263,30 @@ export function ContainerTerminal({
   const noShell = closed && session.code !== null && NO_SHELL.has(session.code);
   const status =
     !running
-      ? "Not running"
+      ? t("terminal.status.notRunning", "Not running")
       : mode.kind === "choose"
         ? mode.noShell
-          ? "This image has no shell. Open a debug shell to look inside it."
-          : "Choose how to open a debug shell."
+          ? t("terminal.status.noShellChoose", "This image has no shell. Open a debug shell to look inside it.")
+          : t("terminal.status.choose", "Choose how to open a debug shell.")
         : session.kind === "connecting"
-          ? (preparation ?? (inDebug ? "Starting a debug shell…" : "Connecting…"))
+          ? (preparation ?? (inDebug ? t("terminal.status.startingDebug", "Starting a debug shell…") : t("terminal.status.connecting", "Connecting…")))
           : session.kind === "open"
             ? debugInfo
-              ? `Connected to a debug shell with ${debugInfo.tools}`
-              : "Connected"
+              ? t("terminal.status.connectedDebug", "Connected to a debug shell with {{tools}}", { tools: debugInfo.tools })
+              : t("terminal.status.connected", "Connected")
             : session.kind === "closed"
               ? session.cancelled
-                ? "Debug shell cancelled"
+                ? t("terminal.status.debugCancelled", "Debug shell cancelled")
                 : noShell && !inDebug
-                  ? "This image has no shell to open."
-                  : `${inDebug ? "Debug shell" : "Session"} ended${session.code !== null ? ` (exit code ${session.code})` : ""}`
+                  ? t("terminal.status.noShell", "This image has no shell to open.")
+                  : session.code !== null
+                    ? t("terminal.status.endedWithCode", { debug: "Debug shell ended (exit code {{code}})", other: "Session ended (exit code {{code}})" }, { select: inDebug ? "debug" : "other", code: String(session.code) })
+                    : t("terminal.status.ended", { debug: "Debug shell ended", other: "Session ended" }, { select: inDebug ? "debug" : "other" })
               : session.kind === "error"
-                ? `Couldn't ${inDebug ? "open a debug shell" : "connect"}: ${session.message}`
-                : "Ready";
+                ? inDebug
+                  ? t("terminal.status.debugFailed", "Couldn't open a debug shell: {{message}}", { message: session.message })
+                  : t("terminal.status.connectFailed", "Couldn't connect: {{message}}", { message: session.message })
+                : t("terminal.status.ready", "Ready");
   const live = session.kind === "open" || session.kind === "connecting";
 
   return (
@@ -287,7 +296,7 @@ export function ContainerTerminal({
           <span className="terminal-dot" data-tone={mode.kind === "choose" ? "idle" : session.kind === "open" ? "ok" : session.kind === "connecting" ? "busy" : "idle"} aria-hidden="true" />
           {inDebug && <DebugChip />}
           <span>
-            Shell in <strong>{containerName}</strong>
+            <T id="terminal.title" message="Shell in {{name}}" values={{ name: <strong>{containerName}</strong> }} />
           </span>
         </span>
         {inDebug && debugInfo && session.kind === "open" && <DebugWhere session={debugInfo} />}
@@ -295,45 +304,45 @@ export function ContainerTerminal({
         {inDebug && debugInfo && <DebugTools session={debugInfo} />}
         {debuggable && mode.kind === "shell" && (
           <Button size="sm" variant="quiet" icon={Bug} isDisabled={!running} onPress={chooseDebug}>
-            Debug Shell…
+            {t("terminal.action.debugShell", "Debug Shell…")}
           </Button>
         )}
         {inDebug && !live && (
           <Button size="sm" variant="quiet" icon={Bug} onPress={chooseDebug}>
-            Change…
+            {t("terminal.action.change", "Change…")}
           </Button>
         )}
         {mode.kind !== "choose" && (
           <Button size="sm" variant="quiet" icon={Eraser} isDisabled={session.kind !== "open"} onPress={() => term.current?.clear()}>
-            Clear
+            {t("terminal.action.clear", "Clear")}
           </Button>
         )}
         {mode.kind !== "choose" &&
           (live ? (
             <Button size="sm" variant="quiet" icon={Unplug} onPress={disconnect}>
-              {session.kind === "connecting" && inDebug ? "Cancel" : "Disconnect"}
+              {session.kind === "connecting" && inDebug ? t("terminal.action.cancel", "Cancel") : t("terminal.action.disconnect", "Disconnect")}
             </Button>
           ) : (
             <Button size="sm" icon={Plug} isDisabled={!running} onPress={reconnect}>
-              {session.kind === "idle" ? "Connect" : "Reconnect"}
+              {session.kind === "idle" ? t("terminal.action.connect", "Connect") : t("terminal.action.reconnect", "Reconnect")}
             </Button>
           ))}
       </div>
       <div className="logs-body">
-        <div ref={host} className="terminal-host" aria-label={`${inDebug ? "Debug shell" : "Terminal"} for ${containerName}`} hidden={!running || mode.kind === "choose"} />
+        <div ref={host} className="terminal-host" aria-label={inDebug ? t("terminal.host.debug", "Debug shell for {{name}}", { name: containerName }) : t("terminal.host.shell", "Terminal for {{name}}", { name: containerName })} hidden={!running || mode.kind === "choose"} />
         {!running && (
           <div className="terminal-empty">
             <EmptyState
-              title={`Start the ${noun} to open a shell`}
+              title={t("terminal.stopped.title", { container: "Start the container to open a shell", machine: "Start the machine to open a shell", other: "Start the {{noun}} to open a shell" }, { select: noun, noun })}
               actions={
                 onStart && (
                   <Button variant="primary" icon={PlayIcon} onPress={onStart}>
-                    Start
+                    {t("terminal.stopped.start", "Start")}
                   </Button>
                 )
               }
             >
-              A shell runs inside the {noun} itself, so it has to be running first.
+              {t("terminal.stopped.body", { container: "A shell runs inside the container itself, so it has to be running first.", machine: "A shell runs inside the machine itself, so it has to be running first.", other: "A shell runs inside the {{noun}} itself, so it has to be running first." }, { select: noun, noun })}
             </EmptyState>
           </div>
         )}
@@ -355,7 +364,7 @@ export function ContainerTerminal({
       <div className="logs-foot" role="status">
         <span>{status}</span>
         <span className="toolbar-spacer" />
-        <span className="terminal-hint">{`${shortcutText("Ctrl+Shift+C")} to copy · ${shortcutText("Ctrl+Shift+V")} to paste · F6 to leave the terminal`}</span>
+        <span className="terminal-hint">{t("terminal.hint", "{{copy}} to copy · {{paste}} to paste · F6 to leave the terminal", { copy: shortcutText("Ctrl+Shift+C"), paste: shortcutText("Ctrl+Shift+V") })}</span>
       </div>
     </div>
   );

@@ -32,12 +32,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LayerBlocks } from "./Activity";
 import { Lamp, type LampSpec } from "./status";
 import { Button, IconButton } from "./ui";
 import { useActivity, type Job } from "../lib/activity";
 import { engineNames, type EngineErrorPayload, type EngineKind } from "../lib/api";
+import { t as translate, useT, type Translate } from "../lib/i18n";
 import { formatProbeTime } from "../lib/netdiag";
 import { credentialStore } from "../lib/platform";
 import { shownStatus, templatesApi, type Flight, type Launch, type LaunchState, type Revealed, type Step, type TemplateIcon } from "../lib/templates";
@@ -70,43 +71,45 @@ export function TemplateIconWell({ icon }: { icon: TemplateIcon }) {
   );
 }
 
-const LAUNCH_LAMPS: Record<LaunchState | "launching" | "failed", LampSpec> = {
-  running: { tone: "ok", label: "Running", icon: Circle, filled: true },
-  healthy: { tone: "ok", label: "Healthy", icon: CircleCheck },
-  starting: { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true },
-  unhealthy: { tone: "danger", label: "Unhealthy", icon: TriangleExclamationPoint },
-  partial: { tone: "warn", label: "Partly running", icon: CircleDashed },
-  stopped: { tone: "idle", label: "Stopped", icon: Circle },
-  gone: { tone: "idle", label: "Removed", icon: Ban },
-  launching: { tone: "info", label: "Launching", icon: LoaderCircle, spin: true },
-  failed: { tone: "danger", label: "Didn't launch", icon: CircleX },
-};
+const launchLamps = (t: Translate): Record<LaunchState | "launching" | "failed", LampSpec> => ({
+  running: { tone: "ok", label: t("templateParts.launchLamp.running", "Running"), icon: Circle, filled: true },
+  healthy: { tone: "ok", label: t("templateParts.launchLamp.healthy", "Healthy"), icon: CircleCheck },
+  starting: { tone: "warn", label: t("templateParts.launchLamp.starting", "Starting"), icon: LoaderCircle, spin: true },
+  unhealthy: { tone: "danger", label: t("templateParts.launchLamp.unhealthy", "Unhealthy"), icon: TriangleExclamationPoint },
+  partial: { tone: "warn", label: t("templateParts.launchLamp.partial", "Partly running"), icon: CircleDashed },
+  stopped: { tone: "idle", label: t("templateParts.launchLamp.stopped", "Stopped"), icon: Circle },
+  gone: { tone: "idle", label: t("templateParts.launchLamp.gone", "Removed"), icon: Ban },
+  launching: { tone: "info", label: t("templateParts.launchLamp.launching", "Launching"), icon: LoaderCircle, spin: true },
+  failed: { tone: "danger", label: t("templateParts.launchLamp.failed", "Didn't launch"), icon: CircleX },
+});
 
-export function launchLamp(state: LaunchState | "launching" | "failed"): LampSpec {
-  return LAUNCH_LAMPS[state];
+export function launchLamp(state: LaunchState | "launching" | "failed", t: Translate = translate): LampSpec {
+  return launchLamps(t)[state];
 }
 
-const STEP_LAMPS: Record<Step["status"] | "cancelled", LampSpec> = {
-  waiting: { tone: "idle", label: "Waiting", icon: Circle },
-  running: { tone: "info", label: "Running", icon: LoaderCircle, spin: true },
-  done: { tone: "ok", label: "Done", icon: CircleCheck },
-  warn: { tone: "warn", label: "Not confirmed", icon: TriangleExclamationPoint },
-  failed: { tone: "danger", label: "Failed", icon: CircleX },
-  skipped: { tone: "idle", label: "Skipped", icon: CircleDashed },
-  cancelled: { tone: "idle", label: "Cancelled", icon: Ban },
-};
+const stepLamps = (t: Translate): Record<Step["status"] | "cancelled", LampSpec> => ({
+  waiting: { tone: "idle", label: t("templateParts.stepLamp.waiting", "Waiting"), icon: Circle },
+  running: { tone: "info", label: t("templateParts.stepLamp.running", "Running"), icon: LoaderCircle, spin: true },
+  done: { tone: "ok", label: t("templateParts.stepLamp.done", "Done"), icon: CircleCheck },
+  warn: { tone: "warn", label: t("templateParts.stepLamp.warn", "Not confirmed"), icon: TriangleExclamationPoint },
+  failed: { tone: "danger", label: t("templateParts.stepLamp.failed", "Failed"), icon: CircleX },
+  skipped: { tone: "idle", label: t("templateParts.stepLamp.skipped", "Skipped"), icon: CircleDashed },
+  cancelled: { tone: "idle", label: t("templateParts.stepLamp.cancelled", "Cancelled"), icon: Ban },
+});
 
 /** The steps of a launch as they happen: a lamp, the step, what came of it and how long it took. */
 export function LaunchSteps({ flight }: { flight: Flight }) {
+  const t = useT();
+  const lamps = useMemo(() => stepLamps(t), [t]);
   const running = flight.status === "running";
   const current = flight.steps.find((s) => s.status === "running");
   const latest = [...flight.steps].reverse().find((s) => s.status !== "waiting" && s.status !== "running");
-  const said = current ? `${current.title}…` : latest ? `${latest.title}: ${STEP_LAMPS[latest.status].label}${latest.summary ? `. ${latest.summary}` : ""}` : `Getting ${flight.name} ready`;
+  const said = current ? `${current.title}…` : latest ? (latest.summary ? t("templateParts.steps.saidSummary", "{{step}}: {{status}}. {{summary}}", { step: latest.title, status: lamps[latest.status].label, summary: latest.summary }) : t("templateParts.steps.said", "{{step}}: {{status}}", { step: latest.title, status: lamps[latest.status].label })) : t("templateParts.steps.gettingReady", "Getting {{name}} ready", { name: flight.name });
   if (flight.steps.length === 0) {
     return (
       <div className="tpl-steps-wait">
         {running && <LoaderCircle className="lamp-spin" size={14} aria-hidden="true" />}
-        <span>{running ? "Checking the name, ports and images…" : "It stopped before its first step."}</span>
+        <span>{running ? t("templateParts.steps.checking", "Checking the name, ports and images…") : t("templateParts.steps.stoppedEarly", "It stopped before its first step.")}</span>
       </div>
     );
   }
@@ -115,7 +118,7 @@ export function LaunchSteps({ flight }: { flight: Flight }) {
       <p className="visually-hidden" role="status">
         {running ? said : ""}
       </p>
-      <ol className="steps" aria-label={`Steps launching ${flight.name}`} aria-busy={running || undefined}>
+      <ol className="steps" aria-label={t("templateParts.steps.label", "Steps launching {{name}}", { name: flight.name })} aria-busy={running || undefined}>
         {flight.steps.map((s, i) => {
           const progress = flight.pulls[s.id];
           const status = shownStatus(s, flight);
@@ -123,7 +126,7 @@ export function LaunchSteps({ flight }: { flight: Flight }) {
           return (
             <li key={s.id} className="step trace-step" data-status={status === "failed" ? "fail" : status === "waiting" ? "pending" : status}>
               <div className="step-row">
-                <Lamp spec={STEP_LAMPS[status]} hideLabel />
+                <Lamp spec={lamps[status]} hideLabel />
                 <span className="step-index num">{i + 1}</span>
                 <span className="trace-step-text">
                   <span className="trace-step-title">{s.title}</span>
@@ -145,7 +148,7 @@ export function LaunchSteps({ flight }: { flight: Flight }) {
 }
 
 /** A masked value as a screen reader should hear it. */
-const spoken = (text: string) => text.replaceAll("••••••••", " (hidden) ");
+const spoken = (text: string, t: Translate) => text.replaceAll("••••••••", ` ${t("templateParts.connection.hiddenSpoken", "(hidden)")} `);
 
 /**
  * Where a launch is and how to connect to it: each connection string, masked until Show, with
@@ -153,6 +156,7 @@ const spoken = (text: string) => text.replaceAll("••••••••", " (
  * Copy or Open in Browser.
  */
 export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: EngineKind }) {
+  const t = useT();
   const { notify } = useActivity();
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const [shown, setShown] = useState(false);
@@ -166,17 +170,17 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
       setRevealed(got);
       return got;
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't read ${launch.name}'s passwords`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("templateParts.connection.revealFailed", "Couldn't read {{name}}'s passwords", { name: launch.name }), description: (e as EngineErrorPayload).message }, "failure");
       return null;
     }
   };
-  const copy = async (key: string, label: string, masked: string, secret: boolean, pick: (r: Revealed) => string | undefined) => {
+  const copy = async (key: string, title: string, masked: string, secret: boolean, pick: (r: Revealed) => string | undefined) => {
     const value = secret ? await reveal().then((r) => (r ? pick(r) : undefined)) : masked;
     if (value == null) return;
     await navigator.clipboard.writeText(value);
     setCopied(key);
     window.setTimeout(() => setCopied((k) => (k === key ? null : k)), 1400);
-    notify({ tone: "ok", title: `Copied ${label}` }, "info");
+    notify({ tone: "ok", title }, "info");
   };
   const toggle = async () => {
     if (shown) return setShown(false);
@@ -189,10 +193,10 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
   return (
     <div className="tpl-connection">
       <div className="tpl-connection-head">
-        <h3 className="tpl-connection-title">Connect to {launch.name}</h3>
+        <h3 className="tpl-connection-title">{t("templateParts.connection.title", "Connect to {{name}}", { name: launch.name })}</h3>
         {anySecret && (
           <Button size="sm" variant="quiet" icon={shown ? EyeOff : Eye} onPress={() => void toggle()}>
-            {shown ? "Hide Passwords" : "Show Passwords"}
+            {shown ? t("templateParts.connection.hide", "Hide Passwords") : t("templateParts.connection.show", "Show Passwords")}
           </Button>
         )}
       </div>
@@ -204,15 +208,15 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
               <div key={c.label} className="tpl-string">
                 <dt className="tpl-string-label">{c.label}</dt>
                 <dd className="tpl-string-value">
-                  <code className="mono" translate="no" aria-label={spoken(text)}>
+                  <code className="mono" translate="no" aria-label={spoken(text, t)}>
                     {text}
                   </code>
                   <IconButton
                     size="sm"
                     icon={copied === `c:${c.label}` ? Check : Copy}
-                    label={`Copy the ${c.label} connection string`}
-                    tooltip="Copy"
-                    onPress={() => void copy(`c:${c.label}`, `the ${c.label} connection string`, c.value, c.secret, (r) => r.connections.find((x) => x.key === c.label)?.value)}
+                    label={t("templateParts.connection.copyString", "Copy the {{label}} connection string", { label: c.label })}
+                    tooltip={t("templateParts.connection.copy", "Copy")}
+                    onPress={() => void copy(`c:${c.label}`, t("templateParts.connection.copiedString", "Copied the {{label}} connection string", { label: c.label }), c.value, c.secret, (r) => r.connections.find((x) => x.key === c.label)?.value)}
                   />
                 </dd>
               </div>
@@ -228,15 +232,15 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
               <div key={v.id} className="tpl-value">
                 <dt>{v.label}</dt>
                 <dd>
-                  <code className="mono" translate="no" aria-label={v.secret && !shown ? "hidden" : undefined}>
+                  <code className="mono" translate="no" aria-label={v.secret && !shown ? t("templateParts.connection.hidden", "hidden") : undefined}>
                     {text}
                   </code>
                   <IconButton
                     size="sm"
                     icon={copied === `v:${v.id}` ? Check : Copy}
-                    label={`Copy ${v.label.toLowerCase()}`}
-                    tooltip="Copy"
-                    onPress={() => void copy(`v:${v.id}`, v.label.toLowerCase(), v.value ?? "", v.secret, (r) => r.values.find((x) => x.key === v.id)?.value)}
+                    label={t("templateParts.connection.copyValue", "Copy {{label}}", { label: v.label.toLowerCase() })}
+                    tooltip={t("templateParts.connection.copy", "Copy")}
+                    onPress={() => void copy(`v:${v.id}`, t("templateParts.connection.copiedValue", "Copied {{label}}", { label: v.label.toLowerCase() }), v.value ?? "", v.secret, (r) => r.values.find((x) => x.key === v.id)?.value)}
                   />
                 </dd>
               </div>
@@ -244,12 +248,13 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
           })}
         </dl>
       )}
-      <ul className="tpl-ports" aria-label={`Ports ${launch.name} publishes`}>
+      <ul className="tpl-ports" aria-label={t("templateParts.connection.ports", "Ports {{name}} publishes", { name: launch.name })}>
         {launch.ports.map((p) => (
-          <li key={p.id} className="port" title={`${p.label}: host port ${p.host} to container port ${p.container}/${p.protocol}`}>
+          <li key={p.id} className="port" title={t("templateParts.connection.portTitle", "{{label}}: host port {{host}} to container port {{container}}/{{protocol}}", { label: p.label, host: String(p.host), container: String(p.container), protocol: p.protocol })}>
+            {/* i18n-ignore: an address */}
             {p.label} <span className="mono">localhost:{p.host}</span>
             <span aria-hidden="true"> → </span>
-            <span className="visually-hidden"> to container port </span>
+            <span className="visually-hidden"> {t("templateParts.connection.toContainerPort", "to container port")} </span>
             {p.container}/{p.protocol}
           </li>
         ))}
@@ -257,8 +262,10 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
       <p className="tpl-reach" data-tone={exposed ? "warn" : undefined}>
         {exposed ? <Globe size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
         {exposed
-          ? `Reachable from other devices on your network.${launch.auth ? "" : ` ${launch.templateName} doesn't ask them for a password.`}`
-          : "Only this computer can connect. Its passwords stay in " + credentialStore + "."}
+          ? launch.auth
+            ? t("templateParts.reach.exposed", "Reachable from other devices on your network.")
+            : t("templateParts.reach.exposedOpen", "Reachable from other devices on your network. {{template}} doesn't ask them for a password.", { template: launch.templateName })
+          : t("templateParts.reach.local", "Only this computer can connect. Its passwords stay in {{store}}.", { store: credentialStore })}
       </p>
       {launch.open && (
         <div className="tpl-open">
@@ -266,15 +273,15 @@ export function ConnectionPanel({ launch, engine }: { launch: Launch; engine: En
             icon={ExternalLink}
             onPress={() =>
               void (launch.open!.secret ? reveal().then((r) => (r?.open ? openUrl(r.open) : undefined)) : openUrl(launch.open!.url)).catch((e: unknown) =>
-                notify({ tone: "danger", title: "Couldn't open the browser", description: String(e) }, "failure"),
+                notify({ tone: "danger", title: t("templateParts.connection.openFailed", "Couldn't open the browser"), description: String(e) }, "failure"),
               )
             }
           >
-            Open in Browser
+            {t("templateParts.connection.open", "Open in Browser")}
           </Button>
         </div>
       )}
-      <p className="visually-hidden">On {engineNames[launch.engine]}.</p>
+      <p className="visually-hidden">{t("templateParts.connection.engine", "On {{engine}}.", { engine: engineNames[launch.engine] })}</p>
     </div>
   );
 }

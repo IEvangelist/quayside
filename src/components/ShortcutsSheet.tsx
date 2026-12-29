@@ -3,41 +3,43 @@ import { Keyboard } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useLocation } from "react-router";
+import { T, useT, type Translate } from "../lib/i18n";
 import { contextShortcuts, shortcutList, type ShortcutGroup } from "../lib/shortcuts";
 import { Button, Kbd, SearchFilter } from "./ui";
 
-const titles: [RegExp, string][] = [
-  [/^\/containers\/./, "a container"],
-  [/^\/containers/, "Containers"],
-  [/^\/images\/./, "an image"],
-  [/^\/images/, "Images"],
-  [/^\/volumes\/./, "a volume"],
-  [/^\/volumes/, "Volumes"],
-  [/^\/networks\/./, "a network"],
-  [/^\/networks/, "Networks"],
-  [/^\/storage/, "Storage"],
-  [/^\/diagnostics/, "Diagnostics"],
-  [/^\/settings/, "Settings"],
+const titles = (t: Translate): [RegExp, string][] => [
+  [/^\/containers\/./, t("shortcutsSheet.where.container", "on a container")],
+  [/^\/containers/, t("shortcutsSheet.where.containers", "on Containers")],
+  [/^\/images\/./, t("shortcutsSheet.where.image", "on an image")],
+  [/^\/images/, t("shortcutsSheet.where.images", "on Images")],
+  [/^\/volumes\/./, t("shortcutsSheet.where.volume", "on a volume")],
+  [/^\/volumes/, t("shortcutsSheet.where.volumes", "on Volumes")],
+  [/^\/networks\/./, t("shortcutsSheet.where.network", "on a network")],
+  [/^\/networks/, t("shortcutsSheet.where.networks", "on Networks")],
+  [/^\/storage/, t("shortcutsSheet.where.storage", "on Storage")],
+  [/^\/diagnostics/, t("shortcutsSheet.where.diagnostics", "on Diagnostics")],
+  [/^\/settings/, t("shortcutsSheet.where.settings", "on Settings")],
 ];
 
 /** Every shortcut that works where you are, then the ones that work everywhere. */
 export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const t = useT();
   const location = useLocation();
   const [query, setQuery] = useState("");
-  const where = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
+  const where = titles(t).find(([pattern]) => pattern.test(location.pathname))?.[1];
 
   const groups = useMemo<ShortcutGroup[]>(() => {
     const toItem = (s: (typeof shortcutList)[number]) => ({ label: s.label, keys: s.keys });
     const isNav = (id: string) => ["palette", "containers", "images", "volumes", "networks", "storage", "settings", "sidebar"].includes(id);
-    const goTo: ShortcutGroup = { title: "Go to", items: shortcutList.filter((s) => isNav(s.id)).map(toItem) };
-    const actions: ShortcutGroup = { title: "Anywhere", items: shortcutList.filter((s) => !isNav(s.id)).map(toItem) };
+    const goTo: ShortcutGroup = { title: t("shortcutsSheet.group.goTo", "Go to"), items: shortcutList.filter((s) => isNav(s.id)).map(toItem) };
+    const actions: ShortcutGroup = { title: t("shortcutsSheet.group.anywhere", "Anywhere"), items: shortcutList.filter((s) => !isNav(s.id)).map(toItem) };
     const all = [...contextShortcuts(location.pathname, location.search), goTo, actions];
     const q = query.trim().toLowerCase();
     if (!q) return all;
     return all
       .map((g) => ({ ...g, items: g.items.filter((i) => i.label.toLowerCase().includes(q) || i.keys.join(" ").toLowerCase().includes(q)) }))
       .filter((g) => g.items.length > 0);
-  }, [location.pathname, location.search, query]);
+  }, [location.pathname, location.search, query, t]);
 
   return (
     <ModalOverlay
@@ -56,14 +58,14 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
           <div className="shortcuts-head">
             <Keyboard size={18} className="subtle" aria-hidden="true" />
             <Heading slot="title" className="dialog-title">
-              Keyboard Shortcuts
+              {t("shortcutsSheet.title", "Keyboard Shortcuts")}
             </Heading>
-            {where && <span className="subtle shortcuts-where">on {where}</span>}
+            {where && <span className="subtle shortcuts-where">{where}</span>}
           </div>
-          <SearchFilter label="Search shortcuts" value={query} onChange={setQuery} placeholder="Search shortcuts…" />
-          <div className="shortcuts-groups" tabIndex={0} role="region" aria-label="Shortcuts">
+          <SearchFilter label={t("shortcutsSheet.search.label", "Search shortcuts")} value={query} onChange={setQuery} placeholder={t("shortcutsSheet.search.placeholder", "Search shortcuts…")} />
+          <div className="shortcuts-groups" tabIndex={0} role="region" aria-label={t("shortcutsSheet.groups", "Shortcuts")}>
             {groups.length === 0 ? (
-              <NoResults what="shortcuts" query={query} onClear={() => setQuery("")} clearLabel="Clear Search" />
+              <NoResults what="shortcuts" query={query} onClear={() => setQuery("")} clearLabel={t("shortcutsSheet.clearSearch", "Clear Search")} />
             ) : (
               groups.map((g) => (
                 <section key={g.title} className="shortcuts-group" aria-labelledby={`kbd-${g.title}`}>
@@ -86,10 +88,10 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
           </div>
           <div className="dialog-actions">
             <span className="subtle shortcuts-hint">
-              Press <Kbd keys={["?"]} /> anywhere to open this.
+              <T id="shortcutsSheet.hint" message="Press {{key}} anywhere to open this." values={{ key: <Kbd keys={["?"]} /> }} />
             </span>
             <Button slot="close" onPress={onClose}>
-              Close
+              {t("shortcutsSheet.close", "Close")}
             </Button>
           </div>
         </Dialog>

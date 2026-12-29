@@ -10,6 +10,7 @@ import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import {
   flightStore,
@@ -28,6 +29,7 @@ const planKey = (engine: string, template: string) => [engine, "templates-plan",
 
 /** Starts a launch as an Activity job and returns the key its progress is followed by. */
 export function useStartLaunch() {
+  const t = useT();
   const { runTask } = useActivity();
   const engine = useActiveKind();
   return (template: Template, request: LaunchRequest): string => {
@@ -35,7 +37,7 @@ export function useStartLaunch() {
     flightStore.start({ key, engine, template: template.id, name: request.name });
     runTask(
       engine,
-      `Launch ${request.name}`,
+      t("templateLaunch.job.title", "Launch {{name}}", { name: request.name }),
       async (jobId, onOutput) => {
         flightStore.patch(key, () => ({ jobId }));
         try {
@@ -57,8 +59,8 @@ export function useStartLaunch() {
         }
       },
       {
-        title: `Launched ${request.name}`,
-        action: { label: "Show Connection", href: `/templates?launch=${encodeURIComponent(request.name)}` },
+        title: t("templateLaunch.job.done", "Launched {{name}}", { name: request.name }),
+        action: { label: t("templateLaunch.job.showConnection", "Show Connection"), href: `/templates?launch=${encodeURIComponent(request.name)}` },
         invalidate: ["containers", "volumes", "images", "apps", "templates-launches"],
         // A dialog showing the result needs no toast; the job still lands in Activity.
         quiet: () => (flightStore.get(key)?.watched ?? 0) > 0,
@@ -89,25 +91,28 @@ function initialForm(t: Template, plan: LaunchPlan): Form {
   };
 }
 
-function formProblems(t: Template, plan: LaunchPlan, form: Form) {
+function formProblems(tpl: Template, plan: LaunchPlan, form: Form, t: Translate) {
   const ports: Record<string, string | null> = {};
-  for (const p of t.ports) {
-    const others = t.ports.filter((x) => x.id !== p.id && (form.ports[x.id] ?? "").trim()).map((x) => Number(form.ports[x.id]));
+  for (const p of tpl.ports) {
+    const others = tpl.ports.filter((x) => x.id !== p.id && (form.ports[x.id] ?? "").trim()).map((x) => Number(form.ports[x.id]));
     ports[p.id] = portProblem(form.ports[p.id] ?? "", others);
   }
   const inputs: Record<string, string | null> = {};
-  for (const v of t.values.filter((v) => v.kind === "input")) {
+  for (const v of tpl.values.filter((v) => v.kind === "input")) {
     const typed = (form.inputs[v.id] ?? "").trim();
-    inputs[v.id] = !typed ? `Enter the ${v.label.toLowerCase()}.` : /\s/.test(typed) ? `The ${v.label.toLowerCase()} can't have spaces.` : null;
+    inputs[v.id] = !typed ? t("templateLaunch.input.empty", "Enter the {{label}}.", { label: v.label.toLowerCase() }) : /\s/.test(typed) ? t("templateLaunch.input.spaces", "The {{label}} can't have spaces.", { label: v.label.toLowerCase() }) : null;
   }
-  const name = takenProblem(t, plan, form.name.trim());
-  const license = t.accept && !form.accept ? "Accept the license to launch it." : null;
+  const name = takenProblem(tpl, plan, form.name.trim());
+  const license = tpl.accept && !form.accept ? t("templateLaunch.license.required", "Accept the license to launch it.") : null;
   const any = !!name || !!license || Object.values(ports).some(Boolean) || Object.values(inputs).some(Boolean);
   return { name, ports, inputs, license, any };
 }
 
+const andList = (items: string[], t: Translate) => (items.length ? items.reduce((a, b) => t("templateLaunch.and", "{{a}} and {{b}}", { a, b })) : "");
+
 /** Says what launching does, asks for a name, and starts it. Then shows how it goes and how to connect. */
-export function LaunchDialog({ template: t, flightKey, onFlight, onClose }: { template: Template; flightKey: string | null; onFlight: (key: string) => void; onClose: () => void }) {
+export function LaunchDialog({ template: tpl, flightKey, onFlight, onClose }: { template: Template; flightKey: string | null; onFlight: (key: string) => void; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const flight = useFlight(flightKey);
   // Kept here, so Try Again after a failure starts from what was typed.
@@ -120,11 +125,11 @@ export function LaunchDialog({ template: t, flightKey, onFlight, onClose }: { te
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
       <Modal className="modal modal-wide">
-        <Dialog className="dialog tpl-dialog" aria-label={`Launch ${t.name}`}>
+        <Dialog className="dialog tpl-dialog" aria-label={t("templateLaunch.dialog.title", "Launch {{name}}", { name: tpl.name })}>
           {flight ? (
-            <LaunchProgress template={t} flight={flight} engine={engine} onRetry={() => onFlight("")} onClose={onClose} />
+            <LaunchProgress template={tpl} flight={flight} engine={engine} onRetry={() => onFlight("")} onClose={onClose} />
           ) : (
-            <LaunchForm template={t} form={form} setForm={setForm} onStarted={onFlight} onClose={onClose} />
+            <LaunchForm template={tpl} form={form} setForm={setForm} onStarted={onFlight} onClose={onClose} />
           )}
         </Dialog>
       </Modal>
@@ -133,7 +138,7 @@ export function LaunchDialog({ template: t, flightKey, onFlight, onClose }: { te
 }
 
 function LaunchForm({
-  template: t,
+  template: tpl,
   form,
   setForm,
   onStarted,
@@ -145,22 +150,23 @@ function LaunchForm({
   onStarted: (key: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const engine = useActiveKind();
   const start = useStartLaunch();
-  const plan = useQuery({ queryKey: planKey(engine, t.id), queryFn: () => templatesApi.plan(engine, t.id), staleTime: 0, gcTime: 0 });
+  const plan = useQuery({ queryKey: planKey(engine, tpl.id), queryFn: () => templatesApi.plan(engine, tpl.id), staleTime: 0, gcTime: 0 });
   const [submitted, setSubmitted] = useState(false);
   useEffect(() => {
-    if (plan.data && !form) setForm(initialForm(t, plan.data));
-  }, [plan.data, form, t, setForm]);
+    if (plan.data && !form) setForm(initialForm(tpl, plan.data));
+  }, [plan.data, form, tpl, setForm]);
 
   const head = (
     <div className="tpl-dialog-head">
-      <TemplateIconWell icon={t.icon} />
+      <TemplateIconWell icon={tpl.icon} />
       <div>
         <Heading slot="title" className="dialog-title">
-          Launch {t.name}
+          {t("templateLaunch.dialog.title", "Launch {{name}}", { name: tpl.name })}
         </Heading>
-        <p className="muted">{t.description}</p>
+        <p className="muted">{tpl.description}</p>
       </div>
     </div>
   );
@@ -170,7 +176,7 @@ function LaunchForm({
       <div className="run-form">
         {head}
         <p className="muted" role="status">
-          Finding a free name and ports on {engineNames[engine]}…
+          {t("templateLaunch.plan.finding", "Finding a free name and ports on {{engine}}…", { engine: engineNames[engine] })}
         </p>
       </div>
     );
@@ -179,13 +185,13 @@ function LaunchForm({
     return (
       <div className="run-form">
         {head}
-        <Banner tone="danger" icon={CircleX} title={`Quayside couldn't get ${t.name} ready to launch`}>
-          {(plan.error as EngineErrorPayload | null)?.message ?? "Try again."}
+        <Banner tone="danger" icon={CircleX} title={t("templateLaunch.plan.failed", "Quayside couldn't get {{name}} ready to launch", { name: tpl.name })}>
+          {(plan.error as EngineErrorPayload | null)?.message ?? t("templateLaunch.plan.tryAgain", "Try again.")}
         </Banner>
         <div className="dialog-actions">
-          <Button onPress={onClose}>Close</Button>
+          <Button onPress={onClose}>{t("templateLaunch.close", "Close")}</Button>
           <Button variant="primary" onPress={() => void plan.refetch()}>
-            Try Again
+            {t("templateLaunch.tryAgain", "Try Again")}
           </Button>
         </div>
       </div>
@@ -193,15 +199,15 @@ function LaunchForm({
   }
 
   const p = plan.data;
-  const problems = formProblems(t, p, form);
+  const problems = formProblems(tpl, p, form, t);
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
-  const volumes = volumeNames(t, form.name.trim() || p.name);
+  const volumes = volumeNames(tpl, form.name.trim() || p.name);
   const downloading = p.downloads.length > 0;
   const submit = () => {
     setSubmitted(true);
     if (problems.any) return;
     const request: LaunchRequest = {
-      template: t.id,
+      template: tpl.id,
       name: form.name.trim(),
       ports: Object.fromEntries(
         Object.entries(form.ports)
@@ -213,9 +219,15 @@ function LaunchForm({
       acceptLicenses: form.accept,
       inputs: Object.fromEntries(Object.entries(form.inputs).map(([id, v]) => [id, v.trim()])),
     };
-    onStarted(start(t, request));
+    onStarted(start(tpl, request));
   };
   const show = (problem: string | null, typed: boolean) => (submitted || typed ? problem : null);
+  const licenseLinks = tpl.licenses.map((l) => (
+    <a key={l.url} className="link" href={l.url} onClick={(e) => (e.preventDefault(), void openUrl(l.url))}>
+      {t("templateLaunch.license.link", "the {{name}}", { name: l.name })}
+    </a>
+  ));
+  const licenses = licenseLinks.length ? licenseLinks.reduce((a, b) => <T id="templateLaunch.and" message="{{a}} and {{b}}" values={{ a, b }} />) : null;
 
   return (
     <form
@@ -227,17 +239,17 @@ function LaunchForm({
     >
       {head}
       <p className="tpl-facts">
-        <span>On {engineNames[engine]}</span>
+        <span>{t("templateLaunch.facts.engine", "On {{engine}}", { engine: engineNames[engine] })}</span>
         <span className="mono" translate="no">
-          {t.images.join(", ")}
+          {tpl.images.join(", ")}
         </span>
-        <span>{downloading ? (t.size ? `Downloads about ${formatBytes(t.size)}` : "Downloads its images") : "Its images are already here"}</span>
+        <span>{downloading ? (tpl.size ? t("templateLaunch.facts.downloadSize", "Downloads about {{size}}", { size: formatBytes(tpl.size) }) : t("templateLaunch.facts.download", "Downloads its images")) : t("templateLaunch.facts.downloaded", "Its images are already here")}</span>
       </p>
       <TextField className="field" value={form.name} onChange={(name) => set({ name })} name="template-name" autoFocus isInvalid={!!show(problems.name, form.name !== p.name)}>
-        <Label className="field-label">Name</Label>
+        <Label className="field-label">{t("templateLaunch.name.label", "Name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" />
         <Text slot="description" className="field-description">
-          {t.kind === "stack" ? "The app's name, and the start of its containers' and volumes' names." : "The container's name."}
+          {tpl.kind === "stack" ? t("templateLaunch.name.hintStack", "The app's name, and the start of its containers' and volumes' names.") : t("templateLaunch.name.hintContainer", "The container's name.")}
         </Text>
         {show(problems.name, form.name !== p.name) && (
           <Text slot="errorMessage" className="field-error">
@@ -247,9 +259,9 @@ function LaunchForm({
       </TextField>
 
       <fieldset className="run-section">
-        <legend className="field-label">Ports</legend>
+        <legend className="field-label">{t("templateLaunch.ports.label", "Ports")}</legend>
         <div className="tpl-ports-form">
-          {t.ports.map((port) => {
+          {tpl.ports.map((port) => {
             const planned = p.ports.find((x) => x.id === port.id);
             const problem = show(problems.ports[port.id], (form.ports[port.id] ?? "") !== String(planned?.host ?? ""));
             const errorId = `tpl-port-${port.id}-error`;
@@ -260,16 +272,16 @@ function LaunchForm({
                   value={form.ports[port.id] ?? ""}
                   onChange={(v) => set({ ports: { ...form.ports, [port.id]: v } })}
                   isInvalid={!!problem}
-                  aria-label={`${port.label} port on this computer`}
+                  aria-label={t("templateLaunch.ports.hostLabel", "{{label}} port on this computer", { label: port.label })}
                   aria-describedby={problem ? errorId : undefined}
                 >
-                  <Input className="input mono num" inputMode="numeric" placeholder="Any free" spellCheck={false} autoComplete="off" />
+                  <Input className="input mono num" inputMode="numeric" placeholder={t("templateLaunch.ports.anyFree", "Any free")} spellCheck={false} autoComplete="off" />
                 </TextField>
                 <span className="tpl-port-to">
                   <span aria-hidden="true">→ </span>
-                  <span className="visually-hidden">to container port </span>
-                  {port.container != null ? `${port.container}/${port.protocol}` : "the same port inside"} <span className="subtle">{port.label}</span>
-                  {planned && planned.host !== port.preferred && <span className="subtle"> · {port.preferred} is in use</span>}
+                  <span className="visually-hidden">{t("templateLaunch.ports.toContainerPort", "to container port")} </span>
+                  {port.container != null ? `${port.container}/${port.protocol}` : t("templateLaunch.ports.samePort", "the same port inside")} <span className="subtle">{port.label}</span>
+                  {planned && planned.host !== port.preferred && <span className="subtle"> · {t("templateLaunch.ports.inUse", "{{port}} is in use", { port: String(port.preferred) })}</span>}
                 </span>
                 {problem && (
                   <p id={errorId} className="field-error tpl-port-error">
@@ -284,36 +296,36 @@ function LaunchForm({
 
       <div className="tpl-switch-row">
         <div className="tpl-switch-text">
-          <span className="field-label">Keep data in a volume</span>
+          <span className="field-label">{t("templateLaunch.keepData.label", "Keep data in a volume")}</span>
           <span className="field-description">
-            {t.kind === "stack"
-              ? `Its data stays in ${volumes.join(" and ")} until you remove it with its data.`
-              : t.volumes.length === 0
-                ? `${t.name} keeps nothing worth saving.`
+            {tpl.kind === "stack"
+              ? t("templateLaunch.keepData.stack", "Its data stays in {{volumes}} until you remove it with its data.", { volumes: andList(volumes, t) })
+              : tpl.volumes.length === 0
+                ? t("templateLaunch.keepData.nothing", "{{name}} keeps nothing worth saving.", { name: tpl.name })
                 : form.keepData
-                  ? `In ${volumes.join(" and ")}, which ${volumes.length === 1 ? "stays" : "stay"} if the container is removed.`
-                  : "Its data goes when the container is removed."}
+                  ? t("templateLaunch.keepData.kept", { one: "In {{volumes}}, which stays if the container is removed.", other: "In {{volumes}}, which stay if the container is removed." }, { count: volumes.length, volumes: andList(volumes, t) })
+                  : t("templateLaunch.keepData.gone", "Its data goes when the container is removed.")}
           </span>
         </div>
-        {t.kind === "container" && t.volumes.length > 0 && <SwitchControl label="Keep data in a volume" isSelected={form.keepData} onChange={(keepData) => set({ keepData })} />}
+        {tpl.kind === "container" && tpl.volumes.length > 0 && <SwitchControl label={t("templateLaunch.keepData.label", "Keep data in a volume")} isSelected={form.keepData} onChange={(keepData) => set({ keepData })} />}
       </div>
 
-      {t.values.length > 0 && (
+      {tpl.values.length > 0 && (
         <fieldset className="run-section">
-          <legend className="field-label">Credentials</legend>
-          {t.values.some((v) => v.kind !== "input") && (
+          <legend className="field-label">{t("templateLaunch.credentials.label", "Credentials")}</legend>
+          {tpl.values.some((v) => v.kind !== "input") && (
             <dl className="tpl-plan-values">
-              {t.values
+              {tpl.values
                 .filter((v) => v.kind !== "input")
                 .map((v) => (
                   <div key={v.id} className="tpl-value">
                     <dt>{v.label}</dt>
-                    <dd>{v.kind === "fixed" && v.value != null ? <code className="mono">{v.value}</code> : <span className="subtle">Made when it launches</span>}</dd>
+                    <dd>{v.kind === "fixed" && v.value != null ? <code className="mono">{v.value}</code> : <span className="subtle">{t("templateLaunch.credentials.generated", "Made when it launches")}</span>}</dd>
                   </div>
                 ))}
             </dl>
           )}
-          {t.values
+          {tpl.values
             .filter((v) => v.kind === "input")
             .map((v) => (
               <TextField
@@ -330,7 +342,7 @@ function LaunchForm({
                   {v.input?.help}{" "}
                   {v.input?.link && (
                     <a className="link" href={v.input.link} onClick={(e) => (e.preventDefault(), void openUrl(v.input!.link!))}>
-                      Get one
+                      {t("templateLaunch.credentials.getOne", "Get one")}
                     </a>
                   )}
                 </Text>
@@ -341,41 +353,41 @@ function LaunchForm({
                 )}
               </TextField>
             ))}
-          {t.values.some((v) => v.secret) && <Text className="field-description">Quayside keeps the passwords in {credentialStore}, never in a file, and shows them only when you ask.</Text>}
+          {tpl.values.some((v) => v.secret) && <Text className="field-description">{t("templateLaunch.credentials.store", "Quayside keeps the passwords in {{store}}, never in a file, and shows them only when you ask.", { store: credentialStore })}</Text>}
         </fieldset>
       )}
 
       <div className="tpl-switch-row">
         <div className="tpl-switch-text">
-          <span className="field-label">Reachable from other devices</span>
+          <span className="field-label">{t("templateLaunch.expose.label", "Reachable from other devices")}</span>
           <span className="field-description">
             {form.expose ? (
               <span className="tpl-warn">
                 <Globe size={14} aria-hidden="true" />
-                {t.auth
-                  ? "Anyone on your network can reach its ports, and its passwords are all that keeps them out."
-                  : `Anyone on your network can reach its ports, and ${t.name} doesn't ask for a password.`}
+                {tpl.auth
+                  ? t("templateLaunch.expose.auth", "Anyone on your network can reach its ports, and its passwords are all that keeps them out.")
+                  : t("templateLaunch.expose.open", "Anyone on your network can reach its ports, and {{name}} doesn't ask for a password.", { name: tpl.name })}
               </span>
             ) : (
               <span className="tpl-safe">
                 <Lock size={14} aria-hidden="true" />
-                Only this computer can connect, on 127.0.0.1.
+                {t("templateLaunch.expose.local", "Only this computer can connect, on 127.0.0.1.")}
               </span>
             )}
           </span>
         </div>
-        <SwitchControl label="Reachable from other devices" isSelected={form.expose} onChange={(expose) => set({ expose })} />
+        <SwitchControl label={t("templateLaunch.expose.label", "Reachable from other devices")} isSelected={form.expose} onChange={(expose) => set({ expose })} />
       </div>
 
-      {t.memory && (
+      {tpl.memory && (
         <p className="tpl-note">
-          <Info size={14} aria-hidden="true" /> Give {engineNames[engine]} at least {t.memory} of memory for {t.name}.
+          <Info size={14} aria-hidden="true" /> {t("templateLaunch.memory", "Give {{engine}} at least {{memory}} of memory for {{name}}.", { engine: engineNames[engine], memory: tpl.memory, name: tpl.name })}
         </p>
       )}
 
-      {t.licenses.length > 0 && (
-        <div className={t.accept ? "tpl-licenses" : undefined}>
-          {t.accept ? (
+      {tpl.licenses.length > 0 && (
+        <div className={tpl.accept ? "tpl-licenses" : undefined}>
+          {tpl.accept ? (
             <>
               <Checkbox className="checkbox" isSelected={form.accept} onChange={(accept) => set({ accept })}>
                 {({ isSelected }) => (
@@ -383,28 +395,27 @@ function LaunchForm({
                     <span className="checkbox-box" aria-hidden="true">
                       {isSelected && <Check size={12} strokeWidth={3} />}
                     </span>
-                    I accept the {t.licenses.map((l) => l.name).join(" and ")}
+                    {t("templateLaunch.license.accept", "I accept the {{licenses}}", { licenses: andList(tpl.licenses.map((l) => l.name), t) })}
                   </>
                 )}
               </Checkbox>
               <p className="field-description">
-                Read{" "}
-                {t.licenses.map((l, i) => (
-                  <span key={l.url}>
-                    {i > 0 && " and "}
-                    <a className="link" href={l.url} onClick={(e) => (e.preventDefault(), void openUrl(l.url))}>
-                      the {l.name}
-                    </a>
-                  </span>
-                ))}
-                .{p.acceptedMs != null && ` You accepted it here on ${formatDateTime(Math.round(p.acceptedMs / 1000))}.`} Quayside sets the image's acceptance only after you tick this, and Launch waits until you do.
+                {p.acceptedMs != null ? (
+                  <T
+                    id="templateLaunch.license.readAccepted"
+                    message="Read {{licenses}}. You accepted it here on {{date}}. Quayside sets the image's acceptance only after you tick this, and Launch waits until you do."
+                    values={{ licenses, date: formatDateTime(Math.round(p.acceptedMs / 1000)) }}
+                  />
+                ) : (
+                  <T id="templateLaunch.license.read" message="Read {{licenses}}. Quayside sets the image's acceptance only after you tick this, and Launch waits until you do." values={{ licenses }} />
+                )}
               </p>
               {show(problems.license, false) && <p className="field-error">{problems.license}</p>}
             </>
           ) : (
             <p className="field-description">
-              {t.licenses.length === 1 ? "License: " : "Licenses: "}
-              {t.licenses.map((l, i) => (
+              {t("templateLaunch.license.list", { one: "License:", other: "Licenses:" }, { count: tpl.licenses.length })}{" "}
+              {tpl.licenses.map((l, i) => (
                 <span key={l.url}>
                   {i > 0 && ", "}
                   <a className="link" href={l.url} onClick={(e) => (e.preventDefault(), void openUrl(l.url))}>
@@ -418,16 +429,17 @@ function LaunchForm({
       )}
 
       <div className="dialog-actions">
-        <Button onPress={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" icon={Play} isDisabled={(t.accept && !form.accept) || (submitted && problems.any)}>
-          Launch
+        <Button onPress={onClose}>{t("templateLaunch.cancel", "Cancel")}</Button>
+        <Button type="submit" variant="primary" icon={Play} isDisabled={(tpl.accept && !form.accept) || (submitted && problems.any)}>
+          {t("templateLaunch.launch", "Launch")}
         </Button>
       </div>
     </form>
   );
 }
 
-function LaunchProgress({ template: t, flight, engine, onRetry, onClose }: { template: Template; flight: NonNullable<ReturnType<typeof useFlight>>; engine: ReturnType<typeof useActiveKind>; onRetry: () => void; onClose: () => void }) {
+function LaunchProgress({ template: tpl, flight, engine, onRetry, onClose }: { template: Template; flight: NonNullable<ReturnType<typeof useFlight>>; engine: ReturnType<typeof useActiveKind>; onRetry: () => void; onClose: () => void }) {
+  const t = useT();
   const { cancel } = useActivity();
   const navigate = useNavigate();
   const launch = flight.launch;
@@ -438,13 +450,13 @@ function LaunchProgress({ template: t, flight, engine, onRetry, onClose }: { tem
   return (
     <div className="run-form">
       <div className="tpl-dialog-head">
-        <TemplateIconWell icon={t.icon} />
+        <TemplateIconWell icon={tpl.icon} />
         <div>
           <Heading slot="title" className="dialog-title">
-            {flight.status === "running" ? `Launching ${flight.name}` : flight.status === "succeeded" ? `${flight.name} is launched` : `${flight.name} didn't launch`}
+            {flight.status === "running" ? t("templateLaunch.progress.launching", "Launching {{name}}", { name: flight.name }) : flight.status === "succeeded" ? t("templateLaunch.progress.launched", "{{name}} is launched", { name: flight.name }) : t("templateLaunch.progress.failed", "{{name}} didn't launch", { name: flight.name })}
           </Heading>
           <p className="muted">
-            {t.name} on {engineNames[flight.engine]}
+            {t("templateLaunch.progress.where", "{{template}} on {{engine}}", { template: tpl.name, engine: engineNames[flight.engine] })}
           </p>
         </div>
       </div>
@@ -452,21 +464,21 @@ function LaunchProgress({ template: t, flight, engine, onRetry, onClose }: { tem
         <Banner
           tone={launch.ready === false ? "warn" : "ok"}
           icon={launch.ready === false ? TriangleExclamationPoint : CircleCheck}
-          title={launch.ready === false ? `${launch.name} is running, but hasn't said it's ready` : `${launch.name} is ready`}
+          title={launch.ready === false ? t("templateLaunch.progress.notReady", "{{name}} is running, but hasn't said it's ready", { name: launch.name }) : t("templateLaunch.progress.ready", "{{name}} is ready", { name: launch.name })}
           quiet
         >
-          {launch.ready === false && "Some images take longer on their first start. Its logs say how it's getting on."}
+          {launch.ready === false && t("templateLaunch.progress.slowStart", "Some images take longer on their first start. Its logs say how it's getting on.")}
         </Banner>
       )}
       {flight.status === "failed" && flight.error && (
         <Banner tone="danger" icon={CircleX} title={flight.error.message} quiet>
-          Quayside removed what it had made for {flight.name}, and kept the images it downloaded.
+          {t("templateLaunch.progress.cleanedUp", "Quayside removed what it had made for {{name}}, and kept the images it downloaded.", { name: flight.name })}
           {flight.error.detail && <pre className="detail-block output tpl-error-detail">{flight.error.detail}</pre>}
         </Banner>
       )}
       {flight.status === "cancelled" && (
-        <Banner tone="info" icon={Info} title="Cancelled" quiet>
-          Quayside removed what it had made for {flight.name}, and kept the images it downloaded.
+        <Banner tone="info" icon={Info} title={t("templateLaunch.progress.cancelled", "Cancelled")} quiet>
+          {t("templateLaunch.progress.cleanedUp", "Quayside removed what it had made for {{name}}, and kept the images it downloaded.", { name: flight.name })}
         </Banner>
       )}
       <LaunchSteps flight={flight} />
@@ -475,26 +487,26 @@ function LaunchProgress({ template: t, flight, engine, onRetry, onClose }: { tem
         {flight.status === "running" ? (
           <>
             <Button onPress={() => flight.jobId && cancel(flight.jobId)} isDisabled={!flight.jobId}>
-              Cancel
+              {t("templateLaunch.cancel", "Cancel")}
             </Button>
             <Button variant="primary" onPress={onClose}>
-              Run in Background
+              {t("templateLaunch.background", "Run in Background")}
             </Button>
           </>
         ) : flight.status === "succeeded" && launch ? (
           <>
             <Button onPress={() => go(launch.kind === "app" ? `/apps/${encodeURIComponent(launch.name)}` : `/containers/${encodeURIComponent(launch.containerId ?? launch.name)}`)}>
-              {launch.kind === "app" ? "Open App" : "Open Container"}
+              {launch.kind === "app" ? t("templateLaunch.openApp", "Open App") : t("templateLaunch.openContainer", "Open Container")}
             </Button>
             <Button variant="primary" onPress={onClose}>
-              Done
+              {t("templateLaunch.done", "Done")}
             </Button>
           </>
         ) : (
           <>
-            <Button onPress={onClose}>Close</Button>
+            <Button onPress={onClose}>{t("templateLaunch.close", "Close")}</Button>
             <Button variant="primary" onPress={onRetry}>
-              Try Again
+              {t("templateLaunch.tryAgain", "Try Again")}
             </Button>
           </>
         )}

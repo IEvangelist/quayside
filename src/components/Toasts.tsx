@@ -2,11 +2,13 @@ import { CircleCheck, CircleX, Info, TriangleExclamationPoint, X } from "lucide-
 import { Button as AriaButton, Text, UNSTABLE_Toast as Toast, UNSTABLE_ToastContent as ToastContent, UNSTABLE_ToastRegion as ToastRegion } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { toastQueue, type ToastContent as Content } from "../lib/activity";
+import { useT } from "../lib/i18n";
 import { Button } from "./ui";
 
 const icons = { ok: CircleCheck, danger: CircleX, info: Info, warn: TriangleExclamationPoint };
 
 export function Toasts() {
+  const t = useT();
   const navigate = useNavigate();
   return (
     <ToastRegion queue={toastQueue} className="toast-region">
@@ -48,7 +50,7 @@ export function Toasts() {
                 </div>
               )}
             </ToastContent>
-            <AriaButton slot="close" className="btn btn-icon btn-quiet btn-sm" aria-label="Dismiss notification">
+            <AriaButton slot="close" className="btn btn-icon btn-quiet btn-sm" aria-label={t("toasts.dismiss", "Dismiss notification")}>
               <X size={14} aria-hidden="true" />
             </AriaButton>
             {toast.timeout ? <span className="toast-timer" aria-hidden="true" /> : null}

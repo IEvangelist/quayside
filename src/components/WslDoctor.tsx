@@ -26,6 +26,7 @@ import { engineNames, toEngineError, type EngineKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import {
   BREAKDOWN_KEY,
   diskFacts,
@@ -90,12 +91,13 @@ function DiskBar({ disk }: { disk: WslDisk }) {
 
 /** The steps that shrink a disk Quayside leaves alone, for you to run. */
 function ManualSteps({ disk }: { disk: WslDisk }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const id = `wsl-manual-${disk.id.replace(/[^a-z0-9]+/gi, "-")}`;
   return (
     <span className="wsl-manual">
       <Button size="sm" variant="quiet" icon={ChevronRight} className="wsl-disclosure" aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)}>
-        Shrink It Yourself
+        {t("wslDoctor.manual.toggle", "Shrink It Yourself")}
       </Button>
       {open && (
         <span id={id} className="wsl-manual-body">
@@ -104,12 +106,15 @@ function ManualSteps({ disk }: { disk: WslDisk }) {
               <li key={s.title} className="ports-step">
                 <span className="wsl-step-title">{s.title}</span>
                 <span className="ports-step-detail">{s.detail}</span>
-                {s.command && <Snippet text={s.command} label={`Copy: ${s.title}`} lang={s.command.startsWith("Optimize-VHD") ? "powershell" : undefined} />}
+                {s.command && <Snippet text={s.command} label={t("wslDoctor.manual.copy", "Copy: {{step}}", { step: s.title })} lang={s.command.startsWith("Optimize-VHD") ? "powershell" : undefined} />}
               </li>
             ))}
           </ol>
           <span className="ports-note subtle">
-            <Info className="ports-inline-icon" size={14} aria-hidden="true" /> Quayside never runs these: {disk.owner === "dockerDesktop" ? "Docker Desktop keeps this disk." : "it's yours."}
+            <Info className="ports-inline-icon" size={14} aria-hidden="true" />{" "}
+            {disk.owner === "dockerDesktop"
+              ? t("wslDoctor.manual.neverDockerDesktop", "Quayside never runs these: Docker Desktop keeps this disk.")
+              : t("wslDoctor.manual.neverYours", "Quayside never runs these: it's yours.")}
           </span>
         </span>
       )}
@@ -118,6 +123,7 @@ function ManualSteps({ disk }: { disk: WslDisk }) {
 }
 
 function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: boolean; settled: boolean; onPlan: (disk: WslDisk, action: DiskAction) => void }) {
+  const t = useT();
   const Icon = roleIcon[disk.role];
   const schedule = useSchedule();
   const scheduled = schedule[disk.id];
@@ -139,18 +145,18 @@ function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: b
               {disk.distro}
             </span>
           )}
-          {disk.sparse && <span className="tag">Sparse</span>}
+          {disk.sparse && <span className="tag">{t("wslDoctor.disk.sparse", "Sparse")}</span>}
         </span>
         {unknownInside ? <span className="skeleton wsl-reading" aria-hidden="true" /> : <DiskBar disk={disk} />}
-        <span className="subtle">{unknownInside ? "Reading what's used inside…" : facts.join(" · ")}</span>
+        <span className="subtle">{unknownInside ? t("wslDoctor.disk.readingInside", "Reading what's used inside…") : facts.join(" · ")}</span>
         <span className="mono subtle data-location-path" translate="no">
           {disk.path}
         </span>
         {scheduled && (
           <span className="wsl-scheduled">
-            <Lamp spec={{ tone: "info", label: `Compacts when ${engineNames[scheduled.engine]} is next idle`, icon: CalendarClock }} />
+            <Lamp spec={{ tone: "info", label: t("wslDoctor.disk.scheduled", "Compacts when {{engine}} is next idle", { engine: engineNames[scheduled.engine] }), icon: CalendarClock }} />
             <Button size="sm" variant="quiet" onPress={() => unschedule(disk.id)}>
-              Don't Compact
+              {t("wslDoctor.disk.unschedule", "Don't Compact")}
             </Button>
           </span>
         )}
@@ -158,7 +164,7 @@ function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: b
         {disk.managed && disk.role === "system" && !disk.sparse && (
           <span className="wsl-row-action">
             <Button size="sm" variant="quiet" icon={WandSparkles} isDisabled={!disk.makeSparse.available} onPress={() => onPlan(disk, "sparse")}>
-              Make Sparse…
+              {t("wslDoctor.disk.makeSparse", "Make Sparse…")}
             </Button>
           </span>
         )}
@@ -166,12 +172,12 @@ function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: b
       </span>
       <span className="storage-row-size num">
         {formatBytes(disk.onDiskBytes)}
-        <span className="storage-row-reclaim">on the drive</span>
+        <span className="storage-row-reclaim">{t("wslDoctor.disk.onDrive", "on the drive")}</span>
       </span>
       <span className="data-location-actions wsl-actions">
         {disk.managed && (
           <Button size="sm" variant={worth ? "default" : "quiet"} icon={Shrink} isDisabled={!disk.compact.available} onPress={() => onPlan(disk, "compact")}>
-            Compact…
+            {t("wslDoctor.disk.compact", "Compact…")}
           </Button>
         )}
       </span>
@@ -181,6 +187,7 @@ function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: b
 
 /** "What will change": every step in order, with its command, before anything stops. */
 function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: DiskAction } | null; onClose: () => void }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const { active } = useEngine();
   const { runTask, notify } = useActivity();
@@ -201,7 +208,7 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
     if (!p || !disk) return;
     const name = diskName(disk);
     const engine = jobEngine(disk, active?.kind);
-    const title = compacting ? `Compact ${name}` : `Make ${name} sparse`;
+    const title = compacting ? t("wslDoctor.plan.compactJob", "Compact {{disk}}", { disk: name }) : t("wslDoctor.plan.sparseJob", "Make {{disk}} sparse", { disk: name });
     runTask(
       engine,
       title,
@@ -213,10 +220,13 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
             compacting
               ? {
                   tone: "ok",
-                  title: freed >= 100_000_000 ? `Freed ${formatBytes(freed)}` : `Compacted ${name}`,
-                  description: freed >= 100_000_000 ? `${name} takes ${formatBytes(done.afterBytes)} on the drive now.` : `It takes ${formatBytes(done.afterBytes)}; there was little to give back.`,
+                  title: freed >= 100_000_000 ? t("wslDoctor.plan.freed", "Freed {{size}}", { size: formatBytes(freed) }) : t("wslDoctor.plan.compacted", "Compacted {{disk}}", { disk: name }),
+                  description:
+                    freed >= 100_000_000
+                      ? t("wslDoctor.plan.takesNow", "{{disk}} takes {{size}} on the drive now.", { disk: name, size: formatBytes(done.afterBytes) })
+                      : t("wslDoctor.plan.littleBack", "It takes {{size}}; there was little to give back.", { size: formatBytes(done.afterBytes) }),
                 }
-              : { tone: "ok", title: `${name} is sparse`, description: "It gives space back on its own as files are deleted." },
+              : { tone: "ok", title: t("wslDoctor.plan.sparseDone", "{{disk}} is sparse", { disk: name }), description: t("wslDoctor.plan.sparseDoneHint", "It gives space back on its own as files are deleted.") },
             "success",
           );
           return done;
@@ -232,11 +242,18 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
   const schedule = (close: () => void) => {
     if (!p || !disk || !p.engine) return;
     scheduleCompact(disk, p.engine);
-    notify({ tone: "info", title: "Compacts when idle", description: `${diskName(disk)} is compacted the next time ${engineNames[p.engine]} runs no container. Windows asks for administrator approval then.` }, "info");
+    notify(
+      {
+        tone: "info",
+        title: t("wslDoctor.schedule.title", "Compacts when idle"),
+        description: t("wslDoctor.schedule.body", "{{disk}} is compacted the next time {{engine}} runs no container. Windows asks for administrator approval then.", { disk: diskName(disk), engine: engineNames[p.engine] }),
+      },
+      "info",
+    );
     close();
   };
 
-  const heading = !disk ? "" : compacting ? `Compact ${diskName(disk)}?` : `Make ${diskName(disk)} sparse?`;
+  const heading = !disk ? "" : compacting ? t("wslDoctor.plan.compactTitle", "Compact {{disk}}?", { disk: diskName(disk) }) : t("wslDoctor.plan.sparseTitle", "Make {{disk}} sparse?", { disk: diskName(disk) });
   return (
     <ModalOverlay className="modal-overlay" isOpen={target !== null} onOpenChange={(open) => !open && onClose()} isDismissable>
       <Modal className="modal modal-wide">
@@ -248,7 +265,7 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
               </Heading>
               <div className="dialog-body">
                 {plan.isPending ? (
-                  <SkeletonRows rows={4} label="Working out what will change" />
+                  <SkeletonRows rows={4} label={t("wslDoctor.plan.loading", "Working out what will change")} />
                 ) : plan.error ? (
                   <p className="field-error" role="alert">
                     {toEngineError(plan.error).message}
@@ -259,15 +276,15 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
               </div>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
-                  Cancel
+                  {t("wslDoctor.plan.cancel", "Cancel")}
                 </Button>
                 {canSchedule && (
                   <Button icon={CalendarClock} onPress={() => schedule(close)}>
-                    Compact When Idle
+                    {t("wslDoctor.plan.whenIdle", "Compact When Idle")}
                   </Button>
                 )}
                 <Button variant="primary" icon={compacting ? Shrink : WandSparkles} isDisabled={!p} onPress={() => run(close)}>
-                  {compacting ? "Compact Now" : "Make Sparse"}
+                  {compacting ? t("wslDoctor.plan.compactNow", "Compact Now") : t("wslDoctor.plan.makeSparse", "Make Sparse")}
                 </Button>
               </div>
             </>
@@ -279,6 +296,7 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
 }
 
 function PlanBody({ plan }: { plan: DiskPlan }) {
+  const t = useT();
   const stopping = plan.shutdown.filter((s) => !s.restarts).map((s) => s.name);
   const restarting = plan.shutdown.filter((s) => s.restarts).map((s) => s.name);
   return (
@@ -288,8 +306,8 @@ function PlanBody({ plan }: { plan: DiskPlan }) {
         <div className="engine-restart wsl-admin" role="note">
           <ShieldCheck className="engine-restart-icon" size={16} aria-hidden="true" />
           <span className="engine-restart-text">
-            <span className="engine-restart-title">Needs administrator rights</span>
-            <span className="subtle">{plan.tool} compacts the disk as administrator, so Windows asks for approval first. Nothing stops until you approve.</span>
+            <span className="engine-restart-title">{t("wslDoctor.plan.admin.title", "Needs administrator rights")}</span>
+            <span className="subtle">{t("wslDoctor.plan.admin.body", "{{tool}} compacts the disk as administrator, so Windows asks for approval first. Nothing stops until you approve.", { tool: plan.tool ?? "" })}</span>
           </span>
         </div>
       )}
@@ -297,15 +315,16 @@ function PlanBody({ plan }: { plan: DiskPlan }) {
         <div className="engine-restart wsl-shutdown" role="note">
           <Power className="engine-restart-icon" size={16} aria-hidden="true" />
           <span className="engine-restart-text">
-            <span className="engine-restart-title">Every WSL distro stops</span>
+            <span className="engine-restart-title">{t("wslDoctor.plan.shutdown.title", "Every WSL distro stops")}</span>
             <span className="subtle">
-              {restarting.length > 0 && `Quayside starts ${listText(restarting)} again after. `}
-              {stopping.length > 0 && `${listText(stopping)} ${stopping.length === 1 ? "stays" : "stay"} stopped until you start ${stopping.length === 1 ? "it" : "them"}.`}
+              {restarting.length > 0 && `${t("wslDoctor.plan.shutdown.restarts", "Quayside starts {{names}} again after.", { names: listText(restarting) })} `}
+              {stopping.length > 0 &&
+                t("wslDoctor.plan.shutdown.stays", { one: "{{names}} stays stopped until you start it.", other: "{{names}} stay stopped until you start them." }, { count: stopping.length, names: listText(stopping) })}
             </span>
           </span>
         </div>
       )}
-      <ol className="engine-changes" aria-label="What will change">
+      <ol className="engine-changes" aria-label={t("wslDoctor.plan.changes", "What will change")}>
         {plan.items.map((item, i) => {
           const Icon = itemLook[item.kind];
           return (
@@ -348,20 +367,30 @@ function MemoryBar({ vm }: { vm: WslVm }) {
   );
 }
 
-function memoryFacts(vm: WslVm): string {
+function memoryFacts(vm: WslVm, t: Translate): string {
   const parts: string[] = [];
-  if (vm.inside) parts.push(`${memoryText(vm.inside.cacheBytes)} of it file cache`);
-  if (vm.limitBytes) parts.push(vm.limitSet ? `up to ${memoryText(vm.limitBytes)}` : `up to ${memoryText(vm.limitBytes)}, ${vm.kind === "wsl" ? "WSL's default" : "WSL Containers' default"}`);
+  if (vm.inside) parts.push(t("wslDoctor.memory.cache", "{{size}} of it file cache", { size: memoryText(vm.inside.cacheBytes) }));
+  if (vm.limitBytes) {
+    const size = memoryText(vm.limitBytes);
+    parts.push(
+      vm.limitSet
+        ? t("wslDoctor.memory.limit", "up to {{size}}", { size })
+        : vm.kind === "wsl"
+          ? t("wslDoctor.memory.limitWsl", "up to {{size}}, WSL's default", { size })
+          : t("wslDoctor.memory.limitWslc", "up to {{size}}, WSL Containers' default", { size }),
+    );
+  }
   return parts.join(" · ");
 }
 
 function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled: boolean }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const reclaim = useMutation({
     mutationFn: () => wsl.reclaim(vm.id),
-    onSuccess: (r) => notify({ tone: "ok", title: `${vm.label} gave memory back`, description: reclaimedText(r) }, "success"),
-    onError: (e) => notify({ tone: "danger", title: `${vm.label} didn't give memory back`, description: toEngineError(e).message }, "failure"),
+    onSuccess: (r) => notify({ tone: "ok", title: t("wslDoctor.memory.reclaimed", "{{name}} gave memory back", { name: vm.label }), description: reclaimedText(r) }, "success"),
+    onError: (e) => notify({ tone: "danger", title: t("wslDoctor.memory.reclaimFailed", "{{name}} didn't give memory back", { name: vm.label }), description: toEngineError(e).message }, "failure"),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY }),
   });
   const cache = vm.inside?.cacheBytes ?? 0;
@@ -380,15 +409,23 @@ function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled:
           )}
         </span>
         {!vm.inside && reading ? <span className="skeleton wsl-reading" aria-hidden="true" /> : <MemoryBar vm={vm} />}
-        <span className="subtle">{vm.heldBytes == null ? "Not running" : memoryFacts(vm) || "Windows doesn't say how much it holds"}</span>
+        <span className="subtle">{vm.heldBytes == null ? t("wslDoctor.memory.notRunning", "Not running") : memoryFacts(vm, t) || t("wslDoctor.memory.unknown", "Windows doesn't say how much it holds")}</span>
         {vm.distros.length > 0 && (
-          <ul className="wsl-vm-distros" aria-label={`Running in ${vm.label}`}>
+          <ul className="wsl-vm-distros" aria-label={t("wslDoctor.memory.distros", "Running in {{name}}", { name: vm.label })}>
             {vm.distros.map((d) => (
               <li key={d.name}>
                 <span className="mono" translate="no">
                   {d.name}
                 </span>{" "}
-                <span className="subtle num">{d.usedBytes != null ? memoryText(d.usedBytes) : d.owner === "dockerDesktop" ? "Docker Desktop's" : reading ? "reading…" : "not read"}</span>
+                <span className="subtle num">
+                  {d.usedBytes != null
+                    ? memoryText(d.usedBytes)
+                    : d.owner === "dockerDesktop"
+                      ? t("wslDoctor.memory.dockerDesktop", "Docker Desktop's")
+                      : reading
+                        ? t("wslDoctor.memory.reading", "reading…")
+                        : t("wslDoctor.memory.notRead", "not read")}
+                </span>
               </li>
             ))}
           </ul>
@@ -397,11 +434,11 @@ function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled:
       </span>
       <span className="storage-row-size num">
         {vm.heldBytes == null ? "—" : memoryText(vm.heldBytes)}
-        <span className="storage-row-reclaim">of this PC's memory</span>
+        <span className="storage-row-reclaim">{t("wslDoctor.memory.ofHost", "of this PC's memory")}</span>
       </span>
       <span className="data-location-actions wsl-actions">
         <Button size="sm" variant={cache >= GB ? "default" : "quiet"} icon={RefreshCcw} isDisabled={!vm.reclaim.available || vm.heldBytes == null} isPending={reclaim.isPending} onPress={() => reclaim.mutate()}>
-          Reclaim Now
+          {t("wslDoctor.memory.reclaim", "Reclaim Now")}
         </Button>
       </span>
     </li>
@@ -412,6 +449,7 @@ function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled:
 
 /** WSL disks and WSL memory, on the Storage page. Windows only. */
 export default function WslDoctor() {
+  const t = useT();
   const breakdown = useWslBreakdown();
   const { active } = useEngine();
   const [params, setParams] = useSearchParams();
@@ -461,24 +499,35 @@ export default function WslDoctor() {
       <Section
         id="wsl-disks"
         elementId="wsl-disks"
-        title="WSL disks"
+        title={t("wslDoctor.disks.title", "WSL disks")}
         className="summary-section wsl-section"
-        count={data ? `${formatBytes(totals.onDisk)} on the drive${totals.free >= GB ? ` · about ${formatBytes(totals.free)} to free` : ""}` : undefined}
+        count={
+          data
+            ? totals.free >= GB
+              ? t("wslDoctor.disks.totalFree", "{{size}} on the drive · about {{free}} to free", { size: formatBytes(totals.onDisk), free: formatBytes(totals.free) })
+              : t("wslDoctor.disks.total", "{{size}} on the drive", { size: formatBytes(totals.onDisk) })
+            : undefined
+        }
       >
         {breakdown.pending ? (
-          <SkeletonRows rows={3} label="Measuring WSL's disks" />
+          <SkeletonRows rows={3} label={t("wslDoctor.disks.loading", "Measuring WSL's disks")} />
         ) : breakdown.error ? (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't measure WSL's disks" actions={<Button size="sm" onPress={() => void breakdown.refetch()}>Try Again</Button>}>
+          <Banner
+            tone="danger"
+            icon={TriangleExclamationPoint}
+            title={t("wslDoctor.disks.failed", "Couldn't measure WSL's disks")}
+            actions={<Button size="sm" onPress={() => void breakdown.refetch()}>{t("wslDoctor.disks.retry", "Try Again")}</Button>}
+          >
             {toEngineError(breakdown.error).message}
           </Banner>
         ) : disks.length === 0 ? (
-          <p className="subtle">WSL keeps no disks on this PC yet. They appear here once an engine or distro has one.</p>
+          <p className="subtle">{t("wslDoctor.disks.empty", "WSL keeps no disks on this PC yet. They appear here once an engine or distro has one.")}</p>
         ) : (
           <>
             <p className="wsl-lede subtle">
-              A WSL disk grows as files are written and never shrinks on its own, even after they're deleted. Compact gives the difference back to the drive.
+              {t("wslDoctor.disks.lede", "A WSL disk grows as files are written and never shrinks on its own, even after they're deleted. Compact gives the difference back to the drive.")}
             </p>
-            <ul className="storage-rows wsl-disks" aria-label="WSL disks">
+            <ul className="storage-rows wsl-disks" aria-label={t("wslDoctor.disks.title", "WSL disks")}>
               {disks.map((d) => (
                 <DiskRow key={d.id} disk={d} reading={reading} settled={settled} onPlan={(disk, action) => setTarget({ disk, action })} />
               ))}
@@ -487,21 +536,21 @@ export default function WslDoctor() {
         )}
         {reading && data && (
           <p className="subtle wsl-status" role="status">
-            Reading what's used inside the running distros…
+            {t("wslDoctor.disks.reading", "Reading what's used inside the running distros…")}
           </p>
         )}
       </Section>
       </div>
       <div ref={memoryRef} className="wsl-anchor">
-        <Section id="wsl-memory" elementId="wsl-memory" title="WSL memory" className="summary-section wsl-section">
+        <Section id="wsl-memory" elementId="wsl-memory" title={t("wslDoctor.memory.title", "WSL memory")} className="summary-section wsl-section">
           {data && data.vms.length > 0 ? (
-            <ul className="storage-rows wsl-vms" aria-label="WSL's memory">
+            <ul className="storage-rows wsl-vms" aria-label={t("wslDoctor.memory.list", "WSL's memory")}>
               {data.vms.map((vm) => (
                 <VmRow key={vm.id} vm={vm} reading={reading} settled={settled} />
               ))}
             </ul>
           ) : data ? (
-            <p className="subtle">WSL isn't running, so it holds none of this PC's memory.</p>
+            <p className="subtle">{t("wslDoctor.memory.off", "WSL isn't running, so it holds none of this PC's memory.")}</p>
           ) : null}
           <WslConfigRows />
         </Section>

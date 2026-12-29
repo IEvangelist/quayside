@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { useActivity } from "../lib/activity";
 import { api, toEngineError } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
+import { useT, type Translate } from "../lib/i18n";
 import {
   DEFAULT_OPTIONS,
   distroHint,
@@ -24,19 +25,20 @@ import {
 import { Lamp, type LampSpec } from "./status";
 import { Banner, Button } from "./ui";
 
-const stepLamp: Record<WslStepStatus, LampSpec> = {
-  pending: { tone: "idle", label: "Waiting", icon: CircleDashed },
-  running: { tone: "info", label: "Running", icon: LoaderCircle, spin: true },
-  pass: { tone: "ok", label: "Done", icon: CircleCheck },
-  warn: { tone: "warn", label: "Warning", icon: TriangleExclamationPoint },
-  fail: { tone: "danger", label: "Failed", icon: CircleX },
-  skip: { tone: "idle", label: "Skipped", icon: CircleSlash },
-};
+const stepLamp = (t: Translate): Record<WslStepStatus, LampSpec> => ({
+  pending: { tone: "idle", label: t("wslDistros.step.pending", "Waiting"), icon: CircleDashed },
+  running: { tone: "info", label: t("wslDistros.step.running", "Running"), icon: LoaderCircle, spin: true },
+  pass: { tone: "ok", label: t("wslDistros.step.pass", "Done"), icon: CircleCheck },
+  warn: { tone: "warn", label: t("wslDistros.step.warn", "Warning"), icon: TriangleExclamationPoint },
+  fail: { tone: "danger", label: t("wslDistros.step.fail", "Failed"), icon: CircleX },
+  skip: { tone: "idle", label: t("wslDistros.step.skip", "Skipped"), icon: CircleSlash },
+});
 
 const verdictTone = { pass: "ok", warn: "warn", fail: "danger" } as const;
 const verdictIcon = { pass: CircleCheck, warn: TriangleExclamationPoint, fail: CircleX } as const;
 
-const listLabel: Record<WslAction, string> = { turnOn: "Steps turning it on", turnOff: "Steps turning it off", test: "Test steps" };
+const listLabel = (t: Translate, action: WslAction, distro: string) =>
+  t("wslDistros.timeline.steps", { turnOn: "Steps turning it on for {{distro}}", turnOff: "Steps turning it off for {{distro}}", other: "Test steps for {{distro}}" }, { select: action, distro });
 
 function elapsed(ms: number | null): string {
   if (ms == null) return "";
@@ -67,6 +69,7 @@ function Tick({ label, description, isSelected, isDisabled, onChange }: { label:
 
 /** Turning a distro on: Quayside looks inside, lists every change, then Cancel (focused) or Turn On. */
 function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCancel: () => void; onConfirm: (options: WslOptions) => void }) {
+  const t = useT();
   const [options, setOptions] = useState<WslOptions>(distro.options ?? DEFAULT_OPTIONS);
   const titleId = useId();
   const plan = useQuery({
@@ -93,12 +96,14 @@ function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCanc
       }}
     >
       <p className="wsl-card-title" id={titleId}>
-        Turn on Docker in {distro.name}?
+        {t("wslDistros.on.title", "Turn on Docker in {{distro}}?", { distro: distro.name })}
       </p>
       {!data && !plan.error && (
         <p className="wsl-card-status" role="status">
           <LoaderCircle className="lamp-spin" size={14} aria-hidden="true" />
-          Looking inside {distro.name}{distro.running ? "…" : ", which starts it…"}
+          {distro.running
+            ? t("wslDistros.on.looking", "Looking inside {{distro}}…", { distro: distro.name })
+            : t("wslDistros.on.lookingStarts", "Looking inside {{distro}}, which starts it…", { distro: distro.name })}
         </p>
       )}
       {plan.error && (
@@ -109,18 +114,18 @@ function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCanc
       {data && (
         <>
           {data.blocked ? (
-            <Banner tone="danger" icon={CircleX} title="Quayside can't turn it on here">
+            <Banner tone="danger" icon={CircleX} title={t("wslDistros.on.blocked", "Quayside can't turn it on here")}>
               <p className="trace-fix">{data.blocked}</p>
             </Banner>
           ) : (
             <>
-              <p className="wsl-card-lead">Quayside will:</p>
-              <ol className="wsl-plan" aria-label={`What turning Docker on in ${distro.name} changes`}>
+              <p className="wsl-card-lead">{t("wslDistros.on.lead", "Quayside will:")}</p>
+              <ol className="wsl-plan" aria-label={t("wslDistros.on.plan", "What turning Docker on in {{distro}} changes", { distro: distro.name })}>
                 {data.steps.map((step) => (
                   <li key={step.id} className="wsl-plan-step">
                     <span className="wsl-plan-title">
                       {step.title}
-                      {step.root && <span className="labs-chip stencil">Root</span>}
+                      {step.root && <span className="labs-chip stencil">{t("wslDistros.root", "Root")}</span>}
                     </span>
                     <span className="wsl-plan-detail">{step.detail}</span>
                   </li>
@@ -128,22 +133,30 @@ function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCanc
               </ol>
             </>
           )}
-          <div className="wsl-options" role="group" aria-label="Choices">
+          <div className="wsl-options" role="group" aria-label={t("wslDistros.on.choices", "Choices")}>
             <Tick
-              label="Make quayside the current Docker context"
-              description={data.replacesContext ? `docker uses it in place of ${data.replacesContext}.` : "docker uses it without --context."}
+              label={t("wslDistros.on.context.label", "Make quayside the current Docker context")}
+              description={
+                data.replacesContext
+                  ? t("wslDistros.on.context.replaces", "docker uses it in place of {{context}}.", { context: data.replacesContext })
+                  : t("wslDistros.on.context.hint", "docker uses it without --context.")
+              }
               isSelected={options.currentContext}
               onChange={(currentContext) => set({ currentContext })}
             />
             <Tick
-              label="Set DOCKER_HOST in new shells"
-              description="For Testcontainers and other tools that don't read Docker contexts."
+              label={t("wslDistros.on.dockerHost.label", "Set DOCKER_HOST in new shells")}
+              description={t("wslDistros.on.dockerHost.hint", "For Testcontainers and other tools that don't read Docker contexts.")}
               isSelected={options.dockerHost}
               onChange={(dockerHost) => set({ dockerHost })}
             />
             <Tick
-              label="Answer at /var/run/docker.sock"
-              description={data.rootSocket.available ? "Runs as root in the distro, for tools that only look there." : (data.rootSocket.reason ?? "Not available here.")}
+              label={t("wslDistros.on.rootSocket.label", "Answer at /var/run/docker.sock")}
+              description={
+                data.rootSocket.available
+                  ? t("wslDistros.on.rootSocket.hint", "Runs as root in the distro, for tools that only look there.")
+                  : (data.rootSocket.reason ?? t("wslDistros.on.rootSocket.unavailable", "Not available here."))
+              }
               isSelected={options.rootSocket && data.rootSocket.available}
               isDisabled={!data.rootSocket.available}
               onChange={(rootSocket) => set({ rootSocket })}
@@ -155,15 +168,15 @@ function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCanc
               {note}
             </p>
           ))}
-          {!data.blocked && <p className="wsl-card-quiet">Turning it off undoes each of these.</p>}
+          {!data.blocked && <p className="wsl-card-quiet">{t("wslDistros.on.undo", "Turning it off undoes each of these.")}</p>}
         </>
       )}
       <div className="wsl-card-actions">
         <Button size="sm" autoFocus onPress={onCancel}>
-          Cancel
+          {t("wslDistros.cancel", "Cancel")}
         </Button>
         <Button size="sm" variant="primary" isDisabled={!data || !!data.blocked || plan.isFetching} onPress={() => onConfirm(data?.options ?? options)}>
-          Turn On
+          {t("wslDistros.on.confirm", "Turn On")}
         </Button>
       </div>
     </div>
@@ -172,6 +185,7 @@ function TurnOnCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCanc
 
 /** Turning a distro off: what Quayside changed, then Cancel (focused) or Turn Off. */
 function TurnOffCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCancel: () => void; onConfirm: () => void }) {
+  const t = useT();
   const titleId = useId();
   return (
     <div
@@ -186,21 +200,21 @@ function TurnOffCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCan
       }}
     >
       <p className="wsl-card-title" id={titleId}>
-        Turn off Docker in {distro.name}?
+        {t("wslDistros.off.title", "Turn off Docker in {{distro}}?", { distro: distro.name })}
       </p>
-      <p className="wsl-card-lead">Quayside undoes what it changed:</p>
+      <p className="wsl-card-lead">{t("wslDistros.off.lead", "Quayside undoes what it changed:")}</p>
       <ul className="wsl-changes">
         {distro.changes.map((change) => (
           <li key={change}>{change}</li>
         ))}
       </ul>
-      <p className="wsl-card-quiet">A file you've changed since stays as it is.</p>
+      <p className="wsl-card-quiet">{t("wslDistros.off.kept", "A file you've changed since stays as it is.")}</p>
       <div className="wsl-card-actions">
         <Button size="sm" autoFocus onPress={onCancel}>
-          Cancel
+          {t("wslDistros.cancel", "Cancel")}
         </Button>
         <Button size="sm" variant="primary" onPress={onConfirm}>
-          Turn Off
+          {t("wslDistros.off.confirm", "Turn Off")}
         </Button>
       </div>
     </div>
@@ -209,8 +223,10 @@ function TurnOffCard({ distro, onCancel, onConfirm }: { distro: WslDistro; onCan
 
 /** A turn-on, turn-off or test as a step timeline with a verdict, as Trace a Request shows one. */
 function Timeline({ report, running, onCancel, onClose, onUpdate }: { report: WslReport; running: boolean; onCancel: () => void; onClose: () => void; onUpdate: () => void }) {
+  const t = useT();
   const navigate = useNavigate();
   const root = useRef<HTMLDivElement>(null);
+  const lamps = stepLamp(t);
   const verdict = report.verdict;
   const status = verdict?.status;
   const tone = status === "pass" || status === "warn" || status === "fail" ? status : null;
@@ -229,28 +245,32 @@ function Timeline({ report, running, onCancel, onClose, onUpdate }: { report: Ws
   return (
     <div className="trace-result wsl-timeline" ref={root}>
       <p className="visually-hidden" role="status">
-        {verdict ? `${word}. ${verdict.summary}` : latest ? `${latest.title}: ${stepLamp[latest.status].label}. ${latest.summary}` : ""}
+        {verdict
+          ? t("wslDistros.timeline.verdictStatus", "{{verdict}}. {{summary}}", { verdict: word, summary: verdict.summary })
+          : latest
+            ? t("wslDistros.timeline.stepStatus", "{{step}}: {{status}}. {{summary}}", { step: latest.title, status: lamps[latest.status].label, summary: latest.summary })
+            : ""}
       </p>
       {verdict && tone && (
         <Banner
           tone={verdictTone[tone]}
           icon={verdictIcon[tone]}
-          title={`${word}: ${verdict.summary}`}
+          title={t("wslDistros.timeline.verdictTitle", "{{verdict}}: {{summary}}", { verdict: word, summary: verdict.summary })}
           quiet
           actions={
             <>
               {verdict.action === "update" && (
                 <Button size="sm" variant="primary" icon={RefreshCw} onPress={onUpdate}>
-                  {tone === "fail" ? "Set Up Again" : "Update Relay"}
+                  {tone === "fail" ? t("wslDistros.repair.setUp", "Set Up Again") : t("wslDistros.repair.update", "Update Relay")}
                 </Button>
               )}
               {verdict.action === "dockerApi" && (
                 <Button size="sm" variant="primary" icon={Settings2} onPress={() => navigate("/settings?section=docker-api")}>
-                  Docker API Settings
+                  {t("wslDistros.timeline.dockerApi", "Docker API Settings")}
                 </Button>
               )}
               <Button size="sm" variant="quiet" icon={X} className="wsl-run-close" onPress={onClose}>
-                Close
+                {t("wslDistros.timeline.close", "Close")}
               </Button>
             </>
           }
@@ -258,16 +278,16 @@ function Timeline({ report, running, onCancel, onClose, onUpdate }: { report: Ws
           {verdict.fix && <p className="trace-fix">{verdict.fix}</p>}
         </Banner>
       )}
-      <ol className="steps trace-steps" aria-label={`${listLabel[report.action]} for ${report.distro}`} aria-busy={running || undefined}>
+      <ol className="steps trace-steps" aria-label={listLabel(t, report.action, report.distro)} aria-busy={running || undefined}>
         {report.steps.map((step, i) => (
           <li key={step.id} className="step trace-step" data-status={step.status}>
             <div className="step-row">
-              <Lamp spec={stepLamp[step.status]} hideLabel />
+              <Lamp spec={lamps[step.status]} hideLabel />
               <span className="step-index num">{i + 1}</span>
               <span className="trace-step-text">
                 <span className="trace-step-title">
                   {step.title}
-                  {step.root && <span className="labs-chip stencil">Root</span>}
+                  {step.root && <span className="labs-chip stencil">{t("wslDistros.root", "Root")}</span>}
                 </span>
                 {(step.summary || step.detail) && <span className="trace-step-summary">{step.summary || step.detail}</span>}
               </span>
@@ -279,7 +299,7 @@ function Timeline({ report, running, onCancel, onClose, onUpdate }: { report: Ws
       {running && (
         <div className="wsl-card-actions">
           <Button size="sm" icon={CircleX} className="wsl-run-cancel" onPress={onCancel}>
-            Cancel
+            {t("wslDistros.cancel", "Cancel")}
           </Button>
         </div>
       )}
@@ -293,6 +313,7 @@ const placeholder = (action: WslAction, distro: string): WslReport => ({ action,
 
 /** One distro: its name, default and WSL version, a lamp, Test and its switch, then what turning it on or off changes. */
 export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview: WslOverview }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [panel, setPanel] = useState<Panel>(null);
@@ -317,7 +338,15 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
     } catch (e) {
       const err = toEngineError(e);
       setPanel(null);
-      if (err.code !== "cancelled") notify({ tone: "danger", title: `Couldn't ${action === "test" ? "test" : action === "turnOn" ? "turn on" : "turn off"} Docker in ${distro.name}`, description: err.message }, "failure");
+      if (err.code !== "cancelled")
+        notify(
+          {
+            tone: "danger",
+            title: t("wslDistros.row.failed", { test: "Couldn't test Docker in {{distro}}", turnOn: "Couldn't turn on Docker in {{distro}}", other: "Couldn't turn off Docker in {{distro}}" }, { select: action, distro: distro.name }),
+            description: err.message,
+          },
+          "failure",
+        );
       focusSwitch();
     } finally {
       void client.invalidateQueries({ queryKey: WSL_KEY });
@@ -334,7 +363,7 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
 
   const lamp = distroLamp(distro);
   // A relay Quayside has a newer copy of, or one that doesn't answer, gets its fix on the row.
-  const repair = distro.enabled && (distro.outdated || distro.problem) ? (distro.outdated && !distro.problem ? "Update Relay" : "Set Up Again") : null;
+  const repair = distro.enabled && (distro.outdated || distro.problem) ? (distro.outdated && !distro.problem ? "update" : "setUp") : null;
   return (
     <div className="wsl-distro" data-distro={distro.name} data-on={distro.enabled || undefined}>
       <div className="wsl-distro-head">
@@ -343,7 +372,7 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
             <span id={nameId} className="wsl-distro-label">
               {distro.name}
             </span>
-            {distro.default && <span className="labs-chip stencil">Default</span>}
+            {distro.default && <span className="labs-chip stencil">{t("wslDistros.row.default", "Default")}</span>}
           </h3>
           <p className="wsl-distro-hint" id={hintId}>
             {distroHint(distro, overview)}
@@ -352,13 +381,24 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
         <div className="wsl-distro-controls">
           <Lamp spec={lamp} />
           {repair && !panel && (
-            <Button size="sm" variant="primary" icon={RefreshCw} aria-label={`${repair} in ${distro.name}`} isDisabled={busy} onPress={() => turnOn(distro.options ?? DEFAULT_OPTIONS)}>
-              {repair}
+            <Button
+              size="sm"
+              variant="primary"
+              icon={RefreshCw}
+              aria-label={
+                repair === "update"
+                  ? t("wslDistros.repair.updateIn", "Update Relay in {{distro}}", { distro: distro.name })
+                  : t("wslDistros.repair.setUpIn", "Set Up Again in {{distro}}", { distro: distro.name })
+              }
+              isDisabled={busy}
+              onPress={() => turnOn(distro.options ?? DEFAULT_OPTIONS)}
+            >
+              {repair === "update" ? t("wslDistros.repair.update", "Update Relay") : t("wslDistros.repair.setUp", "Set Up Again")}
             </Button>
           )}
           {distro.enabled && (
-            <Button size="sm" icon={PlugZap} aria-label={`Test ${distro.name}`} isDisabled={busy} onPress={test}>
-              Test
+            <Button size="sm" icon={PlugZap} aria-label={t("wslDistros.row.testLabel", "Test {{distro}}", { distro: distro.name })} isDisabled={busy} onPress={test}>
+              {t("wslDistros.row.test", "Test")}
             </Button>
           )}
           <Switch
@@ -380,18 +420,18 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
         {distro.enabled && distro.changes.length > 0 && (
           <AriaButton
             className="labs-disclosure"
-            aria-label={`What Quayside changed in ${distro.name}`}
+            aria-label={t("wslDistros.row.changesLabel", "What Quayside changed in {{distro}}", { distro: distro.name })}
             aria-expanded={open}
             aria-controls={open ? changesId : undefined}
             onPress={() => setOpen((o) => !o)}
           >
             <ChevronRight size={14} className="labs-disclosure-chevron" aria-hidden="true" />
-            What Quayside changed
+            {t("wslDistros.row.changes", "What Quayside changed")}
           </AriaButton>
         )}
-        <Link className="link labs-docs" aria-label={`Docs for Docker inside ${distro.name}`} onPress={() => void openUrl(`${DOCS_URL}wsl-integration`)}>
+        <Link className="link labs-docs" aria-label={t("wslDistros.row.docsLabel", "Docs for Docker inside {{distro}}", { distro: distro.name })} onPress={() => void openUrl(`${DOCS_URL}wsl-integration`)}>
           <BookOpen size={14} aria-hidden="true" />
-          Docs
+          {t("wslDistros.row.docs", "Docs")}
         </Link>
       </div>
       {open && (
@@ -418,6 +458,7 @@ export function WslDistroRow({ distro, overview }: { distro: WslDistro; overview
 
 /** A distro WSL no longer has, which Quayside's record still lists as turned on. */
 export function MissingDistro({ name }: { name: string }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
@@ -426,33 +467,36 @@ export function MissingDistro({ name }: { name: string }) {
     try {
       client.setQueryData(WSL_KEY, await wslApi.forget(name));
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't forget ${name}`, description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("wslDistros.missing.failed", "Couldn't forget {{distro}}", { distro: name }), description: toEngineError(e).message }, "failure");
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Button size="sm" isPending={busy} aria-label={`Forget ${name}`} onPress={() => void forget()}>
-      Forget
+    <Button size="sm" isPending={busy} aria-label={t("wslDistros.missing.forgetLabel", "Forget {{distro}}", { distro: name })} onPress={() => void forget()}>
+      {t("wslDistros.missing.forget", "Forget")}
     </Button>
   );
 }
 
 /** No distros yet: what this does once there is one, and how to get one. */
 export function NoDistros() {
+  const t = useT();
   return (
     <div className="labs-empty">
       <span className="labs-empty-art" aria-hidden="true">
         <PlugZap size={22} />
       </span>
       <div className="labs-empty-text">
-        <p className="labs-empty-title">No WSL distros yet</p>
+        <p className="labs-empty-title">{t("wslDistros.empty.title", "No WSL distros yet")}</p>
         <p>
-          Once you have one, turn Docker on in it here, and docker, Docker Compose and Testcontainers in it reach the engine selected in Quayside. To get Ubuntu, run wsl --install Ubuntu in
-          PowerShell.
+          {t(
+            "wslDistros.empty.body",
+            "Once you have one, turn Docker on in it here, and docker, Docker Compose and Testcontainers in it reach the engine selected in Quayside. To get Ubuntu, run wsl --install Ubuntu in PowerShell.",
+          )}
         </p>
         <Link className="link" onPress={() => void openUrl(`${DOCS_URL}wsl-integration`)}>
-          Learn about Docker inside WSL distros
+          {t("wslDistros.empty.docs", "Learn about Docker inside WSL distros")}
         </Link>
       </div>
     </div>

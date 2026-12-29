@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { pluralize } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { IconButton } from "./ui";
 
 /** Floating bar for bulk actions on the selected rows of a list. */
-export function SelectionBar({ count, noun, onClear, children }: { count: number; noun: string; onClear: () => void; children: ReactNode }) {
+export function SelectionBar({ count, noun, onClear, children }: { count: number; noun: "container" | "image" | "volume"; onClear: () => void; children: ReactNode }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const shown = count > 0;
 
@@ -22,13 +23,25 @@ export function SelectionBar({ count, noun, onClear, children }: { count: number
   }, [shown]);
 
   if (!shown) return null;
+  const actions =
+    noun === "container"
+      ? t("selectionBar.actions.container", { one: "Actions for {{count}} selected container", other: "Actions for {{count}} selected containers" }, { count })
+      : noun === "image"
+        ? t("selectionBar.actions.image", { one: "Actions for {{count}} selected image", other: "Actions for {{count}} selected images" }, { count })
+        : t("selectionBar.actions.volume", { one: "Actions for {{count}} selected volume", other: "Actions for {{count}} selected volumes" }, { count });
+  const selected =
+    noun === "container"
+      ? t("selectionBar.count.container", { one: "{{count}} container selected", other: "{{count}} containers selected" }, { count })
+      : noun === "image"
+        ? t("selectionBar.count.image", { one: "{{count}} image selected", other: "{{count}} images selected" }, { count })
+        : t("selectionBar.count.volume", { one: "{{count}} volume selected", other: "{{count}} volumes selected" }, { count });
   return (
-    <div ref={ref} className="selection-bar" role="toolbar" aria-label={`Actions for ${pluralize(count, `selected ${noun}`)}`}>
+    <div ref={ref} className="selection-bar" role="toolbar" aria-label={actions}>
       <span className="selection-count" aria-live="polite">
-        {pluralize(count, noun)} selected
+        {selected}
       </span>
       <span className="selection-actions">{children}</span>
-      <IconButton size="sm" icon={X} label="Clear selection" tooltip="Clear selection (Esc)" onPress={onClear} />
+      <IconButton size="sm" icon={X} label={t("selectionBar.clear", "Clear selection")} tooltip={t("selectionBar.clearHint", "Clear selection (Esc)")} onPress={onClear} />
     </div>
   );
 }

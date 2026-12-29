@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { api, engineNames, type EngineErrorPayload, type Sandbox } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { T, useT } from "../lib/i18n";
 import { applyStep, sandboxApi, sandboxesKey, useSandboxPresets, type RunStep } from "../lib/sandboxes";
 import { ReachList, StartSteps } from "./SandboxParts";
 import { Banner, Button, PlayIcon } from "./ui";
@@ -24,6 +25,7 @@ export function useAgentName(preset: string | null): string | null {
  * and its install, then a verdict.
  */
 export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -47,11 +49,11 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
     try {
       const started = await sandboxApi.start(engine, sandbox.id, sandbox.needsReview ? sandbox.fingerprint : null, id, (step) => setSteps((s) => applyStep(s, step, Date.now())));
       setPhase({ kind: "done", installError: started.installError });
-      if (!shown.current) notify({ tone: started.installError ? "warn" : "ok", title: `Started the sandbox ${sandbox.name}`, description: started.installError ?? undefined }, "success");
+      if (!shown.current) notify({ tone: started.installError ? "warn" : "ok", title: t("sandboxStart.started", "Started the sandbox {{name}}", { name: sandbox.name }), description: started.installError ?? undefined }, "success");
     } catch (e) {
       const error = e as EngineErrorPayload;
       setPhase(error.code === "cancelled" ? { kind: "review" } : { kind: "failed", message: error.message });
-      if (!shown.current && error.code !== "cancelled") notify({ tone: "danger", title: `Couldn't start ${sandbox.name}`, description: error.message }, "failure");
+      if (!shown.current && error.code !== "cancelled") notify({ tone: "danger", title: t("sandboxStart.startFailed", "Couldn't start {{name}}", { name: sandbox.name }), description: error.message }, "failure");
     } finally {
       job.current = null;
       refresh();
@@ -65,13 +67,13 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
   const title =
     phase.kind === "review"
       ? sandbox.needsReview
-        ? `Review ${sandbox.name}`
-        : `What ${sandbox.name} Can Reach`
+        ? t("sandboxStart.title.review", "Review {{name}}", { name: sandbox.name })
+        : t("sandboxStart.title.reach", "What {{name}} Can Reach", { name: sandbox.name })
       : phase.kind === "running"
-        ? `Starting ${sandbox.name}`
+        ? t("sandboxStart.title.starting", "Starting {{name}}", { name: sandbox.name })
         : phase.kind === "done"
-          ? `Started ${sandbox.name}`
-          : `Couldn't Start ${sandbox.name}`;
+          ? t("sandboxStart.title.started", "Started {{name}}", { name: sandbox.name })
+          : t("sandboxStart.title.failed", "Couldn't Start {{name}}", { name: sandbox.name });
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && close()} isDismissable>
       <Modal className="modal modal-wide">
@@ -83,12 +85,12 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
             {phase.kind === "review" ? (
               <>
                 <p className="muted">
-                  <span className="mono">{sandbox.image}</span> {sandbox.isolation === "microVm" ? "in its own microVM" : `on ${engineNames[sandbox.engine]}`}. This is everything it can reach and change:
+                  <T id="sandboxStart.review.intro" message={{ microVm: "{{image}} in its own microVM. This is everything it can reach and change:", other: "{{image}} on {{engine}}. This is everything it can reach and change:" }} values={{ image: <span className="mono">{sandbox.image}</span>, engine: engineNames[sandbox.engine], select: sandbox.isolation }} />
                 </p>
                 <ReachList lines={sandbox.reach} />
                 {sandbox.devcontainer?.features?.length ? (
-                  <Banner tone="info" icon={TriangleExclamationPoint} title="Dev Container features aren't installed">
-                    {`Its devcontainer.json asks for ${sandbox.devcontainer.features.join(", ")}. Sandboxes don't install features yet, so it starts without them.`}
+                  <Banner tone="info" icon={TriangleExclamationPoint} title={t("sandboxStart.review.features.title", "Dev Container features aren't installed")}>
+                    {t("sandboxStart.review.features.body", "Its devcontainer.json asks for {{features}}. Sandboxes don't install features yet, so it starts without them.", { features: sandbox.devcontainer.features.join(", ") })}
                   </Banner>
                 ) : null}
               </>
@@ -96,20 +98,20 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
               <>
                 <StartSteps steps={steps} sandbox={sandbox} agentName={agentName} running={running} />
                 <p className="visually-hidden" role="status">
-                  {phase.kind === "done" ? `${sandbox.name} is running.` : phase.kind === "failed" ? `${sandbox.name} didn't start.` : ""}
+                  {phase.kind === "done" ? t("sandboxStart.status.running", "{{name}} is running.", { name: sandbox.name }) : phase.kind === "failed" ? t("sandboxStart.status.failed", "{{name}} didn't start.", { name: sandbox.name }) : ""}
                 </p>
                 {phase.kind === "done" && !phase.installError && (
-                  <Banner tone="ok" icon={CircleCheck} title={`${sandbox.name} is running`} quiet>
-                    {agentName ? `Open its terminal to run ${agentName}. Its flight recorder is following it.` : "Its flight recorder is following it."}
+                  <Banner tone="ok" icon={CircleCheck} title={t("sandboxStart.done.title", "{{name}} is running", { name: sandbox.name })} quiet>
+                    {agentName ? t("sandboxStart.done.agent", "Open its terminal to run {{agent}}. Its flight recorder is following it.", { agent: agentName }) : t("sandboxStart.done.noAgent", "Its flight recorder is following it.")}
                   </Banner>
                 )}
                 {phase.kind === "done" && phase.installError && (
-                  <Banner tone="warn" icon={TriangleExclamationPoint} title={`${sandbox.name} is running, but its install command didn't finish`} quiet>
+                  <Banner tone="warn" icon={TriangleExclamationPoint} title={t("sandboxStart.installFailed", "{{name}} is running, but its install command didn't finish", { name: sandbox.name })} quiet>
                     {phase.installError}
                   </Banner>
                 )}
                 {phase.kind === "failed" && (
-                  <Banner tone="danger" icon={CircleX} title={`${sandbox.name} didn't start`} quiet>
+                  <Banner tone="danger" icon={CircleX} title={t("sandboxStart.failed.title", "{{name}} didn't start", { name: sandbox.name })} quiet>
                     {phase.message}
                   </Banner>
                 )}
@@ -120,31 +122,31 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
             {phase.kind === "review" &&
               (sandbox.needsReview ? (
                 <>
-                  <Button onPress={close}>Cancel</Button>
+                  <Button onPress={close}>{t("sandboxStart.action.cancel", "Cancel")}</Button>
                   <Button variant="primary" icon={PlayIcon} onPress={() => void start()}>
-                    Approve and Start
+                    {t("sandboxStart.action.approve", "Approve and Start")}
                   </Button>
                 </>
               ) : (
-                <Button onPress={close}>Close</Button>
+                <Button onPress={close}>{t("sandboxStart.action.close", "Close")}</Button>
               ))}
             {running && (
               <>
-                <Button onPress={() => job.current && cancel(job.current)}>Cancel</Button>
-                <Button onPress={close}>Run in Background</Button>
+                <Button onPress={() => job.current && cancel(job.current)}>{t("sandboxStart.action.cancel", "Cancel")}</Button>
+                <Button onPress={close}>{t("sandboxStart.action.background", "Run in Background")}</Button>
               </>
             )}
             {phase.kind === "failed" && (
               <>
-                <Button onPress={close}>Close</Button>
+                <Button onPress={close}>{t("sandboxStart.action.close", "Close")}</Button>
                 <Button variant="primary" onPress={() => void start()}>
-                  Try Again
+                  {t("sandboxStart.action.retry", "Try Again")}
                 </Button>
               </>
             )}
             {phase.kind === "done" && (
               <>
-                <Button onPress={close}>Done</Button>
+                <Button onPress={close}>{t("sandboxStart.action.done", "Done")}</Button>
                 <Button
                   variant="primary"
                   onPress={() => {
@@ -152,7 +154,7 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
                     navigate(`/sandboxes/${encodeURIComponent(sandbox.id)}?tab=terminal${agentName ? "&run=agent" : ""}`);
                   }}
                 >
-                  {agentName ? `Run ${agentName}` : "Open Terminal"}
+                  {agentName ? t("sandboxStart.action.runAgent", "Run {{agent}}", { agent: agentName }) : t("sandboxStart.action.openTerminal", "Open Terminal")}
                 </Button>
               </>
             )}
@@ -165,15 +167,16 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
 
 /** Starts a sandbox that was approved before, telling the user if its install didn't finish. */
 export function useStartSandbox() {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
   return async (sandbox: Sandbox) => {
     try {
       const started = await sandboxApi.start(engine, sandbox.id, null, crypto.randomUUID(), () => undefined);
-      if (started.installError) notify({ tone: "warn", title: `${sandbox.name} is running, but its install command didn't finish`, description: started.installError }, "failure");
+      if (started.installError) notify({ tone: "warn", title: t("sandboxStart.installFailed", "{{name}} is running, but its install command didn't finish", { name: sandbox.name }), description: started.installError }, "failure");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't start ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxStart.startFailed", "Couldn't start {{name}}", { name: sandbox.name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
       void client.invalidateQueries({ queryKey: [engine, "containers"] });
@@ -183,6 +186,7 @@ export function useStartSandbox() {
 
 /** Stops a sandbox. */
 export function useStopSandbox() {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -190,7 +194,7 @@ export function useStopSandbox() {
     try {
       await api.sandboxStop(engine, sandbox.id);
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't stop ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxStart.stopFailed", "Couldn't stop {{name}}", { name: sandbox.name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
       void client.invalidateQueries({ queryKey: [engine, "containers"] });

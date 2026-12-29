@@ -1,6 +1,7 @@
 import { Play, Search, Square, X, type LucideIcon, type LucideProps } from "lucide-react";
 import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { registerMenu } from "../lib/contextMenu";
+import { useT } from "../lib/i18n";
 import { shortcutKeys, shortcutText } from "../lib/platform";
 import {
   Button as AriaButton,
@@ -148,11 +149,12 @@ export function SearchFilter({
   placeholder: string;
   autoFocus?: boolean;
 }) {
+  const t = useT();
   return (
     <SearchField className="search" aria-label={label} value={value} onChange={onChange} autoFocus={autoFocus} data-empty={value === "" || undefined}>
       <Search className="search-icon" size={14} aria-hidden="true" />
       <Input className="input" placeholder={placeholder} spellCheck={false} autoComplete="off" />
-      <AriaButton className="btn btn-icon btn-quiet btn-sm search-clear" aria-label="Clear search">
+      <AriaButton className="btn btn-icon btn-quiet btn-sm search-clear" aria-label={t("ui.searchFilter.clear", "Clear search")}>
         <X size={14} aria-hidden="true" />
       </AriaButton>
     </SearchField>
@@ -223,6 +225,7 @@ export function ConfirmDialog({
   options: ConfirmOptions | null;
   onConfirm: () => void;
 }) {
+  const t = useT();
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
       <Modal className="modal">
@@ -236,7 +239,7 @@ export function ConfirmDialog({
                 <div className="dialog-body">{options.body}</div>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
-                    Cancel
+                    {t("ui.dialog.cancel", "Cancel")}
                   </Button>
                   <Button
                     variant={options.tone ?? "danger"}
@@ -277,6 +280,7 @@ export function FormDialog({
   /** Leaves only Cancel, while the dialog waits on something outside it. */
   hideSubmit?: boolean;
 }) {
+  const t = useT();
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
       <Modal className="modal">
@@ -296,7 +300,7 @@ export function FormDialog({
               </Heading>
               <div className="dialog-body">{children}</div>
               <div className="dialog-actions">
-                <Button onPress={close}>Cancel</Button>
+                <Button onPress={close}>{t("ui.dialog.cancel", "Cancel")}</Button>
                 {!hideSubmit && (
                   <Button type="submit" variant="primary" isPending={isPending}>
                     {submitLabel}

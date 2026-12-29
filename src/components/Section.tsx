@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
+import { useT } from "../lib/i18n";
 import { readJson, writeJson } from "../lib/storage";
 import { Collapsible } from "./DetailFocus";
 import { IconButton } from "./ui";
@@ -55,13 +56,14 @@ export function Section({
   /** Start folded until the user opens it; their choice is remembered like any other. */
   defaultCollapsed?: boolean;
 }) {
+  const t = useT();
   const location = useLocation();
   const generated = useId();
   const headingId = titleId ?? `section-${generated}`;
   const bodyId = `${headingId}-body`;
   const key = `${scopeOf(location.pathname)}:${id ?? (typeof title === "string" ? slug(title) : headingId)}`;
   const [collapsed, setCollapsed] = useState(() => readCollapsed()[key] ?? defaultCollapsed);
-  const label = typeof title === "string" ? title : "section";
+  const label = typeof title === "string" ? title : null;
 
   const toggle = () =>
     setCollapsed((was) => {
@@ -92,8 +94,8 @@ export function Section({
         <IconButton
           size="sm"
           icon={ChevronDown}
-          label={`${collapsed ? "Expand" : "Collapse"} ${label}`}
-          tooltip={collapsed ? "Expand" : "Collapse"}
+          label={label === null ? (collapsed ? t("section.expandSection", "Expand section") : t("section.collapseSection", "Collapse section")) : collapsed ? t("section.expandTitle", "Expand {{title}}", { title: label }) : t("section.collapseTitle", "Collapse {{title}}", { title: label })}
+          tooltip={collapsed ? t("section.expand", "Expand") : t("section.collapse", "Collapse")}
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           onPress={toggle}

@@ -3,18 +3,17 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useActivity, type ToastContent } from "../lib/activity";
-import { pluralize } from "../lib/format";
+import { t } from "../lib/i18n";
 import { bindListener } from "../lib/listen";
 import { usePreferences } from "../lib/preferences";
 import { EGRESS_EVENT, EGRESS_KEY, egressSentence, sandboxApi, type EgressRequest } from "../lib/sandboxes";
 
 /** How recent a waiting request must be to announce when Quayside starts. */
 const RECENT_MS = 120_000;
-const WAITING = "The gateway refused it and is waiting for you: allow it once, always for this sandbox, or deny it.";
 
 /** What a new request says in a toast and a notification. */
 export function egressNotice(r: EgressRequest): { title: string; body: string } {
-  return { title: egressSentence(r), body: WAITING };
+  return { title: egressSentence(r), body: t("sandboxEgress.waiting", "The gateway refused it and is waiting for you: allow it once, always for this sandbox, or deny it.") };
 }
 
 /** Whether the sandbox's request cards are already on screen, so a toast would only repeat them. */
@@ -49,7 +48,7 @@ export default function SandboxEgressListener(): null {
     const one = (r: EgressRequest) => {
       const notice = egressNotice(r);
       const href = `/sandboxes/${encodeURIComponent(r.sandbox)}`;
-      announce(cardsShown(r) ? null : { tone: "warn", title: notice.title, description: notice.body, action: { label: "Review", href } }, notice);
+      announce(cardsShown(r) ? null : { tone: "warn", title: notice.title, description: notice.body, action: { label: t("sandboxEgress.review", "Review"), href } }, notice);
     };
     let live = true;
     void sandboxApi.egressRequests().then(
@@ -59,9 +58,9 @@ export default function SandboxEgressListener(): null {
         const waiting = requests.filter((r) => r.state === "waiting" && Date.now() - r.lastMs < RECENT_MS && !cardsShown(r));
         if (waiting.length === 1) one(waiting[0]);
         else if (waiting.length > 1) {
-          const title = `Sandboxes asked for ${pluralize(waiting.length, "host")}`;
-          const body = "Each is waiting for you to allow it or deny it.";
-          announce({ tone: "warn", title, description: body, action: { label: "Review", href: "/sandboxes" } }, { title, body });
+          const title = t("sandboxEgress.several.title", { one: "Sandboxes asked for {{count}} host", other: "Sandboxes asked for {{count}} hosts" }, { count: waiting.length });
+          const body = t("sandboxEgress.several.body", "Each is waiting for you to allow it or deny it.");
+          announce({ tone: "warn", title, description: body, action: { label: t("sandboxEgress.review", "Review"), href: "/sandboxes" } }, { title, body });
         }
       },
       () => undefined,
