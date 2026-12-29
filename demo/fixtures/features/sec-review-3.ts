@@ -3,7 +3,7 @@
  * named before an agent runs it, and offline bundles checked against the key the policy names.
  *
  * `?scenario=sec-review-3-agent-start` has an agent waiting to start an app whose services run
- * privileged, use the host's network and mount a folder outside the app. `?scenario=sec-review-3-signed`
+ * privileged, add network capabilities and mount a folder outside the app. `?scenario=sec-review-3-signed`
  * picks a signed bundle in Install from an Offline Bundle, and `?scenario=sec-review-3-unsigned` an
  * unsigned one. A policy naming `bundles.publicKey`, such as
  * `?policy={"version":1,"bundles":{"publicKey":"C:\\ProgramData\\Contoso\\bundle.pub"}}`, checks the
@@ -22,7 +22,7 @@ const is = (name: string) => scenario === `${ID}-${name}`;
 
 export const scenarios = {
   [`${ID}-agent-start`]:
-    "An agent asks to start an app whose services run privileged, use the host's network and mount a folder outside the app: the request lists each one and offers no Allow for This Session.",
+    "An agent asks to start an app whose services run privileged, add network capabilities and mount a folder outside the app: the request lists each one and offers no Allow for This Session.",
   [`${ID}-signed`]: "Install from an Offline Bundle picks a bundle signed with Contoso's key, checked against the key the policy names or shown by its fingerprint without one.",
   [`${ID}-unsigned`]: "Install from an Offline Bundle picks a bundle no one signed. With a policy naming bundles.publicKey, it's refused before its manifest is read.",
 };
@@ -44,7 +44,11 @@ function policyKey(): string | null {
   return /^([A-Za-z]:[\\/]|\/|\\\\)/.test(key.trim()) ? key.trim() : `Ed25519 public key, SHA-256 ${FINGERPRINT.slice(0, 16)}…`;
 }
 
-/** start_app with a Compose file whose services reach this computer, as the backend words it (mcp/tools/stacks.rs). */
+/**
+ * start_app with a Compose file whose services reach this computer, as the backend words it
+ * (mcp/tools/stacks.rs). A network mode past the app's own networks is refused for agents
+ * (sec-review-5), so it never shows here.
+ */
 const START: McpPrompt = {
   id: 31,
   client: "Visual Studio Code",
@@ -57,7 +61,7 @@ const START: McpPrompt = {
   host: [
     "agent runs privileged (privileged: true), with the host's devices and every capability.",
     `agent mounts ${SSH}, outside the app's folder, read-only.`,
-    "probe uses the host's network instead of its own (network_mode: host).",
+    "probe adds the capabilities NET_ADMIN, NET_RAW (cap_add).",
   ],
 };
 

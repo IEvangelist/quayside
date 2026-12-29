@@ -602,6 +602,56 @@ async fn kubernetes_yaml_played_through_the_api_pulls_only_from_allowed_registri
     assert!(daemon.seen.lock().unwrap().iter().any(|s| s == "POST /libpod/play/kube"), "an allowed one goes on: {:?}", daemon.seen.lock().unwrap());
 }
 
+/// Docker's plugin pulls, upgrades and pushes, and Swarm's service creates and updates, reach a
+/// registry, so they follow the registry list as pulls do.
+#[tokio::test]
+async fn plugin_pulls_and_swarm_services_reach_only_allowed_registries() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["mcr.microsoft.com"] } }));
+    let _windows = crate::org::allow::testing::set(None);
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let service = |path: &str, spec: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header(header::HOST, "docker")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(spec.to_string())))
+            .unwrap()
+    };
+    let refused = [
+        (request(Method::POST, "/v1.44/plugins/pull?remote=evil.io/team/plugin:1&name=plugin", Some(json!([]))), "evil.io"),
+        (request(Method::POST, "/v1.44/plugins/vieux/sshfs:latest/upgrade?remote=vieux/sshfs:next", Some(json!([]))), "docker.io"),
+        (request(Method::POST, "/v1.44/plugins/ghcr.io/team/plugin:1/push", None), "ghcr.io"),
+        (service("/v1.44/services/create", r#"{"Name":"web","TaskTemplate":{"ContainerSpec":{"Image":"redis:7"}}}"#), "docker.io"),
+        (service("/v1.44/services/web/update?version=3", r#"{"taskTemplate":{"containerSpec":{"image":"evil.io/x:1"}}}"#), "evil.io"),
+        (
+            service("/v1.44/services/create", r#"{"TaskTemplate":{"ContainerSpec":{"Image":"mcr.microsoft.com/dotnet/runtime:9.0","image":"redis:7"}}}"#),
+            "docker.io",
+        ),
+        (service("/v1.44/services/create", r#"{"TaskTemplate":{"Runtime":"plugin","PluginSpec":{"Name":"p","Remote":"evil.io/p:1"}}}"#), "evil.io"),
+        (service("/v1.44/services/create", r#"{"TaskTemplate":"#), "couldn't read this request's spec"),
+    ];
+    for (req, said) in refused {
+        let path = req.uri().to_string();
+        client.ready().await.unwrap();
+        let response = client.send_request(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+        let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+        assert!(message.contains(said), "{path}: {message}");
+    }
+    assert!(daemon.seen.lock().unwrap().is_empty(), "nothing refused reached the engine");
+
+    client.ready().await.unwrap();
+    client
+        .send_request(service("/v1.44/services/create", r#"{"TaskTemplate":{"ContainerSpec":{"Image":"mcr.microsoft.com/dotnet/runtime:9.0"}}}"#))
+        .await
+        .unwrap();
+    client.ready().await.unwrap();
+    client.send_request(request(Method::POST, "/v1.44/plugins/pull?remote=mcr.microsoft.com/team/plugin:1", Some(json!([])))).await.unwrap();
+    assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["POST /services/create", "POST /plugins/pull"], "allowed ones go on");
+}
+
 #[test]
 fn contexts_live_where_docker_looks_for_them() {
     let path = super::context_meta_path(std::path::Path::new("/home/me/.docker"), "quayside");

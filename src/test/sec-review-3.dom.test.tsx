@@ -28,7 +28,7 @@ describe("An agent's request that reaches this computer", () => {
     expect(within(reaching).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "agent runs privileged (privileged: true), with the host's devices and every capability.",
       "agent mounts C:\\Users\\dev\\.ssh, outside the app's folder, read-only.",
-      "probe uses the host's network instead of its own (network_mode: host).",
+      "probe adds the capabilities NET_ADMIN, NET_RAW (cap_add).",
     ]);
     expect(within(dialog).queryByRole("button", { name: "Allow for This Session" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Allow" })).toBeTruthy();

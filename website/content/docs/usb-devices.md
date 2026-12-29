@@ -101,7 +101,9 @@ The Devices page reads usbipd-win's state every 3 seconds while it shows, and ne
 
 ## Agents and the command line
 
-Through the [MCP server](/docs/mcp-server), the `devices` toolset has `list_usb_devices`, with each device's state, its paths for containers and the containers using it, and `attach_usb_device` and `detach_usb_device`, which ask you first. `run_container` takes `devices`, such as `["/dev/ttyUSB0"]`. Sharing needs administrator rights, so an agent asks you to share a device on the Devices page.
+Through the [MCP server](/docs/mcp-server), the `devices` toolset has `list_usb_devices`, with each device's state, its paths for containers and the containers using it, `attach_usb_device`, which asks you every time, and `detach_usb_device`, which asks you first. `run_container` takes `devices` from the paths `list_usb_devices` shows for a device attached now, such as `["/dev/ttyUSB0"]` or `/dev/bus/usb/001/002`, and asks every time, since the container can talk to the device directly; no **Allow for This Session** or **Allow Changes** covers it. Any other path, such as a disk, `/dev/mem` or the whole `/dev/bus/usb`, is refused with the reason. Sharing needs administrator rights, so an agent asks you to share a device on the Devices page.
+
+::shot mcp-device-asks | An agent asking to run ESPHome with the USB serial adapter attached now, named under Reaches this computer
 
 From a terminal, `quayside devices` lists the same, and `quayside devices attach 2-1` and `quayside devices detach 2-1` ask before they change anything. [Command line](/docs/command-line) has the options.
 

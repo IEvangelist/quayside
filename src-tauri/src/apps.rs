@@ -72,6 +72,10 @@ pub struct AppOp {
     pub file: Option<String>,
     #[serde(default)]
     pub remove_volumes: bool,
+    /// What an agent's request was checked against: every file the project was read from, hashed.
+    /// The run reads them again and refuses when any changed, so it runs exactly what was checked.
+    #[serde(skip)]
+    pub checked: Option<compose::Inputs>,
 }
 
 type Log<'a> = &'a mut (dyn FnMut(String) + Send);
@@ -855,9 +859,24 @@ pub async fn build(backend: &Backend, project: &Project, token: &CancellationTok
     Ok(())
 }
 
-/// Runs an app action end to end, reading the compose file when the action needs it.
+/// Runs an app action end to end, reading the compose file when the action needs it. An agent's
+/// request (`AppOp::checked`) is refused when any file the project is read from changed since it
+/// was checked: a different file would run something the user wasn't shown.
 pub async fn run(backend: &Backend, op: &AppOp, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    let project = op.file.as_deref().map(|f| compose::load(Path::new(f))).transpose();
+    let project = match (op.file.as_deref(), &op.checked) {
+        (Some(f), Some(checked)) => {
+            let (project, now) = compose::recorded(|| compose::load(Path::new(f)));
+            if let Some(changed) = checked.changed(&now) {
+                return Err(EngineError::InvalidInput(format!(
+                    "{} changed after {} was checked, so Quayside didn't run it. Ask again to see what it does now.",
+                    changed.display(),
+                    op.name
+                )));
+            }
+            Some(project).transpose()
+        }
+        (file, _) => file.map(|f| compose::load(Path::new(f))).transpose(),
+    };
     let needs_file = matches!(op.action, AppAction::Up | AppAction::Pull | AppAction::Build);
     let project = match project {
         Ok(p) => p,
@@ -881,6 +900,57 @@ pub async fn containers(backend: &Backend) -> EngineResult<Vec<Container>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An agent's start runs exactly the files it was checked against: the compose file, an env
+    /// file it names, `.env`, and an override file made since, each refused when it changed.
+    #[tokio::test]
+    async fn an_agents_start_refuses_files_changed_since_the_check() {
+        let dir = std::env::temp_dir().join(format!("quayside-checked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("compose.yaml");
+        let checked_text = "name: probe\nservices:\n  web:\n    image: nginx\n    env_file: [app.env]\n";
+        std::fs::write(&file, checked_text).unwrap();
+        std::fs::write(dir.join("app.env"), "MODE=dev\n").unwrap();
+        std::fs::write(dir.join(".env"), "TAG=1\n").unwrap();
+        let (project, checked) = compose::recorded(|| compose::load(&file));
+        assert!(project.is_ok(), "{project:?}");
+        let read: Vec<&Path> = checked.files().collect();
+        assert!(read.contains(&dir.join("app.env").as_path()) && read.contains(&dir.join(".env").as_path()), "{read:?}");
+        assert!(read.contains(&dir.join("compose.override.yaml").as_path()), "an override looked for and missing counts: {read:?}");
+
+        let backend = Backend { kind: EngineKind::Wslc, exe: dir.join("quayside-no-such-engine.exe"), prefix: Vec::new() };
+        let op = AppOp {
+            action: AppAction::Up,
+            name: "probe".into(),
+            file: Some(file.to_string_lossy().into_owned()),
+            remove_volumes: false,
+            checked: Some(checked),
+        };
+        let start = || async { run(&backend, &op, &CancellationToken::new(), &mut |_| {}).await.unwrap_err().to_string() };
+        let unchanged = start().await;
+        assert!(!unchanged.contains("changed after"), "unchanged, it goes on to the engine, which isn't there: {unchanged}");
+
+        let changed = [
+            ("compose.yaml", "name: probe\nservices:\n  web:\n    image: nginx\n    privileged: true\n    volumes: [\"/:/host\"]\n"),
+            ("app.env", "MODE=prod\n"),
+            (".env", "TAG=2\n"),
+            ("compose.override.yaml", "services:\n  web:\n    privileged: true\n"),
+        ];
+        for (name, text) in changed {
+            let path = dir.join(name);
+            let before = std::fs::read_to_string(&path).ok();
+            std::fs::write(&path, text).unwrap();
+            let refused = start().await;
+            assert!(refused.contains(&format!("{name} changed after probe was checked, so Quayside didn't run it")), "{name}: {refused}");
+            match before {
+                Some(before) => std::fs::write(&path, before).unwrap(),
+                None => std::fs::remove_file(&path).unwrap(),
+            }
+        }
+        assert!(!start().await.contains("changed after"), "put back, it runs again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sizes() {

@@ -208,7 +208,7 @@ pub async fn devcontainer_job(
     let mut send = |event: JobEvent| {
         let _ = on_event.send(event);
     };
-    let result = actions::run(&backend, &dev, &op, Who { actor: Actor::You, tool: None }, tools.as_ref().map(|(c, r)| (c, r)), &token, &mut send).await;
+    let result = actions::run(&backend, &dev, &op, Who { actor: Actor::You, tool: None }, tools.as_ref().map(|(c, r)| (c, r)), None, &token, &mut send).await;
     state.finish_job(&job_id);
     let verb = format!("{:?}", op.action).to_lowercase();
     telemetry::outcome("devcontainer.action", format_args!("{verb} {}", dev.app.name), &[("action", verb.clone())], &result);

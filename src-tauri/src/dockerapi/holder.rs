@@ -215,9 +215,14 @@ pub fn identify(lookup: &dyn Lookup, me: &Me, name: &str) -> Option<Found> {
     if pid == Some(me.pid) {
         return None;
     }
+    Some(Found { holder: describe(lookup, me, pid, owner), pid })
+}
+
+/// Who a pipe's server is, from its process (`pid`, as Windows said) and the pipe's owner.
+pub fn describe(lookup: &dyn Lookup, me: &Me, pid: Option<u32>, owner: Option<String>) -> Holder {
     let process = pid.map(|p| lookup.process(p)).unwrap_or_default();
     let program = process.image.as_deref().and_then(program_name);
-    let holder = match (process.user, owner) {
+    match (process.user, owner) {
         (Some(user), _) if user == me.user => match process.level {
             Some(level) if !trusted_level(me.level, level) => Holder::Sandboxed { program },
             Some(_) if program.as_deref() == Some("Quayside") => Holder::Quayside,
@@ -232,8 +237,7 @@ pub fn identify(lookup: &dyn Lookup, me: &Me, name: &str) -> Option<Found> {
         (None, Some(owner)) if system_account(&owner) => Holder::System { program: None },
         (None, Some(owner)) => Holder::Account { name: lookup.account(&owner) },
         (None, None) => Holder::Unknown,
-    };
-    Some(Found { holder, pid })
+    }
 }
 
 /// Windows' own answers.

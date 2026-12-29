@@ -1,0 +1,53 @@
+[
+  {
+    "id": "windows-data-root-moved",
+    "alt": "The Windows containers page right after Set Up, with the engine running. A banner headed Quayside didn't use folders others could change reads: C:\\ProgramData\\Quayside Windows Engine wasn't safe to reuse: its permissions let CONTOSO\\eve in, and only SYSTEM and Administrators should be. Setup moved it to C:\\ProgramData\\Quayside Windows Engine.moved-20261228-101500 and made a new one. Quayside doesn't use what's in it; look through it, then delete it. A Dismiss button is under it, and the setup timeline follows, every step done.",
+    "route": "?scenario=sec-review-5-windows-moved&flags=windows-containers#/windows-containers",
+    "steps": [
+      { "wait": 1200 },
+      { "click": { "role": "button", "name": "Set Up", "exact": true } },
+      { "wait": 7000 },
+      { "hover": { "role": "heading", "name": "Windows containers" } },
+      { "wait": 300 }
+    ],
+    "height": 900,
+    "settle": 700
+  },
+  {
+    "id": "windows-pipe-taken",
+    "alt": "The Windows containers page with the engine set up but unusable. The banner reads Can't be used: Another account on this computer (CONTOSO\\eve) holds \\\\.\\pipe\\quayside_windows_engine, the pipe Quayside's Windows engine listens on, so Quayside sends it nothing. Close that program or sign that account out, then start the engine. Set Up isn't offered. In the timeline, the Engine service step is marked failed and open: Another account on this computer (CONTOSO\\eve) holds its pipe instead of the engine, so Quayside sends it nothing, with the service's name, its pipe and when it starts.",
+    "route": "?scenario=sec-review-5-windows-pipe&flags=windows-containers#/windows-containers",
+    "steps": [{ "wait": 1200 }],
+    "height": 900,
+    "settle": 700
+  },
+  {
+    "id": "mcp-device-asks",
+    "alt": "An agent's request over the AI page. Run a container from ghcr.io/esphome/esphome:2025.10.3? Claude Code is asking through Quayside's MCP server. It creates and starts a container named esphome-flash on Docker Engine, with Devices: /dev/ttyUSB0. A tinted box headed Reaches this computer reads: The container gets USB-SERIAL CH340 (COM3) at /dev/ttyUSB0 and can talk to the device directly. Below: Quayside asks every time an agent wants to reach this computer past its containers. The buttons are Deny and Allow, with no Allow for This Session.",
+    "route": "?scenario=sec-review-5-agent-device#/ai?section=agents",
+    "steps": [{ "wait": 1000 }],
+    "height": 800,
+    "settle": 1500
+  },
+  {
+    "id": "kube-play-podman-settings",
+    "alt": "Play Kubernetes YAML on Podman with a Pod named probe and a PersistentVolumeClaim named disk in the editor. What it makes lists the pod, its container on docker.io/nicolaka/netshoot:v0.17 and the volume disk, then, each marked with a shield: Pod probe sets hostNetwork: true, which puts it on the host's network instead of its own, though the YAML writes HostNetwork. Container tools in Pod probe gets the host's device /dev/sda (resources: podman.io/device=/dev/sda). Pod probe gives container tools the volumes of host-share, with any host folders they mount. PersistentVolumeClaim disk sets volume.podman.io/device: /dev/sdb and volume.podman.io/type: ext4, which mount a disk of the computer Podman runs on as the volume. Play stays on.",
+    "route": "?engine=podman#/pods",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Play Kubernetes YAML…" } },
+      { "wait": 300 },
+      {
+        "fill": {
+          "role": "textbox",
+          "name": "YAML",
+          "exact": true,
+          "value": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: probe\n  annotations:\n    io.podman.annotations.volumes-from/tools: host-share\nspec:\n  HostNetwork: true\n  containers:\n    - name: tools\n      image: docker.io/nicolaka/netshoot:v0.17\n      resources:\n        limits:\n          podman.io/device=/dev/sda: 1\n---\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: disk\n  annotations:\n    volume.podman.io/device: /dev/sdb\n    volume.podman.io/type: ext4\nspec:\n  accessModes: [ReadWriteOnce]\n  resources:\n    requests:\n      storage: 1Gi\n"
+        }
+      },
+      { "wait": 1200 }
+    ],
+    "height": 1000,
+    "settle": 700
+  }
+]

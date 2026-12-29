@@ -101,4 +101,4 @@ Rebuilt api.
 
 ## Agents
 
-The [MCP server](/docs/mcp-server)'s `devcontainers` toolset has `list_dev_containers`, which lists them with what each is built from, its features, ports, lifecycle commands and any mistake in its devcontainer.json, and `rebuild_dev_container`, which always asks you first and shows any `initializeCommand`, since it runs on this computer.
+The [MCP server](/docs/mcp-server)'s `devcontainers` toolset has `list_dev_containers`, which lists them with what each is built from, its features, ports, lifecycle commands and any mistake in its devcontainer.json, and `rebuild_dev_container`, which always asks you first and shows any `initializeCommand`, since it runs on this computer. Just before the Dev Container CLI runs, Quayside reads devcontainer.json again, with the Dockerfile, compose files and local features it names, and refuses the rebuild if any changed since you were asked. An agent can't rebuild a dev container whose `runArgs` or compose services put it on the host's network or another container's.
