@@ -429,7 +429,18 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     capabilities.extend(ops::capabilities(kind));
     capabilities.push(Capability { feature: crate::netdiag::doctor::SOURCE_CAPABILITY, support: crate::netdiag::doctor::source_support(kind) });
     capabilities.extend(crate::podman::capabilities(kind));
+    capabilities.push(Capability { feature: "devices.usb", support: usb_support(kind) });
     capabilities
+}
+
+/// Whether containers can have this computer's USB and serial devices (`usb`).
+pub fn usb_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::Wslc => Support::Unsupported { reason: crate::usb::WSLC_REASON.into() },
+        EngineKind::Apple => Support::Unsupported { reason: crate::usb::APPLE_REASON.into() },
+        _ if cfg!(target_os = "macos") => Support::Unsupported { reason: crate::usb::MAC_REASON.into() },
+        EngineKind::Docker | EngineKind::Podman => Support::Available,
+    }
 }
 
 /// Whether restart policies can change on a live container. Elsewhere Quayside recreates it.

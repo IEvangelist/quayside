@@ -51,6 +51,7 @@ import {
   Terminal,
   TestTubeDiagonal,
   LayoutTemplate,
+  Usb,
   type LucideIcon,
 } from "lucide-react";
 
@@ -86,6 +87,7 @@ export const docsNav: NavGroup[] = [
       { slug: "containers", title: "Containers", icon: Boxes },
       { slug: "container-details", title: "Container details", icon: PanelsTopLeft, parent: "containers", label: "Details" },
       { slug: "gpus", title: "GPUs", icon: Gpu, parent: "containers" },
+      { slug: "usb-devices", title: "USB devices", icon: Usb, parent: "containers" },
       { slug: "podman", title: "Podman", icon: Group },
       { slug: "apps", title: "Apps", icon: Blocks },
       { slug: "app-details", title: "App details", icon: PanelsTopLeft, parent: "apps", label: "Details" },

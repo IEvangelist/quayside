@@ -1,0 +1,1 @@
+usbipd: error: Device is not shared; run 'usbipd bind --busid 5-1' as administrator first.

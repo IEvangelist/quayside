@@ -13,6 +13,8 @@
         <string>off</string>
         <key>local-domains</key>
         <string>off</string>
+        <key>usb-devices</key>
+        <string>off</string>
         <key>parallel-stacks</key>
         <string>off</string>
         <key>change-timeline</key>

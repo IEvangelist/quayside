@@ -71,6 +71,7 @@ mod testsessions;
 mod timeline;
 mod tray;
 mod updates;
+mod usb;
 mod watch;
 mod wsldoctor;
 
@@ -274,6 +275,8 @@ pub fn run() {
             dockerapi::setup(app.handle(), data.clone());
             // After Labs and the engine state: rests the engine in use while its flag is on.
             saver::setup(app.handle(), &data);
+            // USB devices to keep attached, and the flag that keeps them so.
+            usb::setup(app.handle(), &data);
             // Save points' records and limits, and the backup schedules, which wait until one is due.
             savepoints::init(data.clone(), app.handle().clone());
             // After every state the command line's methods read is managed.
@@ -800,6 +803,15 @@ pub fn run() {
             machines::machine_snapshot_keep,
             machines::machines_settings,
             machines::machines_settings_set,
+            usb::commands::usb_devices,
+            usb::commands::usb_engine,
+            usb::commands::containers_devices,
+            usb::commands::usb_share,
+            usb::commands::usb_unshare,
+            usb::commands::usb_attach,
+            usb::commands::usb_detach,
+            usb::commands::usb_auto_attach,
+            usb::commands::usb_install,
             timeline::commands::timeline_list,
             timeline::commands::timeline_status,
             timeline::commands::timeline_clear,

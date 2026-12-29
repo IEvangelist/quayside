@@ -1,0 +1,22 @@
+{
+  "Devices": [
+{
+      "BusId": "2-4",
+      "ClientIPAddress": null,
+      "Description": "USB 输入设备, Microsoft Usbccid Smartcard Reader (WUDF)",
+      "InstanceId": "USB\\VID_1050&PID_0406\\5&242A2F40&0&4",
+      "IsForced": false,
+      "PersistedGuid": "4d9b5191-bd7c-4cd3-820d-697baea11a3a",
+      "StubInstanceId": null
+    },
+    {
+      "BusId": null,
+      "ClientIPAddress": null,
+      "Description": "USB 输入设备, Microsoft Usbccid Smartcard Reader (WUDF)",
+      "InstanceId": "USB\\VID_1050&PID_0406\\5&242A2F40&0&5",
+      "IsForced": false,
+      "PersistedGuid": "1f812183-788d-4f8b-9332-03e08e38bbdf",
+      "StubInstanceId": null
+    }
+  ]
+}

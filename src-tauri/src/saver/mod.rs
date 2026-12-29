@@ -255,20 +255,40 @@ pub struct View {
     pub wakes: Vec<WakeNote>,
 }
 
-/// Keeps the engine in use while a Docker client's request is open, until dropped.
+/// What a [`Busy`] holds the engine for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hold {
+    /// A Docker client's request, until it ends.
+    Request,
+    /// A USB device attached to WSL, until it's detached.
+    Device,
+}
+
+/// Keeps the engine in use while a Docker client's request is open, or while a USB device is
+/// attached to WSL, until dropped.
 pub struct Busy {
     saver: Arc<Saver>,
     generation: u64,
+    hold: Hold,
 }
 
 impl Drop for Busy {
     fn drop(&mut self) {
         let mut state = self.saver.state.lock_safe();
         if let Some(t) = state.tracked.as_mut().filter(|t| t.generation == self.generation) {
-            t.idle.end(Instant::now());
+            match self.hold {
+                Hold::Request => t.idle.end(Instant::now()),
+                Hold::Device => t.idle.detach(Instant::now()),
+            }
         }
         drop(state);
-        self.saver.notify.notify_one();
+        // A device's hold changes what Settings says keeps the engine in use; requests come and
+        // go too often to say each one.
+        if self.hold == Hold::Device {
+            self.saver.changed();
+        } else {
+            self.saver.notify.notify_one();
+        }
     }
 }
 
@@ -446,7 +466,24 @@ impl Saver {
         let mut state = self.state.lock_safe();
         let t = state.tracked.as_mut()?;
         t.idle.begin(Instant::now());
-        Some(Busy { saver: self.clone(), generation: t.generation })
+        Some(Busy { saver: self.clone(), generation: t.generation, hold: Hold::Request })
+    }
+
+    /// A USB device is attached to WSL, until the guard drops. Only an engine that rests by
+    /// stopping a WSL distro or a Podman machine needs holding: WSL Containers' VM is its own, and
+    /// an engine that never rests can't detach anything.
+    pub(crate) fn device(self: &Arc<Self>) -> Option<Busy> {
+        let busy = {
+            let mut state = self.state.lock_safe();
+            let t = state.tracked.as_mut()?;
+            if !matches!(t.engine.plan(), Plan::Distro { .. } | Plan::Machine) {
+                return None;
+            }
+            t.idle.attach(Instant::now());
+            Busy { saver: self.clone(), generation: t.generation, hold: Hold::Device }
+        };
+        self.changed();
+        Some(busy)
     }
 
     /// Sleeps until the engine would rest, and rests it then if nothing happened meanwhile.
@@ -497,6 +534,17 @@ impl Saver {
             }
             if !t.engine.plan().rests() {
                 return Err(EngineError::Unsupported(format!("{}.", t.engine.plan().how())));
+            }
+            if t.idle.devices() > 0 {
+                let (what, it) = if t.idle.devices() == 1 {
+                    ("a USB device is attached to WSL".to_string(), "it")
+                } else {
+                    (format!("{} USB devices are attached to WSL", t.idle.devices()), "them")
+                };
+                return Err(EngineError::InvalidInput(format!(
+                    "{} didn't rest because {what}, and resting would detach {it}. Detach {it} on the Devices page first.",
+                    t.engine.kind().display_name()
+                )));
             }
             t.phase = Phase::Stopping;
             t.phase_at = SystemTime::now();
@@ -839,6 +887,8 @@ fn flag_changed(app: &AppHandle) {
 fn follow(app: &AppHandle, saver: &Arc<Saver>, backend: Backend, generation: u64) {
     let plan = engines::plan(&backend);
     saver.track(Arc::new(Live { app: app.clone(), backend, generation, plan, rested: Mutex::new(None) }), generation);
+    // USB devices attached to WSL hold the engine this saver follows now.
+    crate::usb::saver_followed();
 }
 
 /// Called when an engine becomes the one in use: the saver follows it from now on.
@@ -904,6 +954,15 @@ pub fn request() -> Option<Busy> {
         return None;
     }
     saver()?.request()
+}
+
+/// A USB device attached to WSL, which keeps the engine in use until the guard drops, so resting
+/// doesn't detach it. None while the saver is off, or for an engine whose rest wouldn't detach it.
+pub fn device() -> Option<Busy> {
+    if !on() {
+        return None;
+    }
+    saver()?.device()
 }
 
 /// Wakes the engine in use if it rests, waiting up to `limit`. The error says it didn't wake and why.

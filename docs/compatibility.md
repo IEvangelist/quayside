@@ -26,6 +26,7 @@ On Apple Containers, **Yes (CI)** means the **Apple containers** workflow (`.git
 | Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Yes | Yes (rootful machine) | Built | A rootless Podman machine on WSL has no cgroup controllers, so memory and PIDs read 0; see [Podman machines](#podman-machines) |
 | Memory and CPU limits | Yes | Yes | Yes (rootful machine) | Built (whole CPUs) | On a rootless machine any memory limit fails to start the container; Quayside reads the controllers from `podman info` and disables the limit fields with the reason |
 | GPUs for containers | DirectX 12: Yes (`--gpus all`). CUDA: Built | Docker Desktop, DirectX 12: Yes (`--device /dev/dxg` and WSL's libraries). CUDA (`--gpus`, CDI): Built | Built (CDI; DirectX 12 in a WSL machine) | No (Apple's VMs have no GPU) | `host::gpu::live` on an AMD Radeon 860M with no NVIDIA GPU: DXGI finds it in 6 ms; `directx_reaches_containers` gives a container `/dev/dxg` and `libd3d12.so` on WSL Containers 3.1.0 and Docker Desktop 29.10.2, and Quayside reads back that it has GPUs (WSL Containers' list metadata, Docker's `HostConfig.Devices`); `check_gpu_says_what_works` passes on both without pulling anything. An Ubuntu 24.04 container's OpenGL renderer reads `D3D12 (AMD Radeon(TM) 860M Graphics)` on both. Docker Desktop's `--gpus all` fails there ("WSL environment detected but no adapters were found"). The NVIDIA tests skip without an NVIDIA GPU, as on the test PC and CI; NVIDIA's paths are covered by parsers against published `nvidia-smi`, CDI and toolkit output |
+| USB devices for containers | No (it can't pass devices into containers, and the Devices page and the Run dialog say so) | Built (on Windows, devices attached to WSL through usbipd-win, in Docker Engine's distro or Docker Desktop's; on Linux, this computer's `/dev`) | Built (on Windows, devices attached to WSL, in the Podman machine; on Linux, rootless Podman gives only the devices the user can open) | No (Apple's VMs, and Docker's and Podman's on a Mac, can't reach USB devices) | `usb::tests` read `usbipd state` JSON and `usbipd list` tables recorded from usbipd-win issues (French, German, Chinese, forced, misaligned and persisted rows), its errors in plain words, and the probe's output from WSL's 6.18 kernel, which has no USB bus until usbipd-win loads `vhci_hcd`, and from Linux. `usb::live::usb_attached_devices_show_up_in_wsl` on the test PC, without usbipd-win: lists the running distros in 169 ms and reads docker-desktop's USB devices in 1.7 s (none). Installing, sharing and attaching need administrator rights or a device, so the live tests only read; run them with a device attached as [Running the live suite](#running-the-live-suite) says. CI has no USB devices |
 | Inspect containers, images, volumes and networks | Yes | Yes | Yes | Yes (CI) | `wslc inspect --type <t>`; `podman <t> inspect` |
 | Event stream (create, start, die, stop and so on) | Yes | Yes | Yes | Yes (CI: polled every second) | `events`; reconnects with backoff |
 | Change timeline (Labs): container events with their app, service, exit code and time | Yes | Yes | Yes (CI, on Linux) | Built | `timeline_reads_engine_events`: a Compose-labelled container that exits with code 3 reads as created from its image, started, and exited with code 3, in its app and service, within 5 s of this computer's clock. It passes on Podman 6.2.1 in the live workflow on Ubuntu. WSL Containers' events carry no labels, so Quayside inspects a container it hasn't seen 300 ms after its first event |
@@ -155,6 +156,18 @@ exit 1
 ```
 
 Then run the test with `QUAYSIDE_LIVE_REST_DISTRO=quayside-rest-test`, and `wsl --unregister quayside-rest-test` afterwards.
+
+USB devices' live tests (`usb::live`) only read: sharing a device asks for administrator rights, and attaching one takes it away from Windows, so nothing installs usbipd-win, shares, attaches or detaches. To check attaching, install usbipd-win, then share and attach a device yourself from an administrator terminal, and run the tests:
+
+```powershell
+usbipd bind --busid 2-1
+usbipd attach --wsl --busid 2-1
+cd src-tauri
+cargo test --lib -- --ignored usb::live --test-threads=1 --nocapture
+usbipd detach --busid 2-1
+```
+
+`usb_devices_read_here` lists what usbipd-win has, or `/sys` on Linux, with how long it took. `usb_attached_devices_show_up_in_wsl` reads the USB devices in a running WSL distro and checks that each attached device is there with its `/dev/bus/usb` node.
 
 ## Platforms
 

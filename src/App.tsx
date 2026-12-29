@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Server, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Server, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, TestTubeDiagonal, Unplug, Usb, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -18,6 +18,7 @@ import { McpConfirm } from "./components/McpConfirm";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { isOn, useFeatures } from "./lib/features";
+import { useT, type Translate } from "./lib/i18n";
 import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
@@ -70,6 +71,7 @@ const pages = {
   volumeDetail: () => import("./pages/VolumeDetail"),
   networkDetail: () => import("./pages/NetworkDetail"),
   ports: () => import("./pages/Ports"),
+  devices: () => import("./pages/Devices"),
   sandboxes: () => import("./pages/Sandboxes"),
   sandboxDetail: () => import("./pages/SandboxDetail"),
   templates: () => import("./pages/Templates"),
@@ -118,6 +120,7 @@ const MovePage = page(pages.move, (m) => m.MovePage);
 const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 const PortsPage = page(pages.ports, (m) => m.PortsPage);
+const DevicesPage = page(pages.devices, (m) => m.DevicesPage);
 const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
 const SandboxDetailPage = page(pages.sandboxDetail, (m) => m.SandboxDetailPage);
 const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
@@ -226,7 +229,8 @@ function useShownLocation() {
   return shown;
 }
 
-const titles: [RegExp, string][] = [
+// A title in the catalog is a function, so it's read in the window's language.
+const titles: [RegExp, string | ((t: Translate) => string)][] = [
   [/^\/containers\/.+/, "Container"],
   [/^\/containers/, "Containers"],
   [/^\/images\/.+/, "Image"],
@@ -236,6 +240,7 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/ports/, "Ports"],
+  [/^\/devices/, (t) => t("nav.devices", "Devices")],
   [/^\/pods\/.+/, "Pod"],
   [/^\/pods/, "Pods"],
   [/^\/machines\/.+/, "Machine"],
@@ -308,6 +313,9 @@ function Sidebar() {
   const modelsOn = isOn(useFeatures().data, "local-models");
   // Machines shows while its Labs flag is on.
   const machines = isOn(useFeatures().data, "linux-machines");
+  // Devices shows while its Labs flag is on.
+  const devices = isOn(useFeatures().data, "usb-devices");
+  const t = useT();
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
@@ -324,6 +332,7 @@ function Sidebar() {
           <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
           <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
           <NavItem to="/ports" icon={EthernetPort} label="Ports" />
+          {devices && <NavItem to="/devices" icon={Usb} label={t("nav.devices", "Devices")} />}
         </ul>
       </div>
       <div className="nav-group">
@@ -437,9 +446,11 @@ function Workspace() {
   const firstRender = useRef(true);
   const shown = useShownLocation();
   const aiOn = useAiOn();
+  const t = useT();
 
   useEffect(() => {
-    const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
+    const found = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
+    const title = typeof found === "function" ? found(t) : found;
     document.title = title ? `${title} · Quayside` : "Quayside";
     if (firstRender.current) {
       firstRender.current = false;
@@ -527,6 +538,7 @@ function Workspace() {
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/networks/:name" element={<NetworkDetailPage />} />
               <Route path="/ports" element={<PortsPage />} />
+              <Route path="/devices" element={<DevicesPage />} />
               <Route path="/pods" element={<PodsPage />} />
               <Route path="/pods/:name" element={<PodDetailPage />} />
               <Route path="/machines" element={<MachinesPage />} />

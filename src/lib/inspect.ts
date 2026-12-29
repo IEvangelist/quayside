@@ -1,5 +1,5 @@
 import type { PortBinding, RunSpec } from "./api";
-import { gpusFromInspect } from "./gpuSpec";
+import { devicesFromInspect, gpusFromInspect } from "./gpuSpec";
 import { isolatingRuntime } from "./isolation";
 
 /** Turns Docker- or Podman-shaped `inspect` JSON into the facts people actually look for. */
@@ -240,6 +240,8 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
 
   const seen = new Set<string>();
   const gpus = gpusFromInspect(container);
+  // Devices someone added, such as a serial port; a GPU's nodes come back with `gpus`.
+  const devices = devicesFromInspect(container);
   // A Podman container in a pod publishes through the pod and shares its network; recreating keeps it in the pod.
   const pod = str(root.Pod);
   // Podman's file secrets, by name. Inspect leaves out the variable ones and custom paths.
@@ -280,6 +282,7 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
     runtime: isolatingRuntime(summary.runtime),
     ...gpus,
+    ...(devices.length ? { devices } : {}),
     ...(pod ? { pod } : {}),
     ...(secrets.length ? { secrets } : {}),
   };

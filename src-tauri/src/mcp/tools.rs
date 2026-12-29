@@ -64,6 +64,7 @@ mod bake;
 mod convert;
 mod craft;
 mod devcontainers;
+mod devices;
 mod domains;
 mod energy;
 mod kubernetes;
@@ -669,6 +670,13 @@ pub const SPECS: &[Spec] = &[
         "WSL distros, Podman machines, Lima instances and Apple's container machines here: state, disk, snapshots, what can be done.",
     ),
     changer("machine_action", "Start, Stop or Snapshot a Machine", "Starts or stops a Linux machine, or takes a snapshot of it. Asks the user first.", false),
+    reader(
+        "list_usb_devices",
+        "List USB Devices",
+        "This computer's USB devices: shared, attached to WSL or not, their paths where the active engine runs, and the containers using each.",
+    ),
+    changer("attach_usb_device", "Attach USB Device", "Windows: attaches a shared USB device to WSL so containers can have it. Asks the user first.", false),
+    changer("detach_usb_device", "Detach USB Device", "Windows: detaches a USB device from WSL, giving it back to Windows. Asks the user first.", false),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -798,6 +806,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "tests", summary: "Testcontainers runs, and releasing kept ones", tools: &["list_test_sessions", "release_test_session"] },
     Toolset { name: "domains", summary: "names that open containers over HTTPS", tools: &["list_local_domains"] },
     Toolset { name: "machines", summary: "Linux machines: WSL distros, Podman, Lima", tools: &["list_machines", "machine_action"] },
+    Toolset { name: "devices", summary: "USB devices: list, attach to WSL, detach", tools: &["list_usb_devices", "attach_usb_device", "detach_usb_device"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -819,6 +828,9 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("list_local_domains", crate::features::FeatureId::LocalDomains),
     ("list_machines", crate::features::FeatureId::LinuxMachines),
     ("machine_action", crate::features::FeatureId::LinuxMachines),
+    ("list_usb_devices", crate::features::FeatureId::UsbDevices),
+    ("attach_usb_device", crate::features::FeatureId::UsbDevices),
+    ("detach_usb_device", crate::features::FeatureId::UsbDevices),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1110,7 +1122,8 @@ fn schema(name: &str) -> Value {
                 "restart": { "type": "string", "enum": ["no", "on-failure", "unless-stopped", "always"] },
                 "memory_mb": { "type": "integer", "minimum": 6, "maximum": 1048576 },
                 "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024 },
-                "gpus": { "type": "string", "enum": ["all"] }
+                "gpus": { "type": "string", "enum": ["all"] },
+                "devices": { "type": "array", "maxItems": 10, "items": { "type": "string" }, "description": "Paths from list_usb_devices." }
             }),
             &["image"],
         ),
@@ -1320,6 +1333,10 @@ fn schema(name: &str) -> Value {
                 "note": { "type": "string", "maxLength": 200, "description": "For a snapshot." }
             }),
             &["machine", "action"],
+        ),
+        "attach_usb_device" | "detach_usb_device" => object(
+            json!({ "bus_id": { "type": "string", "pattern": "^[1-9][0-9]?-[1-9][0-9]?$", "description": "From list_usb_devices, like 2-1." } }),
+            &["bus_id"],
         ),
         _ => object(json!({}), &[]),
     }
@@ -1563,6 +1580,8 @@ fn needs_engine(name: &str) -> bool {
             | "rest_engine"
             | "list_machines"
             | "machine_action"
+            | "list_usb_devices"
+            | "detach_usb_device"
     )
 }
 
@@ -2170,6 +2189,9 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             machines::list(ctx).await.map(render)
         }),
         "machine_action" => boxed(move || async move { machines::action(ctx, spec, parse(args)?, consent).await }),
+        "list_usb_devices" => boxed(move || async move { devices::list(ctx, parse(args)?).await.map(render) }),
+        "attach_usb_device" => boxed(move || async move { devices::attach(ctx, spec, parse(args)?, consent).await }),
+        "detach_usb_device" => boxed(move || async move { devices::detach(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -4775,6 +4797,8 @@ struct RunArgs {
     memory_mb: Option<u64>,
     cpus: Option<f64>,
     gpus: Option<String>,
+    #[serde(default)]
+    devices: Vec<String>,
 }
 
 /// A name the engine accepts for a container or a volume, which also means it can't be a path.
@@ -4834,6 +4858,14 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
         Some("all") => crate::engine::gpus::Gpus::All,
         Some(other) => return Err(Stop::Invalid(format!("gpus is all, not {other}; leave it out for none."))),
     };
+    // USB and serial devices belong to a Labs feature (`usb`).
+    if !a.devices.is_empty() && !crate::usb::enabled() {
+        return Err(Stop::Invalid(crate::features::refusal(crate::features::FeatureId::UsbDevices)));
+    }
+    if a.devices.len() > 10 {
+        return Err(Stop::Invalid("At most 10 devices.".into()));
+    }
+    let devices = a.devices.iter().map(|d| crate::usb::nodes::device_spec(d)).collect::<Result<Vec<_>, _>>().map_err(Stop::Invalid)?;
 
     let mut lines = vec![format!(
         "Creates and starts a container{} on {on} from {image}, pulling the image first if {on} doesn't have it.",
@@ -4869,6 +4901,9 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
         }
         lines.push(format!("Limits: {}", limits.join(", ")));
     }
+    if !devices.is_empty() {
+        lines.push(format!("Devices: {}", devices.join(", ")));
+    }
     let spec = RunSpec {
         image,
         name,
@@ -4881,6 +4916,7 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
         memory_bytes: a.memory_mb.map(|m| m << 20),
         cpus: a.cpus,
         gpus,
+        devices,
         ..Default::default()
     };
     Ok((spec, lines.join("\n")))

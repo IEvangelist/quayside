@@ -1,0 +1,12 @@
+Connected:
+BUSID  VID:PID    DEVICE                                                        STATE
+3-12   25a7:fa67  USB-Eingabegerät                                              Not shared
+5-2    152d:578e  Per USB angeschlossenes SCSI (UAS)-Massenspeichergerät        Not shared
+7-4    07fd:0002  MOTU Audio                                                    Not shared
+9-2    058f:6364  USB-Massenspeichergerät, USB-Eingabegerät                     Not shared
+9-3    0a12:0001  Generic Bluetooth Radio                                       Not shared
+9-4    046d:c52b  Logitech USB Input Device, USB-Eingabegerät                   Not shared
+
+Persisted:
+GUID                                  DEVICE
+358623cf-530e-4db0-87d1-bec49d24ad35  USB-SERIAL CH340 (COM3)

@@ -1,0 +1,5 @@
+usbipd: info: Device with hardware-id '1a86:7523' found at busid '7-1'.
+usbipd: info: Using WSL distribution 'Ubuntu' to attach; the device will be available in all WSL 2 distributions.
+usbipd: info: Using IP address 172.17.208.1 to reach the host.
+WSL usbip: error: Attach Request for 7-1 failed - Device in error state
+usbipd: error: Failed to attach device with busid '7-1'.

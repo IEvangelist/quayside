@@ -2,6 +2,14 @@
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
 	},
+	"nav": {
+		"devices": "Devices"
+	},
+	"palette": {
+		"go": {
+			"devices": "Go to Devices"
+		}
+	},
 	"settings": {
 		"appearance": {
 			"accent": {

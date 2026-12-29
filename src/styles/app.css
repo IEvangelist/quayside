@@ -2018,6 +2018,29 @@ a.port:hover {
   grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr) auto auto;
 }
 
+.run-row-device {
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto;
+}
+
+/* The devices Quayside found where the engine runs, each one press from a row of its own. */
+.device-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.device-picks .btn {
+  max-width: 100%;
+}
+
+.device-pick-label {
+  margin-inline-start: var(--s1);
+  overflow: clip;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .run-row .input[aria-invalid="true"] {
   border-color: var(--danger);
 }
@@ -26562,4 +26585,259 @@ button.flight-row-head[data-focus-visible] {
   .machine-rail-item::before {
     background: CanvasText;
   }
+}
+
+/* ───────────── Devices ───────────── */
+
+/* Where the devices go: the engine's VM, as one plain line with its lamp. */
+.devices-engine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+}
+
+.devices-engine .lamp {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.devices-engine-text {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.devices-engine-note {
+  color: var(--ink-2);
+}
+
+/*
+ * One row per device, in the storage rows' plate. Wide, the rows share the list's columns (icon,
+ * name and paths, lamp, actions), so lamps and buttons line up; narrow, the lamp and the actions
+ * move under the name.
+ */
+.device-rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(7rem, max-content) max-content;
+  column-gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: clip;
+}
+
+.device-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+
+.device-row + .device-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.device-row > .fact-icon {
+  grid-column: 1;
+  align-self: start;
+}
+
+.device-text {
+  display: grid;
+  grid-column: 2;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.device-name {
+  overflow: clip;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s0) var(--s3);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.device-note {
+  color: var(--ink-2);
+}
+
+.device-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-path {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.device-path code {
+  padding: 0 var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  overflow-wrap: anywhere;
+}
+
+.device-path-kind {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.device-lamp {
+  display: grid;
+  grid-column: 3;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.device-users {
+  overflow-wrap: anywhere;
+}
+
+.device-actions {
+  display: flex;
+  grid-column: 4;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2) var(--s3);
+}
+
+@container page (max-width: 56rem) {
+  .device-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--s3);
+  }
+
+  .device-row > .fact-icon {
+    grid-row: 1 / span 2;
+  }
+
+  .device-text {
+    grid-column: 2 / -1;
+  }
+
+  .device-lamp {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .device-actions {
+    grid-row: 2;
+    grid-column: 3;
+  }
+}
+
+.device-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.devices-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s3) 0 0;
+  font-size: var(--text-xs);
+}
+
+.devices-foot svg {
+  flex: none;
+}
+
+.devices-page .summary-section {
+  margin-top: var(--s4);
+}
+
+/* Windows without usbipd-win: the steps, what installing changes, then Install. */
+.devices-setup {
+  display: grid;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+}
+
+.devices-setup-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.devices-setup-lead {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.devices-change {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.devices-change-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.devices-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.device-share {
+  display: grid;
+  gap: var(--s3);
+}
+
+/* Links inside a sentence carry an underline, so they don't rely on color alone. */
+.devices-setup-lead .link,
+[data-section="devices"] .field-description .link {
+  text-decoration: underline;
 }

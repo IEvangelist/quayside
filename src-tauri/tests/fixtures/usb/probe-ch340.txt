@@ -1,0 +1,4 @@
+dev	1-1	1a86	7523	1	2	ff			USB Serial
+if	1-1	ff
+tty	1-1	ttyUSB0
+end

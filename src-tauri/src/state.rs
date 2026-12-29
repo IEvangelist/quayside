@@ -157,6 +157,7 @@ impl AppState {
         streams::watch_events(app.clone(), backend.clone(), generation, cancel);
         self.save(Some(kind), remote.as_ref().map(|r| r.id.clone()));
         crate::saver::activated(app, &backend, generation);
+        crate::usb::activated(&backend);
 
         let active = ActiveEngine { kind, generation, remote };
         let _ = app.emit(EVENT_ACTIVE, active.clone());

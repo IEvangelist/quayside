@@ -1,0 +1,9 @@
+Connected:
+BUSID  VID:PID    DEVICE                                                        STATE
+3-3    13fd:3456  USB Attached SCSI (UAS) Mass Storage Device                   Not shared
+3-4    1a86:7523  USB-SERIAL CH340 (COM14)                                      Shared (forced)
+3-7    03f0:6a41  USB Input Device                                              Not shared
+3-10   0bda:c820  Realtek Bluetooth Adapter, Realtek 8821CU Wireless LAN 80...  Not shared
+
+Persisted:
+GUID                                  DEVICE

@@ -28,6 +28,7 @@ pub(crate) const PAGES: &[&str] = &[
     "volumes",
     "networks",
     "ports",
+    "devices",
     "pods",
     "storage",
     "machines",

@@ -594,6 +594,15 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             None => verb("Measuring", "Measured", "CPU and memory of running containers"),
         },
         "get_gpus" => verb("Checking", "Checked", "the GPUs"),
+        "list_usb_devices" => verb("Listing", "Listed", "USB devices"),
+        "attach_usb_device" | "detach_usb_device" => {
+            let bus = arg("bus_id").map_or_else(|| "a USB device".into(), |b| format!("the USB device at {b}"));
+            if name == "attach_usb_device" {
+                pair(format!("Attaching {bus} to WSL"), format!("Attached {bus} to WSL"))
+            } else {
+                pair(format!("Detaching {bus} from WSL"), format!("Detached {bus} from WSL"))
+            }
+        }
         "list_builds" => verb("Listing", "Listed", "recent builds"),
         "get_build" => pair("Reading a build".into(), "Read a build's steps and log".into()),
         "list_app_files" => match arg("build") {
@@ -858,9 +867,13 @@ mod tests {
             // A fresh budget each time; unknown arguments stop every real tool before it does anything.
             runner.begin_turn(Arc::new(|_: AssistEvent| {}));
             let (text, ok) = runner.call(spec.name, json!({ "not_an_argument": true })).await;
-            // A Labs feature that's off refuses first, whatever the arguments.
-            let expected = if tools::open(spec.name) { "aren't valid" } else { "Settings > Labs" };
-            assert!(!ok && text.contains(expected), "{}: {text}", spec.name);
+            // A Labs feature that's off refuses first, whatever the arguments: turn it on in Labs, or,
+            // on a system it doesn't run on, why it can't.
+            let expected = match tools::feature_of(spec.name).filter(|_| !tools::open(spec.name)) {
+                Some(feature) => crate::features::refusal(feature),
+                None => "aren't valid".to_string(),
+            };
+            assert!(!ok && text.contains(&expected), "{}: {text}", spec.name);
         }
     }
 
@@ -1033,6 +1046,10 @@ mod tests {
         assert_eq!(describe("start_app", &json!({ "app": "shop" })).1, "Started shop");
         assert_eq!(describe("start_app", &json!({ "app": "C:\\src\\shop-wt\\feature-cart\\compose.yaml" })).1, "Started the stack for feature-cart");
         assert_eq!(describe("get_stack", &json!({ "path": "/home/dev/shop-wt/feature-cart/" })).0, "Looking up the stack for feature-cart");
+        assert_eq!(
+            describe("attach_usb_device", &json!({ "bus_id": "2-1" })),
+            ("Attaching the USB device at 2-1 to WSL".into(), "Attached the USB device at 2-1 to WSL".into())
+        );
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

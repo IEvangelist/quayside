@@ -258,14 +258,14 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::UsbDevices,
         title: "USB devices",
-        summary: "Shares USB devices on this computer with containers.",
+        summary: "Gives containers this computer's USB and serial devices: on Windows through usbipd-win and WSL, on Linux directly.",
         effects: &[fx(Installs, "Installs usbipd-win on Windows"), fx(Admin, "Asks for administrator rights once to share a device")],
         os: &[Os::Windows, Os::Linux],
         engines: &[],
         needs_policy: None,
         docs: "usb-devices",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::ParallelStacks,

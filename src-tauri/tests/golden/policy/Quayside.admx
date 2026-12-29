@@ -44,6 +44,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_usb_devices" class="Both" displayName="$(string.features_usb_devices)" explainText="$(string.features_usb_devices_Help)" presentation="$(presentation.features_usb_devices)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="usb-devices" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_parallel_stacks" class="Both" displayName="$(string.features_parallel_stacks)" explainText="$(string.features_parallel_stacks_Help)" presentation="$(presentation.features_parallel_stacks)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />

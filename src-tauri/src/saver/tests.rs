@@ -364,6 +364,69 @@ async fn a_request_keeps_it_awake_until_it_ends() {
     until(&saver, Phase::Resting).await;
 }
 
+const ONE_DEVICE: &str = "A USB device is attached to WSL, and resting would detach it";
+
+#[tokio::test]
+async fn an_attached_usb_device_keeps_it_awake_and_says_so() {
+    let fake = Arc::new(Fake::default());
+    let (saver, views) = saver_with(fake.clone(), Duration::from_millis(40));
+    let held = saver.device().expect("a device attached to WSL holds Docker Engine in a distro");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(saver.phase(), Some((EngineKind::Docker, Phase::Awake)));
+    assert_eq!(fake.count("rest"), 0);
+    let active = saver.view().active.unwrap();
+    assert_eq!((active.in_use.as_deref(), active.rests_at_ms), (Some(ONE_DEVICE), None));
+    assert!(views.lock_safe().iter().any(|v| v.active.as_ref().is_some_and(|a| a.in_use.as_deref() == Some(ONE_DEVICE))), "the window hears it");
+
+    let refused = saver.rest(7, Some(Waker::Quayside)).await.unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "Docker Engine didn't rest because a USB device is attached to WSL, and resting would detach it. Detach it on the Devices page first."
+    );
+    assert_eq!(saver.phase(), Some((EngineKind::Docker, Phase::Awake)));
+
+    let second = saver.device().unwrap();
+    assert_eq!(saver.view().active.unwrap().in_use.as_deref(), Some("2 USB devices are attached to WSL, and resting would detach them"));
+    drop(second);
+    assert_eq!(saver.view().active.unwrap().in_use.as_deref(), Some(ONE_DEVICE));
+    drop(held);
+    until(&saver, Phase::Resting).await;
+}
+
+#[tokio::test]
+async fn a_running_container_is_named_before_an_attached_device() {
+    let fake = Arc::new(Fake::default());
+    fake.running.lock_safe().push("4f6e2a1b9c0d".into());
+    let (saver, _) = saver_with(fake.clone(), Duration::from_secs(3600));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let _held = saver.device().unwrap();
+    assert_eq!(saver.view().active.and_then(|a| a.in_use).as_deref(), Some("1 container is running"));
+}
+
+#[tokio::test]
+async fn devices_hold_only_an_engine_whose_rest_would_detach_them() {
+    for plan in [Plan::Release { idle_seconds: 30 }, Plan::Never { reason: "Docker Engine runs as a service on this computer".into() }, Plan::Apple] {
+        let fake = Arc::new(Fake { plan: Some(plan.clone()), ..Default::default() });
+        let (saver, _) = saver_with(fake, Duration::from_secs(3600));
+        assert!(saver.device().is_none(), "{plan:?}");
+    }
+    let machine = Arc::new(Fake { plan: Some(Plan::Machine), ..Default::default() });
+    let (saver, _) = saver_with(machine, Duration::from_secs(3600));
+    assert!(saver.device().is_some(), "a Podman machine on Windows is a WSL distro too");
+}
+
+#[tokio::test]
+async fn a_hold_on_an_engine_followed_before_counts_for_nothing() {
+    let fake = Arc::new(Fake::default());
+    let (saver, _) = saver_with(fake.clone(), Duration::from_millis(40));
+    let old = saver.device().unwrap();
+    saver.track(Arc::new(Fake::default()), 8);
+    saver.with(8, |t| t.idle.set_after(Duration::from_millis(40)));
+    assert_eq!(saver.view().active.and_then(|a| a.in_use), None, "the new engine starts with nothing attached");
+    drop(old);
+    assert_eq!(saver.with(8, |t| t.idle.devices()), Some(0), "letting go of the old hold leaves the new engine alone");
+}
+
 #[tokio::test]
 async fn kept_awake_starts_the_countdown_over_and_says_why() {
     let fake = Arc::new(Fake::default());

@@ -32,6 +32,8 @@ pub fn change(object_type: &str, action: &str) -> Option<Change> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InUse {
     Running(usize),
+    /// USB devices attached to WSL (`usb`): resting stops WSL, which detaches them.
+    Devices(u32),
     Requests(u32),
 }
 
@@ -40,6 +42,8 @@ impl InUse {
         match self {
             InUse::Running(1) => "1 container is running".into(),
             InUse::Running(n) => format!("{n} containers are running"),
+            InUse::Devices(1) => "A USB device is attached to WSL, and resting would detach it".into(),
+            InUse::Devices(n) => format!("{n} USB devices are attached to WSL, and resting would detach them"),
             InUse::Requests(1) => "A Docker client has a request open".into(),
             InUse::Requests(n) => format!("Docker clients have {n} requests open"),
         }
@@ -51,6 +55,8 @@ pub struct Idle {
     after: Duration,
     running: BTreeSet<String>,
     requests: u32,
+    /// USB devices attached to WSL, each held by the `usb` module.
+    devices: u32,
     /// When the engine was last in use: the last activity, the last request ending or the last
     /// container stopping.
     since: Instant,
@@ -58,7 +64,7 @@ pub struct Idle {
 
 impl Idle {
     pub fn new(after: Duration, now: Instant) -> Self {
-        Self { after, running: BTreeSet::new(), requests: 0, since: now }
+        Self { after, running: BTreeSet::new(), requests: 0, devices: 0, since: now }
     }
 
     pub fn after(&self) -> Duration {
@@ -109,6 +115,21 @@ impl Idle {
         self.touch(now);
     }
 
+    /// A USB device was attached to WSL; it keeps the engine in use until it's detached.
+    pub fn attach(&mut self, now: Instant) {
+        self.devices += 1;
+        self.touch(now);
+    }
+
+    pub fn detach(&mut self, now: Instant) {
+        self.devices = self.devices.saturating_sub(1);
+        self.touch(now);
+    }
+
+    pub fn devices(&self) -> u32 {
+        self.devices
+    }
+
     pub fn running(&self) -> usize {
         self.running.len()
     }
@@ -116,6 +137,9 @@ impl Idle {
     pub fn in_use(&self) -> Option<InUse> {
         if !self.running.is_empty() {
             return Some(InUse::Running(self.running.len()));
+        }
+        if self.devices > 0 {
+            return Some(InUse::Devices(self.devices));
         }
         (self.requests > 0).then_some(InUse::Requests(self.requests))
     }

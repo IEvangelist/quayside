@@ -44,6 +44,7 @@ export const APP_LINKS = {
   "Storage > WSL disks": "/storage",
   "Storage > WSL memory": "/storage",
   "Ports > Reserved by Windows": "/ports",
+  "Devices > Shared, not plugged in": "/devices",
   "Pods > Secrets": "/pods?tab=secrets",
   "Pods > systemd Units": "/pods?tab=units",
   "Sandboxes > New Sandbox": "/sandboxes",

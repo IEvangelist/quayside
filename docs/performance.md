@@ -375,7 +375,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Images, an image, Settings, an app's Preview for Kubernetes | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes, and a sandbox's page with its Flight Recorder, Ports and Limits and Snapshots tabs | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
-| Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+| Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Devices, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. Its Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does, so while that tab shows, the app is read every 7.5 seconds instead of every 5. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
 
@@ -389,6 +389,7 @@ With Podman as the engine (`src/test/perf/podmanPolling.dom.test.tsx`, the demo'
 | A pod, on each tab | 6 (`containers_list` 4, `podman_pod` 2) | 0 | 0 |
 | A container | 4 (`containers_list`) | 0 | 0 |
 | Ports | 5 (`containers_list` 4, `endpoints_inside` 1) | 0 | 0 |
+| Devices | 4 (`containers_list`) | 0 | 0 |
 
 The pod list refreshes every 30 s, and engine events for a pod or its containers refresh it at once. Secrets refresh after a change, not on a timer. `endpoints_inside` runs one `podman exec` per container, four at once at most, only for ports where Podman's forwarder answered with nothing behind it, and keeps each answer 55 s.
 
@@ -520,6 +521,19 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | Startup JavaScript | 900 KB | 893 KB, 321 bytes more than main's (`scripts/check-bundle.mjs`). The Stats charts (2 KB), the status bar note (3.5 KB) and the helpers they share (2.5 KB) load only while the flag is on |
 
 `e2e/perf.mjs --features energy` wasn't run: the test PC runs an installed Quayside, which a second build hands itself to. CI's smoke test runs the release build on every page with every Labs flag on.
+
+## USB devices
+
+[USB devices](../website/content/docs/usb-devices.md) read nothing while the `usb-devices` flag is off. While it's on, usbipd-win (or `/sys` on Linux) is read only on the Devices page, and where the engine's containers run only when what's attached changes. Measured on the Windows 11 test PC, which has no usbipd-win, in a debug build:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Reading usbipd-win | Only while the Devices page shows | 20 `usb_devices` calls a minute on the Devices page, one every 3 s, none on any other page and none while hidden (the polling budget test, which runs every route with the flag on). usbipd-win isn't an engine, so these aren't engine calls; the page's foot shows how long each read took |
+| Engine calls on the Devices page | 16 a minute | 4, all `containers_list`, on WSL Containers and on Podman (both polling budget tests). Where the containers run (`usb_engine`) and which containers have devices (`containers_devices`) are read as the page opens, and again only when the attached devices or the running containers change. A container's devices are read from `inspect` once, since they can't change without making a new container |
+| Looking inside WSL for an attached device's paths | Once for each change, never in a stopped distro | 169 ms to list the running distros and 1.7 s for the probe in docker-desktop, one `wsl.exe` call (`usb::live::usb_attached_devices_show_up_in_wsl`). With nothing attached, WSL has no USB bus, so Quayside doesn't look |
+| Startup JavaScript | 900 KB | 859 KB, 464 bytes more than main's (`scripts/check-bundle.mjs`): the route and the sidebar item. The Devices page (19 KB) and the helpers it shares with the Run dialog (3 KB) load when first needed |
+
+Resting is held off while a device is attached: a WSL distro or Podman machine with a device attached doesn't rest, since stopping it would detach the device, and Resource saver's reason says so.
 
 ## Dev containers
 

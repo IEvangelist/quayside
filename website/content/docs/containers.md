@@ -165,6 +165,7 @@ The **Run a Container** dialog starts a new container from an image. Open it wit
 | Command | Arguments after the image. Leave it empty for the image's default, which the dialog shows |
 | Limits | CPUs, like `0.5` or `2`, and memory in whole megabytes, at least 6. Empty means no limit |
 | GPUs | **None**, **All**, or **Choose** where the engine can pass GPUs one at a time, with a sentence on what **All** gives on this engine. See [GPUs](/docs/gpus) |
+| Devices | While [USB devices](/docs/usb-devices) is on in Labs: a device from where the engine runs, such as a serial port at `/dev/ttyUSB0`, and where the container sees it. The devices Quayside found are a press away |
 | Restart | **Never**, **On Failure**, **Unless Stopped** or **Always** |
 
 **Run Container** starts it, and the notification links to the new container. If the engine refuses, the dialog stays open with the engine's error. **Edit…** on a container's page opens the same fields for an existing container.

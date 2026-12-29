@@ -23,6 +23,17 @@ A sandbox can start from a coding agent's preset now, and it records what happen
 - **Ports and Limits** opens a sandbox's ports on 127.0.0.1 and sets its CPUs, memory, swap and processes, and New Sandbox shares more folders, read-only unless you tick **Writable**. **Snapshots** saves the sandbox's disk before you let an agent loose, and puts it back after.
 - An agent handed a sandbox gets `expose_port` and `get_flight_record` in the MCP server, and `quayside sandbox` gains `presets`, `new`, `expose` and `record`.
 
+### USB devices (Labs)
+
+With **USB devices** on in **Settings** > **Labs**, containers can have this computer's USB and serial devices, such as a microcontroller's serial port.
+
+- A new **Devices** page lists each USB device with a lamp for where it is: **Not shared**, **Shared**, **Attached to WSL** or **In use by** the containers that have it, with its paths for containers, such as `/dev/ttyUSB0`, and a button that copies its `--device` flag.
+- On Windows, usbipd-win hands a device to WSL, where Docker Engine and Podman give it to containers. Without usbipd-win, the page says what installing it changes and installs it with winget, or downloads its installer from GitHub and checks its SHA-256. **Share…** says what sharing changes and what Windows loses, such as a keyboard, before Windows asks for administrator rights once. **Attach** and **Detach** need no administrator rights, and **Attach automatically** keeps a device attached while Quayside runs.
+- On Linux, containers have the devices as they are, and on a Mac the page says why containers there can't have any. WSL Containers can't pass devices into containers, and the page and the Run dialog say so.
+- The Run dialog has a **Devices** field, with the devices Quayside found a press away. Editing a container keeps its devices, which it used to drop.
+- Resource saver doesn't rest a WSL distro or Podman machine with a device attached, since resting would detach it, and says so.
+- The page reads usbipd-win every 3 seconds only while it shows, and looks inside WSL only when what's attached changes. Agents list, attach and detach devices with the MCP server's new `devices` toolset, `run_container` takes `devices`, and `quayside devices` does the same in a terminal.
+
 ### Local models
 
 - A **Models** page lists the model servers on this computer: Ollama, Docker Model Runner, LM Studio, Foundry Local, Podman AI Lab and llama.cpp's server. Each one shows its version, address and OpenAI-style API, and each model its size, context and a GPU lamp with a meter of the memory it needs against your GPU's. Quayside asks only servers on this computer, at 127.0.0.1 and ::1, and only while the page or AI setup is open.

@@ -1,0 +1,3 @@
+Connected:
+BUSID  VID:PID    DEVICE                                                        STATE
+2-2    1a86:7523  USB-SERIAL CH340 (COM7)                         Attached

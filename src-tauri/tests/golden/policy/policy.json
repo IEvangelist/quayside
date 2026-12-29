@@ -3,6 +3,7 @@
   "features": {
     "resource-saver": "off",
     "local-domains": "off",
+    "usb-devices": "off",
     "parallel-stacks": "off",
     "change-timeline": "off",
     "log-alerts": "off",

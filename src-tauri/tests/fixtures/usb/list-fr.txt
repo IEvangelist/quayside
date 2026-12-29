@@ -1,0 +1,8 @@
+Connected:
+BUSID  VID:PID    DEVICE                                                        STATE
+5-1    04a9:32db  Prise en charge d’impression USB, Canon CP1300 Null Driver    Not shared
+5-3    04a9:3270  Canon EOS 100D                                                Attached
+5-4    1a86:e5e3  Périphérique d’entrée USB                                     Not shared
+
+Persisted:
+GUID                                  DEVICE

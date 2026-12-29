@@ -194,6 +194,9 @@ export const READS = new Set([
   "podman_quadlet_preview",
   // Which test sessions' containers are still there, as the Tests page opens.
   "tests_check",
+  // USB devices where the engine's containers run, and which containers have them.
+  "usb_engine",
+  "containers_devices",
 ]);
 
 /** Commands that name the engine as `kind`. */

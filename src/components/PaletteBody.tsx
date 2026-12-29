@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -15,6 +15,7 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { openAddRemote } from "../lib/remoteEngines";
 import { featureCommands, featuresApi, FEATURES_KEY, isOn, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
+import { useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
@@ -60,6 +61,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const { update, managed } = usePreferences();
   const themeLocked = "theme" in managed.locked;
   const features = useFeatures().data;
+  const t = useT();
   const { notify, jobs } = useActivity();
   const aiOn = useAiOn();
   const onScreen = useExplainables();
@@ -93,6 +95,8 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
       { id: "go-ports", label: "Go to Ports", icon: EthernetPort, run: () => navigate("/ports") },
+      // The Devices page, while its Labs flag is on.
+      ...(isOn(features, "usb-devices") ? [{ id: "go-devices", label: t("palette.go.devices", "Go to Devices"), icon: Usb, run: () => navigate("/devices") }] : []),
       ...(active?.kind === "podman"
         ? [
             { id: "go-pods", label: "Go to Pods", icon: Group, run: () => navigate("/pods") },
@@ -262,7 +266,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, askBeforeSwitch, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

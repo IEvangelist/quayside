@@ -1,0 +1,31 @@
+{
+  "Devices": [
+    {
+      "BusId": "7-2",
+      "ClientIPAddress": "172.24.192.52",
+      "Description": "JLink CDC UART Port (COM35), JLink CDC UART Port (COM31), J-Link driver, USB Mass Storage Device",
+      "InstanceId": "USB\\VID_1366&PID_1051\\001050114502",
+      "IsForced": false,
+      "PersistedGuid": "620917ea-73c4-4365-8604-2c415a29a977",
+      "StubInstanceId": "USB\\Vid_80EE&Pid_CAFE\\001050114502"
+    },
+    {
+      "BusId": "9-2",
+      "ClientIPAddress": null,
+      "Description": "JLink CDC UART Port (COM7), JLink CDC UART Port (COM5), J-Link driver, USB Mass Storage Device",
+      "InstanceId": "USB\\VID_1366&PID_1051\\001050139568",
+      "IsForced": false,
+      "PersistedGuid": null,
+      "StubInstanceId": null
+    },
+    {
+      "BusId": "8-2",
+      "ClientIPAddress": "172.24.192.52",
+      "Description": "JLink CDC UART Port (COM3), JLink CDC UART Port (COM4), J-Link driver, USB Mass Storage Device",
+      "InstanceId": "USB\\VID_1366&PID_1051\\001050148153",
+      "IsForced": false,
+      "PersistedGuid": "7c1a2c27-692a-43bc-893f-3ed8155642e4",
+      "StubInstanceId": "USB\\Vid_80EE&Pid_CAFE\\001050148153"
+    }
+  ]
+}

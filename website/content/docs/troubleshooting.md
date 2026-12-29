@@ -342,6 +342,24 @@ When NVIDIA's container toolkit stops a container from starting, Quayside says w
 
 A service whose compose file asks for an NVIDIA GPU on a computer without one is caught by the app's [checks before starting](/docs/apps#checks-before-starting), which offer DirectX 12 instead where the engine has it.
 
+## A USB device doesn't reach a container
+
+The [Devices](/docs/usb-devices) page shows where each device is. On Windows a device reaches containers only once it's attached to WSL and the engine is Docker Engine or Podman.
+
+| Quayside or Docker says | Do this |
+|---|---|
+| `error gathering device information while adding custom device "/dev/ttyUSB0": no such file or directory` | The device isn't attached to WSL, or WSL named it differently. Attach it on the Devices page, then use the path its row lists |
+| Share the device first. Windows asks for administrator rights once | Press **Share…** on its row. Sharing needs administrator rights once for each device |
+| A firewall is blocking WSL from reaching usbipd-win on TCP port 3240 | Allow TCP port 3240 for WSL in your firewall. Third-party firewalls often block it |
+| WSL's kernel can't take USB devices | Update WSL with `wsl --update`. usbipd-win needs a WSL kernel with USB/IP |
+| No WSL distro is running, and usbipd-win attaches devices through one | Start Docker Engine or Podman, then attach again |
+| Windows is still using the device | Close the program using it, or share it with **Share with Force**, which keeps Windows from using it until you stop sharing it and restart Windows |
+| The device didn't start in WSL | Unplug it, plug it in again and attach it again. Some devices only work shared with Force |
+| usbipd-win's service isn't running | Restart Windows, or reinstall usbipd-win from the Devices page |
+| A device attaches again after `usbipd detach` in a terminal | **Attach automatically** is on for it. Turn it off, or detach it on the Devices page, which turns it off for you |
+
+A serial port's number can change when you plug devices in another order. Give the container the device's name under `/dev/serial/by-id/`, which stays the same. On Linux with rootless Podman, a container can open only the devices your user can, so add yourself to the `dialout` group for serial ports.
+
 ## A builder won't start or a cache won't save
 
 [Create a Builder](/docs/builds#create-a-builder) shows each step with what it ran and what that printed, and the step that failed opens by itself.

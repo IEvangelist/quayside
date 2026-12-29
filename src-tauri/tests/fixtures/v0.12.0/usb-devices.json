@@ -1,0 +1,14 @@
+{
+  "autoAttach": [
+    {
+      "instanceId": "USB\\VID_1366&PID_1051\\001050114502",
+      "busId": "7-2",
+      "name": "JLink CDC UART Port (COM35), JLink CDC UART Port (COM31), J-Link driver, USB Mass Storage Device"
+    },
+    {
+      "instanceId": "USB\\VID_1A86&PID_7523\\5&2A5F8A3E&0&2",
+      "busId": "2-2",
+      "name": "USB-SERIAL CH340 (COM7)"
+    }
+  ]
+}

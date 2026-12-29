@@ -1,0 +1,9 @@
+usbipd: info: Using WSL distribution 'Ubuntu' to attach; the device will be available in all WSL 2 distributions.
+usbipd: info: Detected networking mode 'nat'.
+usbipd: info: Using IP address 172.31.224.1 to reach the host.
+usbipd: info: Starting endless attach loop; press Ctrl+C to quit.
+WSL Monitoring host 172.31.224.1 for BUSID: 3-4
+WSL 2026-08-26 10:51:06 Device 3-4 is available. Attempting to attach...
+WSL 2026-08-26 10:51:06 Failed to attach device 3-4
+WSL 2026-08-26 10:51:14 Device 3-4 is available. Attempting to attach...
+WSL 2026-08-26 10:51:14 Failed to attach device 3-4

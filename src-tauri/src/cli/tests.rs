@@ -421,6 +421,50 @@ fn tests_lists_sessions_and_releases_a_kept_one() {
 }
 
 #[test]
+fn devices_list_where_each_device_is_and_attaching_asks_first() {
+    let app = Fake::start("devices", |method, params, _| match method {
+        "devices.list" => Ok(json!({
+            "platform": "windows",
+            "usbipd": { "installed": true, "version": "5.3.0", "outdated": false, "minimum": "4.0.0" },
+            "devices": [
+                { "name": "USB-SERIAL CH340 (COM3)", "bus_id": "2-1", "ids": "1a86:7523", "state": "attached to WSL", "used_by": ["esphome"],
+                  "paths": [{ "path": "/dev/ttyUSB0" }, { "path": "/dev/bus/usb/001/002" }] },
+                { "name": "Arduino Uno (COM4)", "bus_id": "2-3", "ids": "2341:0043", "state": "shared", "used_by": [], "paths": [] },
+            ],
+        })),
+        "devices.attach" => {
+            Ok(json!({ "busId": params["busId"], "name": "Arduino Uno (COM4)", "attached": true, "said": "Arduino Uno (COM4) is attached to WSL." }))
+        }
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    });
+    let (code, out, _) = run(&app, "devices", "");
+    assert_eq!(code, 0);
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines[0].starts_with("BUS") && lines[0].contains("STATE") && lines[0].ends_with("PATHS"), "{out}");
+    assert!(lines[1].starts_with("2-1") && lines[1].contains("In use by esphome") && lines[1].ends_with("/dev/ttyUSB0, /dev/bus/usb/001/002"), "{out}");
+    assert!(lines[2].starts_with("2-3") && lines[2].contains("Shared") && lines[2].ends_with('-'), "{out}");
+
+    let (code, _, err) = run(&app, "devices attach 2-3", "n\n");
+    assert_eq!(code, 7, "{err}");
+    assert!(err.contains("Attach the USB device at 2-3? [y/N]"), "{err}");
+    assert_eq!(app.params("devices.attach"), Value::Null, "nothing was attached");
+    let (code, out, _) = run(&app, "devices attach 2-3", "y\n");
+    assert_eq!(code, 0);
+    assert!(out.contains("Arduino Uno (COM4) is attached to WSL."), "{out}");
+    assert_eq!(app.params("devices.attach"), json!({ "busId": "2-3" }));
+    let (code, _, err) = run(&app, "devices detach 2-3;calc --yes", "");
+    assert_eq!(code, 2, "a bus id is checked before anything runs: {err}");
+
+    let off = Fake::start("devices-off", |_, _, _| {
+        Err(Failure::new("featureOff", "USB devices is off. The user can turn it on in Quayside under Settings > Labs.")
+            .with_hint("Run quayside features on usb-devices to turn it on."))
+    });
+    let (code, _, err) = run(&off, "devices", "");
+    assert_eq!(code, 6, "a Labs feature that's off: {err}");
+    assert!(err.contains("Run quayside features on usb-devices"), "{err}");
+}
+
+#[test]
 fn ports_list_what_answers_and_check_one_port() {
     let app = Fake::start("ports", |_, params, _| {
         Ok(match params["port"].as_u64() {

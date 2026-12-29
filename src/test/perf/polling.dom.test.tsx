@@ -8,6 +8,7 @@
  * use is held to its own budget: read only on a GPU container's Stats tab, once every 2 seconds.
  * Local models' scans of 127.0.0.1 have one too: only the Models page and AI setup ask. So does the
  * Linux machines list, which runs wsl.exe rather than reaching an engine.
+ * USB devices are held to theirs: read only on the Devices page, once every 3 seconds.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
@@ -47,6 +48,12 @@ const MACHINES_LIST = "machines_list";
 const MACHINE_ROUTES = new Set(["/machines", "/machines/wsl/Ubuntu-24.04"]);
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
+/**
+ * USB devices (src/lib/usbDevices.ts): usbipd-win or /sys is read only on the Devices page, once a
+ * USB_REFRESH while it shows, and never while hidden. It isn't an engine call: it starts no engine.
+ */
+const USB_READ = "usb_devices";
+const USB_ROUTE = "/devices";
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
@@ -102,6 +109,7 @@ const ROUTES = [
   "/networks",
   "/networks/shop_backend",
   "/ports",
+  USB_ROUTE,
   "/storage",
   "/machines",
   "/machines/wsl/Ubuntu-24.04",
@@ -150,7 +158,7 @@ function show(state: DocumentVisibilityState) {
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
 
-/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples and model scans (which take no engine) on their own. */
+/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples, model scans and USB reads (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
   const counts = new Map<string, number>();
   for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
@@ -161,7 +169,8 @@ function engineCallsSince(seq: number) {
   const energyReads = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_STATUS).length;
   const scans = calls().filter((c) => c.seq > seq && c.cmd === MODEL_SCAN).length;
   const machines = calls().filter((c) => c.seq > seq && c.cmd === MACHINES_LIST).length;
-  return { all, polls: all - samples, samples, gpu, energy, energyReads, scans, machines, counts };
+  const usb = calls().filter((c) => c.seq > seq && c.cmd === USB_READ).length;
+  return { all, polls: all - samples, samples, gpu, energy, energyReads, scans, machines, usb, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -194,7 +203,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Dev containers come with their own scenarios; the dev container page needs some to show.
@@ -231,6 +240,7 @@ beforeAll(async () => {
     import("../../pages/VolumeDetail"),
     import("../../pages/NetworkDetail"),
     import("../../pages/Ports"),
+    import("../../pages/Devices"),
     import("../../pages/Sandboxes"),
     import("../../pages/Models"),
     import("../../pages/SandboxDetail"),
@@ -295,6 +305,8 @@ describe("the polling budget", () => {
     const maxEnergySamples = 60_000 / ENERGY_SAMPLE_INTERVAL;
     const maxScans = 60_000 / SCAN_INTERVAL;
     const maxMachineReads = 60_000 / MACHINES_INTERVAL;
+    const { USB_REFRESH } = await import("../../lib/usbDevices");
+    const maxUsbReads = 60_000 / USB_REFRESH;
     const results: {
       route: string;
       polls: number;
@@ -304,11 +316,13 @@ describe("the polling budget", () => {
       energyReads: number;
       scans: number;
       machines: number;
+      usb: number;
       hidden: number;
       hiddenGpu: number;
       hiddenEnergy: number;
       hiddenScans: number;
       hiddenMachines: number;
+      hiddenUsb: number;
       measured: number;
       showing: string;
       whileHidden: string;
@@ -341,11 +355,13 @@ describe("the polling budget", () => {
         energyReads: visible.energyReads + hidden.energyReads,
         scans: visible.scans,
         machines: visible.machines,
+        usb: visible.usb,
         hidden: hidden.all,
         hiddenGpu: hidden.gpu,
         hiddenEnergy: hidden.energy,
         hiddenScans: hidden.scans,
         hiddenMachines: hidden.machines,
+        hiddenUsb: hidden.usb,
         measured,
         showing: breakdown(visible.counts),
         whileHidden: breakdown(hidden.counts),
@@ -369,6 +385,9 @@ describe("the polling budget", () => {
       ...(r.machines > (MACHINE_ROUTES.has(r.route) ? maxMachineReads : 0) ? [`${r.route}: ${r.machines} machine list reads a minute; only the Machines pages read it, one every ${MACHINES_INTERVAL / 1000} s`] : []),
       ...(r.hiddenMachines > 0 ? [`${r.route}: ${r.hiddenMachines} machine list reads a minute while hidden`] : []),
       ...(MACHINE_ROUTES.has(r.route) && r.machines === 0 ? [`${r.route}: no machine list reads while showing, with Linux machines on`] : []),
+      ...(r.usb > (r.route === USB_ROUTE ? maxUsbReads : 0) ? [`${r.route}: ${r.usb} USB device reads a minute; only the Devices page reads them, one every ${USB_REFRESH / 1000} s`] : []),
+      ...(r.hiddenUsb > 0 ? [`${r.route}: ${r.hiddenUsb} USB device reads a minute while hidden`] : []),
+      ...(r.route === USB_ROUTE && r.usb === 0 ? [`${r.route}: no USB device reads while showing, with USB devices on`] : []),
       ...(r.measured > (r.route === "/storage" ? STORAGE_LOOKS : 0) ? [`${r.route}: ${r.measured} WSL breakdowns over two minutes; only Storage measures WSL, ${STORAGE_LOOKS} looks as it opens`] : []),
       ...(r.route === "/storage" && r.measured === 0 ? [`${r.route}: no WSL breakdown, so the WSL sections didn't load`] : []),
       ...(r.scans > (MODEL_ROUTES.has(r.route) ? maxScans : 0) ? [`${r.route}: ${r.scans} model server scans a minute; only Models and AI setup ask, one every ${SCAN_INTERVAL / 1000} s`] : []),

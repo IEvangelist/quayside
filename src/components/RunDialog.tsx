@@ -13,6 +13,9 @@ import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
 import { blockingRange, programName, rangeText, useOwners, useReserved, useSettled } from "../lib/endpoints";
 import { fieldOf, specGpus, useEngineGpus } from "../lib/gpus";
 import { podmanSupport, secretMountProblem, useSecrets } from "../lib/podman";
+import { useFeature } from "../lib/features";
+import { deviceParts, deviceProblem, deviceSpec } from "../lib/usbDevices";
+import { DevicesField, type DeviceRow } from "./DevicesField";
 import { GpuField, type GpuMode } from "./Gpus";
 import { RefusalBanner } from "./RefusalBanner";
 import { SecretsField, type SecretRow } from "./podman/SecretsField";
@@ -69,6 +72,7 @@ function normalize(spec: RunSpec, withoutRestart = false) {
     workdir: spec.workdir ?? null,
     gpus: spec.gpus ?? null,
     gpuDriver: spec.gpus ? (spec.gpuDriver ?? null) : null,
+    devices: spec.devices?.length ? spec.devices : null,
     pod: spec.pod ?? null,
     secrets: spec.secrets?.length ? spec.secrets : null,
   });
@@ -115,6 +119,10 @@ export function RunDialog({
   const [runtime, setRuntime] = useState("");
   const [gpuMode, setGpuMode] = useState<GpuMode>("none");
   const [gpuChosen, setGpuChosen] = useState<string[]>([]);
+  const [deviceRows, setDeviceRows] = useState<DeviceRow[]>([]);
+  // Devices show while their Labs flag is on, or when the container being edited has some.
+  const usbOn = useFeature("usb-devices");
+  const showDevices = usbOn || deviceRows.length > 0 || !!edit?.spec.devices?.length;
   const [secretRows, setSecretRows] = useState<SecretRow[]>([]);
   // Podman's secrets: the section shows only where the engine has them.
   const secretsOk = podmanSupport(activeInfo, "secrets").ok;
@@ -146,6 +154,7 @@ export function RunDialog({
     const gpus = fieldOf(s?.gpus);
     setGpuMode(gpus.mode);
     setGpuChosen(gpus.chosen);
+    setDeviceRows((s?.devices ?? []).map((d) => ({ id: newId(), ...deviceParts(d) })));
     setSubmitted(false);
     setError(null);
     setPorts((s?.ports ?? []).map((p) => ({ id: newId(), host: p.hostPort == null ? "" : String(p.hostPort), container: String(p.containerPort), protocol: p.protocol })));
@@ -243,6 +252,7 @@ export function RunDialog({
   const gpus = gpuMode === "all" && typeof edit?.spec.gpus === "number" ? edit.spec.gpus : specGpus(gpuMode, gpuChosen);
   const gpuProblem = gpuMode === "choose" && gpuChosen.length === 0 ? "Choose at least one GPU, or None." : null;
   if (gpuProblem) problems.push(gpuProblem);
+  if (showDevices) problems.push(...deviceRows.map((r) => deviceProblem(r.host, r.inside)).filter(Boolean));
   const canUpdateInPlace = supportOf(activeInfo, "containers.update")?.support === "available";
   const limitsSupport = supportOf(activeInfo, "containers.limits");
   const limitsUnsupported = limitsSupport?.support === "unsupported" ? limitsSupport.reason : null;
@@ -266,6 +276,7 @@ export function RunDialog({
       gpus,
       // A container keeps the way it reached its GPUs; new ones use the engine's.
       gpuDriver: gpus === null ? null : edit?.spec.gpus && edit.spec.gpuDriver ? edit.spec.gpuDriver : (gpuStatus.data?.driver ?? null),
+      ...(showDevices ? { devices: deviceRows.map((r) => deviceSpec(r.host, r.inside, r.permissions)) } : {}),
       ...(secretsOk ? { secrets: secretRows.map((m) => ({ name: m.name.trim(), env: m.env, target: m.target?.trim() || null })) } : {}),
     };
     if (edit && normalize(spec) === normalize(edit.spec)) {
@@ -511,6 +522,16 @@ export function RunDialog({
             </fieldset>
 
             <GpuField engine={engine} mode={gpuMode} chosen={gpuChosen} onMode={setGpuMode} onChosen={setGpuChosen} problem={submitted ? gpuProblem : null} />
+
+            {showDevices && (
+              <DevicesField
+                engine={engine}
+                rows={deviceRows}
+                onChange={setDeviceRows}
+                newRow={(host) => ({ id: newId(), host, inside: "", permissions: null })}
+                submitted={submitted}
+              />
+            )}
 
             {isolating.length > 0 && (
               <div className="field">

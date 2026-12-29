@@ -5,6 +5,7 @@
     <Property Id="QUAYSIDE_POLICY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_RESOURCE_SAVER" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LOCAL_DOMAINS" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_USB_DEVICES" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_PARALLEL_STACKS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_CHANGE_TIMELINE" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LOG_ALERTS" Secure="yes" />
@@ -75,6 +76,10 @@
       <Component Id="QuaysidePolicy_features_local_domains" Guid="*">
         <Condition>QUAYSIDE_FEATURE_LOCAL_DOMAINS</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="local-domains" Type="integer" Value="[QUAYSIDE_FEATURE_LOCAL_DOMAINS]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_features_usb_devices" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_USB_DEVICES</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="usb-devices" Type="integer" Value="[QUAYSIDE_FEATURE_USB_DEVICES]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_features_parallel_stacks" Guid="*">
         <Condition>QUAYSIDE_FEATURE_PARALLEL_STACKS</Condition>
@@ -313,6 +318,7 @@
       <ComponentRef Id="QuaysidePolicy_Json" />
       <ComponentRef Id="QuaysidePolicy_features_resource_saver" />
       <ComponentRef Id="QuaysidePolicy_features_local_domains" />
+      <ComponentRef Id="QuaysidePolicy_features_usb_devices" />
       <ComponentRef Id="QuaysidePolicy_features_parallel_stacks" />
       <ComponentRef Id="QuaysidePolicy_features_change_timeline" />
       <ComponentRef Id="QuaysidePolicy_features_log_alerts" />

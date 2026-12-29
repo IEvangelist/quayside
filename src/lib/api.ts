@@ -205,6 +205,8 @@ export interface RunSpec {
   gpus?: null | "all" | number | string[];
   /** How the GPUs reach the container; null is the engine's usual way. */
   gpuDriver?: "nvidia" | "cdi" | "directx" | "dri" | null;
+  /** Devices from this computer, as `--device` takes them: `/dev/ttyUSB0`, or `/dev/ttyUSB0:/dev/ttyACM0` (`src/lib/usbDevices.ts`). */
+  devices?: string[];
   /** Podman: the pod it joins, whose network and ports it shares. */
   pod?: string | null;
   /** Podman: the secrets it gets, by name, as files or environment variables (`src/lib/podman.ts`). */

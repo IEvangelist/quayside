@@ -26,6 +26,8 @@ const ROUTES = [
   "/pods/metrics?tab=details",
   "/containers/ledger-api",
   "/ports",
+  // USB devices on an engine that takes them: where its containers run is read once for what's attached.
+  "/devices",
 ];
 
 function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
@@ -90,13 +92,14 @@ beforeAll(async () => {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => visibility === "hidden" });
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
-  window.history.replaceState(null, "", "/?engine=podman");
+  window.history.replaceState(null, "", "/?engine=podman&flags=usb-devices");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   await Promise.all([
     import("../../pages/Pods"),
     import("../../pages/ContainerDetail"),
     import("../../pages/Ports"),
+    import("../../pages/Devices"),
     import("../../components/podman/Dialogs"),
     import("../../lib/insightsRunner"),
     import("../../lib/backgroundDiagnosis"),

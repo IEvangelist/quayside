@@ -57,3 +57,24 @@ export function gpusFromInspect(inspect: unknown): { gpus: Gpus; gpuDriver: GpuD
   if (devices.some((d) => d === "/dev/dri" || d.startsWith("/dev/dri/"))) return { gpus: "all", gpuDriver: "dri" };
   return { gpus: null, gpuDriver: null };
 }
+
+/** A GPU's own device node or CDI name, which comes back with `gpus` rather than as a device someone added. */
+export function isGpuDevice(path: string): boolean {
+  return path === "/dev/dxg" || path === "/dev/dri" || path.startsWith("/dev/dri/") || path.startsWith("/dev/nvidia") || isCdiName(path);
+}
+
+/**
+ * The devices someone gave a container, as the run spec writes them (`/dev/ttyUSB0`, or
+ * `/dev/ttyUSB0:/dev/ttyACM0` when it's named differently inside), without its GPUs' nodes.
+ */
+export function devicesFromInspect(inspect: unknown): string[] {
+  return list(obj(obj(inspect).HostConfig).Devices).flatMap((d) => {
+    const m = obj(d);
+    const host = typeof m.PathOnHost === "string" ? m.PathOnHost : "";
+    if (!host || isGpuDevice(host)) return [];
+    const inside = typeof m.PathInContainer === "string" && m.PathInContainer ? m.PathInContainer : host;
+    const permissions = typeof m.CgroupPermissions === "string" ? m.CgroupPermissions : "";
+    if (permissions && permissions !== "rwm") return [`${host}:${inside}:${permissions}`];
+    return [inside === host ? host : `${host}:${inside}`];
+  });
+}

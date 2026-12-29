@@ -161,6 +161,8 @@ interface ContainerDef {
   pids: number;
   /** GPUs it was given (w1-gpu's scenarios): every GPU, or the ones in `ids`; `driver` null is WSL Containers' --gpus. */
   gpus?: { driver: "nvidia" | "cdi" | "directx" | "dri" | null; ids?: string[] };
+  /** Devices it was given, as `--device` takes them (w3-usb-devices' scenarios): `/dev/ttyUSB0` or `/dev/ttyUSB0:/dev/ttyACM0`. */
+  devices?: string[];
 }
 
 export type { ContainerDef };
@@ -464,11 +466,16 @@ export function addContainer(def: ContainerDef) {
 /** How inspect shows a container's GPUs: device requests for NVIDIA's toolkit, devices otherwise, nothing on WSL Containers. */
 function gpuConfig(def: ContainerDef) {
   const g = def.gpus;
-  if (!g || g.driver === null) return {};
   const device = (path: string) => ({ PathOnHost: path, PathInContainer: path, CgroupPermissions: "rwm" });
-  if (g.driver === "nvidia") return { DeviceRequests: [{ Driver: "", Count: g.ids ? 0 : -1, DeviceIDs: g.ids ?? null, Capabilities: [["gpu"]], Options: {} }] };
-  if (g.driver === "cdi") return { Devices: (g.ids ?? ["nvidia.com/gpu=all"]).map(device) };
-  return { Devices: [device(g.driver === "directx" ? "/dev/dxg" : "/dev/dri")] };
+  // Devices someone gave it, beside any a GPU brings.
+  const added = (def.devices ?? []).map((d) => {
+    const [host, inside = host, permissions = "rwm"] = d.split(":");
+    return { PathOnHost: host, PathInContainer: inside, CgroupPermissions: permissions };
+  });
+  if (!g || g.driver === null) return added.length ? { Devices: added } : {};
+  if (g.driver === "nvidia") return { DeviceRequests: [{ Driver: "", Count: g.ids ? 0 : -1, DeviceIDs: g.ids ?? null, Capabilities: [["gpu"]], Options: {} }], ...(added.length ? { Devices: added } : {}) };
+  if (g.driver === "cdi") return { Devices: [...(g.ids ?? ["nvidia.com/gpu=all"]).map(device), ...added] };
+  return { Devices: [device(g.driver === "directx" ? "/dev/dxg" : "/dev/dri"), ...added] };
 }
 
 const mac = (seed: string) => `02:42:${hex(seed, 8).match(/../g)!.join(":")}`;

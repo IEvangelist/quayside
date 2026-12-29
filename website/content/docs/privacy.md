@@ -116,6 +116,8 @@ Trivy and Grype download their vulnerability databases from their makers when th
 
 Quayside finds your [GPUs](/docs/gpus) on your PC, from Windows' list of graphics adapters, `nvidia-smi` and `/dev/dri`, and sends nothing. **Check GPU** pulls NVIDIA's CUDA image from Docker Hub only when you press **Pull and Check**, which shows its size first.
 
+[USB devices](/docs/usb-devices) are read on your PC, from usbipd-win on Windows and `/sys` on Linux, and Quayside sends nothing about them. Installing usbipd-win contacts winget's sources, or GitHub to download its installer when you choose it, only when you press **Install**. usbipd-win's firewall rule lets computers on your local network attach a device you shared, on TCP port 3240. Which devices attach automatically stays in `usb-devices.json` in the data folder.
+
 The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
 
 While the [Ports](/docs/ports) page is open, Quayside connects to the ports your containers and port-forwards publish, on your PC's loopback address only, to see what answers. Those connections don't leave your PC and don't go through a proxy.
