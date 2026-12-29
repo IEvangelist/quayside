@@ -1678,6 +1678,104 @@
 		"loading": "Loading {{noun}}",
 		"retry": "Try Again"
 	},
+	"localDomainsPanel": {
+		"authority": {
+			"copied": "Copied the certificate",
+			"copy": "Copy Certificate",
+			"lasts": "Lasts until {{date}}",
+			"notTrusted": "Not trusted here yet",
+			"off": "Turn on Local domains to use it",
+			"remove": "Remove…",
+			"trusted": "Trusted here"
+		},
+		"cancel": "Cancel",
+		"hosts": {
+			"admin": {
+				"other": "Run this command in a terminal; sudo asks for your password.",
+				"windows": "Run this command in PowerShell opened as an administrator."
+			},
+			"allPresent": "Every name is in the hosts file.",
+			"copyAdd": "Copy the command that adds them",
+			"copyRemove": "Copy the command that takes them out",
+			"done": "Done",
+			"intro": "Browsers and curl find every {{suffix}} name on their own. Programs that ask the system, such as most SDKs and command-line tools, need the names in the hosts file. Changing it needs an administrator, so Quayside shows the lines and never edits the file.",
+			"lines": "The lines it adds",
+			"missing": {
+				"one": "{{count}} name to add.",
+				"other": "{{count}} names to add."
+			},
+			"present": {
+				"one": "{{names}} is already in {{path}}.",
+				"other": "{{names}} are already in {{path}}."
+			},
+			"reading": "Reading the hosts file…",
+			"remove": "Take the lines out again",
+			"title": "Names for other programs",
+			"wildcards": "{{names}} can't go in a hosts file, which holds whole names. Add each name under it that a program uses."
+		},
+		"keyStore": {
+			"linux": "the Secret Service (GNOME Keyring or KWallet)",
+			"macos": "your Keychain",
+			"windows": "Windows Credential Manager"
+		},
+		"names": {
+			"conflict": "{{name}} opens {{keptFor}}, so {{container}} doesn't get it.",
+			"empty": "No container has a name yet. A running container that publishes a web port gets one: {{servicePattern}} for a service in an app, {{containerPattern}} for any container, and the names in a {{label}} label.",
+			"label": "Names",
+			"opensContainer": "{{container}}, port {{port}}",
+			"opensService": "{{service}} in {{app}} ({{container}}, port {{port}})",
+			"showOnPorts": {
+				"one": "Show {{count}} Name on the Ports Page",
+				"other": "Show {{count}} Names on the Ports Page"
+			},
+			"wildcard": "Every name under it"
+		},
+		"openName": "Open {{name}}",
+		"plan": {
+			"addsTo": "{{#word}}Adds it to{{/word}} {{store}}",
+			"copyCommand": "Copy the command to {{what}}",
+			"label": "What will change",
+			"runFirst": "Run first",
+			"takesOut": "{{#word}}Takes it out of{{/word}} {{store}}"
+		},
+		"remove": {
+			"browsers": "Browsers stop trusting the names' certificates.",
+			"certificate": "{{#word}}Deletes{{/word}} its certificate from Quayside's data folder",
+			"confirm": "Remove",
+			"done": "Removed {{name}}",
+			"doneHint": "Names keep opening over HTTP. Make One starts HTTPS with a new one.",
+			"https": "HTTPS stops until a new one is made; names keep opening over HTTP.",
+			"key": {
+				"macos": "{{#word}}Deletes{{/word}} its key from your Keychain",
+				"other": "{{#word}}Deletes{{/word}} its key from the Secret Service (GNOME Keyring or KWallet)",
+				"windows": "{{#word}}Deletes{{/word}} its key from Windows Credential Manager"
+			},
+			"linux": "Run these first, to take it out of the places you trusted it. Quayside can't change Linux's certificate stores itself.",
+			"then": "Then Quayside",
+			"title": "Remove {{name}}?"
+		},
+		"setup": {
+			"check": "Check",
+			"checkAgain": "Check Again",
+			"checkFailed": "Couldn't check local domains",
+			"checked": "{{verdict}}. {{summary}}",
+			"checking": "Checking local domains",
+			"made": "Made a new certificate authority",
+			"makeFailed": "Couldn't make a certificate authority",
+			"makeOne": "Make One",
+			"steps": "Setting up local domains",
+			"trust": "Trust…"
+		},
+		"trust": {
+			"body": "{{authority}} signs only names under {{suffix}}. Trusting it lets browsers open names such as {{example}} over HTTPS without a warning.",
+			"confirm": "Trust",
+			"done": "This computer trusts Quayside's certificate authority",
+			"doneHint": "Names open over HTTPS without a warning. Restart a browser that was open to have it read the change.",
+			"notYet": "It was added, but this computer doesn't trust it yet",
+			"notYetHint": "Check Again after a moment, or restart Quayside.",
+			"title": "Trust Quayside's certificate authority?"
+		}
+	},
 	"lockTag": {
 		"label": "Set by your organization",
 		"text": "{{label}}{{#where}}, in {{source}}{{/where}}",
