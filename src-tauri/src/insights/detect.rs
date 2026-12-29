@@ -1326,18 +1326,35 @@ fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
 
 /// A rule that fired in the last hour, with the lines it matched and what changed around then.
 fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
-    use crate::{logalerts::FiringKind, logquery::saved::Scope};
+    use crate::{
+        logalerts::{FiringKind, webhook},
+        logquery::saved::Scope,
+    };
     for f in &g.log_alerts {
         let ago = minutes(now.saturating_sub(f.at.max(0) as u64));
-        let (subject, href) = match &f.scope {
-            Scope::Container(name) => {
+        let q = encode(&f.query);
+        let (subject, href) = match (&f.scope, f.scope.kube_app()) {
+            (Scope::App { name }, Some((_, app))) => {
+                (Subject { kind: SubjectKind::App, id: name.clone(), name: app.to_string() }, format!("{}&q={q}", kube_href(name, "logs")))
+            }
+            (Scope::App { name }, None) => {
+                (Subject { kind: SubjectKind::App, id: name.clone(), name: name.clone() }, format!("/apps/{}?tab=logs&q={q}", encode(name)))
+            }
+            (Scope::Container { name }, _) => {
                 let id = f.container_id.clone().unwrap_or_else(|| name.clone());
-                let href = format!("/containers/{}?tab=logs&q={}", encode(&id), encode(&f.query));
+                let href = format!("/containers/{}?tab=logs&q={q}", encode(&id));
                 (Subject { kind: SubjectKind::Container, id, name: name.clone() }, href)
             }
-            Scope::App(app) => (Subject { kind: SubjectKind::App, id: app.clone(), name: app.clone() }, format!("/apps/{}?tab=logs&q={}", encode(app), encode(&f.query))),
+            (Scope::Pod { name }, _) => {
+                (Subject { kind: SubjectKind::Pod, id: name.clone(), name: name.clone() }, format!("/pods/{}?tab=logs&q={q}", encode(name)))
+            }
+            (Scope::DevContainer { name, folder, config }, _) => {
+                let key = crate::devcontainers::key(folder, config.as_deref());
+                let href = format!("/apps/devcontainer/{key}?tab=logs&q={q}");
+                (Subject { kind: SubjectKind::App, id: format!("devcontainer/{key}"), name: name.clone() }, href)
+            }
         };
-        let on = f.container.clone().unwrap_or_else(|| subject.name.clone());
+        let on = webhook::place(f);
         let window = plural(f.minutes as usize, "minute", "minutes");
         let detail = match f.kind {
             FiringKind::AtLeast => format!("{} matched {} within {window}, {ago} ago.", plural(f.matches as usize, "line", "lines"), f.query),

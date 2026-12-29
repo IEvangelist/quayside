@@ -447,7 +447,10 @@ pub fn kube_select(state: State<'_, AppState>, context: Option<String>, namespac
     let namespace = namespace.map(|n| operand(&n, "namespace")).transpose()?;
     let path = settings_path(&state.data_dir());
     crate::persist::write_json(&path, &Settings { context, namespace })
-        .map_err(|e| EngineError::Io(format!("Quayside couldn't save the Kubernetes context: {e}")))
+        .map_err(|e| EngineError::Io(format!("Quayside couldn't save the Kubernetes context: {e}")))?;
+    // Alert rules on Kubernetes apps follow them in this context.
+    crate::logalerts::kube_changed();
+    Ok(())
 }
 
 #[crate::telemetry::command]

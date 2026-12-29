@@ -4691,7 +4691,8 @@ async fn query_logs(ctx: &Ctx, a: QueryLogsArgs) -> Result<Value, Stop> {
     Ok(out)
 }
 
-/// The user's alert rules, with what each follows and when it last fired. Webhooks show only their host.
+/// The user's alert rules, with what each watches and follows and when it last fired. Webhooks show
+/// only their host.
 fn log_alerts(ctx: &Ctx) -> Value {
     use crate::{logalerts::webhook, logquery::saved::Scope};
     let view = crate::logalerts::view(&ctx.host.data_dir());
@@ -4700,9 +4701,33 @@ fn log_alerts(ctx: &Ctx) -> Value {
         .iter()
         .map(|r| {
             let mut v = json!({ "name": r.rule.name, "query": r.rule.query, "when": webhook::when_words(&r.rule), "enabled": r.rule.enabled, "following": r.status.following });
-            match &r.rule.scope {
-                Scope::App(app) => v["app"] = json!(app),
-                Scope::Container(name) => v["container"] = json!(name),
+            match (&r.rule.scope, r.rule.scope.kube_app()) {
+                (Scope::App { name }, Some(_)) => {
+                    v["watches"] = json!("kubernetesApp");
+                    v["app"] = json!(name);
+                }
+                (Scope::App { name }, None) => {
+                    v["watches"] = json!("app");
+                    v["app"] = json!(name);
+                }
+                (Scope::Container { name }, _) => {
+                    v["watches"] = json!("container");
+                    v["container"] = json!(name);
+                }
+                (Scope::Pod { name }, _) => {
+                    v["watches"] = json!("pod");
+                    v["pod"] = json!(name);
+                }
+                (Scope::DevContainer { name, folder, config }, _) => {
+                    v["watches"] = json!("devContainer");
+                    v["devContainer"] = json!({ "name": name, "folder": folder, "config": config });
+                }
+            }
+            if let Some(context) = &r.status.context {
+                v["context"] = json!(context);
+            }
+            if let Some(problem) = &r.status.problem {
+                v["problem"] = json!(problem);
             }
             if let Some(hook) = &r.rule.webhook {
                 v["webhook"] = json!(hook.host);
@@ -4715,7 +4740,7 @@ fn log_alerts(ctx: &Ctx) -> Value {
         .collect();
     let mut out = json!({ "rules": rules });
     if view.rules.is_empty() {
-        out["note"] = json!("The user has no log alert rules. They add them from a container's or app's Logs tab in Quayside.");
+        out["note"] = json!("The user has no log alert rules. They add them in Quayside from the Logs tab of a container, an app, a pod or a dev container.");
     }
     out
 }

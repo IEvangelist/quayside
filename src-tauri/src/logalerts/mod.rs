@@ -1,15 +1,17 @@
-//! Log alert rules (`log-alerts` in Settings > Labs): a query and a threshold on a container or an
-//! app, checked against its logs in the background. A rule fires when at least N lines match within
-//! M minutes, or when none has for M minutes, and Quayside tells the window (a notification, and an
-//! OS one when it's in the background), raises an insight and, when the rule has one, calls its
-//! webhook.
+//! Log alert rules (`log-alerts` in Settings > Labs): a query and a threshold on a container, an
+//! app, a Podman pod, a dev container or a Kubernetes app, checked against its logs in the
+//! background. A rule fires when at least N lines match within M minutes, or when none has for M
+//! minutes, and Quayside tells the window (a notification, and an OS one when it's in the
+//! background), raises an insight and, when the rule has one, calls its webhook.
 //!
-//! Rules run only on the containers they name: Quayside follows the logs of each running container
-//! an enabled rule covers on the active engine, and no others (`runner`). Nothing runs while the
-//! flag is off; rules stay saved (`log-alerts.json`, the webhook's address in the credential store)
-//! and run again when it's back on. The query is the Logs tab's (`crate::logquery`), so a rule can
-//! be tried on the logs open in front of you first (`log_alert_preview`).
+//! Rules run only on what they name: Quayside follows the logs of each running container an
+//! enabled rule covers on the active engine (`runner`), and each container of a Kubernetes app's
+//! pods in the context the Apps page shows (`kube`), and no others. Nothing runs while the flag is
+//! off; rules stay saved (`log-alerts.json`, the webhook's address in the credential store) and
+//! run again when it's back on. The query is the Logs tab's (`crate::logquery`), so a rule can be
+//! tried on the logs open in front of you first (`log_alert_preview`).
 
+mod kube;
 mod runner;
 pub mod webhook;
 
@@ -29,6 +31,7 @@ pub use runner::{on_connected, on_engine_event, recent, shut_down};
 
 use crate::{
     engine::{
+        cli::operand,
         error::{EngineError, EngineResult},
         model::EngineKind,
     },
@@ -117,13 +120,22 @@ pub struct Firing {
     pub rule: String,
     pub rule_name: String,
     pub at: i64,
-    pub engine: EngineKind,
+    /// The engine it fired on; none for a rule on a Kubernetes app, which watches a cluster.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<EngineKind>,
+    /// The Kubernetes context, for a rule on a Kubernetes app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     pub scope: Scope,
-    /// The container whose line tipped it over, or the one that went quiet. None for a quiet app.
+    /// The container whose line tipped it over, or the one that went quiet. None for a quiet app,
+    /// pod or dev container.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container_id: Option<String>,
+    /// The pod that container is in, on a Kubernetes cluster.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pod: Option<String>,
     pub kind: FiringKind,
     pub matches: u32,
     pub minutes: u32,
@@ -138,13 +150,19 @@ pub struct Firing {
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// The running containers it follows, by name.
+    /// What it follows: running containers by name, or `pod/container` on a Kubernetes cluster.
     pub following: Vec<String>,
     /// When it fired, newest first.
     pub fired: Vec<Firing>,
     /// How its webhook's last call went.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook: Option<webhook::Delivery>,
+    /// Why it can't follow what it watches now, such as a cluster it can't reach.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The Kubernetes context a rule on a Kubernetes app follows it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -201,6 +219,11 @@ pub fn enabled() -> bool {
     crate::features::enabled(FeatureId::LogAlerts)
 }
 
+/// The Kubernetes context the Apps page shows changed: rules on Kubernetes apps follow them there.
+pub fn kube_changed() {
+    runner::kube_changed();
+}
+
 fn refuse() -> EngineResult<()> {
     if enabled() { Ok(()) } else { Err(EngineError::Unsupported(crate::features::refusal(FeatureId::LogAlerts))) }
 }
@@ -242,12 +265,19 @@ pub fn checked(draft: &Draft, id: String, created_ms: i64) -> EngineResult<Rule>
     if name.chars().count() > MAX_NAME {
         return Err(bad(format!("A rule's name can be up to {MAX_NAME} characters.")));
     }
-    let scope = draft.scope.checked()?;
-    if let Scope::App(app) = &scope
-        && app.starts_with("k8s/")
-    {
-        return Err(bad("Alert rules follow containers on the engine; Kubernetes apps aren't covered yet.".into()));
-    }
+    let scope = match draft.scope.checked()? {
+        Scope::App { name } if name.starts_with("k8s/") => {
+            let Some((ns, app)) = crate::kube::parse_app_id(&name) else {
+                return Err(bad("A Kubernetes app is named k8s/<namespace>/<name>.".into()));
+            };
+            operand(ns, "namespace")?;
+            operand(app, "app name")?;
+            Scope::App { name }
+        }
+        // Named as the Apps list names it, from its folder rather than from what the window sent.
+        Scope::DevContainer { folder, config, .. } => Scope::DevContainer { name: crate::devcontainers::name_for(&folder, config.as_deref()), folder, config },
+        scope => scope,
+    };
     let query = draft.query.trim().to_string();
     match logquery::eval::compile(&query, logquery::now_ms()) {
         Ok(None) => return Err(bad("Write the query the rule looks for.".into())),

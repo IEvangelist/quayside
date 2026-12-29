@@ -1,0 +1,164 @@
+[
+  {
+    "AutoRemove": false,
+    "Command": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "Created": "2026-12-27T09:41:13.120387104-06:00",
+    "CreatedAt": "",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "Id": "5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f",
+    "Image": "docker.io/library/nginx:1.27-alpine",
+    "ImageID": "6f8b0f3c3e4b2a1d9c8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c",
+    "IsInfra": false,
+    "Labels": {
+      "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "Mounts": [],
+    "Names": [
+      "shop-web"
+    ],
+    "Namespaces": {},
+    "Networks": [],
+    "Pid": 4211,
+    "Pod": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
+    "PodName": "shop",
+    "Ports": [
+      {
+        "host_ip": "",
+        "container_port": 80,
+        "host_port": 8080,
+        "range": 1,
+        "protocol": "tcp"
+      }
+    ],
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1798472474,
+    "State": "running",
+    "Status": "Up 21 hours"
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "/app/api"
+    ],
+    "Created": "2026-12-27T09:41:14.552107433-06:00",
+    "CreatedAt": "",
+    "CIDFile": "",
+    "Exited": true,
+    "ExitedAt": 1798520033,
+    "ExitCode": 2,
+    "Id": "3f5d2c1b0a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c",
+    "Image": "ghcr.io/contoso/shop-api:2.1",
+    "ImageID": "1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c2b3a4f5e6d7c8b9a0f1e2d",
+    "IsInfra": false,
+    "Labels": {},
+    "Mounts": [],
+    "Names": [
+      "shop-api"
+    ],
+    "Namespaces": {},
+    "Networks": [],
+    "Pid": 0,
+    "Pod": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
+    "PodName": "shop",
+    "Ports": [
+      {
+        "host_ip": "",
+        "container_port": 80,
+        "host_port": 8080,
+        "range": 1,
+        "protocol": "tcp"
+      }
+    ],
+    "Restarts": 1,
+    "Size": null,
+    "StartedAt": 1798472475,
+    "State": "exited",
+    "Status": "Exited (2) 8 hours ago"
+  },
+  {
+    "AutoRemove": false,
+    "Command": null,
+    "Created": "2026-12-27T09:41:12.401733911-06:00",
+    "CreatedAt": "",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "Id": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d",
+    "Image": "localhost/podman-pause:5.6.2-1758110400",
+    "ImageID": "4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a",
+    "IsInfra": true,
+    "Labels": {},
+    "Mounts": [],
+    "Names": [
+      "1c2d3e4f5a6b-infra"
+    ],
+    "Namespaces": {},
+    "Networks": [
+      "podman"
+    ],
+    "Pid": 4189,
+    "Pod": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
+    "PodName": "shop",
+    "Ports": [
+      {
+        "host_ip": "",
+        "container_port": 80,
+        "host_port": 8080,
+        "range": 1,
+        "protocol": "tcp"
+      }
+    ],
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1798472473,
+    "State": "running",
+    "Status": "Up 21 hours"
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "redis-server"
+    ],
+    "Created": "2026-12-28T07:12:40.004114502-06:00",
+    "CreatedAt": "",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "Id": "c0ffee1234567890c0ffee1234567890c0ffee1234567890c0ffee1234567890",
+    "Image": "docker.io/library/redis:8-alpine",
+    "ImageID": "7f1b9e0c2d3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+    "IsInfra": false,
+    "Labels": {
+      "team": "data"
+    },
+    "Mounts": [
+      "/data"
+    ],
+    "Names": [
+      "cache"
+    ],
+    "Namespaces": {},
+    "Networks": [
+      "podman"
+    ],
+    "Pid": 5120,
+    "Pod": "",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1798550760,
+    "State": "running",
+    "Status": "Up 2 hours"
+  }
+]

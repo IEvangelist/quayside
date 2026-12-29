@@ -196,6 +196,9 @@ pub struct ContainerStatus {
     pub ready: bool,
     pub restart_count: u32,
     pub image: Option<String>,
+    /// The instance running now, or the last one: a restart makes a new one.
+    #[serde(rename = "containerID")]
+    pub container_id: Option<String>,
     pub state: ContainerStateK,
     pub last_state: ContainerStateK,
 }
@@ -222,6 +225,9 @@ pub struct Terminated {
     pub exit_code: i64,
     pub reason: Option<String>,
     pub message: Option<String>,
+    #[serde(rename = "containerID")]
+    pub container_id: Option<String>,
+    pub finished_at: Option<String>,
 }
 
 #[derive(Deserialize, Default, Debug, Clone)]

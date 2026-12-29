@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "4f1c2a9e7b3d5c80",
+      "name": "Worker crash",
+      "scope": {
+        "kind": "app",
+        "name": "k8s/payments/payments"
+      },
+      "query": "MemoryError OR Traceback",
+      "when": {
+        "kind": "atLeast",
+        "count": 3,
+        "minutes": 10
+      },
+      "enabled": true,
+      "createdMs": 1798560000000
+    },
+    {
+      "id": "9b2e7d41c06a3f58",
+      "name": "Ledger errors",
+      "scope": {
+        "kind": "pod",
+        "name": "ledger"
+      },
+      "query": "level>=error",
+      "when": {
+        "kind": "atLeast",
+        "count": 5,
+        "minutes": 5
+      },
+      "webhook": {
+        "host": "hooks.slack.com",
+        "lines": true
+      },
+      "enabled": true,
+      "createdMs": 1798560300000
+    },
+    {
+      "id": "0d8a6c3e51f2b974",
+      "name": "Dev server quiet",
+      "scope": {
+        "kind": "devContainer",
+        "name": "storefront",
+        "folder": "c:\\Users\\dev\\src\\storefront",
+        "config": "c:\\Users\\dev\\src\\storefront\\.devcontainer\\devcontainer.json"
+      },
+      "query": "\"compiled successfully\"",
+      "when": {
+        "kind": "none",
+        "minutes": 30
+      },
+      "enabled": false,
+      "createdMs": 1798560600000
+    }
+  ]
+}

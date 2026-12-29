@@ -102,6 +102,8 @@ pub enum SubjectKind {
     Volume,
     /// The engine as a whole: its disk, build cache, stopped containers.
     Engine,
+    /// A Podman pod, by name.
+    Pod,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

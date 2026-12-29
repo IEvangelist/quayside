@@ -24,36 +24,94 @@ pub const MAX_PER_SCOPE: usize = 50;
 const MAX_NAME: usize = 60;
 const VERSION: u32 = 1;
 
-/// Whose queries: an app (a Compose project, or a Kubernetes app's id) or a container, by name.
+/// Whose queries, or what an alert rule watches: an app (a Compose project, or a Kubernetes app's
+/// id), a container or a Podman pod by name, or a dev container by its folder and devcontainer.json.
+/// Kept as `{ "kind": "app", "name": "shop" }`, as it always has been.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(tag = "kind", content = "name", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Scope {
-    App(String),
-    Container(String),
+    App {
+        name: String,
+    },
+    Container {
+        name: String,
+    },
+    Pod {
+        name: String,
+    },
+    /// Named by the labels its containers carry (`devcontainer.local_folder` and
+    /// `devcontainer.config_file`), so it's the same dev container after a rebuild makes a new
+    /// container. `name` is what the Apps list calls it.
+    DevContainer {
+        name: String,
+        folder: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        config: Option<String>,
+    },
 }
 
 impl Default for Scope {
     fn default() -> Self {
-        Scope::App(String::new())
+        Scope::App { name: String::new() }
     }
 }
 
+const MAX_PATH: usize = 4096;
+
 impl Scope {
+    #[cfg(test)]
+    pub fn app(name: impl Into<String>) -> Scope {
+        Scope::App { name: name.into() }
+    }
+
+    #[cfg(test)]
+    pub fn container(name: impl Into<String>) -> Scope {
+        Scope::Container { name: name.into() }
+    }
+
     pub fn name(&self) -> &str {
         match self {
-            Scope::App(n) | Scope::Container(n) => n,
+            Scope::App { name } | Scope::Container { name } | Scope::Pod { name } | Scope::DevContainer { name, .. } => name,
         }
     }
 
-    /// The scope as it's kept: trimmed, and refused when it can't be a name.
+    /// A Kubernetes app's namespace and name, from its id (`k8s/<namespace>/<name>`).
+    pub fn kube_app(&self) -> Option<(&str, &str)> {
+        match self {
+            Scope::App { name } => crate::kube::parse_app_id(name),
+            _ => None,
+        }
+    }
+
+    /// What a person calls it: a Kubernetes app by its own name rather than its id.
+    pub fn label(&self) -> &str {
+        self.kube_app().map_or(self.name(), |(_, name)| name)
+    }
+
+    /// The scope as it's kept: trimmed, and refused when it can't be a name or a dev container's
+    /// folder isn't a path.
     pub fn checked(&self) -> EngineResult<Scope> {
         let name = self.name().trim();
         if name.is_empty() || name.chars().count() > 256 || name.chars().any(char::is_control) {
             return Err(EngineError::InvalidInput("Give the app's or container's name.".into()));
         }
+        let name = name.to_string();
         Ok(match self {
-            Scope::App(_) => Scope::App(name.to_string()),
-            Scope::Container(_) => Scope::Container(name.to_string()),
+            Scope::App { .. } => Scope::App { name },
+            Scope::Container { .. } => Scope::Container { name },
+            Scope::Pod { .. } => Scope::Pod { name },
+            Scope::DevContainer { folder, config, .. } => {
+                let path = |p: &str| {
+                    let p = p.trim();
+                    (!p.is_empty() && p.chars().count() <= MAX_PATH && !p.chars().any(char::is_control)).then(|| p.to_string())
+                };
+                let folder = path(folder).ok_or_else(|| EngineError::InvalidInput("Give the dev container's folder.".into()))?;
+                let config = match config.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+                    Some(c) => Some(path(c).ok_or_else(|| EngineError::InvalidInput("That devcontainer.json isn't a path Quayside can use.".into()))?),
+                    None => None,
+                };
+                Scope::DevContainer { name, folder, config }
+            }
         })
     }
 }

@@ -199,6 +199,14 @@ impl DevLabels {
     }
 }
 
+/// The Podman pod a container is in, as `podman ps` lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PodOf {
+    pub pod: String,
+    /// The container that holds the pod's namespaces, rather than one of yours.
+    pub infra: bool,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Image {

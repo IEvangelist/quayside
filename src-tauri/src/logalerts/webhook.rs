@@ -16,6 +16,7 @@ use super::{Firing, FiringKind, Rule};
 use crate::{
     engine::error::{EngineError, EngineResult},
     http::{self, Purpose},
+    logquery::saved::Scope,
 };
 
 /// The longest address Quayside keeps.
@@ -77,9 +78,28 @@ fn plural<'a>(n: u32, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 { one } else { many }
 }
 
+/// Where a firing happened, in words: the container that matched (in its pod, on a cluster), or
+/// what the rule watches.
+pub fn place(f: &Firing) -> String {
+    match (&f.container, &f.pod) {
+        (Some(container), Some(pod)) => format!("{container} in pod {pod}"),
+        (Some(container), None) => container.clone(),
+        _ => scope_words(&f.scope),
+    }
+}
+
+/// What a rule watches, in words: `shop`, `pod web`, `the api dev container`.
+pub fn scope_words(scope: &Scope) -> String {
+    match scope {
+        Scope::Pod { name } => format!("pod {name}"),
+        Scope::DevContainer { name, .. } => format!("the {name} dev container"),
+        scope => scope.label().to_string(),
+    }
+}
+
 /// The sentence a firing reads as.
 pub fn sentence(f: &Firing) -> String {
-    let on = f.container.as_deref().unwrap_or(f.scope.name());
+    let on = place(f);
     match f.kind {
         FiringKind::AtLeast => {
             format!(
@@ -109,14 +129,31 @@ pub fn payload(rule: &Rule, f: &Firing) -> Value {
         "text": sentence(f),
         "source": "Quayside",
         "rule": { "id": rule.id, "name": rule.name, "query": rule.query, "when": when_words(rule) },
-        "engine": f.engine,
         "firedAt": rfc3339(f.at),
         "matches": f.matches,
         "minutes": f.minutes,
     });
-    match &f.scope {
-        crate::logquery::saved::Scope::App(app) => body["app"] = json!(app),
-        crate::logquery::saved::Scope::Container(_) => {}
+    if let Some(engine) = f.engine {
+        body["engine"] = json!(engine);
+    }
+    match (&f.scope, f.scope.kube_app()) {
+        (_, Some((namespace, app))) => {
+            body["app"] = json!(app);
+            body["namespace"] = json!(namespace);
+        }
+        (Scope::App { name }, None) => body["app"] = json!(name),
+        (Scope::Pod { name }, _) => body["pod"] = json!(name),
+        (Scope::DevContainer { name, folder, .. }, _) => {
+            body["devContainer"] = json!(name);
+            body["folder"] = json!(folder);
+        }
+        (Scope::Container { .. }, _) => {}
+    }
+    if let Some(context) = &f.context {
+        body["context"] = json!(context);
+    }
+    if let Some(pod) = &f.pod {
+        body["pod"] = json!(pod);
     }
     if let Some(container) = &f.container {
         body["container"] = json!(container);
