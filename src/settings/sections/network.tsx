@@ -5,17 +5,15 @@ import { Certificates, InspectionAction, inspectionHint, NetworkTest, ProxySetti
 import { Lamp } from "../../components/status";
 import { useEngine } from "../../lib/engine";
 import { certificatesHint, proxyHint as containerProxyHint, useContainerNetwork, useFollowNetwork } from "../../lib/engineNetwork";
+import { useT } from "../../lib/i18n";
 import { joinNames, useInspection, useNetwork, type NetworkSettings } from "../../lib/network";
 import type { SettingRow, SettingsSection } from "../types";
 
 export const id = "network";
 export const order = 75;
 
-const PROXY_WORDS = "proxy http_proxy https_proxy no_proxy pac wpad auto-config autoconfig script corporate company firewall vpn bypass internet network";
-const ENGINE_WORDS = "engine engines docker podman wsl containers dockerd daemon systemd drop-in containers.conf apply restart pull pulls proxy certificate certificates trust store";
-const CONTAINER_WORDS = "container containers new run compose app docker api environment variables http_proxy https_proxy no_proxy ssl_cert_file requests_ca_bundle curl_ca_bundle git_ssl_cainfo node_extra_ca_certs bundle mount";
-
 export function useSection(): SettingsSection {
+  const t = useT();
   const network = useNetwork();
   const inspection = useInspection();
   const { engines } = useEngine();
@@ -32,16 +30,24 @@ export function useSection(): SettingsSection {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
 
+  const title = t("settings.network.title", "Network");
+  const proxyLabel = t("settings.network.proxy.label", "Proxy");
+  const proxyWords = t(
+    "settings.network.proxy.keywords",
+    "proxy http_proxy https_proxy no_proxy pac wpad auto-config autoconfig script corporate company firewall vpn bypass internet network",
+  );
   if (!status) {
     return {
       id,
-      title: "Network",
+      title,
       rows: [
         {
           id: "network-proxy",
-          label: "Proxy",
-          hint: network.error ? `Couldn't read the network settings: ${network.error.message}` : "Reading the network settings…",
-          keywords: PROXY_WORDS,
+          label: proxyLabel,
+          hint: network.error
+            ? t("settings.network.proxy.readFailed", "Couldn't read the network settings: {{reason}}", { reason: network.error.message })
+            : t("settings.network.proxy.reading", "Reading the network settings…"),
+          keywords: proxyWords,
           render: () => null,
         },
       ],
@@ -51,12 +57,16 @@ export function useSection(): SettingsSection {
   const current = draft ?? status.settings;
   const found = inspection.data;
   const inspected = inspectionHint(found);
+  const containerWords = t(
+    "settings.network.containers.keywords",
+    "container containers new run compose app docker api environment variables http_proxy https_proxy no_proxy ssl_cert_file requests_ca_bundle curl_ca_bundle git_ssl_cainfo node_extra_ca_certs bundle mount",
+  );
   const rows: SettingRow[] = [
     {
       id: "network-proxy",
-      label: "Proxy",
+      label: proxyLabel,
       hint: proxyHint(status, current.mode),
-      keywords: PROXY_WORDS,
+      keywords: proxyWords,
       wide: true,
       preview: () => <RouteLine status={status} />,
       render: () => <ProxySettings status={status} draft={current} onDraft={setDraft} />,
@@ -65,21 +75,21 @@ export function useSection(): SettingsSection {
   if (current.mode !== "off") {
     rows.push({
       id: "network-sign-in",
-      label: "Proxy sign-in",
+      label: t("settings.network.signIn.label", "Proxy sign-in"),
       hint: status.signedIn
-        ? `Signed in as ${status.settings.username}. Quayside signs in to proxies that ask, with Basic sign-in.`
+        ? t("settings.network.signIn.signedIn", "Signed in as {{user}}. Quayside signs in to proxies that ask, with Basic sign-in.", { user: status.settings.username })
         : status.credentialStore
-          ? "For proxies that ask for a user name and password. Windows sign-in (NTLM or Kerberos) needs a relay such as Px."
-          : "Quayside can't keep passwords on this system yet.",
-      keywords: "proxy password user name username credentials sign in 407 basic ntlm kerberos negotiate px",
+          ? t("settings.network.signIn.hint", "For proxies that ask for a user name and password. Windows sign-in (NTLM or Kerberos) needs a relay such as Px.")
+          : t("settings.network.signIn.noStore", "Quayside can't keep passwords on this system yet."),
+      keywords: t("settings.network.signIn.keywords", "proxy password user name username credentials sign in 407 basic ntlm kerberos negotiate px"),
       render: () => <SignInControls status={status} onSignIn={() => setSigningIn(true)} />,
     });
   }
   rows.push({
     id: "network-test",
-    label: "Test the connection",
-    hint: "Finds the proxy for Docker Hub, GitHub Container Registry and Quayside's updates, then connects to each.",
-    keywords: "test check connection reachable proxy diagnose offline",
+    label: t("settings.network.test.label", "Test the connection"),
+    hint: t("settings.network.test.hint", "Finds the proxy for Docker Hub, GitHub Container Registry and Quayside's updates, then connects to each."),
+    keywords: t("settings.network.test.keywords", "test check connection reachable proxy diagnose offline"),
     wide: true,
     render: () => (
       <>
@@ -91,37 +101,51 @@ export function useSection(): SettingsSection {
   if (found && inspected) {
     rows.push({
       id: "network-inspection",
-      label: "HTTPS inspection",
+      label: t("settings.network.inspection.label", "HTTPS inspection"),
       hint: inspected,
-      keywords: "https tls ssl inspection intercept certificate zscaler netskope company root ca trust",
-      preview: found.state === "untrusted" ? () => <Lamp spec={{ tone: "danger", label: "Not trusted", icon: TriangleExclamationPoint }} /> : undefined,
+      keywords: t("settings.network.inspection.keywords", "https tls ssl inspection intercept certificate zscaler netskope company root ca trust"),
+      preview:
+        found.state === "untrusted"
+          ? () => <Lamp spec={{ tone: "danger", label: t("settings.network.inspection.untrusted", "Not trusted"), icon: TriangleExclamationPoint }} />
+          : undefined,
       render: () => <InspectionAction inspection={found} />,
     });
   }
   rows.push(
     {
       id: "network-certificates",
-      label: "Added certificates",
+      label: t("settings.network.certificates.label", "Added certificates"),
       hint: status.certificates.length
-        ? "Quayside trusts these alongside your system's certificates, and gives the tools it runs a bundle of both."
-        : "None yet. Quayside trusts the certificates your system trusts. Add your company's root certificate when its network inspects HTTPS.",
-      keywords: "certificate certificates ca root authority pem crt cer der tls ssl trust ssl_cert_file bundle",
+        ? t("settings.network.certificates.hint", "Quayside trusts these alongside your system's certificates, and gives the tools it runs a bundle of both.")
+        : t(
+            "settings.network.certificates.empty",
+            "None yet. Quayside trusts the certificates your system trusts. Add your company's root certificate when its network inspects HTTPS.",
+          ),
+      keywords: t("settings.network.certificates.keywords", "certificate certificates ca root authority pem crt cer der tls ssl trust ssl_cert_file bundle"),
       wide: true,
       render: () => <Certificates status={status} />,
     },
     {
       id: "network-tools",
-      label: "Tools",
-      hint: `${joinNames(status.tools)} get the same proxy and certificates, through HTTP_PROXY, HTTPS_PROXY, NO_PROXY and SSL_CERT_FILE.`,
-      keywords: "docker kubectl helm trivy grype syft cosign environment variables tools cli",
+      label: t("settings.network.tools.label", "Tools"),
+      hint: t("settings.network.tools.hint", "{{tools}} get the same proxy and certificates, through HTTP_PROXY, HTTPS_PROXY, NO_PROXY and SSL_CERT_FILE.", {
+        tools: joinNames(status.tools),
+      }),
+      keywords: t("settings.network.tools.keywords", "docker kubectl helm trivy grype syft cosign environment variables tools cli"),
       note: true,
       render: () => null,
     },
     {
       id: "network-engines",
-      label: "Engines",
-      hint: "Engines pull images through proxy settings of their own. Apply gives an engine Quayside's proxy and added certificates where Quayside runs it; the others say where to change theirs.",
-      keywords: ENGINE_WORDS,
+      label: t("settings.network.engines.label", "Engines"),
+      hint: t(
+        "settings.network.engines.hint",
+        "Engines pull images through proxy settings of their own. Apply gives an engine Quayside's proxy and added certificates where Quayside runs it; the others say where to change theirs.",
+      ),
+      keywords: t(
+        "settings.network.engines.keywords",
+        "engine engines docker podman wsl containers dockerd daemon systemd drop-in containers.conf apply restart pull pulls proxy certificate certificates trust store",
+      ),
       wide: true,
       render: () => <EngineRows engines={engines} />,
     },
@@ -131,25 +155,28 @@ export function useSection(): SettingsSection {
     rows.push(
       {
         id: "network-container-proxy",
-        label: "Pass the proxy to new containers",
+        label: t("settings.network.containerProxy.label", "Pass the proxy to new containers"),
         hint: containerProxyHint(view),
-        keywords: `${CONTAINER_WORDS} proxy`,
+        keywords: `${containerWords} ${t("settings.network.containerProxy.keywords", "proxy")}`,
         render: () => <ContainerSwitch view={view} which="proxy" />,
       },
       {
         id: "network-container-certificates",
-        label: "Trust added certificates in new containers",
+        label: t("settings.network.containerCertificates.label", "Trust added certificates in new containers"),
         hint: certificatesHint(view),
-        keywords: `${CONTAINER_WORDS} certificate certificates ca root trust java`,
+        keywords: `${containerWords} ${t("settings.network.containerCertificates.keywords", "certificate certificates ca root trust java")}`,
         render: () => <ContainerSwitch view={view} which="certificates" />,
       },
     );
     if (view.variables.length) {
       rows.push({
         id: "network-container-manifest",
-        label: "What new containers get",
-        hint: "Each proxy variable comes in lower case too. A container that sets one of these keeps its own, and containers made earlier keep what they had.",
-        keywords: CONTAINER_WORDS,
+        label: t("settings.network.containerManifest.label", "What new containers get"),
+        hint: t(
+          "settings.network.containerManifest.hint",
+          "Each proxy variable comes in lower case too. A container that sets one of these keeps its own, and containers made earlier keep what they had.",
+        ),
+        keywords: containerWords,
         wide: true,
         render: () => <ContainerManifest view={view} />,
       });
@@ -157,12 +184,14 @@ export function useSection(): SettingsSection {
   } else {
     rows.push({
       id: "network-container-proxy",
-      label: "New containers",
-      hint: containers.error ? "Quayside couldn't read what new containers get." : "Reading what new containers get…",
-      keywords: CONTAINER_WORDS,
+      label: t("settings.network.newContainers.label", "New containers"),
+      hint: containers.error
+        ? t("settings.network.newContainers.failed", "Quayside couldn't read what new containers get.")
+        : t("settings.network.newContainers.reading", "Reading what new containers get…"),
+      keywords: containerWords,
       note: true,
       render: () => null,
     });
   }
-  return { id, title: "Network", rows };
+  return { id, title, rows };
 }

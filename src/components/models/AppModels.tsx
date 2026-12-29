@@ -4,44 +4,58 @@
  * that use it and who serves it.
  */
 import { FlaskConical } from "lucide-react";
+import { useMemo } from "react";
 import { Cell, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
 import type { AppModel } from "../../lib/api";
 import { useColumnLayout, type ColumnSpec } from "../../lib/columns";
 import { useFeature } from "../../lib/features";
+import { useT } from "../../lib/i18n";
 import { SortableColumn, TableFrame } from "../../lib/list";
 import { appModelLamp, contextText, servedByText } from "../../lib/models";
 import { Lamp } from "../status";
 import { Button } from "../ui";
 
-const COLUMNS: (ColumnSpec & { id: "key" | "model" | "usedBy" | "servedBy"; label: string })[] = [
-  { id: "key", label: "Name", min: 112, max: 220, grow: 1 },
-  { id: "model", label: "Model", min: 150, max: 340, grow: 1 },
-  { id: "usedBy", label: "Used by", min: 96, max: 240, hide: 1 },
-  { id: "servedBy", label: "Served by", min: 160, max: 320, grow: 1 },
+type ColumnId = "key" | "model" | "usedBy" | "servedBy";
+
+const COLUMNS: (ColumnSpec & { id: ColumnId })[] = [
+  { id: "key", min: 112, max: 220, grow: 1 },
+  { id: "model", min: 150, max: 340, grow: 1 },
+  { id: "usedBy", min: 96, max: 240, hide: 1 },
+  { id: "servedBy", min: 160, max: 320, grow: 1 },
 ];
 
 export function AppModels({ app }: { app: AppModel }) {
+  const t = useT();
   const on = useFeature("local-models");
   const navigate = useNavigate();
   const models = (app.models ?? []).map((m) => ({ ...m, id: m.key }));
-  const layout = useColumnLayout("app-models", COLUMNS, models);
+  const columns = useMemo(() => {
+    const labels: Record<ColumnId, string> = {
+      key: t("appModels.columns.name", "Name"),
+      model: t("appModels.columns.model", "Model"),
+      usedBy: t("appModels.columns.usedBy", "Used by"),
+      servedBy: t("appModels.columns.servedBy", "Served by"),
+    };
+    return COLUMNS.map((c) => ({ ...c, label: labels[c.id] }));
+  }, [t]);
+  const layout = useColumnLayout("app-models", columns, models);
   if (models.length === 0) return null;
   return (
     <section className="app-models" aria-labelledby="app-models-title">
       <h3 className="app-models-title" id="app-models-title">
-        Models
+        {t("appModels.title", "Models")}
       </h3>
       {!on && (
         <p className="subtle app-models-off">
-          Local models is off, so Quayside starts {app.name} without its models.{" "}
+          {t("appModels.off.body", "Local models is off, so Quayside starts {{app}} without its models.", { app: app.name })}{" "}
           <Button size="sm" variant="quiet" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=local-models")}>
-            Turn On in Labs
+            {t("appModels.off.turnOn", "Turn On in Labs")}
           </Button>
         </p>
       )}
       <TableFrame ref={layout.ref} {...layout.containerProps}>
-        <Table aria-label={`Models in ${app.name}`} className="table">
+        <Table aria-label={t("appModels.table.label", "Models in {{app}}", { app: app.name })} className="table">
           <TableHeader columns={layout.columns} dependencies={[layout.columnProps]}>
             {(col) => (
               <SortableColumn id={col.id} {...layout.columnProps(col.id)} allowsSorting={false} isRowHeader={col.id === "key"}>
@@ -69,7 +83,7 @@ export function AppModels({ app }: { app: AppModel }) {
                             <span className="mono truncate" translate="no" title={m.model}>
                               {m.model}
                             </span>
-                            {m.contextSize ? <span className="cell-sub">{contextText(m.contextSize)} context</span> : null}
+                            {m.contextSize ? <span className="cell-sub">{t("appModels.context", "{{size}} context", { size: contextText(m.contextSize) })}</span> : null}
                           </span>
                         </Cell>
                       );

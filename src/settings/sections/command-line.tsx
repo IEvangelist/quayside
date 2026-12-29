@@ -6,6 +6,7 @@ import { Lamp } from "../../components/status";
 import { Button } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { CLI_PATH_KEY, cliPathHint, cliPathLamp, cliPathSet, completionLine, useCliPath } from "../../lib/cli";
+import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useUi } from "../../lib/ui";
 import type { SettingsSection } from "../types";
@@ -27,6 +28,7 @@ function CliPathState() {
       )}
       {data.manual && (
         <code className="mono cli-path-command" translate="no">
+          {/* i18n-ignore: a command */}
           {data.manual} status
         </code>
       )}
@@ -36,6 +38,7 @@ function CliPathState() {
 
 /** Add to PATH, or take it off again; a Flatpak gets its command to copy instead. */
 function CliPathActions() {
+  const t = useT();
   const { data } = useCliPath();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -45,9 +48,13 @@ function CliPathActions() {
   const set = async (add: boolean) => {
     if (add && data.add?.admin) {
       const ok = await confirm({
-        title: "Add quayside to /usr/local/bin?",
-        body: `Quayside adds a link at ${data.add.target} to this app, so any terminal can run quayside. macOS asks for your password to change /usr/local/bin.`,
-        confirmLabel: "Add Link",
+        title: t("settings.commandLine.path.addConfirm.title", "Add quayside to /usr/local/bin?"),
+        body: t(
+          "settings.commandLine.path.addConfirm.body",
+          "Quayside adds a link at {{target}} to this app, so any terminal can run quayside. macOS asks for your password to change /usr/local/bin.",
+          { target: data.add.target },
+        ),
+        confirmLabel: t("settings.commandLine.path.addConfirm.confirm", "Add Link"),
         tone: "primary",
       });
       if (!ok) return;
@@ -56,13 +63,20 @@ function CliPathActions() {
     try {
       client.setQueryData(CLI_PATH_KEY, await cliPathSet(add));
       notify(
-        add ? { tone: "ok", title: "Added quayside to your PATH", description: "Open a new terminal and type quayside status." } : { tone: "ok", title: "Took quayside off your PATH" },
+        add
+          ? {
+              tone: "ok",
+              title: t("settings.commandLine.path.added.title", "Added quayside to your PATH"),
+              // i18n-ignore: a command
+              description: t("settings.commandLine.path.added.description", "Open a new terminal and type {{command}}.", { command: "quayside status" }),
+            }
+          : { tone: "ok", title: t("settings.commandLine.path.removed", "Took quayside off your PATH") },
         "success",
       );
     } catch (e) {
       const error = e as { code?: string; message: string };
       // Cancelled at macOS's password dialog: nothing changed, and nothing to say.
-      if (error.code !== "cancelled") notify({ tone: "danger", title: "Couldn't change your PATH", description: error.message }, "failure");
+      if (error.code !== "cancelled") notify({ tone: "danger", title: t("settings.commandLine.path.failed", "Couldn't change your PATH"), description: error.message }, "failure");
     } finally {
       setBusy(false);
     }
@@ -70,40 +84,46 @@ function CliPathActions() {
   return (
     <span className="cli-path-actions">
       {data.add && (
-        <Button size="sm" icon={FolderInput} aria-label="Add to PATH for quayside" isDisabled={busy} onPress={() => void set(true)}>
-          Add to PATH
+        <Button size="sm" icon={FolderInput} aria-label={t("settings.commandLine.path.addLabel", "Add to PATH for quayside")} isDisabled={busy} onPress={() => void set(true)}>
+          {t("settings.commandLine.path.add", "Add to PATH")}
         </Button>
       )}
       {data.canRemove && (
-        <Button size="sm" variant="quiet" icon={Trash} aria-label="Remove quayside from PATH" isDisabled={busy} onPress={() => void set(false)}>
-          Remove
+        <Button size="sm" variant="quiet" icon={Trash} aria-label={t("settings.commandLine.path.removeLabel", "Remove quayside from PATH")} isDisabled={busy} onPress={() => void set(false)}>
+          {t("settings.commandLine.path.remove", "Remove")}
         </Button>
       )}
-      {data.manual && <CopyButton value={`${data.manual} status`} label="Copy the Flatpak command" />}
+      {data.manual && <CopyButton value={`${data.manual} status`} label={t("settings.commandLine.path.copyFlatpak", "Copy the Flatpak command")} />}
     </span>
   );
 }
 
 export function useSection(): SettingsSection {
+  const t = useT();
   const { data } = useCliPath();
   const completion = completionLine(platform);
   return {
     id,
-    title: "Command line",
+    title: t("settings.commandLine.title", "Command line"),
     rows: [
       {
         id: "cli-path",
-        label: "quayside command",
+        label: t("settings.commandLine.path.label", "quayside command"),
         hint: cliPathHint(data),
-        keywords: "cli command line terminal shell path quayside status ps logs script json automation",
+        keywords: t("settings.commandLine.path.keywords", "cli command line terminal shell path quayside status ps logs script json automation"),
         preview: () => <CliPathState />,
         render: () => <CliPathActions />,
       },
       {
         id: "cli-completion",
-        label: "Tab completion",
-        hint: `Tab completes quayside's commands and options, and the names of your containers, apps, sandboxes and builders while Quayside runs. Add this line to ${completion.profile} for ${completion.shell}; quayside completions also covers bash, zsh, fish and PowerShell.`,
-        keywords: "tab completion complete autocomplete shell bash zsh fish powershell profile",
+        label: t("settings.commandLine.completion.label", "Tab completion"),
+        hint: t(
+          "settings.commandLine.completion.hint",
+          "Tab completes quayside's commands and options, and the names of your containers, apps, sandboxes and builders while Quayside runs. Add this line to {{profile}} for {{shell}}; {{command}} also covers bash, zsh, fish and PowerShell.",
+          // i18n-ignore: a command
+          { profile: completion.profile, shell: completion.shell, command: "quayside completions" },
+        ),
+        keywords: t("settings.commandLine.completion.keywords", "tab completion complete autocomplete shell bash zsh fish powershell profile"),
         preview: () => (
           <code className="mono cli-completion-line" translate="no">
             {/* A narrow row breaks the line between the pipeline's stages, not inside a command's name. */}
@@ -115,7 +135,7 @@ export function useSection(): SettingsSection {
             ))}
           </code>
         ),
-        render: () => <CopyButton value={completion.line} label={`Copy the line for ${completion.shell}`} />,
+        render: () => <CopyButton value={completion.line} label={t("settings.commandLine.completion.copy", "Copy the line for {{shell}}", { shell: completion.shell })} />,
       },
     ],
   };

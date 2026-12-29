@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useActivity } from "../../lib/activity";
+import { useT } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
 import { QEXT_RELOAD, QEXT_TOOL, running, serveCommands, useQuaysideExtensions, type ToolCallEvent } from "../../lib/quaysideExtensions";
 import { ServiceFrame } from "./Frame";
@@ -24,6 +25,7 @@ interface Slot {
 }
 
 export default function ExtensionServices() {
+  const t = useT();
   const { data } = useQuaysideExtensions();
   const extensions = running(data);
   const [ids, setIds] = useState<string[]>([]);
@@ -51,23 +53,33 @@ export default function ExtensionServices() {
     (id: string, why: string) => {
       const slot = slots.current.get(id);
       const name = known.current.find((e) => e.manifest.id === id)?.manifest.name ?? id;
-      if (slot?.queue.some(([event]) => event === "command")) notify({ tone: "danger", title: `${name} didn't start`, description: why }, "failure");
+      if (slot?.queue.some(([event]) => event === "command")) notify({ tone: "danger", title: t("extensionServices.startFailed", "{{name}} didn't start", { name }), description: why }, "failure");
       unload(id);
     },
-    [notify, unload],
+    [notify, unload, t],
   );
 
   const deliver = useCallback(
     (id: string, event: string, payload: unknown) => {
       const ext = known.current.find((e) => e.manifest.id === id);
       if (!ext) {
-        if (event === "command") notify({ tone: "warn", title: "That extension is turned off", description: "Turn it on in Extensions to use its commands." }, "info");
+        if (event === "command") {
+          notify(
+            { tone: "warn", title: t("extensionServices.off.title", "That extension is turned off"), description: t("extensionServices.off.body", "Turn it on in Extensions to use its commands.") },
+            "info",
+          );
+        }
         return;
       }
       let slot = slots.current.get(id);
       if (!slot) {
         const fresh: Slot = { ready: false, queue: [], post: null, timer: 0 };
-        fresh.timer = window.setTimeout(() => !fresh.ready && failed(id, `Its page didn't load within ${READY_MS / 1000} seconds.`), READY_MS);
+        fresh.timer = window.setTimeout(
+          () =>
+            !fresh.ready &&
+            failed(id, t("extensionServices.timeout", { one: "Its page didn't load within {{count}} second.", other: "Its page didn't load within {{count}} seconds." }, { count: READY_MS / 1000 })),
+          READY_MS,
+        );
         slots.current.set(id, fresh);
         setIds((list) => (list.includes(id) ? list : [...list, id]));
         slot = fresh;
@@ -79,7 +91,7 @@ export default function ExtensionServices() {
         slot.queue.push([event, payload]);
       }
     },
-    [failed, idle, notify],
+    [failed, idle, notify, t],
   );
 
   const ready = useCallback(

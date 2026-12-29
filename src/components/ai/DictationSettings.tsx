@@ -6,6 +6,7 @@ import { useActivity } from "../../lib/activity";
 import type { EngineErrorPayload } from "../../lib/api";
 import { hasWebkitSpeech, pickEngine, useVoiceModel } from "../../lib/dictation";
 import { formatBytes } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { isMac, platform } from "../../lib/platform";
 import { Section } from "../Section";
 import { Button, IconButton } from "../ui";
@@ -16,6 +17,7 @@ import { Choice } from "./AiSettings";
  * with what it takes on disk, its download's progress, and the way to remove it.
  */
 export function DictationSection() {
+  const t = useT();
   const ai = useAi();
   const update = useAiUpdate();
   const { notify } = useActivity();
@@ -27,24 +29,24 @@ export function DictationSection() {
   if (!settings || !voice.data || !model || (!aiOn && !model.installed && !downloading)) return null;
 
   const dictation = settings.dictation ?? "auto";
-  const systemName = isMac ? "macOS Speech" : platform === "windows" ? "Windows Speech" : null;
+  const systemName = isMac ? t("dictationSettings.option.macos", "macOS Speech") : platform === "windows" ? t("dictationSettings.option.windows", "Windows Speech") : null;
   const sys = voice.data.system;
   const systemReady = sys.available || (isMac && hasWebkitSpeech());
   const options: { id: Dictation; label: string }[] = [
-    { id: "auto", label: "Auto" },
+    { id: "auto", label: t("dictationSettings.option.auto", "Auto") },
     ...(systemName ? [{ id: "system" as const, label: systemName }] : []),
-    { id: "model", label: "On-Device Model" },
-    { id: "off", label: "Off" },
+    { id: "model", label: t("dictationSettings.option.model", "On-Device Model") },
+    { id: "off", label: t("dictationSettings.option.off", "Off") },
   ];
   const engine = aiOn ? pickEngine(dictation, voice.data, hasWebkitSpeech()).engine : null;
   const hint = [
-    "The mic in Ask Quayside turns what you say into text in the question field; nothing is asked until you press Ask.",
+    t("dictationSettings.dictation.hint", "The mic in Ask Quayside turns what you say into text in the question field; nothing is asked until you press Ask."),
     dictation === "off"
       ? ""
       : engine === "model"
-        ? "It uses the on-device model below, so audio never leaves this computer."
+        ? t("dictationSettings.dictation.hintModel", "It uses the on-device model below, so audio never leaves this computer.")
         : isMac
-          ? "It uses macOS speech recognition, which may send audio to Apple."
+          ? t("dictationSettings.dictation.hintMac", "It uses macOS speech recognition, which may send audio to Apple.")
           : (sys.note ?? ""),
     dictation !== "model" && systemName && !systemReady && sys.note ? sys.note : "",
   ]
@@ -52,27 +54,32 @@ export function DictationSection() {
     .join(" ");
   const save = (next: Dictation) =>
     void update(aiApi.save({ ...settings, dictation: next })).catch((e: EngineErrorPayload) =>
-      notify({ tone: "danger", title: "Couldn't save the AI settings", description: e.message }, "failure"),
+      notify({ tone: "danger", title: t("dictationSettings.saveFailed", "Couldn't save the AI settings"), description: e.message }, "failure"),
     );
 
   const size = model.installed
-    ? `Installed${model.diskBytes ? ` · ${formatBytes(model.diskBytes)}` : ""}`
+    ? model.diskBytes
+      ? t("dictationSettings.model.installedSize", "Installed · {{size}}", { size: formatBytes(model.diskBytes) })
+      : t("dictationSettings.model.installed", "Installed")
     : !model.supported
-      ? "Not available for this system"
-      : `Not installed${model.downloadBytes ? ` · ${formatBytes(model.downloadBytes)} download` : ""}`;
+      ? t("dictationSettings.model.unsupported", "Not available for this system")
+      : model.downloadBytes
+        ? t("dictationSettings.model.notInstalledSize", "Not installed · {{size}} download", { size: formatBytes(model.downloadBytes) })
+        : t("dictationSettings.model.notInstalled", "Not installed");
   const fraction = progress ? Math.min(1, progress.done / progress.of) : null;
+  const title = t("dictationSettings.title", "Dictation");
 
   return (
-    <Section className="ai-section" id="dictation" elementId="ai-dictation" titleId="ai-dictation-title" title="Dictation">
+    <Section className="ai-section" id="dictation" elementId="ai-dictation" titleId="ai-dictation-title" title={title}>
       <div className="voice">
         {aiOn && (
           <div className="settings-rows">
             <div className="setting">
               <span className="setting-text">
-                <span className="setting-label">Dictation</span>
+                <span className="setting-label">{title}</span>
                 <span className="setting-hint">{hint}</span>
               </span>
-              <Choice label="Dictation" value={dictation} options={options} onChange={save} />
+              <Choice label={title} value={dictation} options={options} onChange={save} />
             </div>
           </div>
         )}
@@ -81,11 +88,14 @@ export function DictationSection() {
           <div className="voice-model-text">
             <h3 className="voice-model-name" id={titleId}>
               {model.name}
-              {engine === "model" && model.installed && <span className="setting-tag">In Use</span>}
+              {engine === "model" && model.installed && <span className="setting-tag">{t("dictationSettings.model.inUse", "In Use")}</span>}
             </h3>
             <p className="setting-hint">
-              NVIDIA's speech model for English and many other languages, run by {model.runtime} on this computer. Audio never leaves it. Downloads come from GitHub and are checked against their
-              published checksums.
+              {t(
+                "dictationSettings.model.about",
+                "NVIDIA's speech model for English and many other languages, run by {{runtime}} on this computer. Audio never leaves it. Downloads come from GitHub and are checked against their published checksums.",
+                { runtime: model.runtime },
+              )}
             </p>
           </div>
           <div className="voice-model-state">
@@ -95,7 +105,7 @@ export function DictationSection() {
                   <div
                     className="progress-track"
                     role="progressbar"
-                    aria-label={`Downloading ${model.name}`}
+                    aria-label={t("dictationSettings.download.label", "Downloading {{name}}", { name: model.name })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={fraction == null ? undefined : Math.round(fraction * 100)}
@@ -103,9 +113,15 @@ export function DictationSection() {
                     <div className="progress-fill" style={fraction == null ? undefined : { transform: `scaleX(${fraction})` }} />
                   </div>
                 </div>
-                <span className="voice-model-size num">{unpacking ? "Unpacking…" : progress ? `${progress.done} of ${progress.of} MB` : "Starting the download…"}</span>
+                <span className="voice-model-size num">
+                  {unpacking
+                    ? t("dictationSettings.download.unpacking", "Unpacking…")
+                    : progress
+                      ? t("dictationSettings.download.progress", "{{done}} of {{total}} MB", { done: progress.done, total: progress.of })
+                      : t("dictationSettings.download.starting", "Starting the download…")}
+                </span>
                 <Button size="sm" variant="quiet" icon={X} onPress={cancelDownload}>
-                  Cancel
+                  {t("dictationSettings.download.cancel", "Cancel")}
                 </Button>
               </>
             ) : (
@@ -114,14 +130,26 @@ export function DictationSection() {
                 {model.installed ? (
                   <>
                     {model.folder && (
-                      <IconButton size="sm" icon={FolderOpen} label={`Show ${model.name} in its folder`} tooltip="Show in Folder" onPress={() => void revealItemInDir(model.folder!)} />
+                      <IconButton
+                        size="sm"
+                        icon={FolderOpen}
+                        label={t("dictationSettings.model.show.label", "Show {{name}} in its folder", { name: model.name })}
+                        tooltip={t("dictationSettings.model.show.tooltip", "Show in Folder")}
+                        onPress={() => void revealItemInDir(model.folder!)}
+                      />
                     )}
-                    <IconButton size="sm" icon={Trash2} label={`Remove ${model.name}`} tooltip="Remove" onPress={() => void remove()} />
+                    <IconButton
+                      size="sm"
+                      icon={Trash2}
+                      label={t("dictationSettings.model.remove.label", "Remove {{name}}", { name: model.name })}
+                      tooltip={t("dictationSettings.model.remove.tooltip", "Remove")}
+                      onPress={() => void remove()}
+                    />
                   </>
                 ) : (
                   model.supported && (
                     <Button size="sm" icon={Download} onPress={() => void download(false)}>
-                      Download
+                      {t("dictationSettings.model.download", "Download")}
                     </Button>
                   )
                 )}

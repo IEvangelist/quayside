@@ -1,6 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import { Input, Link, Text } from "react-aria-components";
+import { T, useT } from "../../lib/i18n";
 import { secretMountProblem, secretMountText, type SecretMount } from "../../lib/podman";
 import { openPodmanDialog } from "../../lib/podmanOpen";
 import { Button, IconButton, Segmented } from "../ui";
@@ -26,21 +27,28 @@ export function SecretsField({
   onChange: (rows: SecretRow[]) => void;
   newRow: () => SecretRow;
 }) {
+  const t = useT();
   const listId = useId();
   const update = (id: number, patch: Partial<SecretRow>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   return (
     <fieldset className="run-section" data-section="secrets">
-      <legend className="field-label">Secrets</legend>
+      <legend className="field-label">{t("secretsField.label", "Secrets")}</legend>
       <Text className="field-description">
-        Podman's secrets, as files in /run/secrets or environment variables. Only their names pass through Quayside.
+        {t("secretsField.hint", "Podman's secrets, as files in {{path}} or environment variables. Only their names pass through Quayside.", { path: "/run/secrets" })}
         {names?.length === 0 && (
           <>
             {" "}
-            There are none yet.{" "}
-            <Link className="link" onPress={() => openPodmanDialog({ kind: "secret" })}>
-              Make one
-            </Link>
-            .
+            <T
+              id="secretsField.none"
+              message="There are none yet. {{#make}}Make one{{/make}}."
+              values={{
+                make: (text) => (
+                  <Link className="link" onPress={() => openPodmanDialog({ kind: "secret" })}>
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </>
         )}
       </Text>
@@ -54,33 +62,42 @@ export function SecretsField({
         return (
           <div key={row.id} className="run-row-wrap">
             <div className="run-row run-row-secret">
-              <Input className="input mono" aria-label="Secret" placeholder="Secret…" list={listId} value={row.name} onChange={(e) => update(row.id, { name: e.target.value })} spellCheck={false} autoComplete="off" />
+              <Input
+                className="input mono"
+                aria-label={t("secretsField.secret.label", "Secret")}
+                placeholder={t("secretsField.secret.placeholder", "Secret…")}
+                list={listId}
+                value={row.name}
+                onChange={(e) => update(row.id, { name: e.target.value })}
+                spellCheck={false}
+                autoComplete="off"
+              />
               <Segmented
-                label="Give it as"
+                label={t("secretsField.as.label", "Give it as")}
                 value={row.env ? "env" : "file"}
                 onChange={(v) => update(row.id, { env: v === "env" })}
                 options={[
-                  { id: "file", label: "File" },
-                  { id: "env", label: "Variable" },
+                  { id: "file", label: t("secretsField.as.file", "File") },
+                  { id: "env", label: t("secretsField.as.variable", "Variable") },
                 ]}
               />
               <Input
                 className="input mono"
-                aria-label={row.env ? "Variable name" : "File path"}
+                aria-label={row.env ? t("secretsField.target.variableLabel", "Variable name") : t("secretsField.target.fileLabel", "File path")}
                 placeholder={row.env ? `${(row.name.trim() || "NAME").replace(/[^A-Za-z0-9_]/g, "_").toUpperCase()}…` : `${secretMountText({ ...row, target: null })}…`}
                 value={row.target ?? ""}
                 onChange={(e) => update(row.id, { target: e.target.value })}
                 spellCheck={false}
                 autoComplete="off"
               />
-              <IconButton size="sm" label="Remove secret" icon={X} onPress={() => onChange(rows.filter((r) => r.id !== row.id))} />
+              <IconButton size="sm" label={t("secretsField.remove", "Remove secret")} icon={X} onPress={() => onChange(rows.filter((r) => r.id !== row.id))} />
             </div>
             {problem && <p className="field-error">{problem}</p>}
           </div>
         );
       })}
       <Button size="sm" variant="quiet" icon={Plus} onPress={() => onChange([...rows, newRow()])}>
-        Add Secret
+        {t("secretsField.add", "Add Secret")}
       </Button>
     </fieldset>
   );
