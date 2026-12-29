@@ -35,6 +35,15 @@ function Highlight({ text, query }: { text: string; query: string }) {
 /** How much of the scroll pane the pinned page header covers. */
 const stickyHead = (main: HTMLElement) => main.querySelector<HTMLElement>(".page > .page-header")?.offsetHeight ?? 0;
 
+/** Scrolls the content pane, not the window as scrollIntoView would, so a section sits under the pinned header. */
+function scrollToSection(id: string, behavior: ScrollBehavior) {
+  const main = document.getElementById("main");
+  const section = document.getElementById(`settings-${id}`);
+  if (!main || !section) return;
+  const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - stickyHead(main) - 16;
+  main.scrollTo({ top, behavior });
+}
+
 export function SettingsPage() {
   const { preferences, update, reset, defaults, managed } = usePreferences();
   const navigate = useNavigate();
@@ -91,6 +100,7 @@ export function SettingsPage() {
     main.addEventListener("wheel", release, { passive: true });
     main.addEventListener("touchmove", release, { passive: true });
     main.addEventListener("keydown", release);
+    main.addEventListener("pointerdown", release);
     update();
     return () => {
       cancelAnimationFrame(frame);
@@ -98,8 +108,23 @@ export function SettingsPage() {
       main.removeEventListener("wheel", release);
       main.removeEventListener("touchmove", release);
       main.removeEventListener("keydown", release);
+      main.removeEventListener("pointerdown", release);
     };
   }, [sectionKey]);
+
+  // A picked section stays put while sections above it finish loading (About's update history,
+  // palette previews, fonts) until the user scrolls, types or clicks; on a busy machine a deep link
+  // used to stop short.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (pinned.current) scrollToSection(pinned.current, "auto");
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Deep links such as /settings?section=about open on that section.
   const [params] = useSearchParams();
@@ -120,13 +145,7 @@ export function SettingsPage() {
   const goToSection = (id: string) => {
     pinned.current = id;
     setCurrentSection(id);
-    // Scroll only the content pane; scrollIntoView would also scroll the window itself.
-    const main = document.getElementById("main");
-    const section = document.getElementById(`settings-${id}`);
-    if (main && section) {
-      const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - stickyHead(main) - 16;
-      main.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    }
+    scrollToSection(id, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   };
 
   return (
@@ -150,7 +169,7 @@ export function SettingsPage() {
             </AriaButton>
           ))}
         </nav>
-        <div className="settings-sections">
+        <div className="settings-sections" ref={list}>
           {filtered.length === 0 && (
             <NoResults what="settings" query={query} onClear={() => setQuery("")} clearLabel="Clear Search">
               Try a different word, like “theme”, “font” or “notifications”.

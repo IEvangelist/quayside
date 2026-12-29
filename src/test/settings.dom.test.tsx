@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installMocks } from "../../demo/fixtures/mock";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
@@ -14,13 +14,26 @@ import { SettingsPage } from "../pages/Settings";
 import { sectionModules, useSettingsSections } from "../settings/registry";
 import type { SettingsSection } from "../settings/types";
 
+/** What each ResizeObserver watches, so a test can say an element changed size. */
+const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+const resize = (el: Element) => observers.filter((o) => o.targets.includes(el)).forEach((o) => o.callback([], {} as ResizeObserver));
+
 beforeAll(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
+      #watch: { callback: ResizeObserverCallback; targets: Element[] };
+      constructor(callback: ResizeObserverCallback) {
+        this.#watch = { callback, targets: [] };
+        observers.push(this.#watch);
+      }
+      observe(el: Element) {
+        this.#watch.targets.push(el);
+      }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        this.#watch.targets = [];
+      }
     },
   );
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -29,7 +42,7 @@ beforeAll(() => {
   installMocks();
 });
 
-afterAll(cleanup);
+afterEach(cleanup);
 
 let shown: SettingsSection[] = [];
 
@@ -49,12 +62,12 @@ function Rows() {
   return null;
 }
 
-function renderSettings() {
+function renderSettings(entry = "/settings") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <PreferencesProvider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={[entry]}>
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <UpdatesProvider>
@@ -95,5 +108,35 @@ describe("the Settings page", () => {
     await user.paste("zzzz-no-such-setting");
     expect(sectionModules.filter((m) => sectionEl(m.id))).toEqual([]);
     expect(screen.getByRole("button", { name: "Clear Search" })).toBeTruthy();
+  }, 60_000);
+
+  it("keeps a deep-linked section in place while sections above it grow, until the user scrolls", async () => {
+    // jsdom lays nothing out: Registries' top is what `top` says, and the pane records where it's sent.
+    let top = 900;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const y = this.id === "settings-registries" ? top : 0;
+      return { x: 0, y, top: y, left: 0, right: 0, bottom: y, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const scrolls: ScrollToOptions[] = [];
+    const scrollTo = vi.fn((options?: ScrollToOptions | number) => void (typeof options === "object" && scrolls.push(options)));
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: scrollTo, configurable: true, writable: true });
+    try {
+      renderSettings("/settings?section=registries");
+      await waitFor(() => expect(scrolls).toEqual([{ top: 884, behavior: "smooth" }]), { timeout: 20_000 });
+
+      // About's update history arrives after the page scrolled and pushes Registries down.
+      top = 1050;
+      resize(document.querySelector(".settings-sections")!);
+      expect(scrolls.at(-1)).toEqual({ top: 1034, behavior: "auto" });
+
+      // Once the user scrolls on their own, the page stays where they put it.
+      document.getElementById("main")!.dispatchEvent(new Event("wheel"));
+      top = 1200;
+      resize(document.querySelector(".settings-sections")!);
+      expect(scrolls).toHaveLength(2);
+    } finally {
+      rect.mockRestore();
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
   }, 60_000);
 });
