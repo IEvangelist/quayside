@@ -200,7 +200,7 @@ function deploy(a: Args): Promise<Deployed> {
   const stored = plans.get(String(a.planId));
   if (!stored) return fail("That preview isn't here any more. Check with the cluster again, then deploy.", "invalidInput");
   const { plan: p } = stored;
-  const send = sender<string>(a.onOutput);
+  const send = sender<string[]>(a.onOutput);
   const own = p.context === OWN;
   const lines: string[] = [];
   for (const i of p.images.filter((i) => i.buildFirst)) {
@@ -219,7 +219,7 @@ function deploy(a: Args): Promise<Deployed> {
     return job<Deployed>(a.jobId, (_resolve, reject) => {
       let i = 0;
       const timer = window.setInterval(() => {
-        if (i < Math.min(lines.length, stop)) send(lines[i++]);
+        if (i < Math.min(lines.length, stop)) send([lines[i++]]);
         else {
           window.clearInterval(timer);
           reject({
@@ -249,7 +249,7 @@ function deploy(a: Args): Promise<Deployed> {
   return job<Deployed>(a.jobId, (resolve) => {
     let i = 0;
     const timer = window.setInterval(() => {
-      if (i < lines.length) send(lines[i++]);
+      if (i < lines.length) send([lines[i++]]);
       else {
         window.clearInterval(timer);
         resolve(result);

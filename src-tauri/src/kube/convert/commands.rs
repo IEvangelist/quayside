@@ -35,6 +35,9 @@ const MAX_FILES: usize = 64;
 /// How long an image's exposed ports are remembered.
 const PORTS_TTL: Duration = Duration::from_secs(300);
 const MAX_INSPECTS: usize = 16;
+/// How long deploy output gathers before it goes to the window, so a build printing hundreds of
+/// lines a second arrives as a few messages a second.
+const OUTPUT_BATCH: Duration = Duration::from_millis(100);
 
 /// Files as the conversion reads them: on this PC, never on a network share (or through a link to
 /// one), at most `MAX_COPY` bytes, and a folder only when it holds files alone.
@@ -277,6 +280,29 @@ pub async fn save_folder(conversion: Conversion, folder: &str, overwrite: bool) 
         .map_err(|e| EngineError::Io(format!("Quayside couldn't write the folder: {e}")))
 }
 
+/// Runs `work`, passing the lines it logs into `pending` on to `send` gathered: a batch at most
+/// every `OUTPUT_BATCH`, and what's left when `work` ends.
+pub(super) async fn in_batches<T>(work: impl Future<Output = T>, pending: &Mutex<Vec<String>>, mut send: impl FnMut(Vec<String>)) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut tick = tokio::time::interval(OUTPUT_BATCH);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut flush = || {
+        let lines = std::mem::take(&mut *pending.lock().unwrap_or_else(|e| e.into_inner()));
+        if !lines.is_empty() {
+            send(lines);
+        }
+    };
+    loop {
+        tokio::select! {
+            out = &mut work => {
+                flush();
+                return out;
+            }
+            _ = tick.tick() => flush(),
+        }
+    }
+}
+
 // ───────────── Commands ─────────────
 
 /// An app as Kubernetes objects, with the parity report, for Preview for Kubernetes.
@@ -315,14 +341,19 @@ pub async fn kube_convert_plan(
     result
 }
 
-/// Deploys a plan as an Activity job: exactly the objects it showed.
+/// Deploys a plan as an Activity job: exactly the objects it showed. Its output reaches the window
+/// in batches (`OUTPUT_BATCH`).
 #[crate::telemetry::command]
-pub async fn kube_convert_deploy(state: State<'_, AppState>, plan_id: String, job_id: String, on_output: Channel<String>) -> EngineResult<Deployed> {
+pub async fn kube_convert_deploy(state: State<'_, AppState>, plan_id: String, job_id: String, on_output: Channel<Vec<String>>) -> EngineResult<Deployed> {
     let token = state.start_job(&job_id)?;
-    let mut log = |line: String| {
-        let _ = on_output.send(line);
-    };
-    let result = Box::pin(plan::deploy(&plan_id, &state.data_dir(), &*state, &token, &mut log)).await;
+    let data_dir = state.data_dir();
+    let pending = Mutex::new(Vec::new());
+    let mut log = |line: String| pending.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+    let deploy = Box::pin(plan::deploy(&plan_id, &data_dir, &*state, &token, &mut log));
+    let result = in_batches(deploy, &pending, |lines| {
+        let _ = on_output.send(lines);
+    })
+    .await;
     state.finish_job(&job_id);
     let context = result.as_ref().map(|d| d.context.clone()).unwrap_or_default();
     crate::telemetry::outcome("kube.deployed", format_args!("Deploy a Compose app to {context}"), &[("kube.context", context.clone())], &result);

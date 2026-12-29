@@ -130,9 +130,10 @@ export interface SavedFolder {
 /** Quayside's own cluster, as a context. */
 export const OWN_CONTEXT = "quayside";
 
+/** Deploy output arrives gathered, at most a batch every 100 ms, so a fast build updates its job once a batch. */
 function lines(onOutput: (line: string) => void) {
-  const channel = new Channel<string>();
-  channel.onmessage = onOutput;
+  const channel = new Channel<string[]>();
+  channel.onmessage = (batch) => batch.forEach(onOutput);
   return channel;
 }
 

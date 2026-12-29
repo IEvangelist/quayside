@@ -2,6 +2,8 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use super::{
@@ -607,6 +609,50 @@ fn every_sample_converts_to_valid_looking_objects() {
             assert!(c.objects.iter().any(|o| matches!(o.kind.as_str(), "Deployment" | "StatefulSet" | "Job")), "{name}");
         }
     }
+}
+
+// ───────────── Performance ─────────────
+
+/// Preview for Kubernetes converts again with every pick, and a pick should show its report within
+/// a tenth of a second. Held to the median of 21 runs on the sample that makes the most objects, in
+/// a debug build beside the other tests.
+#[test]
+fn converting_an_app_takes_well_under_its_budget() {
+    let all = samples();
+    let convert_one = |p: &Project, text: &str| convert_sample(p, text, &Target::default(), &Choices::default());
+    let (name, p, text) = all.iter().max_by_key(|(_, p, text)| convert_one(p, text).objects.len()).unwrap();
+    let mut times: Vec<Duration> = (0..21)
+        .map(|_| {
+            let started = Instant::now();
+            std::hint::black_box(convert_one(p, text));
+            started.elapsed()
+        })
+        .collect();
+    times.sort();
+    let median = times[times.len() / 2];
+    eprintln!("{name}: {} objects, median {median:?} of 21 conversions, slowest {:?}", convert_one(p, text).objects.len(), times[20]);
+    assert!(median < Duration::from_millis(100), "converting {name} took {median:?} (median of 21)");
+}
+
+/// A build can print hundreds of lines a second while deploying; they reach the window gathered,
+/// every line once and in order.
+#[tokio::test]
+async fn deploy_output_reaches_the_window_in_batches() {
+    let pending = Mutex::new(Vec::new());
+    let log = |line: String| pending.lock().unwrap().push(line);
+    let work = async {
+        for n in 0..1000 {
+            log(format!("line {n}"));
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        log("done".into());
+        7
+    };
+    let mut sent: Vec<Vec<String>> = Vec::new();
+    assert_eq!(commands::in_batches(work, &pending, |lines| sent.push(lines)).await, 7);
+    assert_eq!(sent.len(), 2, "1,001 lines went to the window as {} messages", sent.len());
+    let all = sent.concat();
+    assert_eq!((all.len(), all[0].as_str(), all[999].as_str(), all[1000].as_str()), (1001, "line 0", "line 999", "done"));
 }
 
 // ───────────── The demo ─────────────

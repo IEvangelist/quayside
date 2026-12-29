@@ -312,6 +312,20 @@ A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of 
 | Version check | Only when the version picker opens | One request to `update.k3s.io`, kept an hour |
 | Startup JavaScript | 900 KB | 882 KB, 376 bytes more than main's 882 KB (`scripts/check-bundle.mjs`): the setup dialog, the Helm views and the metrics columns load with the pages that use them |
 
+## Compose to Kubernetes
+
+[Preview for Kubernetes](../website/content/docs/compose-to-kubernetes.md) reads the compose file and the files it names, and asks the cluster only when Deploy opens. Measured on the Windows 11 test PC in a debug build:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Converting an app, again with each pick | Median under 100 ms in a debug build | 15 to 18 ms over two runs for `samples/compose/shop` (17 objects), the median of 21 beside the module's other tests (`kube::convert::tests::converting_an_app_takes_well_under_its_budget`); single runs reached 108 ms while other builds kept the PC busy. Reading and converting run in `spawn_blocking`; parsing the compose file is the `compose/parse_and_interpolate_200_services` bench |
+| Asking the engine while converting | Nothing new on a pick | Images of services that publish no ports are inspected one at a time, 16 at most, and each answer is kept 5 minutes |
+| Checking with the cluster | Only when Deploy opens | At most four kubectl calls, each with a timeout: the namespace, the objects there now, what the app no longer has, and a server-side dry run. Cancel stops it, and the plan is kept 15 minutes |
+| Deploy output | A batch at most every 100 ms | 1,001 lines logged at once reach the window as 2 messages, every line once and in order (`kube::convert::tests::deploy_output_reaches_the_window_in_batches`), so a build printing hundreds of lines a second updates its Activity job a few times a second |
+| Deploying `samples/compose/shop` to a new k3d cluster | None | Setting up took 44 s and deploying 182 s on Docker Desktop 29.10.2, most of it k3s pulling postgres, redis and nginx (`kube::convert::live`). The whole live test took 83 s with Docker Engine 28.0.4 and 117 s with rootless Podman 6.2.1 on CI's Ubuntu runner |
+| Idle engine calls | Unchanged | 6 a minute while the page shows and none while it's hidden, counted by the polling budget test below |
+| Startup JavaScript | 900 KB | 858 KB, 465 bytes more than main's 858 KB (`scripts/check-bundle.mjs`). The page (25 KB) and its commands (2 KB) load when it opens |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -332,7 +346,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Kubernetes, on Nodes or Pods | 12 (`kube_objects` 4, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
 | Kubernetes, on Helm releases | 8 (`kube_helm_releases` 4, `containers_list` 4) | 0 | 0 |
 | A Helm release | 4 (`containers_list`) | 0 | 0 |
-| Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
+| Images, an image, Settings, an app's Preview for Kubernetes | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
