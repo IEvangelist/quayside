@@ -19,20 +19,23 @@ import { flatten, switchLanguage } from "../lib/i18n";
 import { pseudo } from "../lib/pseudo";
 
 /** The shard's pages, and the id namespaces their messages use. */
-const PAGES = ["ImageDetail", "Images", "KubeBrowser", "Machines", "Models", "NetworkDetail", "Ports", "QuaysideExtension", "Resources", "Security", "Storage", "Templates", "VolumeDetail", "WindowsContainers"];
+const PAGES = ["ImageDetail", "Images", "KubeApp", "KubeBrowser", "Machines", "Models", "NetworkDetail", "Pods", "Ports", "QuaysideExtension", "Resources", "Security", "Storage", "Templates", "Tests", "VolumeDetail", "WindowsContainers"];
 const NAMESPACES = [
   "imageDetail.",
   "images.",
+  "kubeApp.",
   "kubeBrowser.",
   "machines.page.",
   "models.page.",
   "networkDetail.",
+  "pods.page.",
   "ports.",
   "quaysideExtension.",
   "resources.",
   "security.page.",
   "storage.",
   "templates.page.",
+  "tests.page.",
   "volumeDetail.",
   "windowsContainers.page.",
 ];
@@ -45,17 +48,22 @@ const ROUTES = [
   "/kubernetes",
   "/kubernetes?kind=pods",
   "/kubernetes?kind=helm-releases&ns=shop&name=redis",
+  "/apps/k8s/shop/shop",
+  "/apps/k8s/shop/shop?tab=workloads",
   "/volumes",
   "/volumes/shop_pgdata",
   "/networks",
   "/networks?view=list",
   "/networks/shop_backend",
   "/ports",
+  "/pods",
   "/storage",
   "/machines",
   "/machines/wsl/Ubuntu-24.04",
   "/templates",
   "/models",
+  "/tests",
+  "/tests/93eeda7e-d9e6-4e4e-b870-110ba1f97e0c",
   "/security",
   "/ext/hello/home",
   "/windows-containers",
@@ -150,10 +158,12 @@ beforeAll(async () => {
   await Promise.all([
     import("../pages/ImageDetail"),
     import("../pages/Images"),
+    import("../pages/KubeApp"),
     import("../pages/KubeBrowser"),
     import("../pages/Machines"),
     import("../pages/Models"),
     import("../pages/NetworkDetail"),
+    import("../pages/Pods"),
     import("../pages/Ports"),
     import("../pages/QuaysideExtension"),
     import("../components/extensions/Frame"),
@@ -162,6 +172,7 @@ beforeAll(async () => {
     import("../pages/Storage"),
     import("../components/WslDoctor"),
     import("../pages/Templates"),
+    import("../pages/Tests"),
     import("../pages/VolumeDetail"),
     import("../pages/WindowsContainers"),
   ]);

@@ -45,6 +45,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - **Move** goes to and from remote engines, and **Move Here** on the Engines page offers what's on a remote engine too. Before anything moves, Move lists each image and volume that crosses SSH with its size, and folders from this computer stay a blocker there.
 - On Podman, a container's kernel parameters are read from the command that made it, so the `sysctls` row says what it found instead of *Not checked*.
 - `quayside check --engine` and the MCP server's `get_portability` take a remote engine's name.
+### Languages
+
+- With **Preview languages** on in **Settings** > **Labs**, the **Pseudo-locale** and the machine-translated languages now cover Images, Kubernetes, Linux machines, Models, Pods, Ports, Security, Storage, Templates, Tests, Volumes, Networks, Windows containers, extensions' pages and the welcome screen. Switching languages changes them without a reload.
 
 ## [0.12.0] - 2026-12-29
 
