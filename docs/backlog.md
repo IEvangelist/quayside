@@ -41,15 +41,15 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Compose to Kubernetes, with what changes spelled out](specs/w2-compose-to-k8s.md) |  | Done |
 | Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Done |
 | Labs and big bets | [microVM sandboxes on Windows](specs/w3-microvm-windows.md) | `microvm-sandboxes` | Done |
-| Labs and big bets | [An MCP gateway with approvals](specs/w3-mcp-gateway.md) | `mcp-gateway` | Planned |
+| Labs and big bets | [An MCP gateway with approvals](specs/w3-mcp-gateway.md) | `mcp-gateway` | Done |
 | Labs and big bets | [Local domains with HTTPS](specs/w3-local-domains.md) | `local-domains` | Done |
 | Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Done |
-| Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Planned |
+| Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Done |
 | Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Done |
 | Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Done |
 | Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Done |
 | Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Done |
-| Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |
+| Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Done |
 | Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Done |
 | Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Done |
 | Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Done |
@@ -57,18 +57,19 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Release engineering | [More ways to install](specs/w4-packaging.md) |  | Done |
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
-| Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Planned |
-| Security | [Security review 4 fixes](specs/sec-review-4.md) |  | Planned |
+| Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Done |
+| Security | [Security review 4 fixes](specs/sec-review-4.md) |  | Done |
 | Security | [Security review 5 fixes](specs/sec-review-5.md) |  | Planned |
-| Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
+| Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Done |
 | Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Done |
-| Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Planned |
+| Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Done |
 | Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Planned |
-| Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Planned |
-| Gaps | [Docker clients: their trace context and every pipe address](specs/docker-clients.md) |  | Planned |
+| Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Done |
+| Gaps | [Docker clients: their trace context and every pipe address](specs/docker-clients.md) |  | Done |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
-| Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Planned |
-| Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
+| Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Done |
+| Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Done |
+| Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
 | Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Planned |
 
 These need the maintainer rather than code: a SignPath (or Azure Trusted Signing) account and certificate (#14); an Apple Developer ID and notarization credentials (#54); `WINGET_TOKEN` and the first winget-pkgs review; a Chocolatey API key, a Homebrew tap and a Scoop bucket; the Flathub submission; publishing the extension SDK to npm; a live-suite run on an Apple silicon Mac (#52); and asking Microsoft to list Quayside among WSL containers community tools and Aspire to mention it in its Compose deployment docs.
