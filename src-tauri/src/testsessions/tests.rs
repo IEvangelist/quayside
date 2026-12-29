@@ -419,14 +419,45 @@ impl Tests {
     }
 }
 
-async fn until(what: &str, mut check: impl FnMut() -> bool) {
-    for _ in 0..200 {
+async fn until(what: &str, check: impl FnMut() -> bool) {
+    until_or(what, check, String::new).await;
+}
+
+/// Waits up to 10 s, by the clock: a busy CI runner (macOS's has three cores for the whole suite)
+/// can take seconds to run a task Quayside spawned. On a timeout, `state` says why.
+async fn until_or(what: &str, mut check: impl FnMut() -> bool, state: impl Fn() -> String) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         if check() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("timed out waiting until {what}");
+    if check() {
+        return;
+    }
+    panic!("timed out waiting until {what} {}", state());
+}
+
+/// A port nothing listens on, from 20000 to 29999: below every OS's range for ephemeral ports, so
+/// another test binding port 0 can't be handed it between this check and the forward's bind.
+fn free_stable_port() -> u16 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let seed = u64::from(std::process::id()) * 7_919 + super::now_ms().unsigned_abs();
+    loop {
+        let port = 20_000 + ((seed + NEXT.fetch_add(1, Ordering::Relaxed) * 104_729) % 10_000) as u16;
+        if std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+            return port;
+        }
+    }
+}
+
+/// Each stable port binding as `container: state (reason)`, for a timeout's message.
+fn bindings(rec: &Recorder, session: &str) -> String {
+    let detail = rec.detail(session, 0);
+    let list: Vec<String> =
+        detail.iter().flat_map(|d| &d.bindings).map(|b| format!("{}: {} ({})", b.container, b.state, b.reason.as_deref().unwrap_or("-"))).collect();
+    format!("[{}]", list.join(", "))
 }
 
 fn unique(tag: &str) -> String {
@@ -555,9 +586,7 @@ async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
             });
         }
     });
-    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let stable = free.local_addr().unwrap().port();
-    drop(free);
+    let stable = free_stable_port();
     let rec = Recorder::leaked(true);
     rec.set_stable(vec![StablePort { image: "postgres".into(), container_port: 5432, host_port: stable }]);
     let f = from("dotnet");
@@ -573,7 +602,7 @@ async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
             3,
         );
     }
-    until("the stable port listens", || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.state == "listening")).await;
+    until_or("the stable port listens", || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.state == "listening"), || bindings(rec, "db")).await;
     let detail = rec.detail("db", 0).unwrap();
     let second = detail.bindings.iter().find(|b| b.container == "pg-b").unwrap();
     assert_eq!((second.state, second.reason.as_deref()), ("failed", Some(format!("{stable} is already forwarded to pg-a.").as_str())));
@@ -584,7 +613,12 @@ async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
     assert_eq!(&back, b"SELECT 1");
     // Once its container goes, the port is let go; pg-b's container takes it.
     rec.removed("pg-a", None, 10);
-    until("pg-b listens instead", || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.container == "pg-b" && b.state == "listening")).await;
+    until_or(
+        "pg-b listens instead",
+        || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.container == "pg-b" && b.state == "listening"),
+        || bindings(rec, "db"),
+    )
+    .await;
     rec.removed("pg-b", None, 11);
     until("nothing listens", || rec.detail("db", 0).unwrap().bindings.is_empty()).await;
 }
@@ -593,9 +627,7 @@ async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
 /// the next forward waits for the last to close its listener rather than find the port in use.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stable_port_passes_straight_to_the_next_container() {
-    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let stable = free.local_addr().unwrap().port();
-    drop(free);
+    let stable = free_stable_port();
     let rec = Recorder::leaked(true);
     rec.set_stable(vec![StablePort { image: "redis".into(), container_port: 6379, host_port: stable }]);
     let f = from("java");
@@ -613,7 +645,12 @@ async fn a_stable_port_passes_straight_to_the_next_container() {
         );
     }
     for (at, id) in (10..).zip(&ids) {
-        until(&format!("{id} listens"), || rec.detail("run", 0).unwrap().bindings.iter().any(|b| &b.container == id && b.state == "listening")).await;
+        until_or(
+            &format!("{id} listens"),
+            || rec.detail("run", 0).unwrap().bindings.iter().any(|b| &b.container == id && b.state == "listening"),
+            || bindings(rec, "run"),
+        )
+        .await;
         rec.removed(id, None, at);
     }
     until("nothing listens", || rec.detail("run", 0).unwrap().bindings.is_empty()).await;
