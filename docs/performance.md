@@ -580,7 +580,7 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 | CPU while idle | None | 0 ms in 10 s with both listeners and a kept connection open (`idle_proxy_uses_no_cpu`, run alone) |
 | A name's certificate | Made once, then from memory | 31 to 36 ms for the first connection to a name, then 1,000 lookups in 2.9 to 5.5 ms (`certificates_for_a_name_are_made_once_while_a_browser_keeps_asking`). Each lasts 90 days and is made again in its last week; up to 512 are kept |
 | Engine calls | None on a timer | One `inspect` per new container ID, for its `dev.quayside.domain` label, kept by ID. Engine events read the window's list again after a 400 ms pause, and a request for a name nobody has reads it again at most every 2 s |
-| A request on a real engine | None | nginx on WSL Containers 3.1.0 answered `docs.localhost` over HTTPS and `en.docs.localhost` over HTTP through the listeners (`domains::live`, on the test PC) |
+| A request on a real engine | None | nginx answered `docs.localhost` over HTTPS and `en.docs.localhost` over HTTP through the listeners on WSL Containers 3.1.0 (`domains::live`, on the test PC), and on Docker Engine and rootless Podman on GitHub's Ubuntu runner (`live.yml`) |
 | Startup JavaScript | 900 KB | 66 bytes more than without it: the preload list naming the module. The Settings section, its checklist and dialogs load with the Settings page, and the names with the Ports page, a container's page or an app's graph |
 
 ## Benches

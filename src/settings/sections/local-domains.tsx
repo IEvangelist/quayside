@@ -62,7 +62,7 @@ export function useSection(): SettingsSection | null {
           render: () =>
             locked || !feature.available ? null : (
               <Button size="sm" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=local-domains")}>
-                Turn On in Labs
+                Turn On Local Domains…
               </Button>
             ),
         },

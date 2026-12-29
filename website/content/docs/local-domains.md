@@ -10,7 +10,7 @@ With local domains on, every running container that publishes a web port opens a
 
 ## Turn on local domains
 
-Local domains are in [Labs](/docs/labs), off until you turn them on. Select **Turn On in Labs** in **Settings** > **Local domains**, or turn on **Local domains and HTTPS** in **Settings** > **Labs**. Labs lists what changes first:
+Local domains are in [Labs](/docs/labs), off until you turn them on. Select **Turn On Local Domains…** in **Settings** > **Local domains**, or turn on **Local domains and HTTPS** in **Settings** > **Labs**. Labs lists what changes first:
 
 | Change | Details |
 |---|---|

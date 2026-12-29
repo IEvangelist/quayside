@@ -103,7 +103,7 @@ describe("Settings > Local domains", () => {
       </Providers>,
     );
     const off = await screen.findByRole("group", { name: "Local domains" });
-    expect(within(off).getByRole("button", { name: "Turn On in Labs" })).toBeTruthy();
+    expect(within(off).getByRole("button", { name: "Turn On Local Domains…" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Certificate authority" })).toBeNull();
 
     await turn(true);

@@ -897,15 +897,26 @@ pub async fn local_domains_check(name: Option<String>) -> EngineResult<Check> {
     let client = builder.build().map_err(|e| EngineError::Io(e.to_string()))?;
     let started = Instant::now();
     let (status, title, error) = match client.get(&url).send().await {
-        Ok(response) => {
+        Ok(mut response) => {
             let status = response.status().as_u16();
-            let html = response.text().await.unwrap_or_default();
-            (Some(status), crate::endpoints::probe::title(&html.chars().take(64 << 10).collect::<String>()), None)
+            // Enough of the page for its title; a container serving something large isn't read whole.
+            let mut head = Vec::new();
+            while head.len() < CHECK_READ {
+                match response.chunk().await {
+                    Ok(Some(chunk)) => head.extend_from_slice(&chunk),
+                    _ => break,
+                }
+            }
+            head.truncate(CHECK_READ);
+            (Some(status), crate::endpoints::probe::title(&String::from_utf8_lossy(&head)), None)
         }
         Err(e) => (None, None, Some(e.to_string())),
     };
     Ok(Check { name, url, status, title, ms: u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX), trusted: trusted && https, error })
 }
+
+/// How much of a page Check reads, for its title.
+const CHECK_READ: usize = 64 << 10;
 
 /// The hosts-file lines that send the names to this computer, and the command that adds them.
 #[crate::telemetry::command]

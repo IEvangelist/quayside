@@ -203,7 +203,7 @@ Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script
 
 ## Local domains
 
-With **Local domains and HTTPS** on in [Labs](/docs/labs), this section sets up names such as `web.shop.localhost` for your containers: a checklist for listening, the certificate authority and trusting it, with **Trust…** and **Check**, then every name and what it opens, the certificate authority with **Copy Certificate** and **Remove…**, and **Show Hosts Lines…** for programs that don't find the names. While the flag is off, the section has **Turn On in Labs**, and **Remove…** for a certificate authority made before. See [Local domains](/docs/local-domains).
+With **Local domains and HTTPS** on in [Labs](/docs/labs), this section sets up names such as `web.shop.localhost` for your containers: a checklist for listening, the certificate authority and trusting it, with **Trust…** and **Check**, then every name and what it opens, the certificate authority with **Copy Certificate** and **Remove…**, and **Show Hosts Lines…** for programs that don't find the names. While the flag is off, the section has **Turn On Local Domains…**, which opens Labs, and **Remove…** for a certificate authority made before. See [Local domains](/docs/local-domains).
 
 ## Kubernetes
 

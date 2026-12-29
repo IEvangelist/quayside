@@ -54,11 +54,11 @@ export const flows = [
     title: "Turn on local domains in Labs, trust the certificate authority after reading what changes, and open a name",
     route: SETTINGS,
     steps: [
-      { waitFor: button("Turn On in Labs") },
+      { waitFor: button("Turn On Local Domains…") },
       { expect: { text: "Opens each container that publishes a web port at a name such as web.shop.localhost" } },
       // Off, nothing listens and nothing is made.
       { expect: button("Remove…"), count: 0 },
-      { click: button("Turn On in Labs") },
+      { click: button("Turn On Local Domains…") },
       { expectUrl: "#/settings?section=labs" },
       { expect: { role: "group", name: "Turn on Local domains and HTTPS?" } },
       { expect: { text: "Listens on 127.0.0.1 and ::1, ports 80 and 443" } },
@@ -305,7 +305,7 @@ export const flows = [
     route: `?scenario=w3-local-domains-kept${SETTINGS}`,
     steps: [
       { waitFor: { text: "Turn on Local domains to use it" } },
-      { expect: button("Turn On in Labs") },
+      { expect: button("Turn On Local Domains…") },
       { expect: { text: "Quayside local domains 1a2b3c4d" } },
       { click: button("Remove…") },
       { expect: { role: "alertdialog", name: "Remove Quayside local domains 1a2b3c4d?" } },
