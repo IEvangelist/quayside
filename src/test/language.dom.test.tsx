@@ -96,7 +96,7 @@ describe("Settings > Appearance > Language", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Language/ }));
     for (const name of ["Deutsch", "Español", "Français", "日本語", "Português (Brasil)", "中文（简体）"]) {
-      expect(screen.getByRole("option", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) }).textContent).toContain("Not translated yet");
+      expect(screen.getByRole("option", { name: new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`) }).textContent).toContain("Not translated yet");
     }
     expect(screen.getByRole("option", { name: /^Deutsch/ }).textContent).toContain("German");
     expect(screen.getByRole("option", { name: /^Pseudo-locale/ })).toBeTruthy();

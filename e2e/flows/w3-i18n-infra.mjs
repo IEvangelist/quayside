@@ -11,7 +11,7 @@ const FLAGS = ["preview-languages"];
 const picker = { role: "button", name: /Language$/ };
 // In the pseudo-locale the label reads "[Ļáñĝûáĝé …]", so the button is found by its place.
 const trigger = { css: ".language-picker .select-trigger" };
-const option = (name) => ({ click: { role: "option", name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) } });
+const option = (name) => ({ click: { role: "option", name: new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`) } });
 const html = (lang) => ({ expect: { css: "html" }, attr: { lang } });
 const heading = (text) => ({ expect: { role: "heading", name: text, exact: typeof text === "string" } });
 const PSEUDO_SETTINGS = /^\[Šéţţîñĝš/;
