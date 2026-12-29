@@ -46,7 +46,7 @@ For a WSL distro, **Create Distro**:
 
 1. Downloads the file into Quayside's data folder, or uses the one it downloaded before. A download that stalls for a minute stops, and **Cancel** stops it at any point.
 2. Checks the file's SHA-256 against the pinned one. When they differ, Quayside deletes the file and stops before importing anything, and the step names both hashes.
-3. Imports it with `wsl --import` as WSL 2, into a folder of its own in Quayside's data folder, or the empty folder you chose with **Choose Where Its Disk Goes**.
+3. Imports it with `wsl --import` as WSL 2, into a folder of its own in Quayside's data folder, or the empty folder you chose with **Choose Where Its Disk Goes**. Quayside feeds WSL the file itself and checks its SHA-256 again as it goes, holding back the end until it matches, so a file swapped after the check is never imported whole.
 4. Makes your user, with `sudo` that doesn't ask for a password (give it one later with `passwd`), and makes the distro start as that user. Leave the user empty to start as root.
 
 Each step shows how long it took, and the download shows its bytes, speed and time left. The run keeps going when you close the dialog: **Activity** shows it with **Cancel**, and the machine's row shows how far it got. When a step fails or you cancel, Quayside removes the half-made distro and its folder.
@@ -67,7 +67,7 @@ A snapshot of a WSL distro is the distro's files, exported with `wsl --export` a
 
 ::shot machine-snapshots | A distro's snapshots, newest first, with how many it keeps
 
-Each machine keeps the newest five snapshots unless you choose otherwise: 1, 3, 5, 10 or all of them, on its Snapshots tab or for every machine in **Settings** > **Linux machines**. The slots beside the choice fill as snapshots are taken, and the one that goes next says so. Removing a snapshot deletes its file.
+Each machine keeps the newest five snapshots unless you choose otherwise: 1, 3, 5, 10 or all of them, on its Snapshots tab or for every machine in **Settings** > **Linux machines**. The slots beside the choice fill as snapshots are taken, and the one that goes next says so. Removing a snapshot deletes its file. A snapshot an agent takes only ever pushes out another agent's: when the slots are full of yours, Quayside keeps them all and says how many it has over the count.
 
 **Restore** puts a snapshot back:
 
@@ -78,9 +78,13 @@ Each machine keeps the newest five snapshots unless you choose otherwise: 1, 3, 
 
 ::shot machine-restore | Restoring in place, keeping a snapshot of the distro as it is now
 
+Quayside keeps each snapshot's SHA-256, taken as it wrote the file, in `machines.json`, and checks it when you restore: in place, before it removes anything, and again as WSL reads the file. A snapshot whose file changed since, such as one another account on the computer swapped, isn't restored, and the step says so. Take a new one, or restore another. Snapshots taken before Quayside kept a hash restore as before.
+
+::shot sec-review-4-changed | Restoring in place stops at its first step, Check the snapshot, since the file changed after Quayside took it, and skips the rest
+
 Docker inside a distro, turned on in Settings > WSL distros after the snapshot was taken, isn't in the snapshot's files. Restoring in place turns the switch off and says so, so turn it on again there.
 
-Lima keeps its own snapshots inside each QEMU instance (`limactl snapshot`), and restores them in place only; instances on Apple's Virtualization framework (vz) have none. Quayside removes only the ones it took when it keeps the newest. Apple's container machines and Podman machines have no snapshots.
+Lima keeps its own snapshots inside each QEMU instance (`limactl snapshot`), and restores them in place only; instances on Apple's Virtualization framework (vz) have none. Quayside removes only the ones it took when it keeps the newest, and the tag of one an agent took ends in `-agent`, so an agent's snapshot pushes out only another agent's there too. Apple's container machines and Podman machines have no snapshots.
 
 ## From the command line and agents
 
@@ -92,7 +96,9 @@ quayside machines start Ubuntu-24.04
 quayside machines snapshot Ubuntu-24.04 --note "Before the upgrade" --stop
 ```
 
-Agents connected to the [MCP server](/docs/mcp-server) get `list_machines` and `machine_action` (start, stop or snapshot) in the `machines` toolset, while the flag is on. A snapshot an agent takes says so on the machine's rail. [Command line](/docs/command-line) and [MCP server](/docs/mcp-server) have the details.
+Agents connected to the [MCP server](/docs/mcp-server) get `list_machines` and `machine_action` (start, stop or snapshot) in the `machines` toolset, while the flag is on. Quayside asks you about each action on its own, so allowing an agent to start a machine for the session doesn't let it stop one or take a snapshot. When an agent's snapshot would push out an older one an agent took, the prompt names the one it deletes and asks every time. A snapshot an agent takes says so on the machine's rail. [Command line](/docs/command-line) and [MCP server](/docs/mcp-server) have the details.
+
+::shot sec-review-4-agent-prompt | An agent asks to take a snapshot of Ubuntu-24.04, and the prompt says it deletes the snapshot from 18 December, which an agent took, with Deny focused and no choice to allow it for the session
 
 ## Files Quayside keeps
 
@@ -101,6 +107,8 @@ Agents connected to the [MCP server](/docs/mcp-server) get `list_machines` and `
 | Downloaded root file systems | `machines\downloads` |
 | Disks of distros Quayside made | `machines\wsl\<name>` |
 | Snapshots | `snapshots\wsl\<name>` |
-| What it made, its snapshots and how many each keeps | `machines.json` |
+| What it made, its snapshots, each one's SHA-256 and how many each keeps | `machines.json` |
+
+When you choose a data folder in [Storage](/docs/storage#permissions-on-quaysides-folders), the `machines` and `snapshots` folders Quayside makes in it are readable only by you, SYSTEM and administrators, since a snapshot holds everything in a distro, keys included.
 
 Turning the flag off leaves your machines and snapshots as they are. Delete snapshots from a machine's page, or with the machine.

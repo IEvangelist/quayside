@@ -24,7 +24,7 @@
   },
   {
     "id": "machine-new",
-    "alt": "New Machine's review for a distro named ubuntu, before it changes anything. Quayside will download Ubuntu 24.04 LTS, about 389 MB from releases.ubuntu.com; check its SHA-256, which has to be bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e; import it as ubuntu, with the wsl --import command it runs; make the user dev, with sudo that doesn't ask for a password; and start as dev. A note says Quayside checks the file's SHA-256 against the one pinned in this version of Quayside and stops before importing anything if they differ. Back and Create Distro close the dialog.",
+    "alt": "New Machine's review for a distro named ubuntu, before it changes anything. Quayside will download Ubuntu 24.04 LTS, about 389 MB from releases.ubuntu.com; check its SHA-256, which has to be bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e; import it as ubuntu, with the wsl --import command it runs, fed the file as Quayside checks its SHA-256 again; make the user dev, with sudo that doesn't ask for a password; and start as dev. A note says Quayside checks the file's SHA-256 against the one pinned in this version of Quayside before importing it, and again as WSL reads it, and stops if they differ. Back and Create Distro close the dialog.",
     "route": "?flags=linux-machines#/machines",
     "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "New Machine…" } }, { "wait": 600 }, { "click": { "role": "button", "name": "Review…" } }, { "wait": 600 }],
     "settle": 500

@@ -106,7 +106,13 @@ fn label(text: &str) -> String {
 
 /// `<service>.<branch>.<project>.localhost`, the name local domains gives a stack's service.
 pub fn domain_name(service: &str, slug: &str, base: &str) -> String {
-    format!("{}.{}.{}.localhost", label(service), label(slug), label(base))
+    format!("{}.{}", label(service), domain_space(slug, base))
+}
+
+/// `<branch>.<project>.localhost`, which a stack's services are named under. A label there counts
+/// for a stack's containers, though it's under the app it came from rather than its own project.
+pub fn domain_space(slug: &str, base: &str) -> String {
+    format!("{}.{}.localhost", label(slug), label(base))
 }
 
 /// The project with the stack's changes made.

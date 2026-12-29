@@ -414,7 +414,7 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
           <p className="wsl-card-note">
             <ShieldCheck size={14} aria-hidden="true" />
             <span>
-              Quayside checks the file's SHA-256 against the one pinned in this version of Quayside and stops before importing anything if they differ.
+              Quayside checks the file's SHA-256 against the one pinned in this version of Quayside before importing it, and again as WSL reads it, and stops if they differ.
               {plan.downloadBytes == null && " The file is downloaded already, so this starts at once."}
             </span>
           </p>

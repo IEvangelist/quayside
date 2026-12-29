@@ -23,8 +23,11 @@ const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Builds a child process that never shows a console window and dies with its owner. Tools that
 /// make connections of their own (docker, kubectl, helm and the scanners) get Quayside's proxy
-/// and added certificates through their environment (`http::tools`).
+/// and added certificates through their environment (`http::tools`). A program Quayside downloaded
+/// is checked as `programs` says before it runs: the async helpers below check it first and say
+/// why one is refused; here, one found changed is deleted, so it can't start whoever builds this.
 pub fn command(exe: &Path, args: &[String]) -> Command {
+    let _ = crate::programs::check_blocking(exe);
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // wsl.exe writes UTF-16 unless asked for UTF-8.
@@ -184,6 +187,7 @@ async fn read_tail(pipe: Option<impl AsyncRead + Unpin>, keep: usize) -> EngineR
 }
 
 async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
+    crate::programs::check(exe).await?;
     let output = finish(command(exe, args).spawn()?, timeout, None).await?;
     Ok((
         Captured {
@@ -198,7 +202,11 @@ async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> Engi
 /// Runs a command and returns stdout as raw bytes (file contents, images), recorded like any call.
 pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Vec<u8>> {
     let started = crate::telemetry::start();
-    let result = async { finish(command(exe, args).spawn()?, timeout, None).await }.await;
+    let result = async {
+        crate::programs::check(exe).await?;
+        finish(command(exe, args).spawn()?, timeout, None).await
+    }
+    .await;
     let kind = crate::telemetry::CallKind::Command;
     match result {
         Ok(output) if output.status.success() => {
@@ -221,6 +229,7 @@ pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> Engine
 pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: Duration) -> EngineResult<String> {
     let started = crate::telemetry::start();
     let result = async {
+        crate::programs::check(exe).await?;
         let mut cmd = command(exe, args);
         cmd.stdin(Stdio::piped());
         finish(cmd.spawn()?, timeout, Some(input)).await
@@ -250,6 +259,7 @@ pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: 
 pub async fn run_in(exe: &Path, args: &[String], cwd: &Path, timeout: Duration) -> EngineResult<String> {
     let started = crate::telemetry::start();
     let result = async {
+        crate::programs::check(exe).await?;
         let mut cmd = command(exe, args);
         cmd.current_dir(cwd);
         finish(cmd.spawn()?, timeout, None).await

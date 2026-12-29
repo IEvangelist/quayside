@@ -181,6 +181,12 @@ async fn move_quayside(to: Option<PathBuf>, log: &mut (dyn FnMut(String) + Send)
     for (name, old, new) in &moving {
         log(format!("Copying {name}…"));
         let fresh = vacant(new);
+        // Made private first, so everything copied into it is too.
+        if to.is_some()
+            && let Err(e) = places::make_private(new)
+        {
+            log(format!("Couldn't make {} private: {e}", new.display()));
+        }
         copy_folder(old.clone(), new.clone(), log).await?;
         if fresh {
             copies.0.push(new.clone());

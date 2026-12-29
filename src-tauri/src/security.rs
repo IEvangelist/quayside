@@ -619,7 +619,14 @@ pub(crate) fn unpack(bytes: Vec<u8>, name: &str, exe: &str, dir: &Path) -> Engin
     });
     let result = match written {
         Ok(n) if n > MAX_EXECUTABLE => Err(too_large()),
-        Ok(_) => fs::rename(&tmp, dir.join(exe)).map_err(|e| EngineError::Io(e.to_string())),
+        Ok(_) => {
+            let installed = dir.join(exe);
+            fs::rename(&tmp, &installed).map_err(|e| EngineError::Io(e.to_string()))?;
+            // What `programs` checks it against when another account could have changed it.
+            let sha256 = crate::programs::sha256_file(&installed).map_err(|e| EngineError::Io(e.to_string()))?;
+            crate::programs::record(&installed, &sha256);
+            Ok(())
+        }
         Err(e) => Err(EngineError::Io(e.to_string())),
     };
     if result.is_err() {

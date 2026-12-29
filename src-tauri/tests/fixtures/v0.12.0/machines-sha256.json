@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "keepDefault": 5,
+  "keep": {},
+  "made": {
+    "wsl/dev": {
+      "image": "alpine-3.25",
+      "user": "dev",
+      "createdMs": 1797066000000,
+      "from": null
+    }
+  },
+  "snapshots": [
+    {
+      "id": "20261228-142501",
+      "machine": "wsl/dev",
+      "provider": "wsl",
+      "name": "dev",
+      "takenMs": 1798467901000,
+      "file": "wsl/dev/20261228-142501.tar.zst",
+      "bytes": 4812345,
+      "tarBytes": 12582912,
+      "tookMs": 1900,
+      "note": null,
+      "version": 2,
+      "defaultUid": 1000,
+      "os": "Alpine 3.25",
+      "docker": false,
+      "reason": "you",
+      "sha256": "9f2c1d7e4b8a6035c1e9d2f7a4b8c6e0d3f1a5b9c7e2d4f6a8b0c2e4f6a8b0c2"
+    },
+    {
+      "id": "20261228-150002",
+      "machine": "wsl/dev",
+      "provider": "wsl",
+      "name": "dev",
+      "takenMs": 1798470002000,
+      "file": "wsl/dev/20261228-150002.tar.zst",
+      "bytes": 4823456,
+      "tarBytes": 12601344,
+      "tookMs": 1850,
+      "note": null,
+      "version": 2,
+      "defaultUid": 1000,
+      "os": "Alpine 3.25",
+      "docker": false,
+      "reason": "agent",
+      "sha256": "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c"
+    }
+  ]
+}

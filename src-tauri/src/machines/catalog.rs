@@ -1,8 +1,8 @@
 //! What a new machine starts from. Each WSL root file system is pinned to one file and its SHA-256,
 //! taken from Microsoft's own list of WSL distros (`microsoft/WSL`, `distributions/DistributionInfo.json`)
-//! or, for Alpine, from Alpine's release folder, and checked after the download, before
-//! `wsl --import` reads a byte of it. Lima's templates pin their images themselves, and Apple's
-//! machine image is pinned by its digest.
+//! or, for Alpine, from Alpine's release folder, checked after the download and again as it streams
+//! into `wsl --import`. Lima's templates pin their images themselves, and Apple's machine image is
+//! pinned by its digest.
 
 use serde::Serialize;
 

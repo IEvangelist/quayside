@@ -7,7 +7,13 @@
 //! new distro from it, or replaces the distro's disk with it, keeping a snapshot of what was there
 //! first unless asked not to. Lima keeps its own snapshots inside a QEMU instance's disk; Quayside
 //! lists, takes, applies and deletes them with `limactl snapshot`. Each machine keeps its newest few
-//! (5 unless Settings or the machine say otherwise), and older ones go when a new one is taken.
+//! (5 unless Settings or the machine say otherwise), and older ones go when a new one is taken; a
+//! snapshot an agent takes only ever pushes out snapshots agents took.
+//!
+//! A WSL snapshot's SHA-256 is taken as it's written and kept in `machines.json`, in the private
+//! config folder rather than beside the file, and restoring checks the file against it as it
+//! streams into `wsl --import`: the end of the stream waits for the check, so a file that changed
+//! since it was taken is never imported whole.
 
 use std::{
     collections::BTreeMap,
@@ -19,6 +25,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
@@ -93,6 +100,10 @@ pub struct Snapshot {
     pub docker: bool,
     #[serde(default = "you")]
     pub reason: Reason,
+    /// Its file's SHA-256, taken as the file was written. Restoring checks the file against it; a
+    /// snapshot taken before Quayside kept one has none.
+    #[serde(default)]
+    pub sha256: Option<String>,
 }
 
 /// A machine Quayside made.
@@ -191,6 +202,67 @@ impl Store {
         self.snapshots = kept;
         dropped
     }
+
+    /// Adds a new snapshot and drops what it pushes out past what its machine keeps: the oldest
+    /// of any for one you took, and only ones agents took for an agent's (`agent_pushes_out`).
+    /// Returns what it dropped and how many it kept past the count because they're yours.
+    pub fn add(&mut self, snapshot: Snapshot) -> (u32, Vec<Snapshot>, u32) {
+        let (machine, reason) = (snapshot.machine.clone(), snapshot.reason);
+        let keep = self.keep_of(&machine);
+        if reason != Reason::Agent {
+            self.snapshots.push(snapshot);
+            return (keep, self.prune(&machine, keep), 0);
+        }
+        let (out, over) = agent_pushes_out(&self.of(&machine), keep);
+        let (kept, dropped): (Vec<Snapshot>, Vec<Snapshot>) =
+            std::mem::take(&mut self.snapshots).into_iter().partition(|s| s.machine != machine || !out.iter().any(|o| o.id == s.id));
+        self.snapshots = kept;
+        self.snapshots.push(snapshot);
+        (keep, dropped, over)
+    }
+}
+
+/// What one more snapshot an agent takes pushes out of `list`, a machine's snapshots that count
+/// toward the newest `keep` it keeps: only snapshots agents took, oldest first, never one you took
+/// or one kept before a restore. Also how many it keeps past `keep` because they aren't an agent's.
+pub fn agent_pushes_out(list: &[Snapshot], keep: u32) -> (Vec<Snapshot>, u32) {
+    if keep == 0 {
+        return (Vec::new(), 0);
+    }
+    let excess = (list.len() + 1).saturating_sub(keep as usize);
+    let mut agents: Vec<&Snapshot> = list.iter().filter(|s| s.reason == Reason::Agent).collect();
+    agents.sort_by(|a, b| a.taken_ms.cmp(&b.taken_ms).then_with(|| a.id.cmp(&b.id)));
+    let out: Vec<Snapshot> = agents.into_iter().take(excess).cloned().collect();
+    let over = (excess - out.len()) as u32;
+    (out, over)
+}
+
+/// "12 December", or "12 December 2025" in another year: the day a snapshot was taken, in UTC as
+/// its id is.
+pub fn day_text(taken_ms: u64, now_ms: u64) -> String {
+    let at = |ms: u64| time::OffsetDateTime::from_unix_timestamp((ms / 1000) as i64).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    let (taken, now) = (at(taken_ms), at(now_ms));
+    if taken.year() == now.year() { format!("{} {}", taken.day(), taken.month()) } else { format!("{} {} {}", taken.day(), taken.month(), taken.year()) }
+}
+
+/// What an agent's prompt says the snapshot it asks for deletes, when it deletes any.
+pub fn deletes_text(out: &[Snapshot], now_ms: u64) -> Option<String> {
+    let mut days: Vec<String> = Vec::new();
+    for s in out {
+        let day = day_text(s.taken_ms, now_ms);
+        if !days.contains(&day) {
+            days.push(day);
+        }
+    }
+    let days = match days.as_slice() {
+        [] => return None,
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    Some(match out.len() {
+        1 => format!("Deletes the snapshot from {days}, which an agent took."),
+        n => format!("Deletes {n} snapshots agents took, from {days}."),
+    })
 }
 
 /// A snapshot's id from when it was taken, `20261228-142501`, with `-2` and on when two share a second.
@@ -339,7 +411,7 @@ pub async fn take(
 ) -> EngineResult<Report> {
     match machine.provider {
         Provider::Wsl => super::wsl::snapshot(look, machine, note, stop, reason, token, send).await,
-        Provider::Lima => super::lima::snapshot_take(look, machine, note, token, send).await,
+        Provider::Lima => super::lima::snapshot_take(look, machine, note, reason, token, send).await,
         _ => Err(EngineError::Unsupported(machine.can.snapshot.reason.clone().unwrap_or_default())),
     }
 }
@@ -372,18 +444,39 @@ pub async fn restore(
     }
 }
 
-/// Records a new snapshot and drops the oldest past what the machine keeps.
-pub fn record(look: &Look, snapshot: Snapshot) -> EngineResult<(u32, Vec<Snapshot>)> {
-    let machine = snapshot.machine.clone();
-    let (keep, dropped) = Store::update(&look.data_dir, |store| {
-        store.snapshots.push(snapshot);
-        let keep = store.keep_of(&machine);
-        (keep, store.prune(&machine, keep))
-    })?;
+/// What adding a snapshot did to its machine's others.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Added {
+    /// How many the machine keeps.
+    pub keep: u32,
+    pub dropped: Vec<Snapshot>,
+    /// How many it has past `keep`, because an agent's snapshot never removes yours.
+    pub over: u32,
+}
+
+/// Records a new snapshot and drops what it pushes out past what the machine keeps.
+pub fn record(look: &Look, snapshot: Snapshot) -> EngineResult<Added> {
+    let (keep, dropped, over) = Store::update(&look.data_dir, |store| store.add(snapshot))?;
     for s in &dropped {
         remove_file(&look.snapshots_dir(), s);
     }
-    Ok((keep, dropped))
+    Ok(Added { keep, dropped, over })
+}
+
+/// What one more snapshot an agent takes of `machine` would delete, for the prompt that asks for
+/// it, and how many it would keep past the count.
+pub async fn agent_plan(look: &Look, machine: &Machine) -> EngineResult<(Vec<Snapshot>, u32)> {
+    match machine.provider {
+        Provider::Lima => {
+            let keep = Store::load(&look.data_dir).keep_of(&machine.id);
+            let ours: Vec<Snapshot> = super::lima::snapshots(look, machine).await?.into_iter().filter(|s| super::lima::ours(&s.id)).collect();
+            Ok(agent_pushes_out(&ours, keep))
+        }
+        _ => {
+            let store = Store::load(&look.data_dir);
+            Ok(agent_pushes_out(&store.of(&machine.id), store.keep_of(&machine.id)))
+        }
+    }
 }
 
 /// "Took 812 MB from 2.1 GB in 41 s".
@@ -396,12 +489,25 @@ pub fn seconds(d: Duration) -> String {
     if s < 10.0 { format!("{s:.1} s") } else { format!("{:.0} s", s) }
 }
 
-/// The verdict a finished snapshot gets.
-pub fn taken_verdict(timeline: &mut Timeline<'_>, name: &str, snapshot: &Snapshot, dropped: usize) -> Report {
-    let mut summary = format!("Took a snapshot of {name}: {}.", size_text(snapshot.bytes));
-    if dropped > 0 {
-        summary.push_str(&format!(" {} older {} went to keep the newest.", dropped, if dropped == 1 { "one" } else { "ones" }));
+/// What a new snapshot did to the others, after the sentence saying it was taken.
+pub fn added_text(name: &str, reason: Reason, added: &Added) -> String {
+    let mut text = String::new();
+    let dropped = added.dropped.len();
+    match (dropped, reason) {
+        (0, _) => {}
+        (1, Reason::Agent) => text.push_str(&format!(" An older one an agent took went to keep the newest {}.", added.keep)),
+        (n, Reason::Agent) => text.push_str(&format!(" {n} older ones agents took went to keep the newest {}.", added.keep)),
+        (n, _) => text.push_str(&format!(" {} older {} went to keep the newest.", n, if n == 1 { "one" } else { "ones" })),
     }
+    if added.over > 0 {
+        text.push_str(&format!(" {name} keeps {}, but an agent's snapshot never removes yours, so it has {} now.", added.keep, added.keep + added.over));
+    }
+    text
+}
+
+/// The verdict a finished snapshot gets.
+pub fn taken_verdict(timeline: &mut Timeline<'_>, name: &str, snapshot: &Snapshot, added: &Added) -> Report {
+    let summary = format!("Took a snapshot of {name}: {}.{}", size_text(snapshot.bytes), added_text(name, snapshot.reason, added));
     timeline.verdict(StepStatus::Pass, summary)
 }
 
@@ -429,15 +535,52 @@ async fn exited(child: &mut tokio::process::Child, exe: &Path, out: String, err:
     if status.success() { Ok(()) } else { Err(crate::streams::exit_error(exe, status.code(), &err, &out)) }
 }
 
+/// A writer that hashes what goes through it, so a snapshot's SHA-256 is taken while it's written.
+struct HashWrite<W: Write> {
+    inner: W,
+    hasher: Sha256,
+}
+
+impl<W: Write> Write for HashWrite<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// A reader that hashes what it reads, so a file is checked as it streams into an import.
+struct HashRead<R: Read> {
+    inner: R,
+    hasher: Sha256,
+}
+
+impl<R: Read> Read for HashRead<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+fn hex(hasher: Sha256) -> String {
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Streams a command's output (`wsl --export <distro> -`) through zstd into `to`, reporting the bytes
-/// read. Returns the bytes it read and the file's size. A failed or cancelled run leaves no file.
+/// read. Returns the bytes it read, the file's size and its SHA-256, taken as it was written. A
+/// failed or cancelled run leaves no file.
 pub async fn export_zstd(
     exe: &Path,
     args: &[String],
     to: &Path,
     token: &CancellationToken,
     progress: &mut (dyn FnMut(u64) + Send),
-) -> EngineResult<(u64, u64)> {
+) -> EngineResult<(u64, u64, String)> {
     let _live = crate::streams::live();
     let started = crate::telemetry::start();
     let result = export_zstd_untimed(exe, args, to, token, progress).await;
@@ -454,7 +597,7 @@ async fn export_zstd_untimed(
     to: &Path,
     token: &CancellationToken,
     progress: &mut (dyn FnMut(u64) + Send),
-) -> EngineResult<(u64, u64)> {
+) -> EngineResult<(u64, u64, String)> {
     if let Some(parent) = to.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(|e| EngineError::Io(format!("Quayside couldn't make {}: {e}", parent.display())))?;
     }
@@ -464,14 +607,14 @@ async fn export_zstd_untimed(
     let errors = tokio::spawn(tail(child.stderr.take()));
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(8);
     let path = to.to_path_buf();
-    let writer = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
-        let file = std::fs::File::create(&path)?;
+    let writer = tokio::task::spawn_blocking(move || -> std::io::Result<(u64, String)> {
+        let file = HashWrite { inner: std::fs::File::create(&path)?, hasher: Sha256::new() };
         let mut zstd = zstd::stream::write::Encoder::new(std::io::BufWriter::with_capacity(CHUNK, file), LEVEL)?;
         while let Some(chunk) = rx.blocking_recv() {
             zstd.write_all(&chunk)?;
         }
-        zstd.finish()?.flush()?;
-        Ok(std::fs::metadata(&path)?.len())
+        let file = zstd.finish()?.into_inner().map_err(|e| e.into_error())?;
+        Ok((std::fs::metadata(&path)?.len(), hex(file.hasher)))
     });
     let mut read = 0u64;
     let mut out_tail: Vec<u8> = Vec::new();
@@ -506,36 +649,100 @@ async fn export_zstd_untimed(
     // A tar starts with a header: printable text there is an error message, not a file system.
     let out = if read < 4096 { String::from_utf8_lossy(&out_tail).replace('\0', "") } else { String::new() };
     exited(&mut child, exe, out, err).await?;
-    let written = written.map_err(|e| EngineError::Io(format!("Quayside couldn't write the snapshot: {e}")))?;
+    let (written, sha256) = written.map_err(|e| EngineError::Io(format!("Quayside couldn't write the snapshot: {e}")))?;
     if read == 0 {
         return Err(EngineError::Command { message: "The export was empty.".into(), detail: None });
     }
-    Ok((read, written))
+    Ok((read, written, sha256))
 }
 
-/// Feeds a zstd file, decompressed, to a command's input (`wsl --import <distro> <folder> -`),
-/// reporting the bytes fed. Returns how many.
-pub async fn import_zstd(exe: &Path, args: &[String], from: &Path, token: &CancellationToken, progress: &mut (dyn FnMut(u64) + Send)) -> EngineResult<u64> {
-    let _live = crate::streams::live();
-    let started = crate::telemetry::start();
-    let path = from.to_path_buf();
-    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Vec<u8>>>(8);
-    let reader = tokio::task::spawn_blocking(move || {
-        let run = || -> std::io::Result<()> {
-            let mut zstd = zstd::stream::read::Decoder::new(std::fs::File::open(&path)?)?;
-            loop {
-                let mut chunk = vec![0u8; CHUNK];
-                let n = zstd.read(&mut chunk)?;
-                if n == 0 {
-                    return Ok(());
-                }
-                chunk.truncate(n);
-                if tx.blocking_send(Ok(chunk)).is_err() {
+/// What a file streamed into an import must hash to, and the error for one that doesn't, given
+/// what it should be and what it is.
+#[derive(Clone, Copy)]
+pub struct Check<'a> {
+    pub sha256: &'a str,
+    pub changed: fn(&str, &str) -> EngineError,
+}
+
+/// What restoring a snapshot that changed since it was taken says.
+pub const CHANGED: &str = "This snapshot changed since Quayside took it, so Quayside didn't restore it. Take a new one, or restore another.";
+
+/// The error for a snapshot whose SHA-256 isn't the one recorded when it was taken.
+pub fn snapshot_changed(expected: &str, actual: &str) -> EngineError {
+    EngineError::Command { message: CHANGED.into(), detail: Some(format!("Expected {expected}\nGot      {actual}")) }
+}
+
+/// The bytes of a stream held back from an import until the file's hash is checked: an import that
+/// stops short of its end can't finish, so a file that changed is never imported whole.
+const HOLD: usize = 1 << 20;
+
+/// A `Check` the reading thread owns.
+type Expect = (String, fn(&str, &str) -> EngineError);
+
+/// Reads `path` into `tx` for an import, through zstd when `zstd` is set, hashing the file as it
+/// goes. The last `HOLD` bytes go only once the hash matches `check`; when it doesn't, an error
+/// goes instead. Runs on the blocking pool.
+fn stream_file(path: &Path, zstd: bool, check: Option<Expect>, tx: &tokio::sync::mpsc::Sender<EngineResult<Vec<u8>>>) -> EngineResult<()> {
+    let unreadable = |e: std::io::Error| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display()));
+    let mut file = HashRead { inner: std::fs::File::open(path).map_err(unreadable)?, hasher: Sha256::new() };
+    let mut held: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
+    let mut held_bytes = 0usize;
+    {
+        let mut source: Box<dyn Read + '_> =
+            if zstd { Box::new(zstd::stream::read::Decoder::new(&mut file).map_err(unreadable)?) } else { Box::new(&mut file) };
+        loop {
+            let mut chunk = vec![0u8; CHUNK];
+            let n = source.read(&mut chunk).map_err(unreadable)?;
+            if n == 0 {
+                break;
+            }
+            chunk.truncate(n);
+            held_bytes += n;
+            held.push_back(chunk);
+            while held.front().is_some_and(|front| held_bytes - front.len() >= HOLD) {
+                let Some(front) = held.pop_front() else { break };
+                held_bytes -= front.len();
+                if tx.blocking_send(Ok(front)).is_err() {
                     return Ok(());
                 }
             }
-        };
-        if let Err(e) = run() {
+        }
+    }
+    // Anything after the compressed data is part of the file too.
+    std::io::copy(&mut file, &mut std::io::sink()).map_err(unreadable)?;
+    if let Some((expected, changed)) = check {
+        let actual = hex(file.hasher);
+        if !actual.eq_ignore_ascii_case(&expected) {
+            return Err(changed(&expected, &actual));
+        }
+    }
+    for chunk in held {
+        if tx.blocking_send(Ok(chunk)).is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Feeds a file to a command's input (`wsl --import <distro> <folder> -`), decompressed from zstd
+/// when `zstd` is set, reporting the bytes fed. With `check`, the file is hashed as it streams, and a
+/// file that doesn't match stops the import before its end. Returns how many bytes it fed.
+pub async fn import_file(
+    exe: &Path,
+    args: &[String],
+    from: &Path,
+    zstd: bool,
+    check: Option<Check<'_>>,
+    token: &CancellationToken,
+    progress: &mut (dyn FnMut(u64) + Send),
+) -> EngineResult<u64> {
+    let _live = crate::streams::live();
+    let started = crate::telemetry::start();
+    let path = from.to_path_buf();
+    let check = check.map(|c| (c.sha256.to_string(), c.changed));
+    let (tx, rx) = tokio::sync::mpsc::channel::<EngineResult<Vec<u8>>>(8);
+    let reader = tokio::task::spawn_blocking(move || {
+        if let Err(e) = stream_file(&path, zstd, check, &tx) {
             let _ = tx.blocking_send(Err(e));
         }
     });
@@ -543,6 +750,19 @@ pub async fn import_zstd(exe: &Path, args: &[String], from: &Path, token: &Cance
     let _ = reader.await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
+}
+
+/// Feeds a zstd file, decompressed, to a command's input, as `import_file` does: a snapshot,
+/// checked against the SHA-256 recorded when it was taken when there is one.
+pub async fn import_zstd(
+    exe: &Path,
+    args: &[String],
+    from: &Path,
+    sha256: Option<&str>,
+    token: &CancellationToken,
+    progress: &mut (dyn FnMut(u64) + Send),
+) -> EngineResult<u64> {
+    import_file(exe, args, from, true, sha256.map(|sha256| Check { sha256, changed: snapshot_changed }), token, progress).await
 }
 
 /// Pipes one command's output into another's input (`wsl --export a -` into `wsl --import b … -`).
@@ -559,7 +779,7 @@ pub async fn pipe(
     cli::contain(&source);
     let mut stdout = source.stdout.take().ok_or_else(|| EngineError::Io("Quayside couldn't read the export.".into()))?;
     let errors = tokio::spawn(tail(source.stderr.take()));
-    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Vec<u8>>>(8);
+    let (tx, rx) = tokio::sync::mpsc::channel::<EngineResult<Vec<u8>>>(8);
     let pump = tokio::spawn(async move {
         loop {
             let mut chunk = vec![0u8; CHUNK];
@@ -572,7 +792,7 @@ pub async fn pipe(
                     }
                 }
                 Err(e) => {
-                    let _ = tx.send(Err(e)).await;
+                    let _ = tx.send(Err(EngineError::Io(format!("Quayside couldn't read the export: {e}")))).await;
                     return;
                 }
             }
@@ -590,11 +810,12 @@ pub async fn pipe(
     result
 }
 
-/// Writes what arrives on `rx` to a new command's input, then waits for it to finish.
+/// Writes what arrives on `rx` to a new command's input, then waits for it to finish. An error on
+/// `rx` stops the command before its input ends.
 async fn feed(
     exe: &Path,
     args: &[String],
-    mut rx: tokio::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>,
+    mut rx: tokio::sync::mpsc::Receiver<EngineResult<Vec<u8>>>,
     token: &CancellationToken,
     progress: &mut (dyn FnMut(u64) + Send),
 ) -> EngineResult<u64> {
@@ -619,7 +840,7 @@ async fn feed(
             None => break,
             Some(Err(e)) => {
                 let _ = child.kill().await;
-                return Err(EngineError::Io(format!("Quayside couldn't read the snapshot: {e}")));
+                return Err(e);
             }
             Some(Ok(chunk)) => chunk,
         };

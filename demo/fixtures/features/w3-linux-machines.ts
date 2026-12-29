@@ -406,7 +406,7 @@ function plan(request: CreateRequest): CreatePlan | Promise<never> {
       steps: [
         { id: "download", title: `Download ${d.title}`, detail: cached.has(d.id) ? `Downloaded before, to ${file}` : `About ${sizeText(d.bytes)} from ${d.host}` },
         { id: "verify", title: "Check its SHA-256", detail: `It has to be ${d.sha256}` },
-        { id: "import", title: `Import it as ${name}`, detail: `wsl --import ${name} "${location}" "${file}" --version 2` },
+        { id: "import", title: `Import it as ${name}`, detail: `wsl --import ${name} "${location}" - --version 2, fed ${file} as Quayside checks its SHA-256 again` },
         ...(user
           ? [
               { id: "user", title: `Make the user ${user}`, detail: "With sudo that doesn't ask for a password. Give it one later with passwd." },
@@ -450,7 +450,7 @@ function plan(request: CreateRequest): CreatePlan | Promise<never> {
 
 // ───────────── Runs ─────────────
 
-interface Play {
+export interface Play {
   id: string;
   title: string;
   ms: number;
@@ -466,7 +466,7 @@ interface Play {
  * Plays a run's steps in order, each for its time, sending the report as the backend does: on each
  * change and every 100 ms while bytes move. Cancel sends the Cancelled verdict before rejecting.
  */
-function play(jobId: string | undefined, channel: unknown, action: MachineReport["action"], provider: Provider, name: string, steps: Play[], done: () => string): Promise<MachineReport> {
+export function play(jobId: string | undefined, channel: unknown, action: MachineReport["action"], provider: Provider, name: string, steps: Play[], done: () => string): Promise<MachineReport> {
   const send = sender<MachineReport>(channel);
   const report: MachineReport = { action, provider, machine: name, startedMs: Date.now(), steps: steps.map((s) => ({ id: s.id, title: s.title, status: "pending", summary: "", elapsedMs: null })), transfer: null, verdict: null };
   const emit = () => send(structuredClone(report));
@@ -630,6 +630,7 @@ function restore(m: DemoMachine, s: DemoSnapshot, mode: RestoreMode, jobId: stri
     });
   }
   const steps: Play[] = [
+    { id: "check", title: "Check the snapshot", ms: 500, summary: "Unchanged since it was taken" },
     ...(mode.keepCurrent ? [{ id: "keep", title: `Keep a snapshot of ${m.name} as it is`, ms: 3800, bytes: Math.round((m.diskBytes ?? GB) * 0.62), total: m.diskBytes, summary: `Kept: ${sizeText((m.diskBytes ?? GB) * 0.11)}` }] : []),
     { id: "stop", title: `Stop ${m.name}`, ms: 600, summary: "Stopped" },
     { id: "remove", title: `Remove ${m.name}'s disk`, ms: 900, summary: "Removed" },

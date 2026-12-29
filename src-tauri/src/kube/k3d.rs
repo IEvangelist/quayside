@@ -182,6 +182,8 @@ pub async fn runner(backend: &Backend, data_dir: &Path, token: &CancellationToke
     }
     if let Some(distro) = wsl_distro(backend) {
         let k3d = dockertools::ensure_kube_tool(data_dir, Tool::K3d, true, token, log).await?;
+        // It runs inside the distro, where Quayside's own check of what it runs can't see it.
+        crate::programs::check(&k3d).await?;
         let inside = cli::run(&backend.exe, &strings(&["-d", distro, "--exec", "wslpath", "-u", &k3d.display().to_string()]), QUERY_TIMEOUT).await?;
         let mut prefix = strings(&["-d", distro, "--exec", "env"]);
         prefix.extend(image_env().into_iter().map(|(k, v)| format!("{k}={v}")));
@@ -205,6 +207,7 @@ pub async fn runner(backend: &Backend, data_dir: &Path, token: &CancellationToke
         )));
     }
     let k3d = dockertools::ensure_kube_tool(data_dir, Tool::K3d, false, token, log).await?;
+    crate::programs::check(&k3d).await?;
     let mut env = vec![("DOCKER_HOST".to_string(), host.clone())];
     if let Some(socket) = host.strip_prefix("unix://") {
         env.push(("DOCKER_SOCK".into(), socket.to_string()));

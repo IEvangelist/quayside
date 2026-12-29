@@ -112,10 +112,22 @@ pub async fn detect() -> Detection {
             Err(e) => (String::new(), Some(e.to_string())),
         }
     };
-    let docker = docker_cli(DATA_DIR.get().map(PathBuf::as_path));
+    let mut docker = docker_cli(DATA_DIR.get().map(PathBuf::as_path));
+    // Quayside's docker CLI runs every command here, so it's checked, as `programs` says, before it
+    // runs; one found changed is deleted, and Set up downloads it again.
+    let mut changed = None;
+    if let Some(cli) = &docker
+        && let Err(e) = crate::programs::check(cli).await
+    {
+        changed = Some(e.to_string());
+        docker = None;
+    }
     let mut state = state(&status, &version_text, docker.is_some());
     if let (EngineState::Unreachable { reason, .. }, Some(error)) = (&mut state, version_error) {
         *reason = error;
+    }
+    if let (EngineState::SetupRequired { reason, .. }, Some(changed)) = (&mut state, changed) {
+        *reason = changed;
     }
     // Until Quayside has its docker CLI, the backend is Apple's own CLI, which only starts and sets up.
     let (exe, prefix) = match docker {

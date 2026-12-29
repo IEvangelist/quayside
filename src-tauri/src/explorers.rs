@@ -221,7 +221,10 @@ pub async fn install(data_dir: &Path, kind: ExplorerKind, token: &CancellationTo
         if result.is_err() {
             let _ = fs::remove_file(&tmp);
         }
-        Ok(result?)
+        result?;
+        // What `programs` checks it against when another account could have changed it.
+        crate::programs::record(&dir.join(&file), &sha256_hex(&exe));
+        Ok(())
     })
     .await
     .map_err(|e| EngineError::Io(e.to_string()))??;

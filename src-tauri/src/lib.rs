@@ -54,6 +54,7 @@ mod podman;
 mod policy;
 mod portability;
 mod preflight;
+mod programs;
 mod sbom;
 mod pty;
 mod sandbox;

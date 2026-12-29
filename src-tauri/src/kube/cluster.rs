@@ -1075,6 +1075,8 @@ pub async fn install_kubectl(data_dir: &Path, token: &CancellationToken, log: Lo
     let bytes = fetch(&format!("kubectl {KUBECTL_VERSION}"), &pin, token, log).await?;
     let path = tools_dir(data_dir).join(exe_name("kubectl"));
     crate::dockertools::write_executable(&path, &bytes)?;
+    // What `programs` checks it against when another account could have changed it.
+    crate::programs::record(&path, &crate::security::sha256_hex(&bytes));
     log(format!("kubectl {KUBECTL_VERSION} verified and installed in {}", path.display()));
     Ok(path)
 }

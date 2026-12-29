@@ -78,7 +78,11 @@ where
 {
     let _live = crate::streams::live();
     let started = crate::telemetry::start();
-    let result = stream_pty_untimed(exe, args, cancel, on_line).await;
+    let result = async {
+        crate::programs::check(exe).await?;
+        stream_pty_untimed(exe, args, cancel, on_line).await
+    }
+    .await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }

@@ -1,7 +1,7 @@
 [
   {
     "id": "local-domains",
-    "alt": "Settings > Local domains. A banner says names open over HTTPS without a warning and plain HTTP redirects to HTTPS. The checklist passes every step: HTTP on port 80 and HTTPS on port 443 at 127.0.0.1 and ::1, the certificate authority Quayside local domains 1a2b3c4d, Windows trusts it, and api.shop.localhost answered HTTP 200. Names lists each name with the container and port it opens: api.shop.localhost, aspire-dashboard.localhost, docs.localhost and every name under it from the docs-site container's label, and web.shop.localhost, with each container's own name.",
+    "alt": "Settings > Local domains. A banner says names open over HTTPS without a warning and plain HTTP redirects to HTTPS. The checklist passes every step: HTTP on port 80 and HTTPS on port 443 at 127.0.0.1 and ::1, the certificate authority Quayside local domains 1a2b3c4d, Windows trusts it, and api.shop.localhost answered HTTP 200. Names lists each name with the container and port it opens: api.shop.localhost, aspire-dashboard.localhost, docs.localhost and every name under it from the label of docs-site, the docs app's web service, which opens at web.docs.localhost too, and web.shop.localhost, with each container's own name.",
     "route": "?flags=local-domains&scenario=w3-local-domains-trusted#/settings?section=local-domains",
     "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Check", "exact": true } }, { "wait": 900 }],
     "height": 1000,

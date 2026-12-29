@@ -102,6 +102,12 @@ Below the VMs are the memory settings in `.wslconfig`, which **Settings** > **WS
 
 **Move…** asks for a folder and moves that data there. The engine stops while it moves and starts again from the new folder with its images, containers and volumes. Quayside's own row holds build history, scanners, the AI runtime, downloads and the layer cache; once moved, **Use Default Folder** puts them back. A Docker Engine that Docker Desktop hosts has no **Move…** button, because Docker Desktop sets where its disk goes. The move runs in [Activity](/docs/activity), and [Engines](/docs/engines#engine-data-on-disk) covers how each engine moves.
 
+### Permissions on Quayside's folders
+
+A folder you choose on another drive, such as `D:\Containers`, often lets every account on the computer change what's in it, since that's how Windows sets up a new drive. So the folders Quayside makes in it (`builds`, `tools`, `ai`, `downloads`, `layers`, `sboms`, and Linux machines' `machines` and `snapshots`) let only you, SYSTEM and administrators in, and don't take the drive's permissions. Quayside makes them that way and, for folders made before, changes them the next time it starts. The folder you chose keeps its own permissions. On macOS and Linux, the folders are readable only by you (mode 0700). A drive formatted FAT32 or exFAT, such as many USB drives, has no permissions to set, so keep Quayside's data off one when others use the computer.
+
+Programs Quayside downloads into `tools` and `ai`, such as the Docker CLI, the scanners and the AI runtime, run as they are while those folders let in only you, SYSTEM and administrators, since only they could change them. When Quayside can't close a folder up, as on a FAT32 or exFAT drive or a network share, it checks each program against the SHA-256 it recorded when it downloaded it, the first time the program runs after Quayside starts. A folder Quayside closes up on its first start after an update was open until then, so it checks every program recorded there once, in the background. One that changed is deleted rather than run, its download shows again, and running it says why until you download it again.
+
 ## Engine disks
 
 On Windows, **Engine disks** lists Docker Engine (when it runs in a WSL distro) and Quayside's [Kubernetes cluster](/docs/kubernetes), with how full each one's disk is, how much is free and how large it can grow. A stopped engine shows only how large its disk can grow; start it to see how full it is.

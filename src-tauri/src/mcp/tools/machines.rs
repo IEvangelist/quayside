@@ -1,15 +1,19 @@
 //! The machines tools (Labs: Linux machines): the Linux machines on this computer, and starting,
 //! stopping or taking a snapshot of one, for an agent helping someone with WSL distros, Podman or
 //! Lima. Making, restoring and deleting machines stay in Quayside's window, where the user sees
-//! what changes. A change asks under the machine's own grant scope, never an engine's.
+//! what changes. Each action on each machine asks under a grant scope of its own, never an
+//! engine's, so allowing Start for the session allows no Stop or Snapshot. A snapshot an agent
+//! takes only pushes out snapshots agents took; when it will delete one, the prompt names it and
+//! asks every time.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Consent, Ctx, Job, Spec, Stop, ask_with};
+use super::{Consent, Ctx, Effect, Job, Spec, Stop, ask_tool};
 use crate::{
     engine::model::EngineKind,
     machines::{self, Action, Look, Machine, MachineState, snapshots},
+    mcp::confirm,
 };
 
 fn look(ctx: &Ctx) -> Look {
@@ -65,7 +69,7 @@ pub(super) async fn action(ctx: &Ctx, spec: &Spec, a: ActionArgs, consent: &mut 
         Some(engine) => format!(" {} runs in it, so its containers stop too.", engine.display_name()),
         None => String::new(),
     };
-    let (title, detail, ability) = match a.action.as_str() {
+    let (title, mut detail, ability) = match a.action.as_str() {
         "start" => (format!("Start {name}?"), format!("Starts the {noun} {name}."), &m.can.start),
         "stop" => (format!("Stop {name}?"), format!("Stops the {noun} {name}, and every program running in it.{engine_note}"), &m.can.stop),
         "snapshot" => (
@@ -79,10 +83,18 @@ pub(super) async fn action(ctx: &Ctx, spec: &Spec, a: ActionArgs, consent: &mut 
     if a.action == "start" && m.state == MachineState::Running {
         return Ok(format!("{name} is already running."));
     }
+    let note = if a.action == "snapshot" { snapshots::check_note(a.note)? } else { None };
+    let mut effect = spec.effect;
+    if a.action == "snapshot"
+        && let Some(deletes) = snapshots::deletes_text(&snapshots::agent_plan(&look, &m).await?.0, super::now_ms())
+    {
+        detail.push(' ');
+        detail.push_str(&deletes);
+        effect = Effect::Destroy;
+    }
     let engine = m.engine.or(ctx.host.active()).unwrap_or(EngineKind::Wslc);
-    ask_with(ctx, spec, engine, &format!("machine:{}", m.id), title, detail, None, consent).await?;
+    ask_tool(ctx, spec.name, effect, engine, &confirm::machine_scope(&m.id, &a.action), title, detail, None, Vec::new(), Vec::new(), consent).await?;
     if a.action == "snapshot" {
-        let note = snapshots::check_note(a.note)?;
         let job = Job::start(ctx, engine, "task", format!("Take a snapshot of {name}"), format!("Took a snapshot of {name}"))?;
         let token = job.token.clone();
         let quiet = |_: &machines::Report| {};
