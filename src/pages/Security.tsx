@@ -8,6 +8,7 @@ import { ListStates } from "../components/ListStates";
 import { ScannerCard, scannedWith, scanRuns, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
 import { SyftCard } from "../components/Packages";
 import { ActionMenu, Button, EmptyState, IconButton, SearchFilter } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
@@ -110,6 +111,7 @@ export function SecurityPage() {
           )}
         </div>
         <div className="header-actions">
+          <RefreshButton list="images" />
           <Button variant="primary" icon={ShieldCheck} isDisabled={!canScan || rows.length === 0} onPress={scanAll}>
             Scan All
           </Button>

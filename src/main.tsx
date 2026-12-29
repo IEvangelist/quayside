@@ -15,9 +15,11 @@ import { TooltipLayer } from "./components/Tooltips";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { reportUncaughtErrors } from "./lib/diagnostics";
 import { platform } from "./lib/platform";
+import { followWindowFocus } from "./lib/windowFocus";
 import "./styles/app.css";
 
 reportUncaughtErrors();
+followWindowFocus();
 // Styles follow the OS: macOS's traffic lights sit over the title bar, for one.
 document.documentElement.dataset.platform = platform;
 

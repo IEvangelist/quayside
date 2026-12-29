@@ -32,6 +32,7 @@ import { PageHeading } from "../components/PageHeading";
 import { Snippet } from "../components/Snippet";
 import { containerLamp, IdCode, Lamp, Ports } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { api, type Container, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -187,6 +188,7 @@ export function PodsPage() {
           {count != null && <span className="page-meta">{pluralize(count, "pod")}</span>}
         </div>
         <div className="header-actions">
+          <RefreshButton list="pods" />
           <Button variant="quiet" icon={FileCode} onPress={() => openPodmanDialog({ kind: "play" })}>
             Play Kubernetes YAML…
           </Button>

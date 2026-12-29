@@ -6,6 +6,7 @@ import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
 import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter, Segmented } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { NetworkMap } from "../components/Graphs";
 import { TraceDialog } from "../components/NetDiag";
 import type { Network } from "../lib/api";
@@ -135,6 +136,7 @@ export function VolumesPage() {
           {data && <span className="page-meta">{pluralize(all.length, "volume")}</span>}
         </div>
         <div className="header-actions">
+          <RefreshButton list="volumes" />
           <Button
             variant="quiet"
             icon={Eraser}
@@ -374,6 +376,7 @@ export function NetworksPage() {
           )}
         </div>
         <div className="header-actions">
+          <RefreshButton list="networks" />
           <Button
             variant="quiet"
             icon={Eraser}

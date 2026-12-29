@@ -247,6 +247,7 @@ While Podman is your engine, the sidebar has **Pods**, with tabs for pods, secre
 
 ### Fixes
 
+- Lists read themselves again when you come back to Quayside from another window, so an image you pull or load in a terminal shows up without switching pages. The Images, Containers, Apps, Pods, Volumes, Networks and Security pages have a refresh button that says when the list was last read and spins while it reads again, the same as <kbd>F5</kbd> ([#98](https://github.com/IEvangelist/quayside/issues/98)).
 - On Windows, when Quayside can't take `\\.\pipe\docker_engine` or `\\.\pipe\quayside-docker`, it asks Windows who holds the pipe instead of assuming Docker Desktop or Podman. When it's another account on the computer or a sandboxed program, **Settings** > **Docker API** and an insight warn that Docker tools reach that program, and Quayside serves its own endpoint on a pipe name nobody else can guess, which the `quayside` context and WSL distros follow.
 - On Windows, `quayside` and `quayside mcp` no longer talk to a pipe that a sandboxed program running as you made under Quayside's name while Quayside wasn't running. They already refused one owned by another account.
 - The call log masks a password in the arguments of `quayside sandbox exec`, such as `--password` or MySQL's `-p`.

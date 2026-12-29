@@ -8,6 +8,7 @@ import { ContainerArt } from "../components/art";
 import { containerOpsMenu, runContainerOp } from "../components/ContainerOps";
 import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { api, engineCli, supportOf, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -456,6 +457,7 @@ export function ContainersPage() {
           )}
         </div>
         <div className="header-actions">
+          <RefreshButton list="containers" />
           <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || prune.isPending} isPending={prune.isPending} onPress={cleanUp}>
             Remove Stopped
           </Button>

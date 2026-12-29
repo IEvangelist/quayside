@@ -1069,6 +1069,35 @@ button.engine-card2[data-hovered] .engine-card2-action:not([data-primary]) {
   opacity: var(--opacity-quiet);
 }
 
+.btn-icon[data-pending] svg {
+  animation: spin var(--loop-spin) linear infinite;
+}
+
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.refresh-when {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* On a narrow window the time moves into the button's tooltip, so the header's actions keep their rows. */
+@media (max-width: 1180px) {
+  .refresh-when {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-icon[data-pending] svg {
+    animation: none;
+  }
+}
+
 /* ───────────── Fields ───────────── */
 
 .field {

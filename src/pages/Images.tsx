@@ -7,6 +7,7 @@ import { IdCode, Lamp } from "../components/status";
 import { RunDialog } from "../components/RunDialog";
 import { importMenu, useImageActions } from "../components/ImageActions";
 import { ActionMenu, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -249,6 +250,7 @@ export function ImagesPage() {
           )}
         </div>
         <div className="header-actions">
+          <RefreshButton list="images" />
           <ActionMenu
             label="Clean up images"
             actions={[

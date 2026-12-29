@@ -42,6 +42,7 @@ import { Lamp, openPort, Ports, type LampSpec } from "../components/status";
 import { browserUrl, savedBrowserPorts } from "../lib/endpoints";
 import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
 import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
 import { useActivity } from "../lib/activity";
@@ -290,6 +291,7 @@ export function AppsPage() {
           {data && <span className="page-meta">{pluralize(all.length, "app")}</span>}
         </div>
         <div className="header-actions">
+          <RefreshButton list="apps" />
           <KubeControls />
           <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
             Publish from Aspire…
