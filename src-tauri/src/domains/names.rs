@@ -449,16 +449,25 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], known: &Known
         });
     }
     routes.sort_by(|a, b| a.name.cmp(&b.name));
-    let exact = routes.iter().enumerate().filter(|(_, r)| !r.name.starts_with("*.")).map(|(i, r)| (r.name.clone(), i)).collect();
-    let mut wildcards: Vec<(String, usize)> = routes.iter().enumerate().filter_map(|(i, r)| r.name.strip_prefix('*').map(|s| (s.to_string(), i))).collect();
-    wildcards.sort_by_key(|w| std::cmp::Reverse(w.0.len()));
+    let (exact, wildcards) = index(&routes);
     Table { engine, routes, conflicts, problems, exact, wildcards }
 }
 
+/// Where each name is in `routes`: exact names, and wildcards longest first.
+fn index(routes: &[Route]) -> (HashMap<String, usize>, Vec<(String, usize)>) {
+    let exact = routes.iter().enumerate().filter(|(_, r)| !r.name.starts_with("*.")).map(|(i, r)| (r.name.clone(), i)).collect();
+    let mut wildcards: Vec<(String, usize)> = routes.iter().enumerate().filter_map(|(i, r)| r.name.strip_prefix('*').map(|s| (s.to_string(), i))).collect();
+    wildcards.sort_by_key(|w| std::cmp::Reverse(w.0.len()));
+    (exact, wildcards)
+}
+
 impl Table {
-    /// No routes, for `engine`.
-    pub fn empty(engine: Option<EngineKind>) -> Table {
-        Table { engine, ..Table::default() }
+    /// The routes `keep` returns, as it returns them, with the same conflicts and problems: a
+    /// remote engine's names, each sent to its port's forward here (`remote`).
+    pub fn keep(self, keep: impl FnMut(Route) -> Option<Route>) -> Table {
+        let routes: Vec<Route> = self.routes.into_iter().filter_map(keep).collect();
+        let (exact, wildcards) = index(&routes);
+        Table { engine: self.engine, routes, conflicts: self.conflicts, problems: self.problems, exact, wildcards }
     }
 }
 

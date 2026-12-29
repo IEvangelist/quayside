@@ -107,6 +107,12 @@ impl Target {
     }
 
     fn base(&self) -> Vec<String> {
+        self.base_with(true)
+    }
+
+    /// Every call's options. `clear` drops the forwards `~/.ssh/config` asks for, which a port
+    /// forward can't do: ssh clears the command line's `-L` with them.
+    fn base_with(&self, clear: bool) -> Vec<String> {
         let mut args = Vec::new();
         let mut opt = |value: String| {
             args.push("-o".to_string());
@@ -118,8 +124,9 @@ impl Target {
         opt("ServerAliveCountMax=3".into());
         opt("UpdateHostKeys=no".into());
         opt("CheckHostIP=no".into());
-        // Nothing from ~/.ssh/config may open listeners here, forward the agent or run commands.
-        opt("ClearAllForwardings=yes".into());
+        // Nothing from ~/.ssh/config may open listeners here, forward the agent or run commands. A
+        // port forward keeps its own -L, so it checks the config has no forwards first (`ports`).
+        opt(format!("ClearAllForwardings={}", if clear { "yes" } else { "no" }));
         opt("ForwardAgent=no".into());
         opt("ForwardX11=no".into());
         opt("PermitLocalCommand=no".into());
@@ -166,6 +173,27 @@ impl Target {
                 args.push("-v".into());
             }
         }
+        args
+    }
+
+    /// The options for a port forward (`ports`): every call's, keeping the forward's own `-L`s, on
+    /// a connection of its own (a forward added to a shared connection outlives the `ssh` that
+    /// asked for it, so stopping that `ssh` wouldn't end it), and exiting when a listener can't
+    /// open rather than running without it. `-v` makes ssh say when each listener opens and why a
+    /// connection through it failed. `GatewayPorts=no` keeps a listener off every other address.
+    pub fn forward_options(&self) -> Vec<String> {
+        let mut args = self.base_with(false);
+        for value in [
+            "StrictHostKeyChecking=yes".to_string(),
+            format!("UserKnownHostsFile={}", known_hosts_option(&self.known_hosts)),
+            "ExitOnForwardFailure=yes".into(),
+            "GatewayPorts=no".into(),
+            "Tunnel=no".into(),
+        ] {
+            args.extend(["-o".into(), value]);
+        }
+        args.extend(self.sharing(false));
+        args.push("-v".into());
         args
     }
 

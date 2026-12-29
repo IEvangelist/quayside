@@ -22,6 +22,7 @@ fn the_remote_engines_file_as_it_shipped_still_loads() {
     let podman = &engines[1];
     assert_eq!(podman.identity, Identity::Agent);
     assert_eq!(podman.url(), "ssh://gpu.lab.example/run/user/1000/podman/podman.sock", "a Podman connection carries the socket");
+    assert!(engines.iter().all(|e| e.forward_apps.is_empty()), "0.12.0 kept no app's ports forwarded");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -41,11 +42,13 @@ fn saving_keeps_names_unique_and_round_trips() {
         socket: None,
         terminal: None,
         added_ms: 1,
+        forward_apps: vec!["shop".into()],
     };
     save_to(&dir, std::slice::from_ref(&engine)).unwrap();
     assert_eq!(load_from(&dir), vec![engine.clone()]);
     let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
     assert_eq!(written["version"], 1);
+    assert_eq!(written["engines"][0]["forwardApps"], serde_json::json!(["shop"]));
     assert_eq!(new_id(&[engine]).len(), 8);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -164,6 +167,7 @@ fn remote_engines_say_what_they_cant_do_from_here() {
         socket: None,
         terminal: None,
         added_ms: 0,
+        forward_apps: Vec::new(),
     };
     let notes = notes(&engine);
     let unsupported = |feature: &str| notes.iter().any(|c| c.feature == feature && matches!(c.support, Support::Unsupported { .. }));
@@ -205,5 +209,6 @@ fn notes_for(kind: RemoteKind) -> Vec<Capability> {
         socket: None,
         terminal: None,
         added_ms: 0,
+        forward_apps: Vec::new(),
     })
 }

@@ -14,6 +14,9 @@
 //!
 //! For your own terminal, Quayside also makes a Docker context (`quayside-<name>`, host `ssh://…`)
 //! or a Podman connection, and removes it with the engine (`contexts`).
+//!
+//! A port the engine publishes on its host can be forwarded to this computer's loopback addresses
+//! over SSH, one port or every port of an app (`ports`, docs/specs/remote-ports.md).
 
 pub mod check;
 pub mod commands;
@@ -21,6 +24,7 @@ pub mod config;
 pub mod contexts;
 pub mod forward;
 pub mod heartbeat;
+pub mod ports;
 pub mod ssh;
 pub mod uri;
 
@@ -107,6 +111,10 @@ pub struct RemoteEngine {
     pub terminal: Option<String>,
     #[serde(default)]
     pub added_ms: u64,
+    /// Apps whose published ports Quayside keeps forwarded to this computer while the engine is
+    /// in use (Forward This App's Ports, `ports`), by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forward_apps: Vec<String>,
 }
 
 impl RemoteEngine {
@@ -201,6 +209,18 @@ pub fn forget(id: &str) -> EngineResult<()> {
     let mut engines = load_from(&dir);
     engines.retain(|e| e.id != id);
     save_to(&dir, &engines)
+}
+
+/// Changes the saved engine `id` in place, and returns it as saved.
+pub fn update(id: &str, change: impl FnOnce(&mut RemoteEngine)) -> EngineResult<RemoteEngine> {
+    let _saving = SAVING.lock_safe();
+    let dir = data_dir();
+    let mut engines = load_from(&dir);
+    let engine = engines.iter_mut().find(|e| e.id == id).ok_or_else(|| EngineError::InvalidInput("That remote engine is gone.".into()))?;
+    change(engine);
+    let saved = engine.clone();
+    save_to(&dir, &engines)?;
+    Ok(saved)
 }
 
 /// A new engine's id: eight hex digits no other engine has.

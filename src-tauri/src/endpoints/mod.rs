@@ -135,6 +135,10 @@ pub struct Endpoint {
     /// The loopback address `probe` asks (`127.0.0.1:8080`), or none when it isn't asked: UDP,
     /// a port published on one other address, or a program that can't answer now.
     pub check: Option<String>,
+    /// On a remote engine: the port on its host, and its forward to this computer when there is
+    /// one (`engine::remote::ports::localize`). None on this computer's engines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<crate::engine::remote::ports::RemoteSide>,
 }
 
 /// Where a program on this computer reaches a port published on `ip`, who else can, and the
@@ -235,6 +239,7 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], sandboxes: &[
             },
             engine: None,
             check: check.filter(|_| phase == Phase::Live),
+            remote: None,
         });
     }
     out.sort_by(|a, b| (a.host_port, a.protocol, &a.id).cmp(&(b.host_port, b.protocol, &b.id)));
@@ -276,6 +281,7 @@ fn container_endpoint(
         target,
         engine: Some(engine),
         check: check.filter(|_| protocol == Protocol::Tcp && phase == Phase::Live),
+        remote: None,
     }
 }
 
@@ -315,6 +321,8 @@ pub async fn collect(backend: Option<&Backend>, data_dir: &Path, forwards: &[For
         None => Vec::new(),
     };
     let mut endpoints = build(backend.map(|b| b.kind), &containers, &crate::sandbox::load(data_dir), forwards);
+    // A remote engine's ports are where it is, unless they're forwarded here.
+    crate::engine::remote::ports::localize(&mut endpoints, backend.and_then(Backend::remote).as_ref());
     crate::domains::add_endpoints(&mut endpoints);
     Ok(described(endpoints).await)
 }
@@ -416,6 +424,9 @@ pub fn endpoints_list(state: State<'_, AppState>, forwards: State<'_, Forwards>,
     }
     let containers: Vec<Container> = containers.into_iter().map(Listed::into_container).collect();
     let mut list = build(Some(engine), &containers, &crate::sandbox::load(&state.data_dir()), &forwards.list());
+    // A remote engine's ports are where it is, unless they're forwarded here.
+    let remote = state.active().filter(|a| a.kind == engine).and_then(|a| a.remote);
+    crate::engine::remote::ports::localize(&mut list, remote.as_ref());
     crate::domains::add_endpoints(&mut list);
     Ok(list)
 }

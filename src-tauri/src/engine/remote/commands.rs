@@ -17,6 +17,7 @@ use super::{
     config::{self, SshHost},
     contexts, forward,
     heartbeat::{self, Latency},
+    ports,
     ssh::{self, KeyFile, Mode, Target},
     uri,
 };
@@ -178,7 +179,7 @@ fn checked(engine: &RemoteEngine) -> Checked {
     }
 }
 
-fn target_of(engine: &RemoteEngine, data: &Path) -> EngineResult<Target> {
+pub(super) fn target_of(engine: &RemoteEngine, data: &Path) -> EngineResult<Target> {
     let ssh = ssh::client().ok_or_else(|| EngineError::NotReady { engine: engine.name.clone(), detail: no_client() })?;
     if let Some(key) = engine.key().filter(|k| !k.is_file()) {
         return Err(EngineError::InvalidInput(format!("The key file {} is gone. Edit {} to choose another.", key.display(), engine.name)));
@@ -315,6 +316,7 @@ pub async fn remote_engine_add(
         socket: socket.or_else(|| previous.as_ref().and_then(|p| p.socket.clone())),
         terminal: None,
         added_ms: previous.as_ref().map(|p| p.added_ms).unwrap_or_else(now_ms),
+        forward_apps: previous.as_ref().map(|p| p.forward_apps.clone()).unwrap_or_default(),
     };
     // A changed engine's old context goes first, so a rename doesn't leave one behind.
     if let Some(previous) = &previous {
@@ -488,6 +490,8 @@ async fn select(app: &AppHandle, state: &AppState, engine: &RemoteEngine) -> Eng
     if let Ok(target) = target_of(engine, &data) {
         heartbeat::start(app.clone(), engine.id.clone(), target);
     }
+    // The apps whose ports this engine keeps forwarded get them again.
+    ports::engine_ready(app, engine, &active);
     Ok(active)
 }
 
@@ -499,17 +503,19 @@ pub async fn restore(app: &AppHandle, state: &AppState, id: &str) -> Option<Acti
 }
 
 /// Called whenever the engine in use changes: a remote engine that isn't in use anymore stops its
-/// endpoint and readings.
+/// endpoint, readings and port forwards.
 pub fn activated(previous: Option<&Backend>, next: &Backend) {
     let Some(previous) = previous.filter(|p| p.prefix != next.prefix) else { return };
     if let super::Location::Remote(remote) = previous.location() {
         forward::stop(&remote.id);
         heartbeat::stop(&remote.id);
+        ports::engine_changed(&remote.id);
     }
 }
 
-/// On exit: endpoints and readings stop.
+/// On exit: endpoints, readings and port forwards stop.
 pub fn shut_down() {
     forward::stop_all();
     heartbeat::stop_all();
+    ports::stop_all();
 }

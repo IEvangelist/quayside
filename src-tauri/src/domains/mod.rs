@@ -23,6 +23,7 @@ pub mod hosts;
 mod live;
 pub mod names;
 pub mod proxy;
+pub mod remote;
 #[cfg(test)]
 mod tests;
 pub mod trust;
@@ -165,6 +166,8 @@ pub struct Status {
     /// Why names can't open the active engine's containers, when they can't.
     pub unsupported: Option<String>,
     pub routes: Vec<RouteView>,
+    /// On a remote engine: names whose container's port isn't forwarded here yet.
+    pub waiting: Vec<remote::Waiting>,
     pub conflicts: Vec<names::Conflict>,
     pub problems: Vec<names::Problem>,
     /// Requests passed to containers since Quayside started listening.
@@ -191,6 +194,8 @@ struct Inner {
     trusted: bool,
     starting: bool,
     unsupported: Option<String>,
+    /// A remote engine's names whose ports aren't forwarded here.
+    waiting: Vec<remote::Waiting>,
     /// A fingerprint of the container list the routes were last built from.
     seen: u64,
 }
@@ -470,25 +475,24 @@ fn refresh_now() {
     }
 }
 
+/// A remote engine's forwards changed: its names follow them.
+pub fn forwards_changed() {
+    let remote = APP.get().and_then(|app| app.try_state::<AppState>()).and_then(|state| state.active()).is_some_and(|a| a.remote.is_some());
+    if remote {
+        refresh_now();
+    }
+}
+
 /// Reads the active engine's containers and builds the routes from them.
 async fn refresh() {
     let Some(state) = APP.get().and_then(|app| app.try_state::<AppState>()) else { return };
     let Some(active) = state.active() else {
-        publish(DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1, names::Table::default(), None);
+        publish(DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1, names::Table::default(), None, Vec::new());
         return;
     };
-    if let Some(remote) = active.remote {
-        let why = format!(
-            "{} runs on {}, so its containers' ports aren't on this computer. Local domains open containers on this computer's engines.",
-            active.kind.display_name(),
-            remote.name
-        );
-        publish(DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1, names::Table::empty(Some(active.kind)), Some(why));
-        return;
-    }
     let Ok(backend) = state.backend_for(active.kind) else { return };
     if let Ok(list) = backend.containers().await {
-        apply(Some(&backend), active.kind, &list).await;
+        apply(Some(&backend), active.kind, active.remote.as_ref(), &list).await;
     }
 }
 
@@ -499,9 +503,7 @@ pub fn saw(engine: EngineKind, list: &[Container]) {
         return;
     }
     let Some(state) = APP.get().and_then(|app| app.try_state::<AppState>()) else { return };
-    if !state.active().is_some_and(|a| a.kind == engine && a.remote.is_none()) {
-        return;
-    }
+    let Some(active) = state.active().filter(|a| a.kind == engine) else { return };
     let seen = fingerprint(list);
     {
         let mut inner = DOMAINS.inner.lock_safe();
@@ -512,7 +514,7 @@ pub fn saw(engine: EngineKind, list: &[Container]) {
     }
     let Ok(backend) = state.backend_for(engine) else { return };
     let list = list.to_vec();
-    tauri::async_runtime::spawn(async move { apply(Some(&backend), engine, &list).await });
+    tauri::async_runtime::spawn(async move { apply(Some(&backend), engine, active.remote.as_ref(), &list).await });
 }
 
 /// What the routes depend on in a container list.
@@ -572,7 +574,7 @@ async fn stack_spaces(engine: EngineKind) -> HashMap<String, String> {
     tokio::task::spawn_blocking(move || crate::stacks::domain_spaces(&dir, engine)).await.unwrap_or_default()
 }
 
-async fn apply(backend: Option<&Backend>, engine: EngineKind, list: &[Container]) {
+async fn apply(backend: Option<&Backend>, engine: EngineKind, remote: Option<&crate::engine::remote::RemoteRef>, list: &[Container]) {
     let build = DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1;
     let unknown: Vec<String> = {
         let labels = DOMAINS.labels.lock_safe();
@@ -606,19 +608,42 @@ async fn apply(backend: Option<&Backend>, engine: EngineKind, list: &[Container]
         cache.retain(|id, _| list.iter().any(|c| &c.id == id));
         cache.clone()
     };
-    let stacks = if labels.values().any(|l| l.compose) { stack_spaces(engine).await } else { HashMap::new() };
-    publish(build, names::build(Some(engine), list, &names::Known { labels, stacks }), None);
+    match remote {
+        // A remote engine's names go through its ports' forwards here. Its stacks aren't in this
+        // computer's records, so none of their spaces apply.
+        Some(remote) => {
+            let known = names::Known { labels, stacks: HashMap::new() };
+            let (table, waiting) = remote::table(engine, list, &known, &crate::engine::remote::ports::forwards_of(&remote.id));
+            publish(build, table, None, waiting);
+        }
+        None => {
+            let stacks = if labels.values().any(|l| l.compose) { stack_spaces(engine).await } else { HashMap::new() };
+            publish(build, names::build(Some(engine), list, &names::Known { labels, stacks }), None, Vec::new());
+        }
+    }
 }
 
 /// Keeps `table` unless a newer build has started since `build` did, and tells the window when
 /// the names changed.
-fn publish(build: u64, table: names::Table, unsupported: Option<String>) {
+fn publish(build: u64, table: names::Table, unsupported: Option<String>, waiting: Vec<remote::Waiting>) {
     if DOMAINS.builds.load(Ordering::SeqCst) != build || !running() {
         return;
     }
-    let signature = table.signature() ^ unsupported.as_ref().map_or(0, |u| u.len() as u64);
+    let waits = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for w in &waiting {
+            (&w.name, &w.container_id, w.container_port).hash(&mut hasher);
+        }
+        hasher.finish()
+    };
+    let signature = table.signature() ^ unsupported.as_ref().map_or(0, |u| u.len() as u64) ^ waits.rotate_left(1);
     DOMAINS.shared.set_table(table);
-    DOMAINS.inner.lock_safe().unsupported = unsupported;
+    {
+        let mut inner = DOMAINS.inner.lock_safe();
+        inner.unsupported = unsupported;
+        inner.waiting = waiting;
+    }
     if DOMAINS.sent.swap(signature, Ordering::SeqCst) != signature {
         emit();
     }
@@ -706,6 +731,7 @@ pub fn status() -> Status {
         engine: table.engine,
         unsupported: inner.unsupported.clone(),
         routes: table.routes.iter().map(|r| RouteView { route: r.clone(), url: shared.url(&r.name).filter(|_| !r.name.starts_with("*.")) }).collect(),
+        waiting: inner.waiting.clone(),
         conflicts: table.conflicts.clone(),
         problems: table.problems.clone(),
         forwarded: shared.forwarded.load(Ordering::Relaxed),
@@ -744,6 +770,7 @@ pub fn endpoints() -> Vec<Endpoint> {
                 target: Target::Domains { names, https, port },
                 engine: None,
                 check,
+                remote: None,
             })
         })
         .collect()

@@ -24,6 +24,7 @@ use super::{
     check::{self, Draft, NextStep, StepStatus},
     commands, contexts, forward,
     heartbeat::{self, Echo},
+    ports,
     ssh::{self, Probe},
 };
 use crate::engine::{ACTION_TIMEOUT, Backend, ContainerAction, ObjectType, RunSpec, VolumeSpec, model::EngineKind};
@@ -34,15 +35,19 @@ const DIND: &str = "docker.io/library/docker@sha256:2e5afaf0dca61bfd7da2939d4d44
 const PODMAN: &str = "quay.io/podman/stable@sha256:f7a17ef911a2b9b866ada8a9426a07e29a6e4f8109ef8c0e0b7010c2541b4e49";
 const ALPINE: &str = "docker.io/library/alpine:3.21";
 
-/// The image with sshd added, built once and kept like a pulled image.
+/// The image with sshd added, built once and kept like a pulled image. `tc` puts the host a
+/// measured distance away for the port forwarding tests.
 fn image(kind: RemoteKind) -> (&'static str, String) {
     match kind {
-        RemoteKind::Docker => ("quayside-live-sshd-docker:1", format!("FROM {DIND}\nRUN apk add --no-cache openssh-server && ssh-keygen -A\n")),
-        RemoteKind::Podman => ("quayside-live-sshd-podman:1", format!("FROM {PODMAN}\nRUN dnf -y install openssh-server && dnf clean all && ssh-keygen -A\n")),
+        RemoteKind::Docker => ("quayside-live-sshd-docker:2", format!("FROM {DIND}\nRUN apk add --no-cache openssh-server iproute2-tc && ssh-keygen -A\n")),
+        RemoteKind::Podman => {
+            ("quayside-live-sshd-podman:2", format!("FROM {PODMAN}\nRUN dnf -y install openssh-server iproute-tc && dnf clean all && ssh-keygen -A\n"))
+        }
     }
 }
 
-/// What the container runs: the key it accepts, the engine, then sshd in the foreground.
+/// What the container runs: the keys it accepts (the second may not forward ports), the engine,
+/// then sshd in the foreground, with forwarding on whatever the image's sshd_config says.
 fn start_script(kind: RemoteKind) -> String {
     let engine = match kind {
         RemoteKind::Docker => "(DOCKER_TLS_CERTDIR= dockerd-entrypoint.sh dockerd > /var/log/engine.log 2>&1 &)",
@@ -52,12 +57,14 @@ fn start_script(kind: RemoteKind) -> String {
         "set -e",
         "mkdir -p /root/.ssh",
         "printf '%s\\n' \"$AUTHORIZED_KEY\" > /root/.ssh/authorized_keys",
+        "printf 'no-port-forwarding %s\\n' \"$RESTRICTED_KEY\" >> /root/.ssh/authorized_keys",
         "chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys",
         // A locked root account (`!` in /etc/shadow) refuses keys too.
         "sed -i 's/^root:!/root:*/' /etc/shadow || true",
         "printf 'PermitRootLogin prohibit-password\\nPasswordAuthentication no\\n' >> /etc/ssh/sshd_config",
         engine,
-        "exec /usr/sbin/sshd -D -e",
+        // Alpine's sshd_config turns forwarding off; the command line wins over the file.
+        "exec /usr/sbin/sshd -D -e -o AllowTcpForwarding=yes",
     ]
     .join("\n")
 }
@@ -69,6 +76,8 @@ struct Host {
     port: u16,
     dir: PathBuf,
     key: PathBuf,
+    /// A key the host accepts but won't forward ports for (`no-port-forwarding`).
+    restricted: PathBuf,
 }
 
 impl Drop for Host {
@@ -87,10 +96,10 @@ async fn run(b: &Backend, args: &[&str]) -> String {
 }
 
 /// A throwaway key in `dir`, readable by this account alone (Windows' OpenSSH refuses one others can read).
-fn make_key(dir: &Path) -> PathBuf {
+fn make_key(dir: &Path, name: &str) -> PathBuf {
     let client = ssh::client().expect("an OpenSSH client");
     let keygen = ssh::tool(&client, "ssh-keygen").expect("ssh-keygen");
-    let key = dir.join("id_live");
+    let key = dir.join(name);
     let out = std::process::Command::new(keygen).args(["-q", "-t", "ed25519", "-N", "", "-C", "quayside-live", "-f"]).arg(&key).output().unwrap();
     assert!(out.status.success(), "ssh-keygen: {}", String::from_utf8_lossy(&out.stderr));
     if cfg!(windows) {
@@ -103,8 +112,9 @@ fn make_key(dir: &Path) -> PathBuf {
 impl Host {
     async fn start(engine: Backend, kind: RemoteKind) -> Host {
         let dir = crate::live::temp_dir(&format!("remote-{}", kind.program()));
-        let key = make_key(&dir);
-        let public = std::fs::read_to_string(format!("{}.pub", key.display())).unwrap();
+        let key = make_key(&dir, "id_live");
+        let restricted = make_key(&dir, "id_live_restricted");
+        let public = |key: &Path| std::fs::read_to_string(format!("{}.pub", key.display())).unwrap().trim().to_string();
         let (tag, dockerfile) = image(kind);
         if engine.inspect(ObjectType::Image, tag).await.is_err() {
             let started = Instant::now();
@@ -116,13 +126,31 @@ impl Host {
         }
         let name = format!("quayside-live-sshd-{}-{}", kind.program(), std::process::id());
         let _ = engine.remove(ObjectType::Container, &name, true).await;
-        let env = format!("AUTHORIZED_KEY={}", public.trim());
+        let env = format!("AUTHORIZED_KEY={}", public(&key));
+        let restricted_env = format!("RESTRICTED_KEY={}", public(&restricted));
         let script = start_script(kind);
         // From here on the container goes with `host`, however the test ends.
-        let mut host = Host { engine: engine.clone(), name: name.clone(), port: 0, dir, key };
+        let mut host = Host { engine: engine.clone(), name: name.clone(), port: 0, dir, key, restricted };
         run(
             &engine,
-            &["run", "--detach", "--privileged", "--name", &name, "--publish", "127.0.0.1::22", "--env", &env, "--entrypoint", "sh", tag, "-c", &script],
+            &[
+                "run",
+                "--detach",
+                "--privileged",
+                "--name",
+                &name,
+                "--publish",
+                "127.0.0.1::22",
+                "--env",
+                &env,
+                "--env",
+                &restricted_env,
+                "--entrypoint",
+                "sh",
+                tag,
+                "-c",
+                &script,
+            ],
         )
         .await;
         let published = run(&engine, &["port", &name, "22/tcp"]).await;
@@ -236,6 +264,7 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
         socket: report.socket.clone(),
         terminal: None,
         added_ms: 0,
+        forward_apps: Vec::new(),
     };
     let started = Instant::now();
     let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
@@ -372,5 +401,277 @@ async fn docker_hosts_a_remote_podman_engine() {
 async fn podman_hosts_a_remote_podman_engine() {
     if let Some(engine) = crate::live::backend(EngineKind::Podman).await {
         remote_over_ssh(engine, RemoteKind::Podman).await;
+    }
+}
+
+// ───────────── Ports forwarded to this computer ─────────────
+
+/// docker.io/library/nginx:1.29-alpine, as Docker Hub served it; fully named, so Podman needs no
+/// short-name lookup.
+const NGINX: &str = "docker.io/library/nginx:1.29-alpine";
+
+/// Reads one HTTP response from `stream`: the head, then the body its Content-Length gives.
+async fn http_response(stream: &mut tokio::net::TcpStream, buf: &mut Vec<u8>) -> String {
+    use tokio::io::AsyncReadExt;
+    buf.clear();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = tokio::time::timeout(Duration::from_secs(20), stream.read(&mut chunk)).await.expect("an answer within 20 s").expect("reading the answer");
+        assert!(n > 0, "the forward closed the connection: {}", String::from_utf8_lossy(buf));
+        buf.extend_from_slice(&chunk[..n]);
+        let text = String::from_utf8_lossy(buf).into_owned();
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let length = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)));
+            if length.is_none_or(|length| body.len() >= length) {
+                return text;
+            }
+        }
+    }
+}
+
+/// `GET /` at `address`, over a connection of its own.
+async fn fetch(address: std::net::SocketAddr) -> String {
+    use tokio::io::AsyncWriteExt;
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap_or_else(|e| panic!("connecting to {address}: {e}"));
+    stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await.unwrap();
+    http_response(&mut stream, &mut Vec::new()).await
+}
+
+/// `count` requests, one after another on one connection, each timed to its whole answer.
+async fn timed_requests(address: std::net::SocketAddr, count: usize) -> Vec<Duration> {
+    use tokio::io::AsyncWriteExt;
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    stream.set_nodelay(true).unwrap();
+    let mut buf = Vec::new();
+    let mut times = Vec::with_capacity(count);
+    for _ in 0..count {
+        let started = Instant::now();
+        stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").await.unwrap();
+        let answer = http_response(&mut stream, &mut buf).await;
+        times.push(started.elapsed());
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    times
+}
+
+/// Whether this computer can listen on `port` at 127.0.0.1: nothing holds it anymore.
+fn port_free(port: u16) -> bool {
+    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok()
+}
+
+async fn settle(id: &str, settling: &mut tokio::sync::watch::Receiver<bool>) -> ports::Forward {
+    let _ = tokio::time::timeout(ports::SETTLE, settling.wait_for(|done| *done)).await;
+    ports::forwards().get(id).unwrap_or_else(|| panic!("forward {id} is gone"))
+}
+
+async fn until(what: &str, limit: Duration, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + limit;
+    while !check() {
+        assert!(Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// nginx in the remote engine, published on the host's loopback only, forwarded here: fetched from
+/// this computer at both loopback addresses, timed against the SSH round trip, and gone once its
+/// container stops. Then a host 50 ms away, switching engines, a port nothing listens on, and a key
+/// the host won't forward ports for.
+async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
+    let host = Host::start(host_engine, kind).await;
+    let data = host.dir.join("data");
+    let checked = host.draft(kind).check().unwrap();
+    let target = checked.target(ssh::client().unwrap(), &data);
+    host.wait(&target, kind).await;
+    let Ok(Probe::New(lines)) = ssh::probe(&target, &super::scratch_dir(&data)).await else { panic!("the host offers a key nothing trusts yet") };
+    let fingerprint = lines.iter().find_map(|l| ssh::known_hosts_key(l)).unwrap().fingerprint;
+    ssh::trust(&super::known_hosts(&data), &lines, &fingerprint).unwrap();
+
+    let engine = RemoteEngine {
+        id: super::new_id(&[]),
+        name: format!("live-fwd-{}", kind.program()),
+        kind,
+        host: "127.0.0.1".into(),
+        user: Some("root".into()),
+        port: Some(host.port),
+        identity: checked.identity.clone(),
+        socket: None,
+        terminal: None,
+        added_ms: 0,
+        forward_apps: Vec::new(),
+    };
+    let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
+    let place = backend.remote().expect("a remote engine");
+    ports::forwards().set_engine(place.clone(), Vec::new());
+    let session = ports::session_of(&engine, place.clone(), &data).unwrap();
+    assert_eq!(ports::forwards().check_config(&session).await, Ok(()), "an SSH config that opens forwards of its own would stop every forward");
+
+    // The engine's events, as Quayside follows them: a container that stops takes its forwards.
+    let stream_cancel = CancellationToken::new();
+    let events = backend.clone();
+    let stop = stream_cancel.clone();
+    let follower = tokio::spawn(async move {
+        let args = events.args_events();
+        crate::streams::stream_lines(&events.exe, &args, stop, |signal| {
+            if let crate::streams::Signal::Line { stderr: false, text } = signal
+                && let Some(event) = events.parse_event(&text, 1)
+            {
+                crate::mcp::events::publish(&event);
+            }
+        })
+        .await
+    });
+
+    let name = format!("quayside-live-web-{}", std::process::id());
+    let _ = backend.remove(ObjectType::Container, &name, true).await;
+    // The Podman image's containers.conf puts containers on the host's network, which drops --publish.
+    run(&backend, &["run", "--detach", "--name", &name, "--network", "bridge", "--publish", "127.0.0.1::80", NGINX]).await;
+    let web_spec = |list: &[crate::engine::model::Container]| {
+        let web = list.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name} isn't listed"));
+        let specs = ports::specs(web, Some(80));
+        assert_eq!(specs.len(), 1, "{specs:?} from {:?}", web.ports);
+        assert!(specs[0].remote.starts_with("127.0.0.1:"), "published on the host's loopback only: {specs:?}");
+        specs[0].clone()
+    };
+    let spec = web_spec(&backend.containers().await.unwrap());
+
+    // Forward it, and fetch it from here.
+    let started = Instant::now();
+    let (id, mut settling) = ports::forwards().start(&session, spec.clone(), false, Ok(())).unwrap();
+    let forward = settle(&id, &mut settling).await;
+    let took = started.elapsed();
+    assert_eq!(forward.state, ports::ForwardState::Listening, "{forward:#?}");
+    eprintln!("forwarded {} to localhost:{} ({:?}), ssh listening after {:?} ms", spec.remote, forward.local_port, forward.moved, forward.ready_ms);
+    budget("forwarding a port on a host here", took, Duration::from_secs(2));
+    let local = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, forward.local_port));
+    let page = fetch(local).await;
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("Welcome to nginx!"), "{page}");
+    if forward.ipv6 {
+        let page = fetch(std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, forward.local_port))).await;
+        assert!(page.contains("Welcome to nginx!"), "[::1] answers too: {page}");
+    }
+    let held = crate::endpoints::owners::owners(&[forward.local_port]).await.unwrap();
+    assert!(!held.is_empty(), "ssh holds the port");
+    for owner in &held {
+        let address = owner.address.trim_matches(['[', ']']);
+        assert!(address == "127.0.0.1" || address == "::1", "a forward listens on loopback only, not {}", owner.address);
+    }
+    // What the connection through it found clears once a request gets through.
+    until("the first connection got through", Duration::from_secs(10), || ports::forwards().get(&id).is_some_and(|f| f.problem.is_none())).await;
+
+    // A request through the forward, against the SSH round trip it rides on.
+    let (mut echo, _) = Echo::open(&target).await.unwrap();
+    let echoes = echo.sample(21).await.unwrap();
+    let requests = timed_requests(local, 21).await;
+    let (echo_ms, request_us) = (heartbeat::median(&echoes).unwrap(), median_us(&requests));
+    let echo_us = median_us(&echoes);
+    eprintln!("through the forward: median request {request_us} µs, SSH echo {echo_us} µs ({echo_ms} ms), added {} µs", request_us.saturating_sub(echo_us));
+    budget("added to a request through a forward", Duration::from_micros(request_us.saturating_sub(echo_us)), Duration::from_millis(1));
+
+    // The container stops: its forward goes, and its ssh with it.
+    backend.container_action(&name, ContainerAction::Kill).await.unwrap();
+    until("the forward goes with its container", Duration::from_secs(60), || ports::forwards().get(&id).is_none()).await;
+    until("its ssh lets the port go", Duration::from_secs(10), || port_free(forward.local_port)).await;
+
+    // Started again, and the host 50 ms away: forwarding still listens within 2 s.
+    backend.container_action(&name, ContainerAction::Start).await.unwrap();
+    let spec = web_spec(&backend.containers().await.unwrap());
+    let delayed = host
+        .engine
+        .run(crate::engine::strings(&["exec", &host.name, "tc", "qdisc", "add", "dev", "eth0", "root", "netem", "delay", "50ms"]), ACTION_TIMEOUT)
+        .await;
+    match delayed {
+        Ok(_) => {
+            let (mut echo, _) = Echo::open(&target).await.unwrap();
+            let rtt = heartbeat::median(&echo.sample(5).await.unwrap()).unwrap();
+            let started = Instant::now();
+            let (id, mut settling) = ports::forwards().start(&session, spec.clone(), false, Ok(())).unwrap();
+            let forward = settle(&id, &mut settling).await;
+            let took = started.elapsed();
+            assert_eq!(forward.state, ports::ForwardState::Listening, "{forward:#?}");
+            eprintln!("host {rtt} ms away: listening after {took:?}");
+            budget("forwarding a port on a host 50 ms away", took, Duration::from_secs(2));
+            let _ = host.engine.run(crate::engine::strings(&["exec", &host.name, "tc", "qdisc", "del", "dev", "eth0", "root"]), ACTION_TIMEOUT).await;
+            assert!(fetch(std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, forward.local_port))).await.contains("Welcome to nginx!"));
+        }
+        Err(e) => {
+            eprintln!("tc couldn't delay the host here ({e}), so forwarding at 50 ms wasn't timed");
+            let (_, mut settling) = ports::forwards().start(&session, spec.clone(), false, Ok(())).unwrap();
+            assert_eq!(settle(&spec.id(), &mut settling).await.state, ports::ForwardState::Listening);
+        }
+    }
+
+    // Another engine in use: every forward stops.
+    let port = ports::forwards().get(&spec.id()).unwrap().local_port;
+    ports::engine_changed(&engine.id);
+    assert!(ports::forwards().overview().forwards.is_empty());
+    until("switching engines lets the port go", Duration::from_secs(10), || port_free(port)).await;
+
+    // A port on the host where nothing listens: it forwards, and says so.
+    ports::forwards().set_engine(place.clone(), Vec::new());
+    let nothing = ports::Spec {
+        container_id: "0000000000aa".into(),
+        container: "nothing".into(),
+        app: None,
+        service: None,
+        container_port: 1,
+        host_ip: Some("127.0.0.1".into()),
+        // A port free here, for the forward's own; the host's side goes to its port 1.
+        host_port: std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port(),
+        remote: "127.0.0.1:1".into(),
+    };
+    let (id, mut settling) = ports::forwards().start(&session, nothing, false, Ok(())).unwrap();
+    assert_eq!(settle(&id, &mut settling).await.state, ports::ForwardState::Listening);
+    until("the knock finds nothing listening", Duration::from_secs(10), || {
+        ports::forwards().get(&id).is_some_and(|f| f.problem.as_ref().is_some_and(|p| p.code == "nothingListens"))
+    })
+    .await;
+    ports::forwards().stop(&id);
+
+    // A key the host won't forward ports for: refused, with what to change.
+    let restricted = RemoteEngine { identity: Identity::Key { path: host.restricted.display().to_string() }, ..engine.clone() };
+    let session = ports::session_of(&restricted, place.clone(), &data).unwrap();
+    let (id, mut settling) = ports::forwards().start(&session, spec.clone(), false, Ok(())).unwrap();
+    let refused = settle(&id, &mut settling).await;
+    assert_eq!(refused.state, ports::ForwardState::Failed, "{refused:#?}");
+    let problem = refused.problem.expect("why");
+    assert_eq!(problem.code, "refused");
+    assert!(problem.message.contains("refused the forward"), "{}", problem.message);
+    assert!(problem.fix.as_deref().is_some_and(|f| f.contains("AllowTcpForwarding yes") && f.contains("no-port-forwarding")));
+
+    ports::engine_changed(&engine.id);
+    stream_cancel.cancel();
+    let _ = follower.await;
+    let _ = backend.remove(ObjectType::Container, &name, true).await;
+    forward::stop(&engine.id);
+    super::unplace(&engine.id);
+}
+
+fn median_us(samples: &[Duration]) -> u64 {
+    let mut us: Vec<u64> = samples.iter().map(|d| d.as_micros() as u64).collect();
+    us.sort_unstable();
+    us.get(us.len() / 2).copied().unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine to run an sshd container"]
+async fn docker_forwards_a_remote_docker_engines_port() {
+    if let Some(engine) = crate::live::backend(EngineKind::Docker).await {
+        ports_over_ssh(engine, RemoteKind::Docker).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine to run an sshd container"]
+async fn docker_forwards_a_remote_podman_engines_port() {
+    if let Some(engine) = crate::live::backend(EngineKind::Docker).await {
+        ports_over_ssh(engine, RemoteKind::Podman).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Podman to run an sshd container"]
+async fn podman_forwards_a_remote_podman_engines_port() {
+    if let Some(engine) = crate::live::backend(EngineKind::Podman).await {
+        ports_over_ssh(engine, RemoteKind::Podman).await;
     }
 }

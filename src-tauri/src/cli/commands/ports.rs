@@ -2,23 +2,65 @@
 //! holding it, as the Ports page shows them, or everything about one host port. The app reads
 //! them with `endpoints::collect` and `endpoints::port_report`, as the MCP tool `list_endpoints`
 //! does.
+//!
+//! `ports forward` and `ports unforward` carry a remote engine's published port to this computer
+//! and stop it, as Forward to This Computer does on the Ports page (`engine::remote::ports`).
+//! Forwarding opens a port here, so it says what will listen and asks first.
 
 use serde_json::{Value, json};
 use tauri::Manager;
 
-use crate::cli::{Arg, BoxFuture, Cell, Command, Ctx, Failure, Method, Parsed, Request, Tone, exit, names};
+use crate::{
+    cli::{Arg, BoxFuture, Cell, Command, Ctx, Failure, Method, Parsed, Request, Tone, exit, names},
+    engine::remote::ports::commands as remote_ports,
+};
+
+const FORWARD: Command = Command {
+    name: "forward",
+    summary: "Forward a remote engine's published port to this computer",
+    args: &[
+        Arg::optional("container", "A container and its port, like web:80; without a port, every port it publishes"),
+        Arg::value("app", None, "<name>", "Forward an app's published ports, and those of its containers that start later"),
+        Arg::flag("yes", Some('y'), "Go ahead without asking"),
+    ],
+    run: Some(forward),
+    methods: &[Method { name: "ports.plan", handler: plan }, Method { name: "ports.forward", handler: forward_now }],
+    examples: &[
+        ("quayside ports forward shop-web-1:80", "Say what listens here, ask, then forward shop-web-1's port 80"),
+        ("quayside ports forward --app shop -y", "Keep the shop app's ports forwarded, without asking"),
+    ],
+    ..Command::EMPTY
+};
+
+const UNFORWARD: Command = Command {
+    name: "unforward",
+    summary: "Stop forwarding a remote engine's port to this computer",
+    args: &[
+        Arg::optional("container", "A container and its port, like web:80; without a port, each of its forwards"),
+        Arg::value("app", None, "<name>", "Stop keeping an app's ports forwarded"),
+    ],
+    run: Some(unforward),
+    methods: &[Method { name: "ports.unforward", handler: unforward_now }],
+    examples: &[
+        ("quayside ports unforward shop-web-1:80", "Stop forwarding shop-web-1's port 80"),
+        ("quayside ports unforward --app shop", "Stop keeping the shop app's ports forwarded"),
+    ],
+    ..Command::EMPTY
+};
 
 pub const COMMAND: Command = Command {
     name: "ports",
     summary: "List published ports, what answers at each and the program holding it",
     order: 45,
     args: &[Arg::optional("port", "A host port: what publishes it, what listens on it, and whether Windows reserved it")],
+    subcommands: &[FORWARD, UNFORWARD],
     run: Some(run),
     methods: &[Method { name: "ports", handler: ports }],
     examples: &[
         ("quayside ports", "Each published port: what answers there, where it goes and which program holds it"),
         ("quayside ports 8080", "Port 8080: what publishes it, what listens on it, and whether it's free"),
         ("quayside ports --json", "The same as JSON, as the MCP tool list_endpoints gives it"),
+        ("quayside ports forward shop-web-1:80", "On a remote engine: forward a port to this computer"),
     ],
     ..Command::EMPTY
 };
@@ -64,16 +106,20 @@ fn list(ctx: &mut Ctx, endpoints: &Value) {
             if !held.others.is_empty() {
                 holder = format!("{holder}, and {}", held.others.into_iter().map(program).collect::<Vec<_>>().join(", "));
             }
-            vec![
-                Cell::from(e["address"].as_str().unwrap_or_default()),
-                Cell::lamp(tone, status),
-                Cell::from(target(e)),
-                Cell::from(holder),
-                Cell::from(engine(e)),
-            ]
+            vec![Cell::from(address_of(e)), Cell::lamp(tone, status), Cell::from(target(e)), Cell::from(holder), Cell::from(engine(e))]
         })
         .collect();
     ctx.out.table(&["ADDRESS", "STATUS", "GOES TO", "HELD BY", "ENGINE"], &rows, Some(1));
+}
+
+/// Where an endpoint is from here: its address, and for a remote engine's forwarded port, where
+/// on the host it goes (`localhost:8080 -> build-box:8080`).
+pub fn address_of(e: &Value) -> String {
+    let address = e["address"].as_str().unwrap_or_default();
+    match e["remote"]["forward"].is_object().then(|| e["remote"]["address"].as_str()).flatten() {
+        Some(there) => format!("{address} -> {there}"),
+        None => address.to_string(),
+    }
 }
 
 fn report(ctx: &mut Ctx, port: u16, report: &Value) {
@@ -109,6 +155,22 @@ pub fn status(e: &Value) -> (Tone, String, Option<String>) {
         Some("restarting") => return (Tone::Busy, "Restarting".into(), None),
         Some("starting") => return (Tone::Busy, "Starting".into(), Some("kubectl is opening the port".into())),
         _ => {}
+    }
+    // A remote engine's port: on its host until it's forwarded here.
+    let remote = &e["remote"];
+    if remote.is_object() && e["protocol"] != "udp" {
+        let forward = &remote["forward"];
+        let problem = text("message", &forward["problem"]);
+        match forward["state"]["kind"].as_str() {
+            None => return (Tone::Off, format!("On {}", remote["engine"].as_str().unwrap_or("the host")), Some("Not forwarded to this computer".into())),
+            Some("starting") => return (Tone::Busy, "Forwarding".into(), None),
+            Some("reconnecting") => {
+                let secs = forward["state"]["retryMs"].as_u64().unwrap_or(0).div_ceil(1000);
+                return (Tone::Warn, "Reconnecting".into(), Some(problem.unwrap_or_else(|| format!("Trying again in {secs} s"))));
+            }
+            Some("failed") => return (Tone::Bad, "Can't forward".into(), problem),
+            _ => {}
+        }
     }
     if e["protocol"] == "udp" {
         return (Tone::Off, "UDP".into(), Some("Quayside checks TCP ports".into()));
@@ -172,6 +234,9 @@ pub fn target(e: &Value) -> String {
 }
 
 fn engine(e: &Value) -> String {
+    if let Some(name) = e["remote"]["engine"].as_str() {
+        return name.to_string();
+    }
     match e["engine"].as_str() {
         Some(id) => names::engine_named(id).map(|k| k.display_name().to_string()).unwrap_or_else(|_| id.to_string()),
         None if e["target"]["kind"] == "domains" => "Quayside".into(),
@@ -249,6 +314,256 @@ fn ports(req: Request) -> BoxFuture<Result<Value, Failure>> {
     })
 }
 
+// ───────────── Forwarding a remote engine's ports ─────────────
+
+/// What `forward` and `unforward` act on: a container's ports, or an app's.
+#[derive(Debug, PartialEq)]
+enum Wanted {
+    Container { name: String, port: Option<u16> },
+    App(String),
+}
+
+impl Wanted {
+    fn read(parsed: &Parsed) -> Result<Wanted, Failure> {
+        match (parsed.positional("container"), parsed.value("app")) {
+            (Some(_), Some(_)) => Err(Failure::usage("Name a container or --app, not both.")),
+            (None, None) => Err(Failure::usage("Name a container, like web:80, or an app with --app.")),
+            (None, Some(app)) => Ok(Wanted::App(app.trim().to_string())),
+            (Some(word), None) => {
+                let shown: String = word.chars().filter(|c| !c.is_control()).take(80).collect();
+                match word.rsplit_once(':') {
+                    Some((name, port)) => {
+                        let port = port
+                            .trim()
+                            .parse::<u16>()
+                            .ok()
+                            .filter(|p| *p > 0)
+                            .ok_or_else(|| Failure::usage(format!("{shown} has a port that isn't one. Write it as web:80.")))?;
+                        Ok(Wanted::Container { name: name.trim().to_string(), port: Some(port) })
+                    }
+                    None => Ok(Wanted::Container { name: word.trim().to_string(), port: None }),
+                }
+            }
+        }
+    }
+
+    fn params(&self) -> Value {
+        match self {
+            Wanted::Container { name, port } => json!({ "container": name, "port": port }),
+            Wanted::App(app) => json!({ "app": app }),
+        }
+    }
+}
+
+/// `localhost:8081 -> build-box:8080 (shop-web-1, port 80)`.
+fn forward_line(f: &Value) -> String {
+    let host = f["host"].as_str().unwrap_or_default();
+    let host = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+    format!(
+        "localhost:{} -> {host}:{} ({}, port {})",
+        f["localPort"].as_u64().unwrap_or(0),
+        f["hostPort"].as_u64().unwrap_or(0),
+        f["container"].as_str().unwrap_or_default(),
+        f["containerPort"].as_u64().unwrap_or(0)
+    )
+}
+
+/// Why a forward listens on another port here, as the Ports page says it.
+fn moved_note(f: &Value) -> Option<String> {
+    let wanted = f["hostPort"].as_u64()?;
+    match f["moved"].as_str()? {
+        "taken" => Some(format!("{wanted} is taken on this computer")),
+        "forwarded" => Some(format!("another forward has {wanted}")),
+        "reserved" => Some(format!("this computer keeps {wanted} from programs")),
+        _ => None,
+    }
+}
+
+/// Says how each forward stands, and whether any failed.
+fn report_forwards(ctx: &mut Ctx, list: &[Value]) -> bool {
+    let mut failed = false;
+    for f in list {
+        let problem = &f["problem"];
+        let (tone, line) = match f["state"]["kind"].as_str() {
+            Some("listening") => (Tone::Ok, format!("Forwarding {}", forward_line(f))),
+            Some("failed") => {
+                failed = true;
+                (
+                    Tone::Bad,
+                    format!("Couldn't forward {}: {}", f["container"].as_str().unwrap_or_default(), problem["message"].as_str().unwrap_or("ssh stopped.")),
+                )
+            }
+            Some("reconnecting") => (Tone::Warn, format!("Reconnecting {}", forward_line(f))),
+            _ => (Tone::Busy, format!("Still opening {}", forward_line(f))),
+        };
+        let lamp = ctx.out.lamp(tone, &line);
+        ctx.out.say(lamp);
+        if let Some(note) = moved_note(f).filter(|_| f["state"]["kind"] != "failed") {
+            ctx.out.tell(format!("  On {} here, since {note}.", f["localPort"]));
+        }
+        if let Some(message) = problem["message"].as_str().filter(|_| f["state"]["kind"] != "failed") {
+            ctx.out.tell(format!("  {message}"));
+        }
+        if let Some(fix) = problem["fix"].as_str() {
+            ctx.out.tell(format!("  {fix}"));
+        }
+    }
+    failed
+}
+
+fn forward(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let wanted = Wanted::read(parsed)?;
+    let plan = ctx.call("ports.plan", wanted.params())?;
+    let engine = plan["engine"]["name"].as_str().unwrap_or("the remote engine").to_string();
+    let host = plan["engine"]["host"].as_str().unwrap_or_default();
+    let host = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+    let ports: Vec<Value> = plan["ports"].as_array().cloned().unwrap_or_default();
+    let fresh: Vec<&Value> = ports.iter().filter(|p| p["forward"].is_null() || p["forward"]["state"]["kind"] == "failed").collect();
+    let app = plan["app"].as_str().map(str::to_string);
+    let already_on = plan["appOn"] == Value::Bool(true);
+    if fresh.is_empty() && (app.is_none() || already_on) {
+        let forwarded: Vec<Value> = ports.iter().map(|p| p["forward"].clone()).filter(|f| f.is_object()).collect();
+        if ctx.json {
+            ctx.out.json(&Value::Array(forwarded));
+        } else {
+            match &app {
+                Some(app) if forwarded.is_empty() => {
+                    ctx.out.say(format!("Quayside keeps {app}'s ports forwarded already; none of its containers publishes one now."))
+                }
+                Some(app) => ctx.out.say(format!("Quayside keeps {app}'s ports forwarded already.")),
+                None => {}
+            }
+            report_forwards(ctx, &forwarded);
+        }
+        return Ok(exit::OK);
+    }
+    if !ctx.json {
+        let what: Vec<String> = fresh
+            .iter()
+            .map(|p| format!("  {host}:{} ({}, port {})", p["hostPort"], p["container"].as_str().unwrap_or_default(), p["containerPort"]))
+            .collect();
+        let later = if app.is_some() { ", now and as its containers start," } else { "" };
+        ctx.out.tell(format!("Quayside listens on 127.0.0.1 and ::1 on this computer{later} and carries each connection to {engine} over SSH:"));
+        if what.is_empty() {
+            ctx.out.tell("  Nothing yet: none of its containers publishes a port now.");
+        } else {
+            ctx.out.tell(what.join("\n"));
+        }
+    }
+    let question = match &app {
+        Some(app) => format!("Forward {app}'s ports to this computer?"),
+        None if fresh.len() == 1 => format!("Forward {host}:{} to this computer?", fresh[0]["hostPort"]),
+        None => format!("Forward these {} ports to this computer?", fresh.len()),
+    };
+    if !parsed.flag("yes") && !ctx.confirm(&question, "--yes")? {
+        return Err(Failure::declined("Nothing was forwarded."));
+    }
+    if !ctx.json && ctx.out.err_tty {
+        ctx.out.progress(&format!("Signing in to {engine}…"));
+    }
+    let answer = ctx.call("ports.forward", wanted.params())?;
+    if ctx.json {
+        ctx.out.json(&answer);
+        return Ok(if answer.as_array().into_iter().flatten().any(|f| f["state"]["kind"] == "failed") { exit::FAILED } else { exit::OK });
+    }
+    let list: Vec<Value> = answer.as_array().cloned().unwrap_or_default();
+    if let Some(app) = &app {
+        ctx.out.say(format!("Quayside keeps {app}'s ports forwarded while {engine} is in use."));
+    }
+    let failed = report_forwards(ctx, &list);
+    Ok(if failed { exit::FAILED } else { exit::OK })
+}
+
+fn unforward(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let wanted = Wanted::read(parsed)?;
+    let params = match &wanted {
+        Wanted::App(app) => json!({ "app": app }),
+        Wanted::Container { name, port } => {
+            let plan = ctx.call("ports.plan", wanted.params())?;
+            let ids: Vec<Value> = plan["ports"].as_array().into_iter().flatten().filter_map(|p| p["forward"]["id"].as_str().map(|id| json!(id))).collect();
+            if ids.is_empty() {
+                let what = port.map(|p| format!("{name}'s port {p} isn't")).unwrap_or_else(|| format!("None of {name}'s ports is"));
+                return Err(Failure::not_found(format!("{what} forwarded to this computer.")).with_hint("quayside ports shows what is."));
+            }
+            json!({ "ids": ids })
+        }
+    };
+    let answer = ctx.call("ports.unforward", params)?;
+    if ctx.json {
+        ctx.out.json(&answer["overview"]);
+        return Ok(exit::OK);
+    }
+    let stopped: Vec<Value> = answer["stopped"].as_array().cloned().unwrap_or_default();
+    match &wanted {
+        Wanted::App(app) => ctx.out.say(format!("Quayside stopped keeping {app}'s ports forwarded.")),
+        Wanted::Container { .. } => {}
+    }
+    for f in &stopped {
+        ctx.out.say(format!("Stopped forwarding {}", forward_line(f)));
+    }
+    Ok(exit::OK)
+}
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    #[serde(default)]
+    container: Option<String>,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+fn plan(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        let asked: Asked = req.params()?;
+        req.engine().await?;
+        let state = req.state();
+        let plan = match (asked.container.as_deref(), asked.app.as_deref()) {
+            (Some(container), None) => remote_ports::plan_container(&state, container, asked.port).await?,
+            (None, Some(app)) => remote_ports::plan_app(&state, app).await?,
+            _ => return Err(Failure::usage("Name a container or an app.")),
+        };
+        Ok(json!(plan))
+    })
+}
+
+fn forward_now(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        let asked: Asked = req.params()?;
+        req.engine().await?;
+        let state = req.state();
+        let result = match (asked.container.as_deref(), asked.app.as_deref()) {
+            (Some(container), None) => remote_ports::forward_container(&state, container, asked.port).await.map(|list| json!(list)),
+            (None, Some(app)) => remote_ports::forward_app(&state, app, true).await.map(|(_, started)| json!(started)),
+            _ => return Err(Failure::usage("Name a container or an app.")),
+        };
+        crate::telemetry::outcome("remote.port_forwarded", "Forward ports to this computer from the command line", &[], &result);
+        Ok(result?)
+    })
+}
+
+fn unforward_now(req: Request) -> BoxFuture<Result<Value, Failure>> {
+    Box::pin(async move {
+        let asked: Asked = req.params()?;
+        let state = req.state();
+        let mut stopped = Vec::new();
+        if let Some(app) = asked.app.as_deref() {
+            let before = crate::engine::remote::ports::forwards().overview().forwards;
+            let (overview, _) = remote_ports::forward_app(&state, app, false).await?;
+            stopped.extend(before.into_iter().filter(|f| !overview.forwards.iter().any(|o| o.id == f.id)));
+        }
+        for id in asked.ids.iter().take(crate::engine::remote::ports::MAX_FORWARDS) {
+            if let Some(f) = crate::engine::remote::ports::forwards().stop(id) {
+                stopped.push(f);
+            }
+        }
+        Ok(json!({ "stopped": stopped, "overview": crate::engine::remote::ports::forwards().overview() }))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -305,5 +620,44 @@ mod tests {
         assert_eq!(engine(&forward), "Kubernetes");
         let domains = json!({ "target": { "kind": "domains", "names": 3, "https": true } });
         assert_eq!((target(&domains), engine(&domains)), ("local domains, 3 names".to_string(), "Quayside".to_string()));
+    }
+
+    #[test]
+    fn a_remote_engines_ports_read_as_where_they_are() {
+        let forward = |state: Value, problem: Value| json!({ "localPort": 8081, "hostPort": 8080, "host": "build-box.lan", "container": "shop-web-1", "containerPort": 80, "state": state, "problem": problem, "moved": "taken" });
+        let row = |f: Value| {
+            json!({ "address": "localhost:8081", "phase": "live", "protocol": "tcp", "check": "127.0.0.1:8081", "engine": "docker",
+                    "answer": { "kind": "http", "status": 200, "title": "Welcome to nginx!" },
+                    "remote": { "engine": "build-box", "address": "build-box.lan:8080", "port": 8080, "forward": f } })
+        };
+        let listening = row(forward(json!({ "kind": "listening" }), Value::Null));
+        assert_eq!(address_of(&listening), "localhost:8081 -> build-box.lan:8080");
+        assert_eq!(status(&listening).1, "HTTP 200", "a forward answers with what's behind it");
+        assert_eq!(engine(&listening), "build-box");
+        assert_eq!(forward_line(&listening["remote"]["forward"]), "localhost:8081 -> build-box.lan:8080 (shop-web-1, port 80)");
+        assert_eq!(moved_note(&listening["remote"]["forward"]).as_deref(), Some("8080 is taken on this computer"));
+        let refused = row(forward(json!({ "kind": "failed" }), json!({ "message": "build-box refused the forward: AllowTcpForwarding is off there." })));
+        assert_eq!(status(&refused), (Tone::Bad, "Can't forward".into(), Some("build-box refused the forward: AllowTcpForwarding is off there.".into())));
+        assert_eq!(status(&row(forward(json!({ "kind": "reconnecting", "retryMs": 4000 }), Value::Null))).2.as_deref(), Some("Trying again in 4 s"));
+        let unforwarded = json!({ "address": "build-box.lan:8080", "phase": "live", "protocol": "tcp", "check": null, "engine": "docker",
+                                  "remote": { "engine": "build-box", "address": "build-box.lan:8080", "port": 8080, "forward": null } });
+        assert_eq!(address_of(&unforwarded), "build-box.lan:8080");
+        assert_eq!(status(&unforwarded), (Tone::Off, "On build-box".into(), Some("Not forwarded to this computer".into())));
+    }
+
+    #[test]
+    fn forward_reads_a_container_and_its_port_or_an_app() {
+        let read = |line: &str, command: &Command| {
+            let words: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+            Wanted::read(&crate::cli::args::parse(command, "ports forward", &words).unwrap())
+        };
+        assert_eq!(read("shop-web-1:80", &FORWARD).unwrap(), Wanted::Container { name: "shop-web-1".into(), port: Some(80) });
+        assert_eq!(read("web", &FORWARD).unwrap(), Wanted::Container { name: "web".into(), port: None });
+        assert_eq!(read("--app shop", &UNFORWARD).unwrap(), Wanted::App("shop".into()));
+        assert_eq!(read("web:http", &FORWARD).unwrap_err().exit_code(), exit::USAGE);
+        assert_eq!(read("web:0", &FORWARD).unwrap_err().exit_code(), exit::USAGE);
+        assert!(read("web --app shop", &FORWARD).unwrap_err().message.contains("not both"));
+        assert!(read("", &FORWARD).is_err());
+        assert_eq!(Wanted::App("shop".into()).params(), json!({ "app": "shop" }));
     }
 }
