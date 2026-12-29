@@ -5,6 +5,7 @@
 | `QUAYSIDE_FEATURE_PARALLEL_STACKS` | `features.parallel-stacks` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_CHANGE_TIMELINE` | `features.change-timeline` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LOG_ALERTS` | `features.log-alerts` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_FEATURE_TESTCONTAINERS_CONTROL` | `features.testcontainers-control` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LOCAL_MODELS` | `features.local-models` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ENERGY` | `features.energy` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ORG_REPORTING` | `features.org-reporting` | `1` (on), `0` (off) or `2` (hidden) |

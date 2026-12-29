@@ -17,6 +17,8 @@
         <string>off</string>
         <key>log-alerts</key>
         <string>off</string>
+        <key>testcontainers-control</key>
+        <string>off</string>
         <key>local-models</key>
         <string>off</string>
         <key>energy</key>

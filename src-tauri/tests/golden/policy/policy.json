@@ -5,6 +5,7 @@
     "parallel-stacks": "off",
     "change-timeline": "off",
     "log-alerts": "off",
+    "testcontainers-control": "off",
     "local-models": "off",
     "energy": "off",
     "org-reporting": "off"

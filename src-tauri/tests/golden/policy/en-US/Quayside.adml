@@ -26,6 +26,8 @@
       <string id="features_change_timeline_Help">Records engine events and Quayside's own actions, so apps and containers show what changed, when and who did it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.change-timeline.</string>
       <string id="features_log_alerts">Log alert rules</string>
       <string id="features_log_alerts_Help">Checks the logs of the containers your rules name and notifies you when a rule fires. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.log-alerts.</string>
+      <string id="features_testcontainers_control">Keep test containers and stable ports</string>
+      <string id="features_testcontainers_control_Help">Holds back removals from test runs so you can look inside, and gives containers fixed loopback ports you pick. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.testcontainers-control.</string>
       <string id="features_local_models">Local models</string>
       <string id="features_local_models_Help">Finds the model servers on this computer, pulls the models you choose and provides the models compose files declare. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.local-models.</string>
       <string id="features_energy">Energy estimates</string>
@@ -198,6 +200,7 @@
       <presentation id="features_parallel_stacks"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_change_timeline"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_log_alerts"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_testcontainers_control"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_local_models"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_energy"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_org_reporting"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>

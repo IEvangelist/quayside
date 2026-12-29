@@ -66,6 +66,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_testcontainers_control" class="Both" displayName="$(string.features_testcontainers_control)" explainText="$(string.features_testcontainers_control_Help)" presentation="$(presentation.features_testcontainers_control)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="testcontainers-control" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_local_models" class="Both" displayName="$(string.features_local_models)" explainText="$(string.features_local_models_Help)" presentation="$(presentation.features_local_models)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />
