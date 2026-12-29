@@ -671,13 +671,35 @@ fn the_catalog_stays_within_its_budget() {
 
 /// 13,000 since toolsets (11.6 KB then): the core tools, load_toolset and the prompts.
 const CORE_BUDGET: usize = 13_000;
-/// The full catalog, every toolset loaded. 60,000 from the strategic backlog (docs/backlog.md),
-/// whose features each bring a toolset of their own; 42.4 KB when it was set. An agent pays for a
-/// toolset only once it loads it, so the core budget above stays the tight one. Fit a new toolset by
-/// trimming its own descriptions, never another feature's. History: 42,500 for the templates
-/// toolset; 41,500 for list_endpoints; 41,000 for check_dockerfile and get_image_readiness; 40,000
-/// for the five sandbox tools.
-const CATALOG_BUDGET: usize = 60_000;
+
+/// What loading one toolset adds to an agent's tools/list. An agent pays for a toolset only once it
+/// loads it, but then pays for all of it. 10,000 when it was set, with apps (9.8 KB) and images
+/// (9.2 KB) the largest: a feature whose tools would push a toolset over gets a toolset of its own.
+#[test]
+fn each_toolset_stays_within_its_budget() {
+    let all = super::tools::catalog();
+    let over: Vec<String> = super::tools::TOOLSETS
+        .iter()
+        .map(|set| {
+            let tools: Vec<_> = all.iter().filter(|t| set.tools.contains(&t.name.as_ref())).collect();
+            (set.name, serde_json::to_string(&tools).unwrap().len())
+        })
+        .filter(|(_, bytes)| *bytes > TOOLSET_BUDGET)
+        .map(|(name, bytes)| format!("{name} {bytes}"))
+        .collect();
+    assert!(over.is_empty(), "toolsets over the {TOOLSET_BUDGET}-byte budget: {}", over.join(", "));
+}
+
+const TOOLSET_BUDGET: usize = 10_000;
+
+/// The full catalog, every toolset loaded. 85,000 for the rest of the strategic backlog
+/// (docs/backlog.md), whose features each bring a toolset of their own: 59.5 KB with half of them in,
+/// against 60,000 set for all of them at 42.4 KB. An agent pays for a toolset only once it loads it,
+/// so the core budget above and the toolset budget stay the tight ones. Fit a new toolset by trimming
+/// its own descriptions, never another feature's. History: 60,000 for the strategic backlog; 42,500
+/// for the templates toolset; 41,500 for list_endpoints; 41,000 for check_dockerfile and
+/// get_image_readiness; 40,000 for the five sandbox tools.
+const CATALOG_BUDGET: usize = 85_000;
 
 #[test]
 fn every_tool_is_core_or_in_exactly_one_toolset() {
