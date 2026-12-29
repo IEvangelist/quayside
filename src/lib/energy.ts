@@ -11,8 +11,8 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { call, type EngineKind } from "./api";
-import { validLocale } from "./format";
 import { bindListener } from "./listen";
+import { formatLocale } from "./locale";
 import { usePageVisible } from "./queries";
 
 /** What the engines' figures come from: the model alone, the model with its processor's power measured from the battery or its energy counter (RAPL), or macOS's own count of each process's energy. */
@@ -129,13 +129,14 @@ export function useEnergySample(enabled: boolean) {
 
 // ───────────── Figures ─────────────
 
-const locale = validLocale(typeof navigator === "undefined" ? undefined : navigator.languages?.[0]);
-const formats = new Map<number, Intl.NumberFormat>();
+const formats = new Map<string, Intl.NumberFormat>();
 function number(value: number, digits: number): string {
-  let format = formats.get(digits);
+  const locale = formatLocale();
+  const key = `${locale}|${digits}`;
+  let format = formats.get(key);
   if (!format) {
     format = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    formats.set(digits, format);
+    formats.set(key, format);
   }
   return format.format(value);
 }

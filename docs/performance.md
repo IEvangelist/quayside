@@ -188,7 +188,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
-| Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull, Build and Sign In dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately. In December 2026, with startup at 900 KB, Sign In (which brought all of `Registries.tsx` along), the update dialog and Engine Resources (which App took one hook from) left startup: 922,199 bytes to 877,259 |
+| Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull, Build and Sign In dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB), and the Preview languages' load as chunks of their own ([Languages](#languages)). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately. In December 2026, with startup at 900 KB, Sign In (which brought all of `Registries.tsx` along), the update dialog and Engine Resources (which App took one hook from) left startup: 922,199 bytes to 877,259 |
 | Containers page with 200 containers, commits per stats sample | 2, one render that React Aria's table commits twice | 2, checked in CI by the render budget test |
 | Log viewer at 1,000 lines a second, commits per 100 ms batch | 2 | 1.6, checked in CI by the render budget test |
 
@@ -582,6 +582,17 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 | Engine calls | None on a timer | One `inspect` per new container ID, for its `dev.quayside.domain` label, kept by ID. Engine events read the window's list again after a 400 ms pause, and a request for a name nobody has reads it again at most every 2 s |
 | A request on a real engine | None | nginx answered `docs.localhost` over HTTPS and `en.docs.localhost` over HTTP through the listeners on WSL Containers 3.1.0 (`domains::live`, on the test PC), and on Docker Engine and rootless Podman on GitHub's Ubuntu runner (`live.yml`) |
 | Startup JavaScript | 900 KB | 66 bytes more than without it: the preload list naming the module. The Settings section, its checklist and dialogs load with the Settings page, and the names with the Ports page, a container's page or an app's graph |
+
+## Languages
+
+The [Language setting](../website/content/docs/settings.md#language) and its catalog ([localization.md](localization.md)) load nothing for English: the English messages are the code. A Preview language loads two chunks when someone picks it, its catalog and React Aria's strings for it, and the window changes once both are in; the pseudo-locale loads its 0.8 KB transform the same way. A window that opens in a Preview language loads it before its first render, waiting 300 ms at most; one in English waits for nothing and asks the backend for nothing. Nothing polls: the language changes when the setting, the policy or the Preview languages flag does.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Startup JavaScript | 10 KB more ([the spec](specs/w3-i18n-infra.md)) | 8,038 bytes more than main's build, 880,164 to 888,202 (`scripts/check-bundle.mjs`): `t()`, `<T>`, the language list and the provider, and a slot for each Preview language in each of React Aria's string tables the app uses |
+| React Aria's strings for a Preview language | Not at startup | 5.9 to 7.3 KB, 2.2 to 2.5 KB gzipped, one chunk per language. `scripts/check-bundle.mjs` fails when one loads at startup or when any of React Aria's other 27 languages gets into the build |
+| A Preview language's catalog | Not at startup | As large as its share of the English catalog, which is 4.8 KB for 71 messages now; the files are empty until the translation workflow first runs |
+| The catalog and ratchet test | None | Reads all 330 source files once with Vite's parser, about 1.1 s of `pnpm test` |
 
 ## Benches
 

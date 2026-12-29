@@ -1,0 +1,94 @@
+# Localization
+
+Quayside's interface is written in English, and its messages go through a catalog that machine translation fills in for the Preview languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. People turn them on with **Preview languages** in Settings > Labs and pick one in Settings > Appearance > Language ([docs](../website/content/docs/settings.md#language)). This page is for contributors: writing messages, the catalog, the translation workflow, correcting a translation, the pseudo-locale and the ratchet that keeps untranslated text from growing.
+
+## Writing a message
+
+A message is written in English where it's shown, with an id:
+
+```tsx
+import { T, useT } from "../lib/i18n";
+
+const t = useT();
+t("settings.appearance.language.label", "Language");
+t("settings.appearance.theme.hint", "System follows your {{os}} light or dark setting.", { os: osName });
+```
+
+- In a component, take `t` from `useT()`, so the component renders again when the language changes. `t` imported from `src/lib/i18n.tsx` works anywhere else, such as a toast's text built outside React.
+- An id is dotted lowerCamelCase words that say where the text is: `settings.appearance.language.label`. Keep the id when the English changes; the workflow translates the new English. Give text a new id only when it means something else.
+- `{{name}}` takes a value. A number is formatted for the language (`1,234`, or `1.234` in German); pass a string, such as a port, to keep its digits as they are.
+- Write whole sentences. A sentence put together from pieces can't be translated, because other languages order the pieces differently.
+- A value that people read has to go through `t()` too; the ratchet counts a literal passed as a value.
+
+Plural and select messages are objects with an `other` form:
+
+```tsx
+t("images.count", { one: "{{count}} image", other: "{{count}} images" }, { count });
+t("settings.appearance.language.coverage", { "=0": "Not translated yet", other: "{{percent}} translated" }, { count, percent });
+t("settings.appearance.theme.hint", { windows: "…including high contrast.", other: "…light or dark setting." }, { select: platform, os: osName });
+```
+
+`count` picks a plural form by the language's own rules (`Intl.PluralRules`), after an exact `=n` form if there is one. A language's file has the forms English has; when its rules ask for one it lacks, such as French's `many` for a round million, `t()` uses `other`. `select` picks the form with that name, or `other`.
+
+Text with a link or other markup inside it is `<T>`. `{{#name}}…{{/name}}` hands the text between to a function in `values`, and `{{name}}` takes a node:
+
+```tsx
+<T id="labs.hint" message="Turn on {{#labs}}Preview languages{{/labs}} in Labs." values={{ labs: (text) => <Link href="/settings?section=labs">{text}</Link> }} />
+```
+
+Dates and numbers follow the language through the helpers in `src/lib/format.ts`, and `formatLocale()` in `src/lib/locale.ts` gives the locale for any other `Intl` formatter. English keeps the system's formats; another language takes the system's region when the system has that language (`de-AT`), and its own defaults otherwise.
+
+## The catalog
+
+`node scripts/i18n.mjs extract` (or `pnpm i18n extract`) collects every message from `src/` into `src/locales/strings.en.json`, nested by id, with tabs as the workflow writes the other languages. Don't edit it by hand. `pnpm test` fails when it's out of date, when two places give one id different English, and when a message isn't a literal it can read. `pnpm i18n check` runs the same checks on their own.
+
+English is never loaded at runtime: it's in the code. Each Preview language's file, `src/locales/strings.<code>.json`, is a chunk of its own that loads when someone picks it. The codes are Azure AI Translator's: `pt` is Portuguese (Brazil).
+
+## Machine translation
+
+`.github/workflows/translate.yml` runs [IEvangelist/resource-translator](https://ievangelist.github.io/resource-translator/) whenever `strings.en.json` changes on main, and from **Actions** > **Translate** > **Run workflow**. Azure AI Translator translates the new and changed messages into each Preview language, and the workflow opens a pull request from the `machine-translation` branch, labeled `localization`, then starts CI on it, since a pull request opened with the workflow's own token starts none. `.github/resource-translator.yml` lists the languages, the files and the product names that stay as they are (Quayside, Docker, Podman, Compose, Kubernetes, Aspire, WSL and others): each is swapped for a placeholder before the text goes to the translator and put back after, and the glossary writes them as listed. Add a product name there when one appears in the interface.
+
+The workflow needs three repository secrets, and until they're set every run skips with a notice that names them:
+
+1. In the Azure portal, create a **Translator** resource. The free F0 tier translates 2 million characters a month ([pricing](https://azure.microsoft.com/pricing/details/translator/)).
+2. From its **Keys and Endpoint** page, add these under the repository's **Settings** > **Secrets and variables** > **Actions**:
+   - `AZURE_TRANSLATOR_SUBSCRIPTION_KEY`: either key.
+   - `AZURE_TRANSLATOR_ENDPOINT`: the text translation endpoint, `https://api.cognitive.microsofttranslator.com/` for most resources.
+   - `AZURE_TRANSLATOR_REGION`: the resource's location, such as `eastus`.
+3. Run **Translate** by hand once. With no state yet, it translates every message.
+
+Each run commits `.github/resource-translator-state.json` with the translations. It holds a hash of each message's English and of its translation, so the next run translates only what's new or changed and leaves the rest alone.
+
+## Correcting a translation
+
+Edit the message in its language's file and open a pull request. Keep every `{{placeholder}}` and `{{#section}}…{{/section}}` the English has; `pnpm test` checks them against English. The workflow keeps your wording on later runs, because the translation no longer matches the hash it recorded. When the English for that message changes, the message is translated again and your correction is replaced, so check the next machine-translation pull request for it.
+
+## Adding a language
+
+1. Add Azure's code to `toLocales` in `.github/resource-translator.yml`.
+2. Add the language to `LANGUAGES` in `src/lib/i18n.tsx`: its id (a BCP 47 tag), its name in itself, in English, its file code and React Aria's locale for it.
+3. Add React Aria's locale to `LAZY_ARIA_LOCALES` in `scripts/vite-i18n.mjs` and to `LOADERS` in `src/lib/ariaStrings.ts`.
+4. Add an empty `src/locales/strings.<code>.json` (`{}`), and the id to the `language` choice in `src-tauri/src/org/it.rs` and to the table in [managed settings](../website/content/docs/managed-settings.md#settings-a-policy-can-set). Then regenerate the policy templates (`QUAYSIDE_GOLDEN=update cargo test --lib org::it` from `src-tauri/`).
+5. Run **Translate** by hand.
+
+## React Aria's strings
+
+React Aria's components carry strings of their own, such as a popover's Dismiss button for screen readers. `scripts/vite-i18n.mjs` builds each Preview language's into a chunk that loads with the language's catalog, and points React Aria's tables for those languages at objects that hold English until then. `@react-aria/optimize-locales-plugin` leaves React Aria's other languages out of the build, and `scripts/check-bundle.mjs` fails when one gets in, or when a Preview language's strings load at startup.
+
+## The pseudo-locale
+
+**Pseudo-locale**, listed with the Preview languages, shows every message from the catalog with its letters accented and about a third more text, in brackets: `[Šéţţîñĝš ŏñ]`. Translations run longer than English, and the brackets show where the start or the end of a label is cut off. Text that reads plainly hasn't gone through the catalog yet. The accessibility audit's `pseudo` mode (`pnpm a11y:demo --modes pseudo`) checks every route in it at the smallest window, 960x640 in compact density, and CI runs it as its own job.
+
+## The ratchet
+
+`src/locales/untranslated.json` counts, for each source file, the text people read that doesn't go through the catalog: JSX text, text attributes (`title`, `aria-label`, `placeholder` and any prop ending in `Label` or `Text`) and string literals that read as words. `pnpm test` fails when a file has more than its count there. A new file isn't counted until the baseline is written again.
+
+```powershell
+node scripts/i18n.mjs ratchet                    # each file against the baseline
+node scripts/i18n.mjs ratchet --list src/pages/Containers.tsx   # what it counts, with line numbers
+node scripts/i18n.mjs ratchet --update           # write the counts as the new baseline
+```
+
+After moving text into the catalog, run `--update` so the lower counts become the baseline. Text that isn't for people to read, such as a key name or a fixed command, can be marked: a comment with `i18n-ignore` covers its own line and the next, `i18n-ignore-start` and `i18n-ignore-end` cover the lines between them, and `i18n-ignore-file` covers the file.
+
+Performance and the startup budget are in [performance.md](performance.md#languages).

@@ -93,6 +93,8 @@ jobs:
               - "src-tauri/tauri.conf.json"
               - "templates/**"
               - ".github/skills/writing-whip/**"
+              # Builds React Aria's languages and the catalog's coverage into the app and the demo.
+              - "scripts/vite-i18n.mjs"
             native:
               - "src-tauri/**"
               # Built into the app: the template catalog and its Compose files.
@@ -113,6 +115,7 @@ jobs:
               - "public/**"
               - "index.html"
               - "vite.config.ts"
+              - "scripts/vite-i18n.mjs"
               - "src-tauri/**"
               - "templates/**"
               - "e2e/smoke.mjs"
@@ -124,6 +127,7 @@ jobs:
               - "src/**"
               - "public/**"
               - "demo/**"
+              - "scripts/vite-i18n.mjs"
               - "e2e/a11y-demo.mjs"
               - "templates/**"
               - "e2e/lib/**"
@@ -134,6 +138,7 @@ jobs:
               - "src/**"
               - "public/**"
               - "demo/**"
+              - "scripts/vite-i18n.mjs"
               - "e2e/flows.mjs"
               - "e2e/flows-selftest.mjs"
               - "templates/**"
@@ -415,8 +420,8 @@ jobs:
           if-no-files-found: ignore
 
   # Accessibility and layout on every route of the demo app (e2e/a11y-demo.mjs): axe, focus, pointer
-  # cursors, and nothing overlapping, cut off or spilling out of its box, down to the 960x640 window
-  # and at 200% text. One job per mode, so they run side by side.
+  # cursors, and nothing overlapping, cut off or spilling out of its box, down to the 960x640 window,
+  # at 200% text and in the pseudo-locale's longer text. One job per mode, so they run side by side.
   a11y:
     needs: changes
     if: needs.changes.outputs.a11y == 'true'
@@ -425,7 +430,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [light, dark, forced, reduced, text200, narrow]
+        mode: [light, dark, forced, reduced, text200, narrow, pseudo]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

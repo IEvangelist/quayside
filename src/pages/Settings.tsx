@@ -9,6 +9,7 @@ import { SettingLocked } from "../lib/policy";
 import { Section } from "../components/Section";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
+import { useT } from "../lib/i18n";
 import { useSettingsSections } from "../settings/registry";
 import type { SettingRow } from "../settings/types";
 
@@ -45,6 +46,7 @@ function scrollToSection(id: string, behavior: ScrollBehavior) {
 }
 
 export function SettingsPage() {
+  const t = useT();
   const { preferences, update, reset, defaults, managed } = usePreferences();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -152,12 +154,12 @@ export function SettingsPage() {
     <div className="page">
       <header className="page-header" ref={header}>
         <div className="page-title">
-          <PageHeading>Settings</PageHeading>
+          <PageHeading>{t("settings.title", "Settings")}</PageHeading>
         </div>
-        <SearchFilter label="Search settings" value={query} onChange={setQuery} placeholder="Search settings…" />
+        <SearchFilter label={t("settings.search.label", "Search settings")} value={query} onChange={setQuery} placeholder={t("settings.search.placeholder", "Search settings…")} />
       </header>
       <div className="settings">
-        <nav className="settings-nav" aria-label="Settings sections">
+        <nav className="settings-nav" aria-label={t("settings.sections", "Settings sections")}>
           {filtered.map((s) => (
             <AriaButton
               key={s.id}
@@ -171,8 +173,8 @@ export function SettingsPage() {
         </nav>
         <div className="settings-sections" ref={list}>
           {filtered.length === 0 && (
-            <NoResults what="settings" query={query} onClear={() => setQuery("")} clearLabel="Clear Search">
-              Try a different word, like “theme”, “font” or “notifications”.
+            <NoResults what="settings" query={query} onClear={() => setQuery("")} clearLabel={t("settings.noResults.clear", "Clear Search")}>
+              {t("settings.noResults.hint", "Try a different word, like “theme”, “font” or “notifications”.")}
             </NoResults>
           )}
           {filtered.map((section) => {
@@ -181,7 +183,7 @@ export function SettingsPage() {
             const modified = resettable?.some((k) => JSON.stringify(preferences[k]) !== JSON.stringify(defaults[k])) ?? false;
             const lockOf = (row: SettingRow) => {
               const key = (row.keys ?? []).find((k) => k in managed.locked);
-              return key ? (managed.sources[key] ?? "your organization's policy") : null;
+              return key ? (managed.sources[key] ?? t("settings.lockedBy", "your organization's policy")) : null;
             };
             const text = (row: SettingRow, lock: string | null) => (
               <span className="setting-text">
@@ -213,7 +215,7 @@ export function SettingsPage() {
                 actions={
                   modified && (
                     <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(resettable)}>
-                      Reset {section.title}
+                      {t("settings.reset", "Reset {{section}}", { section: section.title })}
                     </Button>
                   )
                 }

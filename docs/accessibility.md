@@ -18,7 +18,7 @@ pnpm a11y:demo --workers 1                          # one route at a time; the d
 pnpm a11y
 ```
 
-`e2e/a11y-demo.mjs` drives headless Edge (or Chrome; `CHROME_PATH` overrides). It loads every route and tab fresh, in a browser context of its own that starts from what a returning user has stored, so no route sees another's state, including the steps that open things: row and **More** menus, Run, Pull and Compare With dialogs, the command palette (with **Start Watching**), the engine switcher, the shortcuts sheet, an image's file history popover (H on a tree row) and Dive/Dredge menu, a network trace and its Activity job, the AI page's request preview, a streamed answer and an approval card with a diff (the demo's `?scenario=approval`), the MCP confirmation, and Ask Quayside (Ctrl+J) before and after a question. Each route runs in six modes:
+`e2e/a11y-demo.mjs` drives headless Edge (or Chrome; `CHROME_PATH` overrides). It loads every route and tab fresh, in a browser context of its own that starts from what a returning user has stored, so no route sees another's state, including the steps that open things: row and **More** menus, Run, Pull and Compare With dialogs, the command palette (with **Start Watching**), the engine switcher, the shortcuts sheet, an image's file history popover (H on a tree row) and Dive/Dredge menu, a network trace and its Activity job, the AI page's request preview, a streamed answer and an approval card with a diff (the demo's `?scenario=approval`), the MCP confirmation, and Ask Quayside (Ctrl+J) before and after a question. Each route runs in seven modes:
 
 | Mode | Window | Checks |
 |---|---|---|
@@ -28,6 +28,7 @@ pnpm a11y
 | `reduced` | 1280×800, `prefers-reduced-motion` | anything still animating |
 | `text200` | 1920×1080, root font size 200% | overlap, content cut off by the window, spill, tables |
 | `narrow` | 960×640, compact density | axe, overlap, content cut off by the window, spill, tables |
+| `pseudo` | 960×640, compact density, the pseudo-locale (Preview languages on) | overlap, content cut off by the window, spill, tables, with every message from the catalog accented and about a third longer ([localization.md](localization.md#the-pseudo-locale)) |
 
 Text at 200% sets the root font size, which is what Quayside's own **Text size** setting changes, so every `rem` (type, spacing, controls, column minimums) scales as it would.
 

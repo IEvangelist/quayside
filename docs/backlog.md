@@ -52,7 +52,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |
 | Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Done |
 | Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Planned |
-| Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Planned |
+| Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Done |
 | Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Done |
 | Release engineering | [More ways to install](specs/w4-packaging.md) |  | Done |
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Done |

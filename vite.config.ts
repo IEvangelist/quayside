@@ -4,14 +4,16 @@ import react from "@vitejs/plugin-react";
 import optimizeLocales from "@react-aria/optimize-locales-plugin";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+import { quaysideI18n } from "./scripts/vite-i18n.mjs";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Quayside's UI is English only, so React Aria's strings for its other 30-odd languages never show.
+  // React Aria's strings for the Preview languages load as chunks when one is picked (scripts/vite-i18n.mjs);
+  // its strings for its other 27 languages never show, so they stay out.
   // Manual vendor chunks were tried and made startup larger: Rolldown then splits shared code into
   // 70-odd preloaded files instead of keeping it in the entry (docs/performance.md).
-  plugins: [{ ...optimizeLocales.vite({ locales: ["en-US"] }), enforce: "pre" as const }, react()],
+  plugins: [quaysideI18n(), { ...optimizeLocales.vite({ locales: ["en-US"] }), enforce: "pre" as const }, react()],
 
   // On a PC that's busy building, DOM tests take several times as long as they do on CI, so vitest's
   // 5 s default failed tests that were only slow. One that hangs still fails.

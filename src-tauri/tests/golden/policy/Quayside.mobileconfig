@@ -27,11 +27,20 @@
         <string>off</string>
         <key>linux-machines</key>
         <string>off</string>
+        <key>preview-languages</key>
+        <string>off</string>
         <key>org-reporting</key>
         <string>off</string>
       </dict>
       <key>settings</key>
       <dict>
+        <key>language</key>
+        <dict>
+          <key>value</key>
+          <string>system</string>
+          <key>locked</key>
+          <false/>
+        </dict>
         <key>theme</key>
         <dict>
           <key>value</key>

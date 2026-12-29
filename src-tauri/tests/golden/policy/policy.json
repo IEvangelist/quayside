@@ -10,9 +10,14 @@
     "local-models": "off",
     "energy": "off",
     "linux-machines": "off",
+    "preview-languages": "off",
     "org-reporting": "off"
   },
   "settings": {
+    "language": {
+      "value": "system",
+      "locked": false
+    },
     "theme": {
       "value": "system",
       "locked": false

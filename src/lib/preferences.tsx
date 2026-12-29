@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
+import { LANGUAGE_CHOICES, type LanguageChoice } from "./i18n";
 import { usePolicy, type PolicyView } from "./policy";
 import { isRecord, readJson, writeJson } from "./storage";
 
@@ -20,6 +21,8 @@ export type UpdateMode = "auto" | "notify" | "manual";
 export type ImageUpdateChecks = "off" | "daily" | "weekly";
 
 export interface Preferences {
+  /** The window's language: the system's, English, or a Preview language while Preview languages is on in Labs. */
+  language: LanguageChoice;
   theme: Theme;
   palette: Palette;
   accent: Accent;
@@ -60,6 +63,7 @@ export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
 export const LOG_LINE_LIMITS = { min: 1_000, max: 1_000_000 };
 
 export const defaultPreferences: Preferences = {
+  language: "system",
   theme: "system",
   palette: "galvanized",
   accent: "pinkink",
@@ -115,10 +119,11 @@ export const palettes: { id: Palette; label: string; hint: string }[] = [
   { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
 ];
 
-const STORAGE_KEY = "quayside.preferences.v1";
+export const PREFERENCES_KEY = "quayside.preferences.v1";
 
 /** Settings that only make sense as one of a few values; anything else would leave the UI unstyled. */
 const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
+  language: LANGUAGE_CHOICES,
   theme: ["system", "light", "dark"],
   palette: palettes.map((p) => p.id),
   accent: accents.map((a) => a.id),
@@ -182,7 +187,7 @@ function syncWindowTheme(theme: Preferences["theme"]) {
 }
 
 function load(): Preferences {
-  return { ...defaultPreferences, ...sanitizePreferences(readJson<unknown>(STORAGE_KEY, null)) };
+  return { ...defaultPreferences, ...sanitizePreferences(readJson<unknown>(PREFERENCES_KEY, null)) };
 }
 
 /** What an organization's policy does to preferences: values it locks, and values a new install starts with and Reset goes back to. */
@@ -241,7 +246,7 @@ function unlocked(patch: Partial<Preferences>, locked: Partial<Preferences>): Pa
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   // A first launch has nothing saved yet; it starts from the organization's starting values, once.
-  const [fresh] = useState(() => readJson<unknown>(STORAGE_KEY, null) === null);
+  const [fresh] = useState(() => readJson<unknown>(PREFERENCES_KEY, null) === null);
   const [stored, setStored] = useState<Preferences>(load);
   const policy = usePolicy();
   const managed = useMemo(() => (policy ? managedPreferences(policy) : NOT_MANAGED), [policy]);
@@ -258,7 +263,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [fresh, policy, managed]);
 
   useEffect(() => {
-    writeJson(STORAGE_KEY, stored);
+    writeJson(PREFERENCES_KEY, stored);
   }, [stored]);
   useEffect(() => {
     applyAppearance(preferences);

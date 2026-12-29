@@ -376,14 +376,14 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::PreviewLanguages,
         title: "Preview languages",
-        summary: "Adds machine-translated languages to Appearance, before people have checked them.",
-        effects: &[fx(Changes, "Shows machine-translated languages under Appearance")],
+        summary: "Lists machine-translated languages under Appearance before native speakers have checked them, with a pseudo-locale that shows where longer text gets cut off.",
+        effects: &[fx(Changes, "Shows machine-translated languages and the pseudo-locale under Appearance")],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "settings#language",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::OrgReporting,

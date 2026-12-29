@@ -1,0 +1,118 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { catalogText, compareCounts, countUntranslated, extract, readBaseline, readsAsText, scanFiles, scanSource, translationProblems, translations, type Scan } from "../../scripts/i18n.mjs";
+import { LAZY_ARIA_LOCALES } from "../../scripts/vite-i18n.mjs";
+import { LANGUAGES } from "../lib/i18n";
+import ariaSource from "../lib/ariaStrings.ts?raw";
+import englishText from "../locales/strings.en.json?raw";
+
+/** Every source file, read once for the catalog and the ratchet. */
+let scans: Map<string, Scan>;
+beforeAll(() => {
+  scans = scanFiles();
+}, 60_000);
+
+const scan = (code: string, file = "src/x.tsx") => scanSource(file, code);
+const texts = (code: string) => scan(code).untranslated.map((u) => u.text);
+const problemsIn = (...files: string[]) => extract(new Map(files.map((code, i) => [`src/sample${i}.tsx`, scan(code, `src/sample${i}.tsx`)]))).problems.map((p) => p.problem);
+
+describe("the English catalog", () => {
+  it("holds every message the source declares, as `node scripts/i18n.mjs extract` writes it", () => {
+    const { catalog, problems } = extract(scans);
+    expect(problems).toEqual([]);
+    expect(catalogText(catalog), "src/locales/strings.en.json is out of date: run node scripts/i18n.mjs extract").toBe(englishText.replace(/\r\n/g, "\n"));
+  });
+
+  it("refuses messages it can't collect or that would clash", () => {
+    expect(problemsIn(`t(id, "Hello")`)).toEqual(["a message needs its id as a string literal"]);
+    expect(problemsIn("t(\"a.b\", `Hello ${name}`)")).toEqual(["a.b: the English message must be a string literal, or an object of string literals for plural and select forms"]);
+    expect(problemsIn(`t("a.b", "Hello")`, `t("a.b", "Hi")`)[0]).toMatch(/^a\.b is already "Hello" at .*sample0\.tsx:1; one id, one message$/);
+    expect(problemsIn(`t("a.b", "Hello"); t("a.b.c", "Hi")`)[0]).toMatch(/^a\.b is a message and also holds a\.b\.c/);
+    expect(problemsIn(`t("a.one", "Hello")`)).toEqual(["a.one: no part of an id can be a plural form (zero, one, two, few, many, other)"]);
+    expect(problemsIn(`t("Bad-Id", "Hello")`)).toEqual(["Bad-Id: an id is dotted lowerCamelCase words, such as settings.appearance.language"]);
+    expect(problemsIn(`t("a.b", { one: "{{count}} thing" }, { count })`)).toEqual(['a.b: plural and select forms need "other"']);
+    expect(problemsIn(`t("a.b", "Turn on {{#labs}}Labs")`)).toEqual(["a.b: {{#labs}} is never closed"]);
+    expect(problemsIn(`t("a.b", "Hello {{first name}}")`)).toEqual(["a.b: {{first name}} isn't a placeholder; use letters, digits and _"]);
+    expect(problemsIn(`<T id="a.b" message="Hello {{#b}}there{{/b}}" values={{ b: (x) => x }} />`, `t("a.b", "Hello {{#b}}there{{/b}}")`)).toEqual([]);
+  });
+});
+
+describe("the Preview languages' files", () => {
+  it("each check out against English", () => {
+    for (const [file, tree] of Object.entries(translations())) expect(translationProblems(JSON.parse(englishText), tree), `strings.${file}.json`).toEqual([]);
+  });
+
+  it("catch the mistakes a hand edit can make", () => {
+    const english = { a: { greet: "Hello {{name}}", count: { one: "{{count}} item", other: "{{count}} items" }, link: "Open {{#labs}}Labs{{/labs}}" } };
+    expect(
+      translationProblems(english, {
+        a: { greet: "Hallo", count: "Artikel", link: "Öffne {{#labs}}Labs{{/labs}} {{extra}}", gone: "Weg" },
+      }),
+    ).toEqual(['a.greet lost {{name}}: "Hallo"', "a.count is plural or select forms in English", 'a.link has {{extra}}, which English doesn\'t: "Öffne {{#labs}}Labs{{/labs}} {{extra}}"', "a.gone isn't in strings.en.json"]);
+    expect(translationProblems(english, { a: { count: { one: "{{count}} Artikel", few: "{{count}} Artikel", other: "{{count}} Artikel" } } })).toEqual([]);
+  });
+
+  it("match the languages Quayside lists, and React Aria's strings load for each of them", () => {
+    const preview = LANGUAGES.filter((l) => l.preview);
+    expect(Object.keys(translations()).sort()).toEqual(preview.map((l) => l.file).sort());
+    expect(preview.map((l) => l.aria)).toEqual(LAZY_ARIA_LOCALES);
+    const loaders = [...ariaSource.matchAll(/"([a-z]{2}-[A-Z]{2})": \(\) => import\("virtual:quayside\/react-aria-strings\/([a-z]{2}-[A-Z]{2})"\)/g)];
+    expect(loaders.map((m) => m[1])).toEqual(LAZY_ARIA_LOCALES);
+    expect(loaders.every((m) => m[1] === m[2])).toBe(true);
+  });
+});
+
+describe("the untranslated text ratchet", () => {
+  it("lets no file gain untranslated text over src/locales/untranslated.json", () => {
+    const { rose } = compareCounts(countUntranslated(scans), readBaseline());
+    const advice = rose.map(
+      (r) =>
+        `${r.file} has ${r.count} untranslated strings, up from ${r.baseline}. Put new text people read through t() or <T> (docs/localization.md), ` +
+        `or mark text they don't with // i18n-ignore. \`node scripts/i18n.mjs ratchet --list ${r.file}\` lists them.`,
+    );
+    expect(advice).toEqual([]);
+  });
+
+  it("only fails on a rise: a new file waits for the baseline, and a drop is fine", () => {
+    expect(compareCounts({ "src/a.tsx": 3, "src/b.tsx": 1, "src/new.tsx": 9 }, { "src/a.tsx": 2, "src/b.tsx": 4, "src/gone.tsx": 1 })).toEqual({
+      rose: [{ file: "src/a.tsx", count: 3, baseline: 2 }],
+      fell: [{ file: "src/b.tsx", count: 1, baseline: 4 }],
+      added: [{ file: "src/new.tsx", count: 9 }],
+      gone: ["src/gone.tsx"],
+    });
+  });
+
+  it("counts text people read: JSX text, text attributes and literals that read as words", () => {
+    expect(texts(`<p title="Hover text" className="setting setting-wide" aria-label="close">Hello {name}</p>`)).toEqual(["Hover text", "close", "Hello"]);
+    expect(texts(`const a = { label: "Theme", mode: "light", hint: "Used for primary actions." }`)).toEqual(["Theme", "Used for primary actions."]);
+    expect(texts("const b = `Read ${n} files`; const c = `quayside.${key}.v1`;")).toEqual(["Read files"]);
+    expect(texts(`t("a.b", "Open {{what}}", { what: "Settings" })`)).toEqual(["Settings"]);
+  });
+
+  it("leaves out code: imports, types, comparisons, selectors, console and ignored lines", () => {
+    expect(
+      texts(
+        [
+          `import x from "Some Module";`,
+          `type Mode = "Light Mode" | "Dark Mode";`,
+          `if (e.key === "Enter") {}`,
+          `switch (k) { case "Escape": break; }`,
+          `el.querySelector(":scope > thead > tr");`,
+          `console.warn("Something went wrong here");`,
+          `const kept = "Shown Here"; // i18n-ignore`,
+          `// i18n-ignore`,
+          `const next = "Also Ignored";`,
+          `// i18n-ignore-start`,
+          `const names = ["Deutsch", "Español"];`,
+          `// i18n-ignore-end`,
+          `const counted = "Still Counted";`,
+        ].join("\n"),
+      ),
+    ).toEqual(["Still Counted"]);
+    expect(texts(`// i18n-ignore-file\nconst a = "Not Counted";`)).toEqual([]);
+    expect(readsAsText("Theme")).toBe(true);
+    expect(readsAsText("Docker Engine")).toBe(true);
+    expect(readsAsText("light")).toBe(false);
+    expect(readsAsText("minmax(0, 1fr) auto")).toBe(false);
+    expect(readsAsText("{{count}} items")).toBe(false);
+  });
+});

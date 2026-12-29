@@ -10,7 +10,7 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 | DOM | Testing Library in jsdom (`src/test/*.dom.test.tsx`) | `pnpm test` | `web` |
 | Budgets | The polling and render budget tests (`src/test/perf/`) | `pnpm test` | `web` |
 | Flows | The flow runner over the demo (`e2e/flows.mjs`) | `pnpm demo:build && pnpm flows` | `flows`, two shards |
-| Accessibility | `e2e/a11y-demo.mjs`, six modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
+| Accessibility | `e2e/a11y-demo.mjs`, seven modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
 | Live engines | `src-tauri/src/live.rs` and module live tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` | `live.yml`, by hand |
 | Smoke | `e2e/smoke.mjs` on the Windows release build, then again with every shipped Labs flag on. CI runs each pass in a job object (`e2e/in-job.ps1`), which ends whatever Quayside leaves running and stops a pass at 9 minutes | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` (add `--features all` for the second run) | `smoke` |
 | Install | `e2e/install.mjs` with each installer on a clean runner: install, start, upgrade from the release before, uninstall | `gh workflow run install.yml --ref <branch>` | `install.yml`, weekly, by hand and after each release |

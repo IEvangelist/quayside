@@ -121,6 +121,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_preview_languages" class="Both" displayName="$(string.features_preview_languages)" explainText="$(string.features_preview_languages_Help)" presentation="$(presentation.features_preview_languages)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="preview-languages" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_org_reporting" class="Both" displayName="$(string.features_org_reporting)" explainText="$(string.features_org_reporting_Help)" presentation="$(presentation.features_org_reporting)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />
@@ -130,6 +141,23 @@
           <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
           <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
         </enum>
+      </elements>
+    </policy>
+    <policy name="settings_language" class="Both" displayName="$(string.settings_language)" explainText="$(string.settings_language_Help)" presentation="$(presentation.settings_language)" key="Software\Policies\Quayside\Settings\language">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Value" valueName="Value" required="true">
+          <item displayName="$(string.settings_language_system)"><value><string>system</string></value></item>
+          <item displayName="$(string.settings_language_en)"><value><string>en</string></value></item>
+          <item displayName="$(string.settings_language_de)"><value><string>de</string></value></item>
+          <item displayName="$(string.settings_language_es)"><value><string>es</string></value></item>
+          <item displayName="$(string.settings_language_fr)"><value><string>fr</string></value></item>
+          <item displayName="$(string.settings_language_ja)"><value><string>ja</string></value></item>
+          <item displayName="$(string.settings_language_pt_BR)"><value><string>pt-BR</string></value></item>
+          <item displayName="$(string.settings_language_zh_Hans)"><value><string>zh-Hans</string></value></item>
+        </enum>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
       </elements>
     </policy>
     <policy name="settings_theme" class="Both" displayName="$(string.settings_theme)" explainText="$(string.settings_theme_Help)" presentation="$(presentation.settings_theme)" key="Software\Policies\Quayside\Settings\theme">

@@ -12,7 +12,9 @@
     <Property Id="QUAYSIDE_FEATURE_LOCAL_MODELS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ENERGY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LINUX_MACHINES" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_PREVIEW_LANGUAGES" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ORG_REPORTING" Secure="yes" />
+    <Property Id="QUAYSIDE_SETTING_LANGUAGE" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_THEME" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_PALETTE" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_ACCENT" Secure="yes" />
@@ -102,9 +104,17 @@
         <Condition>QUAYSIDE_FEATURE_LINUX_MACHINES</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="linux-machines" Type="integer" Value="[QUAYSIDE_FEATURE_LINUX_MACHINES]" KeyPath="yes" />
       </Component>
+      <Component Id="QuaysidePolicy_features_preview_languages" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_PREVIEW_LANGUAGES</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="preview-languages" Type="integer" Value="[QUAYSIDE_FEATURE_PREVIEW_LANGUAGES]" KeyPath="yes" />
+      </Component>
       <Component Id="QuaysidePolicy_features_org_reporting" Guid="*">
         <Condition>QUAYSIDE_FEATURE_ORG_REPORTING</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="org-reporting" Type="integer" Value="[QUAYSIDE_FEATURE_ORG_REPORTING]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_settings_language" Guid="*">
+        <Condition>QUAYSIDE_SETTING_LANGUAGE</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Settings" Name="language" Type="string" Value="[QUAYSIDE_SETTING_LANGUAGE]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_settings_theme" Guid="*">
         <Condition>QUAYSIDE_SETTING_THEME</Condition>
@@ -310,7 +320,9 @@
       <ComponentRef Id="QuaysidePolicy_features_local_models" />
       <ComponentRef Id="QuaysidePolicy_features_energy" />
       <ComponentRef Id="QuaysidePolicy_features_linux_machines" />
+      <ComponentRef Id="QuaysidePolicy_features_preview_languages" />
       <ComponentRef Id="QuaysidePolicy_features_org_reporting" />
+      <ComponentRef Id="QuaysidePolicy_settings_language" />
       <ComponentRef Id="QuaysidePolicy_settings_theme" />
       <ComponentRef Id="QuaysidePolicy_settings_palette" />
       <ComponentRef Id="QuaysidePolicy_settings_accent" />

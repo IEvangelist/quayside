@@ -1,0 +1,86 @@
+name: Translate
+
+# Machine-translates new and changed English strings into the Preview languages and opens a pull
+# request (docs/localization.md). It needs Azure AI Translator's key, endpoint and region as the
+# repository secrets AZURE_TRANSLATOR_SUBSCRIPTION_KEY, AZURE_TRANSLATOR_ENDPOINT and
+# AZURE_TRANSLATOR_REGION; until they're set, every run skips with a notice that names them.
+# .github/resource-translator.yml holds the languages, the files and the product names to keep.
+on:
+  push:
+    branches: [main]
+    paths: ["src/locales/*.en.json"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: translate
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    name: Translate new strings
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # push the pull request's branch
+      pull-requests: write # open or update the pull request
+      actions: write # run CI on that branch, which a pull request opened with GITHUB_TOKEN doesn't start
+    steps:
+      - name: Check for the translator's secrets
+        id: secrets
+        env:
+          KEY: ${{ secrets.AZURE_TRANSLATOR_SUBSCRIPTION_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            message="Add the repository secrets AZURE_TRANSLATOR_SUBSCRIPTION_KEY, AZURE_TRANSLATOR_ENDPOINT and AZURE_TRANSLATOR_REGION (Azure AI Translator's key, endpoint and region) to translate new strings. docs/localization.md has the steps."
+            echo "::notice title=Translation skipped::$message"
+            echo "Translation skipped. $message" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          # create-pull-request sets up its own credentials for the push.
+          persist-credentials: false
+
+      - name: Translate
+        id: translate
+        if: steps.secrets.outputs.ready == 'true'
+        uses: IEvangelist/resource-translator@3e1f19275ae464f2bf68028f6c1e6398e55ab330 # v3.2.0
+        with:
+          sourceLocale: en
+          provider: azure
+          subscriptionKey: ${{ secrets.AZURE_TRANSLATOR_SUBSCRIPTION_KEY }}
+          endpoint: ${{ secrets.AZURE_TRANSLATOR_ENDPOINT }}
+          region: ${{ secrets.AZURE_TRANSLATOR_REGION }}
+
+      # The state manifest goes in the same commit: it's how the next run translates only what changed
+      # and keeps a native speaker's corrections.
+      - name: Open the pull request
+        id: pr
+        if: steps.translate.outputs.has-new-translations == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: machine-translation
+          delete-branch: true
+          title: ${{ steps.translate.outputs.summary-title }}
+          commit-message: Machine-translate new and changed strings
+          labels: localization
+          add-paths: |
+            src/locales/*.json
+            .github/resource-translator-state.json
+          body: |
+            ${{ steps.translate.outputs.summary-details }}
+
+            Azure AI Translator wrote these for the Preview languages in Settings > Labs. A native speaker can correct any of them by editing its file; the next run keeps the edit unless the English changes (docs/localization.md).
+
+      - name: Run CI on the pull request's branch
+        if: steps.pr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

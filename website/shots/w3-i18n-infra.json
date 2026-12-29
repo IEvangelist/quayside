@@ -1,0 +1,18 @@
+[
+  {
+    "id": "settings-language",
+    "alt": "Settings open on Appearance with Preview languages on in Labs, and the Language list open: System and English, then under Preview: machine-translated, Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each in its own name with its English name and Not translated yet, and under For checking layouts, Pseudo-locale, accented and a third longer.",
+    "route": "?flags=preview-languages#/settings?section=appearance",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "/Language$/" } }, { "wait": 400 }],
+    "settle": 700
+  },
+  {
+    "id": "settings-language-pseudo",
+    "alt": "Settings at the smallest window in the pseudo-locale: the title, the search field, the Appearance heading and its rows' labels and hints accented, a third longer and in brackets, and under Language a note that text from Quayside's catalog shows this way and text that reads plainly isn't in the catalog yet.",
+    "route": "?flags=preview-languages#/settings?section=appearance",
+    "width": 960,
+    "height": 640,
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "/Language$/" } }, { "wait": 300 }, { "click": { "role": "option", "name": "/^Pseudo-locale/" } }, { "wait": 700 }],
+    "settle": 700
+  }
+]

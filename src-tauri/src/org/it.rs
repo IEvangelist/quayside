@@ -58,6 +58,8 @@ const MCP_LEVELS: &[&str] = &["ask", "allowChanges", "readOnly"];
 
 /// How each setting a policy can set is written. `every_setting_has_a_field` keeps it whole.
 fn setting_field(name: &str) -> Option<&'static Field> {
+    // The pseudo-locale is for checking layouts, so a policy doesn't offer it.
+    const LANGUAGE: Field = Field::Choice(&["system", "en", "de", "es", "fr", "ja", "pt-BR", "zh-Hans"]);
     const THEME: Field = Field::Choice(&["system", "light", "dark"]);
     const PALETTE: Field = Field::Choice(&["galvanized", "harbor", "graphite", "linen", "sage", "dusk", "ink", "mondrian", "midnight", "contrast"]);
     const ACCENT: Field = Field::Choice(&["pinkink", "orange", "blue", "maroon", "green", "teal", "violet", "rose", "mondrian", "amber", "graphite"]);
@@ -74,6 +76,7 @@ fn setting_field(name: &str) -> Option<&'static Field> {
     const CHANNEL: Field = Field::Choice(&["stable", "preview"]);
     const CHECKS: Field = Field::Choice(&["off", "daily", "weekly"]);
     Some(match name {
+        "language" => &LANGUAGE,
         "theme" => &THEME,
         "palette" => &PALETTE,
         "accent" => &ACCENT,
@@ -197,7 +200,12 @@ fn escape(text: &str) -> String {
 }
 
 fn policy_name(k: &Key) -> String {
-    k.json.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+    ident(&k.json)
+}
+
+/// Text as an ADMX id, which takes letters, digits and underscores: "pt-BR" is "pt_BR".
+fn ident(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
 }
 
 fn reg_key(subkey: &str) -> String {
@@ -212,8 +220,10 @@ fn decimal(n: u32) -> String {
 fn elements(k: &Key) -> (String, String, String) {
     let name = policy_name(k);
     let enum_of = |id: &str, value: &str, items: &[&str]| {
-        let items: String =
-            items.iter().map(|i| format!("          <item displayName=\"$(string.{name}_{i})\"><value><string>{i}</string></value></item>\n")).collect();
+        let items: String = items
+            .iter()
+            .map(|i| format!("          <item displayName=\"$(string.{name}_{})\"><value><string>{i}</string></value></item>\n", ident(i)))
+            .collect();
         format!("        <enum id=\"{id}\" valueName=\"{value}\" required=\"true\">\n{items}        </enum>\n")
     };
     match k.field {
@@ -311,7 +321,7 @@ pub fn adml() -> String {
             Field::Choice(items) | Field::Setting(&Field::Choice(items)) => items,
             _ => &[],
         };
-        strings.extend(choices.iter().map(|i| (format!("{name}_{i}"), i.to_string())));
+        strings.extend(choices.iter().map(|i| (format!("{name}_{}", ident(i)), i.to_string())));
         let (_, _, pres) = elements(&k);
         if !pres.is_empty() {
             presentations.push_str(&format!("      <presentation id=\"{name}\">{pres}</presentation>\n"));
@@ -561,6 +571,25 @@ mod tests {
         for name in crate::policy::SETTINGS {
             assert!(setting_field(name).is_some(), "{name} needs a field in it.rs");
         }
+    }
+
+    /// Group Policy's editor refuses a template whose ids hold anything but letters, digits and
+    /// underscores, such as the hyphen in a choice like `pt-BR`.
+    #[test]
+    fn group_policy_ids_are_letters_digits_and_underscores() {
+        let mut ids = Vec::new();
+        for text in [admx(), adml()] {
+            for (open, close) in
+                [("$(string.", ")"), ("$(presentation.", ")"), ("<string id=\"", "\""), ("<policy name=\"", "\""), ("<presentation id=\"", "\"")]
+            {
+                for part in text.split(open).skip(1) {
+                    ids.push(part.split(close).next().unwrap_or_default().to_string());
+                }
+            }
+        }
+        let bad: Vec<&String> = ids.iter().filter(|id| id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).collect();
+        assert!(bad.is_empty(), "ids Group Policy can't read: {bad:?}");
+        assert!(ids.iter().any(|id| id == "settings_language_pt_BR"), "the language choices are among them");
     }
 
     /// The Linux file and the macOS profile read back as a policy with every key and nothing skipped.

@@ -1,9 +1,9 @@
 // Audits every route and tab of the web demo (dist-demo/, the real UI over mocked IPC) for WCAG 2.2 AA
-// and Quayside's own rules, in light, dark, forced colors, reduced motion, 200% text and the minimum
-// window (960x640, compact density). See docs/accessibility.md.
+// and Quayside's own rules, in light, dark, forced colors, reduced motion, 200% text, the minimum
+// window (960x640, compact density) and the pseudo-locale at the minimum window. See docs/accessibility.md.
 //
 // Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
-//        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
+//        [--modes light,dark,forced,reduced,text200,narrow,pseudo] [--shots <dir>] [--tabs 30] [--json <file>]
 //        [--workers <n>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Each route loads in a browser context of its own, and --workers of them run at once (one fewer than
@@ -22,7 +22,7 @@ const flag = (name) => {
   return argv[i + 1];
 };
 const only = flag("only")?.split(",").map((s) => s.trim()).filter(Boolean);
-const ALL_MODES = ["light", "dark", "forced", "reduced", "text200", "narrow"];
+const ALL_MODES = ["light", "dark", "forced", "reduced", "text200", "narrow", "pseudo"];
 const modes = flag("modes")?.split(",").map((s) => s.trim()) ?? ALL_MODES;
 const shotsDir = flag("shots");
 const tabStops = Number(flag("tabs") ?? 30);
@@ -190,6 +190,9 @@ const MODE = {
   // WCAG 1.4.4 at the window size people use: the root font size is what Quayside's own text size setting changes.
   text200: { theme: "light", viewport: { width: 1920, height: 1080 }, rootFont: "200%", checks: ["clip", "overlap", "spill", "tables"] },
   narrow: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", checks: ["axe", "clip", "overlap", "spill", "tables"] },
+  // The narrow window again in the pseudo-locale: every message through the catalog accented and a third
+  // longer, so text a translation would cut off shows up (docs/localization.md). It's a Preview language.
+  pseudo: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", language: "pseudo", flags: ["preview-languages"], checks: ["clip", "overlap", "spill", "tables"] },
 };
 
 // Transitions would leave focus mid-flight when it's checked; reduced motion keeps them to see what still moves.
@@ -728,10 +731,10 @@ async function audit(r, modeName, errors) {
   const context = await browser.newContext({ storageState: returning, viewport: mode.viewport, reducedMotion: mode.reduced ? "reduce" : "no-preference", forcedColors: mode.forced ? "active" : "none", colorScheme: mode.theme });
   try {
     await context.addInitScript(
-      ([theme, density]) => {
-        if (location.protocol.startsWith("http")) localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, ...(density ? { density } : {}) }));
+      ([theme, density, language]) => {
+        if (location.protocol.startsWith("http")) localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, ...(density ? { density } : {}), ...(language ? { language } : {}) }));
       },
-      [mode.theme, mode.density ?? null],
+      [mode.theme, mode.density ?? null, mode.language ?? null],
     );
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
@@ -745,8 +748,18 @@ async function audit(r, modeName, errors) {
   return found;
 }
 
+/** A route's `?` switches with a mode's flags added to any it turns on itself. */
+function withFlags(search, flags = []) {
+  if (!flags.length) return search;
+  const params = new URLSearchParams(search);
+  const named = (params.get("flags") ?? "").split(",").filter(Boolean);
+  if (!named.includes("all")) params.set("flags", [...new Set([...named, ...flags])].join(","));
+  return `?${params.toString().replaceAll("%2C", ",")}`;
+}
+
 async function auditPage(page, r, modeName, mode, report) {
-  const [search, hash] = r.route.startsWith("?") ? [r.route.slice(0, r.route.indexOf("#")), r.route.slice(r.route.indexOf("#"))] : ["", r.route];
+  const [route, hash] = r.route.startsWith("?") ? [r.route.slice(0, r.route.indexOf("#")), r.route.slice(r.route.indexOf("#"))] : ["", r.route];
+  const search = withFlags(route, mode.flags);
   try {
     await page.goto(`${base}${search}${hash}`, { waitUntil: "load" });
     if (!mode.reduced) await page.addStyleTag({ content: STILL });
@@ -800,7 +813,7 @@ async function auditPage(page, r, modeName, mode, report) {
     probes[`${r.id} (live regions)`] = live.join("\n");
   }
 
-  if (shotsDir && ["forced", "narrow", "text200"].includes(modeName)) {
+  if (shotsDir && ["forced", "narrow", "text200", "pseudo"].includes(modeName)) {
     mkdirSync(join(shotsDir, modeName), { recursive: true });
     // Screenshots are for people reading a failed run, not a check: one a busy runner can't take in time is a warning.
     await page

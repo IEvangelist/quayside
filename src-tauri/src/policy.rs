@@ -57,6 +57,7 @@ const LINUX_FILE: &str = "/etc/quayside/policy.json";
 /// the window's preferences (`src/lib/preferences.tsx`); `src/test/policy.test.ts` checks every one
 /// of them is listed. A setting saved by the backend joins this list when a policy may set it.
 pub const SETTINGS: &[&str] = &[
+    "language",
     "theme",
     "palette",
     "accent",

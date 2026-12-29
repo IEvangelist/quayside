@@ -1,20 +1,35 @@
-/**
- * A language tag Intl accepts, or `undefined` for the default. On Linux, WebKitGTK reports the
- * POSIX locale, such as "C" when LANG isn't set, and Intl throws on that.
- */
-export function validLocale(tag: string | undefined): string | undefined {
-  if (!tag) return undefined;
-  try {
-    return Intl.getCanonicalLocales(tag)[0];
-  } catch {
-    return undefined;
-  }
+import { formatLocale } from "./locale";
+
+export { validLocale } from "./locale";
+
+/** The formatters for one locale, built on first use and again when the language changes it. */
+interface Formatters {
+  locale: string | undefined;
+  bytes: Map<string, Intl.NumberFormat>;
+  percent: Intl.NumberFormat;
+  count: Intl.NumberFormat;
+  relative: Intl.RelativeTimeFormat;
+  absolute: Intl.DateTimeFormat;
+  day: Intl.DateTimeFormat;
 }
 
-const locale = validLocale(typeof navigator === "undefined" ? undefined : navigator.languages?.[0]);
+let formatters: Formatters | null = null;
+function fmt(): Formatters {
+  const locale = formatLocale();
+  if (formatters && formatters.locale === locale) return formatters;
+  formatters = {
+    locale,
+    bytes: new Map(),
+    percent: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1, minimumFractionDigits: 1 }),
+    count: new Intl.NumberFormat(locale),
+    relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "long" }),
+    absolute: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+    day: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }),
+  };
+  return formatters;
+}
 
 const byteUnits = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
-const byteFormatters = new Map<string, Intl.NumberFormat>();
 
 /** Formats bytes with SI units (1 kB = 1000 B), matching what container CLIs display. */
 export function formatBytes(bytes: number | null | undefined): string {
@@ -28,7 +43,8 @@ export function formatBytes(bytes: number | null | undefined): string {
   const digits = unit === 0 || value >= 100 ? 0 : 1;
   if (unit === 0) return `${formatCount(Math.round(value))} B`;
   const key = `${byteUnits[unit]}:${digits}`;
-  let formatter = byteFormatters.get(key);
+  const { bytes: cache, locale } = fmt();
+  let formatter = cache.get(key);
   if (!formatter) {
     formatter = new Intl.NumberFormat(locale, {
       style: "unit",
@@ -36,23 +52,19 @@ export function formatBytes(bytes: number | null | undefined): string {
       unitDisplay: "short",
       maximumFractionDigits: digits,
     });
-    byteFormatters.set(key, formatter);
+    cache.set(key, formatter);
   }
   return formatter.format(value);
 }
 
-const percentFormatter = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1, minimumFractionDigits: 1 });
-
 /** Formats a value already expressed in percent (e.g. 12.5 → "12.5%"). */
 export function formatPercent(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return percentFormatter.format(value / 100);
+  return fmt().percent.format(value / 100);
 }
 
-const countFormatter = new Intl.NumberFormat(locale);
-export const formatCount = (n: number) => countFormatter.format(n);
+export const formatCount = (n: number) => fmt().count.format(n);
 
-const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "long" });
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 60],
   ["minute", 60],
@@ -66,6 +78,7 @@ const steps: [Intl.RelativeTimeFormatUnit, number][] = [
 /** Formats a Unix timestamp (seconds) relative to `now` (milliseconds). */
 export function formatRelative(unixSeconds: number | null | undefined, now = Date.now()): string {
   if (unixSeconds == null) return "—";
+  const { relative } = fmt();
   let delta = unixSeconds - now / 1000;
   if (Math.abs(delta) < 45) return relative.format(0, "second");
   for (const [unit, size] of steps) {
@@ -75,20 +88,19 @@ export function formatRelative(unixSeconds: number | null | undefined, now = Dat
   return relative.format(Math.round(delta), "year");
 }
 
-const absolute = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 export function formatDateTime(unixSeconds: number | null | undefined): string {
   if (unixSeconds == null) return "";
-  return absolute.format(new Date(unixSeconds * 1000));
+  return fmt().absolute.format(new Date(unixSeconds * 1000));
 }
 
-const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 /** The date alone, for where the time of day doesn't matter: "Dec 12, 2026". */
 export function formatDate(unixSeconds: number | null | undefined): string {
   if (unixSeconds == null) return "";
-  return day.format(new Date(unixSeconds * 1000));
+  return fmt().day.format(new Date(unixSeconds * 1000));
 }
 
-const plural = new Intl.PluralRules(locale);
+// English's rules whatever the language: the nouns are English.
+const plural = new Intl.PluralRules("en");
 /** `pluralize(3, "container")` → "3 containers". Only for English nouns with regular plurals. */
 export function pluralize(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${formatCount(count)} ${plural.select(count) === "one" ? singular : pluralForm}`;

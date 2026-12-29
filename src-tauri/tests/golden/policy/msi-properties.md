@@ -10,7 +10,9 @@
 | `QUAYSIDE_FEATURE_LOCAL_MODELS` | `features.local-models` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ENERGY` | `features.energy` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LINUX_MACHINES` | `features.linux-machines` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_FEATURE_PREVIEW_LANGUAGES` | `features.preview-languages` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ORG_REPORTING` | `features.org-reporting` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_SETTING_LANGUAGE` | `settings.language` | `system`, `en`, `de`, `es`, `fr`, `ja`, `pt-BR`, `zh-Hans` |
 | `QUAYSIDE_SETTING_THEME` | `settings.theme` | `system`, `light`, `dark` |
 | `QUAYSIDE_SETTING_PALETTE` | `settings.palette` | `galvanized`, `harbor`, `graphite`, `linen`, `sage`, `dusk`, `ink`, `mondrian`, `midnight`, `contrast` |
 | `QUAYSIDE_SETTING_ACCENT` | `settings.accent` | `pinkink`, `orange`, `blue`, `maroon`, `green`, `teal`, `violet`, `rose`, `mondrian`, `amber`, `graphite` |

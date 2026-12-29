@@ -1,0 +1,47 @@
+# Machine translation of Quayside's interface (docs/localization.md). .github/workflows/translate.yml
+# runs IEvangelist/resource-translator with this file whenever src/locales/strings.en.json changes on
+# main, and opens a pull request with the Preview languages' files.
+sourceLocale: en
+
+# Azure AI Translator's codes, one src/locales/strings.<code>.json each: pt is Portuguese (Brazil) and
+# zh-Hans Chinese (Simplified). src/lib/i18n.tsx lists the same languages.
+toLocales:
+  - de
+  - es
+  - fr
+  - ja
+  - pt
+  - zh-Hans
+
+include:
+  - "src/locales/*.en.json"
+
+# {{name}} placeholders are kept by default. These also keep the marks around text a link wraps
+# ({{#labs}}Labs{{/labs}}), and product names, which never reach the translator.
+protectPlaceholders: true
+customPlaceholderPatterns:
+  - '\{\{[#/][A-Za-z_]\w*\}\}'
+  - '\b(?:Quayside|Docker Desktop|Docker Engine|Docker Hub|Docker Model Runner|Docker Compose|Docker|Podman Desktop|Podman|WSL Containers|WSL|Compose|Kubernetes|Helm|Aspire|GitHub Copilot|GitHub|Copilot|Azure|Windows|macOS|Linux|Ollama|LM Studio|Foundry Local|Rancher Desktop|Colima|OrbStack|Lima|BuildKit|Buildx|Trivy|Grype|Syft|cosign|Testcontainers|Dev Containers|Visual Studio Code|MCP|containerd|nerdctl|kubectl|docker|podman|wsl|quayside)\b'
+
+# Applied after translation: product names as written here, wherever a translation names them.
+glossary:
+  Quayside: Quayside
+  Docker: Docker
+  Docker Desktop: Docker Desktop
+  Docker Engine: Docker Engine
+  Docker Hub: Docker Hub
+  Docker Compose: Docker Compose
+  Podman: Podman
+  Podman Desktop: Podman Desktop
+  Compose: Compose
+  Kubernetes: Kubernetes
+  Helm: Helm
+  Aspire: Aspire
+  WSL: WSL
+  WSL Containers: WSL Containers
+  GitHub: GitHub
+  GitHub Copilot: GitHub Copilot
+  Azure: Azure
+  Ollama: Ollama
+  BuildKit: BuildKit
+  Testcontainers: Testcontainers

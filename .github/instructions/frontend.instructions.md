@@ -31,16 +31,22 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 - A grid whose column holds text gets `minmax(0, 1fr)`, not an implicit `auto` track or a bare `1fr`, so a long value can't widen the column past its box (#93).
 - The docs site (`website/src/`) is read on phones too. Check new pages at 375px wide for horizontal scroll and tap targets.
 
+## Text and languages
+
+- Text people read goes through `t(id, english, values)` or `<T>` from `src/lib/i18n.tsx`, with an id that says where it is (`settings.appearance.language.label`). Components take `t` from `useT()`, so they show a new language without a reload. [docs/localization.md](../../docs/localization.md) covers plurals, select, links inside a message and the catalog.
+- Translations run about a third longer than English. Leave room for that; the `pseudo` mode of `pnpm a11y:demo` finds text that gets cut off.
+- Dates and numbers go through `src/lib/format.ts` or `formatLocale()` from `src/lib/locale.ts`, so they follow the language.
+
 ## Checks
 
 ```powershell
 pnpm test                         # includes tokens.test.ts and the polling and render budgets
 pnpm demo:build
-pnpm a11y:demo                    # axe + pointer, focus, overlap, cut-off, spill and table rules in six modes
+pnpm a11y:demo                    # axe + pointer, focus, overlap, cut-off, spill and table rules in seven modes
 pnpm a11y:demo --only <route>     # one route while iterating
 pnpm flows --only <id>            # a feature's journeys through the demo (docs/testing.md)
 ```
 
-The six modes are `light`, `dark`, `forced`, `reduced`, `text200` (1920x1080) and `narrow` (960x640, compact). A finding fails the run. Fix it or, if it's a deliberate exception, add it to "Left as they are" in `docs/accessibility.md` with the reason.
+The seven modes are `light`, `dark`, `forced`, `reduced`, `text200` (1920x1080), `narrow` (960x640, compact) and `pseudo` (the narrow window in the pseudo-locale, whose text runs a third longer). A finding fails the run. Fix it or, if it's a deliberate exception, add it to "Left as they are" in `docs/accessibility.md` with the reason.
 
 A new Tauri command needs a handler in `demo/fixtures/handlers.ts` or a feature's `demo/fixtures/features/<id>.ts`, or `a11y:demo` and the flows can't load the page.

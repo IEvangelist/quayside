@@ -1,6 +1,7 @@
 import type { EngineErrorPayload } from "./api";
 import type { AgentPrompt, AgentStep, AnswerUsage, AssistAnswer, AssistEvent, AssistPreview } from "./ai";
 import { formatCount, pluralize } from "./format";
+import { formatLocale } from "./locale";
 
 /**
  * The assist panel's state: one conversation with the assistant, turn by turn. Each turn has a
@@ -147,13 +148,20 @@ export function sentSummary(preview: AssistPreview, turns: Turn[]): string {
   return `Sent to ${preview.provider}: ${what}. ${secrets}`;
 }
 
-const locale = typeof navigator === "undefined" ? undefined : navigator.languages?.[0];
-const tenths = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-const hundredths = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+let fractions: { locale: string | undefined; tenths: Intl.NumberFormat; hundredths: Intl.NumberFormat } | null = null;
+/** Formats for the window's locale, built again when the language changes it. */
+function fractionFormats() {
+  const locale = formatLocale();
+  if (!fractions || fractions.locale !== locale) {
+    fractions = { locale, tenths: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), hundredths: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }) };
+  }
+  return fractions;
+}
 
 /** A token count at a glance: 340, 1.2k, 3.4M. */
 export function compactTokens(n: number): string {
   if (n < 1000) return formatCount(Math.round(n));
+  const { tenths } = fractionFormats();
   if (n < 999_950) return `${tenths.format(n / 1000)}k`;
   return `${tenths.format(n / 1_000_000)}M`;
 }
@@ -166,7 +174,7 @@ export function usageLine(usage: AnswerUsage | null | undefined): string | null 
   if (credits == null || !Number.isFinite(credits) || credits < 0) return tokens;
   if (credits === 0) return `${tokens} · no AI credits`;
   if (credits < 0.01) return `${tokens} · under 0.01 AI credits`;
-  return `${tokens} · ${hundredths.format(credits)} AI ${Math.round(credits * 100) === 100 ? "credit" : "credits"}`;
+  return `${tokens} · ${fractionFormats().hundredths.format(credits)} AI ${Math.round(credits * 100) === 100 ? "credit" : "credits"}`;
 }
 
 /** The conversation as one answer, for Recent sessions: the first answer, then each follow-up. */

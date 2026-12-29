@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Languages (Labs)
+
+- **Settings** > **Appearance** > **Language** sets the window's language: **System**, which follows your OS when Quayside has its language, or **English**.
+- With **Preview languages** on in **Settings** > **Labs**, the list adds machine-translated Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with how much of Quayside it covers so far. Picking one changes the window at once, without a restart, and dates, numbers and the labels built into controls follow it. Until the first machine translation arrives, their text is still English.
+- The **Pseudo-locale**, listed with them, shows Quayside's text accented and about a third longer, in brackets, so you can see where a translation would be cut off.
+- An organization's policy can set the language with the `language` setting.
+
 ### Sandboxes for coding agents
 
 A sandbox can start from a coding agent's preset now, and it records what happens in it ([docker/desktop-feedback#466](https://github.com/docker/desktop-feedback/issues/466), [orbstack/orbstack#2295](https://github.com/orbstack/orbstack/issues/2295)).

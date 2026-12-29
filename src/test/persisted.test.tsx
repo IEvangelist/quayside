@@ -11,6 +11,7 @@ import askDock from "./fixtures/v0.8.0/ask-dock.json";
 import recentDockerfiles from "./fixtures/v0.9.0/recent-dockerfiles.json";
 import browserPorts from "./fixtures/v0.12.0/browser-ports.json";
 import preferences from "./fixtures/v0.12.0/preferences.json";
+import preferencesLanguage from "./fixtures/v0.12.0/preferences-language.json";
 import compactWhenIdle from "./fixtures/v0.12.0/wsl-compact-when-idle.json";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
@@ -71,6 +72,11 @@ describe("state saved by earlier versions", () => {
   it("keeps the preferences 0.12.0 saved, with how often to check images for updates", () => {
     expect(sanitizePreferences(preferences)).toEqual(preferences);
     expect(sanitizePreferences({ ...preferences, imageUpdateChecks: "hourly" })).not.toHaveProperty("imageUpdateChecks");
+  });
+
+  it("keeps the language 0.12.0 picked, and leaves out one it doesn't know", () => {
+    expect(sanitizePreferences(preferencesLanguage)).toEqual(preferencesLanguage);
+    expect(sanitizePreferences({ ...preferencesLanguage, language: "tlh" })).not.toHaveProperty("language");
   });
 
   it("keeps the disks 0.12.0 was waiting to compact when their engine is next idle", () => {

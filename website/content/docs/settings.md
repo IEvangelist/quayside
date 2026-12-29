@@ -130,6 +130,7 @@ See [Updates](/docs/updates).
 
 | Setting | Options |
 |---|---|
+| Language | **System** (default) uses your OS's language when Quayside has it, and English otherwise. **English** keeps it in English. With **Preview languages** on in Labs, the machine-translated languages are here too (see [Language](#language)) |
 | Theme | **System** (default) follows your OS, including Windows high contrast. **Light** and **Dark** fix it |
 | Palette | Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each previewed as a small Quayside window |
 | Accent color | The color of primary actions, selection and progress. Pink Ink is the default |
@@ -139,6 +140,20 @@ See [Updates](/docs/updates).
 | Density | **Comfortable** (default) or **Compact**, which fits more rows and hides secondary row details |
 | Motion | **System** (default) follows your OS's reduce-motion setting (Animation effects on Windows). **Reduce** turns off transitions and spinners |
 | Use the system title bar | Linux only. Your desktop draws the title bar and window buttons, and Quayside's search and tools sit in a bar below it. Off by default |
+
+### Language
+
+Quayside is written in English. Turn on **Preview languages** in **Settings** > **Labs** and the Language list adds machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. Azure AI Translator writes them and native speakers haven't checked them yet, so anything not translated shows in English.
+
+::shot settings-language | The Language list with Preview languages on: System and English, then Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with its English name and how much of Quayside it covers, and the pseudo-locale for checking layouts
+
+Picking a language changes the window at once, without a restart. Dates, numbers and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has. Turning Preview languages off puts the window back in English and keeps your choice for when you turn it on again.
+
+**Pseudo-locale** is for checking layouts: text from Quayside's catalog shows accented and about a third longer, in brackets, such as `[Šéţţîñĝš ŏñ]`, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet.
+
+::shot settings-language-pseudo | Settings in the pseudo-locale at the smallest window: the title, the search field, Appearance's rows and the Language row's note accented, about a third longer and in brackets
+
+An organization can set the language with the `language` setting (see [Managed settings](/docs/managed-settings#settings-a-policy-can-set)). To correct a translation or add a language, see [Localization](https://github.com/IEvangelist/quayside/blob/main/docs/localization.md) in Quayside's repository.
 
 ## Engines
 

@@ -12,6 +12,7 @@ import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
 import { TooltipLayer } from "./components/Tooltips";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
+import { LanguageProvider, prepareLanguage } from "./components/LanguageProvider";
 import { reportUncaughtErrors } from "./lib/diagnostics";
 import { platform } from "./lib/platform";
 import { followWindowFocus } from "./lib/windowFocus";
@@ -54,30 +55,37 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <ErrorBoundary scope="app" fallback={(props) => <AppCrash {...props} />}>
-      <PreferencesProvider>
-        <QueryClientProvider client={queryClient}>
-          <HashRouter>
-            <ActivityProvider>
-              <EngineWithNotifications>
-                <UpdatesProvider>
-                  <UiProvider>
-                    <ContextMenuProvider>
-                      <App />
-                      <Suspense fallback={null}>
-                        <UpdateDialog />
-                      </Suspense>
-                      <TooltipLayer />
-                    </ContextMenuProvider>
-                  </UiProvider>
-                </UpdatesProvider>
-              </EngineWithNotifications>
-            </ActivityProvider>
-          </HashRouter>
-        </QueryClientProvider>
-      </PreferencesProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
+// A window that opens in a Preview language loads it before the first render (at most 300 ms); English doesn't wait.
+void prepareLanguage(queryClient)
+  .catch(() => undefined)
+  .then(() =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <ErrorBoundary scope="app" fallback={(props) => <AppCrash {...props} />}>
+        <PreferencesProvider>
+          <QueryClientProvider client={queryClient}>
+            <LanguageProvider>
+              <HashRouter>
+                <ActivityProvider>
+                  <EngineWithNotifications>
+                    <UpdatesProvider>
+                      <UiProvider>
+                        <ContextMenuProvider>
+                          <App />
+                          <Suspense fallback={null}>
+                            <UpdateDialog />
+                          </Suspense>
+                          <TooltipLayer />
+                        </ContextMenuProvider>
+                      </UiProvider>
+                    </UpdatesProvider>
+                  </EngineWithNotifications>
+                </ActivityProvider>
+              </HashRouter>
+            </LanguageProvider>
+          </QueryClientProvider>
+        </PreferencesProvider>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  ),
 );

@@ -1,0 +1,122 @@
+{
+	"i18n": {
+		"missing": "Quayside has no strings for {{file}}."
+	},
+	"settings": {
+		"appearance": {
+			"accent": {
+				"hint": "Used for primary actions, selection and progress.",
+				"keywords": "colour highlight",
+				"label": "Accent color"
+			},
+			"accentReach": {
+				"hint": "Subtle keeps the accent to controls. Tinted adds a wash of it to the title bar, sidebar and status bar. Vivid also fills the status bar and the current page in the sidebar.",
+				"keywords": "accent colour color tint chrome title bar sidebar status bar vivid subtle",
+				"label": "Accent reach",
+				"subtle": "Subtle",
+				"tinted": "Tinted",
+				"vivid": "Vivid"
+			},
+			"density": {
+				"comfortable": "Comfortable",
+				"compact": "Compact",
+				"hint": "Compact fits more rows on screen and hides secondary row details.",
+				"keywords": "compact comfortable rows spacing",
+				"label": "Density"
+			},
+			"fontMono": {
+				"hint": "Logs, the terminal, files and identifiers. New terminals pick it up.",
+				"keywords": "monospace typeface family font logs terminal ligatures",
+				"label": "Code font"
+			},
+			"fontProse": {
+				"hint": "READMEs and markdown previews.",
+				"keywords": "serif typeface family font prose readme markdown",
+				"label": "Reading font"
+			},
+			"fontUi": {
+				"hint": "Menus, tables, buttons and headings.",
+				"keywords": "typeface family font chrome",
+				"label": "Interface font"
+			},
+			"language": {
+				"coverage": {
+					"=0": "Not translated yet",
+					"other": "{{percent}} translated"
+				},
+				"docs": "About Preview languages",
+				"failed": "Couldn't load {{language}}, so Quayside stays in {{current}}: {{reason}}",
+				"hint": "System follows {{os}}'s language when Quayside has it.",
+				"hintEnglish": "Quayside is in English.",
+				"hintOff": "Quayside is in English. Machine-translated languages are in Labs, under Preview languages.",
+				"keywords": "language locale translation translated localization preview pseudo",
+				"label": "Language",
+				"loading": "Loading {{language}}…",
+				"machine": {
+					"=0": "Machine translation hasn't reached {{language}} yet, so Quayside shows English. Dates, numbers and the labels built into controls follow {{language}}.",
+					"other": "Machine-translated, before native speakers have checked it: {{translated}} of {{messages}} messages. The rest shows in English."
+				},
+				"previewChip": "Preview",
+				"previewHeading": "Preview: machine-translated",
+				"pseudo": {
+					"detail": "Accented and a third longer",
+					"label": "Pseudo-locale",
+					"status": "Text from Quayside's catalog shows accented and about a third longer, in brackets, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet."
+				},
+				"retry": "Try Again",
+				"system": "System",
+				"testingHeading": "For checking layouts",
+				"turnOn": "Turn On in Labs",
+				"waiting": "{{language}} comes back when Preview languages is on."
+			},
+			"motion": {
+				"hint": {
+					"other": "Reduce turns off transitions and spinners. System follows {{os}}'s reduce motion setting.",
+					"windows": "Reduce turns off transitions and spinners. System follows {{os}}'s animation effects setting."
+				},
+				"keywords": "animation reduce accessibility",
+				"label": "Motion",
+				"reduced": "Reduce",
+				"system": "System"
+			},
+			"nativeTitleBar": {
+				"hint": "Your desktop draws the title bar and window buttons. Quayside's search and tools stay in a bar below it.",
+				"label": "Use the system title bar"
+			},
+			"palette": {
+				"hint": "The neutrals behind everything: surfaces, lines and text. Each has a light and a dark side.",
+				"keywords": "theme colors scheme high contrast warm cool neutral",
+				"label": "Palette"
+			},
+			"textSize": {
+				"hint": "Scales text, spacing and controls together, so layouts keep their proportions. {{standard}} is the default; {{largest}} meets WCAG's resize-text level without {{os}} display scaling.",
+				"keywords": "font size zoom bigger smaller scale accessibility",
+				"label": "Text size"
+			},
+			"theme": {
+				"dark": "Dark",
+				"hint": {
+					"other": "System follows your {{os}} light or dark setting.",
+					"windows": "System follows your {{os}} light or dark setting, including high contrast."
+				},
+				"keywords": "dark light mode color scheme",
+				"label": "Theme",
+				"light": "Light",
+				"system": "System"
+			},
+			"title": "Appearance"
+		},
+		"lockedBy": "your organization's policy",
+		"noResults": {
+			"clear": "Clear Search",
+			"hint": "Try a different word, like “theme”, “font” or “notifications”."
+		},
+		"reset": "Reset {{section}}",
+		"search": {
+			"label": "Search settings",
+			"placeholder": "Search settings…"
+		},
+		"sections": "Settings sections",
+		"title": "Settings"
+	}
+}

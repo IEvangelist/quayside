@@ -56,3 +56,14 @@ ux:
 dependencies:
   - changed-files:
       - any-glob-to-any-file: ["pnpm-lock.yaml", "src-tauri/Cargo.lock"]
+
+localization:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/locales/**"
+          - "src/lib/i18n.tsx"
+          - "src/lib/pseudo.ts"
+          - "scripts/i18n.mjs"
+          - "scripts/vite-i18n.mjs"
+          - ".github/resource-translator.yml"
+          - "docs/localization.md"
