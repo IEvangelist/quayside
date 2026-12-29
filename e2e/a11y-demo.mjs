@@ -14,6 +14,7 @@ import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { axeFor, launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
+import { pseudoName } from "./lib/pseudoName.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -606,9 +607,11 @@ function inPageFocus(forced) {
 
 // ───────────── Run ─────────────
 
-function locate(page, target) {
+function locate(page, target, pseudo = false) {
   if (typeof target === "string") return page.locator(target).first();
-  return page.getByRole(target.role, { name: target.name, exact: target.exact }).first();
+  // In the pseudo-locale the English name matches its accented form too.
+  const name = pseudo ? pseudoName(target.name, target.exact) : target.name;
+  return page.getByRole(target.role, { name, exact: target.exact }).first();
 }
 
 /**
@@ -682,14 +685,14 @@ function underStickyHeader(page, selector) {
   }, selector);
 }
 
-async function runSteps(page, steps = []) {
+async function runSteps(page, steps = [], pseudo = false) {
   for (const step of steps) {
     if (step.wait) await page.waitForTimeout(step.wait);
     else if (step.press) await page.keyboard.press(step.press);
     else if (step.type) await page.keyboard.type(step.type);
     else if (step.focus) await page.locator(step.focus).first().focus();
-    else if (step.click) await locate(page, step.click).click({ timeout: 10000 });
-    else if (step.fill) await locate(page, step.fill).fill(step.fill.value, { timeout: 5000 });
+    else if (step.click) await locate(page, step.click, pseudo).click({ timeout: 10000 });
+    else if (step.fill) await locate(page, step.fill, pseudo).fill(step.fill.value, { timeout: 5000 });
     else if (step.go) await page.evaluate((h) => (location.hash = h), step.go);
     if (!step.wait) await page.waitForTimeout(250);
   }
@@ -768,7 +771,7 @@ async function auditPage(page, r, modeName, mode, report) {
     if (!mode.reduced) await page.addStyleTag({ content: STILL });
     if (mode.rootFont) await page.evaluate((size) => (document.documentElement.style.fontSize = size), mode.rootFont);
     await page.waitForTimeout(1100);
-    await runSteps(page, r.steps);
+    await runSteps(page, r.steps, mode.language === "pseudo");
     await page.waitForTimeout(300);
   } catch (error) {
     report("steps", r.route, String(error.message).split("\n")[0]);
