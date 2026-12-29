@@ -833,7 +833,7 @@
 			"hubHint": "Such as your company's Harbor or Artifactory, with its project's path, or mirror.gcr.io, Google's copy of popular Docker Hub images.",
 			"label": "Add a mirror for {{registry}}",
 			"submit": "Add",
-			"test": "Test the new mirror for {{registry}}"
+			"test": "Test {{#more}}the new mirror for {{registry}}{{/more}}"
 		},
 		"another": {
 			"intro": "Quayside tries the mirror before the registry for every image from it. Podman takes mirrors for any registry; Docker Engine only for Docker Hub.",
@@ -859,7 +859,7 @@
 			"moveDown": "Move {{name}} down",
 			"moveUp": "Move {{name}} up",
 			"remove": "Remove {{name}}",
-			"test": "Test {{name}}"
+			"test": "Test {{#more}}{{name}}{{/more}}"
 		},
 		"step": {
 			"fail": "Failed",
@@ -896,8 +896,7 @@
 				"pass": "Works: {{summary}}",
 				"warn": "Works, with a warning: {{summary}}"
 			}
-		},
-		"testButton": "Test"
+		}
 	},
 	"remoteEngineSettings": {
 		"check": {
@@ -922,8 +921,7 @@
 			"title": "Remove {{name}}?"
 		},
 		"use": {
-			"button": "Use",
-			"label": "Use {{name}}"
+			"label": "Use {{#more}}{{name}}{{/more}}"
 		}
 	},
 	"remotePorts": {
@@ -2302,8 +2300,7 @@
 		"detail": {
 			"because": "because {{why}}",
 			"changes": "What it did",
-			"compare": "Compare",
-			"compareLabel": "Compare the old and new {{reference}}",
+			"compareLabel": "Compare {{#more}}the old and new {{reference}}{{/more}}",
 			"container": "Container",
 			"diffCut": {
 				"one": "{{count}} more line left out.",
@@ -2696,8 +2693,7 @@
 		},
 		"missing": {
 			"failed": "Couldn't forget {{distro}}",
-			"forget": "Forget",
-			"forgetLabel": "Forget {{distro}}"
+			"forgetLabel": "Forget {{#more}}{{distro}}{{/more}}"
 		},
 		"off": {
 			"confirm": "Turn Off",
@@ -2732,24 +2728,21 @@
 		},
 		"repair": {
 			"setUp": "Set Up Again",
-			"setUpIn": "Set Up Again in {{distro}}",
+			"setUpIn": "Set Up Again {{#more}}in {{distro}}{{/more}}",
 			"update": "Update Relay",
-			"updateIn": "Update Relay in {{distro}}"
+			"updateIn": "Update Relay {{#more}}in {{distro}}{{/more}}"
 		},
 		"root": "Root",
 		"row": {
-			"changes": "What Quayside changed",
-			"changesLabel": "What Quayside changed in {{distro}}",
+			"changesLabel": "What Quayside changed {{#more}}in {{distro}}{{/more}}",
 			"default": "Default",
-			"docs": "Docs",
-			"docsLabel": "Docs for Docker inside {{distro}}",
+			"docsLabel": "Docs {{#more}}for Docker inside {{distro}}{{/more}}",
 			"failed": {
 				"other": "Couldn't turn off Docker in {{distro}}",
 				"test": "Couldn't test Docker in {{distro}}",
 				"turnOn": "Couldn't turn on Docker in {{distro}}"
 			},
-			"test": "Test",
-			"testLabel": "Test {{distro}}"
+			"testLabel": "Test {{#more}}{{distro}}{{/more}}"
 		},
 		"step": {
 			"fail": "Failed",

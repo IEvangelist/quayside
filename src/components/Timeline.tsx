@@ -737,9 +737,9 @@ function EntryDetail({ entry: e, caused, engineName }: { entry: TimelineEntry; c
             <span title={img.from}>{shortDigest(img.from)}</span>
             <ArrowRight size={12} aria-label={t("timelinePanel.detail.to", "to")} className="timeline-arrow" />
             <span title={img.to}>{shortDigest(img.to)}</span>
-            <Link className="link timeline-compare" href={compareLink(img.from, img.to)} aria-label={t("timelinePanel.detail.compareLabel", "Compare the old and new {{reference}}", { reference: img.reference })}>
+            <Link className="link timeline-compare" href={compareLink(img.from, img.to)}>
               <GitCompareArrows size={14} aria-hidden="true" />
-              {t("timelinePanel.detail.compare", "Compare")}
+              <T id="timelinePanel.detail.compareLabel" message="Compare {{#more}}the old and new {{reference}}{{/more}}" values={{ more: (rest) => <span className="visually-hidden">{rest}</span>, reference: img.reference }} />
             </Link>
           </p>
         </div>
