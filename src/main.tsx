@@ -14,6 +14,7 @@ import { TooltipLayer } from "./components/Tooltips";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { LanguageProvider, prepareLanguage } from "./components/LanguageProvider";
 import { reportUncaughtErrors } from "./lib/diagnostics";
+import { useT } from "./lib/i18n";
 import { platform } from "./lib/platform";
 import { followWindowFocus } from "./lib/windowFocus";
 import "./styles/app.css";
@@ -36,6 +37,7 @@ const queryClient = new QueryClient({
 });
 
 function EngineWithNotifications({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const { notify } = useActivity();
   return (
     <EngineProvider
@@ -43,8 +45,8 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
         notify(
           {
             tone: "warn",
-            title: `Can't reach ${engineNames[engine]}`,
-            description: reason ?? "Quayside keeps trying to reconnect.",
+            title: t("main.disconnect.title", "Can't reach {{engine}}", { engine: engineNames[engine] }),
+            description: reason ?? t("main.disconnect.body", "Quayside keeps trying to reconnect."),
           },
           "disconnect",
         )

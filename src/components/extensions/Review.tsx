@@ -2,6 +2,7 @@ import { Bell, Blocks, Bot, Command, Eye, FolderCode, Globe, House, Package, Pla
 import { useCallback, useState, type ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import type { ExtensionPermissions } from "../../lib/extensions";
+import { t, useT } from "../../lib/i18n";
 import { digestGroups, trustLamp } from "../../lib/imageUpdates";
 import { contributionSummary, type PermissionKind, type Review } from "../../lib/quaysideExtensions";
 import { Lamp } from "../status";
@@ -23,35 +24,43 @@ const KIND_ICON: Record<PermissionKind, LucideIcon> = {
   notify: Bell,
 };
 
-const KIND_LABEL: Record<PermissionKind, string> = {
-  read: "Reads",
-  act: "Acts",
-  network: "Network",
-  local: "This computer",
-  agents: "Agents",
-  palette: "Palette",
-  notify: "Notifications",
+const KIND_LABEL: Record<PermissionKind, () => string> = {
+  read: () => t("extensionReview.kind.read", "Reads"),
+  act: () => t("extensionReview.kind.act", "Acts"),
+  network: () => t("extensionReview.kind.network", "Network"),
+  local: () => t("extensionReview.kind.local", "This computer"),
+  agents: () => t("extensionReview.kind.agents", "Agents"),
+  palette: () => t("extensionReview.kind.palette", "Palette"),
+  notify: () => t("extensionReview.kind.notify", "Notifications"),
 };
 
 /** What a backend's compose file asks of the engine, one line each. */
 export function backendLines(p: ExtensionPermissions): string[] {
-  const out = [p.images.length ? `Runs ${p.images.join(", ")} with Docker Compose` : "Runs containers with Docker Compose"];
-  if (p.dockerSocket) out.push("Mounts the engine's Docker socket, so it can control every container");
-  if (p.privileged) out.push("Runs privileged");
-  for (const access of p.hostAccess) out.push(`Reaches the host: ${access}`);
-  if (p.ports.length) out.push(`Publishes ${p.ports.join(", ")}`);
-  if (p.needsDockerCli) out.push("Needs the docker CLI and Compose, which Quayside downloads first");
+  const out = [
+    p.images.length
+      ? t("extensionReview.backend.runsImages", "Runs {{images}} with Docker Compose", { images: p.images.join(", ") })
+      : t("extensionReview.backend.runs", "Runs containers with Docker Compose"),
+  ];
+  if (p.dockerSocket) out.push(t("extensionReview.backend.dockerSocket", "Mounts the engine's Docker socket, so it can control every container"));
+  if (p.privileged) out.push(t("extensionReview.backend.privileged", "Runs privileged"));
+  for (const access of p.hostAccess) out.push(t("extensionReview.backend.hostAccess", "Reaches the host: {{access}}", { access }));
+  if (p.ports.length) out.push(t("extensionReview.backend.ports", "Publishes {{ports}}", { ports: p.ports.join(", ") }));
+  if (p.needsDockerCli) out.push(t("extensionReview.backend.dockerCli", "Needs the docker CLI and Compose, which Quayside downloads first"));
   return out;
 }
 
 function verb(review: Review): { title: string; action: string } {
   const m = review.manifest;
-  if (review.replaces && review.more.length) return { title: `Allow what ${m.name} ${m.version} asks for?`, action: "Allow and Update" };
-  if (review.replaces) return { title: `Update ${m.name} to ${m.version}?`, action: "Update" };
-  return { title: `Install ${m.name} ${m.version}?`, action: "Install" };
+  const values = { name: m.name, version: m.version };
+  if (review.replaces && review.more.length) {
+    return { title: t("extensionReview.title.allow", "Allow what {{name}} {{version}} asks for?", values), action: t("extensionReview.action.allow", "Allow and Update") };
+  }
+  if (review.replaces) return { title: t("extensionReview.title.update", "Update {{name}} to {{version}}?", values), action: t("extensionReview.action.update", "Update") };
+  return { title: t("extensionReview.title.install", "Install {{name}} {{version}}?", values), action: t("extensionReview.action.install", "Install") };
 }
 
 function SourceFacts({ review }: { review: Review }) {
+  const t = useT();
   const source = review.source;
   if (source.kind === "folder") {
     return (
@@ -61,7 +70,7 @@ function SourceFacts({ review }: { review: Review }) {
           {source.path}
         </span>
         <span className="labs-chip stencil qext-chip" data-tone="dev">
-          Dev
+          {t("extensionReview.source.dev", "Dev")}
         </span>
       </div>
     );
@@ -76,7 +85,7 @@ function SourceFacts({ review }: { review: Review }) {
         </span>
         {digest && (
           <span className="code subtle qext-digest" translate="no" title={source.digest}>
-            <span className="visually-hidden">Digest {source.digest}</span>
+            <span className="visually-hidden">{t("extensionReview.source.digest", "Digest {{digest}}", { digest: source.digest ?? "" })}</span>
             {digest.groups.map((g, i) => (
               <span key={i} className="code-group" aria-hidden="true">
                 {g}
@@ -87,24 +96,27 @@ function SourceFacts({ review }: { review: Review }) {
       </div>
       <div className="qext-review-signature">
         <Lamp spec={trustLamp(review.signature, false)} />
-        <span className="muted">{review.signature?.summary ?? "Quayside couldn't check who signed it."}</span>
+        <span className="muted">{review.signature?.summary ?? t("extensionReview.signature.unchecked", "Quayside couldn't check who signed it.")}</span>
       </div>
     </>
   );
 }
 
 function ReviewBody({ review }: { review: Review }) {
+  const t = useT();
   const m = review.manifest;
   return (
     <div className="dialog-body qext-review">
       <p className="qext-review-who">
-        {m.description ? `${m.description} ` : ""}From {m.publisher}
-        {review.replaces ? `, replacing ${review.replaces}` : ""}.
+        {m.description ? `${m.description} ` : ""}
+        {review.replaces
+          ? t("extensionReview.from.replacing", "From {{publisher}}, replacing {{replaces}}.", { publisher: m.publisher, replaces: review.replaces })
+          : t("extensionReview.from.plain", "From {{publisher}}.", { publisher: m.publisher })}
       </p>
       <SourceFacts review={review} />
       <section className="qext-review-section" aria-labelledby="qext-review-can">
         <h3 id="qext-review-can" className="qext-review-heading">
-          {review.permissions.length ? "It can" : "It asks for nothing"}
+          {review.permissions.length ? t("extensionReview.permissions.title", "It can") : t("extensionReview.permissions.none", "It asks for nothing")}
         </h3>
         {review.permissions.length ? (
           <ul className="qext-perms">
@@ -116,22 +128,22 @@ function ReviewBody({ review }: { review: Review }) {
                     <Icon size={14} />
                   </span>
                   <span className="qext-perm-text">
-                    <span className="visually-hidden">{KIND_LABEL[p.kind]}: </span>
+                    <span className="visually-hidden">{t("extensionReview.permissions.kind", "{{kind}}:", { kind: KIND_LABEL[p.kind]?.() ?? "" })} </span>
                     {p.text}
                   </span>
-                  {p.new && <span className="labs-chip stencil qext-chip" data-tone="new">New</span>}
+                  {p.new && <span className="labs-chip stencil qext-chip" data-tone="new">{t("extensionReview.permissions.new", "New")}</span>}
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="muted">It can show its pages and nothing else: no containers, no network, no tools.</p>
+          <p className="muted">{t("extensionReview.permissions.pagesOnly", "It can show its pages and nothing else: no containers, no network, no tools.")}</p>
         )}
       </section>
       {review.backend && (
         <section className="qext-review-section" aria-labelledby="qext-review-backend">
           <h3 id="qext-review-backend" className="qext-review-heading">
-            Its backend
+            {t("extensionReview.backend.title", "Its backend")}
           </h3>
           <ul className="qext-perms">
             {backendLines(review.backend).map((line) => (
@@ -148,14 +160,15 @@ function ReviewBody({ review }: { review: Review }) {
       <p className="qext-review-adds subtle">
         <Blocks size={14} aria-hidden="true" />
         <span>
-          {contributionSummary(m)}
-          {review.toolBytes > 0 ? `. Its tools take ${review.toolBytes.toLocaleString()} bytes of an agent's context` : ""}.
+          {review.toolBytes > 0
+            ? t("extensionReview.adds.tools", "{{summary}}. Its tools take {{count}} bytes of an agent's context.", { summary: contributionSummary(m), count: review.toolBytes })
+            : t("extensionReview.adds.plain", "{{summary}}.", { summary: contributionSummary(m) })}
         </span>
       </p>
       {review.signature?.verdict === "failed" && (
         <p className="qext-review-warning" role="note">
           <TriangleExclamationPoint size={14} aria-hidden="true" />
-          <span>{review.signature.reason ?? "Its signature didn't verify. Install it only if you trust where it came from."}</span>
+          <span>{review.signature.reason ?? t("extensionReview.signature.failed", "Its signature didn't verify. Install it only if you trust where it came from.")}</span>
         </p>
       )}
     </div>
@@ -163,6 +176,7 @@ function ReviewBody({ review }: { review: Review }) {
 }
 
 export function ReviewDialog({ review, onClose }: { review: Review | null; onClose: (ok: boolean) => void }) {
+  const t = useT();
   const words = review ? verb(review) : null;
   return (
     <ModalOverlay className="modal-overlay" isOpen={!!review} onOpenChange={(open) => !open && onClose(false)} isDismissable>
@@ -180,9 +194,9 @@ export function ReviewDialog({ review, onClose }: { review: Review | null; onClo
               </div>
               <ReviewBody review={review} />
               <div className="dialog-actions">
-                <span className="subtle qext-review-later">You can turn it off or remove it in Extensions at any time.</span>
+                <span className="subtle qext-review-later">{t("extensionReview.later", "You can turn it off or remove it in Extensions at any time.")}</span>
                 <Button autoFocus onPress={() => onClose(false)}>
-                  Cancel
+                  {t("extensionReview.cancel", "Cancel")}
                 </Button>
                 <Button variant="primary" onPress={() => onClose(true)}>
                   {words.action}

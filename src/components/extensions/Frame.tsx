@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { useActivity, type Tone } from "../../lib/activity";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
+import { t, useT } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
 import {
   callError,
@@ -33,8 +34,13 @@ function after(method: string, result: unknown, ext: QuaysideExtension, act: { n
   const r = (result ?? {}) as { title?: string; body?: string | null; tone?: string; route?: string };
   if (method === "notify" && r.title) {
     const tone: Tone = r.tone === "danger" || r.tone === "warn" || r.tone === "ok" ? r.tone : "info";
+    const name = ext.manifest.name;
     // Says whose it is, so a page can't pass itself off as Quayside.
-    act.notify(tone, r.title, [r.body, `From the ${ext.manifest.name} extension`].filter(Boolean).join(" · "));
+    act.notify(
+      tone,
+      r.title,
+      r.body ? t("extensionFrame.notify.withBody", "{{body}} · From the {{name}} extension", { body: r.body, name }) : t("extensionFrame.notify.from", "From the {{name}} extension", { name }),
+    );
   } else if (method === "navigate" && r.route) {
     act.navigate(r.route);
   }
@@ -159,6 +165,7 @@ function useFocusMark(frame: RefObject<HTMLIFrameElement | null>) {
 
 /** One of an extension's pages or tabs, shown. */
 export function ExtensionFrame({ ext, page = null, tab = null, context, title }: { ext: QuaysideExtension; page?: string | null; tab?: string | null; context: FrameContext; title: string }) {
+  const t = useT();
   const frame = useRef<HTMLIFrameElement>(null);
   const target = useFrameTarget(ext, page, tab);
   const nonce = useReloads(ext.manifest.id);
@@ -169,7 +176,7 @@ export function ExtensionFrame({ ext, page = null, tab = null, context, title }:
 
   if (target.error) {
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't open ${ext.manifest.name}`}>
+      <Banner tone="danger" icon={TriangleExclamationPoint} title={t("extensionFrame.openFailed", "Couldn't open {{name}}", { name: ext.manifest.name })}>
         {(target.error as unknown as EngineErrorPayload).message}
       </Banner>
     );
@@ -211,6 +218,7 @@ export function ServiceFrame({
   onPost: (post: (event: string, data: unknown) => void) => void;
   onFailed: (message: string) => void;
 }) {
+  const t = useT();
   const frame = useRef<HTMLIFrameElement>(null);
   const target = useFrameTarget(ext, null, null);
   const nonce = useReloads(ext.manifest.id);
@@ -227,7 +235,7 @@ export function ServiceFrame({
       key={nonce}
       ref={frame}
       className="qext-service"
-      title={`${ext.manifest.name}, running in the background`}
+      title={t("extensionFrame.service.title", "{{name}}, running in the background", { name: ext.manifest.name })}
       src={target.data.url}
       sandbox="allow-scripts allow-same-origin allow-forms"
       referrerPolicy="no-referrer"

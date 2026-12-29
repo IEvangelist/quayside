@@ -9,7 +9,7 @@ import { aiApi, visibleAnswer, type AgentStep, type AssistAnswer, type AssistEve
 import type { Refinement } from "../../lib/containerize";
 import { recordExplanation } from "../../lib/aiHistory";
 import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
-import { formatCount, pluralize } from "../../lib/format";
+import { T, useT } from "../../lib/i18n";
 import { useUi } from "../../lib/ui";
 import { HostAccess } from "../McpConfirm";
 import { Button, IconButton } from "../ui";
@@ -32,22 +32,25 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The facts and instructions Quayside started the conversation with, as the first step of the first turn. */
 function FactsStep({ preview, turns }: { preview: AssistPreview; turns: Turn[] }) {
+  const t = useT();
   return (
     <li className="assist-step" data-status="done">
       <details className="assist-step-details">
         <summary className="assist-step-head">
           <ChevronRight size={14} aria-hidden="true" className="assist-step-chevron" />
           <CircleCheck size={14} aria-hidden="true" className="assist-step-icon" />
-          <span className="assist-step-title">Started from what Quayside found</span>
-          {preview.redactions > 0 && <span className="assist-step-aside">{pluralize(preview.redactions, "secret")} hidden</span>}
+          <span className="assist-step-title">{t("assistPanel.facts.title", "Started from what Quayside found")}</span>
+          {preview.redactions > 0 && (
+            <span className="assist-step-aside">{t("assistPanel.facts.hidden", { one: "{{count}} secret hidden", other: "{{count}} secrets hidden" }, { count: preview.redactions })}</span>
+          )}
         </summary>
         <div className="assist-step-body">
           <p className="assist-step-tool">{sentSummary(preview, turns)}</p>
-          <pre className="assist-text mono" translate="no" aria-label="Facts from Quayside">
+          <pre className="assist-text mono" translate="no" aria-label={t("assistPanel.facts.label", "Facts from Quayside")}>
             {preview.prompt}
           </pre>
           <details className="assist-part">
-            <summary>Instructions</summary>
+            <summary>{t("assistPanel.instructions", "Instructions")}</summary>
             <pre className="assist-text mono" translate="no">
               {preview.system}
             </pre>
@@ -58,24 +61,35 @@ function FactsStep({ preview, turns }: { preview: AssistPreview; turns: Turn[] }
   );
 }
 
-const STEP_ICON: Record<AgentStep["status"] | "waiting", { icon: LucideIcon; word: string; spin?: boolean }> = {
-  running: { icon: LoaderCircle, word: "working", spin: true },
-  waiting: { icon: Hand, word: "waiting for you" },
-  done: { icon: CircleCheck, word: "done" },
-  failed: { icon: CircleX, word: "didn't work" },
-  denied: { icon: Ban, word: "you declined" },
-  unanswered: { icon: TimerOff, word: "not answered" },
+type StepState = AgentStep["status"] | "waiting";
+
+const STEP_ICON: Record<StepState, { icon: LucideIcon; spin?: boolean }> = {
+  running: { icon: LoaderCircle, spin: true },
+  waiting: { icon: Hand },
+  done: { icon: CircleCheck },
+  failed: { icon: CircleX },
+  denied: { icon: Ban },
+  unanswered: { icon: TimerOff },
 };
 
 function StepRow({ step, waiting }: { step: AgentStep; waiting: boolean }) {
-  const state = waiting && step.status === "running" ? "waiting" : step.status;
+  const t = useT();
+  const state: StepState = waiting && step.status === "running" ? "waiting" : step.status;
   const spec = STEP_ICON[state];
   const Icon = spec.icon;
+  const word: Record<StepState, string> = {
+    running: t("assistPanel.step.running", "working"),
+    waiting: t("assistPanel.step.waiting", "waiting for you"),
+    done: t("assistPanel.step.done", "done"),
+    failed: t("assistPanel.step.failed", "didn't work"),
+    denied: t("assistPanel.step.denied", "you declined"),
+    unanswered: t("assistPanel.step.unanswered", "not answered"),
+  };
   const head = (
     <>
       <Icon size={14} aria-hidden="true" className={spec.spin ? "assist-step-icon lamp-spin" : "assist-step-icon"} />
       <span className="assist-step-title">{step.title}</span>
-      <span className="visually-hidden">, {spec.word}</span>
+      <span className="visually-hidden">, {word[state]}</span>
     </>
   );
   return (
@@ -90,7 +104,7 @@ function StepRow({ step, waiting }: { step: AgentStep; waiting: boolean }) {
             <p className="assist-step-tool mono" translate="no">
               {step.tool}
             </p>
-            <pre className="assist-text mono" translate="no" aria-label={`What ${step.title.toLowerCase()} returned`}>
+            <pre className="assist-text mono" translate="no" aria-label={t("assistPanel.step.evidence", "What {{step}} returned", { step: step.title.toLowerCase() })}>
               {step.evidence}
             </pre>
           </div>
@@ -107,6 +121,7 @@ function StepRow({ step, waiting }: { step: AgentStep; waiting: boolean }) {
 
 /** Asks before the assistant changes anything: exactly what will happen, then Approve or Deny. */
 function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (approval: Approval, approve: boolean) => void }) {
+  const t = useT();
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
@@ -130,13 +145,13 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
       {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={prompt.diff} />}
       {prompt.files && prompt.files.length > 0 && <FileDiffs files={prompt.files} />}
       {prompt.host && prompt.host.length > 0 && <HostAccess items={prompt.host} />}
-      <p className="assist-disclaimer">Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.</p>
+      <p className="assist-disclaimer">{t("assistPanel.approval.disclaimer", "Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.")}</p>
       <div className="assist-actions">
         <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>
-          Deny
+          {t("assistPanel.approval.deny", "Deny")}
         </Button>
         <Button size="sm" variant={danger ? "danger" : "primary"} isDisabled={!armed || approval.deciding} onPress={() => onDecide(approval, true)}>
-          Approve
+          {t("assistPanel.approval.approve", "Approve")}
         </Button>
       </div>
     </div>
@@ -145,6 +160,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
 
 /** What the assistant did this turn, in order, with each approval card under the step asking. */
 function Timeline({ turn, facts, onDecide }: { turn: Turn; facts?: ReactNode; onDecide: (approval: Approval, approve: boolean) => void }) {
+  const t = useT();
   if (!facts && turn.timeline.length === 0 && turn.approvals.length === 0) return null;
   const steps = new Set(turn.timeline.flatMap((i) => (i.kind === "step" ? [i.step.id] : [])));
   const loose = turn.approvals.filter((a) => !steps.has(a.step));
@@ -172,7 +188,7 @@ function Timeline({ turn, facts, onDecide }: { turn: Turn; facts?: ReactNode; on
     return [<StepRow key={`s${item.step.id}`} step={item.step} waiting={asking.length > 0} />, ...asking.map(card)];
   };
   return (
-    <ol className="assist-steps" aria-label="What the assistant did">
+    <ol className="assist-steps" aria-label={t("assistPanel.steps.label", "What the assistant did")}>
       {facts}
       {turn.timeline.map(row)}
       {loose.map(card)}
@@ -182,22 +198,23 @@ function Timeline({ turn, facts, onDecide }: { turn: Turn; facts?: ReactNode; on
 
 /** The assistant's closing offer, asked as a question: Do It sends the go-ahead; each change still asks first. */
 function OfferCard({ offer, onAccept, onDecline }: { offer: string; onAccept: () => void; onDecline: () => void }) {
+  const t = useT();
   const id = useId();
   return (
     <div className="assist-offer" role="group" aria-labelledby={id}>
       <Wand2 size={16} aria-hidden="true" className="assist-offer-icon" />
       <div className="assist-offer-text">
         <p className="assist-offer-title" id={id}>
-          Want Quayside to do this? {offer}.
+          {t("assistPanel.offer.title", "Want Quayside to do this? {{offer}}.", { offer })}
         </p>
-        <p className="assist-disclaimer">Each change shows exactly what happens and waits for you to approve it.</p>
+        <p className="assist-disclaimer">{t("assistPanel.offer.disclaimer", "Each change shows exactly what happens and waits for you to approve it.")}</p>
       </div>
       <div className="assist-actions">
         <Button size="sm" variant="quiet" onPress={onDecline}>
-          No Thanks
+          {t("assistPanel.offer.decline", "No Thanks")}
         </Button>
         <Button size="sm" variant="primary" onPress={onAccept}>
-          Do It
+          {t("assistPanel.offer.accept", "Do It")}
         </Button>
       </div>
     </div>
@@ -226,6 +243,7 @@ function TurnView({
   onCopy: (text: string) => void;
   onOffer: (offer: string) => void;
 }) {
+  const t = useT();
   const answering = turn.state === "answering";
   const visible = visibleAnswer(turn.text, assist);
   const { text: shownText, offer } = splitOffer(visible.text, answering);
@@ -237,7 +255,7 @@ function TurnView({
     <div className="assist-turn">
       {turn.question && (
         <p className="assist-question">
-          <span className="visually-hidden">You asked: </span>
+          <span className="visually-hidden">{t("assistPanel.turn.asked", "You asked:")} </span>
           {turn.question}
         </p>
       )}
@@ -252,7 +270,15 @@ function TurnView({
       {turn.state === "done" && (usage || shown.text) && (
         <div className="assist-meta">
           {usage && <p className="assist-usage">{usage}</p>}
-          {shown.text && <IconButton size="sm" icon={Copy} label="Copy the answer" tooltip="Copy" onPress={() => onCopy(shown.text)} />}
+          {shown.text && (
+            <IconButton
+              size="sm"
+              icon={Copy}
+              label={t("assistPanel.answer.copy.label", "Copy the answer")}
+              tooltip={t("assistPanel.answer.copy.tooltip", "Copy")}
+              onPress={() => onCopy(shown.text)}
+            />
+          )}
         </div>
       )}
       {turn.state === "done" && offer && offerable && !declined && <OfferCard offer={offer} onAccept={() => onOffer(offer)} onDecline={() => setDeclined(true)} />}
@@ -261,20 +287,25 @@ function TurnView({
           <p className="assist-status">
             {waiting ? (
               <>
-                <Hand size={14} aria-hidden="true" /> Waiting for you to approve or deny
+                <Hand size={14} aria-hidden="true" /> {t("assistPanel.status.waiting", "Waiting for you to approve or deny")}
               </>
             ) : (
               <>
-                <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {shown.editing ? "Writing the change…" : turn.text ? "Answering…" : turn.status}
+                <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" />{" "}
+                {shown.editing ? t("assistPanel.status.writing", "Writing the change…") : turn.text ? t("assistPanel.status.answering", "Answering…") : turn.status}
               </>
             )}
           </p>
           <Button size="sm" variant="quiet" icon={Square} onPress={onStop}>
-            Stop
+            {t("assistPanel.status.stop", "Stop")}
           </Button>
         </div>
       )}
-      {turn.state === "stopped" && <p className="assist-status">Stopped.{turn.text ? " The answer above is incomplete." : ""}</p>}
+      {turn.state === "stopped" && (
+        <p className="assist-status">
+          {turn.text ? t("assistPanel.status.stoppedIncomplete", "Stopped. The answer above is incomplete.") : t("assistPanel.status.stopped", "Stopped.")}
+        </p>
+      )}
       {turn.state === "error" && turn.error && (
         <div className="assist-error" role="alert">
           <p className="assist-error-title">{turn.error.message}</p>
@@ -282,11 +313,11 @@ function TurnView({
           <div className="assist-actions">
             {(turn.error.code === "invalidInput" || turn.error.message.includes("AI page")) && (
               <Link className="btn btn-sm btn-quiet" href="/ai">
-                <span className="btn-label">Open AI Setup</span>
+                <span className="btn-label">{t("assistPanel.error.openSetup", "Open AI Setup")}</span>
               </Link>
             )}
             <Button size="sm" icon={RotateCw} onPress={onRetry}>
-              Try Again
+              {t("assistPanel.error.retry", "Try Again")}
             </Button>
           </div>
         </div>
@@ -335,6 +366,7 @@ export function AssistPanel({
   composerSlot,
   onRefine,
 }: { title: string; subject: string; input: AssistInput; onClose: () => void } & AssistPanelOptions) {
+  const t = useT();
   const titleId = useId();
   const [session, dispatch] = useReducer(assistReducer, initialSession);
   const [applied, setApplied] = useState(false);
@@ -479,7 +511,7 @@ export function AssistPanel({
   }, [turn?.text, turn?.timeline.length, turn?.approvals.length, turn?.state, turnCount, scroller]);
 
   // Each finished turn updates the conversation in Recent sessions.
-  const finished = session.phase === "talking" ? session.turns.filter((t) => t.state === "done").length : 0;
+  const finished = session.phase === "talking" ? session.turns.filter((done) => done.state === "done").length : 0;
   useEffect(() => {
     if (session.phase !== "talking" || finished === 0 || finished === recorded.current) return;
     recorded.current = finished;
@@ -530,23 +562,31 @@ export function AssistPanel({
   if (controller) controller.current = askFollowUp;
 
   const acceptOffer = (offer: string) =>
-    askFollowUp("Yes, do it.", `Yes, go ahead: ${offer}. Make the changes through Quayside's tools, one at a time, then check that it worked.`);
+    askFollowUp(
+      t("assistPanel.offer.yes", "Yes, do it."),
+      // i18n-ignore: what the model reads, not shown
+      `Yes, go ahead: ${offer}. Make the changes through Quayside's tools, one at a time, then check that it worked.`,
+    );
 
   const fix = turn?.answer?.fix ?? null;
   const refine = turn?.answer?.refine ?? null;
   const apply = async (proposal: FixProposal) => {
     const name = fileName(proposal.file);
     const ok = await confirm({
-      title: `Apply this change to ${name}?`,
-      body: `Quayside saves ${name} with the change shown, and leaves everything else in the file as it is, comments included. Undo it in your editor if you change your mind.`,
-      confirmLabel: "Apply Change",
+      title: t("assistPanel.fix.confirm.title", "Apply this change to {{name}}?", { name }),
+      body: t(
+        "assistPanel.fix.confirm.body",
+        "Quayside saves {{name}} with the change shown, and leaves everything else in the file as it is, comments included. Undo it in your editor if you change your mind.",
+        { name },
+      ),
+      confirmLabel: t("assistPanel.fix.confirm.label", "Apply Change"),
       tone: "primary",
     });
     if (!ok) return;
     try {
       await aiApi.applyFix(proposal.file, proposal.hash, proposal.patched);
       setApplied(true);
-      notify({ tone: "ok", title: `Changed ${name}`, description: "Quayside is checking the app again." }, "success");
+      notify({ tone: "ok", title: t("assistPanel.fix.changed.title", "Changed {{name}}", { name }), description: t("assistPanel.fix.changed.body", "Quayside is checking the app again.") }, "success");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: [input.engine, "preflight"] }),
         queryClient.invalidateQueries({ queryKey: ["compose", proposal.file] }),
@@ -554,56 +594,90 @@ export function AssistPanel({
       ]);
     } catch (e) {
       const error = e as EngineErrorPayload;
-      notify({ tone: "danger", title: `Couldn't change ${name}`, description: error.message }, "failure");
+      notify({ tone: "danger", title: t("assistPanel.fix.failed", "Couldn't change {{name}}", { name }), description: error.message }, "failure");
     }
   };
 
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text).then(() => notify({ tone: "ok", title: "Copied the answer" }, "info"));
+    void navigator.clipboard.writeText(text).then(() => notify({ tone: "ok", title: t("assistPanel.answer.copied", "Copied the answer") }, "info"));
   };
 
   /** The follow-up field, under the conversation or in the host's pinned footer. */
   const composer =
     session.phase === "talking" ? (
-      <Composer label={`Ask a follow-up about ${subject}`} placeholder="Ask a follow-up…" hint={followUpHint} canSubmit={canFollowUp(session)} onSubmit={(q) => askFollowUp(q)} />
+      <Composer
+        label={t("assistPanel.followUp.label", "Ask a follow-up about {{subject}}", { subject })}
+        placeholder={t("assistPanel.followUp.placeholder", "Ask a follow-up…")}
+        hint={followUpHint}
+        canSubmit={canFollowUp(session)}
+        onSubmit={(q) => askFollowUp(q)}
+      />
     ) : null;
   const announce =
-    turn?.state === "done" ? `${title}: the answer is ready.` : turn?.state === "stopped" ? "Stopped." : turn?.approvals.length ? "The assistant is waiting for you to approve or deny a change." : "";
+    turn?.state === "done"
+      ? t("assistPanel.announce.ready", "{{title}}: the answer is ready.", { title })
+      : turn?.state === "stopped"
+        ? t("assistPanel.status.stopped", "Stopped.")
+        : turn?.approvals.length
+          ? t("assistPanel.announce.waiting", "The assistant is waiting for you to approve or deny a change.")
+          : "";
+  /** What Refine with AI's checks find in the changed Dockerfile, when they find anything. */
+  const checksFind = (problems: number, warnings: number) =>
+    problems && warnings
+      ? t("assistPanel.refine.both", "Quayside's checks find {{problems}} and {{warnings}} in the Dockerfile with these changes.", {
+          problems: t("assistPanel.refine.problemCount", { one: "{{count}} problem", other: "{{count}} problems" }, { count: problems }),
+          warnings: t("assistPanel.refine.warningCount", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: warnings }),
+        })
+      : problems
+        ? t(
+            "assistPanel.refine.problems",
+            { one: "Quayside's checks find {{count}} problem in the Dockerfile with these changes.", other: "Quayside's checks find {{count}} problems in the Dockerfile with these changes." },
+            { count: problems },
+          )
+        : t(
+            "assistPanel.refine.warnings",
+            { one: "Quayside's checks find {{count}} warning in the Dockerfile with these changes.", other: "Quayside's checks find {{count}} warnings in the Dockerfile with these changes." },
+            { count: warnings },
+          );
 
   return (
     <section className="assist" aria-labelledby={titleId} data-docked={hideHeader || undefined}>
       <header className="assist-head" hidden={hideHeader}>
         <Sparkles size={14} aria-hidden="true" className="assist-icon" />
         <h3 className="assist-title" id={titleId}>
-          {title}
-          <span className="visually-hidden">: {subject}</span>
+          <T id="assistPanel.title" message="{{title}}{{#hidden}}: {{subject}}{{/hidden}}" values={{ title, subject, hidden: (text) => <span className="visually-hidden">{text}</span> }} />
         </h3>
-        <IconButton size="sm" label={`Close ${title}`} tooltip="Close" icon={X} onPress={onClose} />
+        <IconButton size="sm" label={t("assistPanel.close.label", "Close {{title}}", { title })} tooltip={t("assistPanel.close.tooltip", "Close")} icon={X} onPress={onClose} />
       </header>
 
       <div className="assist-body">
         {session.phase === "preparing" && (
           <p className="assist-status" role="status">
-            <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> Gathering the facts…
+            <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {t("assistPanel.preparing", "Gathering the facts…")}
           </p>
         )}
 
         {session.phase === "preview" && (
           <>
             <p className="assist-note">
-              This is what Quayside will send to {session.preview.provider} to start, with the current date and time. The assistant may then read more through Quayside's tools, with secrets hidden
-              the same way, and it asks you before changing anything.{" "}
-              {session.preview.redactions > 0 ? `${formatCount(session.preview.redactions)} hidden as [redacted].` : "Nothing in it looked secret."}
+              {t(
+                "assistPanel.preview.note",
+                "This is what Quayside will send to {{provider}} to start, with the current date and time. The assistant may then read more through Quayside's tools, with secrets hidden the same way, and it asks you before changing anything.",
+                { provider: session.preview.provider },
+              )}{" "}
+              {session.preview.redactions > 0
+                ? t("assistPanel.preview.redacted", { one: "{{count}} hidden as {{marker}}.", other: "{{count}} hidden as {{marker}}." }, { count: session.preview.redactions, marker: "[redacted]" })
+                : t("assistPanel.preview.clean", "Nothing in it looked secret.")}
             </p>
             <div className="assist-request">
               <details className="assist-part" open>
-                <summary>Facts from Quayside</summary>
+                <summary>{t("assistPanel.facts.label", "Facts from Quayside")}</summary>
                 <pre className="assist-text mono" translate="no">
                   {session.preview.prompt}
                 </pre>
               </details>
               <details className="assist-part">
-                <summary>Instructions</summary>
+                <summary>{t("assistPanel.instructions", "Instructions")}</summary>
                 <pre className="assist-text mono" translate="no">
                   {session.preview.system}
                 </pre>
@@ -611,10 +685,10 @@ export function AssistPanel({
             </div>
             <div className="assist-actions" ref={sendRef}>
               <Button size="sm" variant="quiet" onPress={onClose}>
-                Cancel
+                {t("assistPanel.preview.cancel", "Cancel")}
               </Button>
               <Button size="sm" variant="primary" onPress={() => send(session.preview)}>
-                Send
+                {t("assistPanel.preview.send", "Send")}
               </Button>
             </div>
           </>
@@ -627,11 +701,11 @@ export function AssistPanel({
             <div className="assist-actions">
               {(session.error.code === "invalidInput" || session.error.message.includes("AI page")) && (
                 <Link className="btn btn-sm btn-quiet" href="/ai">
-                  <span className="btn-label">Open AI Setup</span>
+                  <span className="btn-label">{t("assistPanel.error.openSetup", "Open AI Setup")}</span>
                 </Link>
               )}
               <Button size="sm" icon={RotateCw} onPress={start}>
-                Try Again
+                {t("assistPanel.error.retry", "Try Again")}
               </Button>
             </div>
           </div>
@@ -639,10 +713,10 @@ export function AssistPanel({
 
         {session.phase === "talking" && (
           <div className="assist-turns" ref={turnsRef} tabIndex={-1}>
-            {session.turns.map((t, i) => (
+            {session.turns.map((item, i) => (
               <TurnView
-                key={t.jobId}
-                turn={i === 0 && !t.question && firstQuestion ? { ...t, question: firstQuestion } : t}
+                key={item.jobId}
+                turn={i === 0 && !item.question && firstQuestion ? { ...item, question: firstQuestion } : item}
                 assist={input.assist}
                 facts={i === 0 ? <FactsStep preview={session.preview} turns={session.turns} /> : undefined}
                 offerable={i === session.turns.length - 1 && canFollowUp(session)}
@@ -681,7 +755,7 @@ export function AssistPanel({
             {fix.canApply && (
               <div className="assist-actions">
                 <Button size="sm" variant="primary" isDisabled={applied} onPress={() => void apply(fix)}>
-                  {applied ? `Applied to ${fileName(fix.file)}` : `Apply to ${fileName(fix.file)}`}
+                  {applied ? t("assistPanel.fix.applied", "Applied to {{name}}", { name: fileName(fix.file) }) : t("assistPanel.fix.apply", "Apply to {{name}}", { name: fileName(fix.file) })}
                 </Button>
               </div>
             )}
@@ -695,7 +769,7 @@ export function AssistPanel({
             ))}
             {refine.skipped.length > 0 && (
               <div className="assist-note" data-tone="warn">
-                <p>{pluralize(refine.skipped.length, "change")} left out:</p>
+                <p>{t("assistPanel.refine.skipped", { one: "{{count}} change left out:", other: "{{count}} changes left out:" }, { count: refine.skipped.length })}</p>
                 <ul className="reset-list">
                   {refine.skipped.map((s) => (
                     <li key={s}>{s}</li>
@@ -707,10 +781,10 @@ export function AssistPanel({
               <p className="assist-note" data-tone={refine.problems ? "warn" : "ok"}>
                 {refine.problems + refine.warnings === 0 ? (
                   <>
-                    <Check size={14} aria-hidden="true" /> Quayside's checks find no problems or warnings in the Dockerfile with these changes.
+                    <Check size={14} aria-hidden="true" /> {t("assistPanel.refine.clean", "Quayside's checks find no problems or warnings in the Dockerfile with these changes.")}
                   </>
                 ) : (
-                  `Quayside's checks find ${[refine.problems && pluralize(refine.problems, "problem"), refine.warnings && pluralize(refine.warnings, "warning")].filter(Boolean).join(" and ")} in the Dockerfile with these changes.`
+                  checksFind(refine.problems, refine.warnings)
                 )}
               </p>
             )}
@@ -725,7 +799,7 @@ export function AssistPanel({
                     setUsedFor(turn.jobId);
                   }}
                 >
-                  {usedFor === turn.jobId ? "Using These Changes" : "Use These Changes"}
+                  {usedFor === turn.jobId ? t("assistPanel.refine.using", "Using These Changes") : t("assistPanel.refine.use", "Use These Changes")}
                 </Button>
               </div>
             )}
