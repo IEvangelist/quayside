@@ -11,7 +11,9 @@ import { useNavigate } from "react-router";
 import { useActivity } from "../../lib/activity";
 import { api, toEngineError } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
-import { formatBytes, pluralize } from "../../lib/format";
+import { formatBytes } from "../../lib/format";
+import { useT, type Translate } from "../../lib/i18n";
+import { formatLocale } from "../../lib/locale";
 import {
   dismissRun,
   freeName,
@@ -48,19 +50,37 @@ export type MachineDialog =
 
 const selectAll = (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select();
 
-function elapsed(ms: number | null): string {
+function elapsed(t: Translate, ms: number | null): string {
   if (ms == null) return "";
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+  return ms < 1000 ? t("machineDialogs.run.elapsed.ms", "{{value}} ms", { value: String(ms) }) : t("machineDialogs.run.elapsed.seconds", "{{value}} s", { value: (ms / 1000).toFixed(1) });
 }
 
-const LIST_LABEL: Record<MachineRun["kind"], string> = {
-  create: "Steps creating",
-  duplicate: "Steps copying into",
-  snapshot: "Steps taking a snapshot of",
-  restore: "Steps restoring",
-};
+/** The step list's name, for screen readers. */
+function stepsLabel(t: Translate, kind: MachineRun["kind"], name: string): string {
+  switch (kind) {
+    case "create":
+      return t("machineDialogs.run.steps.create", "Steps creating {{name}}", { name });
+    case "duplicate":
+      return t("machineDialogs.run.steps.duplicate", "Steps copying into {{name}}", { name });
+    case "snapshot":
+      return t("machineDialogs.run.steps.snapshot", "Steps taking a snapshot of {{name}}", { name });
+    case "restore":
+      return t("machineDialogs.run.steps.restore", "Steps restoring {{name}}", { name });
+  }
+}
 
-const CREATE_LABEL: Record<Provider, string> = { wsl: "Create Distro", lima: "Create Instance", apple: "Create Machine", podman: "Create Machine" };
+/** The review's primary button, in the provider's word for a machine. */
+function createLabel(t: Translate, provider: Provider): string {
+  switch (provider) {
+    case "wsl":
+      return t("machineDialogs.create.review.submit.distro", "Create Distro");
+    case "lima":
+      return t("machineDialogs.create.review.submit.instance", "Create Instance");
+    case "apple":
+    case "podman":
+      return t("machineDialogs.create.review.submit.machine", "Create Machine");
+  }
+}
 
 /** A checkbox with a line under it saying what it does. */
 function Tick({ label, hint, isSelected, onChange }: { label: string; hint: string; isSelected: boolean; onChange: (v: boolean) => void }) {
@@ -86,8 +106,9 @@ function Tick({ label, hint, isSelected, onChange }: { label: string; hint: stri
 
 /** Bytes moved so far as one track, or a sliding one while the total isn't known. */
 export function RunTrack({ transfer, rate, label }: { transfer: { bytes: number; total: number | null }; rate: number | null; label: string }) {
+  const t = useT();
   const fraction = transfer.total ? Math.min(0.99, transfer.bytes / transfer.total) : null;
-  const moved = transfer.total ? `${formatBytes(transfer.bytes)} of about ${formatBytes(transfer.total)}` : formatBytes(transfer.bytes);
+  const moved = transfer.total ? t("machineDialogs.run.moved", "{{bytes}} of about {{total}}", { bytes: formatBytes(transfer.bytes), total: formatBytes(transfer.total) }) : formatBytes(transfer.bytes);
   const speed = rateText(transfer, rate);
   const text = speed ? `${moved} · ${speed}` : moved;
   const percent = fraction == null ? null : Math.round(fraction * 100);
@@ -111,9 +132,9 @@ export function RunTrack({ transfer, rate, label }: { transfer: { bytes: number;
 }
 
 const verdictLook = {
-  pass: { tone: "ok", icon: CircleCheck, word: "Done" },
-  fail: { tone: "danger", icon: CircleX, word: "Failed" },
-  skip: { tone: "info", icon: Info, word: "Cancelled" },
+  pass: { tone: "ok", icon: CircleCheck },
+  fail: { tone: "danger", icon: CircleX },
+  skip: { tone: "info", icon: Info },
 } as const;
 
 /**
@@ -121,6 +142,7 @@ const verdictLook = {
  * found and how long it took, and the bytes of the step moving a file.
  */
 export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; actions?: ReactNode; onClose: () => void; onHide?: () => void }) {
+  const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const report = run.report;
   const verdict = report?.verdict ?? null;
@@ -128,6 +150,18 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
   const error = !look && !run.running ? run.error : null;
   const latest = report ? [...report.steps].reverse().find((s) => s.status !== "pending") : undefined;
   const done = !run.running;
+  const status =
+    verdict && look
+      ? verdict.status === "pass"
+        ? t("machineDialogs.run.status.done", "Done. {{summary}}", { summary: verdict.summary })
+        : verdict.status === "fail"
+          ? t("machineDialogs.run.status.failed", "Failed. {{summary}}", { summary: verdict.summary })
+          : t("machineDialogs.run.status.cancelled", "Cancelled. {{summary}}", { summary: verdict.summary })
+      : error
+        ? t("machineDialogs.run.status.failed", "Failed. {{summary}}", { summary: error.message })
+        : latest
+          ? t("machineDialogs.run.status.step", "{{step}}: {{state}}. {{summary}}", { step: latest.title, state: stepLamp(latest.status).label, summary: latest.summary })
+          : "";
   // Focus follows the run: Cancel while it goes, then the verdict's first action, unless the person
   // has moved on to something else meanwhile.
   useEffect(() => {
@@ -140,7 +174,7 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
   return (
     <div className="trace-result machine-run" ref={root}>
       <p className="visually-hidden" role="status">
-        {verdict && look ? `${look.word}. ${verdict.summary}` : error ? `Failed. ${error.message}` : latest ? `${latest.title}: ${stepLamp(latest.status).label}. ${latest.summary}` : ""}
+        {status}
       </p>
       {verdict && look && (
         <Banner
@@ -152,7 +186,7 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
             <>
               {verdict.status === "pass" && actions}
               <Button size="sm" variant="quiet" icon={X} onPress={onClose}>
-                Close
+                {t("machineDialogs.run.close", "Close")}
               </Button>
             </>
           }
@@ -162,11 +196,11 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
         <Banner
           tone={error.code === "cancelled" ? "info" : "danger"}
           icon={error.code === "cancelled" ? Info : CircleX}
-          title={error.code === "cancelled" ? "Cancelled" : error.message}
+          title={error.code === "cancelled" ? t("machineDialogs.run.cancelled", "Cancelled") : error.message}
           quiet
           actions={
             <Button size="sm" variant="quiet" icon={X} onPress={onClose}>
-              Close
+              {t("machineDialogs.run.close", "Close")}
             </Button>
           }
         >
@@ -174,7 +208,7 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
         </Banner>
       )}
       {report && report.steps.length > 0 && (
-        <ol className="steps trace-steps" aria-label={`${LIST_LABEL[run.kind]} ${run.name}`} aria-busy={run.running || undefined}>
+        <ol className="steps trace-steps" aria-label={stepsLabel(t, run.kind, run.name)} aria-busy={run.running || undefined}>
           {report.steps.map((step, i) => (
             <li key={step.id} className="step trace-step" data-status={step.status}>
               <div className="step-row">
@@ -184,9 +218,11 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
                   <span className="trace-step-title">{step.title}</span>
                   {step.summary && <span className="trace-step-summary">{step.summary}</span>}
                 </span>
-                <span className="step-time num">{elapsed(step.elapsedMs)}</span>
+                <span className="step-time num">{elapsed(t, step.elapsedMs)}</span>
               </div>
-              {step.status === "running" && report.transfer && <RunTrack transfer={report.transfer} rate={run.rate} label={`${step.title} progress`} />}
+              {step.status === "running" && report.transfer && (
+                <RunTrack transfer={report.transfer} rate={run.rate} label={t("machineDialogs.run.progress", "{{step}} progress", { step: step.title })} />
+              )}
             </li>
           ))}
         </ol>
@@ -195,11 +231,11 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
         <div className="wsl-card-actions">
           {onHide && (
             <Button size="sm" variant="quiet" onPress={onHide}>
-              Keep Going in the Background
+              {t("machineDialogs.run.hide", "Keep Going in the Background")}
             </Button>
           )}
           <Button size="sm" icon={CircleX} className="machine-run-cancel" isDisabled={!run.jobId} onPress={() => run.jobId && void api.cancelJob(run.jobId)}>
-            Cancel
+            {t("machineDialogs.common.cancel", "Cancel")}
           </Button>
         </div>
       )}
@@ -266,14 +302,15 @@ function useStart() {
 type CreatePhase = { at: "pick" } | { at: "review"; plan: CreatePlan } | { at: "run"; key: string; plan: CreatePlan };
 
 function ImageChoice({ image, provider }: { image: MachineImage; provider: Provider }) {
-  const size = image.downloadBytes != null ? `${formatBytes(image.downloadBytes)} download` : null;
+  const t = useT();
+  const size = image.downloadBytes != null ? t("machineDialogs.create.image.download", "{{size}} download", { size: formatBytes(image.downloadBytes) }) : null;
   return (
     <Radio value={image.id} className="choice machine-image" isDisabled={!image.available}>
       <span className="choice-mark" aria-hidden="true" />
       <span className="choice-text">
         <span className="machine-image-head">
           <span className="choice-title">{image.title}</span>
-          {image.cached ? <span className="labs-chip stencil">Downloaded</span> : size && <span className="subtle num">{size}</span>}
+          {image.cached ? <span className="labs-chip stencil">{t("machineDialogs.create.image.downloaded", "Downloaded")}</span> : size && <span className="subtle num">{size}</span>}
         </span>
         <span className="subtle">{image.summary}</span>
         {!image.available && image.reason ? (
@@ -294,6 +331,7 @@ function ImageChoice({ image, provider }: { image: MachineImage; provider: Provi
 }
 
 export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { isOpen: boolean; onClose: () => void; overview: MachinesOverview; provider?: Provider }) {
+  const t = useT();
   const navigate = useNavigate();
   const start = useStart();
   const creators = overview.providers.filter((p) => p.available && p.create.available);
@@ -344,8 +382,8 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
       kind: "create",
       provider: plan.provider,
       name: plan.name,
-      title: `Create ${plan.name}`,
-      done: `Created ${plan.name}`,
+      title: t("machineDialogs.create.task", "Create {{name}}", { name: plan.name }),
+      done: t("machineDialogs.create.done", "Created {{name}}", { name: plan.name }),
       work: (jobId, onReport) => machinesApi.create({ provider: plan.provider, image: plan.image, name: plan.name, user: plan.user, location: plan.location }, jobId, onReport),
     });
     setPhase({ at: "run", key, plan });
@@ -354,7 +392,7 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
   if (phase.at === "run") {
     const plan = phase.plan;
     return (
-      <Frame isOpen={isOpen} onClose={close} title={`Creating ${plan.name}`}>
+      <Frame isOpen={isOpen} onClose={close} title={t("machineDialogs.create.run.title", "Creating {{name}}", { name: plan.name })}>
         {run && (
           <RunView
             run={run}
@@ -363,14 +401,14 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
             actions={
               <>
                 <Button size="sm" variant="primary" onPress={() => (close(), navigate(machineHref(plan)))}>
-                  Open {plan.name}
+                  {t("machineDialogs.common.open", "Open {{name}}", { name: plan.name })}
                 </Button>
                 <Button size="sm" icon={SquareTerminal} onPress={() => (close(), navigate(machineHref(plan, "terminal")))}>
-                  Open Terminal
+                  {t("machineDialogs.create.run.terminal", "Open Terminal")}
                 </Button>
                 {plan.provider === "wsl" && (
                   <Button size="sm" icon={Plug} onPress={() => (close(), navigate("/settings?section=wsl-distros"))}>
-                    Turn On Docker
+                    {t("machineDialogs.common.turnOnDocker", "Turn On Docker")}
                   </Button>
                 )}
               </>
@@ -387,20 +425,20 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
       <Frame
         isOpen={isOpen}
         onClose={close}
-        title={`Create ${plan.name}?`}
+        title={t("machineDialogs.create.review.title", "Create {{name}}?", { name: plan.name })}
         actions={
           <>
             <Button icon={ArrowLeft} onPress={() => setPhase({ at: "pick" })}>
-              Back
+              {t("machineDialogs.create.review.back", "Back")}
             </Button>
             <Button variant="primary" autoFocus onPress={() => create(plan)}>
-              {CREATE_LABEL[plan.provider]}
+              {createLabel(t, plan.provider)}
             </Button>
           </>
         }
       >
-        <p className="wsl-card-lead">Quayside will:</p>
-        <ol className="wsl-plan machine-plan" aria-label={`What creating ${plan.name} does`}>
+        <p className="wsl-card-lead">{t("machineDialogs.create.review.lead", "Quayside will:")}</p>
+        <ol className="wsl-plan machine-plan" aria-label={t("machineDialogs.create.review.steps", "What creating {{name}} does", { name: plan.name })}>
           {plan.steps.map((step) => (
             <li key={step.id} className="wsl-plan-step">
               <span className="wsl-plan-title">{step.title}</span>
@@ -414,8 +452,11 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
           <p className="wsl-card-note">
             <ShieldCheck size={14} aria-hidden="true" />
             <span>
-              Quayside checks the file's SHA-256 against the one pinned in this version of Quayside before importing it, and again as WSL reads it, and stops if they differ.
-              {plan.downloadBytes == null && " The file is downloaded already, so this starts at once."}
+              {t(
+                "machineDialogs.create.review.verify",
+                "Quayside checks the file's SHA-256 against the one pinned in this version of Quayside before importing it, and again as WSL reads it, and stops if they differ.",
+              )}
+              {plan.downloadBytes == null && ` ${t("machineDialogs.create.review.cached", "The file is downloaded already, so this starts at once.")}`}
             </span>
           </p>
         )}
@@ -427,30 +468,30 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
     <Frame
       isOpen={isOpen}
       onClose={close}
-      title="New Linux machine"
+      title={t("machineDialogs.create.title", "New Linux machine")}
       onSubmit={() => void review()}
       actions={
         <>
-          <Button onPress={close}>Cancel</Button>
+          <Button onPress={close}>{t("machineDialogs.common.cancel", "Cancel")}</Button>
           <Button type="submit" variant="primary" isPending={pending} isDisabled={!provider || !image || !!userError}>
-            Review…
+            {t("machineDialogs.create.submit", "Review…")}
           </Button>
         </>
       }
     >
       {creators.length === 0 ? (
-        <Banner tone="info" icon={Info} title="Quayside can't make a machine here">
-          {overview.providers.map((p) => p.create.reason ?? p.reason).find(Boolean) ?? "Nothing here makes Linux machines."}
+        <Banner tone="info" icon={Info} title={t("machineDialogs.create.unavailable.title", "Quayside can't make a machine here")}>
+          {overview.providers.map((p) => p.create.reason ?? p.reason).find(Boolean) ?? t("machineDialogs.create.unavailable.body", "Nothing here makes Linux machines.")}
         </Banner>
       ) : (
         <>
           {creators.length > 1 && provider && (
             <div className="field">
               <span className="field-label" aria-hidden="true">
-                Kind
+                {t("machineDialogs.create.kind.label", "Kind")}
               </span>
               <Segmented
-                label="Kind"
+                label={t("machineDialogs.create.kind.label", "Kind")}
                 value={provider}
                 options={creators.map((p) => ({ id: p.provider, label: p.label }))}
                 onChange={(p) => {
@@ -463,22 +504,22 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
           )}
           <RadioGroup className="choice-list machine-images" value={image?.id ?? null} onChange={(id) => (setImageId(id), setName(null))} aria-labelledby="machine-image-label">
             <span id="machine-image-label" className="field-label">
-              Start from
+              {t("machineDialogs.create.image.label", "Start from")}
             </span>
-            {images.isPending && <p className="subtle">Reading Quayside's catalog…</p>}
+            {images.isPending && <p className="subtle">{t("machineDialogs.create.image.loading", "Reading Quayside's catalog…")}</p>}
             {provider && images.data?.map((i) => <ImageChoice key={i.id} image={i} provider={provider} />)}
           </RadioGroup>
           <TextField className="field" value={shownName} onChange={setName} isInvalid={!!nameError} name="machine-name">
-            <Label className="field-label">Name</Label>
+            <Label className="field-label">{t("machineDialogs.common.name", "Name")}</Label>
             <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
             <FieldError className="field-error">{nameError}</FieldError>
           </TextField>
           {wsl && (
             <TextField className="field" value={user} onChange={setUser} isInvalid={!!userError} name="machine-user">
-              <Label className="field-label">Your user in it</Label>
+              <Label className="field-label">{t("machineDialogs.create.user.label", "Your user in it")}</Label>
               <Input className="input mono" spellCheck={false} autoComplete="off" />
               <Text slot="description" className="field-description">
-                With sudo that doesn't ask for a password. Leave it empty to start as root.
+                {t("machineDialogs.create.user.hint", "With {{sudo}} that doesn't ask for a password. Leave it empty to start as {{root}}.", { sudo: "sudo", root: "root" })}
               </Text>
               <FieldError className="field-error">{userError}</FieldError>
             </TextField>
@@ -486,16 +527,16 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
           {wsl && !more && (
             <span>
               <Button size="sm" variant="quiet" onPress={() => setMore(true)}>
-                Choose Where Its Disk Goes…
+                {t("machineDialogs.create.location.choose", "Choose Where Its Disk Goes…")}
               </Button>
             </span>
           )}
           {wsl && more && (
             <TextField className="field" value={location} onChange={setLocation} name="machine-location" autoFocus>
-              <Label className="field-label">Folder for its disk</Label>
-              <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="In Quayside's data folder…" />
+              <Label className="field-label">{t("machineDialogs.create.location.label", "Folder for its disk")}</Label>
+              <Input className="input mono" spellCheck={false} autoComplete="off" placeholder={t("machineDialogs.create.location.placeholder", "In Quayside's data folder…")} />
               <Text slot="description" className="field-description">
-                An empty or new folder on a local drive. WSL keeps the distro's disk there as ext4.vhdx.
+                {t("machineDialogs.create.location.hint", "An empty or new folder on a local drive. WSL keeps the distro's disk there as {{file}}.", { file: "ext4.vhdx" })}
               </Text>
             </TextField>
           )}
@@ -513,6 +554,7 @@ export function CreateDialog({ isOpen, onClose, overview, provider: wanted }: { 
 // ───────────── Take Snapshot ─────────────
 
 export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOpen: boolean; onClose: () => void; machine: Machine; keep: number; count: number }) {
+  const t = useT();
   const navigate = useNavigate();
   const start = useStart();
   const [note, setNote] = useState("");
@@ -533,15 +575,15 @@ export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOp
         kind: "snapshot",
         provider: machine.provider,
         name,
-        title: `Snapshot ${name}`,
-        done: `Took a snapshot of ${name}`,
+        title: t("machineDialogs.snapshot.task", "Snapshot {{name}}", { name }),
+        done: t("machineDialogs.snapshot.done", "Took a snapshot of {{name}}", { name }),
         work: (jobId, onReport) => machinesApi.snapshot(machine.provider, name, note.trim() || null, stop && running, jobId, onReport),
       }),
     );
   };
   if (key) {
     return (
-      <Frame isOpen={isOpen} onClose={close} title={`Snapshot of ${machine.name}`}>
+      <Frame isOpen={isOpen} onClose={close} title={t("machineDialogs.snapshot.run.title", "Snapshot of {{name}}", { name: machine.name })}>
         {run && (
           <RunView
             run={run}
@@ -549,7 +591,7 @@ export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOp
             onHide={onClose}
             actions={
               <Button size="sm" variant="primary" onPress={() => (close(), navigate(machineHref(machine, "snapshots")))}>
-                View Snapshots
+                {t("machineDialogs.snapshot.run.view", "View Snapshots")}
               </Button>
             }
           />
@@ -562,30 +604,35 @@ export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOp
     <Frame
       isOpen={isOpen}
       onClose={close}
-      title={`Take a snapshot of ${machine.name}?`}
+      title={t("machineDialogs.snapshot.title", "Take a snapshot of {{name}}?", { name: machine.name })}
       onSubmit={take}
       actions={
         <>
-          <Button onPress={close}>Cancel</Button>
+          <Button onPress={close}>{t("machineDialogs.common.cancel", "Cancel")}</Button>
           <Button type="submit" variant="primary" icon={Camera}>
-            Take Snapshot
+            {t("machineDialogs.snapshot.submit", "Take Snapshot")}
           </Button>
         </>
       }
     >
       <p>
         {lima
-          ? `Lima saves ${machine.name}'s disk as a snapshot inside the instance.`
-          : `Quayside copies ${machine.name}'s files${machine.diskBytes ? `, ${formatBytes(machine.diskBytes)} on the drive,` : ""} into a compressed file in its data folder. Restore puts them back, in place or as a new distro.`}
+          ? t("machineDialogs.snapshot.body.lima", "Lima saves {{name}}'s disk as a snapshot inside the instance.", { name: machine.name })
+          : machine.diskBytes
+            ? t("machineDialogs.snapshot.body.size", "Quayside copies {{name}}'s files, {{size}} on the drive, into a compressed file in its data folder. Restore puts them back, in place or as a new distro.", {
+                name: machine.name,
+                size: formatBytes(machine.diskBytes),
+              })
+            : t("machineDialogs.snapshot.body.plain", "Quayside copies {{name}}'s files into a compressed file in its data folder. Restore puts them back, in place or as a new distro.", { name: machine.name })}
       </p>
       <TextField className="field" value={note} onChange={setNote} name="snapshot-note" autoFocus>
-        <Label className="field-label">Note</Label>
-        <Input className="input" autoComplete="off" placeholder="Before upgrading Node…" maxLength={200} />
+        <Label className="field-label">{t("machineDialogs.snapshot.note.label", "Note")}</Label>
+        <Input className="input" autoComplete="off" placeholder={t("machineDialogs.snapshot.note.placeholder", "Before upgrading Node…")} maxLength={200} />
       </TextField>
       {running && !lima && (
         <Tick
-          label={`Stop ${machine.name} while it copies`}
-          hint="Its files hold still, so a program writing meanwhile can't leave half a change in the copy. Quayside starts it again after."
+          label={t("machineDialogs.common.stop", "Stop {{name}} while it copies", { name: machine.name })}
+          hint={t("machineDialogs.snapshot.stop.hint", "Its files hold still, so a program writing meanwhile can't leave half a change in the copy. Quayside starts it again after.")}
           isSelected={stop}
           onChange={setStop}
         />
@@ -595,10 +642,27 @@ export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOp
           <Info size={14} aria-hidden="true" />
           <span>
             {keep === 0
-              ? `Quayside keeps every snapshot of ${machine.name}.`
+              ? t("machineDialogs.snapshot.keep.all", "Quayside keeps every snapshot of {{name}}.", { name: machine.name })
               : full
-                ? `Quayside keeps the newest ${pluralize(keep, "snapshot")} of ${machine.name}, so this one replaces the oldest.`
-                : `Quayside keeps the newest ${pluralize(keep, "snapshot")} of ${machine.name}; ${count === 0 ? "this is the first" : `it has ${count} so far`}.`}
+                ? t(
+                    "machineDialogs.snapshot.keep.full",
+                    {
+                      one: "Quayside keeps the newest {{count}} snapshot of {{name}}, so this one replaces the oldest.",
+                      other: "Quayside keeps the newest {{count}} snapshots of {{name}}, so this one replaces the oldest.",
+                    },
+                    { count: keep, name: machine.name },
+                  )
+                : count === 0
+                  ? t(
+                      "machineDialogs.snapshot.keep.first",
+                      { one: "Quayside keeps the newest {{count}} snapshot of {{name}}; this is the first.", other: "Quayside keeps the newest {{count}} snapshots of {{name}}; this is the first." },
+                      { count: keep, name: machine.name },
+                    )
+                  : t(
+                      "machineDialogs.snapshot.keep.some",
+                      { one: "Quayside keeps the newest {{count}} snapshot of {{name}}; it has {{taken}} so far.", other: "Quayside keeps the newest {{count}} snapshots of {{name}}; it has {{taken}} so far." },
+                      { count: keep, name: machine.name, taken: count },
+                    )}
           </span>
         </p>
       )}
@@ -610,7 +674,7 @@ export function SnapshotDialog({ isOpen, onClose, machine, keep, count }: { isOp
 
 function takenText(s: MachineSnapshot): string {
   const at = snapshotTime(s);
-  return at ? at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : s.id;
+  return at ? at.toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" }) : s.id;
 }
 
 export function RestoreDialog({
@@ -633,6 +697,7 @@ export function RestoreDialog({
   canNew: Ability;
   mode?: "new" | "inPlace";
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const start = useStart();
   const lima = machine.provider === "lima";
@@ -659,8 +724,8 @@ export function RestoreDialog({
         kind: "restore",
         provider: machine.provider,
         name: target,
-        title: mode === "new" ? `Restore ${machine.name} as ${target}` : `Restore ${machine.name}`,
-        done: mode === "new" ? `Restored ${machine.name} as ${target}` : `Restored ${machine.name}`,
+        title: mode === "new" ? t("machineDialogs.restore.task.new", "Restore {{name}} as {{target}}", { name: machine.name, target }) : t("machineDialogs.restore.task.inPlace", "Restore {{name}}", { name: machine.name }),
+        done: mode === "new" ? t("machineDialogs.restore.done.new", "Restored {{name}} as {{target}}", { name: machine.name, target }) : t("machineDialogs.restore.done.inPlace", "Restored {{name}}", { name: machine.name }),
         work: (jobId, onReport) => machinesApi.restore(machine.provider, machine.name, snapshot.id, how, jobId, onReport),
       }),
     );
@@ -668,7 +733,11 @@ export function RestoreDialog({
   if (key) {
     const docker = run?.report?.verdict?.summary.includes("Settings > WSL distros");
     return (
-      <Frame isOpen={isOpen} onClose={close} title={made ? `Restoring as ${made}` : `Restoring ${machine.name}`}>
+      <Frame
+        isOpen={isOpen}
+        onClose={close}
+        title={made ? t("machineDialogs.restore.run.title.new", "Restoring as {{name}}", { name: made }) : t("machineDialogs.restore.run.title.inPlace", "Restoring {{name}}", { name: machine.name })}
+      >
         {run && (
           <RunView
             run={run}
@@ -677,11 +746,11 @@ export function RestoreDialog({
             actions={
               made ? (
                 <Button size="sm" variant="primary" onPress={() => (close(), navigate(machineHref({ provider: machine.provider, name: made })))}>
-                  Open {made}
+                  {t("machineDialogs.common.open", "Open {{name}}", { name: made })}
                 </Button>
               ) : docker ? (
                 <Button size="sm" variant="primary" icon={Plug} onPress={() => (close(), navigate("/settings?section=wsl-distros"))}>
-                  Turn On Docker
+                  {t("machineDialogs.common.turnOnDocker", "Turn On Docker")}
                 </Button>
               ) : null
             }
@@ -690,43 +759,45 @@ export function RestoreDialog({
       </Frame>
     );
   }
-  const disk = machine.diskBytes ? `, ${formatBytes(machine.diskBytes)},` : "";
+  const disk = machine.diskBytes ? formatBytes(machine.diskBytes) : null;
   return (
     <Frame
       isOpen={isOpen}
       onClose={close}
-      title={`Restore ${machine.name} from ${takenText(snapshot)}?`}
+      title={t("machineDialogs.restore.title", "Restore {{name}} from {{time}}?", { name: machine.name, time: takenText(snapshot) })}
       onSubmit={restore}
       actions={
         <>
           <Button autoFocus={mode === "inPlace"} onPress={close}>
-            Cancel
+            {t("machineDialogs.common.cancel", "Cancel")}
           </Button>
           <Button type="submit" variant={mode === "inPlace" ? "danger" : "primary"} isDisabled={!!nameError || !allowed}>
-            {mode === "inPlace" ? `Replace ${machine.name}` : "Restore"}
+            {mode === "inPlace" ? t("machineDialogs.restore.submit.inPlace", "Replace {{name}}", { name: machine.name }) : t("machineDialogs.restore.submit.new", "Restore")}
           </Button>
         </>
       }
     >
-      {snapshot.note && <p className="machine-note">“{snapshot.note}”</p>}
+      {snapshot.note && <p className="machine-note">{t("machineDialogs.restore.note", "“{{note}}”", { note: snapshot.note })}</p>}
       {lima ? (
-        <p>Lima puts {machine.name}'s disk back as it was in the snapshot. What changed since is lost.</p>
+        <p>{t("machineDialogs.restore.lima", "Lima puts {{name}}'s disk back as it was in the snapshot. What changed since is lost.", { name: machine.name })}</p>
       ) : (
-        <RadioGroup className="choice-list" value={mode} onChange={(v) => setMode(v as "new" | "inPlace")} aria-label="How to restore">
+        <RadioGroup className="choice-list" value={mode} onChange={(v) => setMode(v as "new" | "inPlace")} aria-label={t("machineDialogs.restore.mode.label", "How to restore")}>
           <Radio value="new" className="choice" isDisabled={!canNew.available}>
             <span className="choice-mark" aria-hidden="true" />
             <span className="choice-text">
-              <span className="choice-title">As a new {providerNoun[machine.provider]}</span>
-              <span className="subtle">{machine.name} stays as it is, and the snapshot becomes a second distro beside it.</span>
+              <span className="choice-title">{t("machineDialogs.restore.mode.new.title", "As a new {{kind}}", { kind: providerNoun[machine.provider] })}</span>
+              <span className="subtle">{t("machineDialogs.restore.mode.new.hint", "{{name}} stays as it is, and the snapshot becomes a second distro beside it.", { name: machine.name })}</span>
               {!canNew.available && canNew.reason && <span className="choice-why">{canNew.reason}</span>}
             </span>
           </Radio>
           <Radio value="inPlace" className="choice" isDisabled={!canInPlace.available}>
             <span className="choice-mark" aria-hidden="true" />
             <span className="choice-text">
-              <span className="choice-title">In place of {machine.name}</span>
+              <span className="choice-title">{t("machineDialogs.restore.mode.inPlace.title", "In place of {{name}}", { name: machine.name })}</span>
               <span className="subtle">
-                Quayside removes {machine.name}'s disk{disk} and puts the snapshot back under the same name.
+                {disk
+                  ? t("machineDialogs.restore.mode.inPlace.hint.size", "Quayside removes {{name}}'s disk, {{size}}, and puts the snapshot back under the same name.", { name: machine.name, size: disk })
+                  : t("machineDialogs.restore.mode.inPlace.hint.plain", "Quayside removes {{name}}'s disk and puts the snapshot back under the same name.", { name: machine.name })}
               </span>
               {!canInPlace.available && canInPlace.reason && <span className="choice-why">{canInPlace.reason}</span>}
             </span>
@@ -735,15 +806,15 @@ export function RestoreDialog({
       )}
       {mode === "new" && !lima && (
         <TextField className="field" value={name} onChange={setName} isInvalid={!!nameError} name="restore-name" autoFocus>
-          <Label className="field-label">Name</Label>
+          <Label className="field-label">{t("machineDialogs.common.name", "Name")}</Label>
           <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
           <FieldError className="field-error">{nameError}</FieldError>
         </TextField>
       )}
       {mode === "inPlace" && !lima && (
         <Tick
-          label={`Keep a snapshot of ${machine.name} as it is now`}
-          hint="Taken first, so you can come back to now. If the restore fails, Quayside puts it back."
+          label={t("machineDialogs.restore.keepCurrent.label", "Keep a snapshot of {{name}} as it is now", { name: machine.name })}
+          hint={t("machineDialogs.restore.keepCurrent.hint", "Taken first, so you can come back to now. If the restore fails, Quayside puts it back.")}
           isSelected={keepCurrent}
           onChange={setKeepCurrent}
         />
@@ -755,6 +826,7 @@ export function RestoreDialog({
 // ───────────── Duplicate ─────────────
 
 export function DuplicateDialog({ isOpen, onClose, machine, taken }: { isOpen: boolean; onClose: () => void; machine: Machine; taken: string[] }) {
+  const t = useT();
   const navigate = useNavigate();
   const start = useStart();
   const [name, setName] = useState(() => freeName(`${machine.name}-copy`, taken));
@@ -778,15 +850,15 @@ export function DuplicateDialog({ isOpen, onClose, machine, taken }: { isOpen: b
         kind: "duplicate",
         provider: machine.provider,
         name: target,
-        title: `Copy ${machine.name} into ${target}`,
-        done: `Copied ${machine.name} into ${target}`,
+        title: t("machineDialogs.duplicate.task", "Copy {{name}} into {{target}}", { name: machine.name, target }),
+        done: t("machineDialogs.duplicate.done", "Copied {{name}} into {{target}}", { name: machine.name, target }),
         work: (jobId, onReport) => machinesApi.duplicate(machine.provider, machine.name, target, stop && running, jobId, onReport),
       }),
     );
   };
   if (key && to) {
     return (
-      <Frame isOpen={isOpen} onClose={close} title={`Copying ${machine.name}`}>
+      <Frame isOpen={isOpen} onClose={close} title={t("machineDialogs.duplicate.run.title", "Copying {{name}}", { name: machine.name })}>
         {run && (
           <RunView
             run={run}
@@ -794,7 +866,7 @@ export function DuplicateDialog({ isOpen, onClose, machine, taken }: { isOpen: b
             onHide={onClose}
             actions={
               <Button size="sm" variant="primary" onPress={() => (close(), navigate(machineHref({ provider: machine.provider, name: to })))}>
-                Open {to}
+                {t("machineDialogs.common.open", "Open {{name}}", { name: to })}
               </Button>
             }
           />
@@ -806,29 +878,39 @@ export function DuplicateDialog({ isOpen, onClose, machine, taken }: { isOpen: b
     <Frame
       isOpen={isOpen}
       onClose={close}
-      title={`Duplicate ${machine.name}?`}
+      title={t("machineDialogs.duplicate.title", "Duplicate {{name}}?", { name: machine.name })}
       onSubmit={duplicate}
       actions={
         <>
-          <Button onPress={close}>Cancel</Button>
+          <Button onPress={close}>{t("machineDialogs.common.cancel", "Cancel")}</Button>
           <Button type="submit" variant="primary" icon={Copy} isDisabled={!!error}>
-            Duplicate
+            {t("machineDialogs.duplicate.submit", "Duplicate")}
           </Button>
         </>
       }
     >
       <p>
         {machine.provider === "lima"
-          ? `Lima clones ${machine.name}'s disk into a new instance. ${machine.name} has to be stopped first.`
-          : `Quayside copies every file in ${machine.name}${machine.diskBytes ? `, ${formatBytes(machine.diskBytes)} on the drive,` : ""} into a new distro that starts as the same user.`}
+          ? t("machineDialogs.duplicate.body.lima", "Lima clones {{name}}'s disk into a new instance. {{name}} has to be stopped first.", { name: machine.name })
+          : machine.diskBytes
+            ? t("machineDialogs.duplicate.body.size", "Quayside copies every file in {{name}}, {{size}} on the drive, into a new distro that starts as the same user.", {
+                name: machine.name,
+                size: formatBytes(machine.diskBytes),
+              })
+            : t("machineDialogs.duplicate.body.plain", "Quayside copies every file in {{name}} into a new distro that starts as the same user.", { name: machine.name })}
       </p>
       <TextField className="field" value={name} onChange={setName} isInvalid={!!error} name="duplicate-name" autoFocus>
-        <Label className="field-label">Name of the copy</Label>
+        <Label className="field-label">{t("machineDialogs.duplicate.name.label", "Name of the copy")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
         <FieldError className="field-error">{error}</FieldError>
       </TextField>
       {running && machine.provider === "wsl" && (
-        <Tick label={`Stop ${machine.name} while it copies`} hint="Its files hold still while they're copied. Quayside starts it again after." isSelected={stop} onChange={setStop} />
+        <Tick
+          label={t("machineDialogs.common.stop", "Stop {{name}} while it copies", { name: machine.name })}
+          hint={t("machineDialogs.duplicate.stop.hint", "Its files hold still while they're copied. Quayside starts it again after.")}
+          isSelected={stop}
+          onChange={setStop}
+        />
       )}
     </Frame>
   );
@@ -837,6 +919,7 @@ export function DuplicateDialog({ isOpen, onClose, machine, taken }: { isOpen: b
 // ───────────── Delete ─────────────
 
 export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: boolean; onClose: () => void; machine: Machine; onDeleted: () => void }) {
+  const t = useT();
   const { notify } = useActivity();
   const [snapshots, setSnapshots] = useState(false);
   const [pending, setPending] = useState(false);
@@ -845,11 +928,11 @@ export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: 
     setPending(true);
     try {
       await machinesApi.remove(machine.provider, machine.name, snapshots && has);
-      notify({ tone: "ok", title: `Deleted ${machine.name}` }, "success");
+      notify({ tone: "ok", title: t("machineDialogs.delete.done", "Deleted {{name}}", { name: machine.name }) }, "success");
       onClose();
       onDeleted();
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't delete ${machine.name}`, description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("machineDialogs.delete.failed", "Couldn't delete {{name}}", { name: machine.name }), description: toEngineError(e).message }, "failure");
     } finally {
       setPending(false);
     }
@@ -860,17 +943,23 @@ export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: 
       <Modal className="modal">
         <Dialog className="dialog" role="alertdialog">
           <Heading slot="title" className="dialog-title">
-            Delete {machine.name}?
+            {t("machineDialogs.delete.title", "Delete {{name}}?", { name: machine.name })}
           </Heading>
           <div className="dialog-body">
             <p>
-              {disk ? `Its disk, ${disk}, goes with it` : "Its disk goes with it"}, and everything on it: files, programs and settings
-              {machine.provider === "lima" ? ", and Lima's snapshots of it" : ""}. This can't be undone.
+              {machine.provider === "lima"
+                ? disk
+                  ? t("machineDialogs.delete.body.limaSize", "Its disk, {{size}}, goes with it, and everything on it: files, programs and settings, and Lima's snapshots of it.", { size: disk })
+                  : t("machineDialogs.delete.body.lima", "Its disk goes with it, and everything on it: files, programs and settings, and Lima's snapshots of it.")
+                : disk
+                  ? t("machineDialogs.delete.body.size", "Its disk, {{size}}, goes with it, and everything on it: files, programs and settings.", { size: disk })
+                  : t("machineDialogs.delete.body.plain", "Its disk goes with it, and everything on it: files, programs and settings.")}{" "}
+              {t("machineDialogs.delete.undone", "This can't be undone.")}
             </p>
             {has && (
               <Tick
-                label={`Delete its ${pluralize(machine.snapshots.count, "snapshot")} too`}
-                hint={`${formatBytes(machine.snapshots.bytes)} in Quayside's data folder. Kept, they can make a new distro later.`}
+                label={t("machineDialogs.delete.snapshots.label", { one: "Delete its {{count}} snapshot too", other: "Delete its {{count}} snapshots too" }, { count: machine.snapshots.count })}
+                hint={t("machineDialogs.delete.snapshots.hint", "{{size}} in Quayside's data folder. Kept, they can make a new distro later.", { size: formatBytes(machine.snapshots.bytes) })}
                 isSelected={snapshots}
                 onChange={setSnapshots}
               />
@@ -878,10 +967,10 @@ export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: 
           </div>
           <div className="dialog-actions">
             <Button autoFocus onPress={onClose}>
-              Cancel
+              {t("machineDialogs.common.cancel", "Cancel")}
             </Button>
             <Button variant="danger" icon={Trash} isPending={pending} onPress={() => void remove()}>
-              Delete {machine.name}
+              {t("machineDialogs.delete.submit", "Delete {{name}}", { name: machine.name })}
             </Button>
           </div>
         </Dialog>

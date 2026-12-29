@@ -1090,6 +1090,8 @@
 	},
 	"logs": {
 		"alerts": {
+			"changeFailed": "Quayside couldn't change the rule.",
+			"close": "Close",
 			"count": {
 				"containersInPods": {
 					"one": "{{count}} container in {{pods}}",
@@ -1099,6 +1101,62 @@
 					"one": "{{count}} pod",
 					"other": "{{count}} pods"
 				}
+			},
+			"editor": {
+				"add": "Add Rule",
+				"back": "Back to Rules",
+				"name": {
+					"label": "Name",
+					"placeholder": "Checkout errors"
+				},
+				"query": {
+					"hasTime": "A rule counts within its own minutes, so leave @ times out of its query.",
+					"hint": "The same query as the Logs tab, without a time range.",
+					"label": "Lines to look for"
+				},
+				"save": "Save Rule",
+				"saveFailed": "Quayside couldn't save the rule.",
+				"watch": {
+					"app": "Every container in {{app}}",
+					"label": "Watch"
+				},
+				"webhook": {
+					"address": {
+						"hint": "HTTPS only. Quayside keeps it in this computer's credential store and sends it through your proxy settings.",
+						"label": "Address"
+					},
+					"call": "Call a webhook when it fires",
+					"change": "Change Address",
+					"label": "Webhook",
+					"lines": {
+						"label": "Send the matching lines, with secrets masked",
+						"off": "The call carries the rule and the count, never the lines.",
+						"on": "The call carries the rule, the count and up to 5 lines."
+					},
+					"test": "Send Test"
+				},
+				"when": {
+					"atLeast": "Lines match",
+					"atLeastRow": {
+						"one": "{{lines}} or more line matches within {{duration}}",
+						"other": "{{lines}} or more lines match within {{duration}}"
+					},
+					"duration": {
+						"one": "{{field}} minute",
+						"other": "{{field}} minutes"
+					},
+					"label": "Fire when",
+					"lines": "Lines",
+					"linesRange": "Count from 1 to 10,000 lines.",
+					"minutes": "Minutes",
+					"minutesRange": "Pick from 1 minute to 1,440 (a day).",
+					"none": "No line matches",
+					"noneRow": "none match for {{duration}}"
+				}
+			},
+			"empty": {
+				"body": "No rules yet. A rule is a query and a threshold: at least 5 errors in 5 minutes, or no heartbeat for 10.",
+				"withQuery": "No rules yet. A rule is a query and a threshold: at least 5 errors in 5 minutes, or no heartbeat for 10. New Rule starts from the query in the field."
 			},
 			"fired": {
 				"atLeast": {
@@ -1115,21 +1173,54 @@
 			"following": "Following {{what}}",
 			"followingIn": "Following {{what}} on {{context}}",
 			"lead": {
+				"container": "While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.",
+				"containerInApp": "While a rule's container runs, Quayside follows its logs in the background and tells you when the rule fires, here and with a notification. Rules on {{app}} show here too.",
 				"devContainer": "A rule here follows whichever container the dev container has, so it keeps working after Rebuild makes a new one. Quayside follows its logs in the background and tells you when the rule fires, here and with a notification.",
 				"kube": "A rule here follows every container in the app's pods on {{context}}, with one watch of the pods, so the pods a rollout or a restart brings are followed too. Quayside tells you when the rule fires, here and with a notification.",
 				"kubeNoContext": "A rule here follows every container in the app's pods, in the context the Apps page shows. Quayside tells you when the rule fires, here and with a notification.",
 				"pod": "A rule here covers every container in pod {{name}}, each read on its own, so service: matches a container's name. While they run, Quayside follows their logs in the background and tells you when the rule fires, here and with a notification."
 			},
 			"list": "{{first}} and {{last}}",
+			"loading": "Loading rules…",
 			"minutes": {
 				"one": "{{count}} minute",
 				"other": "{{count}} minutes"
 			},
+			"newRule": "New Rule",
 			"notice": {
-				"title": "{{rule}} fired on {{on}}"
+				"title": "{{rule}} fired on {{on}}",
+				"viewLogs": "View Logs"
 			},
 			"place": {
 				"inPod": "{{container}} in pod {{pod}}"
+			},
+			"preview": {
+				"fired": {
+					"one": "On the lines this tab holds (from {{from}} to {{to}}), it would have fired once: at {{times}}.",
+					"other": "On the lines this tab holds (from {{from}} to {{to}}), it would have fired {{count}} times: at {{times}}."
+				},
+				"firedMore": {
+					"one": "On the lines this tab holds (from {{from}} to {{to}}), it would have fired once: at {{times}} and later.",
+					"other": "On the lines this tab holds (from {{from}} to {{to}}), it would have fired {{count}} times: at {{times}} and later."
+				},
+				"none": {
+					"one": "On the lines this tab holds (from {{from}} to {{to}}), it wouldn't have fired. {{count}} line matches.",
+					"other": "On the lines this tab holds (from {{from}} to {{to}}), it wouldn't have fired. {{count}} lines match."
+				},
+				"untimed": "This tab has no timed lines yet to try the rule on."
+			},
+			"remove": {
+				"body": "Remove {{name}}? Its history goes with it.",
+				"cancel": "Cancel",
+				"confirm": "Remove",
+				"title": "Remove {{name}}?"
+			},
+			"rule": {
+				"edit": "Edit {{name}}",
+				"remove": "Remove {{name}}",
+				"run": "Run {{name}}",
+				"viewLogs": "View Logs",
+				"when": "{{when}} of {{query}} on {{watches}}"
 			},
 			"scope": {
 				"devContainer": "the {{name}} dev container",
@@ -1147,12 +1238,23 @@
 				"app": "Alert rules for the {{name}} app",
 				"container": "Alert rules for {{name}}",
 				"devContainer": "Alert rules for the {{name}} dev container",
+				"edit": "Edit {{name}}",
+				"editUnnamed": "Edit rule",
+				"new": "New alert rule",
 				"pod": "Alert rules for pod {{name}}"
 			},
 			"watches": {
 				"app": "every container in {{name}}",
 				"kube": "every container in the pods of {{name}}",
 				"pod": "every container in pod {{name}}"
+			},
+			"webhook": {
+				"calls": "Calls {{host}}",
+				"delivered": "Delivered in {{ms}} ms",
+				"deliveredStatus": "Delivered ({{status}}) in {{ms}} ms",
+				"noAnswer": "Not delivered: no answer",
+				"notDelivered": "Not delivered: {{error}}",
+				"notDeliveredStatus": "Not delivered: the server answered {{status}}"
 			},
 			"when": {
 				"atLeast": {
@@ -1161,6 +1263,202 @@
 				},
 				"none": "no match for {{minutes}}"
 			}
+		}
+	},
+	"machineDialogs": {
+		"common": {
+			"cancel": "Cancel",
+			"name": "Name",
+			"open": "Open {{name}}",
+			"stop": "Stop {{name}} while it copies",
+			"turnOnDocker": "Turn On Docker"
+		},
+		"create": {
+			"done": "Created {{name}}",
+			"image": {
+				"download": "{{size}} download",
+				"downloaded": "Downloaded",
+				"label": "Start from",
+				"loading": "Reading Quayside's catalog…"
+			},
+			"kind": {
+				"label": "Kind"
+			},
+			"location": {
+				"choose": "Choose Where Its Disk Goes…",
+				"hint": "An empty or new folder on a local drive. WSL keeps the distro's disk there as {{file}}.",
+				"label": "Folder for its disk",
+				"placeholder": "In Quayside's data folder…"
+			},
+			"review": {
+				"back": "Back",
+				"cached": "The file is downloaded already, so this starts at once.",
+				"lead": "Quayside will:",
+				"steps": "What creating {{name}} does",
+				"submit": {
+					"distro": "Create Distro",
+					"instance": "Create Instance",
+					"machine": "Create Machine"
+				},
+				"title": "Create {{name}}?",
+				"verify": "Quayside checks the file's SHA-256 against the one pinned in this version of Quayside before importing it, and again as WSL reads it, and stops if they differ."
+			},
+			"run": {
+				"terminal": "Open Terminal",
+				"title": "Creating {{name}}"
+			},
+			"submit": "Review…",
+			"task": "Create {{name}}",
+			"title": "New Linux machine",
+			"unavailable": {
+				"body": "Nothing here makes Linux machines.",
+				"title": "Quayside can't make a machine here"
+			},
+			"user": {
+				"hint": "With {{sudo}} that doesn't ask for a password. Leave it empty to start as {{root}}.",
+				"label": "Your user in it"
+			}
+		},
+		"delete": {
+			"body": {
+				"lima": "Its disk goes with it, and everything on it: files, programs and settings, and Lima's snapshots of it.",
+				"limaSize": "Its disk, {{size}}, goes with it, and everything on it: files, programs and settings, and Lima's snapshots of it.",
+				"plain": "Its disk goes with it, and everything on it: files, programs and settings.",
+				"size": "Its disk, {{size}}, goes with it, and everything on it: files, programs and settings."
+			},
+			"done": "Deleted {{name}}",
+			"failed": "Couldn't delete {{name}}",
+			"snapshots": {
+				"hint": "{{size}} in Quayside's data folder. Kept, they can make a new distro later.",
+				"label": {
+					"one": "Delete its {{count}} snapshot too",
+					"other": "Delete its {{count}} snapshots too"
+				}
+			},
+			"submit": "Delete {{name}}",
+			"title": "Delete {{name}}?",
+			"undone": "This can't be undone."
+		},
+		"duplicate": {
+			"body": {
+				"lima": "Lima clones {{name}}'s disk into a new instance. {{name}} has to be stopped first.",
+				"plain": "Quayside copies every file in {{name}} into a new distro that starts as the same user.",
+				"size": "Quayside copies every file in {{name}}, {{size}} on the drive, into a new distro that starts as the same user."
+			},
+			"done": "Copied {{name}} into {{target}}",
+			"name": {
+				"label": "Name of the copy"
+			},
+			"run": {
+				"title": "Copying {{name}}"
+			},
+			"stop": {
+				"hint": "Its files hold still while they're copied. Quayside starts it again after."
+			},
+			"submit": "Duplicate",
+			"task": "Copy {{name}} into {{target}}",
+			"title": "Duplicate {{name}}?"
+		},
+		"restore": {
+			"done": {
+				"inPlace": "Restored {{name}}",
+				"new": "Restored {{name}} as {{target}}"
+			},
+			"keepCurrent": {
+				"hint": "Taken first, so you can come back to now. If the restore fails, Quayside puts it back.",
+				"label": "Keep a snapshot of {{name}} as it is now"
+			},
+			"lima": "Lima puts {{name}}'s disk back as it was in the snapshot. What changed since is lost.",
+			"mode": {
+				"inPlace": {
+					"hint": {
+						"plain": "Quayside removes {{name}}'s disk and puts the snapshot back under the same name.",
+						"size": "Quayside removes {{name}}'s disk, {{size}}, and puts the snapshot back under the same name."
+					},
+					"title": "In place of {{name}}"
+				},
+				"label": "How to restore",
+				"new": {
+					"hint": "{{name}} stays as it is, and the snapshot becomes a second distro beside it.",
+					"title": "As a new {{kind}}"
+				}
+			},
+			"note": "“{{note}}”",
+			"run": {
+				"title": {
+					"inPlace": "Restoring {{name}}",
+					"new": "Restoring as {{name}}"
+				}
+			},
+			"submit": {
+				"inPlace": "Replace {{name}}",
+				"new": "Restore"
+			},
+			"task": {
+				"inPlace": "Restore {{name}}",
+				"new": "Restore {{name}} as {{target}}"
+			},
+			"title": "Restore {{name}} from {{time}}?"
+		},
+		"run": {
+			"cancelled": "Cancelled",
+			"close": "Close",
+			"elapsed": {
+				"ms": "{{value}} ms",
+				"seconds": "{{value}} s"
+			},
+			"hide": "Keep Going in the Background",
+			"moved": "{{bytes}} of about {{total}}",
+			"progress": "{{step}} progress",
+			"status": {
+				"cancelled": "Cancelled. {{summary}}",
+				"done": "Done. {{summary}}",
+				"failed": "Failed. {{summary}}",
+				"step": "{{step}}: {{state}}. {{summary}}"
+			},
+			"steps": {
+				"create": "Steps creating {{name}}",
+				"duplicate": "Steps copying into {{name}}",
+				"restore": "Steps restoring {{name}}",
+				"snapshot": "Steps taking a snapshot of {{name}}"
+			}
+		},
+		"snapshot": {
+			"body": {
+				"lima": "Lima saves {{name}}'s disk as a snapshot inside the instance.",
+				"plain": "Quayside copies {{name}}'s files into a compressed file in its data folder. Restore puts them back, in place or as a new distro.",
+				"size": "Quayside copies {{name}}'s files, {{size}} on the drive, into a compressed file in its data folder. Restore puts them back, in place or as a new distro."
+			},
+			"done": "Took a snapshot of {{name}}",
+			"keep": {
+				"all": "Quayside keeps every snapshot of {{name}}.",
+				"first": {
+					"one": "Quayside keeps the newest {{count}} snapshot of {{name}}; this is the first.",
+					"other": "Quayside keeps the newest {{count}} snapshots of {{name}}; this is the first."
+				},
+				"full": {
+					"one": "Quayside keeps the newest {{count}} snapshot of {{name}}, so this one replaces the oldest.",
+					"other": "Quayside keeps the newest {{count}} snapshots of {{name}}, so this one replaces the oldest."
+				},
+				"some": {
+					"one": "Quayside keeps the newest {{count}} snapshot of {{name}}; it has {{taken}} so far.",
+					"other": "Quayside keeps the newest {{count}} snapshots of {{name}}; it has {{taken}} so far."
+				}
+			},
+			"note": {
+				"label": "Note",
+				"placeholder": "Before upgrading Node…"
+			},
+			"run": {
+				"title": "Snapshot of {{name}}",
+				"view": "View Snapshots"
+			},
+			"stop": {
+				"hint": "Its files hold still, so a program writing meanwhile can't leave half a change in the copy. Quayside starts it again after."
+			},
+			"submit": "Take Snapshot",
+			"task": "Snapshot {{name}}",
+			"title": "Take a snapshot of {{name}}?"
 		}
 	},
 	"main": {
@@ -2237,9 +2535,32 @@
 				"kube": "Kubernetes app {{name}}",
 				"pod": "Pod {{name}}"
 			},
+			"loading": "Loading rules…",
+			"notifications": {
+				"hint": "Quayside shows it in the app, adds an insight on the AI page, and shows a {{os}} notification while it's in the background when {{os}} notifications are on in Notifications. A rule with a webhook calls it too.",
+				"keywords": "alert notification notify desktop webhook insight",
+				"label": "When a rule fires"
+			},
+			"off": {
+				"hint": "A rule watches a container's or an app's logs for a query and notifies you when it matches often enough, or stops matching. It's in Labs.",
+				"hintLocked": "Your organization's policy keeps alert rules off, so they can't be turned on here.",
+				"keywords": "alert alerts rule rules log logs query threshold webhook notify notification labs",
+				"label": "Log alert rules",
+				"tag": "Off",
+				"turnOn": "Turn On in Labs"
+			},
+			"rule": {
+				"lastFired": "last fired {{when}}",
+				"openLogs": "Open Logs",
+				"run": "Run {{name}}",
+				"when": "{{when}} of {{query}}"
+			},
 			"rules": {
-				"hint": "Each rule follows the logs of what it watches while that runs: a container, an app, a pod, a dev container or a Kubernetes app. Turn one off here, or open its Logs tab to edit it."
-			}
+				"hint": "Each rule follows the logs of what it watches while that runs: a container, an app, a pod, a dev container or a Kubernetes app. Turn one off here, or open its Logs tab to edit it.",
+				"keywords": "alert alerts rule rules log logs query threshold webhook notify notification fired pod kubernetes dev container",
+				"label": "Rules"
+			},
+			"title": "Alert rules"
 		},
 		"logs": {
 			"diagnostics": {
