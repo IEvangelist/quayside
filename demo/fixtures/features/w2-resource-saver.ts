@@ -175,7 +175,8 @@ export const handlers: Record<string, Handler> = {
     const running = runningDefs().length;
     if (running > 0) return fail("invalidInput", `${name()} didn't rest because ${running === 1 ? "1 container is running" : `${running} containers are running`}.`);
     setPhase("stopping");
-    await later(900);
+    // A real rest takes a few seconds; long enough here that a busy runner's flow still sees "going to rest".
+    await later(2_500);
     if (is("kept")) {
       setPhase("awake");
       return fail("invalidInput", skipped ?? "");
@@ -190,7 +191,8 @@ export const handlers: Record<string, Handler> = {
     waker = null;
     error = null;
     setPhase("waking");
-    await later(1200);
+    // Long enough that a busy runner's flow still sees "Waking"; the real wake below says 3.6 s.
+    await later(2_500);
     if (is("wake-fails")) {
       error = WAKE_ERROR;
       setPhase("resting");
