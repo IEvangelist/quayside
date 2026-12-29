@@ -53,7 +53,7 @@ function ConnectDialog({ network, exclude, isOpen, onClose }: { network: string;
           const title =
             name != null
               ? t("networkDetail.connect.done", "Connected {{name}} to {{network}}", { name, network })
-              : t("networkDetail.connect.doneUnnamed", "Connected The container to {{network}}", { network });
+              : t("networkDetail.connect.doneUnnamed", "Connected the container to {{network}}", { network });
           notify({ tone: "ok", title }, "success");
           onClose();
           return true;
@@ -201,7 +201,7 @@ export function NetworkDetailPage() {
                   ? t("networkDetail.status.checking", "Checking members…")
                   : t("networkDetail.status.members", { "=0": "No containers", one: "{{count}} container", other: "{{count}} containers" }, { count: list.length })}
               </MetaItem>
-              {network.builtin && <MetaItem>{t("networkDetail.status.builtIn", "Built in")}</MetaItem>}
+              {network.builtin && <MetaItem>{t("networkDetail.status.builtIn", "Built-in")}</MetaItem>}
             </>
           }
           actions={
@@ -218,7 +218,7 @@ export function NetworkDetailPage() {
                       ? t(
                           "networkDetail.remove.bodyConnected",
                           {
-                            one: "{{count}} container are still connected, so the engine will refuse. Disconnect them first.",
+                            one: "{{count}} container is still connected, so the engine will refuse. Disconnect it first.",
                             other: "{{count}} containers are still connected, so the engine will refuse. Disconnect them first.",
                           },
                           { count: list.length },

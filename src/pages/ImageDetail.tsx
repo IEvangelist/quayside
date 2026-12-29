@@ -243,7 +243,7 @@ export function ImageDetailPage() {
                     body: usedBy.length
                       ? t(
                           "imageDetail.remove.confirmBodyInUse",
-                          { one: "{{count}} container still use it, so the engine will refuse until they're removed.", other: "{{count}} containers still use it, so the engine will refuse until they're removed." },
+                          { one: "{{count}} container still uses it, so the engine will refuse until it's removed.", other: "{{count}} containers still use it, so the engine will refuse until they're removed." },
                           { count: usedBy.length },
                         )
                       : t("imageDetail.remove.confirmBody", "Its layers are deleted unless another image shares them. You can pull it again later."),
