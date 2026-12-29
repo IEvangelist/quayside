@@ -10,6 +10,7 @@
 //! serves its own endpoint under a name nobody else can guess while `\\.\pipe\quayside-docker` is
 //! someone else's.
 
+pub(crate) mod address;
 pub(crate) mod apple;
 mod distro;
 pub(crate) mod holder;
@@ -303,8 +304,9 @@ pub fn own_address() -> String {
     }
 }
 
+/// The `DOCKER_HOST` value for a pipe or socket Quayside serves, as the docker CLI reads it.
 pub fn docker_host(address: &str) -> String {
-    if cfg!(windows) { format!("npipe://{}", address.replace('\\', "/")) } else { format!("unix://{address}") }
+    if cfg!(windows) { address::host_for_path(address) } else { format!("unix://{address}") }
 }
 
 /// Where Quayside's own Docker clients that start apart from the app (the WSL bridge) look for it:
@@ -1002,6 +1004,8 @@ pub fn docker_context_set(app: AppHandle, current: Option<bool>) -> EngineResult
     Ok(api.status())
 }
 
+#[cfg(test)]
+mod clients;
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, windows))]

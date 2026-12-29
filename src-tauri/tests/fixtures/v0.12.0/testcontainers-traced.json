@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "record": true,
+  "keep": false,
+  "stablePorts": [],
+  "sessions": [
+    {
+      "id": "6f1d0c2b-8a4e-4f3b-9c1d-2e5f7a8b9c0d",
+      "engine": "wslc",
+      "lang": "dotnet",
+      "version": "4.17.0",
+      "folder": "C:\\src\\orders\\bin\\Debug\\net10.0",
+      "started": 1797519600000,
+      "lastSeen": 1797519612000,
+      "ended": 1797519618000,
+      "outcome": "finished",
+      "requests": 41,
+      "containers": [
+        {
+          "id": "7d2e4f6a8b0c1d3e5f7a9b0c2d4e6f8a0b1c3d5e7f9a0b2c4d6e8f0a1b3c5d7e",
+          "name": "orders-db",
+          "image": "postgres:17-alpine",
+          "created": 1797519601200,
+          "started": 1797519601700,
+          "ready": 1797519603900,
+          "readyBy": "log",
+          "removed": 1797519611800,
+          "removedBy": "test",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "ports": [
+            {
+              "port": 5432,
+              "protocol": "tcp",
+              "hostPort": 32821
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

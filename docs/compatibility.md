@@ -332,8 +332,8 @@ Measured on WSL Containers 3.1.0, whose session runs Docker Engine 25.0.3 (API 1
 | Testcontainers for Go and Node.js publish random ports as `HostPort: "0"`, which `wslc` rejects ("Invalid port specified in port mapping: '0'") | Read as an empty `HostPort`, as Docker does |
 | Testcontainers for Go and Java bind the pipe in `DOCKER_HOST` (`//./pipe/name:/var/run/docker.sock`) into Ryuk | A named pipe bound onto a `docker.sock` path mounts the VM's Docker socket; other pipe binds are still refused |
 | docker-py (Testcontainers for Python) lists each bind's target in `Config.Volumes` too, so the socket's target became an anonymous volume and its symlink failed ("unlinkat /var/run/docker.sock: device or resource busy") | A `Volumes` path that a bind or mount covers isn't made an anonymous volume |
-| Testcontainers for Node.js parses `DOCKER_HOST` with WHATWG `URL`, which turns `npipe:////./pipe/name` into `//pipe/name`, and pipes refuse `//localhost/pipe/name` | Node.js only reaches the default pipe on Windows; `dockerapi::testcontainers::node::wslc` serves it there when it's free and skips otherwise |
-| Docker.DotNet (Testcontainers for .NET) rejects `npipe:////./pipe/name` ("The endpoint is not a npipe URI"), and the docker CLI rejects `npipe://./pipe/name` | Settings copies either form |
+| Testcontainers for Node.js parses `DOCKER_HOST` with WHATWG `URL`, which turns `npipe:////./pipe/name` into `//pipe/name`, and pipes refuse `//localhost/pipe/name`. docker-modem refuses `npipe:\\.\pipe\name` outright, in every strategy Testcontainers tries | Node.js only reaches the default pipe on Windows; `dockerapi::testcontainers::node::wslc` serves it there when it's free and skips otherwise |
+| Docker.DotNet (Testcontainers for .NET) rejects `npipe:////./pipe/name` ("The endpoint is not a npipe URI"), and the docker CLI rejects `npipe://./pipe/name` | Settings' **Copy for…** gives each client the form it reads, and Quayside reads every form itself. `dockerapi::clients::windows::<client>` runs each client against Quayside's pipe with each form, and `tests/golden/docker-clients.json` keeps what they read |
 
 ## Remote engines over SSH
 

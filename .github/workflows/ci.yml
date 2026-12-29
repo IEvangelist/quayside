@@ -91,6 +91,8 @@ jobs:
               - "samples/extension-hello/**"
               - "src-tauri/src/extensions/quayside/**"
               - "src-tauri/tests/fixtures/quayside-extensions/**"
+              # src/test/dockerClients.test.ts holds Copy for to what each Docker client read.
+              - "src-tauri/tests/golden/docker-clients.json"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -123,6 +125,8 @@ jobs:
               # The manifest tests read the sample extension's manifest.
               - "samples/extension-hello/**"
               - "demo/fixtures/features/w2-compose-to-k8s.json"
+              # dockerapi::clients holds the docs' table of what each Docker client read to the findings.
+              - "website/content/docs/docker-api.md"
               - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"

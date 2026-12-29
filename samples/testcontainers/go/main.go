@@ -21,6 +21,8 @@ import (
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/testcontainers/testcontainers-go/network"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type result struct {
@@ -31,8 +33,11 @@ type result struct {
 
 var results []result
 
+// The test's trace, from QUAYSIDE_TRACEPARENT when Quayside's live suite sets it; see main.
+var root = context.Background()
+
 func check(name string, body func(ctx context.Context) (string, error)) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(root, 5*time.Minute)
 	defer cancel()
 	started := time.Now()
 	detail, err := body(ctx)
@@ -67,6 +72,12 @@ func get(url string) (string, error) {
 
 func main() {
 	fmt.Printf("DOCKER_HOST=%s\n", os.Getenv("DOCKER_HOST"))
+	// What an OpenTelemetry setup registers. Docker's Go client wraps its transport in otelhttp, so
+	// with a test's span in the context each request carries it as its traceparent.
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	if parent := os.Getenv("QUAYSIDE_TRACEPARENT"); parent != "" {
+		root = otel.GetTextMapPropagator().Extract(root, propagation.MapCarrier{"traceparent": parent})
+	}
 
 	check("generic container, random port, HTTP wait", func(ctx context.Context) (string, error) {
 		nginx, err := testcontainers.Run(ctx, "nginx:1.29-alpine",

@@ -442,6 +442,7 @@ impl Recorder {
             id: id.to_string(),
             name: name.map(|n| n.trim_start_matches('/').chars().take(255).collect()),
             created: Some(at),
+            trace_id: from.trace_id.clone(),
             ..Default::default()
         };
         self.change(|inner, fx| {

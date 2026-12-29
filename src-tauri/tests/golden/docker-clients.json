@@ -1,0 +1,78 @@
+{
+  "about": "What each Docker client did with Quayside's pipe: which ways of writing its address it read, and whether its requests carried a test's traceparent. Written by the live tests in src/dockerapi/clients.rs (QUAYSIDE_GOLDEN=update); the table in website/content/docs/docker-api.md and the Copy for menu in Settings follow it.",
+  "forms": [
+    {
+      "id": "four",
+      "address": "npipe:////./pipe/quayside-docker"
+    },
+    {
+      "id": "two",
+      "address": "npipe://./pipe/quayside-docker"
+    },
+    {
+      "id": "localhost",
+      "address": "npipe://localhost/pipe/quayside-docker"
+    },
+    {
+      "id": "backslashes",
+      "address": "npipe://\\\\.\\pipe\\quayside-docker"
+    },
+    {
+      "id": "path",
+      "address": "npipe:\\\\.\\pipe\\quayside-docker"
+    }
+  ],
+  "clients": [
+    {
+      "id": "docker-cli",
+      "name": "docker CLI",
+      "version": "29.10.2",
+      "reads": [
+        "four"
+      ],
+      "traceparent": false,
+      "ran": "Windows, build 26300"
+    },
+    {
+      "id": "go",
+      "name": "Testcontainers for Go",
+      "version": "0.45.0",
+      "reads": [
+        "four",
+        "backslashes"
+      ],
+      "traceparent": true,
+      "ran": "Windows, build 26300"
+    },
+    {
+      "id": "python",
+      "name": "Testcontainers for Python",
+      "version": "4.15.0",
+      "reads": [
+        "four",
+        "path"
+      ],
+      "traceparent": true,
+      "ran": "Windows, build 26300"
+    },
+    {
+      "id": "dotnet",
+      "name": "Testcontainers for .NET",
+      "version": "4.17.0",
+      "reads": [
+        "two",
+        "localhost"
+      ],
+      "traceparent": false,
+      "ran": "Windows, build 26300"
+    },
+    {
+      "id": "node",
+      "name": "Testcontainers for Node.js",
+      "version": "12.2.3",
+      "reads": [],
+      "traceparent": true,
+      "ran": "Windows, build 26300"
+    }
+  ]
+}

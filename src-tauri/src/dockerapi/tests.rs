@@ -24,11 +24,15 @@ const META: &str = r#"{"V1":{"Ports":[{"BindingAddress":"127.0.0.1","ContainerPo
 #[derive(Default)]
 struct Daemon {
     seen: Mutex<Vec<String>>,
+    /// The `traceparent` and `tracestate` headers each request reached it with.
+    trace: Mutex<Vec<(Option<String>, Option<String>)>>,
 }
 
 async fn daemon(state: Arc<Daemon>, mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
     let path = proxy::api_path(req.uri().path()).to_string();
     state.seen.lock().unwrap().push(format!("{} {path}", req.method()));
+    let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    state.trace.lock().unwrap().push((header("traceparent"), header("tracestate")));
     let ok = |status: StatusCode, body: Value| {
         let mut r = Response::new(Full::new(Bytes::from(body.to_string())));
         *r.status_mut() = status;
@@ -203,6 +207,88 @@ async fn without_an_engine_every_request_says_why() {
     let response = client.send_request(request(Method::GET, "/_ping", None)).await.unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(json_of(response).await["message"], "Quayside has no container engine selected.");
+}
+
+// ───────────── A client's trace context ─────────────
+
+/// Runs each engine command as a step of Quayside's own work, as the real CLI's calls record, so a
+/// test sees where in a trace the work a request caused lands.
+struct Steps;
+
+#[async_trait::async_trait]
+impl Cli for Steps {
+    async fn run(&self, args: Vec<String>) -> EngineResult<String> {
+        crate::telemetry::step(&format!("probe {}", args.join(" ")), "", async {}).await;
+        Ok(if args.first().map(String::as_str) == Some("create") { "Status: ok\nabc123\n".into() } else { String::new() })
+    }
+}
+
+/// Quayside's recorded calls in one trace.
+fn in_trace(trace: &str) -> Vec<crate::telemetry::Call> {
+    crate::telemetry::since(0).into_iter().filter(|c| c.trace.as_ref().is_some_and(|t| t.trace_id == trace)).collect()
+}
+
+/// Through the whole endpoint: a request whose client sent its W3C `traceparent` is a span in the
+/// client's trace under the client's span, and the engine command it caused sits under that.
+#[tokio::test]
+async fn a_clients_traceparent_puts_its_request_and_what_it_caused_in_the_clients_trace() {
+    const TRACE: &str = "5a1c2d3e4f5061728394a5b6c7d8e9f0";
+    const CALLER: &str = "1122334455667788";
+    let target =
+        Arc::new(Target { kind: EngineKind::Wslc, generation: 1, handler: Handler::Wslc, cli: Arc::new(Steps), connect: Arc::new(Arc::new(Daemon::default())), session: wslc::Session::default(), route: "test".into() });
+    let mut client = client(Ok(target)).await;
+    let mut req = request(Method::POST, "/v1.44/containers/create?name=traced", Some(json!({"Image": "nginx:1.29"})));
+    req.headers_mut().insert("traceparent", format!("00-{TRACE}-{CALLER}-01").parse().unwrap());
+    assert_eq!(client.send_request(req).await.unwrap().status(), StatusCode::CREATED);
+    let calls = in_trace(TRACE);
+    let request = calls.iter().find(|c| c.kind == crate::telemetry::CallKind::DockerApi).expect("the request is in the client's trace");
+    let ids = request.trace.clone().unwrap();
+    assert_eq!((request.detail.as_str(), ids.parent_id.as_deref()), ("POST /containers/create", Some(CALLER)), "under the client's span");
+    let caused = calls.iter().find(|c| c.operation.starts_with("probe create")).expect("the wslc create it ran is in that trace too");
+    assert_eq!(caused.trace.as_ref().and_then(|t| t.parent_id.as_deref()), Some(ids.span_id.as_str()), "under the request");
+}
+
+/// A missing or malformed `traceparent` (uppercase, all zeros, not one at all) is ignored: the
+/// request starts a trace of its own, with no parent.
+#[tokio::test]
+async fn a_request_without_a_valid_traceparent_starts_a_trace_of_its_own() {
+    let mut client = client(Ok(target(Handler::Pass, Arc::new(Daemon::default()), Arc::default()))).await;
+    let tag = format!("{:016x}", crate::telemetry::random_u64());
+    let sent = [
+        None,
+        Some("00-5A1C2D3E4F5061728394A5B6C7D8E9F1-1122334455667788-01"),
+        Some("00-00000000000000000000000000000000-1122334455667788-01"),
+        Some("00-5a1c2d3e4f5061728394a5b6c7d8e9f1-1122334455667788"),
+        Some("not a traceparent"),
+    ];
+    for (n, header) in sent.into_iter().enumerate() {
+        let mut req = request(Method::GET, &format!("/v1.44/volumes/own-{tag}-{n}"), None);
+        if let Some(header) = header {
+            req.headers_mut().insert("traceparent", header.parse().unwrap());
+        }
+        client.ready().await.unwrap();
+        let response = client.send_request(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        response.into_body().collect().await.unwrap();
+        let call = crate::telemetry::since(0).into_iter().rev().find(|c| c.detail.ends_with(&format!("own-{tag}-{n}"))).expect("recorded");
+        let ids = call.trace.unwrap();
+        assert!(ids.parent_id.is_none() && !ids.trace_id.eq_ignore_ascii_case("5a1c2d3e4f5061728394a5b6c7d8e9f1"), "{header:?}: {ids:?}");
+    }
+}
+
+/// The trace headers reach the engine as the client sent them: `tracestate` passes along with the
+/// `traceparent` it goes with.
+#[tokio::test]
+async fn the_trace_headers_reach_the_engine_as_they_came() {
+    const TRACEPARENT: &str = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    const TRACESTATE: &str = "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7";
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let mut req = request(Method::GET, "/v1.44/_ping", None);
+    req.headers_mut().insert("traceparent", TRACEPARENT.parse().unwrap());
+    req.headers_mut().insert("tracestate", TRACESTATE.parse().unwrap());
+    assert_eq!(client.send_request(req).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(daemon.trace.lock().unwrap().as_slice(), [(Some(TRACEPARENT.to_string()), Some(TRACESTATE.to_string()))]);
 }
 
 #[tokio::test]

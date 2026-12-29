@@ -320,9 +320,16 @@ pub fn candidates(primary: &str, data_dir: Option<&Path>) -> Vec<String> {
 
 // ───────────── The `quayside` context follows ─────────────
 
-/// Whether a context's host is one of this build's own addresses: its pipe, or a fallback of it.
+/// Whether a context's host is one of this build's own addresses: its pipe, or a fallback of it,
+/// however the context spells the pipe.
 pub fn own_host(host: &str, primary_host: &str) -> bool {
-    host == primary_host || host.strip_prefix(primary_host).and_then(|rest| rest.strip_prefix('-')).is_some_and(valid_suffix)
+    use super::address::{Address, read};
+    let (Some(Address::Pipe(name)), Some(Address::Pipe(primary))) = (read(host), read(primary_host)) else {
+        return host == primary_host || host.strip_prefix(primary_host).and_then(|rest| rest.strip_prefix('-')).is_some_and(valid_suffix);
+    };
+    // Windows' pipe names ignore case.
+    let (name, primary) = (name.to_ascii_lowercase(), primary.to_ascii_lowercase());
+    name == primary || name.strip_prefix(&primary).and_then(|rest| rest.strip_prefix('-')).is_some_and(valid_suffix)
 }
 
 /// Points the context whose metadata is at `meta` at `served_host`, when it points at another of

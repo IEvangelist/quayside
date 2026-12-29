@@ -1,3 +1,6 @@
+// First, so OpenTelemetry's instrumentation is in place when dockerode loads http.
+import { context } from "@opentelemetry/api";
+import { testContext } from "./tracing.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -13,7 +16,8 @@ const results: { name: string; ok: boolean; detail: string }[] = [];
 async function check(name: string, body: () => Promise<string>) {
   const started = Date.now();
   try {
-    const detail = `${await body()} (${((Date.now() - started) / 1000).toFixed(1)}s)`;
+    // In the test's trace when Quayside's live suite sets QUAYSIDE_TRACEPARENT.
+    const detail = `${await context.with(testContext(), body)} (${((Date.now() - started) / 1000).toFixed(1)}s)`;
     results.push({ name, ok: true, detail });
     console.log(`PASS ${name}: ${detail}`);
   } catch (e) {

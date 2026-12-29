@@ -78,6 +78,9 @@ let view: TestsView;
 let detail: SessionDetail;
 /** testcontainers.json can't be read: every read of the history fails. */
 let unreadable = false;
+/** OpenTelemetry export can open a trace in a dashboard. */
+let canOpen = false;
+const otelOpen = vi.fn(async (_traceId: string | null, _spanId: string | null) => {});
 const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
   switch (command) {
     case "features_list":
@@ -102,7 +105,12 @@ const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
       throw { code: "invalidInput", message: `No fixture for ${command}`, detail: null };
   }
 });
-vi.mock("../lib/api", async (original) => ({ ...(await original<typeof import("../lib/api")>()), call }));
+vi.mock("../lib/api", async (original) => {
+  const real = await original<typeof import("../lib/api")>();
+  return { ...real, call, api: { ...real.api, otelOpen } };
+});
+const otelStatus = vi.fn(() => ({ data: { canOpen } }));
+vi.mock("../lib/otel", async (original) => ({ ...(await original<typeof import("../lib/otel")>()), useOtelStatus: otelStatus }));
 
 const { TestsPage, TestSessionPage } = await import("../pages/Tests");
 
@@ -143,6 +151,7 @@ beforeEach(() => {
   notify.mockClear();
   confirm.mockClear();
   unreadable = false;
+  canOpen = false;
   features = { features: [flag()], environment: null };
   view = { record: true, keep: false, keeping: false, labs: true, here: true, held: 0, sessions: [orders(), catalog], stablePorts: [], now: NOW };
   detail = { ...orders(), lanes: [], holds: [], bindings: [], now: NOW };
@@ -245,5 +254,42 @@ describe("a test session", () => {
     expect(await screen.findByText("This session is no longer in the history")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Back to Tests" }));
     expect(screen.getByTestId("where").textContent).toBe("/tests");
+  });
+
+  it("shows the trace each container was created in, to copy and open in the dashboard", async () => {
+    canOpen = true;
+    detail = {
+      ...orders(),
+      lanes: [
+        { id: "d".repeat(64), name: "orders-db", image: "postgres:17-alpine", created: NOW - MIN, started: NOW - MIN + 500, traceId: "4bf92f3577b34da6a3ce929d0e0e4736" },
+        { id: "c".repeat(64), name: "orders-cache", image: "redis:8-alpine", created: NOW - MIN, started: NOW - MIN + 400 },
+      ],
+      holds: [],
+      bindings: [],
+      now: NOW,
+    };
+    show(`/tests/${ORDERS}`);
+    expect(await screen.findByRole("columnheader", { name: "Trace" })).toBeTruthy();
+    const db = screen.getByRole("rowheader", { name: "orders-db" }).closest("tr")!;
+    expect(within(db).getByText("4bf92f3577b34da6a3ce929d0e0e4736").getAttribute("title")).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
+    expect(within(db).getByRole("button", { name: "Copy trace ID" })).toBeTruthy();
+    const cache = screen.getByRole("rowheader", { name: "orders-cache" }).closest("tr")!;
+    expect(within(cache).queryByRole("button", { name: "Copy trace ID" })).toBeNull();
+    await userEvent.click(await within(db).findByRole("button", { name: "Open trace in the dashboard" }));
+    await waitFor(() => expect(otelOpen).toHaveBeenCalledWith("4bf92f3577b34da6a3ce929d0e0e4736", null));
+  });
+
+  it("leaves the trace out of a run whose client sent none, and Open out while nothing can show it", async () => {
+    detail = { ...orders(), lanes: [{ id: "c".repeat(64), name: "orders-cache", image: "redis:8-alpine", created: NOW - MIN, started: NOW - MIN + 400 }], holds: [], bindings: [], now: NOW };
+    show(`/tests/${ORDERS}`);
+    await screen.findByRole("rowheader", { name: "orders-cache" });
+    expect(screen.queryByRole("columnheader", { name: "Trace" })).toBeNull();
+
+    cleanup();
+    detail = { ...detail, lanes: [{ ...detail.lanes[0], traceId: "4bf92f3577b34da6a3ce929d0e0e4736" }] };
+    show(`/tests/${ORDERS}`);
+    expect(await screen.findByRole("button", { name: "Copy trace ID" })).toBeTruthy();
+    expect(otelStatus).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Open trace in the dashboard" })).toBeNull();
   });
 });

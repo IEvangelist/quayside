@@ -6,6 +6,7 @@ import {
   Copy,
   Ellipsis,
   Eraser,
+  ExternalLink,
   FlaskConical,
   FolderOpen,
   Hand,
@@ -26,21 +27,25 @@ import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Ta
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
+import { ClientHostList } from "../components/DockerClients";
 import { ListStates } from "../components/ListStates";
 import { Logs } from "../components/LogViewer";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp, type LampSpec } from "../components/status";
 import { StablePortDialog, type StablePortTarget } from "../components/StablePortDialog";
 import { LangMark, Swimlane } from "../components/TestSwimlane";
-import { ActionMenu, Banner, Button, EmptyState, SearchFilter, SkeletonRows, SwitchControl } from "../components/ui";
+import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, SkeletonRows, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
-import { engineNames, type EngineErrorPayload } from "../lib/api";
+import { api, engineNames, type EngineErrorPayload } from "../lib/api";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
-import { dotnetDockerHost, useDockerApi } from "../lib/dockerApi";
+import { useDockerApi } from "../lib/dockerApi";
+import { clientHosts } from "../lib/dockerClients";
 import { useActiveKind } from "../lib/engine";
 import { useFeatures } from "../lib/features";
 import { formatDateTime, pluralize } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
+import { useOtelStatus } from "../lib/otel";
 import { useContainers } from "../lib/queries";
 import {
   countsText,
@@ -186,35 +191,24 @@ function KeepBar({ view }: { view: TestsView }) {
   );
 }
 
-/** How to point Testcontainers at Quayside, with the address to copy. */
+/** How to point Testcontainers at Quayside, with the address each library reads to copy. */
 function Connect() {
   const status = useDockerApi();
   const own = status.data?.endpoints.find((e) => e.state === "listening");
-  const host = own?.dockerHost;
-  const dotnet = host ? dotnetDockerHost(host) : null;
   return (
     <div className="tests-connect">
-      {host ? (
-        <>
-          <span className="tests-connect-line">
-            <span className="muted">DOCKER_HOST</span>
-            <code className="mono" translate="no">
-              {host}
-            </code>
-            <CopyButton value={host} label="Copy DOCKER_HOST" />
-          </span>
-          {dotnet && (
-            <span className="tests-connect-line">
-              <span className="muted">For .NET</span>
-              <code className="mono" translate="no">
-                {dotnet}
-              </code>
-              <CopyButton value={dotnet} label="Copy DOCKER_HOST for .NET" />
-            </span>
-          )}
-        </>
-      ) : (
+      {!own ? (
         <span className="muted">Turn on the Docker API in Settings to give Testcontainers an address.</span>
+      ) : clientHosts(own) ? (
+        <ClientHostList endpoint={own} status={status.data} />
+      ) : (
+        <span className="tests-connect-line">
+          <span className="muted">DOCKER_HOST</span>
+          <code className="mono" translate="no">
+            {own.dockerHost}
+          </code>
+          <CopyButton value={own.dockerHost} label="Copy DOCKER_HOST" />
+        </span>
       )}
     </div>
   );
@@ -588,7 +582,28 @@ function LogsTab({ s }: { s: SessionDetail }) {
   return <Logs sources={sources} label={sessionTitle(s)} initialTail={500} emptyText="Waiting for output…" saved={scope} />;
 }
 
+/** The trace a container's tests created it in, to copy or open in the dashboard. */
+function TraceCell({ traceId, canOpen }: { traceId: string; canOpen: boolean }) {
+  const t = useT();
+  const { notify } = useActivity();
+  const open = () =>
+    api.otelOpen(traceId, null).catch((e: { message?: string }) => notify({ tone: "danger", title: t("tests.trace.openFailed", "Couldn't open the trace"), description: e.message ?? String(e) }, "failure"));
+  return (
+    <span className="tests-trace">
+      <code className="mono truncate" title={traceId} translate="no">
+        {traceId}
+      </code>
+      <CopyButton value={traceId} label={t("tests.trace.copy", "Copy trace ID")} />
+      {canOpen && <IconButton size="sm" icon={ExternalLink} label={t("tests.trace.open", "Open trace in the dashboard")} onPress={() => void open()} />}
+    </span>
+  );
+}
+
 function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
+  const t = useT();
+  // Shown only for a run whose client sent its trace context, so the column is there when it says something.
+  const traced = lanes.some((c) => c.traceId);
+  const otel = useOtelStatus();
   return (
     <table className="kv tests-grid tests-containers">
       <thead>
@@ -597,6 +612,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
           <th scope="col">Image</th>
           <th scope="col">Ready in</th>
           <th scope="col">Removed</th>
+          {traced && <th scope="col">{t("tests.containers.trace", "Trace")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -609,8 +625,8 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
                   {c.ryuk ? "Ryuk" : (c.name ?? c.id.slice(0, 12))}
                 </span>
               </th>
-              <td className="mono truncate" translate="no" title={c.image}>
-                {c.image ?? "—"}
+              <td className="mono" translate="no" title={c.image}>
+                <span className="truncate">{c.image ?? "—"}</span>
               </td>
               <td className="num">{ready != null ? `${formatSpan(ready)} · ${readyWord(c).toLowerCase()}` : <span className="subtle">—</span>}</td>
               <td>
@@ -623,6 +639,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
                   <span className="tests-left">Still there</span>
                 )}
               </td>
+              {traced && <td>{c.traceId ? <TraceCell traceId={c.traceId} canOpen={!!otel.data?.canOpen} /> : <span className="subtle">—</span>}</td>}
             </tr>
           );
         })}

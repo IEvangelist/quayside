@@ -94,14 +94,7 @@ pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
 /// Podman's API address from `podman info`: `npipe:////./pipe/podman-machine-default` on
 /// Windows, `unix:///run/user/1000/podman/podman.sock` or a bare path elsewhere.
 pub fn podman_socket(info: &str) -> Option<String> {
-    let raw = info.trim();
-    if raw.is_empty() || raw == "<no value>" {
-        return None;
-    }
-    if let Some(pipe) = raw.strip_prefix("npipe://") {
-        return Some(pipe.replace('/', "\\"));
-    }
-    Some(raw.strip_prefix("unix://").unwrap_or(raw).to_string())
+    super::address::read(info)?.path()
 }
 
 /// A connection carried by a child process's stdin and stdout.
@@ -328,6 +321,9 @@ mod tests {
         assert_eq!(podman_socket("/run/podman/podman.sock").as_deref(), Some("/run/podman/podman.sock"));
         assert_eq!(podman_socket("<no value>"), None);
         assert_eq!(podman_socket(""), None);
+        // The same pipe written as .NET's Docker client writes it.
+        assert_eq!(podman_socket("npipe://./pipe/podman-machine-default").as_deref(), Some(r"\\.\pipe\podman-machine-default"));
+        assert_eq!(podman_socket("npipe://build-box/pipe/podman-machine-default"), None, "a pipe on another computer");
     }
 
     #[tokio::test]

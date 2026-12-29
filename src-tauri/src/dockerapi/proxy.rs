@@ -422,10 +422,29 @@ async fn awake_for<B>(req: &Request<B>) -> Result<Option<crate::saver::Busy>, Re
     Ok(crate::saver::request())
 }
 
+/// The W3C trace context header a client's tracing library adds, such as OpenTelemetry's.
+const TRACEPARENT: &str = "traceparent";
+
 async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
-    use crate::org::dockerapi::Screened;
-    let scope = crate::telemetry::Scope::begin();
+    // A request carrying the client's trace context is a span in that trace, under the client's
+    // span, so a collector shows it, and the engine commands it causes, inside the test or program
+    // that sent it. A missing or malformed header starts a trace of its own. The headers reach the
+    // engine as they came, `tracestate` included.
+    let scope = crate::telemetry::Scope::continuing(req.headers().get(TRACEPARENT).and_then(|v| v.to_str().ok()));
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
+    // Boxed, so the connection's future holds a pointer to the request's work rather than all of it.
+    let (response, busy) = scope.run(Box::pin(answer(&conn, req))).await;
+    super::record(&scope, &method, &path, response.status());
+    match busy {
+        Some(busy) => response.map(|body| Held { body, _busy: busy }.boxed()),
+        None => response,
+    }
+}
+
+/// Everything one request does, inside its scope: the policy's screen, waking a resting engine,
+/// the Tests page's hook, and the engine's answer. Also returns what keeps the engine in use.
+async fn answer(conn: &Conn, req: Request<Incoming>) -> (Response<Body>, Option<crate::saver::Busy>) {
+    use crate::org::dockerapi::Screened;
     // The organization's policy sees each request first, so one it refuses never wakes a resting
     // engine: registries it leaves out (`org::dockerapi`). Then Resource saver wakes the engine.
     let screened = match conn.target.as_ref() {
@@ -439,10 +458,7 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
     };
     let busy = match busy {
         Ok(busy) => busy,
-        Err(refused) => {
-            super::record(&scope, &method, &path, refused.status());
-            return refused;
-        }
+        Err(refused) => return (refused, None),
     };
     // Testcontainers' requests, for the Tests page: read before the engine sees them, and held back
     // while Keep Containers keeps their session. One the policy refused never reaches the engine.
@@ -452,43 +468,35 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
         Screened::Send(req) => crate::testsessions::seen(&conn.tests, conn.origin.as_deref(), engine, req),
         Screened::Answer(_) => None,
     };
-    let response = scope
-        .run(async {
-            if let Some(seen) = &seen {
-                seen.hold().await;
-            }
-            match conn.target.clone() {
-                Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
-                Ok(target) => match screened {
-                    Screened::Answer(refused) => refused,
-                    Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
-                    // Images the policy requires to be signed are checked once the engine is awake
-                    // to say which image a container runs.
-                    Screened::Pass(req) => match crate::org::dockerapi::screen_start(&conn, target.kind, req).await {
-                        Screened::Answer(refused) => refused,
-                        Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
-                        Screened::Pass(req) => match target.handler {
-                            super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
-                            super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
-                            super::Handler::Apple => super::apple::handle(&target, req).await,
-                            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
-                            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
-                            super::Handler::Pass => conn.forward(req).await,
-                        },
-                    },
+    if let Some(seen) = &seen {
+        seen.hold().await;
+    }
+    let response = match conn.target.clone() {
+        Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
+        Ok(target) => match screened {
+            Screened::Answer(refused) => refused,
+            Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
+            // Images the policy requires to be signed are checked once the engine is awake
+            // to say which image a container runs.
+            Screened::Pass(req) => match crate::org::dockerapi::screen_start(conn, target.kind, req).await {
+                Screened::Answer(refused) => refused,
+                Screened::Send(read) => unreachable_engine(conn.send(read, None).await),
+                Screened::Pass(req) => match target.handler {
+                    super::Handler::Wslc => super::wslc::handle(conn, &target, req).await,
+                    super::Handler::DockerInWsl => super::wsl::handle(conn, req, true).await,
+                    super::Handler::Apple => super::apple::handle(&target, req).await,
+                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(conn, req, false).await,
+                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(conn, req).await,
+                    super::Handler::Pass => conn.forward(req).await,
                 },
-            }
-        })
-        .await;
+            },
+        },
+    };
     let response = match seen {
         Some(seen) => seen.done(&conn.tests, response).await,
         None => response,
     };
-    super::record(&scope, &method, &path, response.status());
-    match busy {
-        Some(busy) => response.map(|body| Held { body, _busy: busy }.boxed()),
-        None => response,
-    }
+    (response, busy)
 }
 
 #[cfg(test)]

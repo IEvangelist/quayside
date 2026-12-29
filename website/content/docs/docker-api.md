@@ -17,7 +17,27 @@ Quayside serves the Docker Engine API on a named pipe, so Docker clients work wi
 | `npipe:////./pipe/docker_engine` | Windows' default Docker pipe. Clients use it with no setup at all. Quayside serves it only while nothing else does, and never where Docker Desktop is installed |
 | `npipe:////./pipe/quayside-docker` | Quayside's own pipe, there while the setting is on. Set `DOCKER_HOST` to it, or use the `quayside` context. If another program holds the name, Quayside serves on [a name of its own](#a-pipe-someone-else-holds) instead |
 
-Settings shows both, with whether each is listening and a button to copy its `DOCKER_HOST` value. .NET's Docker client, which Testcontainers for .NET uses, writes a pipe with two slashes (`npipe://./pipe/quayside-docker`) and rejects the docker CLI's four, so each pipe also has a **.NET** button that copies that form. **Create Context** in the same section adds a `quayside` context to the docker CLI, and **Use It** makes it the current one, so `docker context use default` brings back what you had. On macOS and Linux the endpoint is a socket in a folder only you can open, and Settings shows its `unix://` address.
+Settings shows both, with whether each is listening and a button to copy its `DOCKER_HOST` value. **Create Context** in the same section adds a `quayside` context to the docker CLI, and **Use It** makes it the current one, so `docker context use default` brings back what you had. On macOS and Linux the endpoint is a socket in a folder only you can open, and Settings shows its `unix://` address, which every client reads.
+
+### Each client's form of a pipe
+
+Docker clients don't agree on how to write a pipe's address. **Copy for…** beside each pipe in **Settings** > **Docker API** gives the form each client reads: four slashes for the docker CLI, Go, Java and Python, two for .NET. Testcontainers for Node.js reads no pipe from `DOCKER_HOST`, so its line says to leave the variable unset, and whether Quayside serves Windows' default pipe, which Node.js finds by itself.
+
+::shot settings-docker-api-copy-for | Copy for on Quayside's pipe: each client's DOCKER_HOST, and what Testcontainers for Node.js does instead
+
+The table comes from running each client against Quayside's pipe on Windows with every spelling in it. The live tests in `src-tauri/src/dockerapi/clients.rs` keep what they found in `src-tauri/tests/golden/docker-clients.json`, and a test fails when this table says otherwise.
+
+| Client | `npipe:////./pipe/…` | `npipe://./pipe/…` | `npipe://localhost/pipe/…` | `npipe://\\.\pipe\…` | `npipe:\\.\pipe\…` | Carries the test's trace |
+|---|---|---|---|---|---|---|
+| docker CLI 29.10.2 | Yes | No | No | No | No | No |
+| Testcontainers for Go 0.45.0 | Yes | No | No | Yes | No | Yes |
+| Testcontainers for Python 4.15.0 | Yes | No | No | No | Yes | Yes |
+| Testcontainers for .NET 4.17.0 | No | Yes | Yes | No | No | No |
+| Testcontainers for Node.js 12.2.3 | No | No | No | No | No | Yes |
+
+A client that can't read the address doesn't always say so. Testcontainers for Go, .NET and Node.js try Windows' default pipe next, and reach whatever serves it, Docker Desktop included. The last column says whether a client's requests carried a test's W3C `traceparent` with OpenTelemetry set up the usual way for its language; [Test sessions](/docs/testcontainers#traces-from-your-tests) has the setup for each.
+
+Quayside reads every spelling in the table wherever it meets an address: `DOCKER_HOST`, a Docker context, `podman info`, k3d's host, and a remote engine's socket you paste. It refuses a pipe on another computer (`npipe://build-box/pipe/docker_engine`) and a name with `..` in it. When Quayside's own `DOCKER_HOST` names a pipe in another spelling (set for Testcontainers for .NET, for example), the docker CLI, k3d and the other tools it runs get the four-slash form they read.
 
 Only your Windows account can open either pipe. Anything that can connect can run containers as you, which is true of every Docker endpoint; turn the setting off if you don't use Docker clients.
 
@@ -49,7 +69,7 @@ A docker CLI you installed another way works the same with Quayside's pipe.
 
 ## Testcontainers
 
-Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Testcontainers for Java, Go and Python take the docker CLI's four-slash form. Testcontainers for Node.js can't read a pipe from `DOCKER_HOST` (its URL parsing drops the `.` in `//./pipe/`), so on Windows it needs Quayside serving the default pipe. On a Mac, set `DOCKER_HOST` to the `unix://` address Settings shows, or use the `quayside` context. Each run then shows up on the [Tests](/docs/testcontainers) page with every container it made.
+Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to the form [**Copy for…**](#each-clients-form-of-a-pipe) gives your library. Testcontainers for Node.js can't read a pipe from `DOCKER_HOST` (its URL parsing drops the `.` in `//./pipe/`), so on Windows it needs Quayside serving the default pipe. On a Mac, set `DOCKER_HOST` to the `unix://` address Settings shows, or use the `quayside` context. Each run then shows up on the [Tests](/docs/testcontainers) page with every container it made.
 
 `samples/testcontainers` in the repository has the same program for .NET, Node.js, Java, Go and Python. Each one runs the PostgreSQL and Redis modules, random host ports with wait strategies, exec, copying and reading files, logs, networks with aliases, bind mounts, an image built from a Dockerfile, and a container reaching a port on the host. Ryuk, Testcontainers' clean-up container, removes everything when the session ends. On WSL Containers the .NET, Java, Go and Python programs pass all of these.
 
@@ -104,3 +124,5 @@ With [Resource saver](/docs/engines#resource-saver) on, a request to a resting e
 ## Diagnostics
 
 Each request from a Docker client is in **Diagnostics** under **Docker clients**, with its status and how long it took. Health checks and the inspects Compose repeats every second are left out so they don't bury the rest.
+
+A request that carries the client's W3C `traceparent` header is recorded in the client's trace, under the client's span, and the engine commands it caused sit under the request. With [OpenTelemetry export](/docs/opentelemetry#a-clients-trace) on, a test's container work shows inside the test's own trace. A missing or malformed header starts a trace of its own. The header, and `tracestate` with it, reaches the engine as the client sent it.

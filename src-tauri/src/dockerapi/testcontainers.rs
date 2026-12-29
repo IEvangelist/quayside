@@ -1,6 +1,7 @@
 //! Live: Testcontainers for .NET, Node.js, Java, Go and Python (`samples/testcontainers`) through
 //! Quayside's Docker API, generated for every engine, so each client is held to one bar
-//! everywhere. Each program runs the same checks and prints `N of N passed`.
+//! everywhere. Each program runs the same checks and prints `N of N passed`. A program that can
+//! carry a test's trace runs in one (`QUAYSIDE_TRACEPARENT`), and its requests must export under it.
 //!
 //! ```text
 //! cargo test --lib -- --ignored dockerapi::testcontainers --test-threads=1        # everything here
@@ -13,6 +14,7 @@
 //! GitHub's hosted macOS runners skip them.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -20,13 +22,14 @@ use std::{
 
 use tokio_util::sync::CancellationToken;
 
-use super::{Target, docker_host, proxy};
+use super::{Target, address::Client, docker_host, proxy};
 use crate::{
     engine::{
         Backend, cli,
         model::{ContainerState, EngineKind},
     },
     mcp::pipe,
+    telemetry::CallKind,
     testsessions::{self, RECORDER, SessionView, now_ms},
 };
 
@@ -72,13 +75,46 @@ impl Lang {
         })
     }
 
-    /// Docker.DotNet takes `npipe://./pipe/name`, not the docker CLI's `npipe:////./pipe/name`.
-    fn docker_host(self, address: &str) -> String {
-        if cfg!(windows) && matches!(self, Lang::Dotnet) {
-            format!("npipe://./pipe/{}", address.rsplit('\\').next().unwrap_or_default())
-        } else {
-            docker_host(address)
+    /// The client, as the address it reads goes.
+    fn client(self) -> Client {
+        match self {
+            Lang::Dotnet => Client::Dotnet,
+            Lang::Node => Client::Node,
+            Lang::Java => Client::Java,
+            Lang::Go => Client::Go,
+            Lang::Python => Client::Python,
         }
+    }
+
+    /// `DOCKER_HOST` in the form the client reads, or none for a client that finds the address by
+    /// itself: Testcontainers for Node.js reaches Windows' default pipe only.
+    fn docker_host(self, address: &str) -> Option<String> {
+        super::address::read(&docker_host(address))?.for_client(self.client())
+    }
+
+    /// Whether the sample's requests carry its test's trace, from `QUAYSIDE_TRACEPARENT`, set up the
+    /// way a test would be: Go's propagator, OpenTelemetry's instrumentation for Python's requests
+    /// and Node.js's http, and .NET's `TraceContext` handler on its first container. Java's takes
+    /// the OpenTelemetry Java agent, which the sample doesn't run with.
+    fn traced(self) -> bool {
+        !matches!(self, Lang::Java)
+    }
+}
+
+/// A test's span, as a test framework's OpenTelemetry setup starts one, for the program to carry.
+struct TestSpan {
+    trace: String,
+    span: String,
+}
+
+impl TestSpan {
+    fn new() -> Self {
+        let id = || crate::telemetry::random_u64().max(1);
+        TestSpan { trace: format!("{:016x}{:016x}", id(), id()), span: format!("{:016x}", id()) }
+    }
+
+    fn traceparent(&self) -> String {
+        format!("00-{}-{}-01", self.trace, self.span)
     }
 }
 
@@ -173,14 +209,21 @@ fn download_failed(output: &str) -> bool {
 }
 
 /// Runs one step from the program's folder: whether it succeeded, and everything it printed.
-async fn step(lang: Lang, exe: &Path, args: &[String], host: &str) -> (bool, String) {
+async fn step(lang: Lang, exe: &Path, args: &[String], host: Option<&str>, traceparent: Option<&str>) -> (bool, String) {
     let mut cmd = cli::command(exe, args);
     cmd.current_dir(lang.dir())
-        .env("DOCKER_HOST", host)
         .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
         .env_remove("DOCKER_CONTEXT")
         .env_remove("TESTCONTAINERS_HOST_OVERRIDE")
         .env_remove("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE");
+    match host {
+        Some(host) => cmd.env("DOCKER_HOST", host),
+        None => cmd.env_remove("DOCKER_HOST"),
+    };
+    match traceparent {
+        Some(traceparent) => cmd.env("QUAYSIDE_TRACEPARENT", traceparent),
+        None => cmd.env_remove("QUAYSIDE_TRACEPARENT"),
+    };
     let out = tokio::time::timeout(Duration::from_secs(1200), cmd.output()).await.expect("finished in 20 minutes").expect("ran");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     eprintln!("$ {} {}\n{text}", exe.display(), args.join(" "));
@@ -243,6 +286,26 @@ impl Drop for Keeping {
 /// The session Quayside recorded for this run.
 fn recorded(lang: Lang, since: i64) -> Option<SessionView> {
     RECORDER.view(now_ms()).sessions.into_iter().find(|s| s.started >= since && s.lang.as_deref() == Some(lang.word()))
+}
+
+/// The run's requests sat in its test's trace: a container the test made carries the trace's id,
+/// and each of the requests in it exports under a span of the program's, not one of Quayside's.
+fn assert_traced(lang: Lang, test: &TestSpan, session: &SessionView, calls_before: u64) {
+    let lanes = RECORDER.detail(&session.id, now_ms()).map(|d| d.lanes).unwrap_or_default();
+    assert!(
+        lanes.iter().any(|lane| lane.trace_id.as_deref() == Some(test.trace.as_str())),
+        "Testcontainers for {lang:?} carried its test's trace, so a container it made has the trace's id: {lanes:?}"
+    );
+    let calls = crate::telemetry::since(calls_before);
+    let quaysides: HashSet<&str> = calls.iter().filter_map(|c| c.trace.as_ref()).map(|t| t.span_id.as_str()).collect();
+    let requests: Vec<serde_json::Value> =
+        calls.iter().filter(|c| c.kind == CallKind::DockerApi).map(crate::otel::exported).filter(|span| span["traceId"] == test.trace.as_str()).collect();
+    assert!(!requests.is_empty(), "Testcontainers for {lang:?}'s requests export in its test's trace");
+    for span in &requests {
+        let parent = span["parentSpanId"].as_str();
+        assert!(parent.is_some_and(|p| !quaysides.contains(p)), "a request exports under the program's span: {span}");
+    }
+    eprintln!("{} of the run's requests exported in the test's trace {}", requests.len(), test.trace);
 }
 
 /// Waits, up to a minute, for every Ryuk on the engine to go. Testcontainers for Node.js joins a
@@ -312,7 +375,16 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
     };
     let _keeping = keep.then(Keeping::on);
     let since = now_ms();
-    eprintln!("Testcontainers for {lang:?} on {} via DOCKER_HOST={host}{}", kind.display_name(), if keep { ", keeping containers" } else { "" });
+    let test = lang.traced().then(TestSpan::new);
+    let traceparent = test.as_ref().map(TestSpan::traceparent);
+    let calls_before = crate::telemetry::since(0).last().map_or(0, |c| c.id);
+    eprintln!(
+        "Testcontainers for {lang:?} on {} via DOCKER_HOST={}{}{}",
+        kind.display_name(),
+        host.as_deref().unwrap_or("(unset: Windows' default pipe)"),
+        traceparent.as_deref().map(|t| format!(" in the test's trace {t}")).unwrap_or_default(),
+        if keep { ", keeping containers" } else { "" }
+    );
     let mut output = String::new();
     let mut held = None;
     let last = steps.len() - 1;
@@ -322,7 +394,7 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
         let (ok, text) = loop {
             let (ok, text) = if keep && i == last {
                 let watcher = tokio::spawn(hold_then_release(lang, since, backend.clone()));
-                let ran = step(lang, &exe, &args, &host).await;
+                let ran = step(lang, &exe, &args, host.as_deref(), traceparent.as_deref()).await;
                 held = if watcher.is_finished() {
                     watcher.await.ok().flatten()
                 } else {
@@ -331,7 +403,7 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
                 };
                 ran
             } else {
-                step(lang, &exe, &args, &host).await
+                step(lang, &exe, &args, host.as_deref(), traceparent.as_deref()).await
             };
             if !ok && !retried && download_failed(&text) {
                 eprintln!("A download failed before the program started; trying once more.");
@@ -353,6 +425,9 @@ pub(crate) async fn run(lang: Lang, kind: EngineKind, keep: bool) {
     if keep {
         let (held, there) = held.unwrap_or_else(|| panic!("Keep Containers held none of the run's removals: {session:?}"));
         assert!(held >= 1 && there == held, "what Keep Containers held stayed until it was released: {there} of {held}");
+    }
+    if let Some(test) = &test {
+        assert_traced(lang, test, &session, calls_before);
     }
 }
 

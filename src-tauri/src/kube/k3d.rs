@@ -113,23 +113,10 @@ fn image_env() -> Vec<(String, String)> {
     vec![("K3D_IMAGE_LOADBALANCER".into(), LOADBALANCER_IMAGE.into()), ("K3D_IMAGE_TOOLS".into(), TOOLS_IMAGE.into())]
 }
 
-/// `unix:///…` for a socket path, `npipe:////./pipe/…` for a Windows pipe.
+/// `unix:///…` for a socket path, `npipe:////./pipe/…` for a Windows pipe: the form k3d, a Go
+/// program, reads.
 pub fn host_for_socket(path: &str) -> String {
-    if let Some(pipe) = path.strip_prefix(r"\\.\pipe\") {
-        return format!("npipe:////./pipe/{pipe}");
-    }
-    if path.contains("://") { path.to_string() } else { format!("unix://{path}") }
-}
-
-/// Whether an engine at `host` publishes ports on this computer: a pipe, a socket, or TCP on
-/// loopback. A remote engine's ports would be on another machine, out of kubectl's reach.
-pub fn is_local(host: &str) -> bool {
-    if host.starts_with("unix://") || host.starts_with("npipe://") {
-        return true;
-    }
-    let Some(rest) = host.strip_prefix("tcp://") else { return false };
-    let at = rest.rsplit_once(':').map_or(rest, |(h, _)| h);
-    matches!(at.trim_matches(['[', ']']), "127.0.0.1" | "localhost" | "::1")
+    crate::dockerapi::address::host_for_path(path)
 }
 
 /// The Docker daemon a Docker Engine backend talks to: its `--host`, its `--context`'s endpoint,
@@ -201,11 +188,14 @@ pub async fn runner(backend: &Backend, data_dir: &Path, token: &CancellationToke
         }
         _ => (docker_host(backend).await?, false),
     };
-    if !is_local(&host) {
+    // Whatever spelling the host came in (a DOCKER_HOST set for .NET, say), k3d gets Go's.
+    let address = crate::dockerapi::address::parse(&host).map_err(|refused| EngineError::Unsupported(format!("k3d can't reach Docker Engine: {refused}")))?;
+    if !address.is_local() {
         return Err(EngineError::Unsupported(format!(
             "Docker Engine is at {host}, on another computer, so the cluster's API server wouldn't be reachable here."
         )));
     }
+    let host = address.url();
     let k3d = dockertools::ensure_kube_tool(data_dir, Tool::K3d, false, token, log).await?;
     crate::programs::check(&k3d).await?;
     let mut env = vec![("DOCKER_HOST".to_string(), host.clone())];
@@ -730,12 +720,16 @@ mod tests {
         assert_eq!(host_for_socket(r"\\.\pipe\podman-machine-default"), "npipe:////./pipe/podman-machine-default");
         assert_eq!(host_for_socket("/run/user/1000/podman/podman.sock"), "unix:///run/user/1000/podman/podman.sock");
         assert_eq!(host_for_socket("npipe:////./pipe/dockerDesktopLinuxEngine"), "npipe:////./pipe/dockerDesktopLinuxEngine");
+        assert_eq!(host_for_socket("npipe://./pipe/docker_engine"), "npipe:////./pipe/docker_engine", "k3d reads Go's form, not .NET's");
+        // An engine publishes ports here when it's at a pipe, a socket, or TCP on loopback; a
+        // remote engine's ports would be out of kubectl's reach.
+        let is_local = |host: &str| crate::dockerapi::address::read(host).is_some_and(|a| a.is_local());
         for local in
             ["npipe:////./pipe/dockerDesktopLinuxEngine", "unix:///var/run/docker.sock", "tcp://127.0.0.1:2375", "tcp://localhost:2375", "tcp://[::1]:2375"]
         {
             assert!(is_local(local), "{local}");
         }
-        for remote in ["ssh://me@build-box", "tcp://10.0.0.4:2376", "tcp://docker.internal:2375"] {
+        for remote in ["ssh://me@build-box", "tcp://10.0.0.4:2376", "tcp://docker.internal:2375", "npipe://build-box/pipe/docker_engine"] {
             assert!(!is_local(remote), "{remote}");
         }
         let info = json!({ "host": { "remoteSocket": { "path": "unix:///run/user/1001/podman/podman.sock" }, "security": { "rootless": true } } });

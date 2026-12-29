@@ -40,6 +40,8 @@ export interface TestContainer {
   /** The removal time is an estimate: Quayside found it gone rather than seeing it go. */
   approx?: boolean;
   ports?: PortMap[];
+  /** The trace the tests created it in, from the create request's W3C traceparent, when their client sent one. */
+  traceId?: string;
 }
 
 export interface SessionView {

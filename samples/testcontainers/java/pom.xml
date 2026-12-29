@@ -38,6 +38,12 @@
       <artifactId>slf4j-simple</artifactId>
       <version>2.0.20</version>
     </dependency>
+    <!-- The probe puts its request in a test's trace; the OpenTelemetry Java agent, when it runs, carries it on. -->
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-api</artifactId>
+      <version>1.49.0</version>
+    </dependency>
   </dependencies>
 
   <build>

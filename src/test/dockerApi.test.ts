@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DockerApiStatus, DockerEndpoint } from "../lib/api";
-import { dotnetDockerHost, endpointState } from "../lib/dockerApi";
+import { endpointState } from "../lib/dockerApi";
 import { pipeWarnings } from "../lib/dockerPipes";
-
-describe("dotnetDockerHost", () => {
-  it("gives Docker.DotNet's form of a pipe, and nothing for sockets", () => {
-    expect(dotnetDockerHost("npipe:////./pipe/quayside-docker")).toBe("npipe://./pipe/quayside-docker");
-    expect(dotnetDockerHost("npipe:////./pipe/docker_engine")).toBe("npipe://./pipe/docker_engine");
-    expect(dotnetDockerHost("unix:///run/user/1000/quayside/docker.sock")).toBeNull();
-  });
-});
 
 describe("pipes someone else holds", () => {
   const pipe = (more: Partial<DockerEndpoint>): DockerEndpoint => ({

@@ -66,6 +66,8 @@ pub struct From {
     pub distro: Option<String>,
     pub engine: Option<EngineKind>,
     pub process: Option<Process>,
+    /// A create request's trace, from its `traceparent` header, for the container it makes.
+    pub trace_id: Option<String>,
 }
 
 /// `tc-dotnet/4.17.0+5edbe99a` in `Docker.DotNet, tc-dotnet/4.17.0+5edbe99a`, `tc-go/0.45.0`.
@@ -267,6 +269,8 @@ pub fn seen<B>(client: &Client, origin: Option<&str>, engine: Option<EngineKind>
         engine,
         // Through the WSL bridge, the process is the bridge's.
         process: if origin.is_some() { None } else { client.process.get().cloned() },
+        // Only a create's: that's the request a container's lane shows the trace of.
+        trace_id: if op == Op::Create { header_text(headers, "traceparent").and_then(crate::telemetry::trace_id_of) } else { None },
     };
     let container = op.container().map(|c| RECORDER.resolve(c).unwrap_or_else(|| c.to_string()));
     let session = client.session().map(str::to_string).or_else(|| container.as_deref().and_then(|c| RECORDER.owner(c)));

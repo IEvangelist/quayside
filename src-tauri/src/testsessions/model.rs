@@ -95,6 +95,10 @@ pub struct TestContainer {
     pub approx: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<PortMap>,
+    /// The trace the tests created it in, from the create request's W3C `traceparent` header when
+    /// their client sent one: 32 lowercase hex digits, as a collector shows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
     /// The last time the tests checked on it while it started up: an inspect, its log, an exec.
     #[serde(skip)]
     pub(crate) last_wait: Option<i64>,

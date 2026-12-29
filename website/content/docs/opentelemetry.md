@@ -49,6 +49,10 @@ Select a span to see its details. Command spans carry `rpc.system` `tauri` and `
 
 To jump from Quayside to a trace, open a call on the **Calls** tab and select **Open in Dashboard** next to its trace ID.
 
+### A client's trace
+
+A Docker client that sends a W3C `traceparent` header, as a test with OpenTelemetry set up does, has its requests to the [Docker API endpoint](/docs/docker-api) recorded in its own trace: each request's span names the client's span as its parent, and the engine commands under it follow. When the test exports to the same dashboard, Testcontainers' requests show inside the test that made them, beside the test's own spans. [Test sessions](/docs/testcontainers#traces-from-your-tests) says what each Testcontainers library needs to send the header.
+
 ### Structured logs
 
 Every call that fails or times out is also a log record at Error or Warning level, under the resource that ran it. Its message is the operation and the error; its attributes hold the command line or URL, the exit code or status, and the output. Each record links to its trace.

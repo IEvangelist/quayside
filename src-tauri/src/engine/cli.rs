@@ -35,6 +35,9 @@ pub fn command(exe: &Path, args: &[String]) -> Command {
         cmd.env("WSL_UTF8", "1");
     }
     crate::http::tools::apply(&mut cmd, exe);
+    if let Some(host) = crate::dockerapi::address::inherited() {
+        cmd.env("DOCKER_HOST", host);
+    }
     #[cfg(windows)]
     {
         fail_without_asking();

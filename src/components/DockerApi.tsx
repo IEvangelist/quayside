@@ -1,12 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleSlash, CircleX, Copy, Download, FolderInput, Trash, TriangleExclamationPoint } from "lucide-react";
+import { CircleCheck, CircleSlash, CircleX, Download, FolderInput, Trash, TriangleExclamationPoint } from "lucide-react";
 import { Switch } from "react-aria-components";
 import { api, type DockerApiStatus, type DockerEndpoint } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { DOCKER_API_KEY, DOCKER_TOOLS_KEY, dockerApiLine, dotnetDockerHost, endpointState, toolsReady, useDockerApi, useDockerTools } from "../lib/dockerApi";
+import { DOCKER_API_KEY, DOCKER_TOOLS_KEY, dockerApiLine, endpointState, toolsReady, useDockerApi, useDockerTools } from "../lib/dockerApi";
+import { pipeName } from "../lib/dockerClients";
 import { useActiveKind } from "../lib/engine";
+import { useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
+import { CopyFor } from "./DockerClients";
 import { Lamp, type LampSpec } from "./status";
 import { Button, SwitchControl } from "./ui";
 
@@ -56,36 +59,22 @@ function endpointLamp(endpoint: DockerEndpoint): LampSpec {
 
 /** Where clients connect, each with its `DOCKER_HOST`, and the default pipe's switch. */
 export function DockerEndpoints() {
+  const t = useT();
   const { data } = useDockerApi();
   const set = useSetApi();
-  const { notify } = useActivity();
   if (!data?.enabled) return null;
   const [own, fallback] = data.endpoints;
   return (
     <div className="docker-endpoints">
       <ul className="docker-endpoint-list">
         {data.endpoints.map((e) => {
-          const name = e === own ? "Quayside's pipe" : "the default pipe";
-          const dotnet = dotnetDockerHost(e.dockerHost);
+          const name = e === own ? t("dockerApi.endpoint.own", "Quayside's pipe") : t("dockerApi.endpoint.default", "the default pipe");
           return (
             <li key={e.address} className="docker-endpoint">
               <span className="mono docker-endpoint-address">{e.address}</span>
               <Lamp spec={endpointLamp(e)} />
-              {e.state === "listening" && <CopyButton value={e.dockerHost} label={`Copy DOCKER_HOST for ${name}`} />}
-              {e.state === "listening" && dotnet && (
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  icon={Copy}
-                  aria-label={`Copy DOCKER_HOST for ${name}, for .NET and Testcontainers for .NET`}
-                  onPress={async () => {
-                    await navigator.clipboard.writeText(dotnet);
-                    notify({ tone: "ok", title: `Copied DOCKER_HOST for ${name}, for .NET` }, "info");
-                  }}
-                >
-                  .NET
-                </Button>
-              )}
+              {e.state === "listening" && <CopyButton value={e.dockerHost} label={t("dockerApi.endpoint.copy", "Copy DOCKER_HOST for {{pipe}}", { pipe: name })} />}
+              {e.state === "listening" && pipeName(e.address) && <CopyFor endpoint={e} status={data} pipe={name} />}
               {e.reason && <span className="setting-hint docker-endpoint-reason">{e.reason}</span>}
             </li>
           );

@@ -249,8 +249,8 @@ fn host_cpus() -> u32 {
 
 /// The machine's Docker-compatible API pipe from `podman machine inspect`, as a `DOCKER_HOST` URL.
 pub fn podman_api_endpoint(machine: &serde_json::Value) -> Option<String> {
-    let pipe = machine.pointer("/ConnectionInfo/PodmanPipe/Path").and_then(|v| v.as_str()).filter(|p| !p.is_empty())?;
-    Some(format!("npipe://{}", pipe.replace('\\', "/")))
+    let pipe = machine.pointer("/ConnectionInfo/PodmanPipe/Path").and_then(|v| v.as_str())?;
+    crate::dockerapi::address::read(pipe).map(|address| address.url())
 }
 
 impl Backend {

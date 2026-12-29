@@ -1,0 +1,16 @@
+[
+  {
+    "id": "settings-docker-api-copy-for",
+    "alt": "Settings > Docker API with Copy for open on Quayside's pipe, \\\\.\\pipe\\quayside-docker. Under DOCKER_HOST for each client, the docker CLI, Go, Java and Python get npipe:////./pipe/quayside-docker and .NET gets npipe://./pipe/quayside-docker, each with a copy button. Node.js has a lamp reading Uses the default pipe and says it reads no pipe from DOCKER_HOST, so leave it unset and it uses Windows' default pipe, which Quayside serves now. A last line says this comes from running each client against Quayside's pipe.",
+    "route": "?now=2026-12-21T16:30:00Z#/settings?section=docker-api",
+    "steps": [{ "click": { "role": "button", "name": "Copy for… Quayside's pipe" } }, { "wait": 400 }],
+    "settle": 900
+  },
+  {
+    "id": "tests-container-traces",
+    "alt": "The inventory session from Testcontainers for Go, whose tests sent their trace context. Under the timeline of Ryuk, practical_hodgkin, zealous_payne and eager_lamport, the containers table has a Trace column: practical_hodgkin and zealous_payne were created in trace 4bf92f3577b34da6a3ce929d0e0e4736 and eager_lamport in 0af7651916cd43dd8448eb211c80319c, each with Copy trace ID and Open trace in the dashboard. Ryuk has none.",
+    "route": "?scenario=docker-clients-traced&now=2026-12-21T16:30:00Z#/tests/c525bce85f6cb8f29e8f3b4810177f085345e6f6be64605746841eb665183721",
+    "settle": 900,
+    "height": 1100
+  }
+]

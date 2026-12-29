@@ -25,6 +25,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - A forward reconnects by itself when the connection drops, and stops with its container, when you switch engines and when Quayside quits. When the host refuses one, the row says why, such as "build-box refused the forward: AllowTcpForwarding is off there.", and what to change on the host.
 - With local domains on, names such as `web.shop.localhost` open a remote engine's containers through their forwards. A name whose port isn't forwarded yet waits in the list, with the button that forwards it.
 - `quayside ports forward` and `quayside ports unforward` do the same in a terminal, after saying what will listen here.
+### Docker clients
+
+- **Copy for…** beside each pipe in **Settings** > **Docker API** gives the `DOCKER_HOST` each client reads: four slashes for the docker CLI, Go, Java and Python, two for .NET. For Testcontainers for Node.js, which reads no pipe from `DOCKER_HOST`, it says to leave the variable unset and whether Quayside serves Windows' default pipe. The Tests page lists the same before your first run.
+- Quayside reads a pipe however it's written (`npipe:////./pipe/…`, `npipe://./pipe/…`, `npipe://localhost/pipe/…` or with backslashes) in `DOCKER_HOST`, Docker contexts, `podman info` and a remote engine's socket. A `DOCKER_HOST` set for Testcontainers for .NET no longer breaks the docker CLI, k3d and the other tools Quayside runs.
+- A Docker client's request that carries a W3C `traceparent`, as tests with OpenTelemetry set up send, is recorded in the client's trace under the test's span, and OpenTelemetry export keeps that parent, so the Aspire dashboard shows a test's container work inside the test. Each container on the Tests page shows the trace it was created in, with **Copy trace ID** and **Open trace in the dashboard**.
 
 ### Languages (Labs)
 

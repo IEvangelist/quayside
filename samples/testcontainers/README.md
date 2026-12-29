@@ -32,6 +32,14 @@ $env:DOCKER_HOST = "npipe://./pipe/quayside-docker"     # .NET
 
 Testcontainers for Node.js can't read a pipe from `DOCKER_HOST`, so on Windows it only works through the default pipe. On a Mac or Linux, set `DOCKER_HOST` to the `unix://` address in Quayside's **Settings** > **Docker API**.
 
+## Probes and traces
+
+Each folder also has a `probe`, which connects the way its Testcontainers library does, asks for the engine's version and prints it: `go run ./probe`, `dotnet run -- probe`, `uv run probe.py`, `node probe.ts`, and `dev.quayside.Probe` for Java. Quayside's client matrix (`src-tauri/src/dockerapi/clients.rs`) runs each one against Quayside's pipe with every way of writing its address, and records which ones it reads in `src-tauri/tests/golden/docker-clients.json`; the docs table and Settings' **Copy for…** follow that file.
+
+With `QUAYSIDE_TRACEPARENT` set to a W3C trace context, a probe runs its requests in that trace, set up the way OpenTelemetry is for its language: the W3C propagator in Go, `opentelemetry-instrumentation-requests` in Python, `@opentelemetry/instrumentation-http` in Node.js (`tracing.ts`), and the OpenTelemetry Java agent for Java. .NET's Docker client sends its requests through a handler of its own, so an `Activity` doesn't reach them; `dotnet run -- probe handler` adds the trace with `TraceContext`, a `DelegatingHandler` in `Program.cs`.
+
 ## In the live suite
 
 From `src-tauri`, `cargo test --lib -- --ignored dockerapi::testcontainers --test-threads=1` runs every program against a private Quayside endpoint on each engine installed. `dockerapi::testcontainers::go::podman` runs one client on one engine. A missing engine or toolchain is skipped unless `QUAYSIDE_LIVE_STRICT=1` is set. The **Live engines** workflow runs them on Docker Engine and Podman, and the **Apple containers** workflow runs them on a self-hosted Mac.
+
+On Windows, `cargo test --lib -- --ignored dockerapi::clients::windows --test-threads=1` runs the probes, and `QUAYSIDE_GOLDEN=update` records what they found. The **Live engines** workflow's `windows` engine runs them too.

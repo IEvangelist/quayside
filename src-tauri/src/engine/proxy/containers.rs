@@ -364,17 +364,14 @@ pub(crate) fn docker_endpoint(prefix: &[String]) -> Option<String> {
     meta.pointer("/Endpoints/docker/Host").and_then(Value::as_str).map(str::to_string)
 }
 
-/// An endpoint on another computer.
+/// An endpoint on another computer: SSH, TCP to an address that isn't this one, or another
+/// computer's pipe.
 pub fn is_remote(endpoint: &str) -> bool {
-    if endpoint.starts_with("ssh://") {
-        return true;
+    use crate::dockerapi::address::{Refused, parse};
+    match parse(endpoint) {
+        Ok(address) => !address.is_local(),
+        Err(refused) => matches!(refused, Refused::OtherComputer(_)),
     }
-    let Some(rest) = endpoint.strip_prefix("tcp://").or_else(|| endpoint.strip_prefix("https://")).or_else(|| endpoint.strip_prefix("http://")) else {
-        return false;
-    };
-    let host = rest.split('/').next().unwrap_or_default();
-    let host = host.strip_prefix('[').and_then(|h| h.split(']').next()).unwrap_or_else(|| host.rsplit_once(':').map_or(host, |(h, _)| h));
-    !crate::http::bypass::is_loopback(host)
 }
 
 // ───────────── What Settings shows ─────────────
@@ -589,10 +586,18 @@ mod tests {
 
     #[test]
     fn engines_on_other_computers_are_told_apart() {
-        for remote in ["ssh://me@build01", "tcp://10.0.0.5:2376", "tcp://[fd00::5]:2376", "https://docker.contoso.com"] {
+        for remote in ["ssh://me@build01", "tcp://10.0.0.5:2376", "tcp://[fd00::5]:2376", "https://docker.contoso.com", "npipe://build01/pipe/docker_engine"] {
             assert!(is_remote(remote), "{remote}");
         }
-        for local in ["unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine", "tcp://127.0.0.1:2375", "tcp://localhost:2375", "tcp://[::1]:2375"] {
+        for local in [
+            "unix:///var/run/docker.sock",
+            "npipe:////./pipe/docker_engine",
+            "npipe://./pipe/docker_engine",
+            "npipe://localhost/pipe/docker_engine",
+            "tcp://127.0.0.1:2375",
+            "tcp://localhost:2375",
+            "tcp://[::1]:2375",
+        ] {
             assert!(!is_remote(local), "{local}");
         }
         assert_eq!(docker_endpoint(&["--host".into(), "ssh://pi".into()]).as_deref(), Some("ssh://pi"));

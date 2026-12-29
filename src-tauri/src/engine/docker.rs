@@ -261,8 +261,9 @@ fn rootless_socket(contexts: &[Context]) -> Option<String> {
         return None;
     }
     let socket = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("docker.sock");
-    let host = format!("unix://{}", socket.display());
-    (socket.exists() && !contexts.iter().any(|c| c.endpoint == host)).then_some(host)
+    let own = crate::dockerapi::address::Address::Unix(socket.display().to_string());
+    let named = |c: &Context| crate::dockerapi::address::read(&c.endpoint).is_some_and(|a| a.same(&own));
+    (socket.exists() && !contexts.iter().any(named)).then(|| own.url())
 }
 
 /// Podman's Docker stand-in (`podman-docker`) prints Podman's version, which has `OsArch` where

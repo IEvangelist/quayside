@@ -966,6 +966,12 @@ fn span(call: &Call, source: Source, details: bool) -> Value {
     value
 }
 
+/// A call as a collector receives it, for the live tests that check where a client's requests sit.
+#[cfg(test)]
+pub(crate) fn exported(call: &Call) -> Value {
+    span(call, Source::of(call.kind), true)
+}
+
 fn log(call: &Call, details: bool) -> Value {
     let ids: Option<TraceIds> = call.trace.clone();
     let (_, end) = times(call);
@@ -1447,6 +1453,22 @@ mod tests {
         assert!(parse_headers("no-equals-sign").is_err());
         assert!(parse_headers("bad header=x").is_err());
         assert!(parse_headers("x=a%0Ab").is_err());
+    }
+
+    /// A Docker client's request that came with the client's `traceparent` exports in the client's
+    /// trace, under the client's span, so a collector shows a test's container work inside the test.
+    #[tokio::test]
+    async fn a_docker_clients_request_exports_under_the_clients_span() {
+        let scope = crate::telemetry::Scope::continuing(Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
+        let mut c = call(CallKind::DockerApi, "Docker API · POST /containers/create", "POST /containers/create", Outcome::Ok, Some("201"));
+        c.trace = Some(scope.ids());
+        let request = span(&c, Source::DockerApi, true);
+        assert_eq!((request["traceId"].as_str(), request["parentSpanId"].as_str()), (Some("4bf92f3577b34da6a3ce929d0e0e4736"), Some("00f067aa0ba902b7")));
+        assert_eq!(request["kind"], 2, "a request Quayside answers");
+        let mut engine = call(CallKind::Command, "wslc create", "wslc create nginx", Outcome::Ok, Some("0"));
+        engine.trace = None;
+        let caused = scope.run(async { span(&engine, Source::Command, true) }).await;
+        assert_eq!((caused["traceId"].as_str(), caused["parentSpanId"].as_str()), (Some("4bf92f3577b34da6a3ce929d0e0e4736"), request["spanId"].as_str()));
     }
 
     #[test]

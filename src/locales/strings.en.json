@@ -11,6 +11,41 @@
 			}
 		}
 	},
+	"dockerApi": {
+		"endpoint": {
+			"copy": "Copy DOCKER_HOST for {{pipe}}",
+			"default": "the default pipe",
+			"own": "Quayside's pipe"
+		}
+	},
+	"dockerClients": {
+		"copy": {
+			"dotnet": "Copy DOCKER_HOST for .NET",
+			"four": "Copy DOCKER_HOST for the docker CLI, Go, Java and Python"
+		},
+		"copyFor": {
+			"button": "Copy for…",
+			"heading": "DOCKER_HOST for each client",
+			"label": "Copy for… {{pipe}}",
+			"source": "From running each client against Quayside's pipe."
+		},
+		"group": {
+			"dotnet": ".NET",
+			"four": "docker CLI, Go, Java and Python",
+			"node": "Node.js"
+		},
+		"node": {
+			"lamp": {
+				"default": "Uses the default pipe",
+				"off": "Can't reach Quayside",
+				"taken": "Reaches another program"
+			},
+			"off": "Reads no pipe from DOCKER_HOST, and Quayside isn't serving Windows' default pipe, so it can't reach Quayside from Windows.",
+			"self": "Finds this pipe by itself. Leave DOCKER_HOST unset.",
+			"served": "Reads no pipe from DOCKER_HOST. Leave it unset and it uses Windows' default pipe, which Quayside serves now.",
+			"taken": "Reads no pipe from DOCKER_HOST, so it uses Windows' default pipe, which another program holds now."
+		}
+	},
 	"engines": {
 		"overview": {
 			"about": "about {{when}}",
@@ -752,6 +787,16 @@
 			"title": "Startup"
 		},
 		"title": "Settings"
+	},
+	"tests": {
+		"containers": {
+			"trace": "Trace"
+		},
+		"trace": {
+			"copy": "Copy trace ID",
+			"open": "Open trace in the dashboard",
+			"openFailed": "Couldn't open the trace"
+		}
 	},
 	"welcome": {
 		"about": {

@@ -61,7 +61,7 @@ pub fn address(id: &str) -> String {
 
 /// The address as a docker CLI's `--host` (and `DOCKER_HOST`) takes it.
 pub fn docker_host(address: &str) -> String {
-    if cfg!(windows) { format!("npipe://{}", address.replace('\\', "/")) } else { format!("unix://{address}") }
+    crate::dockerapi::docker_host(address)
 }
 
 /// Connections to the engine's daemon, kept between requests.

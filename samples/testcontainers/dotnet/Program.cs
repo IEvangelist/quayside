@@ -9,6 +9,34 @@ using StackExchange.Redis;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 
+// `dotnet run -- probe`: connects to DOCKER_HOST the way Testcontainers for .NET does, asks for the
+// server's version and prints it. Quayside's client matrix (src-tauri/src/dockerapi/clients.rs) runs
+// it with each way of writing a pipe's address, and with QUAYSIDE_TRACEPARENT set, as a test's trace
+// would be, to see whether the requests carry it. `probe handler` connects through TraceContext,
+// below, which adds the trace itself.
+if (args is ["probe", .. var options])
+{
+    using var test = Environment.GetEnvironmentVariable("QUAYSIDE_TRACEPARENT") is { Length: > 0 } parent
+        ? new Activity("probe").SetParentId(parent).Start()
+        : null;
+    try
+    {
+        var endpoint = TestcontainersSettings.OS.DockerEndpointAuthConfig ?? throw new Exception("Testcontainers found no Docker endpoint");
+        if (options is ["handler"]) endpoint = new DockerEndpointAuthenticationConfiguration(endpoint.Endpoint, new TraceContext());
+        using var docker = endpoint.GetDockerClientBuilder(Guid.NewGuid()).Build();
+        var version = await docker.System.GetVersionAsync();
+        Console.WriteLine($"VERSION {version.Version}");
+        return 0;
+    }
+    catch (Exception e)
+    {
+        var cause = e;
+        while (cause.InnerException is { } inner) cause = inner;
+        Console.WriteLine($"FAIL {cause.GetType().Name}: {cause.Message}");
+        return 1;
+    }
+}
+
 var results = new List<(string Name, bool Ok, string Detail)>();
 
 async Task Check(string name, Func<Task<string>> body)
@@ -29,9 +57,18 @@ async Task Check(string name, Func<Task<string>> body)
 
 Console.WriteLine($"DOCKER_HOST={Environment.GetEnvironmentVariable("DOCKER_HOST")}");
 
+// The test's trace, when Quayside's live suite sets QUAYSIDE_TRACEPARENT, as a test framework's
+// OpenTelemetry setup would start one.
+using var tests = Environment.GetEnvironmentVariable("QUAYSIDE_TRACEPARENT") is { Length: > 0 } traceparent
+    ? new Activity("tests").SetParentId(traceparent).Start()
+    : null;
+
 await Check("generic container, random port, HTTP wait", async () =>
 {
+    // TraceContext puts the test's trace on this container's requests; see the class below.
+    var endpoint = TestcontainersSettings.OS.DockerEndpointAuthConfig ?? throw new Exception("Testcontainers found no Docker endpoint");
     await using var nginx = new ContainerBuilder("nginx:1.29-alpine")
+        .WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint.Endpoint, new TraceContext()))
         .WithPortBinding(80, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(80)))
         .Build();
@@ -151,3 +188,25 @@ Console.WriteLine();
 Console.WriteLine($"{results.Count(r => r.Ok)} of {results.Count} passed");
 foreach (var r in results) Console.WriteLine($"  {(r.Ok ? "ok  " : "FAIL")} {r.Name}: {r.Detail}");
 return results.All(r => r.Ok) ? 0 : 1;
+
+/// <summary>
+/// Adds the current <see cref="Activity"/>'s W3C trace context to each request. Testcontainers for
+/// .NET's Docker client sends its requests over the pipe with a handler of its own, which .NET's own
+/// propagation never sees, so a test's trace reaches the engine only through a handler like this.
+/// Give it to a builder with <c>WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint, new TraceContext()))</c>.
+/// </summary>
+sealed class TraceContext : Docker.DotNet.Handler.Abstractions.IAuthProvider
+{
+    public bool TlsEnabled => false;
+
+    public HttpMessageHandler ConfigureHandler(HttpMessageHandler handler) => new Propagating { InnerHandler = handler };
+
+    sealed class Propagating : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            DistributedContextPropagator.Current.Inject(Activity.Current, request, static (carrier, name, value) => ((HttpRequestMessage)carrier!).Headers.TryAddWithoutValidation(name, value));
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+}

@@ -192,8 +192,10 @@ fn the_context_follows_only_this_builds_own_addresses() {
     let primary = "npipe:////./pipe/quayside-docker";
     let fallback = "npipe:////./pipe/quayside-docker-0123456789abcdef0123456789abcdef";
     assert!(own_host(primary, primary) && own_host(fallback, primary));
+    assert!(own_host("npipe://./pipe/quayside-docker", primary) && own_host("npipe://localhost/pipe/Quayside-Docker", primary), "however it's spelled");
     assert!(!own_host("npipe:////./pipe/quayside-docker-debug", primary), "a debug build's pipe is the debug build's business");
     assert!(!own_host("npipe:////./pipe/docker_engine", primary) && !own_host("tcp://10.0.0.5:2376", primary));
+    assert!(!own_host("npipe://build-box/pipe/quayside-docker", primary), "another computer's pipe");
 
     let dir = std::env::temp_dir().join(format!("quayside-context-{}-{}", std::process::id(), new_suffix().unwrap()));
     std::fs::create_dir_all(&dir).unwrap();

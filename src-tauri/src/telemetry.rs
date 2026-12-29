@@ -160,6 +160,17 @@ impl Scope {
         Scope { ctx: SpanContext { trace: parent.map_or_else(new_trace, |p| p.trace), span: random_u64() }, parent: parent.map(|p| p.span), started: start() }
     }
 
+    /// A request from a program that sent a W3C `traceparent` header, such as a Docker client in a
+    /// test: its span goes in that trace, under the program's span, so a collector shows the work
+    /// the request caused inside the program's own. A missing or malformed header starts a trace
+    /// of its own, as [`Scope::begin`] does.
+    pub fn continuing(traceparent: Option<&str>) -> Self {
+        match traceparent.and_then(parse_traceparent) {
+            Some(caller) => Scope { ctx: SpanContext { trace: caller.trace, span: random_u64() }, parent: Some(caller.span), started: start() },
+            None => Self::begin(),
+        }
+    }
+
     pub fn run<F: Future>(&self, fut: F) -> impl Future<Output = F::Output> {
         CURRENT.scope(self.ctx, fut)
     }
@@ -371,16 +382,23 @@ impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for Caller {
     }
 }
 
-/// `00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`. All-zero ids are invalid, as in the spec.
+/// `00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`, in lowercase as the spec writes it, with
+/// nothing after the flags in version 00. All-zero ids are invalid, as in the spec. Docker clients
+/// send whatever their tracing library writes, so anything else is ignored rather than guessed at.
 fn parse_traceparent(value: &str) -> Option<SpanContext> {
     let mut parts = value.trim().split('-');
     let (version, trace, span, flags) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-    let hex = |s: &str, len: usize| s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit());
-    if !hex(version, 2) || version == "ff" || !hex(trace, 32) || !hex(span, 16) || !hex(flags, 2) {
+    let hex = |s: &str, len: usize| s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if !hex(version, 2) || version == "ff" || !hex(trace, 32) || !hex(span, 16) || !hex(flags, 2) || (version == "00" && parts.next().is_some()) {
         return None;
     }
     let ctx = SpanContext { trace: u128::from_str_radix(trace, 16).ok()?, span: u64::from_str_radix(span, 16).ok()? };
     (ctx.trace != 0 && ctx.span != 0).then_some(ctx)
+}
+
+/// The trace id a W3C `traceparent` header names, as lowercase hex, when the header is valid.
+pub fn trace_id_of(traceparent: &str) -> Option<String> {
+    parse_traceparent(traceparent).map(|ctx| format!("{:032x}", ctx.trace))
 }
 
 /// Ids for a call the window recorded itself, when it sent valid ones.
@@ -1200,6 +1218,8 @@ mod tests {
     fn the_window_s_traceparent_is_read_strictly() {
         let ctx = parse_traceparent("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01").unwrap();
         assert_eq!(ids(ctx, None).trace_id, "0af7651916cd43dd8448eb211c80319c");
+        // A later version may add fields after the flags.
+        assert!(parse_traceparent("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-what-comes-next").is_some());
         for bad in [
             "",
             "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331",
@@ -1207,8 +1227,28 @@ mod tests {
             "00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01",
             "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
             "00-0af7651916cd43dd8448eb211c80319z-b7ad6b7169203331-01",
+            "00-0AF7651916CD43DD8448EB211C80319C-B7AD6B7169203331-01",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b716920333-01",
         ] {
             assert!(parse_traceparent(bad).is_none(), "{bad}");
+        }
+        assert_eq!(trace_id_of("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").as_deref(), Some("4bf92f3577b34da6a3ce929d0e0e4736"));
+        assert_eq!(trace_id_of("00-4bf92f3577b34da6a3ce929d0e0e4736"), None);
+    }
+
+    /// A Docker client's request continues the client's trace when it sends a valid `traceparent`.
+    #[tokio::test]
+    async fn a_request_with_a_traceparent_continues_the_callers_trace() {
+        let scope = Scope::continuing(Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
+        let ids = scope.ids();
+        assert_eq!((ids.trace_id.as_str(), ids.parent_id.as_deref()), ("4bf92f3577b34da6a3ce929d0e0e4736", Some("00f067aa0ba902b7")));
+        assert_ne!(ids.span_id, "00f067aa0ba902b7", "the request is a span of its own");
+        let child = scope.run(async { child_ids() }).await;
+        assert_eq!((child.trace_id.as_str(), child.parent_id.as_deref()), ("4bf92f3577b34da6a3ce929d0e0e4736", Some(ids.span_id.as_str())));
+        for own in [None, Some("garbage"), Some("00-4BF92F3577B34DA6A3CE929D0E0E4736-00F067AA0BA902B7-01")] {
+            let ids = Scope::continuing(own).ids();
+            assert!(ids.trace_id != "4bf92f3577b34da6a3ce929d0e0e4736" && ids.parent_id.is_none(), "{own:?} starts a trace of its own");
         }
     }
 

@@ -174,6 +174,10 @@ export const handlers = {
 
 `src-tauri/src/org/it.rs` writes the Group Policy templates, the macOS profile, the Linux policy file and the MSI's properties from the policy's keys and every shipped Labs flag. `org::it::tests::the_templates_match_the_golden_files` holds them to `src-tauri/tests/golden/policy/` and to `src-tauri/windows/QuaysidePolicy.wxs`, the fragment the MSI is built with. Shipping a flag or adding a policy key changes them: run `QUAYSIDE_GOLDEN=update cargo test --lib org::it` from `src-tauri/`, read the diff and commit the files with the change.
 
+## Docker clients
+
+`src-tauri/src/dockerapi/clients.rs` runs the docker CLI and the `probe` in each Testcontainers sample against Quayside's pipe on Windows, once for every way of writing the pipe's address and once in a test's trace, and keeps what each client read and carried in `src-tauri/tests/golden/docker-clients.json`. The table in `website/content/docs/docker-api.md` and Settings' Copy for popover are tested against that file. A client whose toolchain isn't installed is skipped; `live.yml`'s `windows` job installs them all. When a client's version or a probe changes, run `QUAYSIDE_GOLDEN=update cargo test --lib -- --ignored dockerapi::clients::windows --test-threads=1` from `src-tauri/`, read the diff, and change the docs' table to match.
+
 ## Install checks
 
 [`install.yml`](../.github/workflows/install.yml) installs each installer on a clean GitHub runner, starts Quayside and asks it through `quayside mcp` which version is running, upgrades it from the release before as the updater would, and uninstalls it. What uninstalling leaves has to be exactly what the Uninstall section of the [install docs](../website/content/docs/install.md#remove-your-settings-and-data) removes: the check runs that section's command for its OS and fails on anything named after Quayside that's still there. [releasing.md](releasing.md#install-checks) has each step and how to run it.

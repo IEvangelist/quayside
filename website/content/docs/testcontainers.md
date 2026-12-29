@@ -24,6 +24,26 @@ Each container gets a lane, with a lamp where it was created, started, became re
 
 The table under the lanes has how long each container took to be ready after it started, and whether the tests, Ryuk, Quayside or something else removed it. **Logs** follows every container of the session that's still there, merged into one view. **Ports** lists the ports each container published.
 
+## Traces from your tests
+
+When a test runs inside an OpenTelemetry trace and its Docker client sends the W3C `traceparent` header, each request Testcontainers makes through Quayside is recorded in that trace, under the test's span, with the engine commands it caused under the request. With [OpenTelemetry export](/docs/opentelemetry#a-clients-trace) on, a collector such as the Aspire dashboard shows a slow fixture's container work inside the test that waited for it. The table under a session's lanes then has a **Trace** column: the trace each container was created in, with **Copy trace ID**, and **Open trace in the dashboard** while export can open one.
+
+::shot tests-container-traces | A Go run that sent its trace: each container's trace ID beside how long it took to be ready, with Copy and Open in the dashboard
+
+Whether a library sends the header depends on its HTTP client, so each sample in `samples/testcontainers` sets tracing up the way its language does, and the [client matrix](/docs/docker-api#each-clients-form-of-a-pipe) records what reached Quayside:
+
+| Library | What makes it send `traceparent` |
+|---|---|
+| Testcontainers for Go | OpenTelemetry's W3C propagator, `otel.SetTextMapPropagator(propagation.TraceContext{})`, and the test's context passed to Testcontainers. Docker's Go client wraps its transport in `otelhttp` already |
+| Testcontainers for Python | `opentelemetry-instrumentation-requests`, turned on with `RequestsInstrumentor().instrument()`. docker-py sends its requests with `requests` |
+| Testcontainers for Node.js | `@opentelemetry/instrumentation-http`, registered before Testcontainers loads, with a context manager such as `AsyncLocalStorageContextManager`. dockerode sends its requests with Node.js's `http` |
+| Testcontainers for .NET | A handler. Docker.DotNet sends requests over the pipe through a handler of its own, which .NET's propagation never sees, so an `Activity` alone doesn't reach it. A `DelegatingHandler` that writes `Activity.Current` into each request does: give it to a builder with `WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint, new TraceContext()))`. `TraceContext` in the .NET sample is one |
+| docker CLI | Nothing: it sends no `traceparent`, whatever `TRACEPARENT` or OpenTelemetry variables are set |
+
+### Node.js on Windows
+
+Testcontainers for Node.js reads no pipe from `DOCKER_HOST`. It parses the variable as a URL, which drops the `.` from `//./pipe/`, and then tries Windows' default pipe, so it reaches Quayside only while Quayside serves that pipe; with Docker Desktop installed, it reaches Docker Desktop. Leave `DOCKER_HOST` unset for it. **Copy for…** in **Settings** > **Docker API** says whether Quayside serves the default pipe now. In a WSL distro with [Docker inside WSL distros](/docs/wsl-integration) on, and on a Mac or Linux, it reads Quayside's socket from `DOCKER_HOST` like any other client.
+
 ## Outcomes
 
 | Outcome | Meaning |
@@ -63,7 +83,7 @@ The `tests` toolset of Quayside's [MCP server](/docs/mcp-server) has `list_test_
 
 ## Saved sessions
 
-Quayside keeps the last 50 sessions in `testcontainers.json` in its data folder, with everything this page shows about them. Recording never looks at request bodies, so the environment variables and passwords tests send aren't kept. **Clear History** forgets every session that ended.
+Quayside keeps the last 50 sessions in `testcontainers.json` in its data folder, with everything this page shows about them, each container's trace ID included. Recording never looks at request bodies, so the environment variables and passwords tests send aren't kept. **Clear History** forgets every session that ended.
 
 ## Limits
 

@@ -11,12 +11,21 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import psycopg
+from opentelemetry import context
+from opentelemetry.instrumentation.requests import RequestsInstrumentor
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.image import DockerImage
 from testcontainers.core.network import Network
 from testcontainers.core.wait_strategies import HttpWaitStrategy, PortWaitStrategy
+
+# A test's trace, when Quayside's live suite sets QUAYSIDE_TRACEPARENT: docker-py sends its requests
+# with requests, whose OpenTelemetry instrumentation writes the span into each one's traceparent.
+if os.environ.get("QUAYSIDE_TRACEPARENT"):
+    RequestsInstrumentor().instrument()
+    context.attach(TraceContextTextMapPropagator().extract({"traceparent": os.environ["QUAYSIDE_TRACEPARENT"]}))
 
 results: list[tuple[str, bool, str]] = []
 

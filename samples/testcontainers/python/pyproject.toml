@@ -4,6 +4,10 @@ version = "0.0.0"
 description = "Testcontainers for Python against Quayside's Docker API; see ../README.md."
 requires-python = ">=3.10"
 dependencies = [
+    # docker-py talks HTTP through requests; its instrumentation writes a test's trace into each
+    # request's traceparent (probe.py and main.py, with QUAYSIDE_TRACEPARENT set).
+    "opentelemetry-api==1.46.2",
+    "opentelemetry-instrumentation-requests==0.67b2",
     "psycopg[binary]==3.3.10",
     # docker-py reaches named pipes (npipe://) with it.
     "pywin32==312; sys_platform == 'win32'",

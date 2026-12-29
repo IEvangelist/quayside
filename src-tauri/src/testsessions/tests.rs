@@ -28,7 +28,7 @@ use super::{
     RECORDER,
     client::Process,
     hook::{self, Activity, From, Op},
-    model::{Outcome, PortMap, ReadyBy, RemovedBy, Saved, StablePort},
+    model::{Outcome, PortMap, ReadyBy, RemovedBy, Saved, StablePort, TestContainer},
     recorder::Recorder,
 };
 use crate::{
@@ -290,6 +290,16 @@ fn the_shipped_file_still_reads() {
     assert_eq!(rec.owner("9c1f6f02c7e04d2a8b31e5d4c7a60f1b2d3e4f5061728394a5b6c7d8e9f0a1b2").as_deref(), Some("5d2c4a1e-3b6f-4e8a-9c7d-0e1f2a3b4c5d"));
 }
 
+#[test]
+fn a_container_keeps_the_trace_its_tests_created_it_in() {
+    let saved: Saved = crate::persist::fixtures::load("v0.12.0/testcontainers-traced.json");
+    let db = &saved.sessions[0].containers[0];
+    assert_eq!((db.name.as_deref(), db.trace_id.as_deref()), (Some("orders-db"), Some("4bf92f3577b34da6a3ce929d0e0e4736")));
+    let written = serde_json::to_value(db).unwrap();
+    assert_eq!(written["traceId"], "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert!(serde_json::to_value(TestContainer::default()).unwrap().get("traceId").is_none(), "no trace, no field");
+}
+
 // ───────────── Through the proxy ─────────────
 
 /// Answers like `dockerd` for the requests Testcontainers makes, keeping what it created.
@@ -378,6 +388,8 @@ struct Tests {
     sid: String,
     sender: hyper::client::conn::http1::SendRequest<Full<Bytes>>,
     driver: tokio::task::JoinHandle<()>,
+    /// The W3C trace context its requests carry, as a test with tracing on sends.
+    traceparent: Option<String>,
 }
 
 impl Tests {
@@ -388,19 +400,21 @@ impl Tests {
         let driver = tokio::spawn(async move {
             let _ = connection.await;
         });
-        Tests { sid: sid.to_string(), sender, driver }
+        Tests { sid: sid.to_string(), sender, driver, traceparent: None }
     }
 
     async fn send(&mut self, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let req = Request::builder()
+        let mut req = Request::builder()
             .method(method)
             .uri(path)
             .header(header::HOST, "docker")
             .header(header::USER_AGENT, "tc-go/0.45.0")
             .header("x-tc-sid", &self.sid)
-            .header("x-tc-pp", r"E:\src\orders\")
-            .body(Full::new(body.map(|b| Bytes::from(b.to_string())).unwrap_or_default()))
-            .unwrap();
+            .header("x-tc-pp", r"E:\src\orders\");
+        if let Some(traceparent) = &self.traceparent {
+            req = req.header("traceparent", traceparent);
+        }
+        let req = req.body(Full::new(body.map(|b| Bytes::from(b.to_string())).unwrap_or_default())).unwrap();
         self.sender.ready().await.unwrap();
         let response = self.sender.send_request(req).await.unwrap();
         let status = response.status();
@@ -477,8 +491,10 @@ async fn through_the_proxy_sessions_are_recorded_and_keep_containers_holds_their
     assert!(hook::seen(&quiet, None, None, &req).is_none());
     RECORDER.set_record(true);
 
-    // A session's lane: created, started, ready when the tests moved on, removed by the tests.
+    // A session's lane: created, started, ready when the tests moved on, removed by the tests. The
+    // tests run with tracing on, so the lane keeps the trace its container was created in.
     let mut tests = Tests::connect(target.clone(), &unique("record")).await;
+    tests.traceparent = Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".into());
     let id = tests.run("postgres:17-alpine").await;
     assert_eq!(tests.send(Method::POST, "/v1.44/networks/create", Some(json!({ "Name": "n" }))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(tests.send(Method::DELETE, &format!("/v1.44/containers/{id}?force=1&v=1"), None).await.0, StatusCode::NO_CONTENT);
@@ -493,6 +509,7 @@ async fn through_the_proxy_sessions_are_recorded_and_keep_containers_holds_their
     assert_eq!(lane.ready_by, Some(ReadyBy::Wait));
     assert_eq!(lane.removed_by, Some(RemovedBy::Test));
     assert_eq!(lane.ports, vec![PortMap { port: 5432, protocol: "tcp".into(), host_port: Some(32818) }]);
+    assert_eq!(lane.trace_id.as_deref(), Some("4bf92f3577b34da6a3ce929d0e0e4736"));
     assert!(detail.summary.requests >= 5);
 
     // Keep Containers: a removal waits for Release, and another session's requests don't wait on it.
@@ -502,6 +519,7 @@ async fn through_the_proxy_sessions_are_recorded_and_keep_containers_holds_their
     let mut b = Tests::connect(target.clone(), &unique("b")).await;
     let a1 = a.run("redis:8").await;
     let b1 = b.run("redis:8").await;
+    assert_eq!(RECORDER.detail(&a.sid, 0).unwrap().lanes[0].trace_id, None, "a run without tracing has no trace to show");
     let (a_sid, b_sid) = (a.sid.clone(), b.sid.clone());
     let a_remove = tokio::spawn(async move { a.send(Method::DELETE, &format!("/v1.44/containers/{a1}?force=1"), None).await.0 });
     until("a's removal is held", || RECORDER.detail(&a_sid, 0).is_some_and(|d| d.holds.len() == 1 && d.holds[0].waiting)).await;
@@ -656,23 +674,32 @@ async fn a_stable_port_passes_straight_to_the_next_container() {
     until("nothing listens", || rec.detail("run", 0).unwrap().bindings.is_empty()).await;
 }
 
-/// The hook's cost per request, on the path every Docker client takes: under 0.5 ms (spec).
+/// The hook's cost per request, on the path every Docker client takes: under 0.5 ms (spec). Tests'
+/// requests carry a W3C `traceparent`, as they do from a test with tracing on, and a create's is read.
 #[test]
 fn the_hook_adds_well_under_half_a_millisecond_per_request() {
     let client = hook::Client::default();
     let other = hook::Client::default();
     let sid = unique("perf");
     let tc = |method: Method, path: &str| {
-        Request::builder().method(method).uri(path).header(header::USER_AGENT, "Docker.DotNet, tc-dotnet/4.17.0").header("x-tc-sid", &sid).body(()).unwrap()
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::USER_AGENT, "Docker.DotNet, tc-dotnet/4.17.0")
+            .header("x-tc-sid", &sid)
+            .header("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+            .body(())
+            .unwrap()
     };
     let cli = Request::builder().uri("/v1.44/containers/json").header(header::USER_AGENT, "Docker-Client/29.1.0 (windows)").body(()).unwrap();
     let inspect = tc(Method::GET, "/v1.44/containers/5f0c7a1d2e3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d/json");
     let exec = tc(Method::POST, "/v1.44/containers/5f0c7a1d2e3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d/exec");
+    let create = tc(Method::POST, "/v1.44/containers/create?name=perf");
     let from = From { lang: Some("dotnet".into()), ..Default::default() };
     let mut samples = Vec::with_capacity(3_000);
     for i in 0..3_000 {
         let started = std::time::Instant::now();
-        match i % 3 {
+        match i % 4 {
             // A docker CLI request: the hook only reads its headers.
             0 => drop(std::hint::black_box(hook::seen(&other, None, None, &cli))),
             // An inspect from the tests, and its answer read.
@@ -681,6 +708,8 @@ fn the_hook_adds_well_under_half_a_millisecond_per_request() {
                 let found = hook::inspected(INSPECT.as_bytes()).unwrap();
                 RECORDER.inspected(Some(&sid), &from, &found, super::now_ms());
             }
+            // A create, whose trace the container keeps.
+            2 => drop(std::hint::black_box(hook::seen(&client, None, None, &create))),
             _ => drop(std::hint::black_box(hook::seen(&client, None, None, &exec))),
         }
         samples.push(started.elapsed());

@@ -70,13 +70,16 @@ pub fn port(raw: Option<u32>) -> EngineResult<Option<u16>> {
     }
 }
 
-/// An absolute path on the host, like Podman's socket.
+/// An absolute path on the host, like Podman's socket, typed as a path or pasted as `unix://…`.
 pub fn remote_path(raw: &str) -> EngineResult<String> {
-    let path = raw.trim();
+    let path = match crate::dockerapi::address::parse(raw) {
+        Ok(crate::dockerapi::address::Address::Unix(path)) => path,
+        _ => raw.trim().to_string(),
+    };
     if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c.is_whitespace()) || path.len() > 512 {
         return Err(invalid(format!("\"{path}\" isn't an absolute path on the host.")));
     }
-    Ok(path.to_string())
+    Ok(path)
 }
 
 /// The host as a URL writes it: IPv6 in brackets.
@@ -181,8 +184,10 @@ mod tests {
         assert_eq!(port(Some(0)).unwrap(), None);
         assert!(port(Some(70000)).is_err());
         assert!(remote_path("/run/user/1000/podman/podman.sock").is_ok());
+        assert_eq!(remote_path("unix:///run/user/1000/podman/podman.sock").unwrap(), "/run/user/1000/podman/podman.sock", "pasted as a DOCKER_HOST");
         assert!(remote_path("run/podman.sock").is_err());
         assert!(remote_path("/a b").is_err());
+        assert!(remote_path("unix:///a b").is_err());
     }
 
     #[test]

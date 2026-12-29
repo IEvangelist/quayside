@@ -10,6 +10,11 @@
     "start": "node index.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.2.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/instrumentation": "0.303.0",
+    "@opentelemetry/instrumentation-http": "0.303.0",
     "@testcontainers/postgresql": "12.2.3",
     "@testcontainers/redis": "12.2.3",
     "pg": "8.23.1",
