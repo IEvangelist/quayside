@@ -35,7 +35,7 @@ import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, M
 import type { EngineErrorPayload, EngineKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import {
   checkReference,
@@ -65,6 +65,7 @@ import { Banner, Button, FormDialog } from "./ui";
 
 /** Each list in effect: where it's set, its registries, and entries that match nothing. */
 export function RegistryRules({ allowlist }: { allowlist: Allowlist }) {
+  const t = useT();
   return (
     <ul className="org-rules">
       {allowlist.rules.map((rule) => (
@@ -73,17 +74,17 @@ export function RegistryRules({ allowlist }: { allowlist: Allowlist }) {
             <span className="org-rule-key mono" translate="no">
               {rule.key}
             </span>
-            {rule.engines.length > 0 && <span className="org-rule-scope">WSL Containers only</span>}
-            <LockTag source={rule.source} label={rule.key === INTUNE_NAME ? "Set by Windows" : "Set by your organization"} />
+            {rule.engines.length > 0 && <span className="org-rule-scope">{t("organization.rules.wslcOnly", "WSL Containers only")}</span>}
+            <LockTag source={rule.source} label={rule.key === INTUNE_NAME ? t("organization.rules.lock.windows", "Set by Windows") : t("organization.rules.lock.policy", "Set by your organization")} />
           </div>
           {rule.patterns.length === 0 ? (
-            <p className="org-rule-empty">The list is empty, so no registry is allowed.</p>
+            <p className="org-rule-empty">{t("organization.rules.empty", "The list is empty, so no registry is allowed.")}</p>
           ) : (
-            <ul className="org-patterns" aria-label={`Registries ${rule.key} allows`}>
+            <ul className="org-patterns" aria-label={t("organization.rules.patterns", "Registries {{key}} allows", { key: rule.key })}>
               {rule.patterns.map((p) => (
                 <li key={p} className="org-pattern mono" translate="no" data-invalid={rule.invalid.includes(p) || undefined}>
                   {p}
-                  {rule.invalid.includes(p) && <span className="visually-hidden"> (matches nothing)</span>}
+                  {rule.invalid.includes(p) && <span className="visually-hidden"> {t("organization.rules.invalidMark", "(matches nothing)")}</span>}
                 </li>
               ))}
             </ul>
@@ -91,7 +92,11 @@ export function RegistryRules({ allowlist }: { allowlist: Allowlist }) {
           {rule.invalid.length > 0 && (
             <p className="org-rule-invalid">
               <TriangleExclamationPoint size={14} aria-hidden="true" />
-              {rule.invalid.length === 1 ? `${rule.invalid[0]} isn't a registry, so it matches nothing.` : `${rule.invalid.join(", ")} aren't registries, so they match nothing.`}
+              {t(
+                "organization.rules.invalid",
+                { one: "{{entries}} isn't a registry, so it matches nothing.", other: "{{entries}} aren't registries, so they match nothing." },
+                { count: rule.invalid.length, entries: rule.invalid.join(", ") },
+              )}
             </p>
           )}
         </li>
@@ -102,6 +107,7 @@ export function RegistryRules({ allowlist }: { allowlist: Allowlist }) {
 
 /** Whether Quayside may fetch an image here, answered as you type by the same rules the app enforces. */
 export function ImageCheck({ allowlist, engine, signed }: { allowlist: Allowlist; engine: EngineKind | null; signed: boolean }) {
+  const t = useT();
   const [reference, setReference] = useState("");
   const typed = reference.trim();
   const refusal = typed ? checkReference(allowlist, engine, typed) : null;
@@ -109,29 +115,37 @@ export function ImageCheck({ allowlist, engine, signed }: { allowlist: Allowlist
   return (
     <div className="org-check">
       <TextField className="field org-check-field" value={reference} onChange={setReference} name="org-check-image">
-        <Label className="field-label">Check an image</Label>
-        <Input className="input mono" placeholder="redis:7 or ghcr.io/contoso/api:1.4" spellCheck={false} autoComplete="off" />
+        <Label className="field-label">{t("organization.imageCheck.label", "Check an image")}</Label>
+        <Input
+          className="input mono"
+          placeholder={t("organization.imageCheck.placeholder", "{{first}} or {{second}}", { first: "redis:7", second: "ghcr.io/contoso/api:1.4" })}
+          spellCheck={false}
+          autoComplete="off"
+        />
       </TextField>
       <p className="org-check-result" aria-live="polite">
         {!typed ? (
-          <span className="subtle">Type an image to see whether Quayside may pull it on this engine.</span>
+          <span className="subtle">{t("organization.imageCheck.hint", "Type an image to see whether Quayside may pull it on this engine.")}</span>
         ) : refusal ? (
           <>
-            <Lamp spec={{ tone: "danger", label: "Not allowed", icon: Ban }} />
+            <Lamp spec={{ tone: "danger", label: t("organization.imageCheck.notAllowed", "Not allowed"), icon: Ban }} />
             <span>{refusal.message}</span>
           </>
         ) : (
           <>
-            <Lamp spec={{ tone: "ok", label: "Allowed", icon: CircleCheck }} />
+            <Lamp spec={{ tone: "ok", label: t("organization.imageCheck.allowed", "Allowed"), icon: CircleCheck }} />
             <span>
               {from ? (
-                <>
-                  From <span className="mono">{`${from.registry}/${from.repository}`}</span>.
-                </>
+                <T id="organization.imageCheck.from" message="From {{origin}}." values={{ origin: <span className="mono">{`${from.registry}/${from.repository}`}</span> }} />
               ) : (
-                "An image ID names an image already on the engine."
+                t("organization.imageCheck.imageId", "An image ID names an image already on the engine.")
               )}
-              {signed && " Containers from it start once cosign verifies its signature."}
+              {signed && (
+                <>
+                  {" "}
+                  {t("organization.imageCheck.signed", "Containers from it start once cosign verifies its signature.")}
+                </>
+              )}
             </span>
           </>
         )}
@@ -143,20 +157,23 @@ export function ImageCheck({ allowlist, engine, signed }: { allowlist: Allowlist
 // ───────────── Signed images ─────────────
 
 /** Which cosign checks signatures, in one line. */
-function cosignLine(cosign: OrgStatus["cosign"]): string {
-  const version = cosign.pinned ? `cosign ${cosign.pinned}` : "cosign";
-  if (!cosign.path) return `Quayside downloads ${version} before the first check.`;
-  return cosign.managed ? `Checked with ${version}, Quayside's own copy.` : `Checked with cosign at ${cosign.path}.`;
+function cosignLine(t: Translate, cosign: OrgStatus["cosign"]): string {
+  const tool = cosign.pinned ? `cosign ${cosign.pinned}` : "cosign";
+  if (!cosign.path) return t("organization.signed.cosign.download", "Quayside downloads {{tool}} before the first check.", { tool });
+  return cosign.managed
+    ? t("organization.signed.cosign.managed", "Checked with {{tool}}, Quayside's own copy.", { tool })
+    : t("organization.signed.cosign.path", "Checked with cosign at {{path}}.", { path: cosign.path });
 }
 
 /** What the policy requires, which cosign checks it, and the images it checked lately. */
 export function SignedImages({ status }: { status: OrgStatus }) {
+  const t = useT();
   const signed = status.signed;
   if (!signed) return null;
   return (
     <div className="org-signed">
       {!signed.any && (
-        <ul className="org-patterns" aria-label="Signers your organization trusts">
+        <ul className="org-patterns" aria-label={t("organization.signed.signers", "Signers your organization trusts")}>
           {signed.signers.map((s) => (
             <li key={s} className="org-pattern mono" translate="no">
               {s}
@@ -166,21 +183,25 @@ export function SignedImages({ status }: { status: OrgStatus }) {
       )}
       <p className="org-line">
         <ShieldCheck size={14} aria-hidden="true" />
-        {cosignLine(status.cosign)}
+        {cosignLine(t, status.cosign)}
       </p>
       {status.verified.length === 0 ? (
-        <p className="subtle">No image has been checked yet.</p>
+        <p className="subtle">{t("organization.signed.none", "No image has been checked yet.")}</p>
       ) : (
-        <ul className="org-verified" aria-label="Images checked lately">
+        <ul className="org-verified" aria-label={t("organization.signed.recent", "Images checked lately")}>
           {status.verified.slice(0, 5).map((v) => (
             <li key={`${v.digest}-${v.policy}`} className="org-verified-row">
-              <Lamp spec={{ tone: "ok", label: "Verified", icon: ShieldCheck }} size={12} hideLabel />
+              <Lamp spec={{ tone: "ok", label: t("organization.signed.verified", "Verified"), icon: ShieldCheck }} size={12} hideLabel />
               <span className="org-verified-text">
                 <span className="mono truncate" translate="no" title={v.digest}>
                   {v.reference}
                 </span>
                 <span className="subtle">
-                  Signed by <span className="mono">{v.signer}</span> · checked {formatRelative(v.checkedMs / 1000)}
+                  <T
+                    id="organization.signed.verifiedBy"
+                    message="Signed by {{signer}} · checked {{when}}"
+                    values={{ signer: <span className="mono">{v.signer}</span>, when: formatRelative(v.checkedMs / 1000) }}
+                  />
                 </span>
               </span>
             </li>
@@ -193,20 +214,33 @@ export function SignedImages({ status }: { status: OrgStatus }) {
 
 // ───────────── Organization reporting ─────────────
 
-function reportLamp(r: ReportingStatus): { spec: LampSpec; text: string } {
-  const next = r.nextMs ? `next ${formatRelative(r.nextMs / 1000)}` : null;
-  if (!r.last) return { spec: { tone: "idle", label: "Not sent yet", icon: CircleDashed }, text: next ? `The first report goes ${formatRelative(r.nextMs! / 1000)}.` : "" };
-  const when = formatRelative(r.last.sentMs / 1000);
-  if (r.last.outcome === "failed")
+function reportLamp(t: Translate, r: ReportingStatus): { spec: LampSpec; text: string } {
+  const next = r.nextMs ? formatRelative(r.nextMs / 1000) : null;
+  if (!r.last)
     return {
-      spec: { tone: "danger", label: "Couldn't send", icon: CircleX },
-      text: `The last report, ${when}, didn't reach the collector: ${r.last.error ?? `it answered ${r.last.status}`}.${next ? ` Quayside tries again ${formatRelative(r.nextMs! / 1000)}.` : ""}`,
+      spec: { tone: "idle", label: t("organization.reporting.lamp.notSent", "Not sent yet"), icon: CircleDashed },
+      text: next ? t("organization.reporting.first", "The first report goes {{when}}.", { when: next }) : "",
     };
-  return { spec: { tone: "ok", label: "Sending", icon: Circle, filled: true }, text: `Last sent ${when}${next ? `, ${next}` : ""}.` };
+  const when = formatRelative(r.last.sentMs / 1000);
+  if (r.last.outcome === "failed") {
+    const failure =
+      r.last.error != null
+        ? t("organization.reporting.failed.error", "The last report, {{when}}, didn't reach the collector: {{error}}.", { when, error: r.last.error })
+        : t("organization.reporting.failed.status", "The last report, {{when}}, didn't reach the collector: it answered {{status}}.", { when, status: String(r.last.status) });
+    return {
+      spec: { tone: "danger", label: t("organization.reporting.lamp.failed", "Couldn't send"), icon: CircleX },
+      text: next ? `${failure} ${t("organization.reporting.failed.retry", "Quayside tries again {{when}}.", { when: next })}` : failure,
+    };
+  }
+  return {
+    spec: { tone: "ok", label: t("organization.reporting.lamp.sending", "Sending"), icon: Circle, filled: true },
+    text: next ? t("organization.reporting.lastSentNext", "Last sent {{when}}, next {{next}}.", { when, next }) : t("organization.reporting.lastSent", "Last sent {{when}}.", { when }),
+  };
 }
 
 /** One report: when, how it went and, opened, the body exactly as it was sent. */
 function ReportRow({ record }: { record: ReportRecord }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const id = useId();
   const failed = record.outcome === "failed";
@@ -215,9 +249,16 @@ function ReportRow({ record }: { record: ReportRecord }) {
       <AriaButton className="org-report-head" aria-expanded={open} aria-controls={open ? id : undefined} onPress={() => setOpen((o) => !o)}>
         <ChevronRight size={14} className="org-report-chevron" aria-hidden="true" />
         <span className="org-report-when num">{formatDateTime(record.sentMs / 1000)}</span>
-        <Lamp spec={failed ? { tone: "danger", label: "Failed", icon: CircleX } : { tone: "ok", label: "Sent", icon: CircleCheck }} size={12} />
+        <Lamp
+          spec={
+            failed
+              ? { tone: "danger", label: t("organization.reporting.record.failed", "Failed"), icon: CircleX }
+              : { tone: "ok", label: t("organization.reporting.record.sent", "Sent"), icon: CircleCheck }
+          }
+          size={12}
+        />
         <span className="org-report-facts subtle">
-          {record.trigger === "you" ? "Sent by you" : "On schedule"} · {formatBytes(record.bytes)}
+          {record.trigger === "you" ? t("organization.reporting.record.byYou", "Sent by you") : t("organization.reporting.record.onSchedule", "On schedule")} · {formatBytes(record.bytes)}
           {record.status !== null && ` · HTTP ${record.status}`}
         </span>
       </AriaButton>
@@ -225,25 +266,33 @@ function ReportRow({ record }: { record: ReportRecord }) {
         <div id={id} className="org-report-body">
           <dl className="org-facts">
             <div>
-              <dt>Collector</dt>
+              <dt>{t("organization.reporting.facts.collector", "Collector")}</dt>
               <dd className="mono">{record.endpoint}</dd>
             </div>
             <div>
-              <dt>Headers</dt>
-              <dd>{record.headers.length ? `${record.headers.join(", ")} (values aren't kept)` : "None"}</dd>
+              <dt>{t("organization.reporting.facts.headers", "Headers")}</dt>
+              <dd>
+                {record.headers.length
+                  ? t("organization.reporting.record.headers", "{{names}} (values aren't kept)", { names: record.headers.join(", ") })
+                  : t("organization.reporting.facts.none", "None")}
+              </dd>
             </div>
             <div>
-              <dt>Names</dt>
-              <dd>{record.names ? "Included" : "Left out"}</dd>
+              <dt>{t("organization.reporting.facts.names", "Names")}</dt>
+              <dd>{record.names ? t("organization.reporting.record.included", "Included") : t("organization.reporting.record.leftOut", "Left out")}</dd>
             </div>
             {record.error && (
               <div>
-                <dt>Error</dt>
+                <dt>{t("organization.reporting.record.error", "Error")}</dt>
                 <dd>{record.error}</dd>
               </div>
             )}
           </dl>
-          <JsonView value={record.payload} label={`Report sent ${formatDateTime(record.sentMs / 1000)}`} copied="Copied the report as JSON" />
+          <JsonView
+            value={record.payload}
+            label={t("organization.reporting.record.json", "Report sent {{when}}", { when: formatDateTime(record.sentMs / 1000) })}
+            copied={t("organization.reporting.copied", "Copied the report as JSON")}
+          />
         </div>
       )}
     </li>
@@ -251,6 +300,7 @@ function ReportRow({ record }: { record: ReportRecord }) {
 }
 
 function PreviewDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT();
   const preview = useQuery({ queryKey: [...ORG_KEY, "preview"], queryFn: orgApi.previewReport, enabled: isOpen, staleTime: 0, gcTime: 0 });
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
@@ -259,24 +309,24 @@ function PreviewDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                The Next Report
+                {t("organization.preview.title", "The Next Report")}
               </Heading>
-              <p className="muted">Exactly what Quayside would send now, as OpenTelemetry metrics. Nothing is sent from here.</p>
+              <p className="muted">{t("organization.preview.intro", "Exactly what Quayside would send now, as OpenTelemetry metrics. Nothing is sent from here.")}</p>
               {preview.isPending ? (
                 <p className="subtle" role="status">
-                  <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> Gathering…
+                  <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {t("organization.preview.gathering", "Gathering…")}
                 </p>
               ) : preview.error ? (
-                <Banner tone="danger" icon={TriangleExclamationPoint} title="Quayside couldn't gather the report">
+                <Banner tone="danger" icon={TriangleExclamationPoint} title={t("organization.preview.error", "Quayside couldn't gather the report")}>
                   {(preview.error as unknown as EngineErrorPayload).message}
                 </Banner>
               ) : (
                 <div className="org-preview-json">
-                  <JsonView value={preview.data} label="The next report" copied="Copied the report as JSON" />
+                  <JsonView value={preview.data} label={t("organization.preview.json", "The next report")} copied={t("organization.reporting.copied", "Copied the report as JSON")} />
                 </div>
               )}
               <div className="dialog-actions">
-                <Button onPress={close}>Close</Button>
+                <Button onPress={close}>{t("organization.preview.close", "Close")}</Button>
               </div>
             </>
           )}
@@ -288,20 +338,29 @@ function PreviewDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange
 
 /** Where reports go, when the last one went and the next goes, Send Now, and every kept report. */
 export function ReportingPanel({ reporting }: { reporting: ReportingStatus }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [sending, setSending] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const reports = useQuery({ queryKey: [...ORG_KEY, "reports"], queryFn: orgApi.reports, staleTime: 60_000 });
-  const lamp = reportLamp(reporting);
+  const lamp = reportLamp(t, reporting);
   const send = async () => {
     setSending(true);
     try {
       const record = await orgApi.sendReport();
-      if (record.outcome === "sent") notify({ tone: "ok", title: `Sent a report to ${record.endpoint}` }, "success");
-      else notify({ tone: "danger", title: "The report didn't reach the collector", description: record.error ?? `It answered ${record.status}.` }, "failure");
+      if (record.outcome === "sent") notify({ tone: "ok", title: t("organization.reporting.sent", "Sent a report to {{endpoint}}", { endpoint: record.endpoint }) }, "success");
+      else
+        notify(
+          {
+            tone: "danger",
+            title: t("organization.reporting.unreached", "The report didn't reach the collector"),
+            description: record.error ?? t("organization.reporting.answered", "It answered {{status}}.", { status: String(record.status) }),
+          },
+          "failure",
+        );
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't send a report", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("organization.reporting.sendFailed", "Couldn't send a report"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setSending(false);
       void client.invalidateQueries({ queryKey: ORG_KEY });
@@ -316,36 +375,40 @@ export function ReportingPanel({ reporting }: { reporting: ReportingStatus }) {
       </p>
       <dl className="org-facts">
         <div>
-          <dt>Collector</dt>
+          <dt>{t("organization.reporting.facts.collector", "Collector")}</dt>
           <dd className="mono">{reporting.endpoint}</dd>
         </div>
         <div>
-          <dt>Schedule</dt>
-          <dd>{reporting.minutes ? intervalText(reporting.minutes).replace(/^./, (c) => c.toUpperCase()) : "Not set"}</dd>
+          <dt>{t("organization.reporting.facts.schedule", "Schedule")}</dt>
+          <dd>{reporting.minutes ? intervalText(reporting.minutes).replace(/^./, (c) => c.toUpperCase()) : t("organization.reporting.facts.notSet", "Not set")}</dd>
         </div>
         <div>
-          <dt>Names</dt>
-          <dd>{reporting.names ? "Included: this computer's name, your user name and image names" : `Left out. The ID ${reporting.instance} stands in for this computer.`}</dd>
+          <dt>{t("organization.reporting.facts.names", "Names")}</dt>
+          <dd>
+            {reporting.names
+              ? t("organization.reporting.facts.namesIncluded", "Included: this computer's name, your user name and image names")
+              : t("organization.reporting.facts.namesLeftOut", "Left out. The ID {{instance}} stands in for this computer.", { instance: reporting.instance })}
+          </dd>
         </div>
         <div>
-          <dt>Headers</dt>
-          <dd>{reporting.headers.length ? reporting.headers.join(", ") : "None"}</dd>
+          <dt>{t("organization.reporting.facts.headers", "Headers")}</dt>
+          <dd>{reporting.headers.length ? reporting.headers.join(", ") : t("organization.reporting.facts.none", "None")}</dd>
         </div>
       </dl>
       <div className="org-actions">
         <Button size="sm" icon={Send} isPending={sending} onPress={() => void send()}>
-          Send Now
+          {t("organization.reporting.send", "Send Now")}
         </Button>
         <Button size="sm" variant="quiet" icon={Eye} onPress={() => setPreviewing(true)}>
-          Preview Next Report
+          {t("organization.reporting.preview", "Preview Next Report")}
         </Button>
       </div>
       <div className="org-history">
-        <h3 className="org-subhead">What was sent</h3>
+        <h3 className="org-subhead">{t("organization.reporting.history.title", "What was sent")}</h3>
         {reports.isPending ? (
-          <p className="subtle">Reading the reports…</p>
+          <p className="subtle">{t("organization.reporting.history.reading", "Reading the reports…")}</p>
         ) : list.length === 0 ? (
-          <p className="subtle">Nothing yet. Each report shows here with its body exactly as it went.</p>
+          <p className="subtle">{t("organization.reporting.history.empty", "Nothing yet. Each report shows here with its body exactly as it went.")}</p>
         ) : (
           <ul className="org-reports">
             {list.map((r) => (
@@ -365,26 +428,26 @@ export function ReportingPanel({ reporting }: { reporting: ReportingStatus }) {
 function placedLamp(t: Translate, outcome: BundlePlaced["outcome"]): LampSpec {
   switch (outcome) {
     case "installed":
-      return { tone: "ok", label: t("settings.organization.bundles.placed.installed", "Installed"), icon: CircleCheck };
+      return { tone: "ok", label: t("organization.bundles.placed.installed", "Installed"), icon: CircleCheck };
     case "loaded":
-      return { tone: "ok", label: t("settings.organization.bundles.placed.loaded", "Loaded"), icon: CircleCheck };
+      return { tone: "ok", label: t("organization.bundles.placed.loaded", "Loaded"), icon: CircleCheck };
     case "waiting":
-      return { tone: "warn", label: t("settings.organization.bundles.placed.waiting", "Waiting for an engine"), icon: CircleDashed };
+      return { tone: "warn", label: t("organization.bundles.placed.waiting", "Waiting for an engine"), icon: CircleDashed };
     case "refused":
-      return { tone: "danger", label: t("settings.organization.bundles.placed.refused", "Refused"), icon: CircleX };
+      return { tone: "danger", label: t("organization.bundles.placed.refused", "Refused"), icon: CircleX };
     default:
-      return { tone: "info", label: t("settings.organization.bundles.placed.kept", "Ready to use"), icon: PackageCheck };
+      return { tone: "info", label: t("organization.bundles.placed.kept", "Ready to use"), icon: PackageCheck };
   }
 }
 
 function signedLamp(t: Translate, state: BundleSignature["state"]): LampSpec {
   switch (state) {
     case "verified":
-      return { tone: "ok", label: t("settings.organization.bundles.signature.verified.label", "Signed with your organization's key"), icon: ShieldCheck };
+      return { tone: "ok", label: t("organization.bundles.signature.verified.label", "Signed with your organization's key"), icon: ShieldCheck };
     case "signed":
-      return { tone: "info", label: t("settings.organization.bundles.signature.signed.label", "Signed"), icon: ShieldQuestionMark };
+      return { tone: "info", label: t("organization.bundles.signature.signed.label", "Signed"), icon: ShieldQuestionMark };
     case "unsigned":
-      return { tone: "warn", label: t("settings.organization.bundles.signature.unsigned.label", "Not signed"), icon: ShieldExclamationPoint };
+      return { tone: "warn", label: t("organization.bundles.signature.unsigned.label", "Not signed"), icon: ShieldExclamationPoint };
   }
 }
 
@@ -396,19 +459,19 @@ function signatureNote(t: Translate, signature: BundleSignature): string {
   switch (signature.state) {
     case "verified":
       return t(
-        "settings.organization.bundles.signature.verified.note",
+        "organization.bundles.signature.verified.note",
         "With key {{key}}, the one your organization's policy names. Quayside checked it before reading anything else in the bundle.",
         { key: shortKey(signature.fingerprint) },
       );
     case "signed":
       return t(
-        "settings.organization.bundles.signature.signed.note",
+        "organization.bundles.signature.signed.note",
         "With key {{key}}. No policy here names a key to expect, so compare it with the fingerprint whoever made the bundle gives you.",
         { key: shortKey(signature.fingerprint) },
       );
     case "unsigned":
       return t(
-        "settings.organization.bundles.signature.unsigned.note",
+        "organization.bundles.signature.unsigned.note",
         "The checksums show each file matches the manifest, but nothing shows who wrote the manifest. Install it only if it came from someone you trust.",
       );
   }
@@ -417,18 +480,29 @@ function signatureNote(t: Translate, signature: BundleSignature): string {
 // i18n-ignore: a command, typed as it is.
 const KEY_COMMAND = "quayside bundle key";
 
-const phaseWords: Record<BundleProgress["phase"], string> = {
-  fetching: "Downloading",
-  writing: "Writing",
-  checking: "Checking",
-  installing: "Installing",
-  done: "Done:",
-  skipped: "Left out",
-};
+/** One step of a bundle job: where it is in the parts, what it does, and to which part. */
+function progressStep(t: Translate, p: BundleProgress): string {
+  const values = { index: p.index, total: p.total, name: p.name };
+  switch (p.phase) {
+    case "fetching":
+      return t("organization.bundles.progress.fetching", "{{index}}/{{total}} Downloading {{name}}", values);
+    case "writing":
+      return t("organization.bundles.progress.writing", "{{index}}/{{total}} Writing {{name}}", values);
+    case "checking":
+      return t("organization.bundles.progress.checking", "{{index}}/{{total}} Checking {{name}}", values);
+    case "installing":
+      return t("organization.bundles.progress.installing", "{{index}}/{{total}} Installing {{name}}", values);
+    case "done":
+      return t("organization.bundles.progress.done", "{{index}}/{{total}} Done: {{name}}", values);
+    case "skipped":
+      return t("organization.bundles.progress.skipped", "{{index}}/{{total}} Left out {{name}}", values);
+  }
+}
 
 /** A bundle job's progress as the line Activity shows. */
-function progressLine(p: BundleProgress): string {
-  return `${p.index}/${p.total} ${phaseWords[p.phase]} ${p.name}${p.note ? ` (${p.note})` : ""}`;
+function progressLine(t: Translate, p: BundleProgress): string {
+  const step = progressStep(t, p);
+  return p.note ? `${step} (${p.note})` : step;
 }
 
 function bundleName(): string {
@@ -449,9 +523,18 @@ function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine:
     try {
       const next = await orgApi.loadImages(engine);
       const still = next.items.filter((i) => i.outcome === "waiting").length;
-      notify(still ? { tone: "warn", title: `${pluralize(still, "image")} didn't load`, description: "Each one says why in Settings > Organization." } : { tone: "ok", title: "Loaded the bundle's images" }, still ? "failure" : "success");
+      notify(
+        still
+          ? {
+              tone: "warn",
+              title: t("organization.bundles.load.notLoaded", { one: "{{count}} image didn't load", other: "{{count}} images didn't load" }, { count: still }),
+              description: t("organization.bundles.load.notLoadedHint", "Each one says why in Settings > Organization."),
+            }
+          : { tone: "ok", title: t("organization.bundles.load.done", "Loaded the bundle's images") },
+        still ? "failure" : "success",
+      );
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't load the bundle's images", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("organization.bundles.load.failed", "Couldn't load the bundle's images"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setLoading(false);
       void client.invalidateQueries({ queryKey: ORG_KEY });
@@ -462,13 +545,22 @@ function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine:
       <p className="org-line">
         <PackageCheck size={14} aria-hidden="true" />
         <span>
-          <span className="mono" translate="no">
-            {bundle.file}
-          </span>{" "}
-          installed {formatRelative(bundle.installedMs / 1000)}, made by Quayside {bundle.quayside}
+          <T
+            id="organization.bundles.installed.summary"
+            message="{{file}} installed {{when}}, made by Quayside {{version}}"
+            values={{
+              file: (
+                <span className="mono" translate="no">
+                  {bundle.file}
+                </span>
+              ),
+              when: formatRelative(bundle.installedMs / 1000),
+              version: bundle.quayside,
+            }}
+          />
         </span>
       </p>
-      <ul className="org-placed" aria-label="What the bundle installed">
+      <ul className="org-placed" aria-label={t("organization.bundles.installed.list", "What the bundle installed")}>
         {bundle.items.map((item) => (
           <li key={item.id} className="org-placed-row">
             <span className="org-placed-name">
@@ -483,9 +575,13 @@ function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine:
       {waiting > 0 && (
         <div className="org-actions">
           <Button size="sm" icon={PackageOpen} isPending={loading} isDisabled={!engine} onPress={() => void load()}>
-            Load Images
+            {t("organization.bundles.load.button", "Load Images")}
           </Button>
-          <span className="subtle">{engine ? `Loads ${pluralize(waiting, "image")} into the engine in use.` : "Start an engine to load the images."}</span>
+          <span className="subtle">
+            {engine
+              ? t("organization.bundles.load.hint", { one: "Loads {{count}} image into the engine in use.", other: "Loads {{count}} images into the engine in use." }, { count: waiting })
+              : t("organization.bundles.load.noEngine", "Start an engine to load the images.")}
+          </span>
         </div>
       )}
     </div>
@@ -511,6 +607,7 @@ function CreateBundleDialog({
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
   const groups = plan.data?.groups ?? [];
+  const mirror = plan.data?.mirror ?? null;
   const chosen = picked ?? new Set(groups.filter((g) => g.chosen && g.available).map((g) => g.id));
   const count = groups.filter((g) => chosen.has(g.id)).reduce((n, g) => n + g.items.filter((i) => !i.blocked).length, 0);
   const toggle = (id: BundleGroup, on: boolean) => {
@@ -521,19 +618,23 @@ function CreateBundleDialog({
   };
   const chooseKey = async () => {
     const path = await open({
-      title: t("settings.organization.bundles.create.signature.dialogTitle", "Choose the private key to sign with"),
-      filters: [{ name: t("settings.organization.bundles.create.signature.filter", "Private key"), extensions: ["key", "pem"] }],
+      title: t("organization.bundles.create.signature.dialogTitle", "Choose the private key to sign with"),
+      filters: [{ name: t("organization.bundles.create.signature.filter", "Private key"), extensions: ["key", "pem"] }],
     });
     if (typeof path === "string") setSignKey(path);
   };
   const submit = async () => {
-    const path = await save({ title: "Save the offline bundle", defaultPath: bundleName(), filters: [{ name: "Offline bundle", extensions: ["zip"] }] });
+    const path = await save({
+      title: t("organization.bundles.create.saveTitle", "Save the offline bundle"),
+      defaultPath: bundleName(),
+      filters: [{ name: t("organization.bundles.fileType", "Offline bundle"), extensions: ["zip"] }],
+    });
     if (!path) return false;
     const list = [...chosen];
     const key = signKey;
-    runTask(engine ?? "wslc", "Create an offline bundle", (jobId, onOutput) => orgApi.createBundle(list, path, key, jobId, (p) => onOutput(progressLine(p))), {
-      title: key ? t("settings.organization.bundles.create.doneSigned", "Created and signed the offline bundle") : t("settings.organization.bundles.create.done", "Created the offline bundle"),
-      action: { label: "Show in Folder", run: () => void revealItemInDir(path) },
+    runTask(engine ?? "wslc", t("organization.bundles.create.task", "Create an offline bundle"), (jobId, onOutput) => orgApi.createBundle(list, path, key, jobId, (p) => onOutput(progressLine(t, p))), {
+      title: key ? t("organization.bundles.create.doneSigned", "Created and signed the offline bundle") : t("organization.bundles.create.done", "Created the offline bundle"),
+      action: { label: t("organization.showInFolder", "Show in Folder"), run: () => void revealItemInDir(path) },
       invalidate: [],
     });
     setActivityOpen(true);
@@ -545,20 +646,30 @@ function CreateBundleDialog({
     if (!o) setPicked(null);
   };
   return (
-    <FormDialog isOpen={isOpen} onOpenChange={close} title="Create an Offline Bundle" submitLabel="Create Bundle…" onSubmit={submit}>
+    <FormDialog
+      isOpen={isOpen}
+      onOpenChange={close}
+      title={t("organization.bundles.create.title", "Create an Offline Bundle")}
+      submitLabel={t("organization.bundles.create.submit", "Create Bundle…")}
+      onSubmit={submit}
+    >
       {plan.isPending ? (
         <p className="subtle" role="status">
-          Reading what Quayside can bundle…
+          {t("organization.bundles.create.reading", "Reading what Quayside can bundle…")}
         </p>
       ) : plan.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Quayside couldn't plan a bundle">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("organization.bundles.create.error", "Quayside couldn't plan a bundle")}>
           {(plan.error as unknown as EngineErrorPayload).message}
         </Banner>
       ) : (
         <div className="org-plan">
           <p className="muted">
-            For a computer without internet, running {plan.data!.os === "windows" ? "Windows" : plan.data!.os === "macos" ? "macOS" : "Linux"} on {plan.data!.arch === "aarch64" ? "Arm" : "x64"}. Quayside
-            downloads each part, checks it against its checksum and writes one zip with a manifest.
+            {t(
+              "organization.bundles.create.intro",
+              "For a computer without internet, running {{os}} on {{arch}}. Quayside downloads each part, checks it against its checksum and writes one zip with a manifest.",
+              // i18n-ignore: operating system and processor names
+              { os: plan.data!.os === "windows" ? "Windows" : plan.data!.os === "macos" ? "macOS" : "Linux", arch: plan.data!.arch === "aarch64" ? "Arm" : "x64" },
+            )}
           </p>
           <ul className="org-plan-groups">
             {groups.map((g) => {
@@ -589,7 +700,8 @@ function CreateBundleDialog({
                           )}
                           {blocked.length > 0 && (
                             <span className="org-plan-reason">
-                              <ShieldBan size={12} aria-hidden="true" /> Left out, from registries your organization doesn't allow: {blocked.map((i) => i.name).join(", ")}
+                              <ShieldBan size={12} aria-hidden="true" />{" "}
+                              {t("organization.bundles.create.blocked", "Left out, from registries your organization doesn't allow: {{names}}", { names: blocked.map((i) => i.name).join(", ") })}
                             </span>
                           )}
                         </span>
@@ -601,7 +713,7 @@ function CreateBundleDialog({
             })}
           </ul>
           <div className="org-sign">
-            <span className="org-plan-title">{t("settings.organization.bundles.create.signature.label", "Signature")}</span>
+            <span className="org-plan-title">{t("organization.bundles.create.signature.label", "Signature")}</span>
             {signKey ? (
               <span className="org-sign-key">
                 <KeyRound size={14} aria-hidden="true" />
@@ -609,27 +721,32 @@ function CreateBundleDialog({
                   {signKey}
                 </span>
                 <Button size="sm" variant="quiet" onPress={() => setSignKey(null)}>
-                  {t("settings.organization.bundles.create.signature.clear", "Don't Sign")}
+                  {t("organization.bundles.create.signature.clear", "Don't Sign")}
                 </Button>
               </span>
             ) : (
               <span className="org-sign-key">
                 <Button size="sm" icon={KeyRound} onPress={() => void chooseKey()}>
-                  {t("settings.organization.bundles.create.signature.choose", "Sign with a Key…")}
+                  {t("organization.bundles.create.signature.choose", "Sign with a Key…")}
                 </Button>
               </span>
             )}
             <span className="subtle">
               {bundleKey
-                ? t("settings.organization.bundles.create.signature.required", "Your organization installs only bundles signed with the key its policy names ({{key}}). Choose its private key.", { key: bundleKey })
-                : t("settings.organization.bundles.create.signature.hint", "Signing says who made the bundle. A computer whose policy names your public key installs only bundles you signed; {{command}} makes a key pair.", {
+                ? t("organization.bundles.create.signature.required", "Your organization installs only bundles signed with the key its policy names ({{key}}). Choose its private key.", { key: bundleKey })
+                : t("organization.bundles.create.signature.hint", "Signing says who made the bundle. A computer whose policy names your public key installs only bundles you signed; {{command}} makes a key pair.", {
                     command: KEY_COMMAND,
                   })}
             </span>
           </div>
           <p className="subtle org-plan-foot">
-            {count ? `${pluralize(count, "part")} chosen.` : "Choose at least one part."}
-            {plan.data!.mirror && ` Downloads come from ${plan.data!.mirror}.`}
+            {t("organization.bundles.create.chosen", { "=0": "Choose at least one part.", one: "{{count}} part chosen.", other: "{{count}} parts chosen." }, { count })}
+            {mirror && (
+              <>
+                {" "}
+                {t("organization.bundles.create.mirror", "Downloads come from {{mirror}}.", { mirror })}
+              </>
+            )}
           </p>
         </div>
       )}
@@ -637,7 +754,23 @@ function CreateBundleDialog({
   );
 }
 
-const KIND_WORDS: Record<string, string> = { tool: "Tool", binary: "Program", scanner: "Scanner", database: "Database", image: "Image" };
+/** A bundle part's kind as a word; a kind this window doesn't know shows as it is. */
+function kindWord(t: Translate, kind: string): string {
+  switch (kind) {
+    case "tool":
+      return t("organization.bundles.kind.tool", "Tool");
+    case "binary":
+      return t("organization.bundles.kind.binary", "Program");
+    case "scanner":
+      return t("organization.bundles.kind.scanner", "Scanner");
+    case "database":
+      return t("organization.bundles.kind.database", "Database");
+    case "image":
+      return t("organization.bundles.kind.image", "Image");
+    default:
+      return kind;
+  }
+}
 
 /** Choose a bundle, see what's in it and where each part goes, then install it as an Activity job. */
 function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean; onOpenChange: (open: boolean) => void; engine: EngineKind | null }) {
@@ -650,7 +783,10 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
   const [reading, setReading] = useState(false);
   const total = useMemo(() => view?.manifest.items.reduce((n, i) => n + i.size, 0) ?? 0, [view]);
   const choose = async () => {
-    const path = await open({ title: "Install from an offline bundle", filters: [{ name: "Offline bundle", extensions: ["zip"] }] });
+    const path = await open({
+      title: t("organization.bundles.install.openTitle", "Install from an offline bundle"),
+      filters: [{ name: t("organization.bundles.fileType", "Offline bundle"), extensions: ["zip"] }],
+    });
     if (typeof path !== "string") return;
     setReading(true);
     setError(null);
@@ -670,8 +806,8 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
   const install = () => {
     if (!view) return false;
     const path = view.path;
-    runTask(engine ?? "wslc", "Install the offline bundle", (jobId, onOutput) => orgApi.installBundle(engine, path, jobId, (p) => onOutput(progressLine(p))), {
-      title: "Installed the offline bundle",
+    runTask(engine ?? "wslc", t("organization.bundles.install.task", "Install the offline bundle"), (jobId, onOutput) => orgApi.installBundle(engine, path, jobId, (p) => onOutput(progressLine(t, p))), {
+      title: t("organization.bundles.install.done", "Installed the offline bundle"),
       invalidate: [],
       after: () => void client.invalidateQueries({ queryKey: ORG_KEY }),
     });
@@ -684,16 +820,23 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
     if (!o) reset();
   };
   return (
-    <FormDialog isOpen={isOpen} onOpenChange={close} title="Install from an Offline Bundle" submitLabel="Install" onSubmit={install} hideSubmit={!view}>
+    <FormDialog
+      isOpen={isOpen}
+      onOpenChange={close}
+      title={t("organization.bundles.install.title", "Install from an Offline Bundle")}
+      submitLabel={t("organization.bundles.install.submit", "Install")}
+      onSubmit={install}
+      hideSubmit={!view}
+    >
       <div className="org-bundle">
         <div className="org-bundle-pick">
           <Button size="sm" icon={FileArchive} isPending={reading} onPress={() => void choose()}>
-            {view || error ? "Choose Another Bundle…" : "Choose Bundle…"}
+            {view || error ? t("organization.bundles.install.chooseAnother", "Choose Another Bundle…") : t("organization.bundles.install.choose", "Choose Bundle…")}
           </Button>
-          <span className="subtle">Quayside checks every file against its checksum before it writes anything, and writes only inside its own folder.</span>
+          <span className="subtle">{t("organization.bundles.install.hint", "Quayside checks every file against its checksum before it writes anything, and writes only inside its own folder.")}</span>
         </div>
         {error && (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="This bundle can't be installed">
+          <Banner tone="danger" icon={TriangleExclamationPoint} title={t("organization.bundles.install.error", "This bundle can't be installed")}>
             {error}
           </Banner>
         )}
@@ -702,23 +845,33 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
             <p className="org-line">
               <PackageCheck size={14} aria-hidden="true" />
               <span>
-                <span className="mono" translate="no">
-                  {view.path}
-                </span>
-                , {formatBytes(view.bytes)}. Made {formatDateTime(view.manifest.createdMs / 1000)} by Quayside {view.manifest.quayside}.
+                <T
+                  id="organization.bundles.install.file"
+                  message="{{path}}, {{size}}. Made {{when}} by Quayside {{version}}."
+                  values={{
+                    path: (
+                      <span className="mono" translate="no">
+                        {view.path}
+                      </span>
+                    ),
+                    size: formatBytes(view.bytes),
+                    when: formatDateTime(view.manifest.createdMs / 1000),
+                    version: view.manifest.quayside,
+                  }}
+                />
               </span>
             </p>
             <div className="org-signature" data-state={view.signature.state}>
               <Lamp spec={signedLamp(t, view.signature.state)} size={14} />
               <span className="subtle">{signatureNote(t, view.signature)}</span>
             </div>
-            <div className="org-bundle-table" tabIndex={0} role="region" aria-label="What the bundle holds">
+            <div className="org-bundle-table" tabIndex={0} role="region" aria-label={t("organization.bundles.install.contents", "What the bundle holds")}>
               <table className="policy-table org-items">
                 <thead>
                   <tr>
-                    <th scope="col">Part</th>
-                    <th scope="col">Size</th>
-                    <th scope="col">Goes to</th>
+                    <th scope="col">{t("organization.bundles.install.column.part", "Part")}</th>
+                    <th scope="col">{t("organization.bundles.install.column.size", "Size")}</th>
+                    <th scope="col">{t("organization.bundles.install.column.destination", "Goes to")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -727,7 +880,7 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
                       <th scope="row">
                         <span className="org-item-name">{item.name}</span>{" "}
                         <span className="subtle">
-                          {KIND_WORDS[item.kind] ?? item.kind} {item.version}
+                          {kindWord(t, item.kind)} {item.version}
                         </span>
                       </th>
                       <td className="num">{formatBytes(item.size)}</td>
@@ -738,8 +891,15 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
               </table>
             </div>
             <p className="subtle">
-              {pluralize(view.manifest.items.length, "part")}, {formatBytes(total)} in all.
-              {view.manifest.items.some((i) => i.kind === "image") && (engine ? " Images load into the engine in use." : " Images wait for an engine; Load Images loads them later.")}
+              {t("organization.bundles.install.total", { one: "{{count}} part, {{size}} in all.", other: "{{count}} parts, {{size}} in all." }, { count: view.manifest.items.length, size: formatBytes(total) })}
+              {view.manifest.items.some((i) => i.kind === "image") && (
+                <>
+                  {" "}
+                  {engine
+                    ? t("organization.bundles.install.imagesLoad", "Images load into the engine in use.")
+                    : t("organization.bundles.install.imagesWait", "Images wait for an engine; Load Images loads them later.")}
+                </>
+              )}
             </p>
           </>
         )}
@@ -750,6 +910,7 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
 
 /** What's installed, and Create and Install. */
 export function OfflineBundles({ status }: { status: OrgStatus }) {
+  const t = useT();
   const { active } = useEngine();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -759,32 +920,36 @@ export function OfflineBundles({ status }: { status: OrgStatus }) {
   const release = async () => {
     try {
       await orgApi.releaseDatabases();
-      notify({ tone: "ok", title: "Scanners update their databases again" }, "success");
+      notify({ tone: "ok", title: t("organization.bundles.release.done", "Scanners update their databases again") }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't change the scanners", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("organization.bundles.release.failed", "Couldn't change the scanners"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       void client.invalidateQueries({ queryKey: ORG_KEY });
     }
   };
   return (
     <div className="org-bundles">
-      {status.bundle ? <InstalledSummary bundle={status.bundle} engine={engine} /> : <p className="subtle">No bundle installed on this computer.</p>}
+      {status.bundle ? <InstalledSummary bundle={status.bundle} engine={engine} /> : <p className="subtle">{t("organization.bundles.none", "No bundle installed on this computer.")}</p>}
       {status.offlineDatabases.length > 0 && (
         <div className="org-actions">
           <span className="subtle">
-            {status.offlineDatabases.join(" and ")} {status.offlineDatabases.length === 1 ? "scans" : "scan"} with the bundle's database and {status.offlineDatabases.length === 1 ? "doesn't" : "don't"} update it.
+            {t(
+              "organization.bundles.databases.offline",
+              { one: "{{names}} scans with the bundle's database and doesn't update it.", other: "{{names}} scan with the bundle's database and don't update it." },
+              { count: status.offlineDatabases.length, names: status.offlineDatabases.reduce((list, name) => t("organization.bundles.databases.and", "{{list}} and {{name}}", { list, name })) },
+            )}
           </span>
           <Button size="sm" variant="quiet" onPress={() => void release()}>
-            Let Scanners Update
+            {t("organization.bundles.release.button", "Let Scanners Update")}
           </Button>
         </div>
       )}
       <div className="org-actions">
         <Button size="sm" icon={PackagePlus} onPress={() => setCreating(true)}>
-          Create Offline Bundle…
+          {t("organization.bundles.createButton", "Create Offline Bundle…")}
         </Button>
         <Button size="sm" icon={PackageOpen} onPress={() => setInstalling(true)}>
-          Install from Offline Bundle…
+          {t("organization.bundles.installButton", "Install from Offline Bundle…")}
         </Button>
       </div>
       {status.bundleKey && (
@@ -792,7 +957,7 @@ export function OfflineBundles({ status }: { status: OrgStatus }) {
           <KeyRound size={14} aria-hidden="true" />
           <span>
             <T
-              id="settings.organization.bundles.keyRequired"
+              id="organization.bundles.keyRequired"
               message="Installs only bundles signed with the key your organization names: {{key}}"
               values={{
                 key: (
@@ -815,24 +980,32 @@ export function OfflineBundles({ status }: { status: OrgStatus }) {
 
 /** Writes the ADMX and ADML, the macOS profile, the Linux policy file and the MSI's properties to a folder. */
 export function ExportTemplates() {
+  const t = useT();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
   const run = async () => {
-    const folder = await open({ title: "Export policy templates", directory: true });
+    const folder = await open({ title: t("organization.templates.dialogTitle", "Export policy templates"), directory: true });
     if (typeof folder !== "string") return;
     setBusy(true);
     try {
       const written = await orgApi.exportTemplates(folder);
-      notify({ tone: "ok", title: `Wrote ${pluralize(written.length, "template")}`, action: written[0] ? { label: "Show in Folder", run: () => void revealItemInDir(written[0]) } : undefined }, "success");
+      notify(
+        {
+          tone: "ok",
+          title: t("organization.templates.wrote", { one: "Wrote {{count}} template", other: "Wrote {{count}} templates" }, { count: written.length }),
+          action: written[0] ? { label: t("organization.showInFolder", "Show in Folder"), run: () => void revealItemInDir(written[0]) } : undefined,
+        },
+        "success",
+      );
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't write the templates", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("organization.templates.failed", "Couldn't write the templates"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setBusy(false);
     }
   };
   return (
     <Button size="sm" icon={FolderOutput} isPending={busy} onPress={() => void run()}>
-      Export Templates…
+      {t("organization.templates.button", "Export Templates…")}
     </Button>
   );
 }

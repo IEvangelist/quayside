@@ -8,6 +8,7 @@ import { useActivity } from "../lib/activity";
 import { DOCS_URL } from "../lib/docs";
 import { changeable, featuresApi, FEATURES_KEY, lockLabel, type EffectKind, type Feature, type FeatureEffect, type FeatureId } from "../lib/features";
 import type { EngineErrorPayload } from "../lib/api";
+import { useT } from "../lib/i18n";
 import { LockTag } from "./LockTag";
 import { Button } from "./ui";
 
@@ -50,6 +51,7 @@ export function EffectList({ effects, id }: { effects: FeatureEffect[]; id?: str
 
 /** Asks before a flag goes on the first time: what it changes, then Cancel (focused) or Turn On. */
 export function ConfirmCard({ feature, busy, onCancel, onConfirm }: { feature: Feature; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const t = useT();
   const titleId = useId();
   return (
     <div
@@ -65,19 +67,23 @@ export function ConfirmCard({ feature, busy, onCancel, onConfirm }: { feature: F
       }}
     >
       <p className="labs-confirm-title" id={titleId}>
-        Turn on {feature.title}?
+        {t("labs.confirm.title", "Turn on {{feature}}?", { feature: feature.title })}
       </p>
       <div id={`${titleId}-detail`} className="labs-confirm-detail">
-        <p>Turning it on:</p>
+        <p>{t("labs.confirm.lead", "Turning it on:")}</p>
         <EffectList effects={feature.effects} />
-        <p className="labs-confirm-note">{feature.restart ? "It takes effect when Quayside restarts. You can turn it off here at any time." : "You can turn it off here at any time."}</p>
+        <p className="labs-confirm-note">
+          {feature.restart
+            ? t("labs.confirm.noteRestart", "It takes effect when Quayside restarts. You can turn it off here at any time.")
+            : t("labs.confirm.note", "You can turn it off here at any time.")}
+        </p>
       </div>
       <div className="labs-confirm-actions">
         <Button size="sm" autoFocus isDisabled={busy} onPress={onCancel}>
-          Cancel
+          {t("labs.confirm.cancel", "Cancel")}
         </Button>
         <Button size="sm" variant="primary" isPending={busy} isDisabled={busy} onPress={onConfirm}>
-          Turn On
+          {t("labs.confirm.turnOn", "Turn On")}
         </Button>
       </div>
     </div>
@@ -86,6 +92,7 @@ export function ConfirmCard({ feature, busy, onCancel, onConfirm }: { feature: F
 
 /** One flag in Labs: its name and PREVIEW, what it does, what turning it on changes, and its switch. */
 export function LabsFlag({ feature: f }: { feature: Feature }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [params, setParams] = useSearchParams();
@@ -135,7 +142,8 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
       setConfirming(false);
       setKept(!on && !!Kept);
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't turn ${on ? "on" : "off"} ${f.title}`, description: (e as EngineErrorPayload).message }, "failure");
+      const title = on ? t("labs.flag.onFailed", "Couldn't turn on {{feature}}", { feature: f.title }) : t("labs.flag.offFailed", "Couldn't turn off {{feature}}", { feature: f.title });
+      notify({ tone: "danger", title, description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setBusy(false);
       // The switch is disabled while it saves, which drops focus; give it back unless a card took it.
@@ -158,7 +166,7 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
         <div className="labs-flag-text">
           <h3 className="labs-flag-name">
             <span id={nameId}>{f.title}</span>
-            <span className="labs-chip stencil">Preview</span>
+            <span className="labs-chip stencil">{t("labs.flag.preview", "Preview")}</span>
             {f.lock && <LockTag label={lockLabel(f.lock)} source={f.lock.by === "policy" ? f.lock.source : `QUAYSIDE_FEATURES=${f.lock.value}`} />}
           </h3>
           <p className="labs-flag-summary" id={summaryId}>
@@ -173,7 +181,7 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
           {pending && (
             <p className="labs-flag-pending" role="status">
               <RotateCw size={14} aria-hidden="true" />
-              Restart Quayside to finish turning it {f.on ? "on" : "off"}.
+              {f.on ? t("labs.flag.pendingOn", "Restart Quayside to finish turning it on.") : t("labs.flag.pendingOff", "Restart Quayside to finish turning it off.")}
             </p>
           )}
         </div>
@@ -197,11 +205,11 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
       <div className="labs-flag-more">
         <AriaButton className="labs-disclosure" aria-expanded={open} aria-controls={open ? changesId : undefined} onPress={() => setOpen((o) => !o)}>
           <ChevronRight size={14} className="labs-disclosure-chevron" aria-hidden="true" />
-          What changes
+          {t("labs.flag.whatChanges", "What changes")}
         </AriaButton>
-        <Link className="link labs-docs" aria-label={`Docs for ${f.title}`} onPress={() => void openUrl(`${DOCS_URL}${f.docs}`)}>
+        <Link className="link labs-docs" aria-label={t("labs.flag.docsFor", "Docs for {{feature}}", { feature: f.title })} onPress={() => void openUrl(`${DOCS_URL}${f.docs}`)}>
           <BookOpen size={14} aria-hidden="true" />
-          Docs
+          {t("labs.flag.docs", "Docs")}
         </Link>
       </div>
       {open && <EffectList id={changesId} effects={f.effects} />}
@@ -217,20 +225,27 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
 
 /** Labs with nothing in it yet: what it's for, and where to read more. */
 export function LabsEmpty({ hidden }: { hidden: number }) {
+  const t = useT();
   return (
     <div className="labs-empty">
       <span className="labs-empty-art" aria-hidden="true">
         <FlaskConical size={22} />
       </span>
       <div className="labs-empty-text">
-        <p className="labs-empty-title">No features in Labs right now</p>
+        <p className="labs-empty-title">{t("labs.empty.title", "No features in Labs right now")}</p>
         <p>
-          Features that change your system, need administrator rights, open a listener or run in the background arrive here first, off until you turn them on. Each one says what it changes
-          before it does.
+          {t(
+            "labs.empty.body",
+            "Features that change your system, need administrator rights, open a listener or run in the background arrive here first, off until you turn them on. Each one says what it changes before it does.",
+          )}
         </p>
-        {hidden > 0 && <p className="labs-empty-hidden">Your organization hides {hidden === 1 ? "1 feature" : `${hidden} features`} here.</p>}
+        {hidden > 0 && (
+          <p className="labs-empty-hidden">
+            {t("labs.empty.hidden", { one: "Your organization hides {{count}} feature here.", other: "Your organization hides {{count}} features here." }, { count: hidden })}
+          </p>
+        )}
         <Link className="link" onPress={() => void openUrl(`${DOCS_URL}labs`)}>
-          Learn about Labs
+          {t("labs.empty.learn", "Learn about Labs")}
         </Link>
       </div>
     </div>

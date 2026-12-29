@@ -51,30 +51,33 @@ import {
   type VersionInfo,
 } from "../lib/clusterSetup";
 import { useActiveKind } from "../lib/engine";
+import { T, t, useT, type Translate } from "../lib/i18n";
 import { formatProbeTime } from "../lib/netdiag";
 import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi, useKubeCluster } from "../lib/kube";
 
 /** Quayside's cluster, set up and upgraded with each step shown as it happens (docs/specs/w2-kube-everywhere.md). */
 
-const SUPPORT_LAMP: Record<SupportStatus, LampSpec> = {
-  supported: { tone: "ok", label: SUPPORT_LABEL.supported, icon: CircleCheck },
-  endsSoon: { tone: "warn", label: SUPPORT_LABEL.endsSoon, icon: TriangleExclamationPoint },
-  endOfLife: { tone: "danger", label: SUPPORT_LABEL.endOfLife, icon: Ban },
+const SUPPORT_LAMP: Record<SupportStatus, Omit<LampSpec, "label">> = {
+  supported: { tone: "ok", icon: CircleCheck },
+  endsSoon: { tone: "warn", icon: TriangleExclamationPoint },
+  endOfLife: { tone: "danger", icon: Ban },
 };
 
 export function supportLamp(status: SupportStatus, label?: string): LampSpec {
-  return { ...SUPPORT_LAMP[status], label: label ?? SUPPORT_LAMP[status].label };
+  return { ...SUPPORT_LAMP[status], label: label ?? SUPPORT_LABEL[status] };
 }
 
-const STEP_LAMPS: Record<ClusterRun["steps"][number]["status"] | "cancelled", LampSpec> = {
-  waiting: { tone: "idle", label: "Waiting", icon: Circle },
-  running: { tone: "info", label: "Running", icon: LoaderCircle, spin: true },
-  done: { tone: "ok", label: "Done", icon: CircleCheck },
-  warn: { tone: "warn", label: "Not quite", icon: TriangleExclamationPoint },
-  failed: { tone: "danger", label: "Failed", icon: CircleX },
-  skipped: { tone: "idle", label: "Skipped", icon: CircleDashed },
-  cancelled: { tone: "idle", label: "Cancelled", icon: Ban },
-};
+type ShownStepStatus = ClusterRun["steps"][number]["status"] | "cancelled";
+
+const stepLamps = (t: Translate): Record<ShownStepStatus, LampSpec> => ({
+  waiting: { tone: "idle", label: t("kubeClusterSetup.step.waiting", "Waiting"), icon: Circle },
+  running: { tone: "info", label: t("kubeClusterSetup.step.running", "Running"), icon: LoaderCircle, spin: true },
+  done: { tone: "ok", label: t("kubeClusterSetup.step.done", "Done"), icon: CircleCheck },
+  warn: { tone: "warn", label: t("kubeClusterSetup.step.warn", "Not quite"), icon: TriangleExclamationPoint },
+  failed: { tone: "danger", label: t("kubeClusterSetup.step.failed", "Failed"), icon: CircleX },
+  skipped: { tone: "idle", label: t("kubeClusterSetup.step.skipped", "Skipped"), icon: CircleDashed },
+  cancelled: { tone: "idle", label: t("kubeClusterSetup.step.cancelled", "Cancelled"), icon: Ban },
+});
 
 const PLAN_ICONS: Record<PlanIcon, LucideIcon> = {
   download: Download,
@@ -96,6 +99,7 @@ export async function showCluster(client: QueryClient, s: KubeClusterStatus): Pr
 
 /** Runs a setup or upgrade as an Activity job, followed by its key in `clusterRuns`. */
 export function useStartClusterRun() {
+  const t = useT();
   const { runTask } = useActivity();
   const engine = useActiveKind();
   const client = useQueryClient();
@@ -127,23 +131,25 @@ export function useStartClusterRun() {
           throw e;
         }
       },
-      { title: done, invalidate: [], action: { label: "Open Cluster Browser", href: "/kubernetes" } },
+      { title: done, invalidate: [], action: { label: t("kubeClusterSetup.openBrowser", "Open Cluster Browser"), href: "/kubernetes" } },
     );
   };
 }
 
 /** The steps of a setup or upgrade as they happen: a lamp, the step, what came of it and how long it took. */
 export function ClusterRunSteps({ run }: { run: ClusterRun }) {
+  const t = useT();
   const running = run.status === "running";
   const current = run.steps.find((s) => s.status === "running");
   if (run.steps.length === 0) {
     return (
       <p className="kcs-wait" role="status">
         {running && <LoaderCircle className="lamp-spin" size={14} aria-hidden="true" />}
-        <span>{running ? "Checking what's here…" : "It stopped before its first step."}</span>
+        <span>{running ? t("kubeClusterSetup.checking", "Checking what's here…") : t("kubeClusterSetup.steps.none", "It stopped before its first step.")}</span>
       </p>
     );
   }
+  const lamps = stepLamps(t);
   return (
     <div className="kcs-steps">
       <p className="visually-hidden" role="status">
@@ -156,7 +162,7 @@ export function ClusterRunSteps({ run }: { run: ClusterRun }) {
           return (
             <li key={s.id} className="step trace-step" data-status={status === "failed" ? "fail" : status === "waiting" ? "pending" : status}>
               <div className="step-row">
-                <Lamp spec={STEP_LAMPS[status]} hideLabel />
+                <Lamp spec={lamps[status]} hideLabel />
                 <span className="step-index num">{i + 1}</span>
                 <span className="trace-step-text">
                   <span className="trace-step-title">{s.title}</span>
@@ -174,15 +180,16 @@ export function ClusterRunSteps({ run }: { run: ClusterRun }) {
 
 /** What the run came to, with what to do next. */
 function RunVerdict({ run, onRetry, onClose }: { run: ClusterRun; onRetry: () => void; onClose: () => void }) {
+  const t = useT();
   const navigate = useNavigate();
   const cluster = useKubeCluster().data;
   if (run.status === "running") {
     return (
       <div className="dialog-actions">
         <Button variant="quiet" onPress={() => void api.cancelJob(run.jobId)}>
-          Cancel
+          {t("kubeClusterSetup.cancel", "Cancel")}
         </Button>
-        <Button onPress={onClose}>Run in Background</Button>
+        <Button onPress={onClose}>{t("kubeClusterSetup.verdict.background", "Run in Background")}</Button>
       </div>
     );
   }
@@ -190,15 +197,27 @@ function RunVerdict({ run, onRetry, onClose }: { run: ClusterRun; onRetry: () =>
   return (
     <>
       {run.status === "succeeded" ? (
-        <Banner tone={warned.length ? "warn" : "ok"} icon={warned.length ? TriangleExclamationPoint : CircleCheck} title={run.key === "setup" ? "Quayside's cluster is running" : `Quayside's cluster runs k3s ${cluster?.version ?? ""}`}>
-          {warned.length ? warned.map((s) => s.summary).join(" ") : cluster ? `kubectl reaches it as ${cluster.context} on https://127.0.0.1:${cluster.port}.` : null}
+        <Banner
+          tone={warned.length ? "warn" : "ok"}
+          icon={warned.length ? TriangleExclamationPoint : CircleCheck}
+          title={
+            run.key === "setup"
+              ? t("kubeClusterSetup.done.setup", "Quayside's cluster is running")
+              : t("kubeClusterSetup.done.upgrade", "Quayside's cluster runs k3s {{version}}", { version: cluster?.version ?? "" })
+          }
+        >
+          {warned.length
+            ? warned.map((s) => s.summary).join(" ")
+            : cluster
+              ? t("kubeClusterSetup.verdict.reach", "kubectl reaches it as {{context}} on {{url}}.", { context: cluster.context, url: `https://127.0.0.1:${cluster.port}` })
+              : null}
         </Banner>
       ) : run.status === "cancelled" ? (
-        <Banner tone="warn" icon={Ban} title="Cancelled">
-          Quayside stopped where it was and took back what it had made.
+        <Banner tone="warn" icon={Ban} title={t("kubeClusterSetup.verdict.cancelled.title", "Cancelled")}>
+          {t("kubeClusterSetup.verdict.cancelled.body", "Quayside stopped where it was and took back what it had made.")}
         </Banner>
       ) : (
-        <Banner tone="danger" icon={CircleX} title={run.error?.message ?? "It didn't finish"}>
+        <Banner tone="danger" icon={CircleX} title={run.error?.message ?? t("kubeClusterSetup.verdict.failed", "It didn't finish")}>
           {run.error?.detail ?? run.log.slice(-3).join(" ")}
         </Banner>
       )}
@@ -211,17 +230,17 @@ function RunVerdict({ run, onRetry, onClose }: { run: ClusterRun; onRetry: () =>
                 navigate("/kubernetes");
               }}
             >
-              Open Cluster Browser
+              {t("kubeClusterSetup.openBrowser", "Open Cluster Browser")}
             </Button>
             <Button variant="primary" onPress={onClose}>
-              Done
+              {t("kubeClusterSetup.verdict.done", "Done")}
             </Button>
           </>
         ) : (
           <>
-            <Button onPress={onClose}>Close</Button>
+            <Button onPress={onClose}>{t("kubeClusterSetup.verdict.close", "Close")}</Button>
             <Button variant="primary" onPress={onRetry}>
-              Try Again
+              {t("kubeClusterSetup.verdict.retry", "Try Again")}
             </Button>
           </>
         )}
@@ -256,9 +275,9 @@ function initialForm(s: KubeClusterStatus, versions: VersionInfo[]): Form {
 }
 
 function portProblem(text: string): string | null {
-  if (!text.trim()) return "Enter a port.";
+  if (!text.trim()) return t("kubeClusterSetup.ports.empty", "Enter a port.");
   const n = Number(text);
-  return Number.isInteger(n) && n >= 1 && n <= 65535 ? null : "Ports run from 1 to 65535.";
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? null : t("kubeClusterSetup.ports.range", "Ports run from 1 to 65535.");
 }
 
 function toRequest(form: Form): SetupRequest {
@@ -275,13 +294,14 @@ function toRequest(form: Form): SetupRequest {
 
 /** The k3s versions to pick from, each with where its support stands. Opening it asks k3s whether there's anything newer. */
 function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[]; value: string; onChange: (v: string) => void }) {
+  const t = useT();
   const [opened, setOpened] = useState(false);
   const newer = useNewerReleases(opened);
   const picked = versions.find((v) => v.version === value);
   return (
     <div className="kcs-version">
       <Select className="field" selectedKey={value} onSelectionChange={(key) => key && onChange(String(key))} onOpenChange={(o) => o && setOpened(true)} aria-describedby="kcs-version-support">
-        <Label className="field-label">k3s version</Label>
+        <Label className="field-label">{t("kubeClusterSetup.version.label", "k3s version")}</Label>
         <AriaButton className="input select-trigger">
           <SelectValue className="mono">
             {({ selectedText }) => {
@@ -289,7 +309,7 @@ function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[];
               return (
                 <span className="truncate">
                   {v ? v.version : selectedText}
-                  {v && <span className="subtle"> · Kubernetes {v.kubernetes}</span>}
+                  {v && <span className="subtle"> · {t("kubeClusterSetup.version.kubernetes", "Kubernetes {{version}}", { version: v.kubernetes })}</span>}
                 </span>
               );
             }}
@@ -297,9 +317,13 @@ function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[];
           <ChevronDown size={14} aria-hidden="true" className="subtle" />
         </AriaButton>
         <Popover className="popover" placement="bottom start">
-          <ListBox className="menu kcs-version-menu" items={versions}>
+          <ListBox className="menu kcs-version-menu" items={versions} dependencies={[t]}>
             {(v) => (
-              <ListBoxItem id={v.version} className="menu-item" textValue={`${v.version}, Kubernetes ${v.kubernetes}, ${supportLine(v)}`}>
+              <ListBoxItem
+                id={v.version}
+                className="menu-item"
+                textValue={t("kubeClusterSetup.version.option", "{{version}}, Kubernetes {{kubernetes}}, {{support}}", { version: v.version, kubernetes: v.kubernetes, support: supportLine(v) })}
+              >
                 <span className="menu-item-label mono" translate="no">
                   {v.version}
                 </span>
@@ -312,12 +336,29 @@ function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[];
       {picked && (
         <p id="kcs-version-support" className="field-description kcs-version-support">
           <Lamp spec={supportLamp(picked.status, supportLine(picked))} />
-          {picked.status !== "supported" && <span>Upstream stops fixing bugs and security problems in Kubernetes {picked.kubernetes.split(".").slice(0, 2).join(".")} then.</span>}
+          {picked.status !== "supported" && (
+            <span>
+              {t("kubeClusterSetup.version.support", "Upstream stops fixing bugs and security problems in Kubernetes {{version}} then.", {
+                version: picked.kubernetes.split(".").slice(0, 2).join("."),
+              })}
+            </span>
+          )}
         </p>
       )}
       {newer.data && newer.data.length > 0 && (
         <p className="field-description" role="status">
-          k3s has {newer.data.join(" and ")} out. Quayside's table goes up to {versions[0]?.version}; update Quayside to run {newer.data.length === 1 ? "it" : "them"}.
+          {t(
+            "kubeClusterSetup.version.newer",
+            {
+              one: "k3s has {{versions}} out. Quayside's table goes up to {{latest}}; update Quayside to run it.",
+              other: "k3s has {{versions}} out. Quayside's table goes up to {{latest}}; update Quayside to run them.",
+            },
+            {
+              count: newer.data.length,
+              versions: newer.data.reduce((all, next) => t("kubeClusterSetup.version.newerList", "{{all}} and {{next}}", { all, next })),
+              latest: versions[0]?.version ?? "",
+            },
+          )}
         </p>
       )}
     </div>
@@ -325,27 +366,40 @@ function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[];
 }
 
 function PortsEditor({ ports, onChange }: { ports: Form["ports"]; onChange: (ports: Form["ports"]) => void }) {
+  const t = useT();
   const set = (i: number, patch: Partial<Form["ports"][number]>) => onChange(ports.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   return (
     <fieldset className="run-section kcs-ports">
-      <legend className="field-label">Ports</legend>
-      <p className="field-description">Services of type LoadBalancer answer on these ports, reachable from this computer only.</p>
+      <legend className="field-label">{t("kubeClusterSetup.ports.label", "Ports")}</legend>
+      <p className="field-description">{t("kubeClusterSetup.ports.hint", "Services of type LoadBalancer answer on these ports, reachable from this computer only.")}</p>
       {ports.map((p, i) => (
         <div key={i} className="kcs-port-row">
           <span className="mono subtle">127.0.0.1:</span>
-          <TextField className="kcs-port-field" value={p.host} onChange={(host) => set(i, { host })} isInvalid={!!portProblem(p.host)} aria-label={`Port ${i + 1} on this computer`}>
+          <TextField
+            className="kcs-port-field"
+            value={p.host}
+            onChange={(host) => set(i, { host })}
+            isInvalid={!!portProblem(p.host)}
+            aria-label={t("kubeClusterSetup.ports.host", "Port {{number}} on this computer", { number: String(i + 1) })}
+          >
             <Input className="input mono" inputMode="numeric" />
           </TextField>
-          <span className="subtle">to cluster port</span>
-          <TextField className="kcs-port-field" value={p.cluster} onChange={(cluster) => set(i, { cluster })} isInvalid={!!portProblem(p.cluster)} aria-label={`Port ${i + 1} in the cluster`}>
+          <span className="subtle">{t("kubeClusterSetup.ports.to", "to cluster port")}</span>
+          <TextField
+            className="kcs-port-field"
+            value={p.cluster}
+            onChange={(cluster) => set(i, { cluster })}
+            isInvalid={!!portProblem(p.cluster)}
+            aria-label={t("kubeClusterSetup.ports.cluster", "Port {{number}} in the cluster", { number: String(i + 1) })}
+          >
             <Input className="input mono" inputMode="numeric" />
           </TextField>
-          <IconButton label={`Remove port ${i + 1}`} icon={X} size="sm" onPress={() => onChange(ports.filter((_, j) => j !== i))} />
+          <IconButton label={t("kubeClusterSetup.ports.remove", "Remove port {{number}}", { number: String(i + 1) })} icon={X} size="sm" onPress={() => onChange(ports.filter((_, j) => j !== i))} />
         </div>
       ))}
       {ports.length < 8 && (
         <Button size="sm" variant="quiet" icon={Plus} onPress={() => onChange([...ports, { host: String(8080 + ports.length), cluster: "80" }])}>
-          Add Port
+          {t("kubeClusterSetup.ports.add", "Add Port")}
         </Button>
       )}
     </fieldset>
@@ -353,6 +407,7 @@ function PortsEditor({ ports, onChange }: { ports: Form["ports"]; onChange: (por
 }
 
 function SetupForm({ status, form, setForm, onStarted, onClose }: { status: KubeClusterStatus; form: Form; setForm: (f: Form) => void; onStarted: () => void; onClose: () => void }) {
+  const t = useT();
   const versions = useClusterVersions().data ?? [];
   const start = useStartClusterRun();
   const request = useMemo(() => toRequest(form), [form]);
@@ -364,7 +419,9 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
   const blocked = problems.length > 0 || badPorts || !plan.data;
   const submit = () => {
     if (blocked) return;
-    start("setup", "Set up Quayside's cluster", "Quayside's cluster is running", (jobId, onEvent) => clusterApi.setup(request, jobId, onEvent));
+    start("setup", t("kubeClusterSetup.setup.title", "Set up Quayside's cluster"), t("kubeClusterSetup.done.setup", "Quayside's cluster is running"), (jobId, onEvent) =>
+      clusterApi.setup(request, jobId, onEvent),
+    );
     onStarted();
   };
   return (
@@ -381,23 +438,28 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
         </span>
         <div>
           <Heading slot="title" className="dialog-title">
-            Set up Quayside's cluster
+            {t("kubeClusterSetup.setup.title", "Set up Quayside's cluster")}
           </Heading>
-          <p className="muted">A local Kubernetes cluster for trying manifests and Helm charts, with k3s.</p>
+          <p className="muted">{t("kubeClusterSetup.setup.intro", "A local Kubernetes cluster for trying manifests and Helm charts, with k3s.")}</p>
         </div>
       </div>
 
       <RadioGroup className="choice-list" value={form.kind} onChange={(kind) => set({ kind: kind as ClusterKind })} aria-labelledby={runtimeId}>
         <span id={runtimeId} className="field-label">
-          Where it runs
+          {t("kubeClusterSetup.runtime.label", "Where it runs")}
         </span>
         {status.runtimes.map((r) => {
           const on = r.engine ? engineNames[r.engine] : null;
-          const title = r.kind === "wsl" ? "In a WSL distro of its own" : on ? `In containers on ${on}` : "In containers";
+          const title =
+            r.kind === "wsl"
+              ? t("kubeClusterSetup.runtime.wsl.title", "In a WSL distro of its own")
+              : on
+                ? t("kubeClusterSetup.runtime.k3d.titleOn", "In containers on {{engine}}", { engine: on })
+                : t("kubeClusterSetup.runtime.k3d.title", "In containers");
           const body =
             r.kind === "wsl"
-              ? "k3s in a distro named quayside-k3s. Works with every engine, WSL Containers included. It stops when Quayside quits."
-              : "A server and up to two agents as containers, made by k3d. Its containers keep running after Quayside quits.";
+              ? t("kubeClusterSetup.runtime.wsl.body", "k3s in a distro named quayside-k3s. Works with every engine, WSL Containers included. It stops when Quayside quits.")
+              : t("kubeClusterSetup.runtime.k3d.body", "A server and up to two agents as containers, made by k3d. Its containers keep running after Quayside quits.");
           return (
             <Radio key={r.kind} value={r.kind} className="choice" isDisabled={r.support !== "available"}>
               <span className="choice-mark" aria-hidden="true" />
@@ -422,32 +484,41 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
         <>
           <div className="field kcs-agents">
             <span className="field-label" id="kcs-agents-label">
-              Agents
+              {t("kubeClusterSetup.agents.label", "Agents")}
             </span>
-            <Segmented label="Agents" value={String(form.agents)} options={[{ id: "0", label: "None" }, { id: "1", label: "1" }, { id: "2", label: "2" }]} onChange={(v) => set({ agents: Number(v) })} />
-            <p className="field-description">{nodesText(form.agents)}. Each agent is another node, for trying scheduling across nodes.</p>
+            <Segmented
+              label={t("kubeClusterSetup.agents.label", "Agents")}
+              value={String(form.agents)}
+              options={[
+                { id: "0", label: t("kubeClusterSetup.agents.none", "None") },
+                { id: "1", label: "1" },
+                { id: "2", label: "2" },
+              ]}
+              onChange={(v) => set({ agents: Number(v) })}
+            />
+            <p className="field-description">{t("kubeClusterSetup.agents.hint", "{{nodes}}. Each agent is another node, for trying scheduling across nodes.", { nodes: nodesText(form.agents) })}</p>
           </div>
           <PortsEditor ports={form.ports} onChange={(ports) => set({ ports })} />
         </>
       ) : (
         <TextField className="field" value={form.location} onChange={(location) => set({ location })}>
-          <Label className="field-label">Disk folder</Label>
+          <Label className="field-label">{t("kubeClusterSetup.disk.label", "Disk folder")}</Label>
           <div className="kcs-folder">
             <Input className="input mono" spellCheck={false} />
             <Button
               size="sm"
               icon={FolderOpen}
               onPress={() =>
-                void openDialog({ directory: true, title: "Choose a folder for the cluster's disk" }).then((f) => {
+                void openDialog({ directory: true, title: t("kubeClusterSetup.disk.dialogTitle", "Choose a folder for the cluster's disk") }).then((f) => {
                   if (typeof f === "string") set({ location: f });
                 })
               }
             >
-              Choose Folder…
+              {t("kubeClusterSetup.disk.choose", "Choose Folder…")}
             </Button>
           </div>
           <Text slot="description" className="field-description">
-            Its disk grows with the images and data you put in the cluster.
+            {t("kubeClusterSetup.disk.hint", "Its disk grows with the images and data you put in the cluster.")}
           </Text>
         </TextField>
       )}
@@ -455,23 +526,23 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
       <div className="kcs-switches">
         <div className="kcs-switch">
           <span className="kcs-switch-text">
-            <span>Run metrics-server</span>
-            <span className="subtle">CPU and memory for nodes, pods and apps in the cluster browser.</span>
+            <span>{t("kubeClusterSetup.metrics.label", "Run metrics-server")}</span>
+            <span className="subtle">{t("kubeClusterSetup.metrics.hint", "CPU and memory for nodes, pods and apps in the cluster browser.")}</span>
           </span>
-          <SwitchControl label="Run metrics-server" isSelected={form.metrics} onChange={(metrics) => set({ metrics })} />
+          <SwitchControl label={t("kubeClusterSetup.metrics.label", "Run metrics-server")} isSelected={form.metrics} onChange={(metrics) => set({ metrics })} />
         </div>
         <div className="kcs-switch">
           <span className="kcs-switch-text">
-            <span>Add the quayside context to your kubeconfig</span>
-            <span className="subtle">So kubectl, Helm and your editor reach the cluster.</span>
+            <span>{t("kubeClusterSetup.context.label", "Add the quayside context to your kubeconfig")}</span>
+            <span className="subtle">{t("kubeClusterSetup.context.hint", "So kubectl, Helm and your editor reach the cluster.")}</span>
           </span>
-          <SwitchControl label="Add the quayside context to your kubeconfig" isSelected={form.addContext} onChange={(addContext) => set({ addContext })} />
+          <SwitchControl label={t("kubeClusterSetup.context.label", "Add the quayside context to your kubeconfig")} isSelected={form.addContext} onChange={(addContext) => set({ addContext })} />
         </div>
       </div>
 
       <section className="kcs-plan" aria-labelledby="kcs-plan-title" aria-busy={plan.isFetching || undefined}>
         <h3 id="kcs-plan-title" className="kcs-plan-title">
-          What will change
+          {t("kubeClusterSetup.plan.title", "What will change")}
         </h3>
         {plan.data ? (
           <ul className="kcs-plan-list">
@@ -488,7 +559,7 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
         ) : plan.error ? (
           <p className="field-error">{(plan.error as unknown as EngineErrorPayload).message}</p>
         ) : (
-          <p className="subtle">Checking this computer's ports and engine…</p>
+          <p className="subtle">{t("kubeClusterSetup.plan.checking", "Checking this computer's ports and engine…")}</p>
         )}
       </section>
       {problems.length > 0 && (
@@ -498,9 +569,9 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
       )}
 
       <div className="dialog-actions">
-        <Button onPress={onClose}>Cancel</Button>
+        <Button onPress={onClose}>{t("kubeClusterSetup.cancel", "Cancel")}</Button>
         <Button type="submit" variant="primary" icon={Server} isDisabled={blocked}>
-          Set Up
+          {t("kubeClusterSetup.setup.submit", "Set Up")}
         </Button>
       </div>
     </form>
@@ -509,6 +580,7 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
 
 /** Says what setting up does, asks how, and starts it; then shows each step as it happens. */
 export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const status = useKubeCluster().data;
   const versions = useClusterVersions().data;
   const run = useClusterRun("setup");
@@ -520,11 +592,11 @@ export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal className="modal modal-wide">
-        <Dialog className="dialog kcs-dialog" aria-label="Set up Quayside's cluster">
+        <Dialog className="dialog kcs-dialog" aria-label={t("kubeClusterSetup.setup.title", "Set up Quayside's cluster")}>
           {showRun && run ? (
             <div className="run-form">
               <Heading slot="title" className="dialog-title">
-                {run.status === "running" ? "Setting up Quayside's cluster" : "Quayside's cluster"}
+                {run.status === "running" ? t("kubeClusterSetup.setup.running", "Setting up Quayside's cluster") : t("kubeClusterSetup.setup.finished", "Quayside's cluster")}
               </Heading>
               <ClusterRunSteps run={run} />
               <RunVerdict
@@ -540,7 +612,7 @@ export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
             <SetupForm status={status} form={form} setForm={setForm} onStarted={() => setShowRun(true)} onClose={onClose} />
           ) : (
             <p className="muted" role="status">
-              Checking what's here…
+              {t("kubeClusterSetup.checking", "Checking what's here…")}
             </p>
           )}
         </Dialog>
@@ -553,6 +625,7 @@ export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
 
 /** Lists the versions the cluster can move to, says what upgrading does, and does it. */
 export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const status = useKubeCluster().data;
   const versions = useClusterVersions().data ?? [];
   const run = useClusterRun("upgrade");
@@ -562,19 +635,33 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
   const choices = versions.filter((v) => status?.upgrades.includes(v.version));
   const chosen = target ?? choices[0]?.version ?? null;
   const current = versions.find((v) => v.version === status?.version);
-  const engine = status?.engine ? engineNames[status.engine] : "the engine";
+  const engine = status?.engine ? engineNames[status.engine] : null;
   const how =
     status?.kind === "k3d"
-      ? `Quayside makes the cluster's containers again on the new k3s, on the same volumes, so its workloads and data stay. Its pods restart, and ${engine} pulls the new image (about 70 MB).`
-      : "Quayside downloads the new k3s, checked against its pinned checksum, stops the cluster, puts it in place and starts it again. Workloads and data stay; pods restart.";
+      ? engine
+        ? t(
+            "kubeClusterSetup.upgrade.howK3d",
+            "Quayside makes the cluster's containers again on the new k3s, on the same volumes, so its workloads and data stay. Its pods restart, and {{engine}} pulls the new image (about 70 MB).",
+            { engine },
+          )
+        : t(
+            "kubeClusterSetup.upgrade.howK3dNoEngine",
+            "Quayside makes the cluster's containers again on the new k3s, on the same volumes, so its workloads and data stay. Its pods restart, and the engine pulls the new image (about 70 MB).",
+          )
+      : t(
+          "kubeClusterSetup.upgrade.howWsl",
+          "Quayside downloads the new k3s, checked against its pinned checksum, stops the cluster, puts it in place and starts it again. Workloads and data stay; pods restart.",
+        );
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal className="modal modal-wide">
-        <Dialog className="dialog kcs-dialog" aria-label="Upgrade Quayside's cluster">
+        <Dialog className="dialog kcs-dialog" aria-label={t("kubeClusterSetup.upgrade.title", "Upgrade Quayside's cluster")}>
           {showRun && run ? (
             <div className="run-form">
               <Heading slot="title" className="dialog-title">
-                {run.status === "running" ? `Upgrading to k3s ${chosen ?? ""}` : "Upgrading Quayside's cluster"}
+                {run.status === "running"
+                  ? t("kubeClusterSetup.upgrade.running", "Upgrading to k3s {{version}}", { version: chosen ?? "" })
+                  : t("kubeClusterSetup.upgrade.finished", "Upgrading Quayside's cluster")}
               </Heading>
               <ClusterRunSteps run={run} />
               <RunVerdict
@@ -592,31 +679,36 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!chosen) return;
-                start("upgrade", `Upgrade Quayside's cluster to k3s ${chosen}`, `Quayside's cluster runs k3s ${chosen}`, (jobId, onEvent) => clusterApi.upgrade(chosen, jobId, onEvent));
+                start(
+                  "upgrade",
+                  t("kubeClusterSetup.upgrade.task", "Upgrade Quayside's cluster to k3s {{version}}", { version: chosen }),
+                  t("kubeClusterSetup.done.upgrade", "Quayside's cluster runs k3s {{version}}", { version: chosen }),
+                  (jobId, onEvent) => clusterApi.upgrade(chosen, jobId, onEvent),
+                );
                 setShowRun(true);
               }}
             >
               <Heading slot="title" className="dialog-title">
-                Upgrade Quayside's cluster
+                {t("kubeClusterSetup.upgrade.title", "Upgrade Quayside's cluster")}
               </Heading>
               {current && (
                 <p className="kcs-current">
                   <span>
-                    It runs <span className="mono">{current.version}</span>.
+                    <T id="kubeClusterSetup.upgrade.current" message="It runs {{version}}." values={{ version: <span className="mono">{current.version}</span> }} />
                   </span>
                   <Lamp spec={supportLamp(current.status, supportLine(current))} />
                 </p>
               )}
               {choices.length === 0 ? (
-                <p className="muted">It runs the newest version Quayside has. A newer Quayside brings newer ones.</p>
+                <p className="muted">{t("kubeClusterSetup.upgrade.newest", "It runs the newest version Quayside has. A newer Quayside brings newer ones.")}</p>
               ) : (
-                <RadioGroup className="choice-list" value={chosen ?? undefined} onChange={setTarget} aria-label="Version to upgrade to">
+                <RadioGroup className="choice-list" value={chosen ?? undefined} onChange={setTarget} aria-label={t("kubeClusterSetup.upgrade.choose", "Version to upgrade to")}>
                   {choices.map((v) => (
                     <Radio key={v.version} value={v.version} className="choice">
                       <span className="choice-mark" aria-hidden="true" />
                       <span className="choice-text">
                         <span className="choice-title mono">{v.version}</span>
-                        <span className="subtle">Kubernetes {v.kubernetes}</span>
+                        <span className="subtle">{t("kubeClusterSetup.version.kubernetes", "Kubernetes {{version}}", { version: v.kubernetes })}</span>
                         <Lamp spec={supportLamp(v.status, supportLine(v))} />
                       </span>
                     </Radio>
@@ -624,11 +716,13 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
                 </RadioGroup>
               )}
               <p className="muted">{how}</p>
-              <p className="subtle">Kubernetes moves one minor version at a time and can't go back, so only newer versions of this one or the next are offered.</p>
+              <p className="subtle">
+                {t("kubeClusterSetup.upgrade.oneMinor", "Kubernetes moves one minor version at a time and can't go back, so only newer versions of this one or the next are offered.")}
+              </p>
               <div className="dialog-actions">
-                <Button onPress={onClose}>Cancel</Button>
+                <Button onPress={onClose}>{t("kubeClusterSetup.cancel", "Cancel")}</Button>
                 <Button type="submit" variant="primary" isDisabled={!chosen}>
-                  {chosen ? `Upgrade to ${chosen}` : "Upgrade"}
+                  {chosen ? t("kubeClusterSetup.upgrade.submitTo", "Upgrade to {{version}}", { version: chosen }) : t("kubeClusterSetup.upgrade.submit", "Upgrade")}
                 </Button>
               </div>
             </form>

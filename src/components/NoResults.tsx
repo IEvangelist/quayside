@@ -1,24 +1,26 @@
 import { useId, useMemo, type CSSProperties, type ReactNode } from "react";
+import { T, t, useT } from "../lib/i18n";
 import { Button } from "./ui";
 
 /** Friendly lines from the shipping yard. The plain fact always follows; these never replace it. */
-const LINES = [
-  "Not even a stray layer here.",
-  "The yard's quiet on that one.",
-  "Nothing's docked under that name.",
-  "We checked every quayside. Empty.",
-  "No cargo matches that manifest.",
-  "The crane came up empty.",
-  "Not a single crate. We looked.",
-  "Clean as a fresh pull.",
-  "All quiet on the quay.",
+const quips = () => [
+  t("noResults.quip.strayLayer", "Not even a stray layer here."),
+  t("noResults.quip.quietYard", "The yard's quiet on that one."),
+  t("noResults.quip.nothingDocked", "Nothing's docked under that name."),
+  t("noResults.quip.everyQuayside", "We checked every quayside. Empty."),
+  t("noResults.quip.noCargo", "No cargo matches that manifest."),
+  t("noResults.quip.emptyCrane", "The crane came up empty."),
+  t("noResults.quip.noCrate", "Not a single crate. We looked."),
+  t("noResults.quip.freshPull", "Clean as a fresh pull."),
+  t("noResults.quip.quietQuay", "All quiet on the quay."),
 ];
 
 /** The same query always gets the same line, so the text doesn't jump while results settle. */
 export function quipFor(seed: string) {
   let h = 0;
   for (const c of seed) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
-  return LINES[Math.abs(h) % LINES.length];
+  const all = quips();
+  return all[Math.abs(h) % all.length];
 }
 
 /*
@@ -243,16 +245,22 @@ function EmptyContainer() {
 export function NoResults({
   query,
   what,
+  fact,
   onClear,
-  clearLabel = "Clear Filter",
+  clearLabel,
   actions,
   compact = false,
   children,
 }: {
   /** What was searched for, if anything. */
   query?: string;
-  /** What wasn't found, plural: "containers", "lines", "packages". */
+  /** What wasn't found, plural: "containers", "lines", "packages". It picks the quip, and builds the fact when there's no `fact`. */
   what: string;
+  /**
+   * The fact as a whole sentence in the window's language, such as "No images match “redis”.". A
+   * sentence built around `what` can't make its words agree with the noun in other languages.
+   */
+  fact?: ReactNode;
   onClear?: () => void;
   clearLabel?: string;
   actions?: ReactNode;
@@ -261,8 +269,9 @@ export function NoResults({
   /** Extra guidance under the fact. */
   children?: ReactNode;
 }) {
+  const t = useT();
   const q = query?.trim() ?? "";
-  const quip = useMemo(() => quipFor(`${what}:${q}`), [what, q]);
+  const quip = useMemo(() => quipFor(`${what}:${q}`), [what, q, t]);
   return (
     <div className="no-results" data-compact={compact || undefined} role="status">
       <div className="no-results-box">
@@ -270,13 +279,12 @@ export function NoResults({
       <div className="no-results-copy">
         <p className="no-results-quip">{quip}</p>
         <p className="no-results-fact">
-          {q ? (
-            <>
-              No {what} match “<span className="no-results-query">{q}</span>”.
-            </>
-          ) : (
-            <>No {what} match these filters.</>
-          )}
+          {fact ??
+            (q ? (
+              <T id="noResults.fact.query" message="No {{what}} match “{{query}}”." values={{ what, query: <span className="no-results-query">{q}</span> }} />
+            ) : (
+              t("noResults.fact.filters", "No {{what}} match these filters.", { what })
+            ))}
         </p>
         {children && <p className="no-results-hint">{children}</p>}
       </div>
@@ -284,7 +292,7 @@ export function NoResults({
         <div className="no-results-actions">
           {onClear && (
             <Button size="sm" onPress={onClear}>
-              {clearLabel}
+              {clearLabel ?? t("noResults.clear", "Clear Filter")}
             </Button>
           )}
           {actions}

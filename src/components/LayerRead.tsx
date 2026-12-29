@@ -5,7 +5,8 @@ import { useLocation } from "react-router";
 import { api, type ImageLayers } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { describeProgress } from "../lib/layers";
 import { AUTO_READ_BYTES, fetching, isLayerReady, localLayerJob, PaneNote, ProgressBar, remoteLayerJob, useLayerJobs, useLayerStore } from "./LayerBrowser";
 import { Banner, Button, SkeletonRows } from "./ui";
@@ -73,20 +74,21 @@ export interface ReadCopy {
 
 /** What's in the way of every layer being read: reading, downloading, or a button to start. Null once they are. */
 export function ReadPending({ read, source, copy, compact = false }: { read: LayerRead; source: ImageSource; copy: ReadCopy; compact?: boolean }) {
+  const t = useT();
   const { cancel } = useActivity();
   const job = read.job;
   if (read.error) {
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${source.reference}`}>
+      <Banner tone="danger" icon={TriangleExclamationPoint} title={t("layerRead.error.title", "Couldn't read {{reference}}", { reference: source.reference })}>
         {read.error.message}
       </Banner>
     );
   }
-  if (!read.known) return <SkeletonRows rows={compact ? 2 : 6} label="Loading layers" />;
+  if (!read.known) return <SkeletonRows rows={compact ? 2 : 6} label={t("layerRead.loading", "Loading layers")} />;
   if (read.complete) return null;
   if (job?.status === "running") {
     return (
-      <PaneNote busy title={describeProgress(job.progress)} actions={job.jobId && <Button size="sm" onPress={() => cancel(job.jobId!)}>Cancel</Button>}>
+      <PaneNote busy title={describeProgress(job.progress)} actions={job.jobId && <Button size="sm" onPress={() => cancel(job.jobId!)}>{t("layerRead.cancel", "Cancel")}</Button>}>
         <ProgressBar progress={job.progress} />
         {!compact && <p>{copy.waiting}</p>}
       </PaneNote>
@@ -94,7 +96,12 @@ export function ReadPending({ read, source, copy, compact = false }: { read: Lay
   }
   if (job?.status === "failed") {
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={source.kind === "local" ? "Couldn't read this image's layers" : "Couldn't download the layers"} actions={<Button size="sm" onPress={read.start}>Try Again</Button>}>
+      <Banner
+        tone="danger"
+        icon={TriangleExclamationPoint}
+        title={source.kind === "local" ? t("layerRead.failed.local", "Couldn't read this image's layers") : t("layerRead.failed.remote", "Couldn't download the layers")}
+        actions={<Button size="sm" onPress={read.start}>{t("layerRead.retry", "Try Again")}</Button>}
+      >
         {job.error?.message}
       </Banner>
     );
@@ -106,11 +113,11 @@ export function ReadPending({ read, source, copy, compact = false }: { read: Lay
         title={copy.remote}
         actions={
           <Button variant="primary" icon={CloudDownload} onPress={read.start}>
-            {`Download ${pluralize(read.missing.length, "Layer")} (${formatBytes(bytes)})`}
+            {t("layerRead.remote.download", { one: "Download {{count}} Layer ({{size}})", other: "Download {{count}} Layers ({{size}})" }, { count: read.missing.length, size: formatBytes(bytes) })}
           </Button>
         }
       >
-        Quayside reads them straight from the registry, without pulling the image, and keeps them for the Files view too.
+        {t("layerRead.remote.body", "Quayside reads them straight from the registry, without pulling the image, and keeps them for the Files view too.")}
       </PaneNote>
     );
   }
@@ -119,13 +126,13 @@ export function ReadPending({ read, source, copy, compact = false }: { read: Lay
       title={copy.local}
       actions={
         <Button variant="primary" onPress={read.start}>
-          Read Layers
+          {t("layerRead.local.read", "Read Layers")}
         </Button>
       }
     >
       {job?.status === "cancelled"
-        ? "Reading stopped. Start again whenever you're ready."
-        : `Quayside exports the image (${formatBytes(source.sizeBytes)}) through the engine and reads each layer once, without running it.`}
+        ? t("layerRead.local.cancelled", "Reading stopped. Start again whenever you're ready.")
+        : t("layerRead.local.body", "Quayside exports the image ({{size}}) through the engine and reads each layer once, without running it.", { size: formatBytes(source.sizeBytes) })}
     </PaneNote>
   );
 }
