@@ -22,6 +22,8 @@
       <string id="features_resource_saver_Help">Stops an engine after it sits idle and starts it again when a container, the Docker API or Quayside needs it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.resource-saver.</string>
       <string id="features_local_domains">Local domains and HTTPS</string>
       <string id="features_local_domains_Help">Opens containers at names such as web.shop.localhost over HTTPS, with a certificate authority that signs only .localhost names. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.local-domains.</string>
+      <string id="features_windows_containers">Windows containers</string>
+      <string id="features_windows_containers_Help">Runs Windows containers beside your Linux engine, with Docker's Windows engine as a service of Quayside's own. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.windows-containers.</string>
       <string id="features_usb_devices">USB devices</string>
       <string id="features_usb_devices_Help">Gives containers this computer's USB and serial devices: on Windows through usbipd-win and WSL, on Linux directly. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.usb-devices.</string>
       <string id="features_parallel_stacks">Parallel stacks</string>
@@ -216,6 +218,7 @@
     <presentationTable>
       <presentation id="features_resource_saver"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_local_domains"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_windows_containers"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_usb_devices"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_parallel_stacks"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_change_timeline"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>

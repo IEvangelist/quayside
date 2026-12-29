@@ -5,6 +5,8 @@
 //!   server. Waking starts the distro and the Docker service, as Start does.
 //! - A Podman machine: `podman machine stop` and `podman machine start`.
 //! - Apple's containers: `container system stop` and `container system start`.
+//! - Windows containers: Quayside's Windows engine service stops and starts, which setup let your
+//!   account do without an administrator.
 //! - WSL Containers stops its own session after `idleTimeout` seconds without use. Quayside only
 //!   lets go of it (its event stream and ready Docker API connections), so that timeout can run.
 //! - Docker Engine behind a context, native Docker and Podman on Linux, and remote engines don't
@@ -29,6 +31,8 @@ pub const WAKE_LIMIT: Duration = Duration::from_secs(60);
 /// What waking should take, from the spec: a WSL distro and a Podman machine or Apple's services.
 pub const DISTRO_BUDGET: Duration = Duration::from_secs(5);
 pub const MACHINE_BUDGET: Duration = Duration::from_secs(15);
+/// Windows containers' service starts its daemon on Windows itself, with no VM to boot.
+pub const SERVICE_BUDGET: Duration = Duration::from_secs(10);
 
 /// How an engine rests, or why it doesn't.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -40,6 +44,8 @@ pub enum Plan {
     Machine,
     /// Apple's container services.
     Apple,
+    /// Quayside's Windows engine service.
+    Service,
     /// WSL Containers, which stops its session after this many seconds once Quayside lets go.
     Release { idle_seconds: u32 },
     /// Never rests, and why.
@@ -58,6 +64,7 @@ impl Plan {
             Plan::Distro { distro } => format!("Stops its WSL distro, {distro}, when nothing else runs in it"),
             Plan::Machine => "Stops the Podman machine".into(),
             Plan::Apple => "Stops Apple's container services".into(),
+            Plan::Service => "Stops Quayside's Windows engine service, which your account may start again without an administrator".into(),
             Plan::Release { idle_seconds } => format!("Lets go of its session, which WSL Containers stops after {} idle", seconds_text(*idle_seconds)),
             Plan::Never { reason } => reason.clone(),
         }
@@ -68,6 +75,7 @@ impl Plan {
         match self {
             Plan::Distro { .. } => Some(DISTRO_BUDGET),
             Plan::Machine | Plan::Apple => Some(MACHINE_BUDGET),
+            Plan::Service => Some(SERVICE_BUDGET),
             Plan::Release { .. } | Plan::Never { .. } => None,
         }
     }
@@ -107,6 +115,7 @@ pub fn plan(backend: &Backend) -> Plan {
         }
         EngineKind::Podman => Plan::Machine,
         EngineKind::Apple => Plan::Apple,
+        EngineKind::WindowsContainers => Plan::Service,
     }
 }
 
@@ -121,6 +130,7 @@ pub fn plan_for_kind(kind: EngineKind) -> Plan {
         }
         EngineKind::Podman => Plan::Machine,
         EngineKind::Apple => Plan::Apple,
+        EngineKind::WindowsContainers => Plan::Service,
     }
 }
 
@@ -207,6 +217,10 @@ pub async fn rest(backend: &Backend, plan: &Plan) -> EngineResult<Result<Rested,
         Plan::Apple => {
             let exe = crate::engine::apple::cli().ok_or_else(|| EngineError::Unsupported("Apple's container CLI isn't installed.".into()))?;
             cli::run(&exe, &strings(&["system", "stop"]), ACTION_TIMEOUT).await?;
+            Ok(Ok(Rested::default()))
+        }
+        Plan::Service => {
+            crate::engine::windows::stop().await?;
             Ok(Ok(Rested::default()))
         }
     }
@@ -332,6 +346,10 @@ pub async fn wake(app: Option<&AppHandle>, backend: &Backend, plan: &Plan, machi
         Plan::Apple => {
             let (exe, args) = crate::engine::apple::start_command()?;
             cli::run(&exe, &args, ACTION_TIMEOUT).await?;
+            answers(backend).await.map(Some)
+        }
+        Plan::Service => {
+            crate::engine::windows::start().await?;
             answers(backend).await.map(Some)
         }
     }

@@ -5,9 +5,11 @@ import { updateStep, useEngineUpdateNotices, useEngineVersions, versionsOf } fro
 import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
+import { useNavigate } from "react-router";
 import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { enginesElsewhere, useEngine } from "../lib/engine";
+import { t, useT } from "../lib/i18n";
 import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
@@ -21,6 +23,7 @@ const updateUrls: Record<EngineInfo["kind"], string> = {
   docker: "https://docs.docker.com/engine/install/",
   podman: `https://podman.io/docs/installation#${platform === "linux" ? "installing-on-linux" : platform}`,
   apple: "https://github.com/apple/container/releases",
+  windows: "https://docs.docker.com/engine/install/binaries/#install-server-and-client-binaries-on-windows",
 };
 
 export function engineSentence(info: EngineInfo): string {
@@ -30,11 +33,12 @@ export function engineSentence(info: EngineInfo): string {
       return `Version ${s.version}.`;
     case "stopped":
       if (info.kind === "apple") return `Version ${s.version}. Apple's container services are stopped.`;
+      if (info.kind === "windows") return t("engines.windows.stopped", "Version {{version}}. Its service is stopped until Quayside needs it.", { version: s.version });
       return info.kind === "docker"
         ? `Version ${s.version}. Its WSL distro, ${s.machine}, is stopped.`
         : `Version ${s.version}. The ${s.machine} machine is stopped.`;
     case "setupRequired":
-      return `Version ${s.version}. ${s.reason}`;
+      return info.kind === "windows" ? s.reason : `Version ${s.version}. ${s.reason}`;
     case "outdated":
       return `Version ${s.version} is installed. Quayside needs ${s.minimum} or later.`;
     case "missing":
@@ -58,10 +62,12 @@ export interface EngineNextStep {
 /** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
+  const navigate = useNavigate();
   const { prepare, notify, installEngine, runTask, jobs } = useActivity();
   const { confirm } = useUi();
   const askBeforeSwitch = useAskBeforeSwitch();
   const versions = useEngineVersions();
+  const t = useT();
   const [running, setPending] = useState(false);
   // An engine job outlives this hook (the popover unmounts when it closes), so a start, set-up
   // or install still running keeps the button pending when it opens again.
@@ -158,6 +164,19 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
       };
     case "stopped":
     case "setupRequired": {
+      // Setting up Windows containers asks Windows for administrator approval, so it has a page
+      // that shows what changes first.
+      if (s.kind === "setupRequired" && info.kind === "windows") {
+        return {
+          label: t("engines.windows.setUp", "Set Up…"),
+          primary: false,
+          pending: false,
+          run: () => {
+            onDone?.();
+            navigate("/windows-containers");
+          },
+        };
+      }
       const title = s.kind === "stopped" ? `Start ${info.displayName}` : `Set Up ${info.displayName}`;
       return {
         label: s.kind === "stopped" ? "Start" : "Set Up",

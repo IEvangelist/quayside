@@ -79,6 +79,7 @@ mod saver;
 mod stacks;
 mod templates;
 mod testsessions;
+mod windows;
 mod wsl;
 
 // ───────────── What the server needs from the app ─────────────
@@ -677,6 +678,18 @@ pub const SPECS: &[Spec] = &[
     ),
     changer("attach_usb_device", "Attach USB Device", "Windows: attaches a shared USB device to WSL so containers can have it. Asks the user first.", false),
     changer("detach_usb_device", "Detach USB Device", "Windows: detaches a USB device from WSL, giving it back to Windows. Asks the user first.", false),
+    reader(
+        "get_windows_engine",
+        "Get Windows Containers",
+        "Windows containers on this PC: whether they can run, each setup step, what Set Up would change, and the isolation available.",
+    ),
+    Spec {
+        name: "check_windows_image",
+        title: "Check Windows Image",
+        description: "Whether a Windows image runs on this PC and how: process isolation needs its Windows build to match this PC's; Hyper-V isolation runs older builds. Reads the engine's copy, else the registry.",
+        effect: Effect::Read,
+        open_world: true,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -807,6 +820,11 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "domains", summary: "names that open containers over HTTPS", tools: &["list_local_domains"] },
     Toolset { name: "machines", summary: "Linux machines: WSL distros, Podman, Lima", tools: &["list_machines", "machine_action"] },
     Toolset { name: "devices", summary: "USB devices: list, attach to WSL, detach", tools: &["list_usb_devices", "attach_usb_device", "detach_usb_device"] },
+    Toolset {
+        name: "windows",
+        summary: "Windows containers' setup, and whether a Windows image runs here",
+        tools: &["get_windows_engine", "check_windows_image"],
+    },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -831,6 +849,8 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("list_usb_devices", crate::features::FeatureId::UsbDevices),
     ("attach_usb_device", crate::features::FeatureId::UsbDevices),
     ("detach_usb_device", crate::features::FeatureId::UsbDevices),
+    ("get_windows_engine", crate::features::FeatureId::WindowsContainers),
+    ("check_windows_image", crate::features::FeatureId::WindowsContainers),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1314,6 +1334,9 @@ fn schema(name: &str) -> Value {
         ),
         "get_image_update" => object(json!({ "image": tagged_image() }), &["image"]),
         "check_image_allowed" => object(json!({ "image": { "type": "string", "description": "Such as redis:7 or ghcr.io/owner/app:tag." } }), &["image"]),
+        "check_windows_image" => {
+            object(json!({ "image": { "type": "string", "description": "Like mcr.microsoft.com/windows/nanoserver:ltsc2022." } }), &["image"])
+        }
         "update_image" => {
             object(json!({ "image": tagged_image(), "recreate": { "type": "boolean", "description": "Recreate its containers. Default true." } }), &["image"])
         }
@@ -1582,6 +1605,8 @@ fn needs_engine(name: &str) -> bool {
             | "machine_action"
             | "list_usb_devices"
             | "detach_usb_device"
+            | "get_windows_engine"
+            | "check_windows_image"
     )
 }
 
@@ -1661,6 +1686,25 @@ const PUBLIC_REGISTRIES: [&str; 4] = ["docker.io", "mcr.microsoft.com", "ghcr.io
 /// and ones the engine's images already come from answer at once.
 fn registry_needs_approval(registry: &str, local: &[String]) -> bool {
     !PUBLIC_REGISTRIES.iter().any(|r| r.eq_ignore_ascii_case(registry)) && !local.iter().any(|r| r.eq_ignore_ascii_case(registry))
+}
+
+/// Asks before an agent's read reaches a registry that isn't public and that none of the engine's
+/// images come from.
+async fn approve_registry_read(ctx: &Ctx, spec: &Spec, reference: &str, consent: &mut Option<Consent>) -> Result<(), Stop> {
+    let registry = crate::layers::remote::parse_reference(reference)?.registry;
+    if PUBLIC_REGISTRIES.contains(&registry.as_str()) {
+        return Ok(());
+    }
+    let backend = ctx.host.backend()?;
+    if registry_needs_approval(&registry, &local_registries(&backend).await?) {
+        let title = format!("Read {reference} from {registry}?");
+        let detail = format!(
+            "{registry} isn't a registry any image on {} comes from. The agent will contact it to read {reference}'s manifest.",
+            backend.kind.display_name()
+        );
+        ask_with(ctx, spec, backend.kind, &confirm::registry_scope(&registry), title, detail, None, consent).await?;
+    }
+    Ok(())
 }
 
 /// An image reference: the characters a registry allows, nothing a shell or the engine would read differently.
@@ -2033,15 +2077,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             let a: RegistryArgs = parse(args)?;
             let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
             let platform = a.platform.as_deref().map(|p| operand(p, "platform")).transpose()?;
-            let registry = crate::layers::remote::parse_reference(&reference)?.registry;
-            if !PUBLIC_REGISTRIES.contains(&registry.as_str()) {
-                let backend = ctx.host.backend()?;
-                if registry_needs_approval(&registry, &local_registries(&backend).await?) {
-                    let title = format!("Read {reference} from {registry}?");
-                    let detail = format!("{registry} isn't a registry any image on {} comes from. The agent will contact it to read {reference}'s manifest.", backend.kind.display_name());
-                    ask_with(ctx, spec, backend.kind, &confirm::registry_scope(&registry), title, detail, None, consent).await?;
-                }
-            }
+            approve_registry_read(ctx, spec, &reference, consent).await?;
             Ok(render(crate::layers::oci::summary(&reference, platform.as_deref()).await?))
         }),
         "remove_image" => boxed(move || async move { remove_image(ctx, spec, parse(args)?, consent).await }),
@@ -2192,6 +2228,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "list_usb_devices" => boxed(move || async move { devices::list(ctx, parse(args)?).await.map(render) }),
         "attach_usb_device" => boxed(move || async move { devices::attach(ctx, spec, parse(args)?, consent).await }),
         "detach_usb_device" => boxed(move || async move { devices::detach(ctx, spec, parse(args)?, consent).await }),
+        "get_windows_engine" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            windows::engine().await.map(render)
+        }),
+        "check_windows_image" => boxed(move || async move { windows::check_image(ctx, spec, parse(args)?, consent).await.map(render) }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -2251,6 +2292,7 @@ async fn proxy_status(ctx: &Ctx) -> Result<Value, Stop> {
     let row = match backend.kind {
         EngineKind::Wslc => engines::wslc_state(),
         EngineKind::Apple => engines::apple_state(&crate::http::config()),
+        EngineKind::WindowsContainers => engines::windows_state(),
         EngineKind::Docker | EngineKind::Podman => engines::status(&backend, false).await,
     };
     let additions = containers::current().await;
@@ -2287,6 +2329,7 @@ async fn registry_mirrors(backend: &crate::engine::Backend) -> Value {
     let row = match backend.kind {
         EngineKind::Wslc => engines::wslc_state(),
         EngineKind::Apple => engines::apple_state(),
+        EngineKind::WindowsContainers => engines::windows_state(),
         EngineKind::Docker | EngineKind::Podman => engines::status(backend, false).await,
     };
     let health = probe::health(&mirrors::effective(), false).await;
@@ -2634,6 +2677,9 @@ struct PortabilityArgs {
 
 /// Reads the app's compose file or the container's settings; no engine runs anything.
 async fn portability(ctx: &Ctx, a: PortabilityArgs) -> Result<Value, Stop> {
+    if a.engine == Some(EngineKind::WindowsContainers) {
+        return Err(Stop::Invalid("Portability compares the engines that run Linux images. Windows containers run Windows images only.".into()));
+    }
     let backend = ctx.host.backend()?;
     let here = crate::portability::Context::here();
     let report = match (a.app, a.container) {
@@ -4932,7 +4978,7 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
             return Err(Stop::Invalid(format!("{on} can't give this container GPUs: {}", gpus.summary)));
         }
         run.gpu_driver = gpus.driver;
-        detail.push_str(&format!("\nGPUs: every GPU {on} gives containers ({})", gpus.apis.iter().map(|a| a.label()).collect::<Vec<_>>().join(", ")));
+        detail.push_str(&format!("\nGPUs: every GPU {on} gives containers ({})", gpus.apis.iter().map(|a| a.label_on(engine)).collect::<Vec<_>>().join(", ")));
     }
     // The proxy and certificates Settings > Network gives new containers, said in the prompt too.
     let additions = crate::engine::proxy::containers::current().await;

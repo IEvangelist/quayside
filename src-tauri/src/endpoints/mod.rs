@@ -160,6 +160,7 @@ fn engine_key(engine: EngineKind) -> &'static str {
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
     }
 }
 

@@ -145,20 +145,88 @@ pub fn cpus() -> u32 {
 
 /// The engines a process works for on Windows, by its image name: WSL Containers' session VMs
 /// (`vmmemwslc-cli-<user>`) and its session host; WSL's VM (`vmmemWSL`, or `vmmem` from older WSL),
-/// where Docker Engine and Podman's machine run in distros; and their helpers on Windows, Docker
-/// Desktop's included.
+/// where Docker Engine and Podman's machine run in distros; their helpers on Windows, Docker
+/// Desktop's included; and Windows containers' daemon and each container's execution agent.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn windows_engines(image: &str) -> &'static [EngineKind] {
-    let lower = image.to_ascii_lowercase();
-    let name = lower.strip_suffix(".exe").unwrap_or(&lower);
-    match name {
+    let name = stem(image);
+    match name.as_str() {
         "vmmemwsl" | "vmmem" => &[EngineKind::Docker, EngineKind::Podman],
         "wslcsession" => &[EngineKind::Wslc],
         "com.docker.backend" | "com.docker.build" => &[EngineKind::Docker],
         "gvproxy" | "win-sshproxy" => &[EngineKind::Podman],
+        // A daemon on Windows itself runs Windows containers only, whoever installed it.
+        "dockerd" | "containerd-shim-runhcs-v1" | CEXECSVC => &[EngineKind::WindowsContainers],
         _ if name.starts_with("vmmemwslc") => &[EngineKind::Wslc],
         _ => &[],
     }
+}
+
+/// An image name in lower case, without `.exe`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn stem(image: &str) -> String {
+    let lower = image.to_ascii_lowercase();
+    match lower.strip_suffix(".exe") {
+        Some(name) => name.to_string(),
+        None => lower,
+    }
+}
+
+/// The agent each Windows container runs its processes under.
+const CEXECSVC: &str = "cexecsvc";
+
+/// A process as Windows lists it.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct WindowsProc {
+    pub pid: u32,
+    /// The process that started it, which may have exited since and left its pid to another.
+    pub ppid: u32,
+    pub name: String,
+    /// When it started, in 100-nanosecond ticks.
+    pub started: u64,
+    pub cpu_s: f64,
+}
+
+/// The engines' processes on Windows: the ones `windows_engines` names, and every process under a
+/// Windows container's execution agent, which is what a process-isolated container runs. A
+/// container's processes sit on this computer with ordinary names (`cmd.exe`, `w3wp.exe`), so only
+/// where they hang tells them apart. A child can't start before its parent, which tells a pid
+/// Windows handed on from one that's still the parent.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn windows_procs(all: &[WindowsProc]) -> Vec<Proc> {
+    use std::collections::HashMap;
+    let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
+    for (i, p) in all.iter().enumerate() {
+        if p.ppid != p.pid {
+            children.entry(p.ppid).or_default().push(i);
+        }
+    }
+    let mut engines: Vec<&'static [EngineKind]> = all.iter().map(|p| windows_engines(&p.name)).collect();
+    for (i, _) in all.iter().enumerate().filter(|(_, p)| stem(&p.name) == CEXECSVC) {
+        let mut stack = vec![i];
+        while let Some(parent) = stack.pop() {
+            for &child in children.get(&all[parent].pid).into_iter().flatten() {
+                if all[child].started >= all[parent].started && engines[child].is_empty() {
+                    engines[child] = &[EngineKind::WindowsContainers];
+                    stack.push(child);
+                }
+            }
+        }
+    }
+    all.iter()
+        .zip(engines)
+        .filter(|(_, engines)| !engines.is_empty())
+        .map(|(p, engines)| Proc {
+            pid: p.pid,
+            started: p.started,
+            name: p.name.clone(),
+            engines: engines.to_vec(),
+            shared: false,
+            cpu_s: p.cpu_s,
+            energy_j: None,
+        })
+        .collect()
 }
 
 /// Settles which of Windows' VM processes are WSL's: `vmmemWSL` when it's there, and otherwise a
@@ -335,6 +403,8 @@ mod tests {
         assert_eq!(windows_engines("gvproxy.exe"), [EngineKind::Podman]);
         assert!(windows_engines("Docker Desktop.exe").is_empty(), "its window isn't the engine");
         assert!(windows_engines("vmcompute.exe").is_empty());
+        assert_eq!(windows_engines("dockerd.exe"), [EngineKind::WindowsContainers], "a daemon on Windows runs Windows containers");
+        assert_eq!(windows_engines("CExecSvc.exe"), [EngineKind::WindowsContainers]);
 
         let with = |names: &[&str]| settle_windows(names.iter().map(|n| proc(n)).collect()).into_iter().map(|p| (p.name, p.shared)).collect::<Vec<_>>();
         assert_eq!(
@@ -344,6 +414,28 @@ mod tests {
         );
         assert_eq!(with(&["vmmem"]), [("vmmem".to_string(), true)], "older WSL's lone vmmem");
         assert!(with(&["vmmem", "vmmem"]).is_empty(), "two plain vmmems can't be told apart");
+    }
+
+    #[test]
+    fn windows_counts_what_each_container_runs_under_its_agent() {
+        let p = |pid: u32, ppid: u32, name: &str, started: u64| WindowsProc { pid, ppid, name: name.into(), started, cpu_s: f64::from(pid) };
+        let all = [
+            p(4, 0, "System", 0),
+            p(900, 700, "dockerd.exe", 10),
+            p(1000, 640, "CExecSvc.exe", 20),
+            p(1001, 1000, "cmd.exe", 21),
+            p(1002, 1001, "w3wp.exe", 22),
+            // Started before the agent, so its parent was an earlier process with the agent's pid.
+            p(2000, 1000, "notepad.exe", 5),
+            p(3000, 1, "cmd.exe", 30),
+            p(3001, 3000, "vmmemWSL", 31),
+        ];
+        let found = windows_procs(&all);
+        let of = |e: EngineKind| found.iter().filter(|p| p.engines == [e]).map(|p| p.pid).collect::<Vec<_>>();
+        assert_eq!(of(EngineKind::WindowsContainers), [900, 1000, 1001, 1002]);
+        assert!(!found.iter().any(|p| p.pid == 2000), "a pid Windows handed on isn't the agent's child");
+        assert!(!found.iter().any(|p| p.pid == 3000), "a cmd.exe of yours isn't a container's");
+        assert_eq!(found.iter().find(|p| p.pid == 3001).map(|p| p.engines.clone()), Some(vec![EngineKind::Docker, EngineKind::Podman]), "names still decide");
     }
 
     #[test]

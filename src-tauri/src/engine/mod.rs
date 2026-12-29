@@ -32,6 +32,7 @@ pub mod reset;
 pub mod location;
 pub mod versions;
 pub mod volumes;
+pub mod windows;
 pub mod wsl;
 mod wslc;
 
@@ -204,6 +205,28 @@ pub struct RunSpec {
     /// Podman secrets the container gets, as files or environment variables (`--secret`).
     #[serde(default)]
     pub secrets: Vec<crate::podman::secrets::SecretMount>,
+    /// How a Windows container is isolated (`--isolation`): unset uses the engine's default,
+    /// process isolation (`engine::windows`).
+    #[serde(default)]
+    pub isolation: Option<Isolation>,
+}
+
+/// How a Windows container runs: `process` shares this PC's kernel, so the image has to be built
+/// for this PC's Windows; `hyperv` gives it a small VM with the image's own kernel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Isolation {
+    Process,
+    Hyperv,
+}
+
+impl Isolation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Isolation::Process => "process",
+            Isolation::Hyperv => "hyperv",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -377,17 +400,25 @@ async fn detect_engine(kind: EngineKind) -> Detection {
         EngineKind::Docker => docker::detect().await,
         EngineKind::Podman => podman::detect().await,
         EngineKind::Apple => apple::detect().await,
+        EngineKind::WindowsContainers => windows::detect().await,
     }
 }
 
+/// The engines this OS can run that Quayside shows now: Windows containers only while their Labs
+/// flag is on.
+pub fn shown_here() -> impl Iterator<Item = EngineKind> {
+    EngineKind::HERE.iter().copied().filter(|kind| *kind != EngineKind::WindowsContainers || windows::listed())
+}
+
 /// Detects every engine this OS can run, at once. Apple's is looked for only on Macs with Apple
-/// silicon: elsewhere a `container` program is something else.
+/// silicon: elsewhere a `container` program is something else. Windows containers are looked for
+/// only while their Labs flag is on.
 pub async fn detect_here() -> Vec<Detection> {
-    let apple = async {
-        if EngineKind::HERE.contains(&EngineKind::Apple) { Some(detect(EngineKind::Apple).await) } else { None }
-    };
-    let (wslc, docker, podman, apple) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman), apple);
-    [wslc, docker, podman].into_iter().chain(apple).filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
+    let apple = async { if EngineKind::HERE.contains(&EngineKind::Apple) { Some(detect(EngineKind::Apple).await) } else { None } };
+    let windows =
+        async { if shown_here().any(|kind| kind == EngineKind::WindowsContainers) { Some(detect(EngineKind::WindowsContainers).await) } else { None } };
+    let (wslc, docker, podman, apple, windows) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman), apple, windows);
+    [wslc, docker, podman].into_iter().chain(apple).chain(windows).filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
 }
 
 /// The oldest version of each engine Quayside supports.
@@ -397,6 +428,7 @@ pub fn minimum_version(kind: EngineKind) -> &'static str {
         EngineKind::Docker => docker::MINIMUM_VERSION,
         EngineKind::Podman => podman::MINIMUM_VERSION,
         EngineKind::Apple => apple::MINIMUM_VERSION,
+        EngineKind::WindowsContainers => windows::MINIMUM_VERSION,
     }
 }
 
@@ -407,6 +439,8 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         }
         EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't pause. Stop the container instead.".into() },
         EngineKind::Docker | EngineKind::Podman => Support::Available,
+        // Set with the rest of what Windows containers can't do, below.
+        EngineKind::WindowsContainers => Support::Available,
     };
     let mut capabilities = vec![
         Capability { feature: "containers.pause", support: pause },
@@ -430,6 +464,13 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     capabilities.push(Capability { feature: crate::netdiag::doctor::SOURCE_CAPABILITY, support: crate::netdiag::doctor::source_support(kind) });
     capabilities.extend(crate::podman::capabilities(kind));
     capabilities.push(Capability { feature: "devices.usb", support: usb_support(kind) });
+    if kind == EngineKind::WindowsContainers {
+        for c in &mut capabilities {
+            if let Some(reason) = windows::unsupported(c.feature) {
+                c.support = Support::Unsupported { reason: reason.into() };
+            }
+        }
+    }
     capabilities
 }
 
@@ -438,6 +479,7 @@ pub fn usb_support(kind: EngineKind) -> Support {
     match kind {
         EngineKind::Wslc => Support::Unsupported { reason: crate::usb::WSLC_REASON.into() },
         EngineKind::Apple => Support::Unsupported { reason: crate::usb::APPLE_REASON.into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: crate::usb::WINDOWS_REASON.into() },
         _ if cfg!(target_os = "macos") => Support::Unsupported { reason: crate::usb::MAC_REASON.into() },
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     }
@@ -447,7 +489,7 @@ pub fn usb_support(kind: EngineKind) -> Support {
 /// Podman 5.1 added `update --restart`; older machines get a note from detection.
 pub fn update_support(kind: EngineKind) -> Support {
     match kind {
-        EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Docker | EngineKind::Podman | EngineKind::WindowsContainers => Support::Available,
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't change a container in place, so Quayside recreates it with the new settings.".into() }
         }
@@ -455,10 +497,55 @@ pub fn update_support(kind: EngineKind) -> Support {
     }
 }
 
-/// WSL Containers, Docker Engine and Apple's containers (through Quayside's `docker` CLI) share
-/// Docker's CLI shape and Go-template JSON output.
+/// WSL Containers, Docker Engine, Apple's containers (through Quayside's `docker` CLI) and Docker's
+/// Windows engine share Docker's CLI shape and Go-template JSON output.
 fn docker_style(kind: EngineKind) -> bool {
-    matches!(kind, EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple)
+    matches!(kind, EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers)
+}
+
+/// An absolute path inside a Windows container: `C:\data`, `c:/data`, or a named pipe such as
+/// `\\.\pipe\docker_engine`, which Windows containers can mount too.
+pub(crate) fn windows_container_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/') && !path[2..].contains(':');
+    let pipe = path.len() > 9 && (path.starts_with(r"\\.\pipe\") || path.starts_with("//./pipe/")) && !path.contains(':');
+    (drive || pipe) && !path.chars().any(|c| c.is_control() || c == ',')
+}
+
+/// What Windows containers can't take from a run spec, said before the engine is asked.
+fn windows_options(spec: &RunSpec) -> EngineResult<()> {
+    let refuse = |what: &str| Err(EngineError::Unsupported(format!("Windows containers can't {what}.")));
+    if spec.init {
+        return refuse("run an init process (init: true)");
+    }
+    if spec.privileged {
+        return refuse("run privileged");
+    }
+    if spec.read_only {
+        return refuse("have a read-only root filesystem");
+    }
+    if !spec.cap_add.is_empty() || !spec.cap_drop.is_empty() {
+        return refuse("add or drop Linux capabilities");
+    }
+    if !spec.sysctls.is_empty() {
+        return refuse("set Linux kernel parameters (sysctls)");
+    }
+    if !spec.ulimits.is_empty() {
+        return refuse("set ulimits");
+    }
+    if spec.shm_size.is_some() {
+        return refuse("set the size of /dev/shm");
+    }
+    if spec.security_opt.iter().any(|o| !o.starts_with("credentialspec=")) {
+        return refuse("take security options other than credentialspec, for a group managed service account");
+    }
+    if spec.devices.iter().any(|d| !d.starts_with("class/") && !d.starts_with("class://")) {
+        return refuse("take Linux devices. Pass a device class instead, such as class/5B45201D-F2F2-4F3B-85BB-30FF1F953599 for the GPU");
+    }
+    if spec.gpus.any() && spec.isolation == Some(Isolation::Hyperv) {
+        return refuse("reach the GPU with Hyper-V isolation. Choose process isolation");
+    }
+    Ok(())
 }
 
 /// What removing every unused image may delete when some are pinned: the references (`repo:tag`)
@@ -644,7 +731,9 @@ impl Backend {
     pub async fn stats(&self) -> EngineResult<Vec<ContainerStats>> {
         let args = match self.kind {
             EngineKind::Wslc => strings(&["stats", "--no-trunc", "--format", "json"]),
-            EngineKind::Docker | EngineKind::Apple => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
+            EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers => {
+                strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"])
+            }
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         let out = self.run(args, QUERY_TIMEOUT).await?;
@@ -656,7 +745,9 @@ impl Backend {
         let name = operand(container, "container")?;
         let mut args = match self.kind {
             EngineKind::Wslc => return Ok(self.stats().await?.into_iter().find(|s| s.name == name)),
-            EngineKind::Docker | EngineKind::Apple => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
+            EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers => {
+                strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"])
+            }
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         args.push(name);
@@ -802,9 +893,13 @@ impl Backend {
             }
             args.extend(["--env".into(), name.clone()]);
         }
+        let windows = self.kind == EngineKind::WindowsContainers;
         for volume in &spec.volumes {
             let target = volume.target.trim();
-            if !target.starts_with('/') || target.contains(':') {
+            if windows && !windows_container_path(target) {
+                return Err(EngineError::InvalidInput(format!("“{target}” must be an absolute path inside the container, like C:\\data.")));
+            }
+            if !windows && (!target.starts_with('/') || target.contains(':')) {
                 return Err(EngineError::InvalidInput(format!("“{target}” must be an absolute path inside the container, like /data.")));
             }
             // No source: an anonymous volume the engine creates for this container.
@@ -868,7 +963,10 @@ impl Backend {
             args.extend(["--user".into(), operand(user, "user")?]);
         }
         if let Some(workdir) = spec.workdir.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
-            if !workdir.starts_with('/') {
+            if windows && !windows_container_path(workdir) {
+                return Err(EngineError::InvalidInput("The working directory must be an absolute path, like C:\\app.".into()));
+            }
+            if !windows && !workdir.starts_with('/') {
                 return Err(EngineError::InvalidInput("The working directory must be an absolute path, like /app.".into()));
             }
             args.extend(["--workdir".into(), workdir.into()]);
@@ -878,6 +976,9 @@ impl Backend {
         }
         if let Some(hostname) = spec.hostname.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
             args.extend(["--hostname".into(), operand(hostname, "host name")?]);
+        }
+        if windows && !spec.tmpfs.is_empty() {
+            return Err(EngineError::Unsupported("Windows containers have no tmpfs mounts. Mount a volume instead.".into()));
         }
         for path in &spec.tmpfs {
             if !path.starts_with('/') {
@@ -943,6 +1044,11 @@ impl Backend {
     fn args_options(&self, spec: &RunSpec, args: &mut Vec<String>) -> EngineResult<()> {
         let wslc = self.kind == EngineKind::Wslc;
         let refuse = |what: &str| Err(EngineError::Unsupported(format!("WSL Containers can't {what}. Docker Engine and Podman can.")));
+        if self.kind == EngineKind::WindowsContainers {
+            windows_options(spec)?;
+        } else if spec.isolation.is_some() {
+            return Err(EngineError::Unsupported("Isolation is a choice for Windows containers only.".into()));
+        }
         if wslc {
             if spec.init {
                 return refuse("run an init process in a container (init: true)");
@@ -1040,8 +1146,14 @@ impl Backend {
             match self.kind {
                 EngineKind::Wslc => return refuse("choose a container runtime"),
                 EngineKind::Apple => return Err(EngineError::Unsupported("Apple containers each run in their own VM already; there's no runtime to choose.".into())),
+                EngineKind::WindowsContainers => {
+                    return Err(EngineError::Unsupported("Windows containers choose between process and Hyper-V isolation instead of a runtime.".into()));
+                }
                 EngineKind::Docker | EngineKind::Podman => args.extend(["--runtime".into(), operand(runtime, "runtime")?]),
             }
+        }
+        if let Some(isolation) = spec.isolation {
+            args.extend(["--isolation".into(), isolation.as_str().into()]);
         }
         crate::podman::pods::args_pod(self.kind, spec, args)?;
         crate::podman::secrets::args_secrets(self.kind, &spec.secrets, args)?;
@@ -1145,7 +1257,7 @@ impl Backend {
                 // (`crate::savepoints`) are kept out by their label. WSL Containers prunes only
                 // anonymous volumes.
                 let mut args = strings(&["volume", "prune", "--force"]);
-                if matches!(self.kind, EngineKind::Podman | EngineKind::Docker) {
+                if matches!(self.kind, EngineKind::Podman | EngineKind::Docker | EngineKind::WindowsContainers) {
                     args.extend(["--filter".into(), format!("label!={}", crate::savepoints::LABEL)]);
                 }
                 args
@@ -1219,7 +1331,7 @@ impl Backend {
     }
 
     pub fn args_events(&self) -> Vec<String> {
-        let format = if matches!(self.kind, EngineKind::Docker | EngineKind::Apple) { "{{json .}}" } else { "json" };
+        let format = if matches!(self.kind, EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers) { "{{json .}}" } else { "json" };
         self.argv(strings(&["events", "--format", format]))
     }
 
@@ -1239,6 +1351,7 @@ impl Backend {
                 None => Err(EngineError::Unsupported(docker::START_HINT.into())),
             },
             EngineKind::Apple => Err(EngineError::Unsupported("Apple's services start with `container system start`.".into())),
+            EngineKind::WindowsContainers => Err(EngineError::Unsupported("Quayside starts the Windows engine's service itself.".into())),
         }
     }
 
@@ -1266,6 +1379,7 @@ impl Backend {
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers doesn't need a machine.".into())),
             EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
             EngineKind::Apple => Err(EngineError::Unsupported("Quayside downloads its docker CLI to set up Apple's containers.".into())),
+            EngineKind::WindowsContainers => Err(windows::setup::prepare_refusal()),
         }
     }
 
@@ -1275,10 +1389,14 @@ impl Backend {
             (EngineKind::Wslc, ObjectType::Image) => &["images", "--no-trunc", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Volume) => &["volume", "list", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Network) => &["network", "list", "--format", "json"],
-            (EngineKind::Docker | EngineKind::Apple, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker | EngineKind::Apple, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker | EngineKind::Apple, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
-            (EngineKind::Docker | EngineKind::Apple, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers, ObjectType::Container) => {
+                &["ps", "--all", "--no-trunc", "--format", "{{json .}}"]
+            }
+            (EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers, ObjectType::Network) => {
+                &["network", "ls", "--no-trunc", "--format", "{{json .}}"]
+            }
             (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--format", "json"],
             (EngineKind::Podman, ObjectType::Image) => &["images", "--format", "json"],
             (EngineKind::Podman, ObjectType::Volume) => &["volume", "ls", "--format", "json"],

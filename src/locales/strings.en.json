@@ -1,6 +1,29 @@
 {
+	"engines": {
+		"windows": {
+			"setUp": "Set Up…",
+			"stopped": "Version {{version}}. Its service is stopped until Quayside needs it."
+		}
+	},
+	"explore": {
+		"manifest": {
+			"notWindows": "Not a Windows image",
+			"runsHere": "Runs Here",
+			"windowsBuild": "The Windows build this image is for"
+		},
+		"tags": {
+			"fitLoading": "Loading",
+			"fitNotWindows": "Not a Windows image, as far as the registry says",
+			"fitUnknown": "Unknown",
+			"runsHere": "Runs Here"
+		}
+	},
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
+	},
+	"images": {
+		"fitNotRead": "Not read",
+		"runsHere": "Runs Here"
 	},
 	"nav": {
 		"devices": "Devices"
@@ -8,6 +31,18 @@
 	"palette": {
 		"go": {
 			"devices": "Go to Devices"
+		}
+	},
+	"run": {
+		"isolation": {
+			"gpu": "Containers with Hyper-V isolation can't reach the GPU. Choose Process, or no GPU.",
+			"hint": "Process isolation shares this PC's kernel. Hyper-V isolation gives the container a small VM with the image's own kernel, so images built for older Windows run too.",
+			"hypervOff": "Process isolation shares this PC's kernel. Hyper-V isolation needs Hyper-V, which is off on this PC: Windows Containers' setup page turns it on.",
+			"label": "Isolation",
+			"process": "Process"
+		},
+		"volumes": {
+			"windowsPath": "Use an absolute path inside the container, like C:\\data."
 		}
 	},
 	"settings": {
@@ -152,5 +187,15 @@
 			"title": "Startup"
 		},
 		"title": "Settings"
+	},
+	"welcome": {
+		"about": {
+			"windows": "Docker's Windows engine, as a Windows service Quayside sets up. Runs Windows containers, such as Server Core and Nano Server images, beside your Linux engine."
+		},
+		"lede": {
+			"both": "Quayside runs Linux containers on {{engines}}, and Windows containers on Windows Containers.",
+			"linux": "Quayside runs Linux containers on {{engines}}.",
+			"windows": "Quayside runs Windows containers on Windows Containers."
+		}
 	}
 }

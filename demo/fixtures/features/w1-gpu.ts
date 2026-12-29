@@ -172,6 +172,21 @@ function appleRow(): EngineGpus {
   return { ...base("apple", "Apple Containers"), state: "unsupported", summary, check: { kind: "none", reason: summary } };
 }
 
+function windowsRow(): EngineGpus {
+  const name = "Windows Containers";
+  if (!host.gpus.length) return noGpu("windows", name, "Windows has no GPU to give containers on this PC.");
+  const summary = `Containers with process isolation get ${named(host.gpus)} through DirectX, with the GPU's device class. Containers with Hyper-V isolation get none.`;
+  return {
+    ...base("windows", name),
+    summary,
+    apis: ["directx"],
+    all: true,
+    driver: "directx",
+    chooseNote: "Windows containers reach every GPU through DirectX's device class, or none, so they can't take a list or a count. Choose All.",
+    check: { kind: "none", reason: "Check GPU runs a Linux image, so it can't check Windows containers. Run your own Windows image with All GPUs to try it." },
+  };
+}
+
 function status(engine: EngineKind): EngineGpus {
   switch (engine) {
     case "wslc":
@@ -182,6 +197,8 @@ function status(engine: EngineKind): EngineGpus {
       return podman();
     case "apple":
       return appleRow();
+    case "windows":
+      return windowsRow();
   }
 }
 

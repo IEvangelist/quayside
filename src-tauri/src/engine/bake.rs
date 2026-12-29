@@ -43,6 +43,7 @@ pub fn bake_support(kind: EngineKind) -> Support {
         },
         EngineKind::Podman => Support::Unsupported { reason: "Podman builds with Buildah, which has no Bake. Build each image on its own, or use Docker Engine to bake.".into() },
         EngineKind::Apple => Support::Unsupported { reason: "Apple's builder has no Bake. Build each image on its own.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 

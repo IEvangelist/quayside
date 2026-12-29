@@ -53,6 +53,9 @@ pub fn location_support(kind: EngineKind, prefix: &[String]) -> Support {
         EngineKind::Docker if wsl::distro_of(prefix).is_none() => Support::Unsupported {
             reason: "This Docker Engine runs outside a WSL distro Quayside manages, such as Docker Desktop's. Set its disk location where it's hosted.".into(),
         },
+        EngineKind::WindowsContainers => {
+            Support::Unsupported { reason: "Only administrators can open the Windows engine's data folder, so Quayside doesn't move it yet.".into() }
+        }
         _ => Support::Available,
     }
 }
@@ -356,7 +359,7 @@ impl Backend {
         match self.kind {
             EngineKind::Docker => wsl::distro_of(&self.prefix).map(str::to_string),
             EngineKind::Podman => self.podman_machine().await,
-            EngineKind::Wslc | EngineKind::Apple => None,
+            EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => None,
         }
     }
 
@@ -370,6 +373,16 @@ impl Backend {
                 path: None,
                 size_bytes: None,
                 support: Support::Unsupported { reason },
+                custom: false,
+            };
+        }
+        if self.kind == EngineKind::WindowsContainers {
+            // Its folder belongs to administrators, so this account can see where it is but not its size.
+            return DataLocation {
+                detail: "Images, containers and volumes, in a folder only administrators can open".into(),
+                path: Some(super::windows::data_root()),
+                size_bytes: None,
+                support: location_support(self.kind, &self.prefix),
                 custom: false,
             };
         }
@@ -451,6 +464,9 @@ impl Backend {
                 self.run(vec!["machine".into(), "start".into(), machine], ACTION_TIMEOUT).await.map(drop)
             }
             EngineKind::Apple => Err(EngineError::Unsupported("Apple keeps its containers' data in its own folder, which Quayside doesn't move.".into())),
+            EngineKind::WindowsContainers => {
+                Err(EngineError::Unsupported("Only administrators can open the Windows engine's data folder, so Quayside doesn't move it yet.".into()))
+            }
         }
     }
 

@@ -359,6 +359,13 @@ function initialRow(engine: EngineKind): EngineMirrors {
       return row("wslc", "WSL Containers", "unsupported", "WSL Containers has no mirror setting: its settings.yaml has none, so it pulls from each registry directly. Quayside's own reads still go through your mirrors.");
     case "apple":
       return row("apple", "Apple Containers", "unsupported", "Apple's container tool has no mirror setting, only a default registry, so it pulls from each registry directly. Quayside's own reads still go through your mirrors.");
+    case "windows":
+      return row(
+        "windows",
+        "Windows Containers",
+        "unsupported",
+        "Quayside can't set the Windows engine's mirrors yet: they go in its daemon.json, in a folder only administrators can change. It pulls from each registry directly. Quayside's own reads still go through your mirrors.",
+      );
     case "podman":
       if (onLinux) return podmanConfRow();
       return row("podman", "Podman", "stopped", "Podman machine podman-machine-default is stopped. Start it to check its mirrors.");

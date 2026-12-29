@@ -104,6 +104,11 @@ pub const DRI: &str = "/dev/dri";
 
 pub const APPLE_REASON: &str = "Apple containers each run in their own VM, and Apple's Virtualization framework gives Linux VMs no GPU.";
 pub const WSLC_ALL_OR_NONE: &str = "WSL Containers gives a container every GPU or none, so it can't take a list. Choose All.";
+/// DirectX's GPU device class, which gives a process-isolated Windows container every GPU
+/// Windows has (learn.microsoft.com/virtualization/windowscontainers/deploy-containers/gpu-acceleration).
+pub const WINDOWS_GPU_CLASS: &str = "class/5B45201D-F2F2-4F3B-85BB-30FF1F953599";
+pub const WINDOWS_ALL_OR_NONE: &str =
+    "Windows containers reach every GPU through DirectX's device class, or none, so they can't take a list or a count. Choose All.";
 
 /// A GPU index, NVIDIA UUID (`GPU-…`, `MIG-…`) or CDI device name (`nvidia.com/gpu=0`).
 fn device_id(id: &str) -> EngineResult<String> {
@@ -127,6 +132,10 @@ pub fn args(kind: EngineKind, gpus: &Gpus, driver: Option<GpuDriver>) -> EngineR
         EngineKind::Wslc => match gpus {
             Gpus::Devices(_) => Err(EngineError::Unsupported(WSLC_ALL_OR_NONE.into())),
             _ => Ok(strings(&["--gpus", "all"])),
+        },
+        EngineKind::WindowsContainers => match gpus {
+            Gpus::Devices(_) | Gpus::Count(_) => Err(EngineError::Unsupported(WINDOWS_ALL_OR_NONE.into())),
+            _ => Ok(vec!["--device".into(), WINDOWS_GPU_CLASS.into()]),
         },
         EngineKind::Docker | EngineKind::Podman => {
             let fallback = if kind == EngineKind::Podman { GpuDriver::Cdi } else { GpuDriver::Nvidia };
@@ -285,7 +294,7 @@ pub fn from_inspect(value: &Value) -> Option<(Gpus, Option<GpuDriver>)> {
     if !nvidia.is_empty() {
         return Some((Gpus::Devices(nvidia), Some(GpuDriver::Nvidia)));
     }
-    if paths.iter().any(|p| p == DXG) {
+    if paths.iter().any(|p| p == DXG || p.eq_ignore_ascii_case(WINDOWS_GPU_CLASS) || p.eq_ignore_ascii_case(&WINDOWS_GPU_CLASS.replace("class/", "class://"))) {
         return Some((Gpus::All, Some(GpuDriver::Directx)));
     }
     if paths.iter().any(|p| p == DRI || p.starts_with("/dev/dri/")) {
@@ -360,7 +369,7 @@ impl Backend {
                     note_wslc_list(&list);
                 }
                 EngineKind::Apple => remember(self.kind, unknown.iter().map(|id| (id.clone(), None))),
-                EngineKind::Docker | EngineKind::Podman => {
+                EngineKind::Docker | EngineKind::Podman | EngineKind::WindowsContainers => {
                     let mut args =
                         if self.kind == EngineKind::Podman { strings(&["container", "inspect"]) } else { strings(&["inspect", "--type", "container"]) };
                     args.extend(unknown.iter().cloned());

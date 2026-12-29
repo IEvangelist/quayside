@@ -513,6 +513,7 @@ mod tests {
 
     #[test]
     fn two_looks_make_a_sample_of_each_engine() {
+        assert_eq!(label(Os::Windows, EngineKind::WindowsContainers, false), "Windows Containers' processes", "they run on Windows itself, with no VM");
         let mut s = Sampler::new(Os::Windows, 16);
         let session = |cpu| vm("vmmemwslc-cli-you", &[EngineKind::Wslc], cpu);
         s.step(0, look(100.0, 1000.0, vec![session(50.0)], on_battery(10.0)), |_| Some(false));

@@ -1,0 +1,10 @@
+{
+  "version": "29.10.2",
+  "dockerdSha256": "0d702ccb43a33d9dc6671e513194aa31cdaedb2a2661f0ae17910636a3defed2",
+  "programDir": "C:\\Program Files\\Quayside Windows Engine",
+  "dataRoot": "C:\\ProgramData\\Quayside Windows Engine",
+  "account": "CONTOSO\\dana",
+  "restartPending": true,
+  "hyperv": false,
+  "installedAt": 1798300800
+}

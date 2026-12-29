@@ -48,7 +48,7 @@ pub fn rename_support(kind: EngineKind) -> Support {
         EngineKind::Apple => Support::Unsupported {
             reason: "Apple containers use their name as their ID, so it can't change. Duplicate the container with a new name instead.".into(),
         },
-        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman | EngineKind::WindowsContainers => Support::Available,
     }
 }
 
@@ -58,19 +58,30 @@ pub fn commit_details_support(kind: EngineKind) -> Support {
             reason: "Apple containers keep no message or author with a committed image, and take a snapshot of a running container instead of pausing it."
                 .into(),
         },
-        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman | EngineKind::WindowsContainers => Support::Available,
     }
 }
 
-/// This feature's entries in `engine::capabilities`. Duplicate, commit and export work on every
-/// engine; they're listed so the UI reads one answer for each action, and detection can override it.
+/// Docker's Windows engine has no export: `docker export` refuses Windows containers.
+pub fn export_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::WindowsContainers => Support::Unsupported {
+            reason: "Docker's Windows engine can't export a container's files. Commit the container to an image and save that instead.".into(),
+        },
+        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => Support::Available,
+    }
+}
+
+/// This feature's entries in `engine::capabilities`. Duplicate and commit work on every engine, and
+/// export everywhere but Windows containers; they're listed so the UI reads one answer for each
+/// action, and detection can override it.
 pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     vec![
         Capability { feature: RENAME, support: rename_support(kind) },
         Capability { feature: DUPLICATE, support: Support::Available },
         Capability { feature: COMMIT, support: Support::Available },
         Capability { feature: COMMIT_DETAILS, support: commit_details_support(kind) },
-        Capability { feature: EXPORT, support: Support::Available },
+        Capability { feature: EXPORT, support: export_support(kind) },
     ]
 }
 
@@ -282,6 +293,13 @@ pub fn image_id(last_line: &str) -> String {
 /// A commit that couldn't pause the container says to try without pausing.
 fn commit_error(error: EngineError, paused: bool) -> EngineError {
     match error {
+        // Docker's Windows engine refuses to commit a running container, paused or not.
+        EngineError::Command { message, detail } if message.to_ascii_lowercase().contains("does not support commit of a running container") => {
+            EngineError::Command {
+                message: format!("Windows containers can't be committed while they run. Stop the container, then commit it. ({message})"),
+                detail,
+            }
+        }
         EngineError::Command { message, detail } if paused && message.to_ascii_lowercase().contains("pause") => {
             EngineError::Command { message: format!("The engine couldn't pause the container to commit it. Commit it without pausing. ({message})"), detail }
         }

@@ -180,13 +180,18 @@ pub fn toolbox_support(kind: EngineKind) -> Support {
         EngineKind::Apple => {
             Support::Unsupported { reason: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes.".into() }
         }
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::unsupported("containers.debug.toolbox").unwrap_or_default().into() },
     }
 }
 
 /// Copy In needs only the engine's `cp` and `exec`, which every engine has. On Apple's containers
-/// the copy also needs the container's own `tar`, which `decide` checks for.
-pub fn copy_support(_kind: EngineKind) -> Support {
-    Support::Available
+/// the copy also needs the container's own `tar`, which `decide` checks for. BusyBox is a Linux
+/// program, so it's no use in a Windows container, which has cmd and PowerShell of its own.
+pub fn copy_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::unsupported("containers.debug.copy").unwrap_or_default().into() },
+        _ => Support::Available,
+    }
 }
 
 /// Engines that copy files into a container with the container's own `tar`: Quayside answers
@@ -567,6 +572,9 @@ fn megabytes(bytes: u64) -> String {
 
 /// Pulls the toolbox image unless the engine has it, reporting the pull's progress. True when it pulled.
 pub async fn ensure_toolbox(backend: &Backend, toolbox: Toolbox, cancel: &CancellationToken, status: &mut (dyn FnMut(String) + Send)) -> EngineResult<bool> {
+    if backend.kind == EngineKind::WindowsContainers {
+        return Err(EngineError::Unsupported(super::windows::NO_LINUX_HELPER.into()));
+    }
     if backend.inspect(ObjectType::Image, toolbox.image()).await.is_ok() {
         return Ok(false);
     }
@@ -1196,7 +1204,10 @@ mod tests {
         }
         let ways = options_for(EngineKind::Wslc, &container(json!({})), Some(&amd64)).ways;
         assert_eq!(ways[0].engines, [EngineKind::Docker, EngineKind::Podman]);
-        assert_eq!(ways[1].engines, EngineKind::ALL);
+        assert_eq!(ways[1].engines, [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple], "BusyBox is a Linux program");
+        let windows = options_for(EngineKind::WindowsContainers, &container(json!({})), None);
+        assert_eq!(windows.recommended, None, "a Windows container has cmd or PowerShell already");
+        assert!(reason(support(&windows, Strategy::Copy)).contains("Windows images have cmd or PowerShell"));
     }
 
     #[test]

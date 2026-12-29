@@ -37,8 +37,9 @@ pub struct Finding {
 pub fn cli_name(kind: EngineKind) -> &'static str {
     match kind {
         EngineKind::Wslc => "wslc",
-        // Through Quayside's Docker API, which answers for Apple's containers.
-        EngineKind::Docker | EngineKind::Apple => "docker",
+        // Through Quayside's Docker API, which answers for Apple's containers, and Docker's own CLI
+        // for its Windows engine.
+        EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers => "docker",
         EngineKind::Podman => "podman",
     }
 }

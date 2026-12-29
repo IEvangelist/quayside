@@ -230,6 +230,7 @@ fn engine_name(kind: Option<EngineKind>) -> &'static str {
         Some(EngineKind::Docker) => "docker",
         Some(EngineKind::Podman) => "podman",
         Some(EngineKind::Apple) => "apple",
+        Some(EngineKind::WindowsContainers) => "windows",
         None => "none",
     }
 }

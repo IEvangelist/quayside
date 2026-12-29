@@ -621,6 +621,22 @@ fn every_sample_converts_to_valid_looking_objects() {
     }
 }
 
+/// Images built on Windows containers are Windows images, which Quayside's cluster can't run, so a
+/// deploy that imports them stops before building anything; one that pushes them goes ahead.
+#[test]
+fn windows_images_go_to_a_registry_not_quaysides_cluster() {
+    use crate::engine::model::EngineKind;
+    let step = |how| plan::ImageStep {
+        need: super::ImageNeed { service: "api".into(), local: "shop-api:latest".into(), image: "shop-api:latest".into(), how },
+        build_first: true,
+    };
+    let (import, push) = (step(ImageHow::Import), step(ImageHow::Push));
+    let why = plan::import_refusal(EngineKind::WindowsContainers, &[&push, &import]).unwrap();
+    assert!(why.contains("Quayside's cluster runs Linux containers") && why.contains("push the images to a registry"), "{why}");
+    assert_eq!(plan::import_refusal(EngineKind::WindowsContainers, &[&push]), None);
+    assert_eq!(plan::import_refusal(EngineKind::Docker, &[&import]), None);
+}
+
 // ───────────── Performance ─────────────
 
 /// Preview for Kubernetes converts again with every pick, and a pick should show its report within

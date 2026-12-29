@@ -309,6 +309,7 @@ pub fn vm_args(kind: EngineKind, name: &str, image: &str, host: &str) -> EngineR
             Ok(args)
         }
         EngineKind::Apple => Err(EngineError::Unsupported("Each of Apple's containers runs in a VM of its own.".into())),
+        EngineKind::WindowsContainers => Err(EngineError::Unsupported(super::WINDOWS_PROBES.into())),
     }
 }
 

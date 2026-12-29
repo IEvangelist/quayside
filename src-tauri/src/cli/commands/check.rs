@@ -38,9 +38,13 @@ pub const COMMAND: Command = Command {
 
 fn run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let target = parsed.positional("app").unwrap_or(".");
-    let engine = parsed
-        .value("engine")
-        .map(|id| EngineKind::ALL.into_iter().find(|k| names::engine_id(*k) == id).ok_or_else(|| Failure::usage(format!("{id} isn't an engine."))));
+    let engine = parsed.value("engine").map(|id| match EngineKind::ALL.into_iter().find(|k| names::engine_id(*k) == id) {
+        Some(EngineKind::WindowsContainers) => {
+            Err(Failure::usage("Portability compares the engines that run Linux images. Windows containers run Windows images only.".to_string()))
+        }
+        Some(kind) => Ok(kind),
+        None => Err(Failure::usage(format!("{id} isn't an engine."))),
+    });
     let engine = engine.transpose()?;
     let file = match local(target)? {
         Some(file) => file,

@@ -236,6 +236,8 @@ const OS: &str = if cfg!(windows) {
 };
 const WSLC_BRIDGE_ONLY: &str = "WSL Containers makes bridge networks only.";
 const APPLE_ONE_KIND: &str = "Apple's containers have one kind of network, which works like a bridge.";
+const WINDOWS_NAT_ONLY: &str = "Quayside makes NAT networks for Windows containers. Windows' transparent and l2bridge networks, which give containers addresses on your network, aren't in Quayside yet.";
+const WINDOWS_IPV4: &str = "Windows' NAT networks for containers are IPv4 only.";
 pub const PODMAN_ROOTLESS_LAN: &str = "Rootless Podman can't reach this computer's network interfaces, so containers can't get addresses on your network. Run Podman as root for macvlan and ipvlan networks.";
 
 /// What creating a network can do on each engine, beyond a plain bridge network: these join the
@@ -246,6 +248,7 @@ pub fn create_support(kind: EngineKind) -> Vec<Capability> {
     let lan = match kind {
         EngineKind::Wslc => no(WSLC_BRIDGE_ONLY.into()),
         EngineKind::Apple => no(APPLE_ONE_KIND.into()),
+        EngineKind::WindowsContainers => no(WINDOWS_NAT_ONLY.into()),
         EngineKind::Docker | EngineKind::Podman if on_linux => Support::Available,
         EngineKind::Docker => no(format!(
             "Docker Engine runs in a VM on {OS}, so containers on a macvlan or ipvlan network would get addresses on the VM's network rather than yours. Docker Engine on Linux makes them."
@@ -259,6 +262,7 @@ pub fn create_support(kind: EngineKind) -> Vec<Capability> {
         EngineKind::Wslc => no(WSLC_BRIDGE_ONLY.into()),
         EngineKind::Podman => no("Overlay networks belong to Docker Swarm, which Podman doesn't have.".into()),
         EngineKind::Apple => no(APPLE_ONE_KIND.into()),
+        EngineKind::WindowsContainers => no(WINDOWS_NAT_ONLY.into()),
     };
     let gateway = match kind {
         EngineKind::Apple => no("Apple's containers choose the gateway and each container's address themselves.".into()),
@@ -266,6 +270,7 @@ pub fn create_support(kind: EngineKind) -> Vec<Capability> {
     };
     let dual_stack = match kind {
         EngineKind::Wslc => no("WSL Containers takes one subnet per network, so with IPv6 on, it picks the IPv4 subnet itself.".into()),
+        EngineKind::WindowsContainers => no(WINDOWS_IPV4.into()),
         _ => Support::Available,
     };
     let ipv4_only = match kind {
@@ -442,6 +447,9 @@ pub fn check(spec: &NetworkSpec, kind: EngineKind) -> EngineResult<Checked> {
     if ipv6_text.is_some() && !spec.ipv6 {
         return Err(invalid("Turn on IPv6 to give the network an IPv6 subnet."));
     }
+    if kind == EngineKind::WindowsContainers && spec.ipv6 {
+        return Err(EngineError::Unsupported(WINDOWS_IPV4.into()));
+    }
     let ipv6_subnet = ipv6_text.map(|s| subnet_field(s, Family::Ipv6, "fd00:1::/64", "IPv6 subnet")).transpose()?;
     if let Some(s) = ipv6_subnet
         && !(32..=124).contains(&s.len)
@@ -523,7 +531,11 @@ pub fn check(spec: &NetworkSpec, kind: EngineKind) -> EngineResult<Checked> {
 /// their order, so the IPv4 subnet's come straight after it and the IPv6 subnet last.
 pub fn args_create(kind: EngineKind, c: &Checked) -> Vec<String> {
     let mut args = strings(&["network", "create"]);
-    if c.driver != Driver::Bridge {
+    // Docker's CLI asks for a bridge network unless told otherwise, and Windows has none: its
+    // plain network is NAT.
+    if kind == EngineKind::WindowsContainers {
+        args.extend(["--driver".into(), "nat".into()]);
+    } else if c.driver != Driver::Bridge {
         args.extend(["--driver".into(), c.driver.name().into()]);
     }
     if let Some(subnet) = c.subnet {

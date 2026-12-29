@@ -7,7 +7,8 @@ import { debugApi, enginesText, initialWay, STRATEGY_NAMES, TOOLBOXES, toolsOf, 
 import { formatBytes } from "../lib/format";
 import { Banner, Button, Segmented, SkeletonRows } from "./ui";
 
-const ALL_ENGINES = Object.keys(engineNames).length;
+/** The engines that run Linux containers, which a debug shell's Linux tools can reach. */
+const LINUX_ENGINES = (Object.keys(engineNames) as EngineKind[]).filter((k) => k !== "windows").length;
 
 /** What a way does, in one sentence about this container. */
 function wayText(way: DebugWay, name: string, toolbox: DebugToolbox, copyBytes: number | null, copyDir: string | null) {
@@ -97,7 +98,7 @@ export function DebugChooser({
                     {options.data.recommended === w.strategy && w.support === "available" && <span className="tag debug-way-tag">Recommended</span>}
                   </span>
                   <span className="debug-way-what">{wayText(w, containerName, toolbox, options.data.copyBytes, options.data.copyDir)}</span>
-                  <span className="debug-way-engines">Works on {enginesText(w.engines, engineNames, ALL_ENGINES)}.</span>
+                  <span className="debug-way-engines">Works on {enginesText(w.engines, engineNames, LINUX_ENGINES)}.</span>
                   {w.support === "unsupported" && (
                     <span className="debug-way-why">
                       <Ban size={14} aria-hidden="true" />

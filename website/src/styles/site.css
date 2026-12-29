@@ -3983,7 +3983,8 @@ tr:hover .compat-open-go,
 .compat-table[data-engine="wslc"] :is(th, td)[data-engine="wslc"],
 .compat-table[data-engine="docker"] :is(th, td)[data-engine="docker"],
 .compat-table[data-engine="podman"] :is(th, td)[data-engine="podman"],
-.compat-table[data-engine="apple"] :is(th, td)[data-engine="apple"] {
+.compat-table[data-engine="apple"] :is(th, td)[data-engine="apple"],
+.compat-table[data-engine="windows"] :is(th, td)[data-engine="windows"] {
   background: color-mix(in oklab, var(--accent-soft), transparent 35%);
 }
 

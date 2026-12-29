@@ -80,6 +80,8 @@ jobs:
               - "templates/**"
               # src/test/convert.test.ts holds the demo's apps to the Compose samples.
               - "samples/compose/**"
+              # Windows image fit: the backend's tests and src/lib/windowsContainers.ts both read it.
+              - "src-tauri/tests/fixtures/windows/**"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:

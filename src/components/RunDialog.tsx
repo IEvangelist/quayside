@@ -16,6 +16,8 @@ import { podmanSupport, secretMountProblem, useSecrets } from "../lib/podman";
 import { useFeature } from "../lib/features";
 import { deviceParts, deviceProblem, deviceSpec } from "../lib/usbDevices";
 import { DevicesField, type DeviceRow } from "./DevicesField";
+import { useT } from "../lib/i18n";
+import { buildOf, fit as windowsFit, useWindowsHost, windowsContainerPath } from "../lib/windowsContainers";
 import { GpuField, type GpuMode } from "./Gpus";
 import { RefusalBanner } from "./RefusalBanner";
 import { SecretsField, type SecretRow } from "./podman/SecretsField";
@@ -27,12 +29,16 @@ type PortRow = { id: number; host: string; container: string; protocol: "tcp" | 
 type EnvRow = { id: number; key: string; value: string };
 type VolumeRow = { id: number; source: string; target: string; readOnly: boolean };
 type Restart = NonNullable<RunSpec["restart"]>;
+type Isolation = NonNullable<RunSpec["isolation"]>;
 
 let nextId = 1;
 const newId = () => nextId++;
 
 interface ImageConfig {
   Config?: { ExposedPorts?: Record<string, unknown> | null; Cmd?: string[] | null; Entrypoint?: string[] | null };
+  Os?: string;
+  OsVersion?: string;
+  Architecture?: string;
 }
 
 const portNumber = (value: string) => {
@@ -75,6 +81,8 @@ function normalize(spec: RunSpec, withoutRestart = false) {
     devices: spec.devices?.length ? spec.devices : null,
     pod: spec.pod ?? null,
     secrets: spec.secrets?.length ? spec.secrets : null,
+    // Quayside's Windows engine runs containers with process isolation unless told otherwise.
+    isolation: spec.isolation === "hyperv" ? "hyperv" : null,
   });
 }
 
@@ -117,6 +125,8 @@ export function RunDialog({
   const [cpus, setCpus] = useState("");
   const [memory, setMemory] = useState("");
   const [runtime, setRuntime] = useState("");
+  const [isolationChoice, setIsolationChoice] = useState<Isolation>("process");
+  const t = useT();
   const [gpuMode, setGpuMode] = useState<GpuMode>("none");
   const [gpuChosen, setGpuChosen] = useState<string[]>([]);
   const [deviceRows, setDeviceRows] = useState<DeviceRow[]>([]);
@@ -135,6 +145,11 @@ export function RunDialog({
   const [error, setError] = useState<EngineErrorPayload | null>(null);
 
   const config = (inspect.data as ImageConfig | undefined)?.Config;
+  // Windows containers: how the image's build runs on this PC, and whether Hyper-V is there to run older ones.
+  const onWindows = engine === "windows";
+  const windowsHost = useWindowsHost(onWindows && target !== null).data;
+  const imageOs = inspect.data as ImageConfig | undefined;
+  const imageFit = onWindows && windowsHost && imageOs?.Os ? windowsFit(windowsHost.host, imageOs.Os, imageOs.Architecture ?? null, buildOf(imageOs.OsVersion)) : null;
   // What Settings > Network passes to new containers: the proxy and the added certificates.
   const passed = runNote(useContainerNetwork(target !== null && !edit).data);
 
@@ -151,6 +166,7 @@ export function RunDialog({
     setCpus(s?.cpus ? String(Number(s.cpus.toFixed(2))) : "");
     setMemory(s?.memoryBytes ? String(Math.round(s.memoryBytes / MB)) : "");
     setRuntime("");
+    setIsolationChoice(s?.isolation ?? "process");
     const gpus = fieldOf(s?.gpus);
     setGpuMode(gpus.mode);
     setGpuChosen(gpus.chosen);
@@ -183,6 +199,12 @@ export function RunDialog({
     }, 80);
     return () => window.clearTimeout(timer);
   }, [edit]);
+
+  // An image only Hyper-V runs here starts on Hyper-V, when this PC has it.
+  const needsHyperv = !edit && imageFit?.fit === "hyperv" && !!windowsHost?.hyperv;
+  useEffect(() => {
+    if (needsHyperv) setIsolationChoice("hyperv");
+  }, [needsHyperv, target]);
 
   const takenPorts = useMemo(() => {
     const map = new Map<string, string>();
@@ -234,9 +256,13 @@ export function RunDialog({
         : "Choose a volume or a folder on this PC."
       : mountsElsewhere && !row.source.trim().startsWith("/") && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(row.source.trim())
         ? mountsElsewhere
-        : !row.target.trim().startsWith("/")
-          ? "Use an absolute path inside the container, like /data."
-          : null;
+        : onWindows
+          ? windowsContainerPath(row.target.trim())
+            ? null
+            : t("run.volumes.windowsPath", "Use an absolute path inside the container, like C:\\data.")
+          : !row.target.trim().startsWith("/")
+            ? "Use an absolute path inside the container, like /data."
+            : null;
 
   const cpuValue = cpus.trim() === "" ? null : Number(cpus);
   const memoryValue = memory.trim() === "" ? null : Number(memory);
@@ -253,6 +279,10 @@ export function RunDialog({
   const gpuProblem = gpuMode === "choose" && gpuChosen.length === 0 ? "Choose at least one GPU, or None." : null;
   if (gpuProblem) problems.push(gpuProblem);
   if (showDevices) problems.push(...deviceRows.map((r) => deviceProblem(r.host, r.inside)).filter(Boolean));
+  // Windows containers reach the GPU through its device class, which Hyper-V's VM doesn't have.
+  const isolationProblem =
+    onWindows && isolationChoice === "hyperv" && gpus !== null ? t("run.isolation.gpu", "Containers with Hyper-V isolation can't reach the GPU. Choose Process, or no GPU.") : null;
+  if (isolationProblem) problems.push(isolationProblem);
   const canUpdateInPlace = supportOf(activeInfo, "containers.update")?.support === "available";
   const limitsSupport = supportOf(activeInfo, "containers.limits");
   const limitsUnsupported = limitsSupport?.support === "unsupported" ? limitsSupport.reason : null;
@@ -278,6 +308,7 @@ export function RunDialog({
       gpuDriver: gpus === null ? null : edit?.spec.gpus && edit.spec.gpuDriver ? edit.spec.gpuDriver : (gpuStatus.data?.driver ?? null),
       ...(showDevices ? { devices: deviceRows.map((r) => deviceSpec(r.host, r.inside, r.permissions)) } : {}),
       ...(secretsOk ? { secrets: secretRows.map((m) => ({ name: m.name.trim(), env: m.env, target: m.target?.trim() || null })) } : {}),
+      ...(onWindows ? { isolation: isolationChoice } : {}),
     };
     if (edit && normalize(spec) === normalize(edit.spec)) {
       onClose();
@@ -467,7 +498,7 @@ export function RunDialog({
                       <span className="subtle" aria-hidden="true">
                         →
                       </span>
-                      <Input className="input mono" aria-label="Path in container" placeholder="/data…" value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
+                      <Input className="input mono" aria-label="Path in container" placeholder={onWindows ? String.raw`C:\data…` : "/data…"} value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
                       <Checkbox className="checkbox" isSelected={row.readOnly} onChange={(readOnly) => update({ readOnly })}>
                         {({ isSelected }) => (
                           <>
@@ -531,6 +562,39 @@ export function RunDialog({
                 newRow={(host) => ({ id: newId(), host, inside: "", permissions: null })}
                 submitted={submitted}
               />
+            )}
+
+            {onWindows && (
+              <div className="field" data-section="isolation">
+                <span className="field-label">{t("run.isolation.label", "Isolation")}</span>
+                <Segmented<Isolation>
+                  label={t("run.isolation.label", "Isolation")}
+                  value={isolationChoice}
+                  onChange={setIsolationChoice}
+                  options={[
+                    { id: "process", label: t("run.isolation.process", "Process") },
+                    { id: "hyperv", label: "Hyper-V", isDisabled: windowsHost?.hyperv === false && isolationChoice !== "hyperv" },
+                  ]}
+                />
+                <Text className="field-description">
+                  {windowsHost?.hyperv === false
+                    ? t(
+                        "run.isolation.hypervOff",
+                        "Process isolation shares this PC's kernel. Hyper-V isolation needs Hyper-V, which is off on this PC: Windows Containers' setup page turns it on.",
+                      )
+                    : t(
+                        "run.isolation.hint",
+                        "Process isolation shares this PC's kernel. Hyper-V isolation gives the container a small VM with the image's own kernel, so images built for older Windows run too.",
+                      )}
+                </Text>
+                {imageFit && (imageFit.fit === "no" || (imageFit.fit === "hyperv" && isolationChoice !== "hyperv")) && (
+                  <p className="field-warning" role="status">
+                    <TriangleExclamationPoint size={14} aria-hidden="true" />
+                    <span>{imageFit.reason}</span>
+                  </p>
+                )}
+                {isolationProblem && <p className="field-error">{isolationProblem}</p>}
+              </div>
             )}
 
             {isolating.length > 0 && (

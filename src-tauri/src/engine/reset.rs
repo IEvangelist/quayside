@@ -62,6 +62,11 @@ pub fn delete_steps(kind: EngineKind) -> Vec<(&'static str, Vec<String>)> {
             ("Removing containers…", &["rm", "--all", "--force", "--volumes"]),
             ("Deleting images, volumes, networks and the build cache…", &["system", "prune", "--all", "--volumes", "--force"]),
         ],
+        // The classic builder keeps no BuildKit cache to clear.
+        EngineKind::WindowsContainers => &[
+            ("Deleting images and networks…", &["system", "prune", "--all", "--volumes", "--force"]),
+            ("Deleting volumes…", &["volume", "prune", "--all", "--force"]),
+        ],
         _ => &[
             ("Deleting images, networks and the build cache…", &["system", "prune", "--all", "--volumes", "--force"]),
             ("Deleting volumes…", &["volume", "prune", "--all", "--force"]),
@@ -86,6 +91,7 @@ impl Backend {
             EngineKind::Podman if podman::NATIVE => Err("Podman runs containers itself here, without a machine to restart.".into()),
             EngineKind::Podman => Ok("The Podman machine stops and starts again.".into()),
             EngineKind::Apple => Err("Quayside can't reset Apple's containers yet.".into()),
+            EngineKind::WindowsContainers => Ok("The Windows engine's service stops and starts again.".into()),
         }
     }
 

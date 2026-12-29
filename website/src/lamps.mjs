@@ -18,6 +18,9 @@ export const engines = [
   { kind: "apple", name: "Apple Containers", short: "Apple", logo: "brands/apple-container.png" },
 ];
 
+// The compatibility matrix's columns: the engines above, then Windows containers, which run Windows images beside them.
+export const matrixEngines = [...engines, { kind: "windows", name: "Windows Containers", short: "Windows", logo: null }];
+
 
 export function lampSvg(status, size = 16) {
   return `<svg class="lamp-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${lampIcons[status] ?? lampIcons.planned}</svg>`;

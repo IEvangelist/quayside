@@ -2,8 +2,8 @@ import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FlaskConical, Not
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router";
-import { compatibility, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
-import { engines, lampTone } from "../lamps.mjs";
+import { compatibility, REPO_URL, type CompatRow, type MatrixEngine as EngineKind, type SupportStatus } from "../data";
+import { matrixEngines as engines, lampTone } from "../lamps.mjs";
 import { EngineLogo, LampIcon, SupportLamp } from "./ui";
 
 const KINDS = engines.map((e) => e.kind as EngineKind);

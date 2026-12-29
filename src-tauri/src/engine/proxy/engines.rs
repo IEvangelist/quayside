@@ -775,6 +775,19 @@ pub fn apple_state(config: &Config) -> EngineNetwork {
     n
 }
 
+/// Windows containers: the engine is a Windows service, which pulls with the proxy in its own
+/// daemon.json and trusts the certificates Windows trusts for the whole PC.
+pub fn windows_state() -> EngineNetwork {
+    let mut n = EngineNetwork::new(
+        EngineKind::WindowsContainers,
+        EngineKind::WindowsContainers.display_name(),
+        ApplyState::Unsupported,
+        "Quayside can't set the Windows engine's proxy yet: it goes in its daemon.json, in a folder only administrators can change. It trusts the certificates Windows trusts for the whole PC.",
+    );
+    n.elsewhere = Some(format!("{}\\config\\daemon.json, as administrator", super::super::windows::data_root().display()));
+    n
+}
+
 // ───────────── Status and Apply ─────────────
 
 /// Where Quayside writes for an engine.
@@ -785,6 +798,7 @@ enum Host {
     DockerElsewhere,
     Wslc,
     Apple,
+    Windows,
 }
 
 fn host_of_backend(backend: &Backend) -> Host {
@@ -797,6 +811,7 @@ fn host_of_backend(backend: &Backend) -> Host {
         EngineKind::Podman => Host::PodmanMachine,
         EngineKind::Wslc => Host::Wslc,
         EngineKind::Apple => Host::Apple,
+        EngineKind::WindowsContainers => Host::Windows,
     }
 }
 
@@ -860,6 +875,7 @@ async fn read(backend: &Backend, config: &Config, wanted: &Wanted) -> EngineNetw
     match host_of_backend(backend) {
         Host::Wslc => wslc_state(),
         Host::Apple => apple_state(config),
+        Host::Windows => windows_state(),
         Host::DockerInWsl { distro } => {
             let name = format!("Docker Engine in {distro}");
             match cli::run(&backend.exe, &as_root(&distro, DOCKER_READ, &[]), QUERY_TIMEOUT).await {

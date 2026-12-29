@@ -31,6 +31,7 @@ fn port(b: &Backend, base: u16) -> u16 {
         EngineKind::Docker => 100,
         EngineKind::Podman => 200,
         EngineKind::Apple => 300,
+        EngineKind::WindowsContainers => 400,
     }
 }
 

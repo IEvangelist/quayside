@@ -102,6 +102,9 @@ fn the_shipped_settings_file_still_reads() {
     assert!(settings.awake_for_cluster && !settings.awake_for_watch);
     let newer: Settings = serde_json::from_str(r#"{ "minutes": { "lima": 5 }, "later": true }"#).unwrap();
     assert_eq!(newer.minutes.get("lima"), Some(&5), "a newer Quayside's engines are kept");
+    let windows: Settings = crate::persist::fixtures::load("v0.12.0/resource-saver-windows.json");
+    assert_eq!(windows.minutes(EngineKind::WindowsContainers), 45);
+    assert!(windows.check().is_ok(), "windows is an engine Quayside knows");
 }
 
 #[test]
@@ -117,6 +120,12 @@ fn each_engine_rests_its_own_way_or_says_why_not() {
         assert_eq!(podman, Plan::Machine);
     }
     assert_eq!(engines::plan(&backend(EngineKind::Apple, &[])), Plan::Apple);
+    let windows =
+        engines::plan(&backend(EngineKind::WindowsContainers, &crate::engine::windows::docker_prefix().iter().map(String::as_str).collect::<Vec<_>>()));
+    assert_eq!(windows, Plan::Service, "Windows containers rest by stopping their service");
+    assert_eq!(windows.budget(), Some(engines::SERVICE_BUDGET));
+    assert!(windows.how().contains("without an administrator"), "{}", windows.how());
+    assert_eq!(engines::plan_for_kind(EngineKind::WindowsContainers), Plan::Service);
     assert_eq!(engines::plan(&backend(EngineKind::Docker, &["-d", "Ubuntu"])).budget(), Some(engines::DISTRO_BUDGET));
     assert_eq!(Plan::Machine.budget(), Some(engines::MACHINE_BUDGET));
     assert!(Plan::Release { idle_seconds: 30 }.how().contains("after 30 seconds idle"));

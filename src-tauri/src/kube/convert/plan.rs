@@ -401,6 +401,14 @@ pub fn qualified(image: &str) -> String {
     }
 }
 
+/// Why images built on `kind` can't go where the plan sends them: Quayside's own cluster runs Linux
+/// containers, so images from Windows containers can only go to a registry.
+pub(super) fn import_refusal(kind: EngineKind, moving: &[&ImageStep]) -> Option<&'static str> {
+    (kind == EngineKind::WindowsContainers && moving.iter().any(|s| s.need.how == ImageHow::Import)).then_some(
+        "Quayside's cluster runs Linux containers, so it can't run images built on Windows containers. Deploy from a Linux engine, or push the images to a registry for a cluster with Windows nodes.",
+    )
+}
+
 /// Deploys a plan: images first, then the objects as one server-side apply, then whatever the
 /// app no longer has, then a wait for its workloads.
 pub async fn deploy(id: &str, data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, log: Log<'_>) -> EngineResult<Deployed> {
@@ -421,6 +429,9 @@ pub async fn deploy(id: &str, data_dir: &Path, engines: &dyn Engines, token: &Ca
     let moving: Vec<&ImageStep> = plan.images.iter().filter(|i| i.need.how != ImageHow::AsIs).collect();
     if !moving.is_empty() {
         let kind = engine.or_else(|| engines.active()).ok_or_else(|| EngineError::InvalidInput("Choose an engine first: the images come from it.".into()))?;
+        if let Some(why) = import_refusal(kind, &moving) {
+            return Err(EngineError::Unsupported(why.into()));
+        }
         let backend = engines.backend(kind).ok_or(EngineError::NoEngine)?;
         for step in moving {
             if token.is_cancelled() {

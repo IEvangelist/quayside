@@ -48,6 +48,7 @@ fn name(b: &Backend, what: &str) -> String {
             EngineKind::Docker => "docker",
             EngineKind::Podman => "podman",
             EngineKind::Apple => "apple",
+            EngineKind::WindowsContainers => "windows",
         }
     )
 }
@@ -59,6 +60,7 @@ fn port(b: &Backend, base: u16) -> u16 {
         EngineKind::Docker => 10,
         EngineKind::Podman => 20,
         EngineKind::Apple => 30,
+        EngineKind::WindowsContainers => 40,
     }
 }
 

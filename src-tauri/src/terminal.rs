@@ -29,6 +29,20 @@ use crate::{
 /// Prefer bash, fall back to sh; images without either report that clearly.
 pub(crate) const SHELL_PICKER: &str = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi";
 
+/// The same in a Windows container, for `cmd /S /C`: PowerShell 7, then Windows PowerShell, then
+/// cmd itself (Nano Server has only cmd). `& exit` ends the picker however the shell exits.
+pub(crate) const WINDOWS_SHELL_PICKER: &str =
+    "(where /q pwsh.exe) && (pwsh.exe -NoLogo & exit) || (where /q powershell.exe) && (powershell.exe -NoLogo & exit) || cmd.exe";
+
+/// What `exec -it` runs for a terminal on an engine.
+pub(crate) fn shell_args(kind: EngineKind) -> Vec<String> {
+    if kind == EngineKind::WindowsContainers {
+        vec!["cmd.exe".into(), "/S".into(), "/C".into(), WINDOWS_SHELL_PICKER.into()]
+    } else {
+        vec!["sh".into(), "-c".into(), SHELL_PICKER.into()]
+    }
+}
+
 struct Session {
     /// Tells this session apart from a later one that reused its id.
     serial: u64,
@@ -126,7 +140,9 @@ pub fn terminal_open(
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let id = operand(&id, "container")?;
-    let args = backend.argv(vec!["exec".into(), "-it".into(), id, "sh".into(), "-c".into(), SHELL_PICKER.into()]);
+    let mut args = vec!["exec".to_string(), "-it".into(), id];
+    args.extend(shell_args(backend.kind));
+    let args = backend.argv(args);
     open_session(app, &terminals, &backend.exe, &args, session_id, cols, rows, on_event, || {})
 }
 

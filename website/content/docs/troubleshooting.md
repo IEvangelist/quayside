@@ -306,6 +306,21 @@ A snapshot that fails or that you cancel leaves no file behind, and the distro r
 
 While a remote engine is in use, a connection that drops shows as **Can't reach** with ssh's reason, like any engine, and Quayside keeps trying. **Restart Engine** isn't offered: restart it on the host.
 
+## Windows containers won't set up or start
+
+The [Windows containers](/docs/engines#windows-containers) page names the step that stopped, with what Quayside read for it.
+
+| The page says | Do this |
+|---|---|
+| Windows Home doesn't have Windows' Containers feature | Windows containers need Windows 10 or 11 Pro, Enterprise or Education, or Windows Server |
+| Windows didn't get administrator approval, so nothing changed | Select **Set Up** again and approve Windows' prompt. On a PC your organization manages, ask an administrator to run it |
+| Restart Windows to finish turning on its Containers feature | Restart Windows, then use Windows containers, which starts the engine |
+| Another account on this PC set up the Windows engine | Select **Set Up** from your own account. The service lets the account that set it up start it and use its pipe |
+| Didn't match its pinned checksum, so Quayside discarded it | The file Quayside downloaded isn't the one it pins, and the error names both hashes. Nothing was installed. Try again later, or from another network |
+| The engine's service started but didn't answer within 60 seconds | Windows' Event Viewer lists what the engine said under **Windows Logs** > **Application**, with the source `quayside-windows-engine` |
+
+A Windows container that won't start with "The container operating system does not match the host operating system" has an image built for another Windows build. The image's **Runs Here** on [Images](/docs/images) says whether it needs Hyper-V isolation: tick **Also turn on Hyper-V** on the setup page, then choose **Hyper-V** under **Isolation** in the Run dialog, or use the image's tag for this PC's Windows release.
+
 ## Docker Hub limits pulls
 
 Docker Hub limits how many images an address or an account can pull in a given time, and a pull over the limit fails with `toomanyrequests`. Signing in to Docker Hub in **Settings** > **Registries** raises the limit. A [mirror](/docs/settings#mirrors), such as `mirror.gcr.io` or a pull-through project in your company's Harbor, takes those pulls instead: add it under **Mirrors** in **Settings** > **Registries**, then use **Apply…** on the engine's row under **Mirrors in engines**, so `docker pull` goes through it too. Quayside's own reads, such as Explore's, use the mirror as soon as you add it.

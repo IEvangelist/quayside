@@ -67,11 +67,30 @@ export function GitHubMark({ size = 16, ...props }: React.SVGProps<SVGSVGElement
  * an approved colorway (Ether on light surfaces, Zero on dark); Podman's is devicon's mark (MIT),
  * with a dark-surface palette in the --podman-* tokens; WSL's is the icon from microsoft/WSL (MIT);
  * Apple's `container` uses its Containerization mark from apple/container (Apache-2.0). Marks are
- * never distorted; see public/brands/NOTICE.md.
+ * never distorted; see public/brands/NOTICE.md. Windows containers have no mark of their own, so
+ * theirs is Quayside's: a container whose door end is a four-pane window.
  */
-export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman" | "apple"; size?: number }) {
+export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman" | "apple" | "windows"; size?: number }) {
   const box = { width: size, height: size };
   switch (kind) {
+    case "windows":
+      return (
+        <span className="engine-logo" data-engine="windows" style={box} aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect className="windows-tile" width="64" height="64" rx="14" fill="var(--windows-tile)" />
+            <g fill="none" stroke="var(--windows-ink)" strokeWidth="3" strokeLinejoin="round">
+              <rect x="9" y="18" width="46" height="28" rx="2.5" />
+              <path d="M16 23v18M22 23v18M28 23v18" strokeLinecap="round" />
+            </g>
+            <g fill="var(--windows-ink)">
+              <rect x="34" y="23" width="7.5" height="7.5" rx="1" />
+              <rect x="43.5" y="23" width="7.5" height="7.5" rx="1" />
+              <rect x="34" y="33.5" width="7.5" height="7.5" rx="1" />
+              <rect x="43.5" y="33.5" width="7.5" height="7.5" rx="1" />
+            </g>
+          </svg>
+        </span>
+      );
     case "apple":
       return (
         <span className="engine-logo" data-engine="apple" style={box} aria-hidden="true">

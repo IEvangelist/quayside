@@ -21,7 +21,7 @@ use windows_sys::{
     },
 };
 
-use super::{BatteryReading, HostTimes, PowerState, Proc};
+use super::{BatteryReading, HostTimes, PowerState, Proc, WindowsProc};
 
 const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
 /// FILETIME and the process list count in 100-nanosecond ticks.
@@ -51,12 +51,14 @@ pub fn processes() -> Vec<Proc> {
         if status < 0 {
             return Vec::new();
         }
-        return super::settle_windows(walk(&buf, bytes as usize));
+        return super::settle_windows(super::windows_procs(&walk(&buf, bytes as usize)));
     }
     Vec::new()
 }
 
-fn walk(buf: &[u64], len: usize) -> Vec<Proc> {
+/// Every process in the list. Windows containers' own processes are found by their parents, so
+/// the list is read whole before anything is picked from it.
+fn walk(buf: &[u64], len: usize) -> Vec<WindowsProc> {
     let base = buf.as_ptr().cast::<u8>();
     let (start, end) = (base as usize, base as usize + len);
     let entry = size_of::<SYSTEM_PROCESS_INFORMATION>();
@@ -71,20 +73,15 @@ fn walk(buf: &[u64], len: usize) -> Vec<Proc> {
         if name_at >= start && name_at + name_len <= end && name_len > 0 {
             // SAFETY: the name lies inside the same buffer, as checked just above.
             let units = unsafe { std::slice::from_raw_parts(info.ImageName.Buffer, name_len / 2) };
-            let name = String::from_utf16_lossy(units);
-            let engines = super::windows_engines(&name);
-            if !engines.is_empty() {
-                let time = |at: usize| info.Reserved1.get(at..at + 8).and_then(|b| b.try_into().ok()).map_or(0, u64::from_le_bytes);
-                out.push(Proc {
-                    pid: info.UniqueProcessId as usize as u32,
-                    started: time(CREATE_AT),
-                    name,
-                    engines: engines.to_vec(),
-                    shared: false,
-                    cpu_s: time(USER_AT).saturating_add(time(KERNEL_AT)) as f64 * TICK_S,
-                    energy_j: None,
-                });
-            }
+            let time = |at: usize| info.Reserved1.get(at..at + 8).and_then(|b| b.try_into().ok()).map_or(0, u64::from_le_bytes);
+            out.push(WindowsProc {
+                pid: info.UniqueProcessId as usize as u32,
+                // `Reserved2` is the parent's pid, `InheritedFromUniqueProcessId` in the NT headers.
+                ppid: info.Reserved2 as usize as u32,
+                name: String::from_utf16_lossy(units),
+                started: time(CREATE_AT),
+                cpu_s: time(USER_AT).saturating_add(time(KERNEL_AT)) as f64 * TICK_S,
+            });
         }
         if info.NextEntryOffset == 0 {
             break;

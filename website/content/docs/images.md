@@ -14,6 +14,7 @@ The Images page lists every image on the active engine with its tag, size, age a
 |---|---|
 | Image | The repository, with a registry host like `ghcr.io/` set apart. An image with no name shows as *Untagged* |
 | Tag | The tag, or a dash when there isn't one |
+| Runs Here | On [Windows containers](/docs/engines#windows-containers): whether the image's Windows build runs on this PC, *Runs here*, *Needs Hyper-V* (*Hyper-V only* once Hyper-V is on) or *Won't run here*, with the release it was built for and the reason on hover |
 | Updates | Once images have been checked: *Up to date*, *Update available* with how long ago it was published, *Built here*, or *Can't check* with the reason on hover |
 | ID | The image ID |
 | Size | The image's size on disk |
@@ -25,6 +26,10 @@ Every column sorts. <kbd>Ctrl</kbd> <kbd>F</kbd> filters by name, tag or ID, and
 The list follows the engine's events and reads itself again when you come back to Quayside from another window, so images you pull or load in a terminal show up. Beside the header's refresh button is when the list was last read; the button, or <kbd>F5</kbd>, reads it again now. The Containers, Apps, Pods, Volumes, Networks and Security pages have the same button.
 
 The **Run** button on a row opens the Run a Container dialog (see [Containers](/docs/containers)). The row menu holds **Run…**, **Pull Again**, **Check for Update** (**Review Update** once one is found), **Copy Reference** (**Copy ID** for an untagged image), **Tag…**, **Push**, **Save to File…** and **Remove…**. Tagging, pushing and saving need a name, so an untagged image can't use them. Tick the checkboxes to **Update…**, **Save to File…** or **Remove…** several images at once.
+
+On Windows containers, an image built for an older Windows build than this PC's runs only with Hyper-V isolation, and one built for a newer build doesn't run at all. Quayside reads each image's build once, from the engine, and keeps it.
+
+::shot windows-images | Images on Windows containers, with whether each one's Windows build runs on this PC
 
 ::engines Image list, remove, prune
 

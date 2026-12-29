@@ -63,7 +63,7 @@ describe("the debug shell chooser", () => {
     expect((toolbox as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(toolbox));
     expect(screen.getByText("Works on Docker Engine and Podman.")).toBeTruthy();
-    expect(screen.getByText("Works on every engine.")).toBeTruthy();
+    expect(screen.getByText("Works on every Linux engine.")).toBeTruthy();
     expect(screen.getByText(/Leaves the container untouched; its files are at \/target\./)).toBeTruthy();
     expect(screen.getByText(/Copies BusyBox \(1\.2 MB\) into rates-api at \/\.quayside-debug/)).toBeTruthy();
     await userEvent.click(screen.getByRole("radio", { name: /netshoot/ }));

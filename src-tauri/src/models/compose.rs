@@ -340,6 +340,18 @@ pub fn off_note(project: &Project) -> String {
     format!("Local models is off in Labs, so Quayside doesn't provide this app's models ({}).", keys.join(", "))
 }
 
+/// Why `kind` can't serve the app's models, if it can't: without Docker Model Runner they come from
+/// Ollama, a Linux image, which Windows containers can't run.
+pub fn refusal(kind: EngineKind, project: &Project) -> Option<String> {
+    (kind == EngineKind::WindowsContainers).then(|| {
+        let keys: Vec<&str> = project.models.iter().map(|m| m.key.as_str()).collect();
+        format!(
+            "Windows containers can't serve this app's models ({}): Quayside serves them with Ollama, a Linux image. Start the app on a Linux engine.",
+            keys.join(", ")
+        )
+    })
+}
+
 // ───────────── Carrying it out ─────────────
 
 static RUNNERS: Mutex<Vec<(String, Instant, Option<runner::Status>)>> = Mutex::new(Vec::new());
@@ -386,6 +398,9 @@ pub async fn prepare(backend: &Backend, project: &Project, log: Log<'_>) -> Engi
     if !on() {
         log(format!("Note | {}", off_note(project)));
         return Ok(None);
+    }
+    if let Some(why) = refusal(backend.kind, project) {
+        return Err(EngineError::Unsupported(why));
     }
     let runner = runner_status(backend).await;
     let cuda = if runner.is_none() { cuda(backend).await } else { None };
@@ -641,6 +656,16 @@ models:
     model: ai/all-minilm
     x-ollama-model: all-minilm:22m
 ";
+
+    #[test]
+    fn windows_containers_refuse_an_apps_models_and_say_why() {
+        let p = parse(BOTH);
+        let why = refusal(EngineKind::WindowsContainers, &p).unwrap();
+        assert!(why.contains("(llm, embedding-model)") && why.contains("Ollama, a Linux image"), "{why}");
+        for kind in [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple] {
+            assert_eq!(refusal(kind, &p), None, "{kind:?}");
+        }
+    }
 
     #[test]
     fn models_are_read_in_the_short_and_long_syntax() {

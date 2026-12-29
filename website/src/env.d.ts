@@ -7,6 +7,7 @@ declare module "*/lamps.mjs" {
   export const lampIcons: Record<"yes" | "built" | "unverified" | "no" | "planned", string>;
   export const lampTone: Record<"yes" | "built" | "unverified" | "no" | "planned", "ok" | "info" | "warn" | "danger" | "idle">;
   export const engines: { kind: "wslc" | "docker" | "podman" | "apple"; name: string; short: string; logo: string | null }[];
+  export const matrixEngines: { kind: "wslc" | "docker" | "podman" | "apple" | "windows"; name: string; short: string; logo: string | null }[];
   export function lampSvg(status: string, size?: number): string;
 }
 

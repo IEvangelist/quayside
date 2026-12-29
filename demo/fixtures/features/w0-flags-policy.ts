@@ -60,10 +60,11 @@ export const SAMPLE_FLAGS: DemoFlag[] = [
   {
     id: "windows-containers",
     title: "Windows containers",
-    summary: "Runs Windows containers beside your Linux engine, with Docker's Windows engine as a service.",
+    summary: "Runs Windows containers beside your Linux engine, with Docker's Windows engine as a service of Quayside's own.",
     effects: [
-      { kind: "installs", text: "Installs Docker's Windows engine as a service" },
-      { kind: "admin", text: "Asks for administrator rights to install it" },
+      { kind: "downloads", text: "Downloads Docker's Windows engine, about 52 MB" },
+      { kind: "installs", text: "Installs it as a Windows service that starts only when Quayside needs it" },
+      { kind: "admin", text: "Asks for administrator rights once, to turn on Windows' Containers feature and install the service" },
     ],
     docs: "engines#windows-containers",
     os: ["windows"],

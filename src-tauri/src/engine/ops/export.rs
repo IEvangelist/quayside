@@ -17,7 +17,7 @@ use super::session_docker;
 use crate::engine::{
     Backend, cli,
     error::{EngineError, EngineResult},
-    model::EngineKind,
+    model::{EngineKind, Support},
     strings,
 };
 
@@ -75,6 +75,9 @@ pub fn partial_of(path: &Path) -> PathBuf {
 impl Backend {
     /// `export` to stdout: the session daemon's on WSL Containers.
     pub fn args_export(&self, id: &str) -> EngineResult<Vec<String>> {
+        if let Support::Unsupported { reason } = super::export_support(self.kind) {
+            return Err(EngineError::Unsupported(reason));
+        }
         let args = vec!["export".to_string(), cli::operand(id, "container")?];
         Ok(if self.kind == EngineKind::Wslc { session_docker(args) } else { args })
     }
@@ -87,8 +90,9 @@ impl Backend {
             EngineKind::Docker => Some(strings(&["inspect", "--type", "container", "--size", "--format", format, &id])),
             EngineKind::Podman => Some(strings(&["container", "inspect", "--size", "--format", format, &id])),
             EngineKind::Wslc => Some(session_docker(strings(&["inspect", "--type", "container", "--size", "--format", format, &id]))),
-            // Quayside's Docker API for Apple's containers reports no sizes.
-            EngineKind::Apple => None,
+            // Quayside's Docker API for Apple's containers reports no sizes; Docker's Windows engine
+            // doesn't export at all.
+            EngineKind::Apple | EngineKind::WindowsContainers => None,
         })
     }
 }

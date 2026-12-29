@@ -4,8 +4,8 @@ import { marked } from "marked";
 
 export const toGitHub = (md) => md.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#");
 
-const ENGINE_PREFIX = /(?:^|(?<=[.;]\s))(WSL Containers|Docker Engine|Podman|Apple Containers):\s/g;
-const PREFIX_KIND = { "WSL Containers": "wslc", "Docker Engine": "docker", Podman: "podman", "Apple Containers": "apple" };
+const ENGINE_PREFIX = /(?:^|(?<=[.;]\s))(WSL Containers|Docker Engine|Podman|Apple Containers|Windows Containers):\s/g;
+const PREFIX_KIND = { "WSL Containers": "wslc", "Docker Engine": "docker", Podman: "podman", "Apple Containers": "apple", "Windows Containers": "windows" };
 const CLI_KIND = { wslc: "wslc", wsl: "wslc", docker: "docker", podman: "podman", container: "apple" };
 
 /** Splits on a separator that isn't inside backticks. */

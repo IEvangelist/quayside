@@ -299,9 +299,8 @@ impl Saver {
 
     fn view_of(&self, state: &State, on: bool) -> View {
         let tracked_kind = state.tracked.as_ref().map(|t| t.engine.kind());
-        let engines = EngineKind::HERE
-            .iter()
-            .map(|&kind| {
+        let engines = crate::engine::shown_here()
+            .map(|kind| {
                 let plan = match &state.tracked {
                     Some(t) if t.engine.kind() == kind => t.engine.plan(),
                     _ => engines::plan_for_kind(kind),

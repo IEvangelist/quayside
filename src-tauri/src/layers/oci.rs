@@ -116,6 +116,9 @@ pub struct Entry {
     pub digest: String,
     pub size: u64,
     pub platform: Option<String>,
+    /// A Windows image's build, such as `10.0.20348.2655`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub os_version: Option<String>,
     pub artifact_type: Option<String>,
     pub annotations: BTreeMap<String, String>,
     /// For a BuildKit attestation in an index: the image manifest it describes.
@@ -127,12 +130,14 @@ impl From<Desc> for Entry {
         let attestation = d.annotations.get("vnd.docker.reference.type").is_some_and(|t| t == "attestation-manifest");
         let describes = attestation.then(|| d.annotations.get("vnd.docker.reference.digest").cloned()).flatten();
         let platform = d.platform.as_ref().filter(|p| p.os != "unknown").map(Platform::label).filter(|l| !l.is_empty());
+        let os_version = d.platform.as_ref().and_then(|p| p.os_version.clone()).filter(|v| !v.is_empty());
         Self {
             kind: kind_of(&d.media_type),
             media_type: d.media_type,
             digest: d.digest,
             size: d.size,
             platform,
+            os_version,
             artifact_type: d.artifact_type,
             annotations: d.annotations,
             describes,
@@ -638,6 +643,7 @@ async fn cosign_tags(image: &ImageRef, digest: &str) -> Vec<Referrer> {
                 digest,
                 size,
                 platform: None,
+                os_version: None,
                 artifact_type: None,
                 annotations: BTreeMap::new(),
                 describes: None,
@@ -731,6 +737,21 @@ pub struct TagDetails {
     /// The config's date is the Unix epoch on purpose (a reproducible build), not missing.
     pub reproducible: bool,
     pub platforms: Vec<String>,
+    /// The Windows builds its Windows images are for, such as `10.0.20348.2655`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub os_versions: Vec<String>,
+}
+
+/// The Windows builds in an index's platforms, or in a single image's config.
+fn os_versions(list: Option<&[archive::Descriptor]>, config: Option<&archive::ImageConfig>) -> Vec<String> {
+    let mut found: Vec<String> = match list {
+        Some(list) => list.iter().filter_map(|d| d.platform.as_ref()).filter(|p| p.os == "windows").filter_map(|p| p.os_version.clone()).collect(),
+        None => config.filter(|c| c.os == "windows").and_then(|c| c.os_version.clone()).into_iter().collect(),
+    };
+    found.retain(|v| !v.is_empty());
+    found.sort();
+    found.dedup();
+    found
 }
 
 /// A tag's size and date, measured on this computer's platform (or the one most people mean).
@@ -759,8 +780,10 @@ pub async fn tag_details(input: &str) -> EngineResult<TagDetails> {
         None => None,
     };
     let (size, created, reproducible) = size_created_reproducible(&manifest.bytes, config.as_ref().map(|c| c.bytes.as_slice()));
-    let platform = platform.or_else(|| config.as_ref().and_then(|c| serde_json::from_slice::<archive::ImageConfig>(&c.bytes).ok()).and_then(|c| c.platform()));
-    let details = TagDetails { digest: top_digest.clone(), platform, platform_digest: manifest.digest, size, created, reproducible, platforms };
+    let image_config = config.as_ref().and_then(|c| serde_json::from_slice::<archive::ImageConfig>(&c.bytes).ok());
+    let platform = platform.or_else(|| image_config.as_ref().and_then(|c| c.platform()));
+    let os_versions = os_versions(listed.manifests.as_deref(), image_config.as_ref());
+    let details = TagDetails { digest: top_digest.clone(), platform, platform_digest: manifest.digest, size, created, reproducible, platforms, os_versions };
     let mut known = DETAILS.lock_safe();
     if known.len() > 2048 {
         known.clear();
@@ -770,6 +793,45 @@ pub async fn tag_details(input: &str) -> EngineResult<TagDetails> {
 }
 
 // ───────────── Commands ─────────────
+
+/// One platform a reference offers, with its Windows build when it's a Windows image.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformOs {
+    pub platform: String,
+    pub os: String,
+    pub architecture: String,
+    pub os_version: Option<String>,
+}
+
+/// Each platform a reference offers: from its index, or for a single image, from its config.
+pub async fn platforms_os(input: &str) -> EngineResult<Vec<PlatformOs>> {
+    let image = parse_reference(input)?;
+    let mut registry = Registry::new(image.clone())?;
+    let top = fetch_manifest(&mut registry, &image.reference).await?;
+    let listed: archive::Manifest = serde_json::from_slice(&top.bytes).map_err(unreadable)?;
+    if let Some(list) = &listed.manifests {
+        return Ok(list
+            .iter()
+            .filter_map(|d| d.platform.as_ref())
+            .filter(|p| !p.os.is_empty() && p.os != "unknown")
+            .map(|p| PlatformOs {
+                platform: p.label(),
+                os: p.os.clone(),
+                architecture: p.architecture.clone(),
+                os_version: p.os_version.clone().filter(|v| !v.is_empty()),
+            })
+            .collect());
+    }
+    let Some(config) = listed.config.as_ref().filter(|c| kind_of(&c.media_type) == Kind::Config) else { return Ok(Vec::new()) };
+    let config: archive::ImageConfig = serde_json::from_slice(&fetch_blob(&mut registry, &config.digest, MAX_BLOB).await?.bytes).map_err(unreadable)?;
+    Ok(vec![PlatformOs {
+        platform: config.platform().unwrap_or_default(),
+        os: config.os.clone(),
+        architecture: config.architecture.clone(),
+        os_version: config.os_version.clone().filter(|v| !v.is_empty()),
+    }])
+}
 
 #[crate::telemetry::command]
 pub async fn registry_manifest(reference: String) -> EngineResult<ManifestView> {

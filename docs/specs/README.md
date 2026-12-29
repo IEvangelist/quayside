@@ -44,7 +44,7 @@ A feature gets a flag when it changes the system, needs administrator rights, op
 | `local-domains` | Local domains and HTTPS | Listens on 127.0.0.1 and ::1, ports 80 and 443, and creates a local certificate authority you trust once |
 | `mcp-gateway` | MCP gateway | Runs third-party MCP servers in sandboxes and offers their tools to agents |
 | `microvm-sandboxes` | microVM sandboxes on Windows | Downloads a VM runtime of about 25 MB; needs Windows Hypervisor Platform |
-| `windows-containers` | Windows containers | Installs Docker's Windows engine as a service; asks for administrator rights |
+| `windows-containers` | Windows containers | Downloads Docker's Windows engine and installs it as a service; asks for administrator rights once |
 | `usb-devices` | USB devices | Installs usbipd-win; sharing a device asks for administrator rights once |
 | `parallel-stacks` | Parallel stacks | Gives Compose files in git worktrees their own project names and host ports |
 | `change-timeline` | Change timeline | Records engine events and Quayside's actions in the data folder |

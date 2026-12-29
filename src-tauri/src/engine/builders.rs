@@ -93,6 +93,7 @@ pub fn cache_support(kind: EngineKind) -> Support {
             Support::Unsupported { reason: "Podman builds with Buildah, which keeps cached steps as images. Removing unused images clears them.".into() }
         }
         EngineKind::Apple => Support::Unsupported { reason: "Apple's builder keeps its cache inside its own VM, which Quayside can't read yet.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_CACHE.into() },
     }
 }
 
@@ -105,6 +106,7 @@ pub fn manage_support(kind: EngineKind) -> Support {
         },
         EngineKind::Podman => Support::Unsupported { reason: "Podman builds with Buildah, which has no builders to make or choose.".into() },
         EngineKind::Apple => Support::Unsupported { reason: "Apple's engine builds with the one builder in its own VM.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 
@@ -577,7 +579,7 @@ impl Backend {
         match self.kind {
             EngineKind::Wslc => Some(["system", "session", "run", "docker"].iter().map(|a| a.to_string()).chain(args).collect()),
             EngineKind::Docker => Some(args.collect()),
-            EngineKind::Podman | EngineKind::Apple => None,
+            EngineKind::Podman | EngineKind::Apple | EngineKind::WindowsContainers => None,
         }
     }
 

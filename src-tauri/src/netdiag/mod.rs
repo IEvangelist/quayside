@@ -295,9 +295,12 @@ pub struct TraceSupport {
     pub note: Option<String>,
 }
 
-pub fn trace_support(_kind: EngineKind) -> TraceSupport {
-    // Verified with the live suite on every engine (`live_traces_and_findings`).
-    TraceSupport { verified: true, note: None }
+pub fn trace_support(kind: EngineKind) -> TraceSupport {
+    match kind {
+        EngineKind::WindowsContainers => TraceSupport { verified: false, note: Some(crate::engine::windows::NO_LINUX_HELPER.into()) },
+        // Verified with the live suite on every engine (`live_traces_and_findings`).
+        EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => TraceSupport { verified: true, note: None },
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]

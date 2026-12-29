@@ -118,7 +118,7 @@ async fn quayside_place(config_dir: &Path) -> Place {
 
 pub async fn overview(config_dir: &Path, cache_dir: &Path) -> StorageOverview {
     let mut places = vec![quayside_place(config_dir).await];
-    for &kind in EngineKind::HERE {
+    for kind in crate::engine::shown_here() {
         let Some(backend) = installed(kind).await else { continue };
         let at = backend.data_location().await;
         places.push(Place {

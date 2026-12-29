@@ -92,9 +92,9 @@ export function toolsOf(session: Pick<DebugSession, "toolbox">): ToolGroup[] {
 /** Exit codes from `exec` that mean the image has no usable shell rather than the user leaving. */
 export const NO_SHELL = new Set([126, 127]);
 
-/** "Docker Engine and Podman", "every engine". */
+/** "Docker Engine and Podman", "every Linux engine": BusyBox and the toolboxes are Linux programs, so Windows containers have neither way. */
 export function enginesText(engines: EngineKind[], names: Record<EngineKind, string>, all: number): string {
-  if (engines.length >= all) return "every engine";
+  if (engines.length >= all) return "every Linux engine";
   const listed = engines.map((e) => names[e]);
   return listed.length <= 1 ? (listed[0] ?? "no engine") : `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)}`;
 }

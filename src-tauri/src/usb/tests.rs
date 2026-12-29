@@ -357,7 +357,7 @@ fn detaching_or_unsharing_finds_the_device_that_attaches_automatically() {
 #[test]
 fn engines_say_why_they_take_no_devices() {
     use crate::engine::model::{EngineKind, Support};
-    for (kind, reason) in [(EngineKind::Wslc, super::WSLC_REASON), (EngineKind::Apple, super::APPLE_REASON)] {
+    for (kind, reason) in [(EngineKind::Wslc, super::WSLC_REASON), (EngineKind::Apple, super::APPLE_REASON), (EngineKind::WindowsContainers, super::WINDOWS_REASON)] {
         assert_eq!(crate::engine::usb_support(kind), Support::Unsupported { reason: reason.into() });
         let refused = futures_lite(super::engine_devices(None, kind));
         assert_eq!((refused.supported, refused.reason.as_deref()), (false, Some(reason)));

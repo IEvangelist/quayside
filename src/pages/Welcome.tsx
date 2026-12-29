@@ -8,6 +8,7 @@ import { enginesElsewhere, useEngine } from "../lib/engine";
 import { EngineGlyph } from "../components/art";
 import { platform } from "../lib/platform";
 import { engineNames, type EngineKind } from "../lib/api";
+import { useT, type Translate } from "../lib/i18n";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
@@ -29,10 +30,26 @@ export function engineList(kinds: EngineKind[]) {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
+/** What the engines run, in a sentence: Linux containers on each Linux engine, and Windows containers on Windows Containers. */
+export function engineLede(kinds: EngineKind[], t: Translate) {
+  const linux = kinds.filter((k) => k !== "windows");
+  if (!kinds.includes("windows")) return t("welcome.lede.linux", "Quayside runs Linux containers on {{engines}}.", { engines: engineList(linux) });
+  if (!linux.length) return t("welcome.lede.windows", "Quayside runs Windows containers on Windows Containers.");
+  return t("welcome.lede.both", "Quayside runs Linux containers on {{engines}}, and Windows containers on Windows Containers.", { engines: engineList(linux) });
+}
+
 export function WelcomePage() {
   const { engines, phase, bootError, retryBoot, refresh } = useEngine();
   const [checking, setChecking] = useState(false);
   const anyReady = engines.some((e) => e.state.kind === "ready");
+  const t = useT();
+  const aboutOf = (kind: EngineKind) =>
+    kind === "windows"
+      ? t(
+          "welcome.about.windows",
+          "Docker's Windows engine, as a Windows service Quayside sets up. Runs Windows containers, such as Server Core and Nano Server images, beside your Linux engine.",
+        )
+      : about[kind];
 
   return (
     <main className="welcome" id="main" tabIndex={-1}>
@@ -40,7 +57,7 @@ export function WelcomePage() {
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">
-            Quayside runs Linux containers on {engineList(engines.length ? engines.map((e) => e.kind) : platform === "windows" ? ["wslc", "docker", "podman"] : ["docker", "podman"])}. You can switch any time; each engine keeps its own containers, images and volumes.
+            {engineLede(engines.length ? engines.map((e) => e.kind) : platform === "windows" ? ["wslc", "docker", "podman"] : ["docker", "podman"], t)} You can switch any time; each engine keeps its own containers, images and volumes.
           </p>
         </div>
 
@@ -68,7 +85,7 @@ export function WelcomePage() {
                     </h2>
                     <Lamp spec={engineLamp(info.state)} />
                   </div>
-                  <p className="engine-card-body">{about[info.kind]}</p>
+                  <p className="engine-card-body">{aboutOf(info.kind)}</p>
                   <p className="subtle" style={{ fontSize: "var(--text-sm)" }}>
                     {engineSentence(info)}
                   </p>
@@ -87,7 +104,7 @@ export function WelcomePage() {
                   </h2>
                   <Lamp spec={elsewhereLamp} />
                 </div>
-                <p className="engine-card-body">{about[e.kind]}</p>
+                <p className="engine-card-body">{aboutOf(e.kind)}</p>
                 <p className="subtle" style={{ fontSize: "var(--text-sm)" }}>
                   {e.reason}
                 </p>

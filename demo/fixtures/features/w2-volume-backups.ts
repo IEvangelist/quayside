@@ -36,7 +36,7 @@ export const scenarios = {
 };
 
 const is = (name: string) => scenario === `w2-volume-backups-${name}`;
-const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 const GB = 1_000_000_000;
 const FOLDER = "C:\\Users\\dev\\Backups";
 const REGISTRY = "ghcr.io/dev/backups";

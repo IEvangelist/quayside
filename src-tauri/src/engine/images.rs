@@ -35,7 +35,7 @@ pub fn history_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers doesn't report image history, so Quayside shows the image's layer digests instead.".into() }
         }
-        EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => Support::Available,
+        EngineKind::Docker | EngineKind::Podman | EngineKind::Apple | EngineKind::WindowsContainers => Support::Available,
     }
 }
 
@@ -60,11 +60,21 @@ fn size(v: Option<&Value>) -> Option<u64> {
     }
 }
 
-/// Builder steps often start with `/bin/sh -c #(nop) `, which is noise for people reading them.
+/// Builder steps often start with `/bin/sh -c #(nop) `, or `cmd /S /C #(nop) ` in Windows images,
+/// which is noise for people reading them.
 fn tidy_step(step: &str) -> String {
     let s = step.trim();
-    let s = s.strip_prefix("/bin/sh -c #(nop)").map(str::trim).unwrap_or(s);
-    let s = s.strip_prefix("/bin/sh -c ").map(|rest| format!("RUN {}", rest.trim())).unwrap_or_else(|| s.to_string());
+    let shell = ["/bin/sh -c ", "cmd /S /C "].into_iter().find(|p| s.get(..p.len()).is_some_and(|head| head.eq_ignore_ascii_case(p)));
+    let s = match shell {
+        Some(prefix) => {
+            let rest = s[prefix.len()..].trim();
+            match rest.strip_prefix("#(nop)") {
+                Some(instruction) => instruction.trim().to_string(),
+                None => format!("RUN {rest}"),
+            }
+        }
+        None => s.to_string(),
+    };
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -214,6 +224,17 @@ mod tests {
         assert_eq!(h[0].size_bytes, Some(0));
         assert_eq!(h[1].created_by, "ADD file:abc in /");
         assert_eq!(h[1].size_bytes, Some(7807582));
+    }
+
+    #[test]
+    fn windows_history_reads_without_cmds_prefix() {
+        let out = r#"{"CreatedBy":"cmd /S /C #(nop)  CMD [\"cmd\" \"/S\" \"/C\" \"ping -t localhost\"]","Size":"0"}
+{"CreatedBy":"cmd /S /C powershell -Command   Install-WindowsFeature Web-Server","Size":"41943040"}
+{"CreatedBy":"Apply image 10.0.26100.4652","Size":"296747008"}"#;
+        let h = parse_history(out);
+        assert_eq!(h[0].created_by, r#"CMD ["cmd" "/S" "/C" "ping -t localhost"]"#);
+        assert_eq!(h[1].created_by, "RUN powershell -Command Install-WindowsFeature Web-Server");
+        assert_eq!(h[2].created_by, "Apply image 10.0.26100.4652", "the base layer reads as Windows wrote it");
     }
 
     #[test]

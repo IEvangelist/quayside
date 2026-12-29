@@ -57,11 +57,18 @@ fn rename_runs_on_each_engine_or_says_why_not() {
 fn every_engine_says_what_it_can_do() {
     let support = |kind, feature: &str| super::capabilities(kind).into_iter().find(|c| c.feature == feature).map(|c| c.support).unwrap();
     for kind in EngineKind::ALL {
-        for feature in [super::DUPLICATE, super::COMMIT, super::EXPORT] {
+        for feature in [super::DUPLICATE, super::COMMIT] {
             assert_eq!(support(kind, feature), Support::Available, "{kind:?} {feature}");
         }
+        let export = support(kind, super::EXPORT);
+        match kind {
+            EngineKind::WindowsContainers => {
+                assert!(matches!(&export, Support::Unsupported { reason } if reason.contains("Commit the container")), "{export:?}")
+            }
+            _ => assert_eq!(export, Support::Available, "{kind:?} export"),
+        }
     }
-    for kind in [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman] {
+    for kind in [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::WindowsContainers] {
         assert_eq!(support(kind, super::RENAME), Support::Available);
         assert_eq!(support(kind, super::COMMIT_DETAILS), Support::Available);
     }

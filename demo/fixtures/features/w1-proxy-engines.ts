@@ -86,6 +86,14 @@ const applied = (engine: EngineKind, name: string, notes: string[] = []) =>
 /** Each engine's row as the scenario starts. */
 function initial(engine: EngineKind): EngineNetwork {
   switch (engine) {
+    case "windows":
+      return row(
+        "windows",
+        "Windows Containers",
+        "unsupported",
+        "Quayside can't set the Windows engine's proxy yet: it goes in its daemon.json, in a folder only administrators can change. It trusts the certificates Windows trusts for the whole PC.",
+        { elsewhere: "C:\\ProgramData\\Quayside Windows Engine\\config\\daemon.json, as administrator" },
+      );
     case "wslc":
       return row(
         "wslc",

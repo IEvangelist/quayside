@@ -2,7 +2,7 @@ import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, KeyRound, Play, Plus, ShieldBan, Star, Telescope, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Input, Label, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, Text, TextField, FieldError, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
@@ -25,6 +25,9 @@ import { EXPLORE_TABS, exploreHref, githubOwner, isAuthError, registryOf as host
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { Lamp } from "../components/status";
+import { useT } from "../lib/i18n";
+import { fitLamp, fitWord, tagFit, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
 
 const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "tag", label: "Tag", className: "", min: 120, max: 360, grow: 1 },
@@ -33,6 +36,18 @@ const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string 
   { id: "platforms", label: "Platforms", className: "", min: 120, max: 420, grow: 1, hide: 3 },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
+/** With Windows containers on, whether each tag runs on this PC joins after Tag. */
+const withFitColumn = (label: string): (ColumnSpec & { id: string; label: string; className: string })[] => [
+  TAG_COLUMNS[0],
+  { id: "fit", label, className: "col-update", min: 112, max: 200, hide: 2, keep: true },
+  ...TAG_COLUMNS.slice(1),
+];
+
+/** The Runs Here column's words, in the window's language. */
+function useFitWords() {
+  const t = useT();
+  return useMemo(() => ({ column: t("explore.tags.runsHere", "Runs Here"), unknown: t("explore.tags.fitUnknown", "Unknown") }), [t]);
+}
 
 type Registry = SearchSource | "ghcr";
 
@@ -552,6 +567,33 @@ function TagDetail({ reference, field }: { reference: string; field: "size" | "c
   );
 }
 
+/**
+ * Whether a tag's Windows image runs on this PC. Docker Hub's list says each tag's platforms and
+ * Windows builds; for the other registries a visible row reads the tag's details, the same read
+ * (and cache) its size and date use, and failing that its name (`ltsc2022`).
+ */
+function TagFit({ reference, tag, host }: { reference: string; tag: HubTag; host: HostFit }) {
+  const t = useT();
+  const listed = tag.platforms.length > 0 || (tag.osVersions?.length ?? 0) > 0;
+  const [ref, near] = useNearView<HTMLSpanElement>();
+  const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near && !listed, staleTime: 30 * 60_000, retry: false });
+  const d = details.data;
+  const read = listed || !d ? tagFit(host.host, tag.name, tag.platforms, tag.osVersions) : tagFit(host.host, tag.name, d.platforms, d.osVersions);
+  return (
+    <span ref={ref} className="update-cell" title={read?.reason ?? t("explore.tags.fitNotWindows", "Not a Windows image, as far as the registry says")} aria-busy={details.isFetching || undefined}>
+      {details.isFetching ? (
+        <span className="skeleton tag-detail-skeleton">
+          <span className="visually-hidden">{t("explore.tags.fitLoading", "Loading")}</span>
+        </span>
+      ) : read ? (
+        <Lamp spec={fitLamp(read.fit, host.hyperv)} />
+      ) : (
+        <span className="subtle">—</span>
+      )}
+    </span>
+  );
+}
+
 function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: string) => void; refusal: Refusal | null }) {
   const engine = useActiveKind();
   const navigate = useNavigate();
@@ -559,8 +601,11 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
   const { setActivityOpen } = useUi();
   const tags = useQuery({ queryKey: ["explore", "tags", name], queryFn: () => api.imageTags(name), staleTime: 60_000, retry: false });
   const [filter, setFilter] = useState("");
+  const windowsHost = useWindowsHost(useWindowsOn()).data;
+  const fitWords = useFitWords();
+  const fitColumns = useMemo(() => withFitColumn(fitWords.column), [fitWords.column]);
   const shown = (tags.data ?? []).filter((t) => !filter || t.name.toLowerCase().includes(filter.toLowerCase()));
-  const layout = useColumnLayout("explore-tags", TAG_COLUMNS, shown);
+  const layout = useColumnLayout("explore-tags", windowsHost ? fitColumns : TAG_COLUMNS, shown);
   const columns = layout.columns;
   const ref = (t: HubTag) => `${display(name)}:${t.name}`;
 
@@ -606,9 +651,9 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
               </SortableColumn>
             )}
           </TableHeader>
-          <TableBody items={shown.map((t) => ({ ...t, id: t.name }))} dependencies={[columns]}>
+          <TableBody items={shown.map((t) => ({ ...t, id: t.name }))} dependencies={[columns, windowsHost]}>
             {(t) => (
-              <Row id={t.name} columns={columns} className="react-aria-Row">
+              <Row id={t.name} columns={columns} className="react-aria-Row" dependencies={[windowsHost]}>
                 {(col) => {
                   switch (col.id) {
                     case "tag":
@@ -619,6 +664,14 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
                           </span>
                         </Cell>
                       );
+                    case "fit": {
+                      const listed = windowsHost ? tagFit(windowsHost.host, t.name, t.platforms, t.osVersions) : null;
+                      return (
+                        <Cell textValue={listed && windowsHost ? `${fitWord(listed.fit, windowsHost.hyperv)}. ${listed.reason}` : fitWords.unknown}>
+                          {windowsHost && <TagFit reference={ref(t)} tag={t} host={windowsHost} />}
+                        </Cell>
+                      );
+                    }
                     case "updated":
                       return (
                         <Cell>

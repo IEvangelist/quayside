@@ -250,6 +250,7 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         interactive: false,
         pod: None,
         secrets: Vec::new(),
+        isolation: o.isolation,
     })
 }
 

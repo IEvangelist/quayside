@@ -92,7 +92,7 @@ pub struct EngineReport {
     pub caveat: Option<String>,
 }
 
-/// One setting the subject uses, with each engine's verdict on it, in `EngineKind::ALL`'s order.
+/// One setting the subject uses, with each engine's verdict on it, in `facts::ENGINES`' order.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -195,7 +195,7 @@ impl Context {
     /// Whether this computer can run the engine.
     pub fn here_runs(&self, engine: EngineKind) -> bool {
         match engine {
-            EngineKind::Wslc => self.os == Os::Windows,
+            EngineKind::Wslc | EngineKind::WindowsContainers => self.os == Os::Windows,
             EngineKind::Apple => self.os == Os::Mac && self.arch == "arm64",
             EngineKind::Docker | EngineKind::Podman => true,
         }
@@ -405,7 +405,7 @@ fn removal(key: Key, service: &str) -> Option<String> {
 
 /// The engines where a fact applies as written, for "or run the app on …".
 fn alternatives(fact: &Fact, ctx: &Context) -> String {
-    let names: Vec<&str> = EngineKind::ALL.iter().filter(|e| ctx.cell(fact, **e).0 == Verdict::Works).map(|e| e.display_name()).collect();
+    let names: Vec<&str> = facts::ENGINES.iter().filter(|e| ctx.cell(fact, **e).0 == Verdict::Works).map(|e| e.display_name()).collect();
     match names.as_slice() {
         [] => String::new(),
         [one] => one.to_string(),
@@ -709,10 +709,10 @@ struct RowSoFar {
     verdicts: HashMap<EngineKind, Verdict>,
 }
 
-/// Checks an app or container against every engine.
+/// Checks an app or container against every engine that runs Linux images.
 pub fn check(s: &Subject, ctx: &Context) -> Report {
     let started = Instant::now();
-    let mut engines: Vec<EngineKind> = EngineKind::ALL.to_vec();
+    let mut engines: Vec<EngineKind> = facts::ENGINES.to_vec();
     engines.sort_by_key(|e| !ctx.here_runs(*e));
     let mut reports = Vec::new();
     let mut rows: Vec<RowSoFar> = Vec::new();
@@ -741,7 +741,7 @@ pub fn check(s: &Subject, ctx: &Context) -> Report {
             key: r.key.id(),
             setting: facts::fact(r.key).setting.replace('`', ""),
             services: r.services,
-            verdicts: EngineKind::ALL.iter().map(|e| r.verdicts.get(e).copied().unwrap_or(Verdict::Works)).collect(),
+            verdicts: facts::ENGINES.iter().map(|e| r.verdicts.get(e).copied().unwrap_or(Verdict::Works)).collect(),
         })
         .collect();
     Report {

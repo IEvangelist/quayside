@@ -161,11 +161,12 @@ The **Run a Container** dialog starts a new container from an image. Open it wit
 | Name | Leave it empty for a generated name |
 | Ports | Filled in with the ports the image exposes. Leave the host port empty to get a free one. Quayside warns when a running container already publishes that host port or another program listens on it, and refuses a port Windows reserved, naming the range (see [Ports](/docs/ports#ports-windows-reserves)) |
 | Environment variables | Names use letters, numbers and `_`, and can't start with a number |
-| Volumes | A named volume or a folder on this computer, such as `C:\projects\app` on Windows, mounted at an absolute path like `/data`. Tick **Read-only** to keep the container from writing to it |
+| Volumes | A named volume or a folder on this computer, such as `C:\projects\app` on Windows, mounted at an absolute path like `/data`, or `C:\data` in a Windows container. Tick **Read-only** to keep the container from writing to it |
 | Command | Arguments after the image. Leave it empty for the image's default, which the dialog shows |
 | Limits | CPUs, like `0.5` or `2`, and memory in whole megabytes, at least 6. Empty means no limit |
 | GPUs | **None**, **All**, or **Choose** where the engine can pass GPUs one at a time, with a sentence on what **All** gives on this engine. See [GPUs](/docs/gpus) |
 | Devices | While [USB devices](/docs/usb-devices) is on in Labs: a device from where the engine runs, such as a serial port at `/dev/ttyUSB0`, and where the container sees it. The devices Quayside found are a press away |
+| Isolation | On [Windows containers](/docs/engines#windows-containers): **Process**, or **Hyper-V** once Hyper-V is on. The dialog says when the image's Windows build needs Hyper-V, and starts on **Hyper-V** for it when it can. A GPU reaches only a container with process isolation |
 | Restart | **Never**, **On Failure**, **Unless Stopped** or **Always** |
 
 **Run Container** starts it, and the notification links to the new container. If the engine refuses, the dialog stays open with the engine's error. **Edit…** on a container's page opens the same fields for an existing container.

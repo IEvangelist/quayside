@@ -122,6 +122,7 @@ impl AppState {
         match self.active.read_safe().as_ref() {
             None => Err(EngineError::NoEngine),
             Some((b, _)) if b.kind != engine => Err(EngineError::EngineChanged),
+            Some((b, _)) if b.kind == EngineKind::WindowsContainers => crate::engine::windows::check_on().map(|()| b.clone()),
             Some((b, _)) => Ok(b.clone()),
         }
     }
@@ -257,6 +258,23 @@ mod tests {
         let s: Settings = crate::persist::fixtures::load("v0.12.0/settings-remote.json");
         assert_eq!(s.engine, Some(Docker));
         assert_eq!(s.remote.as_deref(), Some("3f9a0c1e"));
+    }
+
+    #[test]
+    fn reads_windows_containers_as_the_engine_in_use() {
+        let s: Settings = crate::persist::fixtures::load("v0.12.0/settings-windows.json");
+        assert_eq!(s.engine, Some(WindowsContainers));
+        assert_eq!(serde_json::to_value(WindowsContainers).unwrap(), "windows", "the id every file and the window use");
+    }
+
+    #[test]
+    fn work_on_windows_containers_stops_once_their_flag_is_off() {
+        let state = AppState::new(std::env::temp_dir().join("quayside-test-settings-windows.json"));
+        *state.active.write().unwrap() = Some((Backend { kind: WindowsContainers, exe: "docker.exe".into(), prefix: Vec::new() }, 1));
+        match state.backend_for(WindowsContainers) {
+            Ok(b) => assert!(crate::engine::windows::listed(), "{b:?}"),
+            Err(e) => assert!(!crate::engine::windows::listed() && e.to_string().contains("Windows containers"), "{e}"),
+        }
     }
 
     #[test]

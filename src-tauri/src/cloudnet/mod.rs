@@ -79,6 +79,9 @@ pub fn support(kind: EngineKind) -> Support {
         EngineKind::Apple => Support::Unsupported {
             reason: "Each Apple container is its own small VM and can't share another container's network, so Quayside can't route containers through a gateway. Use Docker Engine or Podman on this Mac for cloud networks.".into(),
         },
+        EngineKind::WindowsContainers => Support::Unsupported {
+            reason: "Quayside's gateway is a Linux container, and Windows containers can't share a Linux container's network. Use a Linux engine for cloud networks.".into(),
+        },
     }
 }
 

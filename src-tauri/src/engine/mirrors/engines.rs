@@ -829,6 +829,16 @@ pub fn apple_state() -> EngineMirrors {
     )
 }
 
+/// Windows containers: the engine reads mirrors from a daemon.json only administrators can change.
+pub fn windows_state() -> EngineMirrors {
+    EngineMirrors::new(
+        EngineKind::WindowsContainers,
+        EngineKind::WindowsContainers.display_name(),
+        ApplyState::Unsupported,
+        "Quayside can't set the Windows engine's mirrors yet: they go in its daemon.json, in a folder only administrators can change. It pulls from each registry directly. Quayside's own reads still go through your mirrors.",
+    )
+}
+
 // ───────────── Status and Apply ─────────────
 
 /// Where Quayside writes for an engine.
@@ -839,6 +849,7 @@ enum Host {
     DockerElsewhere,
     Wslc,
     Apple,
+    Windows,
 }
 
 fn host_of(backend: &Backend) -> Host {
@@ -851,6 +862,7 @@ fn host_of(backend: &Backend) -> Host {
         EngineKind::Podman => Host::PodmanMachine,
         EngineKind::Wslc => Host::Wslc,
         EngineKind::Apple => Host::Apple,
+        EngineKind::WindowsContainers => Host::Windows,
     }
 }
 
@@ -916,6 +928,7 @@ async fn read(backend: &Backend, upstreams: &[Upstream]) -> EngineMirrors {
     match host_of(backend) {
         Host::Wslc => wslc_state(),
         Host::Apple => apple_state(),
+        Host::Windows => windows_state(),
         Host::DockerInWsl { distro } => match docker_facts(backend, &distro).await {
             Ok(facts) => docker_in_wsl_state(&distro, &facts, upstreams),
             Err(e) => EngineMirrors::failed(EngineKind::Docker, format!("Docker Engine in {distro}"), &e),
@@ -963,7 +976,7 @@ pub async fn apply(backend: &Backend) -> EngineResult<EngineMirrors> {
     let result = match host_of(backend) {
         Host::DockerInWsl { distro } => apply_docker(backend, &distro, &upstreams).await,
         Host::PodmanMachine | Host::PodmanNative => apply_podman(backend, &upstreams).await,
-        Host::DockerElsewhere | Host::Wslc | Host::Apple => Err(EngineError::Unsupported(read(backend, &upstreams).await.summary)),
+        Host::DockerElsewhere | Host::Wslc | Host::Apple | Host::Windows => Err(EngineError::Unsupported(read(backend, &upstreams).await.summary)),
     };
     crate::telemetry::outcome(
         "registry.mirrors-applied",

@@ -39,6 +39,7 @@ export const APP_LINKS = {
   "Settings > Resource saver": "/settings?section=resource-saver",
   "Settings > Test sessions": "/settings?section=tests",
   "Settings > Linux machines": "/settings?section=machines",
+  "Settings > Windows containers": "/settings?section=windows-containers",
   "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
   "Storage > WSL disks": "/storage",

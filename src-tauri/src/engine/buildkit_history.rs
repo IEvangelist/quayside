@@ -20,6 +20,7 @@ pub fn history_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => Support::Unsupported { reason: "The Buildx in WSL Containers' session has no history command.".into() },
         EngineKind::Podman => Support::Unsupported { reason: "Podman builds with Buildah, which keeps no BuildKit history.".into() },
         EngineKind::Apple => Support::Unsupported { reason: "Apple's builder keeps no BuildKit history Quayside can read.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 

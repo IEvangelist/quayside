@@ -643,4 +643,7 @@
   --podman-whisker: light-dark(#a7a9ac, #8e8b97);
   --podman-nose: light-dark(gray, #b3b0bc);
   --podman-white: light-dark(#fff, #f4f2f8);
+  /* Quayside's own mark for Windows containers: a container whose door end is a four-pane window, on a sky tile. No Microsoft logo is borrowed. */
+  --windows-tile: light-dark(#a9d4f5, #2b6cb0);
+  --windows-ink: light-dark(#0b2a45, #eaf4fd);
 }

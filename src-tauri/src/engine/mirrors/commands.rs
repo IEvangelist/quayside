@@ -156,6 +156,7 @@ pub async fn registry_mirrors_engine_status(state: State<'_, AppState>, engine: 
     match engine {
         EngineKind::Wslc => return Ok(engines::wslc_state()),
         EngineKind::Apple => return Ok(engines::apple_state()),
+        EngineKind::WindowsContainers => return Ok(engines::windows_state()),
         EngineKind::Docker | EngineKind::Podman => {}
     }
     Ok(match backend(&state, engine, refresh).await {

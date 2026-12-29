@@ -54,6 +54,7 @@ use crate::{
 pub const MAC_REASON: &str = "Containers on a Mac run in a Linux VM, and Docker's, Podman's and Apple's VMs can't reach this Mac's USB devices.";
 pub const WSLC_REASON: &str = "WSL Containers can't pass devices into containers. Docker Engine and Podman can.";
 pub const APPLE_REASON: &str = "Apple's containers can't pass devices into containers.";
+pub const WINDOWS_REASON: &str = "Windows containers can't take USB devices: usbipd-win shares them with WSL, where the Linux engines run.";
 /// How long usbipd-win gets to list devices, and to attach one: attaching checks WSL's kernel,
 /// network and firewall first.
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
@@ -355,6 +356,7 @@ pub async fn distro_of(backend: &Backend) -> Result<String, String> {
     match backend.kind {
         EngineKind::Wslc => Err(WSLC_REASON.into()),
         EngineKind::Apple => Err(APPLE_REASON.into()),
+        EngineKind::WindowsContainers => Err(WINDOWS_REASON.into()),
         EngineKind::Docker => Ok(crate::engine::wsl::distro_of(&backend.prefix).unwrap_or("docker-desktop").to_string()),
         EngineKind::Podman => {
             let named = backend.prefix.windows(2).find(|w| w[0] == "--connection" || w[0] == "-c").map(|w| w[1].trim_end_matches("-root").to_string());
@@ -392,6 +394,7 @@ pub async fn engine_devices(backend: Option<&Backend>, engine: EngineKind) -> En
     match (Platform::HERE, engine) {
         (_, EngineKind::Wslc) => return EngineDevices::refused(engine, WSLC_REASON),
         (_, EngineKind::Apple) => return EngineDevices::refused(engine, APPLE_REASON),
+        (_, EngineKind::WindowsContainers) => return EngineDevices::refused(engine, WINDOWS_REASON),
         (Platform::Macos, _) => return EngineDevices::refused(engine, MAC_REASON),
         _ => {}
     }
@@ -447,7 +450,7 @@ async fn attach_distro(backend: Option<&Backend>) -> Option<String> {
     match backend.kind {
         EngineKind::Docker => crate::engine::wsl::distro_of(&backend.prefix).map(str::to_string),
         EngineKind::Podman => distro_of(backend).await.ok(),
-        EngineKind::Wslc | EngineKind::Apple => None,
+        EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => None,
     }
 }
 
@@ -456,7 +459,7 @@ async fn attach_distro(backend: Option<&Backend>) -> Option<String> {
 /// Each container's devices, by id. Inspect answers once per container, since a container's devices
 /// can't change without making a new one.
 pub async fn containers_devices(backend: &Backend, ids: &[String]) -> EngineResult<Vec<ContainerDevices>> {
-    if matches!(backend.kind, EngineKind::Wslc | EngineKind::Apple) || ids.is_empty() {
+    if matches!(backend.kind, EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers) || ids.is_empty() {
         return Ok(Vec::new());
     }
     static SEEN: Mutex<Vec<(EngineKind, String, Vec<DeviceMapping>)>> = Mutex::new(Vec::new());

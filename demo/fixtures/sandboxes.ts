@@ -36,6 +36,12 @@ export function sandboxIsolation(engine: EngineKind): SandboxIsolation {
         reason:
           "WSL Containers runs every container on the WSL VM's one kernel and has no runtime that gives a container its own. Use Docker Engine or Podman with gVisor or Kata Containers installed, or Apple containers on a Mac.",
       };
+    case "windows":
+      return {
+        engine,
+        runtimes: [],
+        reason: "Sandboxes run Linux images, and Windows containers run Windows images only. Use Docker Engine or Podman with gVisor or Kata Containers installed.",
+      };
   }
 }
 
@@ -98,7 +104,7 @@ export interface Saved {
   restored?: string | null;
 }
 
-const ENGINE_NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+const ENGINE_NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 const KEY_STORE = demoOs === "mac" ? "your Keychain" : demoOs === "linux" ? "your keyring" : "Windows Credential Manager";
 const megabytes = (mb: number) => (mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`);
 const andList = (items: string[]) => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`);

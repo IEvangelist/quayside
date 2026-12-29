@@ -251,6 +251,7 @@ pub fn run() {
             engine::remember_renames(&data);
             engine::docker::set_state_dir(data.clone());
             engine::apple::set_data_dir(data.clone());
+            engine::windows::set_data_dir(data.clone());
             engine::remote::init(&data);
             places::init(data.clone(), app.path().app_cache_dir()?);
             engine::compose::init_profiles(&data);
@@ -295,6 +296,12 @@ pub fn run() {
             commands::engine_prepare,
             commands::engines_versions,
             commands::engine_install,
+            engine::windows::setup::windows_engine_status,
+            engine::windows::setup::windows_engine_setup,
+            engine::windows::setup::windows_engine_remove,
+            engine::windows::setup::windows_engine_service,
+            engine::windows::setup::windows_images_os,
+            engine::windows::setup::windows_host,
             engine::remote::commands::remote_engines,
             engine::remote::commands::remote_engines_check,
             engine::remote::commands::remote_ssh_hosts,

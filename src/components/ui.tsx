@@ -168,7 +168,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string }[];
+  options: { id: T; label: string; isDisabled?: boolean }[];
   onChange: (value: T) => void;
   isDisabled?: boolean;
 }) {
@@ -186,7 +186,7 @@ export function Segmented<T extends string>({
       }}
     >
       {options.map((o) => (
-        <ToggleButton key={o.id} id={o.id} className="segment">
+        <ToggleButton key={o.id} id={o.id} className="segment" isDisabled={o.isDisabled}>
           {o.label}
         </ToggleButton>
       ))}

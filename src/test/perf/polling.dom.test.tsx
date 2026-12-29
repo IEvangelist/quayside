@@ -130,6 +130,7 @@ const ROUTES = [
   "/diagnostics",
   "/diagnostics?tab=network",
   "/containers/shop-api-1?tab=network&trace=host",
+  "/windows-containers",
   "/settings",
 ];
 
@@ -203,7 +204,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Dev containers come with their own scenarios; the dev container page needs some to show.
@@ -245,6 +246,7 @@ beforeAll(async () => {
     import("../../pages/Models"),
     import("../../pages/SandboxDetail"),
     import("../../components/SandboxEgressListener"),
+    import("../../pages/WindowsContainers"),
     import("../../lib/insightsRunner"),
     import("../../lib/backgroundDiagnosis"),
     import("../../components/ai/AskDock"),

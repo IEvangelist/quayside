@@ -25,6 +25,8 @@ import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { checkFor, hasUpdate, updateLamp, useImageUpdates, useUpdateActions, useUpdateCheck, type UpdateCheck } from "../lib/imageUpdates";
+import { fitLamp, fitWord, useImagesOs, useWindowsHost } from "../lib/windowsContainers";
+import { useT } from "../lib/i18n";
 
 type ImageColumn = ColumnSpec & { id: string; label: string; className: string };
 
@@ -42,6 +44,9 @@ const IMAGE_COLUMNS: ImageColumn[] = [
 /** Once any image has been checked, the Updates column joins after Tag. */
 const UPDATE_COLUMN: ImageColumn = { id: "update", label: "Updates", className: "col-update", min: 112, max: 240, hide: 1, keep: true };
 const WITH_UPDATES: ImageColumn[] = [...IMAGE_COLUMNS.slice(0, 3), UPDATE_COLUMN, ...IMAGE_COLUMNS.slice(3)];
+/** On Windows containers, whether each image's Windows build runs on this PC joins after Tag too. */
+const FIT_COLUMN: Omit<ImageColumn, "label"> = { id: "fit", className: "col-update", min: 112, max: 200, hide: 1, keep: true };
+const withFit = (columns: ImageColumn[], label: string) => [...columns.slice(0, 3), { ...FIT_COLUMN, label }, ...columns.slice(3)];
 
 const reference = imageReference;
 /** One row per tag: the engine lists each tag of an image separately under the same ID. */
@@ -51,7 +56,7 @@ const displayName = (i: Image) => {
   return reference(i) ?? (i.repository ? `${i.repository} (untagged ${short})` : `Untagged ${short}`);
 };
 
-type ColumnId = "select" | "name" | "tag" | "update" | "id" | "size" | "created" | "used" | "actions";
+type ColumnId = "select" | "name" | "tag" | "fit" | "update" | "id" | "size" | "created" | "used" | "actions";
 
 /** Sorts updates first, then tags that couldn't be checked, then the rest. */
 const UPDATE_RANK: Record<UpdateCheck["status"], number> = { updateAvailable: 0, needsSignIn: 1, notFound: 1, error: 1, upToDate: 2, local: 3 };
@@ -83,6 +88,10 @@ export function ImagesPage() {
   const updateActions = useUpdateActions();
   const updateOf = (i: Image) => checkFor(updates.data, i);
   const showUpdates = checking || (updates.data?.checks.length ?? 0) > 0;
+  // Windows containers: each image's Windows build, read once per image, and whether this PC has Hyper-V.
+  const fits = useImagesOs(engine, useMemo(() => [...new Set((data ?? []).map((i) => i.id))], [data]));
+  const hyperv = useWindowsHost(engine === "windows").data?.hyperv ?? false;
+  const t = useT();
 
   const chosen = () => (data ?? []).filter((i) => selection.selected.has(imageKey(i)));
 
@@ -174,8 +183,12 @@ export function ImagesPage() {
       size: (i) => i.sizeBytes,
       created: (i) => i.createdAt,
       used: (i) => i.containers,
+      fit: (i) => {
+        const f = fits.data?.[i.id]?.fit;
+        return f == null ? null : { process: 0, hyperv: 1, no: 2 }[f];
+      },
     });
-  }, [all, list.filter, list.query, list.sort, updates.data]);
+  }, [all, list.filter, list.query, list.sort, updates.data, fits.data]);
 
   const menuFor = (i: Image) => [
     { id: "run", label: "Run…", icon: PlayIcon },
@@ -234,7 +247,11 @@ export function ImagesPage() {
     if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
   };
 
-  const layout = useColumnLayout("images", showUpdates ? WITH_UPDATES : IMAGE_COLUMNS, visible);
+  const layout = useColumnLayout(
+    "images",
+    engine === "windows" ? withFit(showUpdates ? WITH_UPDATES : IMAGE_COLUMNS, t("images.runsHere", "Runs Here")) : showUpdates ? WITH_UPDATES : IMAGE_COLUMNS,
+    visible,
+  );
   const columns = layout.columns;
   const available = all.filter((i) => hasUpdate(updateOf(i))).length;
   const checkLabel = checkProgress ? (checkProgress.total ? `Checking ${checkProgress.done} of ${checkProgress.total}…` : "Checking…") : "Check for Updates";
@@ -375,9 +392,9 @@ export function ImagesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress]}>
+              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress, fits.data, hyperv]}>
                 {(i) => (
-                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress]} className="react-aria-Row row-enter">
+                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress, fits.data, hyperv]} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "select":
@@ -421,6 +438,21 @@ export function ImagesPage() {
                               )}
                             </Cell>
                           );
+                        case "fit": {
+                          const read = fits.data?.[i.id];
+                          return (
+                            <Cell textValue={read ? `${fitWord(read.fit, hyperv)}. ${read.reason}` : t("images.fitNotRead", "Not read")}>
+                              {read ? (
+                                <span className="update-cell" title={read.reason}>
+                                  <Lamp spec={fitLamp(read.fit, hyperv)} />
+                                  {read.release && <span className="cell-sub">{read.release}</span>}
+                                </span>
+                              ) : (
+                                <span className="subtle">—</span>
+                              )}
+                            </Cell>
+                          );
+                        }
                         case "update": {
                           const c = updateOf(i);
                           const lamp = reference(i) ? updateLamp(c, checking && (!checkProgress?.refs || checkProgress.refs.includes(reference(i)!)), now) : null;

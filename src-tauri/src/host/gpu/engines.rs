@@ -16,7 +16,7 @@ use super::{Gpu, GpuHost};
 use crate::{
     engine::{
         self, Backend, ObjectType, QUERY_TIMEOUT, cli,
-        gpus::{APPLE_REASON, GpuDriver, WSLC_ALL_OR_NONE, is_cdi_name},
+        gpus::{APPLE_REASON, GpuDriver, WINDOWS_ALL_OR_NONE, WSLC_ALL_OR_NONE, is_cdi_name},
         model::EngineKind,
         strings, wsl,
     },
@@ -84,6 +84,14 @@ impl GpuApi {
             GpuApi::Directx => "DirectX 12 through WSL",
             GpuApi::Dri => "/dev/dri",
             GpuApi::Vulkan => "Vulkan",
+        }
+    }
+
+    /// What it's called on `engine`: Windows containers reach DirectX through the GPU's device class, not WSL.
+    pub fn label_on(self, engine: EngineKind) -> &'static str {
+        match (self, engine) {
+            (GpuApi::Directx, EngineKind::WindowsContainers) => "DirectX through the GPU's device class",
+            _ => self.label(),
         }
     }
 }
@@ -242,7 +250,39 @@ pub fn readiness(kind: EngineKind, os: Os, host: &GpuHost, facts: &EngineFacts) 
         EngineKind::Wslc => wslc(host, facts),
         EngineKind::Docker => docker(os, host, facts),
         EngineKind::Podman => podman(os, host, facts),
+        EngineKind::WindowsContainers => windows(host, facts),
     }
+}
+
+/// Windows containers reach the GPU through DirectX with its device class, with process
+/// isolation only. Check GPU's images are Linux images, so it can't try one here.
+fn windows(host: &GpuHost, facts: &EngineFacts) -> EngineGpus {
+    let kind = EngineKind::WindowsContainers;
+    let name = kind.display_name();
+    if !facts.running {
+        return not_running(kind, name.into(), facts);
+    }
+    let gpus = usable(host);
+    if gpus.is_empty() {
+        return EngineGpus::new(kind, name, Readiness::NoGpu, "Windows has no GPU to give containers on this PC.");
+    }
+    let mut row = EngineGpus::new(
+        kind,
+        name,
+        Readiness::Ready,
+        format!(
+            "Containers with process isolation get {} through DirectX, with the GPU's device class. Containers with Hyper-V isolation get none.",
+            GpuHost::named(gpus.iter().copied())
+        ),
+    );
+    row.all = true;
+    row.apis = vec![GpuApi::Directx];
+    row.driver = Some(GpuDriver::Directx);
+    row.choose_note = Some(WINDOWS_ALL_OR_NONE.into());
+    row.check = CheckPlan::None {
+        reason: "Check GPU runs a Linux image, so it can't check Windows containers. Run your own Windows image with All GPUs to try it.".into(),
+    };
+    row
 }
 
 fn not_running(kind: EngineKind, name: String, facts: &EngineFacts) -> EngineGpus {
@@ -654,7 +694,7 @@ fn toolkit_here() -> Option<String> {
 pub async fn gather(b: &Backend, host: &GpuHost) -> EngineFacts {
     let mut facts = EngineFacts { running: true, ..EngineFacts::default() };
     match b.kind {
-        EngineKind::Wslc | EngineKind::Apple => {}
+        EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => {}
         EngineKind::Docker => {
             match b.run(strings(&["info", "--format", "{{json .}}"]), QUERY_TIMEOUT).await {
                 Ok(out) => docker_info(&out, &mut facts),
@@ -857,6 +897,22 @@ mod tests {
 
         let p = readiness(EngineKind::Podman, Os::Windows, &host, &EngineFacts { machine: Some("podman-machine-default".into()), ..running() });
         assert_eq!((p.state, p.driver), (Readiness::Ready, Some(GpuDriver::Directx)));
+    }
+
+    #[test]
+    fn windows_containers_get_every_gpu_through_directx_and_cant_be_checked_with_a_linux_image() {
+        let w = readiness(EngineKind::WindowsContainers, Os::Windows, &amd(), &running());
+        assert_eq!((w.state, w.apis.as_slice(), w.all, w.driver), (Readiness::Ready, &[GpuApi::Directx][..], true, Some(GpuDriver::Directx)));
+        assert!(w.summary.contains("Hyper-V isolation get none"), "{}", w.summary);
+        assert!(matches!(&w.check, CheckPlan::None { reason } if reason.contains("Linux image")), "{:?}", w.check);
+        assert_eq!(w.choose_note.as_deref(), Some(WINDOWS_ALL_OR_NONE));
+        assert_eq!(GpuApi::Directx.label_on(EngineKind::WindowsContainers), "DirectX through the GPU's device class");
+        assert_eq!(GpuApi::Directx.label_on(EngineKind::Wslc), "DirectX 12 through WSL");
+
+        let none = readiness(EngineKind::WindowsContainers, Os::Windows, &GpuHost::default(), &running());
+        assert_eq!((none.state, none.all), (Readiness::NoGpu, false));
+        let stopped = readiness(EngineKind::WindowsContainers, Os::Windows, &amd(), &EngineFacts::default());
+        assert_eq!(stopped.state, Readiness::NotRunning);
     }
 
     #[test]

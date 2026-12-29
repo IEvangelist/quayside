@@ -11,6 +11,7 @@ const pages: [prefix: string, page: string][] = [
   ["/apps/", "app-details"],
   ["/apps", "apps"],
   ["/move", "engines#move-to-another-engine"],
+  ["/windows-containers", "engines#windows-containers"],
   ["/deploy", "deploy"],
   ["/ai", "ai"],
   ["/explore", "explore"],

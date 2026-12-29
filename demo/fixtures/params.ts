@@ -8,7 +8,8 @@
  * - `?policy=<name>` or `?policy=<JSON>`: a managed policy in effect, by a fixture's name for it or
  *   spelled out.
  * - `?now=<ISO time or Unix ms>`: the clock starts at that moment (`clock.ts`).
- * - `?engine=<kind>`: the engine Quayside starts on (`wslc`, `docker`, `podman` or `apple`), ready.
+ * - `?engine=<kind>`: the engine Quayside starts on (`wslc`, `docker`, `podman`, `apple` or, with
+ *   `?flags=windows-containers`, `windows`), ready.
  * - `?ipclog=1`: every IPC call is kept on `window.__quaysideIpc` (`mock.ts`), for flows to check.
  * - `?pace=<n>`: simulated progress, such as a pull's steps, takes n times as long, so a flow on a
  *   busy machine can catch a step in between. Screenshots and the audit keep the usual pace.
@@ -76,13 +77,13 @@ export const pace: number = (() => {
   return 1;
 })();
 
-const KINDS = ["wslc", "docker", "podman", "apple"] as const;
-/** `?engine=`: the engine the demo starts on, made ready; null keeps each OS's usual one. */
+const KINDS = ["wslc", "docker", "podman", "apple", "windows"] as const;
+/** `?engine=`: the engine the demo starts on, made ready; null keeps each OS's usual one. `windows` needs `?flags=windows-containers` too. */
 export const demoEngine: (typeof KINDS)[number] | null = (() => {
   const raw = params.get("engine");
   if (!raw) return null;
   if ((KINDS as readonly string[]).includes(raw)) return raw as (typeof KINDS)[number];
-  problem(`?engine=${raw} isn't an engine; use wslc, docker, podman or apple.`);
+  problem(`?engine=${raw} isn't an engine; use wslc, docker, podman, apple or windows.`);
   return null;
 })();
 

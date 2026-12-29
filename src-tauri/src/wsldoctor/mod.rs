@@ -294,7 +294,8 @@ pub fn facts(engine: EngineKind) -> Option<crate::insights::WslFacts> {
     let vm = b.vms.iter().find(|v| match engine {
         EngineKind::Wslc => v.kind == VmKind::Wslc && v.id.strip_prefix("wslc:").is_some_and(cli_session),
         EngineKind::Docker | EngineKind::Podman => v.kind == VmKind::Wsl,
-        EngineKind::Apple => false,
+        // Windows containers run on Windows itself, in no WSL VM.
+        EngineKind::Apple | EngineKind::WindowsContainers => false,
     });
     let vm = vm.and_then(|v| {
         Some(crate::insights::WslVm { id: v.id.clone(), label: v.label.clone(), held_bytes: v.held_bytes?, cache_bytes: v.inside.map(|i| i.cache_bytes) })

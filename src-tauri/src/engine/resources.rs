@@ -313,6 +313,12 @@ impl Backend {
                 reason: Some("Each Apple container runs in its own VM, sized when the container is created. Give it CPUs and memory there.".into()),
                 ..base
             }),
+            EngineKind::WindowsContainers => Ok(EngineResources {
+                reason: Some(WINDOWS_SHARES.into()),
+                location: Some(super::windows::data_root().display().to_string()),
+                api_endpoint: Some(crate::dockerapi::docker_host(super::windows::PIPE)),
+                ..base
+            }),
         }
     }
 
@@ -364,6 +370,7 @@ impl Backend {
             }
             EngineKind::Docker => Err(EngineError::Unsupported("Docker Engine's resources are set where it's hosted.".into())),
             EngineKind::Apple => Err(EngineError::Unsupported("Each Apple container gets its CPUs and memory when it's created.".into())),
+            EngineKind::WindowsContainers => Err(EngineError::Unsupported(WINDOWS_SHARES.into())),
         }
     }
 
@@ -415,9 +422,13 @@ impl Backend {
             }
             EngineKind::Docker => Err(EngineError::Unsupported("This Docker Engine runs elsewhere; restart it where it's hosted.".into())),
             EngineKind::Apple => super::apple::restart().await,
+            EngineKind::WindowsContainers => super::windows::restart().await,
         }
     }
 }
+
+/// Why Windows containers have no engine resources to set.
+const WINDOWS_SHARES: &str = "Windows containers share this PC's CPUs and memory, with no VM to size. Limit each container instead; with Hyper-V isolation, a container's limits size its own small VM.";
 
 #[cfg(test)]
 mod tests {

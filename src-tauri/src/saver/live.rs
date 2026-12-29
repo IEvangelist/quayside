@@ -8,8 +8,9 @@
 //! each engine here: an engine that can't rest (Docker Desktop, and Docker Engine and Podman on
 //! Linux, as CI's live runners have) must stay awake and keep answering; WSL Containers rests the
 //! only way Quayside rests it, by letting go of it, then `docker ps` through the endpoint wakes it.
-//! Docker Engine in a WSL distro and a Podman machine you use are skipped with a note. The tests
-//! after it stop an engine of their own:
+//! Docker Engine in a WSL distro and a Podman machine you use are skipped with a note. Windows
+//! containers rest by stopping Quayside's own service: `windows_service_rests_and_wakes` does that
+//! where they're set up (`engine::windows::live`). The tests after it stop an engine of their own:
 //!
 //! - `own_podman_machine_rests_and_wakes`, with `QUAYSIDE_LIVE_OWN_MACHINE=1`, creates the
 //!   Podman machine `quayside-rest-<pid>`, which Podman runs beside the one you use (the WSL
@@ -148,7 +149,7 @@ async fn rests_and_wakes_through_the_docker_api(b: Backend) {
             rest_then_wake(&b, 1).await;
         }
         Plan::Distro { distro } => eprintln!("skipped: resting would stop {distro}, which this test didn't start. See own_distro_rests_and_wakes."),
-        Plan::Machine | Plan::Apple => eprintln!("skipped: resting would stop the engine you use. See own_podman_machine_rests_and_wakes."),
+        Plan::Machine | Plan::Apple | Plan::Service => eprintln!("skipped: resting would stop the engine you use. See own_podman_machine_rests_and_wakes."),
     }
 }
 
@@ -231,6 +232,16 @@ impl Drop for OwnMachine {
         std::os::windows::process::CommandExt::creation_flags(&mut rm, 0x0800_0000);
         let _ = rm.output();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Windows containers set up by Quayside"]
+async fn windows_service_rests_and_wakes() {
+    let Some(b) = crate::engine::windows::live::engine().await else { return };
+    assert_eq!(engines::plan(&b), Plan::Service);
+    let took = rest_then_wake(&b, 3).await;
+    assert_eq!(took.len(), 3, "the service stopped and docker ps through Quayside's endpoint started it, three times");
+    assert_eq!(crate::engine::windows::pipe().await, crate::engine::windows::Pipe::Open, "it's awake after");
 }
 
 #[tokio::test(flavor = "multi_thread")]

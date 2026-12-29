@@ -622,6 +622,9 @@ pub async fn gpu_engine(state: State<'_, AppState>, engine: EngineKind, refresh:
     if !EngineKind::HERE.contains(&engine) {
         return Err(EngineError::Unsupported(format!("{} doesn't run on this computer.", engine.display_name())));
     }
+    if engine == EngineKind::WindowsContainers {
+        crate::engine::windows::check_on()?;
+    }
     Ok(engines::status(&state, engine, refresh).await)
 }
 
@@ -647,6 +650,9 @@ pub async fn gpu_check(
 ) -> EngineResult<CheckReport> {
     if !EngineKind::HERE.contains(&engine) {
         return Err(EngineError::Unsupported(format!("{} doesn't run on this computer.", engine.display_name())));
+    }
+    if engine == EngineKind::WindowsContainers {
+        crate::engine::windows::check_on()?;
     }
     let token = state.start_job(&job_id)?;
     let status = engines::status(&state, engine, true).await;

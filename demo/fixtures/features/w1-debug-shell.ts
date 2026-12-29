@@ -19,12 +19,13 @@ export const scenarios = {
 };
 
 const is = (name: string) => scenario === `w1-debug-shell-${name}`;
-const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 const TOOLBOX_ENGINES: EngineKind[] = ["docker", "podman"];
 const ALL: EngineKind[] = ["wslc", "docker", "podman", "apple"];
 const NO_TOOLBOX: Partial<Record<EngineKind, string>> = {
   wslc: "WSL Containers can't start a container inside another one's processes (wslc run has no --pid), so use Copy In.",
   apple: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes.",
+  windows: "The debug toolbox is a Linux image, so it can't join a Windows container's processes.",
 };
 const BUSYBOX_BYTES = 1_214_736;
 const ESC = "\x1b[";
@@ -42,11 +43,13 @@ function options(engine: EngineKind, id: string): DebugOptions {
     : running
       ? available("toolbox", TOOLBOX_ENGINES)
       : no("toolbox", TOOLBOX_ENGINES, stopped);
-  const copy = !running
-    ? no("copy", ALL, stopped)
-    : readOnly
-      ? no("copy", ALL, `${name}'s root folder is read-only, and ${NAMES[engine]}'s copy can't write into it. Use Toolbox, which leaves the container untouched.`)
-      : available("copy", ALL);
+  const copy = engine === "windows"
+    ? no("copy", ALL, "Copy In adds BusyBox, a Linux program, which can't run in a Windows container. Windows images have cmd or PowerShell already.")
+    : !running
+      ? no("copy", ALL, stopped)
+      : readOnly
+        ? no("copy", ALL, `${name}'s root folder is read-only, and ${NAMES[engine]}'s copy can't write into it. Use Toolbox, which leaves the container untouched.`)
+        : available("copy", ALL);
   const recommended = [toolbox, copy].find((w) => w.support === "available")?.strategy ?? null;
   return { running, platform: "linux/amd64", ways: [toolbox, copy], recommended, copyBytes: BUSYBOX_BYTES, copyDir: readOnly ? null : "/.quayside-debug" };
 }

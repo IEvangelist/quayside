@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { createHighlighter } from "shiki";
 import { linkAppChains } from "../src/app-links.mjs";
-import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
+import { lampSvg, lampTone, matrixEngines } from "../src/lamps.mjs";
 import { diagramHtml } from "../src/diagrams.mjs";
 import { htmlText } from "./html-text.mjs";
 
@@ -70,7 +70,7 @@ export function shotHtml(base, shots, id, caption) {
 export function supportHtml(compat, query) {
   const row = compat.rows.find((r) => r.key.toLowerCase().includes(query.toLowerCase()));
   if (!row) throw new Error(`::engines "${query}" doesn't match a row in docs/compatibility.md`);
-  const items = engines
+  const items = matrixEngines
     .map((e) => {
       const s = row.engines[e.kind];
       return `<li class="lamp" data-tone="${lampTone[s.status]}">${lampSvg(s.status, 14)}<span><span class="support-engine">${e.name}</span> <strong>${escape(s.label)}</strong>${s.note ? ` <span class="support-note">${escape(s.note)}</span>` : ""}</span></li>`;

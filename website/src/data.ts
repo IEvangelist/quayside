@@ -3,6 +3,8 @@ import releaseJson from "./generated/release.json";
 import shotsJson from "./generated/shots.json";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
+/** The compatibility matrix's columns: the engines above, and Windows containers beside them. */
+export type MatrixEngine = EngineKind | "windows";
 export type SupportStatus = "yes" | "built" | "unverified" | "no" | "planned";
 
 export interface Support {
@@ -15,7 +17,7 @@ export interface Support {
 export interface CompatRow {
   workflow: string;
   key: string;
-  engines: Record<EngineKind, Support>;
+  engines: Record<MatrixEngine, Support>;
   evidence: string;
   workflowText: string;
   evidenceText: string;
@@ -29,7 +31,7 @@ export interface CompatRow {
 
 export interface EvidenceBlock {
   /** The engine it's about, or null for what applies to every engine. */
-  engine: EngineKind | null;
+  engine: MatrixEngine | null;
   commands: string[];
   /** Inline HTML; empty when the block is commands. */
   note: string;
@@ -41,7 +43,7 @@ export interface LiveTest {
   line: number;
   /** Its /// summary, as inline HTML; empty when it has none. */
   summary: string;
-  engines: EngineKind[];
+  engines: MatrixEngine[];
   /** Runs it on every engine it covers, from src-tauri. */
   command: string;
 }

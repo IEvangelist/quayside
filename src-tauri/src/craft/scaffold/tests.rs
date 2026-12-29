@@ -453,6 +453,7 @@ async fn containerized_node_sample_runs(b: crate::engine::Backend) {
             EngineKind::Docker => 100,
             EngineKind::Podman => 200,
             EngineKind::Apple => 300,
+            EngineKind::WindowsContainers => 400,
         };
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("\"3000:3000\""), "{text}");

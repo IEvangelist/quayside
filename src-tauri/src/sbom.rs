@@ -440,10 +440,9 @@ fn engine_name(engine: EngineKind) -> &'static str {
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
     }
 }
-
-/// `wslc-<image id>`: IDs are hex, with or without `sha256:`, so they make safe file names.
 fn stem(engine: EngineKind, image_id: &str) -> Option<String> {
     let id: String = image_id.trim().trim_start_matches("sha256:").chars().filter(char::is_ascii_alphanumeric).take(64).collect();
     (!id.is_empty()).then(|| format!("{}-{id}", engine_name(engine)))

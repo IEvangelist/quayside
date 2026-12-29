@@ -246,14 +246,18 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::WindowsContainers,
         title: "Windows containers",
-        summary: "Runs Windows containers beside your Linux engine, with Docker's Windows engine as a service.",
-        effects: &[fx(Installs, "Installs Docker's Windows engine as a service"), fx(Admin, "Asks for administrator rights to install it")],
+        summary: "Runs Windows containers beside your Linux engine, with Docker's Windows engine as a service of Quayside's own.",
+        effects: &[
+            fx(Downloads, "Downloads Docker's Windows engine, about 52 MB"),
+            fx(Installs, "Installs it as a Windows service that starts only when Quayside needs it"),
+            fx(Admin, "Asks for administrator rights once, to turn on Windows' Containers feature and install the service"),
+        ],
         os: &[Os::Windows],
         engines: &[],
         needs_policy: None,
         docs: "engines#windows-containers",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::UsbDevices,

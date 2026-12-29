@@ -68,12 +68,12 @@ pub fn actions(kind: EngineKind, missing: bool, mac: bool, facts: &Facts) -> Vec
         // Docker's own repository always has a current Docker Engine; Colima needs Homebrew.
         EngineKind::Docker if mac => brew,
         EngineKind::Docker => distro,
-        EngineKind::Wslc | EngineKind::Apple => false,
+        EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => false,
     };
     let update = match kind {
         EngineKind::Podman if mac => (brew && facts.owned) || facts.podman_pkg,
         EngineKind::Podman | EngineKind::Docker => facts.owned && newer && (brew || distro),
-        EngineKind::Wslc | EngineKind::Apple => false,
+        EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => false,
     };
     match (missing, install, update) {
         (true, true, _) => vec![InstallAction::Install],

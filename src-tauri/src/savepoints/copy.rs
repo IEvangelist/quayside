@@ -276,6 +276,7 @@ async fn disk_dir(backend: &Backend) -> Option<PathBuf> {
                 found.or_else(|| local.map(|l| l.join("Docker")))
             }
             EngineKind::Apple => None,
+            EngineKind::WindowsContainers => Some(crate::engine::windows::data_root()),
         };
     }
     match backend.kind {

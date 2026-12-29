@@ -26,7 +26,7 @@ describe("debug shells", () => {
   it("names the engines a way works on", () => {
     expect(enginesText(["docker", "podman"], engineNames, 4)).toBe("Docker Engine and Podman");
     expect(enginesText(["wslc", "docker", "podman"], engineNames, 4)).toBe("WSL Containers, Docker Engine and Podman");
-    expect(enginesText(["wslc", "docker", "podman", "apple"], engineNames, 4)).toBe("every engine");
+    expect(enginesText(["wslc", "docker", "podman", "apple"], engineNames, 4)).toBe("every Linux engine");
     expect(enginesText(["docker"], engineNames, 4)).toBe("Docker Engine");
   });
 

@@ -686,22 +686,23 @@ function mcpStatus() {
 
 export const handlers: Record<string, Handler> = {
   // Engines
-  engines_bootstrap: () => ({ engines, active: activeKind ? ({ kind: activeKind, generation } satisfies ActiveEngine) : null }),
-  engines_detect: () => engines,
+  engines_bootstrap: () => ({ engines: allEngines(), active: activeKind ? ({ kind: activeKind, generation } satisfies ActiveEngine) : null }),
+  engines_detect: () => allEngines(),
   engines_versions: () =>
-    engines.map((e) => {
+    allEngines().map((e) => {
       const installed = "version" in e.state && e.state.version ? e.state.version : null;
       const release = (version: string) => ({ version, url: `https://github.com/releases/${version}`, publishedAt: "2026-12-01T00:00:00Z" });
-      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2", apple: "1.8.0" }[e.kind];
+      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2", apple: "1.8.0", windows: "29.10.2" }[e.kind];
       return {
         kind: e.kind,
         client: installed,
         server: installed,
-        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0", apple: "1.8.0" }[e.kind],
+        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0", apple: "1.8.0", windows: "25.0.0" }[e.kind],
         latest: release(latest),
         latestInMajor: release(e.kind === "docker" ? "28.5.2" : latest),
         advice: e.kind === "docker" && installed ? [{ kind: "updateAvailable", from: installed, to: "28.5.2" }, { kind: "majorAvailable", from: installed, to: latest }] : [],
-        actions: ["update"],
+        // Windows containers update by setting them up again, from their own page.
+        actions: e.kind === "windows" ? [] : ["update"],
         notesUrl: "https://docs.docker.com/engine/release-notes/",
         checkedAt: Math.floor(Date.now() / 1000),
         checkError: null,
@@ -1543,8 +1544,18 @@ const featureModules = import.meta.glob<{
   appList?: (list: AppModel[]) => AppModel[];
   /** The project for a compose file the shared fixtures don't know; undefined for theirs. */
   projects?: (path: string) => ComposeProject | undefined;
+  /** Engines a feature adds while it's on, after the shared ones (Windows containers). */
+  engines?: () => EngineInfo[];
+  /** Commands a feature answers for an engine of its own, by that engine's kind. */
+  worlds?: Record<string, Record<string, Handler>>;
 }>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
+/** Every engine the demo lists now: the shared ones, then any a feature adds while it's on. */
+function allEngines(): EngineInfo[] {
+  return [...engines, ...Object.values(featureModules).flatMap((m) => m.engines?.() ?? [])];
+}
+/** A feature's own engine answers the commands that name it: by `engine`, or `kind` for an engine command. */
+const worlds: Record<string, Record<string, Handler>> = {};
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
 export const scenarios: Record<string, string> = { ...BUILT_IN_SCENARIOS };
 /** Ids of feature files that declare no `scenarios`: any `?scenario=<id>-…` is taken to be one of theirs. */
@@ -1582,6 +1593,10 @@ for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.lo
     if (kind in featureAssists || kind in goals) featureConflicts.push(`${path}: assist ${kind}`);
     else featureAssists[kind] = assist;
   }
+  for (const [engine, world] of Object.entries(mod.worlds ?? {})) {
+    if (engine in worlds) featureConflicts.push(`${path}: the ${engine} engine's world`);
+    else worlds[engine] = world;
+  }
   featureApps.push(...(mod.apps ?? []));
 }
 // Wrappers go on once every feature's handlers are in, so one can wrap another feature's command.
@@ -1604,8 +1619,10 @@ const families: [string, Handler][] = [
 const warned = new Set<string>();
 
 export function dispatch(cmd: string, args: Args = {}) {
-  const handler = handlers[cmd] ?? families.find(([prefix]) => cmd.startsWith(prefix))?.[1];
-  if (handler) return handler(args ?? {});
+  const a = args ?? {};
+  const named = typeof a.engine === "string" ? a.engine : cmd.startsWith("engine_") && typeof a.kind === "string" ? a.kind : null;
+  const handler = (named ? worlds[named]?.[cmd] : undefined) ?? handlers[cmd] ?? families.find(([prefix]) => cmd.startsWith(prefix))?.[1];
+  if (handler) return handler(a);
   if (!warned.has(cmd)) {
     warned.add(cmd);
     console.warn(`[demo] No fixture for "${cmd}"; answering null.`, args);

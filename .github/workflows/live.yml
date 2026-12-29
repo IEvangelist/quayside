@@ -1,18 +1,19 @@
 name: Live engines
 
 # The live suite (src-tauri/src/live.rs and the other ignored live tests) against the engines a
-# GitHub runner has: Docker Engine and rootless Podman on Ubuntu. Run it from the Actions tab; it
-# pulls small public images and takes a while.
+# GitHub runner has: Docker Engine and rootless Podman on Ubuntu, and Windows containers on
+# Windows Server, where Quayside sets up its own Windows engine beside the runner's Docker. Run it
+# from the Actions tab; it pulls small public images and takes a while.
 on:
   workflow_dispatch:
     inputs:
       engine:
         description: Engine to test
         type: choice
-        options: [docker, podman]
+        options: [docker, podman, windows]
         default: docker
       cluster:
-        description: Kubernetes cluster to make on that engine for the Kubernetes live tests
+        description: Kubernetes cluster to make on that engine for the Kubernetes live tests (Linux engines only)
         type: choice
         options: [none, kind, minikube]
         default: none
@@ -23,6 +24,7 @@ permissions:
 jobs:
   linux:
     name: ${{ inputs.engine }}${{ inputs.cluster != 'none' && format(' with {0}', inputs.cluster) || '' }} on Ubuntu
+    if: inputs.engine != 'windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -207,5 +209,75 @@ jobs:
             echo
             echo '```'
             grep -E '^test .*(FAILED|ok)$|^test result|panicked' live.log | tail -n 200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Windows containers: the runner is an administrator without a UAC prompt, so the live suite sets
+  # up Quayside's own engine (quayside-windows-engine on \\.\pipe\quayside_windows_engine) the way
+  # the app's Set Up button does, beside the runner's Docker, then removes it at the end. The
+  # Containers feature is already on here, so no step waits for a restart.
+  windows:
+    name: Windows containers on Windows Server
+    if: inputs.engine == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      QUAYSIDE_FEATURES: windows-containers
+      QUAYSIDE_LIVE_STRICT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: This runner's Windows and Docker
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName, EditionID, CurrentBuildNumber, UBR | Format-List
+          'Containers', 'Microsoft-Hyper-V' | ForEach-Object { Get-WindowsOptionalFeature -Online -FeatureName $_ } | Select-Object FeatureName, State | Format-Table
+          docker version
+      - name: Live suite
+        shell: bash
+        env:
+          QUAYSIDE_LIVE_WINDOWS_SETUP: "1"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::windows" --test-threads=1 --show-output 2>&1 | tee live.log
+      - name: Remove Quayside's Windows engine
+        shell: bash
+        env:
+          QUAYSIDE_LIVE_WINDOWS_REMOVE: "1"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored engine::windows::live::removes_the_engine_and_its_data --exact --test-threads=1 --show-output 2>&1 | tee -a live.log
+      - name: The engine's own log
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Service -Name quayside-windows-engine -ErrorAction SilentlyContinue | Format-List Name, Status, StartType
+          # Get-WinEvent throws for a provider that was never registered, whatever -ErrorAction says.
+          try {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'quayside-windows-engine' } -MaxEvents 50 -ErrorAction Stop | Format-List TimeCreated, LevelDisplayName, Message
+          } catch {
+            "No events from quayside-windows-engine: $($_.Exception.Message)"
+          }
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Live suite"
+            echo
+            echo '```'
+            grep -E '^test .*(FAILED|ok)$|^test result|panicked|^skipped|set up in|started|pulled|rested|woke in|took|ran in|removed in|Windows containers via' live.log | tail -n 200 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

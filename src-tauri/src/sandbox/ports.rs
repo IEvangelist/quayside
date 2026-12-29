@@ -46,6 +46,7 @@ pub fn refusal(engine: EngineKind) -> Option<String> {
                 .into(),
         ),
         EngineKind::Wslc => Some("WSL Containers can't run sandboxes.".into()),
+        EngineKind::WindowsContainers => Some("Windows containers can't run sandboxes, which run Linux images.".into()),
     }
 }
 

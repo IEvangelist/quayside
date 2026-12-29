@@ -64,6 +64,8 @@ The folders you open as [dev containers](/docs/dev-containers), and the ones you
 
 In the [Flatpak](/docs/install#flatpak), **Start Quayside when you sign in** asks your desktop's Background portal over the desktop's own message bus, which stays on your PC. Quayside keeps the portal's last answer in `flatpak-startup.json` in the data folder: on, off or refused, and nothing else.
 
+[Windows containers](/docs/engines#windows-containers) note how they were set up in `windows-engine.json` in the data folder: the engine's version and SHA-256, its folders, the Windows account allowed to start its service, and whether Windows still has to restart. The engine keeps its images, containers and volumes in `C:\ProgramData\Quayside Windows Engine`.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
@@ -92,6 +94,7 @@ Quayside connects to these services only to do something you turned on or asked 
 | Kubernetes (`dl.k8s.io`) | Downloading `kubectl` for [Kubernetes apps](/docs/kubernetes) | Standard HTTPS requests |
 | Alpine Linux (`dl-cdn.alpinelinux.org`) | Setting up Quayside's cluster in a WSL distro | Standard HTTPS requests for the pinned file |
 | Ubuntu (`releases.ubuntu.com`), Debian (`salsa.debian.org`), Fedora (`download.fedoraproject.org`) and Alpine Linux (`dl-cdn.alpinelinux.org`) | Making a WSL distro on the [Machines](/docs/machines) page from that Linux, the first time | Standard HTTPS requests for the pinned file. Lima downloads the images its templates pin, and Apple's `container` pulls its machine image from Docker Hub |
+| Docker (`download.docker.com`) | Setting up [Windows containers](/docs/engines#windows-containers), which downloads Docker's Windows engine | Standard HTTPS requests for the pinned file |
 | k3s (`update.k3s.io`) | Opening the k3s version picker when you set up Quayside's cluster, to say whether k3s has newer releases than Quayside knows | Standard HTTPS requests |
 | Helm (`get.helm.sh`) | **Get Helm** in Settings > Kubernetes or in the cluster browser's Helm releases | Standard HTTPS requests for the pinned file |
 | Artifact Hub (`artifacthub.io`) | Searching for a chart in [Install Chart…](/docs/kubernetes#helm) | Your search terms |

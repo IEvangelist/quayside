@@ -571,29 +571,7 @@ async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationTok
 /// workers. A `.pin` file beside it records which download it came from.
 async fn fetch_tool(tool: Tool, pin: Pinned, target: PathBuf, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     let name = tool.name();
-    let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
-    // An offline bundle may have put this exact download here already.
-    let bytes = if let Some(bytes) = crate::org::bundle::cached(pin.sha256) {
-        log(format!("Using {name} {} from an offline bundle", pin.version));
-        bytes
-    } else {
-        log(format!("Downloading {name} {}…", pin.version));
-        let response = http()?.get(crate::org::mirror::url(&pin.url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
-        let mut last_tenth = 0;
-        let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
-            if let Some(total) = total.filter(|t| *t > 0) {
-                let tenth = received * 10 / total;
-                if tenth > last_tenth {
-                    last_tenth = tenth;
-                    log(format!("{name}: {}%", tenth * 10));
-                }
-            }
-        });
-        tokio::select! {
-            bytes = download => bytes.map_err(|e| net(&e))?,
-            () = token.cancelled() => return Err(EngineError::Cancelled),
-        }
-    };
+    let bytes = download_pinned(name, &pin, token, log).await?;
     let version = pin.version;
     // Checking and unpacking runs on the blocking pool, off the async workers the window uses.
     tokio::task::spawn_blocking(move || -> EngineResult<()> {
@@ -606,6 +584,162 @@ async fn fetch_tool(tool: Tool, pin: Pinned, target: PathBuf, token: &Cancellati
     .await
     .map_err(|e| EngineError::Io(e.to_string()))??;
     log(format!("{name} {version} verified and installed"));
+    Ok(())
+}
+
+/// A pinned download's bytes, with its progress in tenths, or `Cancelled` once `token` is. An
+/// offline bundle's copy of the same file is used instead when there is one.
+async fn download_pinned(name: &str, pin: &Pinned, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<Vec<u8>> {
+    let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
+    // An offline bundle may have put this exact download here already.
+    if let Some(bytes) = crate::org::bundle::cached(pin.sha256) {
+        log(format!("Using {name} {} from an offline bundle", pin.version));
+        return Ok(bytes);
+    }
+    log(format!("Downloading {name} {}…", pin.version));
+    let response = http()?.get(crate::org::mirror::url(&pin.url)).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let mut last_tenth = 0;
+    let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
+        if let Some(total) = total.filter(|t| *t > 0) {
+            let tenth = received * 10 / total;
+            if tenth > last_tenth {
+                last_tenth = tenth;
+                log(format!("{name}: {}%", tenth * 10));
+            }
+        }
+    });
+    tokio::select! {
+        bytes = download => bytes.map_err(|e| net(&e)),
+        () = token.cancelled() => Err(EngineError::Cancelled),
+    }
+}
+
+/// The Windows engine's programs inside Docker's static Windows zip, which is the docker CLI's own
+/// download, so one pin covers both. Each SHA-256 was taken from the unpacked zip when it was
+/// pinned, and is checked again when Quayside unpacks it and by the administrator step that copies
+/// the engine into Program Files (`engine::windows::setup`).
+pub fn windows_engine_pins(arch: &str) -> Option<[(&'static str, &'static str); 3]> {
+    Some(match arch {
+        "x86_64" => [
+            ("docker.exe", "d58d66ec686881d41e15250569eb7054b108477d0be4fe9dbe7db6b3d17d1eaa"),
+            ("dockerd.exe", "0d702ccb43a33d9dc6671e513194aa31cdaedb2a2661f0ae17910636a3defed2"),
+            ("containerd-shim-runhcs-v1.exe", "9f11959e036cd19a9df721347f993ab372949b34ac370d9c7d83ccb6f4db815b"),
+        ],
+        "aarch64" => [
+            ("docker.exe", "46142b7b778df5126883b543bc293f198128345985a479faa203a51505ac562b"),
+            ("dockerd.exe", "c48ebe97eec73f65106ed1e3cb4fb19867d95682803a59ae00a7b0cc8e5ded1f"),
+            ("containerd-shim-runhcs-v1.exe", "7418ddc1370b2a8aef7688b8061954909d4a4c145f294292e0bddc95f35c7868"),
+        ],
+        _ => return None,
+    })
+}
+
+/// The Docker version the Windows engine installs.
+pub fn windows_engine_version() -> &'static str {
+    CLI_VERSION
+}
+
+/// Docker's Windows zip, which holds the engine: its URL, size limit and SHA-256 for this PC.
+pub fn windows_engine_download(arch: &str) -> Option<Pinned> {
+    pinned(Tool::Cli, "windows", arch)
+}
+
+/// Whether `dir` holds the pinned engine programs for `arch`, each from the pinned download.
+pub fn windows_engine_current(dir: &Path, arch: &str) -> bool {
+    windows_engine_pins(arch).is_some_and(|pins| {
+        pins.iter().all(|(file, sha256)| {
+            let path = dir.join(file);
+            path.is_file() && fs::read_to_string(pin_file(&path)).is_ok_and(|s| s.trim() == *sha256)
+        })
+    })
+}
+
+/// A writer that hashes what passes through it.
+struct Hashing<W: std::io::Write> {
+    inner: W,
+    hasher: sha2::Sha256,
+    len: u64,
+}
+
+impl<W: std::io::Write> std::io::Write for Hashing<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        sha2::Digest::update(&mut self.hasher, &buf[..n]);
+        self.len += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Unpacks `docker/<file>` for each pin from Docker's Windows zip into `dir`, hashing each as it's
+/// written: a file that doesn't match its pin is deleted and stops the rest, naming both hashes.
+pub fn unpack_windows_engine(zip: Vec<u8>, pins: &[(&str, &str)], dir: &Path) -> EngineResult<()> {
+    fs::create_dir_all(dir)?;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| EngineError::Io(e.to_string()))?;
+    for (file, sha256) in pins {
+        let entry = format!("docker/{file}");
+        let source = archive
+            .by_name(&entry)
+            .map_err(|_| EngineError::Command { message: format!("Docker's Windows download didn't contain {entry}."), detail: None })?;
+        let target = dir.join(file);
+        let tmp = target.with_extension("download");
+        let mut out = Hashing { inner: fs::File::create(&tmp)?, hasher: sha2::Sha256::default(), len: 0 };
+        let copied = std::io::copy(&mut source.take(MAX_EXECUTABLE + 1), &mut out).and_then(|_| out.inner.sync_all());
+        let Hashing { inner, hasher, len } = out;
+        // Windows can't delete a file that's still open.
+        drop(inner);
+        let actual: String = sha2::Digest::finalize(hasher).iter().map(|b| format!("{b:02x}")).collect();
+        let problem = match copied {
+            Err(e) => Some(EngineError::from(e)),
+            Ok(()) if len > MAX_EXECUTABLE => {
+                Some(EngineError::Command { message: format!("{entry} in Docker's Windows download is larger than Quayside allows."), detail: None })
+            }
+            Ok(()) if actual != *sha256 => Some(EngineError::Command {
+                message: format!("{file} in Docker's Windows download didn't match its pinned checksum, so Quayside discarded it."),
+                detail: Some(format!("expected {sha256}, got {actual}")),
+            }),
+            Ok(()) => None,
+        };
+        if let Some(problem) = problem {
+            let _ = fs::remove_file(&tmp);
+            return Err(problem);
+        }
+        // A running program can be renamed but not replaced, and Quayside may be running the old
+        // docker.exe for the engine's events right now.
+        let old = target.with_extension("old");
+        if target.exists() {
+            let _ = fs::remove_file(&old);
+            let _ = fs::rename(&target, &old);
+        }
+        fs::rename(&tmp, &target)?;
+        let _ = fs::remove_file(&old);
+        fs::write(pin_file(&target), sha256)?;
+    }
+    Ok(())
+}
+
+/// Downloads Docker's Windows zip for `arch` once, checks it against its pin, and unpacks the
+/// Windows engine's programs into `dir`, each checked against its own.
+pub async fn download_windows_engine(dir: &Path, arch: &str, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let (Some(pin), Some(pins)) = (windows_engine_download(arch), windows_engine_pins(arch)) else {
+        return Err(EngineError::Unsupported("Docker publishes its Windows engine for x64 and Arm64 PCs only.".into()));
+    };
+    let name = "Docker's Windows engine";
+    let zip = download_pinned(name, &pin, token, log).await?;
+    let actual = sha256_hex(&zip);
+    if actual != pin.sha256 {
+        return Err(EngineError::Command {
+            message: format!("The download of {name} didn't match its pinned checksum, so Quayside discarded it."),
+            detail: Some(format!("expected {}, got {actual}", pin.sha256)),
+        });
+    }
+    log(format!("{name} {} matches its pinned SHA-256. Unpacking…", pin.version));
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || unpack_windows_engine(zip, &pins, &dir)).await.map_err(|e| EngineError::Io(e.to_string()))??;
+    log(format!("{name} {} unpacked and each program checked", pin.version));
     Ok(())
 }
 

@@ -89,8 +89,9 @@ export const engines: EngineInfo[] = onLinux
  */
 const LONG = scenario === "long";
 
-// ?engine=<kind> starts the demo on that engine, so it's installed and ready.
-if (demoEngine) {
+// ?engine=<kind> starts the demo on that engine, so it's installed and ready. Windows containers
+// come from their feature's fixture (features/w3-windows-containers.ts), which makes them ready.
+if (demoEngine && demoEngine !== "windows") {
   const engine = engines.find((e) => e.kind === demoEngine);
   if (!engine) problem(`?engine=${demoEngine} isn't an engine the demo has ${onMac ? "on a Mac" : onLinux ? "on Linux" : "on Windows"}.`);
   else if (engine.state.kind !== "ready") engine.state = { kind: "ready", version: "version" in engine.state && engine.state.version ? engine.state.version : "5.6.2" };

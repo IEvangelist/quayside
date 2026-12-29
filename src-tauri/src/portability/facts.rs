@@ -189,7 +189,7 @@ pub struct Fact {
     pub key: Key,
     /// The setting as a compose file writes it, or what it describes, as the docs print it.
     pub setting: &'static str,
-    /// WSL Containers, Docker Engine, Podman and Apple Containers, in `EngineKind::ALL`'s order.
+    /// WSL Containers, Docker Engine, Podman and Apple Containers, in `ENGINES`' order.
     pub cells: [Cell; 4],
     /// The engine capability this follows, and the verdict an engine whose detection says it can't
     /// gets. A detected engine that can turns `Unchecked` into `Works`.
@@ -199,9 +199,20 @@ pub struct Fact {
     pub source: &'static str,
 }
 
+/// The engines the table compares, in its columns' order: the ones that run Linux images. Windows
+/// containers run Windows images only, so a Linux app's settings say nothing about them.
+pub const ENGINES: [EngineKind; 4] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple];
+
+/// What the table says for Windows containers, which it doesn't compare.
+const WINDOWS_CELL: Cell =
+    Cell::Always(Unchecked, "Windows containers run Windows images only, so Quayside doesn't check a Linux app's settings against them.");
+
 impl Fact {
     pub fn cell(&self, engine: EngineKind) -> Cell {
-        self.cells[EngineKind::ALL.iter().position(|e| *e == engine).unwrap_or(0)]
+        match ENGINES.iter().position(|e| *e == engine) {
+            Some(i) => self.cells[i],
+            None => WINDOWS_CELL,
+        }
     }
 }
 
@@ -540,11 +551,11 @@ pub fn fact(key: Key) -> &'static Fact {
     FACTS.iter().find(|f| f.key == key).unwrap_or(&FACTS[0])
 }
 
-/// The OS an engine runs on: WSL Containers on Windows, Apple's on a Mac, and Docker Engine and
-/// Podman wherever this computer is.
+/// The OS an engine runs on: WSL Containers and Windows containers on Windows, Apple's on a Mac,
+/// and Docker Engine and Podman wherever this computer is.
 pub fn engine_os(engine: EngineKind, here: Os) -> Os {
     match engine {
-        EngineKind::Wslc => Os::Windows,
+        EngineKind::Wslc | EngineKind::WindowsContainers => Os::Windows,
         EngineKind::Apple => Os::Mac,
         EngineKind::Docker | EngineKind::Podman => here,
     }

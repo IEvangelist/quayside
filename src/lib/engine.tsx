@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, engineNames, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
+import { FEATURES_EVENT } from "./features";
 import { bindListener } from "./listen";
 import { remoteApi, setPortHost, useRemoteEngines, REMOTE_KEY, type RemoteRef, type RemoteView } from "./remoteEngines";
 
@@ -188,6 +189,21 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     return next;
   }, []);
 
+  // Turning Windows containers on or off in Labs adds or drops them from the engines. Work on
+  // them stops when they go off, so Quayside asks which engine to use rather than pick one.
+  useEffect(
+    () =>
+      bindListener(
+        listen(FEATURES_EVENT, () => {
+          void refresh().then((next) => {
+            if (activeRef.current?.kind === "windows" && !next.some((e) => e.kind === "windows")) setActive(null);
+          });
+        }),
+        FEATURES_EVENT,
+      ),
+    [refresh, setActive],
+  );
+
   const select = useCallback(
     async (kind: EngineKind) => {
       let next: ActiveEngine;
@@ -284,7 +300,7 @@ export interface EngineElsewhere {
   reason: string;
 }
 
-const elsewhereReasons: Record<EngineKind, string> = {
+const elsewhereReasons: Record<Exclude<EngineKind, "windows">, string> = {
   wslc: "Runs only on Windows.",
   docker: "Isn't available on this computer.",
   podman: "Isn't available on this computer.",
@@ -292,11 +308,12 @@ const elsewhereReasons: Record<EngineKind, string> = {
 };
 
 /** The engines Quayside supports that this computer can't run, from the ones the backend found
- * here. Empty until the backend has listed them. */
+ * here. Empty until the backend has listed them. Windows containers aren't among them: they're a
+ * Labs feature you turn on, not an engine this computer lacks. */
 export function enginesElsewhere(here: EngineInfo[]): EngineElsewhere[] {
   if (!here.length) return [];
   const found = new Set(here.map((e) => e.kind));
-  return (Object.keys(engineNames) as EngineKind[])
+  return (Object.keys(elsewhereReasons) as Exclude<EngineKind, "windows">[])
     .filter((kind) => !found.has(kind))
     .map((kind) => ({ kind, displayName: engineNames[kind], reason: elsewhereReasons[kind] }));
 }

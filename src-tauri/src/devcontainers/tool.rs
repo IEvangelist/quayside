@@ -106,6 +106,10 @@ pub struct Reach {
 
 /// How Rebuild reaches `backend`'s engine, or why it can't.
 pub fn route(backend: &Backend, reach: &Reach) -> Result<Route, String> {
+    // The Dev Container CLI builds Linux containers only.
+    if backend.kind == EngineKind::WindowsContainers {
+        return Err("Dev containers are Linux containers, which Windows containers can't run. Switch to a Linux engine to rebuild it.".into());
+    }
     // Until it's set up, Apple's backend is its own `container` CLI, which isn't Docker's.
     if backend.kind == EngineKind::Apple && backend.prefix.is_empty() {
         return Err("Rebuild drives Apple's containers with Quayside's docker CLI, which isn't set up yet. Set it up in Settings > Engines.".into());
@@ -610,6 +614,10 @@ mod tests {
         assert_eq!(apple.env, [("DOCKER_HOST".to_string(), "unix:///tmp/q/apple.sock".to_string())]);
         let not_yet = route(&backend(EngineKind::Apple, "/usr/local/bin/container", &[]), &none).unwrap_err();
         assert!(not_yet.contains("isn't set up yet"), "{not_yet}");
+        // The Dev Container CLI builds Linux containers, whatever reaches the engine.
+        let api = Reach { api: Some("npipe:////./pipe/quayside-docker".into()), docker_cli: Some(r"C:\tools\docker.exe".into()) };
+        let windows = route(&backend(EngineKind::WindowsContainers, "docker.exe", &["--host", "npipe:////./pipe/quayside_windows_engine"]), &api).unwrap_err();
+        assert!(windows.contains("Linux containers, which Windows containers can't run"), "{windows}");
     }
 
     #[test]

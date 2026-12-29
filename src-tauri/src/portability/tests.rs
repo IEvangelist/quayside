@@ -55,9 +55,9 @@ fn each_fixture_reads_as_its_first_line_says() {
         let row = report.rows.iter().find(|r| r.key == key).unwrap_or_else(|| panic!("{}: no {key} row in {:?}", path.display(), report.rows));
         for cell in cells.split_whitespace() {
             let (engine, word) = cell.split_once('=').unwrap();
-            let at = EngineKind::ALL.iter().position(|e| serde_json::to_value(e).unwrap() == engine).unwrap();
+            let at = facts::ENGINES.iter().position(|e| serde_json::to_value(e).unwrap() == engine).unwrap();
             assert_eq!(row.verdicts[at], verdict(word), "{}: {engine}", path.display());
-            let found = report.engine(EngineKind::ALL[at]).unwrap().findings.iter().any(|f| f.key == key);
+            let found = report.engine(facts::ENGINES[at]).unwrap().findings.iter().any(|f| f.key == key);
             assert_eq!(found, row.verdicts[at] != Verdict::Works, "{}: a finding on {engine} exactly when it isn't Works", path.display());
         }
         covered.insert(key.to_string());
@@ -133,7 +133,7 @@ fn gpus_follow_what_the_engine_layer_gives() {
     use crate::engine::gpus::args;
     let blocks = |key: Key, engine: EngineKind| facts::fact(key).cell(engine).on(Os::Windows).0 == Verdict::Blocker;
     let devices = Gpus::Devices(vec!["0".into()]);
-    for kind in EngineKind::ALL {
+    for kind in facts::ENGINES {
         assert_eq!(args(kind, &devices, None).is_err(), blocks(Key::GpuDevices, kind), "GPUs by ID on {kind:?}");
         assert_eq!(args(kind, &Gpus::All, None).is_err(), blocks(Key::Gpus, kind), "every GPU on {kind:?}");
     }
@@ -143,7 +143,7 @@ fn gpus_follow_what_the_engine_layer_gives() {
 fn facts_that_follow_a_capability_agree_with_it() {
     for fact in FACTS.iter().filter(|f| f.capability.is_some()) {
         let (feature, _) = fact.capability.unwrap();
-        for kind in EngineKind::ALL {
+        for kind in facts::ENGINES {
             let capability =
                 crate::engine::capabilities(kind).into_iter().find(|c| c.feature == feature).unwrap_or_else(|| panic!("{kind:?} has no {feature}"));
             if matches!(capability.support, Support::Unsupported { .. }) {

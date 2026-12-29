@@ -6,12 +6,12 @@ import type { FeedSpec } from "./logquery";
 import type { AppModelInfo } from "./models";
 import type { Checkout, Stack } from "./stacks";
 
-export type EngineKind = "wslc" | "docker" | "podman" | "apple";
+export type EngineKind = "wslc" | "docker" | "podman" | "apple" | "windows";
 
-export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 
-/** The engine's own CLI, for hints like `"docker run`". Apple's containers answer the docker CLI through Quayside. */
-export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman", apple: "docker" };
+/** The engine's own CLI, for hints like `"docker run`". Apple's containers answer the docker CLI through Quayside, and Windows containers are Docker's Windows engine. */
+export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman", apple: "docker", windows: "docker" };
 
 export type EngineState =
   | { kind: "missing"; installUrl: string }
@@ -211,6 +211,8 @@ export interface RunSpec {
   pod?: string | null;
   /** Podman: the secrets it gets, by name, as files or environment variables (`src/lib/podman.ts`). */
   secrets?: { name: string; env: boolean; target: string | null }[];
+  /** Windows containers: process isolation shares this PC's kernel, Hyper-V gives the container a small VM. Unset is the engine's default, process. */
+  isolation?: "process" | "hyperv" | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
@@ -863,6 +865,8 @@ export interface HubTag {
   updated: string | null;
   sizeBytes: number | null;
   platforms: string[];
+  /** The Windows builds its Windows images are for, such as `10.0.20348.2655` (Docker Hub lists them). */
+  osVersions?: string[];
 }
 
 export type UsageKind = "images" | "containers" | "volumes" | "buildCache";
@@ -1566,6 +1570,8 @@ export interface OciEntry {
   digest: string;
   size: number;
   platform: string | null;
+  /** A Windows image's build, such as `10.0.20348.2655`. */
+  osVersion?: string;
   artifactType: string | null;
   annotations: Record<string, string>;
   /** For a BuildKit attestation in an index: the image manifest it describes. */
@@ -1627,6 +1633,8 @@ export interface TagDetails {
   /** The config's date is the Unix epoch on purpose: a reproducible build. */
   reproducible: boolean;
   platforms: string[];
+  /** The Windows builds its Windows images are for, such as `10.0.20348.2655`. */
+  osVersions?: string[];
 }
 
 /** A terminal's output, its end, or (before a debug shell starts) what Quayside is doing to get it ready. */

@@ -32,7 +32,7 @@ function portable(body, { site, shots, compat }) {
       if (eng) {
         const row = compat.rows.find((r) => r.key.toLowerCase().includes(eng[1].toLowerCase()));
         if (!row) return "";
-        const names = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+        const names = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
         const cells = Object.entries(row.engines).map(([k, v]) => `${names[k]}: ${v.label}${v.note ? ` (${v.note})` : ""}`);
         return `> Engine support for ${markdownText(row.workflowText)}: ${cells.join("; ")}.`;
       }
@@ -46,12 +46,13 @@ function portable(body, { site, shots, compat }) {
 }
 
 function compatibilityMd(compat) {
-  const names = ["WSL Containers", "Docker Engine", "Podman", "Apple Containers"];
+  const names = ["WSL Containers", "Docker Engine", "Podman", "Apple Containers", "Windows Containers"];
   const cell = (v) => `${v.label}${v.note ? ` (${v.note})` : ""}`;
   const rows = compat.rows.map(
-    (r) => `| ${tableCell(r.workflowText)} | ${tableCell(cell(r.engines.wslc))} | ${tableCell(cell(r.engines.docker))} | ${tableCell(cell(r.engines.podman))} | ${tableCell(cell(r.engines.apple))} | ${tableCell(r.evidenceText)} |`,
+    (r) =>
+      `| ${tableCell(r.workflowText)} | ${tableCell(cell(r.engines.wslc))} | ${tableCell(cell(r.engines.docker))} | ${tableCell(cell(r.engines.podman))} | ${tableCell(cell(r.engines.apple))} | ${tableCell(cell(r.engines.windows))} | ${tableCell(r.evidenceText)} |`,
   );
-  return [markdownText(htmlText(compat.intro)).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|---|", ...rows].join("\n");
+  return [markdownText(htmlText(compat.intro)).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|---|---|", ...rows].join("\n");
 }
 
 function shortcutsMd(shortcutList, groups) {

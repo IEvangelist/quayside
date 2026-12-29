@@ -31,7 +31,7 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties, type Rea
 import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
-import { REPO_URL, shots, type EngineKind, type Release, type Support } from "../data";
+import { REPO_URL, shots, type MatrixEngine, type Release, type Support } from "../data";
 import { useRelease } from "../release";
 import { Search } from "./Search";
 
@@ -39,10 +39,10 @@ export const BASE = import.meta.env.BASE_URL;
 
 export { BrandMark, GitHubMark };
 
-const BRAND_FILE: Record<Exclude<EngineKind, "docker" | "podman">, string> = { wslc: "wsl", apple: "apple-container" };
+const BRAND_FILE: Record<Exclude<MatrixEngine, "docker" | "podman" | "windows">, string> = { wslc: "wsl", apple: "apple-container" };
 
-export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
-  if (kind === "docker") return <EngineGlyph kind={kind} size={size} />;
+export function EngineLogo({ kind, size = 20 }: { kind: MatrixEngine; size?: number }) {
+  if (kind === "docker" || kind === "windows") return <EngineGlyph kind={kind} size={size} />;
   // Imported directly: the app loads it lazily, which would leave prerendered pages without it.
   if (kind === "podman")
     return (
@@ -411,7 +411,7 @@ const footerColumns: [string, [string, string, FooterIcon][]][] = [
   ],
 ];
 
-const ENGINES: { kind: EngineKind; name: string }[] = [
+const ENGINES: { kind: MatrixEngine; name: string }[] = [
   { kind: "wslc", name: "WSL Containers" },
   { kind: "docker", name: "Docker Engine" },
   { kind: "podman", name: "Podman" },

@@ -1,0 +1,42 @@
+{
+  "about": "How Windows images fit a PC, from Microsoft's version compatibility tables. engine::windows::images (Rust) and src/lib/windowsContainers.ts (Explore) both read this table, so they can't drift apart. https://learn.microsoft.com/virtualization/windowscontainers/deploy-containers/version-compatibility",
+  "hosts": {
+    "windows11-24h2": { "product": "Windows 11 Pro", "build": 26100, "server": false, "arch": "x64" },
+    "windows11-23h2": { "product": "Windows 11 Pro", "build": 22631, "server": false, "arch": "x64" },
+    "windows10-22h2": { "product": "Windows 10 Pro", "build": 19045, "server": false, "arch": "x64" },
+    "server2022": { "product": "Windows Server 2022 Datacenter", "build": 20348, "server": true, "arch": "x64" },
+    "server2025": { "product": "Windows Server 2025 Datacenter", "build": 26100, "server": true, "arch": "x64" },
+    "windows11-arm64": { "product": "Windows 11 Pro", "build": 26100, "server": false, "arch": "arm64" }
+  },
+  "cases": [
+    { "host": "windows11-24h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.26100.4652", "fit": "process", "why": "the same build" },
+    { "host": "windows11-24h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.20348.3932", "fit": "process", "why": "Windows Server 2022 images run with process isolation on Windows 11" },
+    { "host": "windows11-24h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.17763.7558", "fit": "hyperv", "why": "older than this PC's build" },
+    { "host": "windows11-23h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.26100.4652", "fit": "no", "why": "newer than this PC's build" },
+    { "host": "windows11-23h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.20348.3932", "fit": "process", "why": "Windows Server 2022 images on Windows 11" },
+    { "host": "windows10-22h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.20348.3932", "fit": "no", "why": "Windows 10's build 19045 is older than 20348" },
+    { "host": "windows10-22h2", "os": "windows", "arch": "amd64", "osVersion": "10.0.17763.7558", "fit": "hyperv", "why": "older than this PC's build" },
+    { "host": "server2022", "os": "windows", "arch": "amd64", "osVersion": "10.0.20348.3932", "fit": "process", "why": "the same build" },
+    { "host": "server2022", "os": "windows", "arch": "amd64", "osVersion": "10.0.17763.7558", "fit": "hyperv", "why": "older than this PC's build" },
+    { "host": "server2025", "os": "windows", "arch": "amd64", "osVersion": "10.0.20348.3932", "fit": "process", "why": "Windows Server 2022 images on Windows Server 2025" },
+    { "host": "server2025", "os": "windows", "arch": "amd64", "osVersion": "10.0.26100.4652", "fit": "process", "why": "the same build" },
+    { "host": "windows11-arm64", "os": "windows", "arch": "amd64", "osVersion": "10.0.26100.4652", "fit": "no", "why": "built for x64 PCs" },
+    { "host": "windows11-arm64", "os": "windows", "arch": "arm64", "osVersion": "10.0.26100.4652", "fit": "process", "why": "the same build and architecture" },
+    { "host": "windows11-24h2", "os": "linux", "arch": "amd64", "osVersion": "", "fit": "no", "why": "a Linux image" },
+    { "host": "windows11-24h2", "os": "windows", "arch": "amd64", "osVersion": "", "fit": "hyperv", "why": "no build given, so Hyper-V is the safe choice" }
+  ],
+  "tags": [
+    { "tag": "ltsc2022", "build": 20348 },
+    { "tag": "ltsc2025", "build": 26100 },
+    { "tag": "ltsc2025-arm64", "build": 26100 },
+    { "tag": "1809", "build": 17763 },
+    { "tag": "ltsc2019", "build": 17763 },
+    { "tag": "4.8.1-windowsservercore-ltsc2022", "build": 20348 },
+    { "tag": "8.0-nanoserver-1809", "build": 17763 },
+    { "tag": "4.8-20250114-windowsservercore-ltsc2025", "build": 26100 },
+    { "tag": "10.0.17763.1817", "build": 17763 },
+    { "tag": "20h2", "build": 19042 },
+    { "tag": "latest", "build": null },
+    { "tag": "1.27.3", "build": null }
+  ]
+}

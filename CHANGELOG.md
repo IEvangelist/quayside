@@ -53,6 +53,16 @@ With **Linux machines** on in **Settings** > **Labs**, a **Machines** page lists
 - Start, Stop, a terminal, the distro's files, Make Default, Duplicate and Delete, which names the disk it removes. Distros that Docker Desktop, Podman or Quayside's Kubernetes cluster run are listed with whose they are, and a distro that Resource saver rested shows as resting until Start wakes it.
 - The page reads the list every 15 seconds while it shows and never in the background. Agents get `list_machines` and `machine_action` in the MCP server's new `machines` toolset, and `quayside machines` lists, starts, stops and snapshots them in a terminal.
 
+### Windows containers (Labs)
+
+With **Windows containers** on in **Settings** > **Labs**, Quayside runs Windows containers on Windows beside your Linux engine, with Docker's own Windows engine. Both keep running, and the engine switcher moves between them.
+
+- **Set Up…** on Windows Containers' card in the engine switcher opens a page that checks this PC, step by step: the Windows edition, Windows' Containers feature, Hyper-V, the engine and its service. Before anything happens it lists what Set Up changes, marking what needs an administrator or a restart, and Windows asks for administrator approval once for all of it.
+- Set Up downloads Docker 29.10.2 for Windows from download.docker.com and checks it against its pinned SHA-256, copies it into Program Files, where only administrators can change it, and registers it as a service on its own pipe, `\\.\pipe\quayside_windows_engine`. It never takes Docker Desktop's `docker_engine` pipe. The service starts only when Quayside needs it, and your account can start it afterwards without an administrator.
+- Images has a **Runs Here** column, and Explore says for each tag and each manifest platform whether a Windows image's build runs on this PC with process isolation, needs Hyper-V or won't run. The Run dialog has **Isolation**, says when an image needs Hyper-V, and takes container paths such as `C:\data`.
+- What Windows containers can't do, such as BuildKit's build features, pausing, the debug shell and registry mirrors, is turned off with the reason. Resource saver rests them by stopping the service, and energy estimates count the engine and each container's processes.
+- Agents can check setup and whether an image runs here with the MCP server's new `windows` toolset, and `quayside engine use windows` switches to them from a terminal.
+
 ### Energy estimates (Labs)
 
 With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the power your engines and containers use.

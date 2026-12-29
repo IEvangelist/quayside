@@ -86,6 +86,8 @@ pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
         }
         // Quayside answers for Apple itself, on its own socket.
         EngineKind::Apple => Ok(Route::Socket(crate::engine::apple::socket_path().display().to_string())),
+        // Docker's Windows engine serves its own pipe, which only this account and administrators open.
+        EngineKind::WindowsContainers => Ok(Route::Socket(crate::engine::windows::PIPE.to_string())),
     }
 }
 
@@ -360,5 +362,7 @@ mod tests {
         );
         let docker = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
         assert_eq!(route_for(&docker).await.unwrap(), Route::Process { exe: "wsl.exe".into(), args: strings(&["-d", "Ubuntu", "--exec", "docker", "system", "dial-stdio"]) });
+        let windows = Backend { kind: EngineKind::WindowsContainers, exe: "docker.exe".into(), prefix: crate::engine::windows::docker_prefix() };
+        assert_eq!(route_for(&windows).await.unwrap(), Route::Socket(r"\\.\pipe\quayside_windows_engine".into()), "never Docker Desktop's docker_engine");
     }
 }

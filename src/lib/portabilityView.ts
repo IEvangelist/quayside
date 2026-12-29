@@ -7,11 +7,11 @@ import type { EnginePortability, PortabilityCounts, Verdict } from "./portabilit
 // How the Portability tab, its chips and Move show a report. Kept apart from `portability.ts`,
 // which the engine switcher loads at startup, so these load with the pages that use them.
 
-/** The order of a row's verdicts: every engine Quayside supports. */
+/** The order of a row's verdicts: the engines that run Linux images, which portability compares. */
 export const ENGINES: EngineKind[] = ["wslc", "docker", "podman", "apple"];
 
 /** Engines' names in chips, where four have to fit beside each other. */
-export const shortNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker", podman: "Podman", apple: "Apple" };
+export const shortNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker", podman: "Podman", apple: "Apple", windows: "Windows" };
 
 export const verdictLamp: Record<Verdict, LampSpec> = {
   blocker: { tone: "danger", label: "Blocker", icon: Ban },

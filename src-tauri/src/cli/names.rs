@@ -10,12 +10,13 @@ pub fn engine_id(kind: EngineKind) -> &'static str {
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
     }
 }
 
-/// The ids of the engines this OS can run.
+/// The ids of the engines this OS can run. Windows containers also need their Labs flag on.
 pub const HERE: &[&str] = if cfg!(windows) {
-    &["wslc", "docker", "podman"]
+    &["wslc", "docker", "podman", "windows"]
 } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     &["docker", "podman", "apple"]
 } else {
@@ -30,6 +31,7 @@ pub fn engine_named(word: &str) -> Result<EngineKind, Failure> {
         "docker" | "dockerengine" | "dockerd" => Some(EngineKind::Docker),
         "podman" => Some(EngineKind::Podman),
         "apple" | "container" | "applecontainers" | "applecontainer" => Some(EngineKind::Apple),
+        "windows" | "windowscontainers" | "windowscontainer" | "wcow" => Some(EngineKind::WindowsContainers),
         _ => None,
     };
     let Some(kind) = kind else {
@@ -42,11 +44,14 @@ pub fn engine_named(word: &str) -> Result<EngineKind, Failure> {
     };
     if !EngineKind::HERE.contains(&kind) {
         let only = match kind {
-            EngineKind::Wslc => "only on Windows",
+            EngineKind::Wslc | EngineKind::WindowsContainers => "only on Windows",
             EngineKind::Apple => "only on Macs with Apple silicon",
             _ => "not here",
         };
         return Err(Failure::unsupported(format!("{} runs {only}.", kind.display_name())));
+    }
+    if kind == EngineKind::WindowsContainers && !crate::engine::windows::listed() {
+        return Err(Failure::unsupported(crate::features::refusal(crate::features::FeatureId::WindowsContainers)));
     }
     Ok(kind)
 }
@@ -92,7 +97,10 @@ mod tests {
             assert_eq!(engine_named("wsl").unwrap_err().message, "WSL Containers runs only on Windows.");
         }
         for kind in EngineKind::HERE {
-            assert_eq!(engine_named(engine_id(*kind)).unwrap(), *kind, "every id reads back");
+            match engine_named(engine_id(*kind)) {
+                Ok(named) => assert_eq!(named, *kind, "every id reads back"),
+                Err(off) => assert!(*kind == EngineKind::WindowsContainers && !crate::engine::windows::listed(), "{}", off.message),
+            }
             assert!(HERE.contains(&engine_id(*kind)));
         }
         assert_eq!(HERE.len(), EngineKind::HERE.len());

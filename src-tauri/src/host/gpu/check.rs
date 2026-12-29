@@ -111,7 +111,7 @@ fn cli_name(kind: EngineKind) -> &'static str {
     match kind {
         EngineKind::Wslc => "wslc",
         EngineKind::Podman => "podman",
-        EngineKind::Docker | EngineKind::Apple => "docker",
+        EngineKind::Docker | EngineKind::Apple | EngineKind::WindowsContainers => "docker",
     }
 }
 
@@ -393,7 +393,7 @@ fn probe_command(b: &Backend, status: &EngineGpus) -> Option<(std::path::PathBuf
             let args = vec!["machine".to_string(), "ssh".into(), machine, script];
             Some((b.exe.clone(), b.argv(args.clone()), shown("podman", &args)))
         }
-        EngineKind::Apple => None,
+        EngineKind::Apple | EngineKind::WindowsContainers => None,
     }
 }
 

@@ -128,6 +128,14 @@ pub fn offer(engine: EngineKind, reported: &[String], checks: &HashMap<(EngineKi
                     .into(),
             ),
         },
+        EngineKind::WindowsContainers => Isolation {
+            engine,
+            runtimes: Vec::new(),
+            reason: Some(
+                "Sandboxes run Linux images, and Windows containers run Windows images only. Use Docker Engine or Podman with gVisor or Kata Containers installed."
+                    .into(),
+            ),
+        },
         EngineKind::Docker | EngineKind::Podman => {
             let runtimes: Vec<Runtime> =
                 reported.iter().filter_map(|name| IsolationKind::from_runtime(name).map(|kind| Runtime { name: Some(name.clone()), kind, check: checked(name) })).collect();
@@ -160,7 +168,7 @@ pub async fn isolation(backend: &Backend) -> EngineResult<Isolation> {
     let reported = match backend.kind {
         EngineKind::Docker => docker_runtimes(&backend.run(vec!["info".into(), "--format".into(), "{{json .Runtimes}}".into()], QUERY_TIMEOUT).await?),
         EngineKind::Podman => podman_runtimes(&backend.run(vec!["info".into(), "--format".into(), "json".into()], QUERY_TIMEOUT).await?),
-        EngineKind::Wslc | EngineKind::Apple => Vec::new(),
+        EngineKind::Wslc | EngineKind::Apple | EngineKind::WindowsContainers => Vec::new(),
     };
     Ok(offer(backend.kind, &reported, &checks()))
 }

@@ -86,6 +86,9 @@ pub fn support(kind: EngineKind) -> Support {
         EngineKind::Apple => {
             Support::Unsupported { reason: "Apple's containers can't run the privileged containers k3s needs. Choose Docker Engine or Podman to run Quayside's cluster.".into() }
         }
+        EngineKind::WindowsContainers => Support::Unsupported {
+            reason: "k3s runs in Linux containers, which Windows containers can't run. Choose Docker Engine or Podman to run Quayside's cluster, or its own WSL distro.".into(),
+        },
     }
 }
 

@@ -47,6 +47,7 @@ pub fn refusal(engine: EngineKind) -> Option<String> {
         EngineKind::Docker | EngineKind::Podman => None,
         EngineKind::Apple => Some("Apple's containers can't import an image from a sandbox's files yet, so they have no snapshots.".into()),
         EngineKind::Wslc => Some("WSL Containers can't run sandboxes.".into()),
+        EngineKind::WindowsContainers => Some("Windows containers can't run sandboxes, which run Linux images.".into()),
     }
 }
 

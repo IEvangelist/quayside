@@ -1313,9 +1313,13 @@ pub fn source_support(kind: EngineKind) -> Support {
         EngineKind::Apple => {
             Support::Unsupported { reason: "Each of Apple's containers runs in a VM of its own, so Network Doctor starts a new container instead.".into() }
         }
+        EngineKind::WindowsContainers => Support::Unsupported { reason: WINDOWS_PROBES.into() },
         EngineKind::Docker | EngineKind::Podman | EngineKind::Wslc => Support::Available,
     }
 }
+
+/// Why Network Doctor doesn't run on Windows containers: its probes are a Linux image.
+pub const WINDOWS_PROBES: &str = "Network Doctor's probes are Linux tools in a BusyBox image, which Windows containers can't run. Run it on a Linux engine.";
 
 pub async fn context(backend: &Backend) -> DoctorContext {
     DoctorContext {
@@ -1340,6 +1344,9 @@ pub async fn netdiag_doctor(
     on_progress: Channel<DoctorReport>,
 ) -> EngineResult<DoctorReport> {
     let backend = state.backend_for(engine)?;
+    if engine == EngineKind::WindowsContainers {
+        return Err(EngineError::Unsupported(WINDOWS_PROBES.into()));
+    }
     let token = state.start_job(&job_id)?;
     let send = move |report: &DoctorReport| {
         let _ = on_progress.send(report.clone());

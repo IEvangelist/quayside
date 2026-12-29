@@ -8,7 +8,6 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Arg, Command, Complete, Ctx, Kind, args::GLOBAL, names::engine_id, top};
-use crate::engine::model::EngineKind;
 
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
@@ -156,7 +155,7 @@ fn options<'a>(args: impl Iterator<Item = &'a Arg>) -> Vec<(String, String)> {
 fn values(ctx: &mut Ctx, arg: &Arg) -> Vec<(String, String)> {
     match arg.complete {
         Complete::Choices(choices) | Complete::Suggest(choices) => choices.iter().map(|c| (c.to_string(), String::new())).collect(),
-        Complete::Engines => EngineKind::HERE.iter().map(|k| (engine_id(*k).to_string(), k.display_name().to_string())).collect(),
+        Complete::Engines => crate::engine::shown_here().map(|k| (engine_id(k).to_string(), k.display_name().to_string())).collect(),
         Complete::App(method) => match ctx.ask(method, json!({}), APP_WAIT) {
             Ok(Some(Value::Array(items))) => items.iter().filter_map(item).collect(),
             _ => Vec::new(),

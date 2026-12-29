@@ -1076,8 +1076,8 @@ pub async fn diagnostics_export(
     let data_dir = state.data_dir();
     let (checks, detections) = tokio::join!(health(&data_dir, engine), async {
         let mut list = Vec::new();
-        for kind in EngineKind::HERE {
-            list.push(crate::engine::detect(*kind).await.info());
+        for kind in crate::engine::shown_here() {
+            list.push(crate::engine::detect(kind).await.info());
         }
         list
     });

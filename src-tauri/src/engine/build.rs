@@ -85,6 +85,7 @@ pub fn secrets_support(kind: EngineKind) -> Support {
             reason: "Podman on Windows can't pass build secrets yet; its client fails on any --secret (podman-container-tools/podman#29223). Use Docker Engine or WSL Containers for builds that need one.".into(),
         },
         EngineKind::Apple => Support::Unsupported { reason: "Docker's build API has no secrets, so Quayside can't pass them to Apple's builder yet.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 
@@ -93,6 +94,7 @@ pub fn platforms_support(kind: EngineKind) -> Support {
     match kind {
         EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => Support::Available,
         EngineKind::Wslc => Support::Unsupported { reason: "WSL Containers builds for this PC's platform only; its build has no --platform.".into() },
+        EngineKind::WindowsContainers => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 
@@ -110,6 +112,7 @@ pub fn cache_kind_support(kind: EngineKind, cache: CacheKind) -> Support {
             Support::Unsupported { reason: "WSL Containers' build has no cache options. Use Docker Engine to read or save a build cache.".into() }
         }
         (EngineKind::Apple, _) => Support::Unsupported { reason: "Apple's builder takes no cache options from Quayside yet.".into() },
+        (EngineKind::WindowsContainers, _) => Support::Unsupported { reason: super::windows::CLASSIC_BUILDER.into() },
     }
 }
 

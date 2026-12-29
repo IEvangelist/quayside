@@ -1,0 +1,48 @@
+[
+  {
+    "id": "engine-windows-setup",
+    "alt": "The Windows containers page on Windows 11 Pro 24H2, build 26100.4652, before setup. A banner says Set Up makes the changes below, behind one administrator prompt from Windows. What Set Up changes lists downloading Docker 29.10.2 for Windows (52 MB) from download.docker.com and checking its SHA-256, then, each marked Administrator: turning on Windows' Containers feature, also marked Restart; copying the engine into C:\\Program Files\\Quayside Windows Engine; registering the service quayside-windows-engine on \\\\.\\pipe\\quayside_windows_engine; keeping its images, containers and volumes in C:\\ProgramData\\Quayside Windows Engine; and letting your account start the service. A box offers to turn on Hyper-V as well, above the Set Up button. Below, the setup timeline: Windows edition passes, the Containers feature and Hyper-V are off, and Docker's Windows engine and its service are still to do. Under it, Which images run here starts with Windows Server 2025's Server Core image, which runs here with process isolation.",
+    "route": "?scenario=w3-windows-containers-setup&flags=windows-containers#/windows-containers",
+    "steps": [
+      {
+        "waitFor": ".win-approval"
+      }
+    ],
+    "height": 1180,
+    "settle": 900
+  },
+  {
+    "id": "windows-containers",
+    "alt": "Windows containers in use. The engine switcher is open over the Containers page: WSL Containers and Docker Engine are ready, Podman is stopped, Windows Containers 29.10.2 is in use, and Apple Containers needs a Mac with Apple silicon. Behind it, the Containers page lists three Windows containers, two of them running and published on localhost:5080 and localhost:8080.",
+    "route": "?engine=windows&flags=windows-containers#/containers",
+    "steps": [
+      {
+        "waitFor": ".engine-plate"
+      },
+      {
+        "wait": 600
+      },
+      {
+        "click": {
+          "role": "button",
+          "name": "/^Engine Windows Containers/"
+        }
+      },
+      {
+        "wait": 500
+      }
+    ],
+    "settle": 700
+  },
+  {
+    "id": "windows-images",
+    "alt": "Images on Windows containers, with a Runs Here column after Tag. Nano Server ltsc2025 and contoso/orders-api 1.4, built for Windows Server 2025, and IIS on Windows Server Core ltsc2022, built for Windows Server 2022, run here. The ASP.NET image built for Windows Server 2019 needs Hyper-V.",
+    "route": "?engine=windows&flags=windows-containers#/images",
+    "steps": [
+      {
+        "waitFor": ".update-cell"
+      }
+    ],
+    "settle": 900
+  }
+]

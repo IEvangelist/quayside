@@ -34,7 +34,7 @@ export const flows = [
       { expect: { role: "radio", name: /^Toolbox/, state: "checked" } },
       { expect: { text: "Recommended" } },
       { expect: { text: "Works on Docker Engine and Podman." } },
-      { expect: { text: "Works on every engine." } },
+      { expect: { text: "Works on every Linux engine." } },
       { expect: { role: "radio", name: /^Copy In/, state: "enabled" } },
       { shot: "choose" },
       open,

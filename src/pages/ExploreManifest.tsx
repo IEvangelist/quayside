@@ -35,6 +35,9 @@ import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize, shortId } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
+import { Lamp } from "../components/status";
+import { useT, type Translate } from "../lib/i18n";
+import { buildOf, fit, fitLamp, fitWord, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
 
 /** Blobs the view opens whole; matches `MAX_BLOB` in layers/oci.rs. */
 const MAX_BLOB = 4 << 20;
@@ -206,8 +209,13 @@ const PLATFORM_COLUMNS: readonly Column<PlatformRow>[] = [
     min: 120,
     max: 240,
     grow: 1,
-    text: (r) => r.platform ?? "No platform",
-    render: (r) => <span className="cell-title mono">{r.platform ?? <span className="subtle">No platform</span>}</span>,
+    text: (r) => (r.platform ? `${r.platform}${r.entry.osVersion ? ` ${r.entry.osVersion}` : ""}` : "No platform"),
+    render: (r) => (
+      <span className="cell-primary">
+        <span className="cell-title mono">{r.platform ?? <span className="subtle">No platform</span>}</span>
+        {r.entry.osVersion && <OsVersion version={r.entry.osVersion} />}
+      </span>
+    ),
   },
   { id: "digest", label: "Digest", min: 150, keep: true, text: (r) => r.entry.digest, render: (r) => <DigestLink digest={r.entry.digest} href={r.href} label={r.platform ? `Open the ${r.platform} manifest` : undefined} /> },
   {
@@ -233,6 +241,48 @@ const PLATFORM_COLUMNS: readonly Column<PlatformRow>[] = [
   },
   { id: "size", label: "Manifest", className: "col-size", min: 72, hide: 3, keep: true, render: (r) => <span className="muted num">{formatBytes(r.entry.size)}</span> },
 ];
+
+/** A Windows platform's build, under its name. */
+function OsVersion({ version }: { version: string }) {
+  const t = useT();
+  return (
+    <span className="cell-sub mono" title={t("explore.manifest.windowsBuild", "The Windows build this image is for")}>
+      {version}
+    </span>
+  );
+}
+
+/** How a Windows platform's image runs on this PC; null for the others, which run on the Linux engines. */
+function platformFit(h: HostFit, r: PlatformRow) {
+  const [os, arch] = (r.platform ?? "").split("/");
+  return os === "windows" ? fit(h.host, os, arch ?? null, buildOf(r.entry.osVersion)) : null;
+}
+
+/** With Windows containers on, whether each platform's image runs on this PC joins after Platform. */
+function withFit(h: HostFit, t: Translate): readonly Column<PlatformRow>[] {
+  const column: Column<PlatformRow> = {
+    id: "fit",
+    label: t("explore.manifest.runsHere", "Runs Here"),
+    min: 112,
+    max: 200,
+    keep: true,
+    text: (r) => {
+      const f = platformFit(h, r);
+      return f ? `${fitWord(f.fit, h.hyperv)}. ${f.reason}` : t("explore.manifest.notWindows", "Not a Windows image");
+    },
+    render: (r) => {
+      const f = platformFit(h, r);
+      return f ? (
+        <span className="update-cell" title={f.reason}>
+          <Lamp spec={fitLamp(f.fit, h.hyperv)} />
+        </span>
+      ) : (
+        <span className="subtle">—</span>
+      );
+    },
+  };
+  return [PLATFORM_COLUMNS[0], column, ...PLATFORM_COLUMNS.slice(1)];
+}
 
 interface PartRow {
   id: string;
@@ -454,6 +504,9 @@ function ManifestPage({ reference }: { reference: string }) {
   // Referrers load with the page so the tab can say how many there are.
   const referrers = useReferrers(repository, m?.digest ?? "", index);
   const referrerCount = m && referrers.data ? referrers.data.items.length : null;
+  const windowsHost = useWindowsHost(useWindowsOn()).data;
+  const t = useT();
+  const platformColumns = useMemo(() => (windowsHost ? withFit(windowsHost, t) : PLATFORM_COLUMNS), [windowsHost, t]);
 
   const crumb = tag ?? shortId(asked ?? "");
   if (manifest.error)
@@ -611,7 +664,7 @@ function ManifestPage({ reference }: { reference: string }) {
           {isIndex ? (
             <TabPanel key="platforms" id="platforms" className="tab-panel">
               {platformRows.length ? (
-                <DataTable name="explore-platforms" label={`Platforms in ${shortName(repository)}`} columns={PLATFORM_COLUMNS} rows={platformRows} />
+                <DataTable name="explore-platforms" label={`Platforms in ${shortName(repository)}`} columns={platformColumns} rows={platformRows} />
               ) : (
                 <EmptyState title="No platforms listed">This index doesn't list any manifests.</EmptyState>
               )}

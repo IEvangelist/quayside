@@ -119,6 +119,8 @@ pub struct ServiceOptions {
     pub gpus: super::gpus::Gpus,
     /// `driver: cdi` names CDI devices; anything else is NVIDIA's (Compose's default).
     pub gpu_driver: Option<super::gpus::GpuDriver>,
+    /// `isolation`, for Windows containers: process or Hyper-V; unset or `default` is the engine's.
+    pub isolation: Option<super::Isolation>,
     /// Mounted read-only at `/run/secrets/<name>` (or their target).
     pub secrets: Vec<FileMount>,
     /// Mounted read-only at `/<name>` (or their target).
@@ -171,6 +173,7 @@ impl Hash for ServiceOptions {
         }
         some(state, "secrets", &o.secrets, !o.secrets.is_empty());
         some(state, "configs", &o.configs, !o.configs.is_empty());
+        some(state, "isolation", &o.isolation, o.isolation.is_some());
     }
 }
 
@@ -560,6 +563,7 @@ const SUPPORTED: &[&str] = &[
     "cpus",
     "tmpfs",
     "models",
+    "isolation",
 ];
 
 /// Profiles chosen for each app (by compose file) in Quayside, on top of `COMPOSE_PROFILES`, and the
@@ -1352,6 +1356,15 @@ fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Ve
         }
     }
     let sysctls = pairs(get(map, "sysctls"), &HashMap::new());
+    let isolation = match text(map, "isolation").as_deref().map(str::trim) {
+        None | Some("" | "default") => None,
+        Some("process") => Some(super::Isolation::Process),
+        Some("hyperv") => Some(super::Isolation::Hyperv),
+        Some(other) => {
+            warnings.push(format!("{name}: isolation “{other}” isn't process, hyperv or default, so it's ignored."));
+            None
+        }
+    };
     Ok(ServiceOptions {
         extra_hosts,
         dns: list("dns"),
@@ -1385,6 +1398,7 @@ fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Ve
         domainname: text(map, "domainname"),
         gpus,
         gpu_driver,
+        isolation,
         secrets: file_mounts(get(map, "secrets"), &sources.secrets, true, name, issues)?,
         configs: file_mounts(get(map, "configs"), &sources.configs, false, name, issues)?,
         pull_policy,

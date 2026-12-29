@@ -52,6 +52,8 @@ The **Tags** tab lists the repository's tags with when each was updated, its siz
 
 ::shot explore-tags | The tags of nginx with their sizes and platforms
 
+With [Windows containers](/docs/engines#windows-containers) turned on, a **Runs Here** column says whether each Windows tag runs on this PC, and how. Docker Hub lists each tag's Windows builds. For other registries, such as Microsoft's, Quayside reads the builds of each tag you can see from the registry, in the same reads as its size and date, and goes by the tag's name, such as `ltsc2022`, until then. A manifest's **Platforms** tab shows each Windows platform's build, such as `10.0.20348.2655`, and whether it runs here.
+
 Pulls from Explore run in [Activity](/docs/activity) with progress for each layer, the same as pulls from the Images page.
 
 ## Browse files without pulling

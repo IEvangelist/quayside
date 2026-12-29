@@ -41,7 +41,7 @@ export const flows = [
       { expectIpc: { command: "resource_saver_touch", count: 0 } },
       { expectIpc: { command: "engine_wake", count: 0 } },
       { go: SAVER },
-      { click: { role: "link", name: "Turn On in Labs" } },
+      { click: { role: "link", name: "Turn On in Labs", within: "#settings-resource-saver" } },
       { expectUrl: "#/settings?section=labs" },
       { expect: { role: "group", name: "Turn on Resource saver?" } },
       { expect: { text: "Stops idle engines and starts them on demand" } },

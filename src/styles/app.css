@@ -8630,10 +8630,23 @@ button.files-crumb[data-focus-visible] {
 }
 
 @media (forced-colors: active) {
-  .engine-logo[data-engine="docker"] .docker-tile {
+  .engine-logo:is([data-engine="docker"], [data-engine="windows"]) :is(.docker-tile, .windows-tile) {
     fill: Canvas;
     stroke: CanvasText;
     stroke-width: 60;
+  }
+
+  .engine-logo[data-engine="windows"] .windows-tile {
+    stroke-width: 2;
+  }
+
+  .engine-logo[data-engine="windows"] g {
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+
+  .engine-logo[data-engine="windows"] g[fill="none"] {
+    fill: none;
   }
 
   .engine-logo[data-engine="docker"] path {
@@ -26840,4 +26853,159 @@ button.flight-row-head[data-focus-visible] {
 .devices-setup-lead .link,
 [data-section="devices"] .field-description .link {
   text-decoration: underline;
+}
+
+/* Windows containers (the Windows containers page and its Settings row) */
+.win-heading-icon {
+  background: none;
+}
+
+.win-changes,
+.win-fits {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.win-changes {
+  gap: var(--s2);
+}
+
+.win-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s1) var(--s2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.win-change-icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.win-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.win-fact {
+  display: contents;
+}
+
+.win-fact dt {
+  color: var(--ink-3);
+}
+
+.win-fact dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.win-change-text {
+  flex: 1 1 20rem;
+  min-width: 0;
+  max-width: 72ch;
+}
+
+.win-change-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.win-chip {
+  white-space: nowrap;
+}
+
+.win-chip[data-restart] {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  color: var(--ink);
+}
+
+.win-fit-intro {
+  max-width: 72ch;
+}
+
+.win-fit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s2) 0;
+  border-top: var(--hairline) solid var(--line);
+}
+
+.win-fit:first-child {
+  border-top: 0;
+}
+
+.win-fit-name {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.win-fit-name code {
+  overflow-wrap: anywhere;
+}
+
+.win-fit-reason {
+  grid-column: 1 / -1;
+  max-width: 72ch;
+  font-size: var(--text-xs);
+}
+
+.win-progress {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.win-progress-line {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.win-detail {
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.win-remove {
+  display: grid;
+  gap: var(--s3);
+}
+
+.win-remove p {
+  margin: 0;
+}
+
+.win-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.win-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.win-settings-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
 }

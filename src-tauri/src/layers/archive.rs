@@ -32,6 +32,9 @@ pub struct ImageConfig {
     pub architecture: String,
     #[serde(default)]
     pub variant: Option<String>,
+    /// Windows images' build, such as `10.0.20348.2655`.
+    #[serde(default, rename = "os.version")]
+    pub os_version: Option<String>,
     /// What containers run with (`Env`, `Cmd`, `Labels`…), read leniently by `RunConfig::from_value`.
     #[serde(default)]
     pub config: Option<serde_json::Value>,
@@ -228,6 +231,9 @@ pub struct Platform {
     pub architecture: String,
     #[serde(default)]
     pub variant: Option<String>,
+    /// Windows images' build, such as `10.0.20348.2655`.
+    #[serde(default, rename = "os.version")]
+    pub os_version: Option<String>,
 }
 
 impl Platform {
@@ -587,7 +593,7 @@ mod tests {
                 media_type: String::new(),
                 digest: label.into(),
                 size: 0,
-                platform: Some(Platform { os: parts[0].into(), architecture: parts[1].into(), variant: parts.get(2).map(|v| v.to_string()) }),
+                platform: Some(Platform { os: parts[0].into(), architecture: parts[1].into(), variant: parts.get(2).map(|v| v.to_string()), os_version: None }),
                 annotations: if attestation { HashMap::from([("vnd.docker.reference.type".into(), "attestation-manifest".into())]) } else { HashMap::new() },
             }
         };

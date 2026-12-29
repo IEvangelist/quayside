@@ -134,6 +134,9 @@ pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: Eng
 #[crate::telemetry::command]
 pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id: String, on_output: Channel<String>) -> EngineResult<EngineInfo> {
     let detection = engine::detect(kind).await;
+    if kind == EngineKind::WindowsContainers {
+        return prepare_windows(&state, detection, &job_id, &on_output).await;
+    }
     let backend = detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })?;
     // Colima or a desktop app behind a Docker context on macOS, started with its own command.
     let starter = match &detection.state {
@@ -185,6 +188,28 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
     state.finish_job(&job_id);
     result?;
     Ok(engine::detect(kind).await.info())
+}
+
+/// Windows containers start with their service, which setup let this account start without an
+/// administrator. Setting them up has a page of its own, since Windows asks for approval.
+async fn prepare_windows(state: &AppState, detection: engine::Detection, job_id: &str, on_output: &Channel<String>) -> EngineResult<EngineInfo> {
+    engine::windows::check_on()?;
+    match &detection.state {
+        EngineState::Ready { .. } => Ok(detection.info()),
+        EngineState::Stopped { .. } => {
+            let token = state.start_job(job_id)?;
+            let _ = on_output.send(format!("Starting {}…", engine::windows::SERVICE_LABEL));
+            let result = tokio::select! {
+                started = engine::windows::start() => started,
+                () = token.cancelled() => Err(EngineError::Cancelled),
+            };
+            state.finish_job(job_id);
+            result?;
+            Ok(engine::detect(EngineKind::WindowsContainers).await.info())
+        }
+        EngineState::SetupRequired { .. } => Err(engine::windows::setup::prepare_refusal()),
+        other => Err(EngineError::NotReady { engine: EngineKind::WindowsContainers.display_name().into(), detail: other.summary() }),
+    }
 }
 
 /// Polls until an engine a desktop app is starting answers, for up to three minutes.

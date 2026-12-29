@@ -36,6 +36,8 @@ pub fn source(kind: EngineKind) -> Source {
         EngineKind::Docker => Source { repo: "moby/moby", tag_prefix: "docker-v", notes_url: "https://docs.docker.com/engine/release-notes/" },
         EngineKind::Podman => Source { repo: "podman-container-tools/podman", tag_prefix: "v", notes_url: "https://github.com/podman-container-tools/podman/releases" },
         EngineKind::Apple => Source { repo: "apple/container", tag_prefix: "", notes_url: "https://github.com/apple/container/releases" },
+        // Docker's Windows engine is the same moby release; Quayside pins which one it installs.
+        EngineKind::WindowsContainers => Source { repo: "moby/moby", tag_prefix: "docker-v", notes_url: "https://docs.docker.com/engine/release-notes/" },
     }
 }
 
@@ -242,7 +244,7 @@ pub async fn installed(detection: &Detection) -> (Option<String>, Option<String>
     let format = match backend.kind {
         // Quayside's docker CLI would report its own version; Apple's comes from detection.
         EngineKind::Wslc | EngineKind::Apple => return (state_version, None),
-        EngineKind::Docker => "{{json .}}",
+        EngineKind::Docker | EngineKind::WindowsContainers => "{{json .}}",
         EngineKind::Podman => "json",
     };
     match cli::capture(&backend.exe, &backend.argv(strings(&["version", "--format", format])), Duration::from_secs(20)).await {
@@ -279,6 +281,8 @@ pub fn windows_actions(detection: &Detection) -> Vec<InstallAction> {
         EngineKind::Docker => Vec::new(),
         // Apple's installer is a signed macOS package; Quayside links to it.
         EngineKind::Apple => Vec::new(),
+        // Setup installs the Windows engine Quayside pins, and a newer Quayside pins newer ones.
+        EngineKind::WindowsContainers => Vec::new(),
     }
 }
 
@@ -286,7 +290,9 @@ pub async fn versions(data_dir: &Path, detection: &Detection, refresh: bool) -> 
     let kind = detection.kind;
     let minimum = super::minimum_version(kind);
     let (client, server) = installed(detection).await;
-    let (releases, checked_at, check_error) = match releases(data_dir, kind, refresh).await {
+    // Quayside pins the Windows engine, so releases it can't install aren't offered.
+    let checked = if kind == EngineKind::WindowsContainers { Ok((Vec::new(), now())) } else { releases(data_dir, kind, refresh).await };
+    let (releases, checked_at, check_error) = match checked {
         Ok((r, at)) => (r, Some(at), None),
         Err(e) => (Vec::new(), None, Some(e.to_string())),
     };

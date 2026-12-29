@@ -643,6 +643,7 @@ fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
     };
     reports_dir(data_dir).join(format!("{engine}-{safe}.json"))
 }

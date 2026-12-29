@@ -285,6 +285,8 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     ...(devices.length ? { devices } : {}),
     ...(pod ? { pod } : {}),
     ...(secrets.length ? { secrets } : {}),
+    // A Windows container keeps its isolation when it's recreated.
+    ...(host.Isolation === "process" || host.Isolation === "hyperv" ? { isolation: host.Isolation } : {}),
   };
 }
 

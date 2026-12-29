@@ -8,15 +8,20 @@ pub enum EngineKind {
     Podman,
     /// Apple's `container`, which runs each Linux container in its own lightweight VM.
     Apple,
+    /// Docker's Windows engine, which Quayside installs as a service of its own, running Windows
+    /// containers beside the Linux engines (`engine::windows`). Behind the `windows-containers` flag.
+    #[serde(rename = "windows")]
+    WindowsContainers,
 }
 
 impl EngineKind {
-    pub const ALL: [EngineKind; 4] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple];
+    pub const ALL: [EngineKind; 5] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple, EngineKind::WindowsContainers];
 
-    /// The engines this OS can run: WSL Containers is Windows only, and Apple containers need a
-    /// Mac with Apple silicon.
+    /// The engines this OS can run: WSL Containers and Windows containers are Windows only, and
+    /// Apple containers need a Mac with Apple silicon. Windows containers are listed only while
+    /// their Labs flag is on (`engine::windows::listed`).
     pub const HERE: &[EngineKind] = if cfg!(windows) {
-        &[EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman]
+        &[EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::WindowsContainers]
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         &[EngineKind::Docker, EngineKind::Podman, EngineKind::Apple]
     } else {
@@ -29,6 +34,7 @@ impl EngineKind {
             EngineKind::Docker => "Docker Engine",
             EngineKind::Podman => "Podman",
             EngineKind::Apple => "Apple Containers",
+            EngineKind::WindowsContainers => "Windows Containers",
         }
     }
 }

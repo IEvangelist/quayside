@@ -203,13 +203,14 @@ pub fn variables(additions: &Additions, peers: &[String], certificates: bool, ho
 /// The name containers on an engine reach this computer by, loopback included: Docker Desktop
 /// resolves `host.docker.internal`, Quayside writes it into containers on WSL Containers
 /// (`engine::hosts`), and Podman resolves `host.containers.internal`. Containers of Docker Engine in
-/// a WSL distro, and Apple's, have no name that reaches this computer's loopback.
+/// a WSL distro, Apple's, and Windows containers behind Windows' NAT have no name that reaches this
+/// computer's loopback.
 pub fn host_name(kind: EngineKind, in_wsl: bool) -> Option<&'static str> {
     match kind {
         EngineKind::Docker if in_wsl => None,
         EngineKind::Docker | EngineKind::Wslc => Some("host.docker.internal"),
         EngineKind::Podman => Some("host.containers.internal"),
-        EngineKind::Apple => None,
+        EngineKind::Apple | EngineKind::WindowsContainers => None,
     }
 }
 
@@ -230,10 +231,13 @@ fn covers(target: &str) -> bool {
 }
 
 /// Adds what new containers get to a spec from the Run dialog, an agent or the Compose runner.
+/// Windows containers get the proxy but not the certificate bundle: they trust what Windows trusts,
+/// and the bundle's Linux path means nothing in them.
 pub async fn add_to_spec(spec: &mut RunSpec, backend: &Backend, peers: &[String]) {
     let additions = current().await;
     if !additions.is_empty() {
-        add_to_spec_with(spec, &additions, folders_reach(backend), host_name(backend.kind, backend.in_wsl()), peers);
+        let folders = folders_reach(backend) && backend.kind != EngineKind::WindowsContainers;
+        add_to_spec_with(spec, &additions, folders, host_name(backend.kind, backend.in_wsl()), peers);
     }
 }
 

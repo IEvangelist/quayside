@@ -63,6 +63,7 @@ pub async fn network_engine_status(state: State<'_, AppState>, engine: EngineKin
     match engine {
         EngineKind::Wslc => return Ok(engines::wslc_state()),
         EngineKind::Apple => return Ok(engines::apple_state(&crate::http::config())),
+        EngineKind::WindowsContainers => return Ok(engines::windows_state()),
         EngineKind::Docker | EngineKind::Podman => {}
     }
     Ok(match backend(&state, engine, refresh).await {

@@ -95,7 +95,7 @@ function compatibility() {
   for (const [i, line] of lines.slice(start + 2).entries()) {
     if (!line.startsWith("|")) break;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
-    const [workflow, wslc, docker, podman, apple, evidence = ""] = cells;
+    const [workflow, wslc, docker, podman, apple, windows, evidence = ""] = cells;
     const workflowHtml = marked.parseInline(workflow);
     const evidenceHtml = marked.parseInline(toGitHub(evidence));
     const tests = [...new Set([...evidence.matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]))].filter((t) => live.has(t)).map((name) => live.get(name));
@@ -103,7 +103,7 @@ function compatibility() {
       workflow: workflowHtml,
       workflowText: htmlText(workflowHtml),
       key: workflow.replace(/`/g, ""),
-      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple) },
+      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple), windows: classify(windows) },
       evidence: evidenceHtml,
       evidenceText: htmlText(evidenceHtml),
       tests,

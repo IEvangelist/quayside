@@ -140,8 +140,12 @@ impl Backend {
         Ok(HELPER_PULL.to_string())
     }
 
-    /// The helper image already on the engine, if there is one.
+    /// The helper image already on the engine, if there is one. Windows containers run no Linux
+    /// image, so they have none.
     pub async fn installed_helper_image(&self) -> EngineResult<Option<String>> {
+        if self.kind == super::model::EngineKind::WindowsContainers {
+            return Err(EngineError::Unsupported(super::windows::NO_LINUX_HELPER.into()));
+        }
         Ok(installed_helper(&self.images().await?).map(str::to_string))
     }
 

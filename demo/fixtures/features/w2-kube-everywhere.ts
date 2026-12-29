@@ -30,7 +30,7 @@ const mine = scenario.startsWith(`${id}-`);
 const windows = !onMac && !onLinux;
 /** The engine Quayside uses, as handlers.ts starts it: Docker Engine in this feature's scenarios. */
 const active: EngineKind = mine ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
-const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
+const NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 const home = onMac ? "/Users/dev" : onLinux ? "/home/dev" : "C:\\Users\\dev";
 const path = (...parts: string[]) => parts.join(windows ? "\\" : "/");
 const exe = (name: string) => (windows ? `${name}.exe` : name);

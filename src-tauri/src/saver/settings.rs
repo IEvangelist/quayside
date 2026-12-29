@@ -38,6 +38,7 @@ pub fn id(kind: EngineKind) -> &'static str {
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
     }
 }
 

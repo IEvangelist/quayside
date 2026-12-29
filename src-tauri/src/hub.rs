@@ -64,6 +64,9 @@ pub struct HubTag {
     pub updated: Option<String>,
     pub size_bytes: Option<u64>,
     pub platforms: Vec<String>,
+    /// The Windows builds its Windows images are for, such as `10.0.20348.2655`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub os_versions: Vec<String>,
 }
 
 // ───────────── Docker Hub ─────────────
@@ -112,6 +115,8 @@ struct TagImage {
     architecture: Option<String>,
     #[serde(default)]
     variant: Option<String>,
+    #[serde(default)]
+    os_version: Option<String>,
 }
 
 pub fn repositories(page: &str) -> Vec<SearchHit> {
@@ -150,7 +155,11 @@ pub fn tags(page: &str) -> Vec<HubTag> {
                         .collect();
                     platforms.sort();
                     platforms.dedup();
-                    HubTag { name: t.name, updated: t.last_updated, size_bytes: t.full_size, platforms }
+                    let mut os_versions: Vec<String> =
+                        t.images.iter().filter(|i| i.os.as_deref() == Some("windows")).filter_map(|i| i.os_version.clone().filter(|v| !v.is_empty())).collect();
+                    os_versions.sort();
+                    os_versions.dedup();
+                    HubTag { name: t.name, updated: t.last_updated, size_bytes: t.full_size, platforms, os_versions }
                 })
                 .collect()
         })
@@ -217,6 +226,7 @@ pub fn quay_tags(page: &str) -> Vec<HubTag> {
                         .and_then(|d| d.format(time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]:[second][offset_hour sign:mandatory]:[offset_minute]")).ok()),
                     size_bytes: t.size,
                     platforms: Vec::new(),
+                    os_versions: Vec::new(),
                 })
                 .collect()
         })
@@ -309,7 +319,10 @@ pub fn mcr_tags(page: &str) -> Vec<HubTag> {
         list.retain(multi);
     }
     list.sort_by(|a, b| b.last_modified_date.cmp(&a.last_modified_date));
-    let tags = list.into_iter().map(|t| HubTag { name: t.name, updated: t.last_modified_date, size_bytes: None, platforms: Vec::new() }).collect();
+    let tags = list
+        .into_iter()
+        .map(|t| HubTag { name: t.name, updated: t.last_modified_date, size_bytes: None, platforms: Vec::new(), os_versions: Vec::new() })
+        .collect();
     latest_first(tags).into_iter().take(MAX_TAGS).collect()
 }
 
@@ -358,7 +371,7 @@ pub fn oci_tags(page: &str) -> Vec<HubTag> {
         .into_iter()
         .chain(tags.into_iter().rev().filter(|t| t != "latest" && !t.starts_with("sha256-")))
         .take(MAX_TAGS)
-        .map(|name| HubTag { name, updated: None, size_bytes: None, platforms: Vec::new() })
+        .map(|name| HubTag { name, updated: None, size_bytes: None, platforms: Vec::new(), os_versions: Vec::new() })
         .collect()
 }
 

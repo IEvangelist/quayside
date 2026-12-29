@@ -1,10 +1,10 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, picks the one to open with, starts, sets up, installs and updates them, switches between them, and reaches engines on other computers over SSH.
+description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, runs Windows containers beside them, picks the one to open with, starts, sets up, installs and updates them, switches between them, and reaches engines on other computers over SSH.
 share: One app over WSL Containers, Docker Engine, Podman and Apple's containers
 ---
 
-Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. It can also use Docker Engine or Podman on another computer, over SSH. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
+Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. On Windows it can also set up Docker's Windows engine, so [Windows containers](#windows-containers) run beside them. It can also use Docker Engine or Podman on another computer, over SSH. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
 
 ::shot welcome | The welcome screen, with a card for each engine and whether it's ready
 
@@ -15,6 +15,7 @@ Quayside runs Linux containers on an engine you already have: WSL Containers, Do
 | WSL Containers | `wslc` 2.9.3 or later, which comes with WSL | Verified on 3.1.0 |
 | Docker Engine | Docker Engine 24 or later, without Docker Desktop | Verified on 29.10.2 in a WSL distro |
 | Podman | Podman 5.0 or later and a Podman machine | Verified on 5.8.11 with a rootful machine |
+| Windows Containers (Labs) | Windows 10 or 11 Pro, Enterprise or Education, or Windows Server. Quayside sets up Docker's Windows engine 29.10.2 | Verified on Windows Server 2025 in CI |
 
 ### WSL Containers
 
@@ -77,15 +78,47 @@ What Apple's containers can't do is turned off with the reason:
 - Joining or leaving a network after a container is created.
 - Moving Apple's data, or giving the whole engine CPUs and memory: each container gets its own when it's created.
 
+### Windows containers
+
+Windows 10 and 11 Pro, Enterprise and Education, and Windows Server, run Windows containers: images built on Windows Server Core or Nano Server, such as IIS and .NET Framework apps. Quayside runs them with Docker's own Windows engine, set up as a Windows service of Quayside's own beside your Linux engine. Both keep running, and the engine switcher moves between them as between any two engines. Windows containers are in Labs: turn on **Windows containers** in **Settings** > **Labs**, then select **Set Up…** on their card in the engine switcher, or open **Settings** > **Windows containers**.
+
+::shot engine-windows-setup | The setup page before setup: what Set Up changes, and the timeline of what Quayside read on this PC
+
+The setup page shows a timeline of what this PC has, with what Quayside read for each step, and lists what **Set Up** changes before anything happens:
+
+| Step | What Set Up does |
+|---|---|
+| Windows edition | Nothing. Windows Home has no Containers feature, so the page says so and stops there. |
+| Containers feature | Turns on Windows' Containers feature. Windows restarts to finish. |
+| Hyper-V (optional) | Turns on Hyper-V when you tick **Also turn on Hyper-V**. Windows restarts to finish. |
+| Docker's Windows engine | Downloads Docker 29.10.2 for Windows (about 52 MB) from download.docker.com into Quayside's tools folder and checks it against its pinned SHA-256. A file that doesn't match stops setup, with both hashes. |
+| Engine service | Copies the engine into `C:\Program Files\Quayside Windows Engine`, where only administrators can change it, and checks its SHA-256 there. Then it registers the service `quayside-windows-engine`, listening on `\\.\pipe\quayside_windows_engine`. |
+
+Windows asks for administrator approval once, for every change marked **Administrator**. Declining it changes nothing. The service starts only when Quayside needs it, and setup lets your account start and stop it and use its pipe, so Quayside never asks for administrator rights again. When a Windows feature was turned on, the page offers **Restart Windows…**; after the restart, using Windows containers starts the engine. The engine keeps its images, containers and volumes in `C:\ProgramData\Quayside Windows Engine`. It never takes Docker Desktop's `docker_engine` pipe or reads Docker Desktop's settings.
+
+Containers run with process isolation unless you choose Hyper-V in the Run dialog's **Isolation**. Process isolation runs a container on this PC's own kernel, so the image has to be built for this PC's Windows build, or for one Windows lets it run: Windows 11 runs images built for Windows Server 2022, and Windows 11 24H2 runs images built for Windows Server 2025. Hyper-V isolation gives each container a small VM with the image's own kernel, so images built for older Windows run too, once Hyper-V is on. The setup page, the **Runs Here** column on [Images](/docs/images) and each tag on [Explore](/docs/explore) say how an image runs here.
+
+::shot windows-containers | Windows containers in use, beside the Linux engines in the engine switcher
+
+What Windows containers can't do is turned off with the reason:
+
+- Docker's Windows engine builds with its classic builder, which has no BuildKit: no build secrets, other platforms, cache options, builders, Bake or build history. It keeps cached build steps as images, which removing unused images clears.
+- Pausing a container.
+- The debug shell, and what else Quayside does with BusyBox, a small Linux image: browsing and copying volumes, save points and network traces.
+- Registry mirrors, which go in the engine's `daemon.json`, in a folder only administrators can change.
+- A GPU reaches a container with process isolation only, and only as every GPU or none, through DirectX's device class.
+
+New networks use Windows' `nat` driver, and containers on one find each other by name. Every engine on the PC shares Windows' default `nat` network, so while another Windows engine runs, such as Docker on Windows Server, Quayside's engine can't answer names there: put containers that look each other up on a network of their own. **Remove…** on the setup page removes the service and the engine behind one administrator prompt, and, when you tick it, the images, containers and volumes too. Windows' Containers feature stays on, since other programs may use it.
+
 ## Detection and readiness
 
-Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
+Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. For Windows containers it reads the service's state and asks the engine on its pipe. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
 
 | Lamp | Meaning | Button |
 |---|---|---|
 | Ready | The engine answered | **Use** and the engine's name |
-| Stopped | The Podman machine, Docker Engine's WSL distro, Apple's container services, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
-| Setup needed | Podman has no machine, or Quayside doesn't have its docker CLI for Apple's containers yet | **Set Up** |
+| Stopped | The Podman machine, Docker Engine's WSL distro, Apple's container services, Quayside's Windows engine service, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
+| Setup needed | Podman has no machine, Quayside doesn't have its docker CLI for Apple's containers yet, or Windows containers aren't set up or wait for Windows to restart | **Set Up**, or **Set Up…** for Windows containers, which opens their setup page |
 | Update needed | The installed version is older than Quayside needs | **Update** |
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |
 | Not responding | The engine was found but didn't answer; the card shows why | **Check Again** |
@@ -188,8 +221,9 @@ The engine is idle while no container runs on it, no [Docker API](/docs/docker-a
 | Docker Engine in a WSL distro | Stops the distro with `wsl --terminate`, but only when nothing else runs in it | Starts the distro and Docker Engine in it |
 | Podman on Windows and macOS | Stops the Podman machine Quayside uses | Starts the machine |
 | Apple's containers | Stops Apple's container services | Starts them |
+| Windows containers | Stops Quayside's Windows engine service | Starts the service, which your account may do without an administrator |
 
-A WSL distro should wake in under 5 seconds and a Podman machine or Apple's services in under 15. Docker Engine in Docker Desktop, Colima or OrbStack, Docker Engine and Podman on Linux, and [remote engines](#remote-engines) don't rest: something else looks after them, or there's no machine to stop. Settings says which applies.
+A WSL distro should wake in under 5 seconds, Windows containers' service in under 10, and a Podman machine or Apple's services in under 15. Docker Engine in Docker Desktop, Colima or OrbStack, Docker Engine and Podman on Linux, and [remote engines](#remote-engines) don't rest: something else looks after them, or there's no machine to stop. Settings says which applies.
 
 While the engine rests, the status bar shows a moon and a banner says when it stopped and how much memory that freed. Lists show what the engine had then. Opening a page doesn't wake it; the page waits until the engine is awake. These wake it:
 
@@ -300,6 +334,6 @@ Added build-box (dev@build-box.lan).
 
 ## Verified on every engine
 
-Every workflow marked Yes in the [engine compatibility](/docs/compatibility) matrix has run against a real engine. One live test suite runs the same workflows on WSL Containers, Docker Engine and Podman.
+Every workflow marked Yes in the [engine compatibility](/docs/compatibility) matrix has run against a real engine. One live test suite runs the same workflows on WSL Containers, Docker Engine and Podman, and Windows containers have a suite of their own on GitHub's Windows runners.
 
 When the engine in use can't do something, Quayside disables that action and says why. On WSL Containers, for example, Pause is off because `wslc` has no pause command.
