@@ -60,7 +60,7 @@ export const flows = [
       { waitFor: { text: "DOCKER_HOST=unix:///root/.quayside/docker.sock in new shells" } },
       { expect: { role: "listitem", within: { role: "list", name: "What turning Docker on in Alpine changes" } }, count: 8 },
       { shot: "wsl-turn-on-plan" },
-      { click: { role: "button", name: "Turn On" } },
+      { click: { role: "button", name: "Turn On", exact: true } },
       { expectIpc: { command: "wsl_distro_enable", args: { name: "Alpine", options: { currentContext: true, dockerHost: true, rootSocket: false } } } },
       { waitFor: { text: "Turned on: Docker in Alpine reaches the engine selected in Quayside." } },
       // Focus follows the run to its verdict, which brings it into view.
@@ -103,7 +103,7 @@ export const flows = [
     steps: [
       { click: toggle("Alpine") },
       { waitFor: { role: "list", name: "What turning Docker on in Alpine changes" } },
-      { click: { role: "button", name: "Turn On" } },
+      { click: { role: "button", name: "Turn On", exact: true } },
       { waitFor: { text: "Turned on: Docker in Alpine reaches the engine selected in Quayside." } },
       { shot: "wsl-turned-on-small-dark" },
       { axe: true },
@@ -118,7 +118,7 @@ export const flows = [
       { click: toggle("Alpine") },
       { waitFor: { text: "Quayside can't turn it on here" } },
       { expect: { text: "Remove that line, then run wsl --shutdown in Windows." } },
-      { expect: { role: "button", name: "Turn On", state: "disabled" } },
+      { expect: { role: "button", name: "Turn On", exact: true, state: "disabled" } },
       { shot: "wsl-interop-off" },
       { axe: true },
       { press: "Escape" },
