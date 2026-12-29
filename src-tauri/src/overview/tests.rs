@@ -268,6 +268,7 @@ fn a_remote_engine_not_in_use_runs_its_commands_on_the_host() {
         socket: None,
         terminal: None,
         added_ms: 0,
+        forward_apps: Vec::new(),
     };
     let backend = by_ssh(&engine, std::path::Path::new(".")).unwrap();
     assert_eq!(backend.kind, EngineKind::Podman);

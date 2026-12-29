@@ -25821,7 +25821,12 @@ button.flight-row-head[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
-/* Local domains: a name waiting for its container's port to be forwarded here. */
+/* Local domains: a name waiting for its container's port to be forwarded here. The button keeps its
+   label whole, so when the row runs out of room it drops to the next line instead of spilling. */
+.remote-waiting-name {
+  flex-wrap: wrap;
+}
+
 .remote-waiting-name > .btn {
   flex: none;
 }
