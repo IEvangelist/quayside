@@ -7,8 +7,8 @@ import { api, type Container, type EngineKind } from "../lib/api";
 import { BACKGROUND_TITLE, type Explanation } from "../lib/aiHistory";
 import { attentionList, type ExplainItem, type ExplainKind } from "../lib/aiPage";
 import { useActiveKind } from "../lib/engine";
-import { formatCount, formatRelative, pluralize } from "../lib/format";
-import { useT, type Translate } from "../lib/i18n";
+import { formatCount, formatRelative } from "../lib/format";
+import { t, useT, type Translate } from "../lib/i18n";
 import {
   dismissInsight,
   INSIGHT_WORD,
@@ -33,46 +33,55 @@ import { Button, IconButton, SkeletonRows } from "./ui";
  */
 
 export const SEVERITY_LAMP: Record<InsightSeverity, LampSpec> = {
-  problem: { tone: "danger", label: "Problem", icon: TriangleExclamationPoint },
-  warning: { tone: "warn", label: "Warning", icon: CircleAlert },
-  info: { tone: "info", label: "Info", icon: Info },
+  problem: { tone: "danger", get label() { return t("insightsPanel.severity.problem", "Problem"); }, icon: TriangleExclamationPoint },
+  warning: { tone: "warn", get label() { return t("insightsPanel.severity.warning", "Warning"); }, icon: CircleAlert },
+  info: { tone: "info", get label() { return t("insightsPanel.severity.info", "Info"); }, icon: Info },
 };
 
 /** What kind of thing an insight is about, before its name: "Container shop-api-1". */
 function subjectWord(kind: Insight["subject"]["kind"], t: Translate): string {
   switch (kind) {
     case "container":
-      return t("insights.subject.container", "Container");
+      return t("insightsPanel.subject.container", "Container");
     case "app":
-      return t("insights.subject.app", "App");
+      return t("insightsPanel.subject.app", "App");
     case "image":
-      return t("insights.subject.image", "Image");
+      return t("insightsPanel.subject.image", "Image");
     case "pod":
-      return t("insights.subject.pod", "Pod");
+      return t("insightsPanel.subject.pod", "Pod");
     default:
       return "";
   }
 }
-
-/** What Quayside looks for, in the calm empty state. */
-export const LOOKS_FOR =
-  "restart loops, crashes, out-of-memory kills, failing health checks, memory and CPU running out, drives running out of room, space you can reclaim, fixable vulnerabilities in scanned images, failing app checks, unpinned images, port conflicts, Docker pipes another account holds, and failed builds, pulls and app actions";
 
 /** Fix with AI: hands the insight, its evidence and Quayside's recommendation to the assistant. */
 export function fixWithAi(engine: EngineKind, insight: Insight) {
   openAssist(insightRequest(engine, insight));
 }
 
-const PRUNE_CONFIRM: Record<Extract<InsightAction, { kind: "prune" }>["target"], { title: string; body: string; label: string }> = {
-  danglingImages: { title: "Remove unnamed images?", body: "Images with no name or tag that no container uses are deleted. Pulling or building again brings back anything you need.", label: "Remove Images" },
-  buildCache: { title: "Clear the build cache?", body: "Cached build steps are deleted, so your next builds run every step again.", label: "Clear Cache" },
-  containers: { title: "Remove every stopped container?", body: "Each stopped container and its writable layer are deleted, including stopped apps' containers. Named volumes and images are kept.", label: "Remove Stopped" },
-};
+const pruneConfirm = (t: Translate): Record<Extract<InsightAction, { kind: "prune" }>["target"], { title: string; body: string; label: string }> => ({
+  danglingImages: {
+    title: t("insightsPanel.prune.images.title", "Remove unnamed images?"),
+    body: t("insightsPanel.prune.images.body", "Images with no name or tag that no container uses are deleted. Pulling or building again brings back anything you need."),
+    label: t("insightsPanel.prune.images.confirm", "Remove Images"),
+  },
+  buildCache: {
+    title: t("insightsPanel.prune.buildCache.title", "Clear the build cache?"),
+    body: t("insightsPanel.prune.buildCache.body", "Cached build steps are deleted, so your next builds run every step again."),
+    label: t("insightsPanel.prune.buildCache.confirm", "Clear Cache"),
+  },
+  containers: {
+    title: t("insightsPanel.prune.containers.title", "Remove every stopped container?"),
+    body: t("insightsPanel.prune.containers.body", "Each stopped container and its writable layer are deleted, including stopped apps' containers. Named volumes and images are kept."),
+    label: t("insightsPanel.prune.containers.confirm", "Remove Stopped"),
+  },
+});
 
 function PruneAction({ target }: { target: Extract<InsightAction, { kind: "prune" }>["target"] }) {
+  const t = useT();
   const prune = usePrune(target);
   const { confirm } = useUi();
-  const c = PRUNE_CONFIRM[target];
+  const c = pruneConfirm(t)[target];
   return (
     <Button size="sm" icon={Eraser} isPending={prune.isPending} onPress={async () => (await confirm({ title: c.title, body: c.body, confirmLabel: c.label })) && prune.mutate()}>
       {c.label}
@@ -81,10 +90,11 @@ function PruneAction({ target }: { target: Extract<InsightAction, { kind: "prune
 }
 
 function RestartAction({ id, name }: { id: string; name: string }) {
+  const t = useT();
   const action = useContainerAction();
   return (
     <Button size="sm" icon={RotateCw} isPending={action.isPending} onPress={() => action.mutate({ id, name, action: "restart" })}>
-      Restart
+      {t("insightsPanel.restart", "Restart")}
     </Button>
   );
 }
@@ -134,11 +144,11 @@ export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: {
         </p>
         <p className="insight-detail">{insight.detail}</p>
         <p className="insight-recommendation">
-          <strong>Recommended:</strong> {insight.recommendation}
+          <strong>{t("insightsPanel.recommended", "Recommended:")}</strong> {insight.recommendation}
         </p>
         {insight.evidence.length > 0 && (
           <details className="insight-evidence">
-            <summary>What Quayside saw</summary>
+            <summary>{t("insightsPanel.evidence", "What Quayside saw")}</summary>
             <ul>
               {insight.evidence.map((e, n) => (
                 <li key={n}>{e}</li>
@@ -150,26 +160,45 @@ export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: {
       <div className="insight-actions">
         {insight.action && <DirectAction action={insight.action} />}
         {answer && onRead && (
-          <Button size="sm" variant="quiet" aria-label={`Read Answer about ${insight.title}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
-            Read Answer
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-label={t("insightsPanel.readAnswer.label", "Read Answer about {{subject}}, from {{when}}", { subject: insight.title, when: formatRelative(Math.round(answer.at / 1000)) })}
+            onPress={() => onRead(answer.id)}
+          >
+            {t("insightsPanel.readAnswer.action", "Read Answer")}
           </Button>
         )}
         {aiOn && (
-          <Button size="sm" variant="quiet" icon={Sparkles} className="assist-trigger" aria-label={`Fix with AI: ${insight.title}`} onPress={() => fixWithAi(engine, insight)}>
-            Fix with AI
+          <Button size="sm" variant="quiet" icon={Sparkles} className="assist-trigger" aria-label={t("insightsPanel.fixWithAi.label", "Fix with AI: {{title}}", { title: insight.title })} onPress={() => fixWithAi(engine, insight)}>
+            {t("insightsPanel.fixWithAi.action", "Fix with AI")}
           </Button>
         )}
-        <IconButton size="sm" icon={AlarmClockOff} label={`Snooze for a day: ${insight.title}`} tooltip="Snooze for a Day" onPress={() => snoozeInsight(insight)} />
-        <IconButton size="sm" icon={X} label={`Dismiss: ${insight.title}`} tooltip="Dismiss" onPress={() => dismissInsight(insight)} />
+        <IconButton
+          size="sm"
+          icon={AlarmClockOff}
+          label={t("insightsPanel.snooze.label", "Snooze for a day: {{title}}", { title: insight.title })}
+          tooltip={t("insightsPanel.snooze.tooltip", "Snooze for a Day")}
+          onPress={() => snoozeInsight(insight)}
+        />
+        <IconButton size="sm" icon={X} label={t("insightsPanel.dismiss.label", "Dismiss: {{title}}", { title: insight.title })} tooltip={t("insightsPanel.dismiss.tooltip", "Dismiss")} onPress={() => dismissInsight(insight)} />
       </div>
     </li>
   );
 }
 
-const EXPLAIN_WORD: Record<ExplainKind, string> = { container: "Container", app: "App", checks: "App checks", job: "Activity", build: "Build", vulnerability: "Vulnerability" };
+const explainWords = (t: Translate): Record<ExplainKind, string> => ({
+  container: t("insightsPanel.diagnose.kind.container", "Container"),
+  app: t("insightsPanel.diagnose.kind.app", "App"),
+  checks: t("insightsPanel.diagnose.kind.checks", "App checks"),
+  job: t("insightsPanel.diagnose.kind.job", "Activity"),
+  build: t("insightsPanel.diagnose.kind.build", "Build"),
+  vulnerability: t("insightsPanel.diagnose.kind.vulnerability", "Vulnerability"),
+});
 
 /** What the assistant can diagnose that no insight covers: a failed build or job, a container or app in trouble, a serious vulnerability. */
 export function DiagnoseRow({ item, aiOn, answer, onRead }: { item: ExplainItem; aiOn: boolean; answer?: Explanation; onRead?: (id: string) => void }) {
+  const t = useT();
   const titleId = useId();
   const mono = item.kind === "vulnerability";
   const severity = item.status;
@@ -180,7 +209,7 @@ export function DiagnoseRow({ item, aiOn, answer, onRead }: { item: ExplainItem;
           <Lamp spec={severity.lamp} />
         ) : (
           <span className="sev-pill" data-sev={severity.severity}>
-            {severity.severity[0].toUpperCase() + severity.severity.slice(1)}
+            {t("insightsPanel.diagnose.severity", { critical: "Critical", high: "High", medium: "Medium", low: "Low", other: "Unknown" }, { select: severity.severity })}
           </span>
         )}
       </span>
@@ -195,14 +224,19 @@ export function DiagnoseRow({ item, aiOn, answer, onRead }: { item: ExplainItem;
           )}
         </p>
         <p className="insight-subject">
-          <span className="insight-kind">{EXPLAIN_WORD[item.kind]}</span>
+          <span className="insight-kind">{explainWords(t)[item.kind]}</span>
         </p>
         <p className="insight-detail">{item.fact}</p>
       </div>
       <div className="insight-actions">
         {answer && onRead && (
-          <Button size="sm" variant="quiet" aria-label={`Read Answer about ${item.request.subject}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
-            Read Answer
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-label={t("insightsPanel.readAnswer.label", "Read Answer about {{subject}}, from {{when}}", { subject: item.request.subject, when: formatRelative(Math.round(answer.at / 1000)) })}
+            onPress={() => onRead(answer.id)}
+          >
+            {t("insightsPanel.readAnswer.action", "Read Answer")}
           </Button>
         )}
         {aiOn && (
@@ -229,17 +263,19 @@ export interface DiagnoseItems {
 /** The newest answer about an insight: a background diagnosis, or Fix with AI. */
 function insightAnswer(answers: Map<string, Explanation> | undefined, insight: Insight): Explanation | undefined {
   if (!answers) return undefined;
+  // i18n-ignore: a key, the label insightRequest in lib/insights.ts stores Fix with AI's answers under
   const found = [BACKGROUND_TITLE, "Fix with AI"].flatMap((title) => answers.get(`${title}\u0000${insight.title}`) ?? []);
   return found.sort((a, b) => b.at - a.at)[0];
 }
 
 function HiddenRow({ insight }: { insight: Insight }) {
+  const t = useT();
   return (
     <li className="insight-hidden-row">
       <Lamp spec={SEVERITY_LAMP[insight.severity]} hideLabel />
       <span className="truncate">{insight.title}</span>
-      <Button size="sm" variant="quiet" icon={Undo2} aria-label={`Show again: ${insight.title}`} onPress={() => restoreInsight(insight.id)}>
-        Show Again
+      <Button size="sm" variant="quiet" icon={Undo2} aria-label={t("insightsPanel.hidden.restoreLabel", "Show again: {{title}}", { title: insight.title })} onPress={() => restoreInsight(insight.id)}>
+        {t("insightsPanel.hidden.restore", "Show Again")}
       </Button>
     </li>
   );
@@ -263,23 +299,29 @@ export function InsightsView({
   focus?: string | null;
   diagnose?: DiagnoseItems;
 }) {
+  const t = useT();
   const [showHidden, setShowHidden] = useState(() => !!focus && hidden.some((i) => i.id === focus));
   const hiddenId = useId();
   const entries = useMemo(() => attentionList(shown, diagnose?.all ?? [...shown, ...hidden], diagnose?.items ?? [], diagnose?.containers), [shown, hidden, diagnose]);
   return (
-    <Section className="ai-section" id="insights" elementId="insights" titleId="ai-insights" title="Insights" count={entries.length ? formatCount(entries.length) : undefined}>
+    <Section className="ai-section" id="insights" elementId="insights" titleId="ai-insights" title={t("insightsPanel.title", "Insights")} count={entries.length ? formatCount(entries.length) : undefined}>
       <p className="insight-lead">
-        What needs attention, most urgent first: patterns Quayside notices on its own and what failed, each with what to do. Nothing here is sent anywhere
-        {aiOn ? " unless you choose Fix with AI or Diagnose" : ""}.
+        {t("insightsPanel.lead.summary", "What needs attention, most urgent first: patterns Quayside notices on its own and what failed, each with what to do.")}{" "}
+        {aiOn ? t("insightsPanel.lead.localAi", "Nothing here is sent anywhere unless you choose Fix with AI or Diagnose.") : t("insightsPanel.lead.local", "Nothing here is sent anywhere.")}
       </p>
       {!ready ? (
-        <SkeletonRows rows={2} label="Looking for patterns" />
+        <SkeletonRows rows={2} label={t("insightsPanel.loading", "Looking for patterns")} />
       ) : entries.length === 0 ? (
         <div className="ai-calm" role="status">
           <CircleCheck size={18} aria-hidden="true" className="ai-calm-icon" />
           <div className="ai-calm-text">
-            <p className="ai-calm-title">Everything looks healthy</p>
-            <p className="ai-calm-body">Quayside looks for {LOOKS_FOR}. They show up here as they happen.</p>
+            <p className="ai-calm-title">{t("insightsPanel.calm.title", "Everything looks healthy")}</p>
+            <p className="ai-calm-body">
+              {t(
+                "insightsPanel.calm.body",
+                "Quayside looks for restart loops, crashes, out-of-memory kills, failing health checks, memory and CPU running out, drives running out of room, space you can reclaim, fixable vulnerabilities in scanned images, failing app checks, unpinned images, port conflicts, Docker pipes another account holds, and failed builds, pulls and app actions. They show up here as they happen.",
+              )}
+            </p>
           </div>
         </div>
       ) : (
@@ -304,10 +346,12 @@ export function InsightsView({
       {hidden.length > 0 && (
         <div className="insight-hidden">
           <Button size="sm" variant="quiet" aria-expanded={showHidden} aria-controls={showHidden ? hiddenId : undefined} onPress={() => setShowHidden((s) => !s)}>
-            {showHidden ? "Hide Dismissed" : `${pluralize(hidden.length, "dismissed or snoozed insight", "dismissed or snoozed insights")}`}
+            {showHidden
+              ? t("insightsPanel.hidden.hide", "Hide Dismissed")
+              : t("insightsPanel.hidden.show", { one: "{{count}} dismissed or snoozed insight", other: "{{count}} dismissed or snoozed insights" }, { count: hidden.length })}
           </Button>
           {showHidden && (
-            <ul className="insight-hidden-list" id={hiddenId} aria-label="Dismissed and snoozed insights">
+            <ul className="insight-hidden-list" id={hiddenId} aria-label={t("insightsPanel.hidden.list", "Dismissed and snoozed insights")}>
               {hidden.map((i) => (
                 <HiddenRow key={i.id} insight={i} />
               ))}

@@ -1,13 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Copy, ExternalLink, FileText, Globe, KeyRound, Lock, RotateCw, ShieldCheck, ShieldOff, SquareTerminal, Trash2, TriangleExclamationPoint } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useActivity } from "../lib/activity";
 import { toEngineError } from "../lib/api";
-import { T, t, useT } from "../lib/i18n";
+import { pluralize } from "../lib/format";
 import { DOMAINS_KEY, domainsApi, setupSteps, setupVerdict, type DomainCheck, type DomainHosts, type DomainRoute, type DomainsStatus, type TrustPlan, type TrustStep } from "../lib/localDomains";
-import { formatLocale } from "../lib/locale";
 import { StepRow } from "./NetDiag";
 import { WaitingNames } from "./RemotePorts";
 import { Snippet } from "./Snippet";
@@ -15,22 +14,9 @@ import { openPort } from "./status";
 import { Banner, Button } from "./ui";
 
 /** Where the authority's key is kept, as each system calls it. */
-export const KEY_STORE = {
-  get windows() {
-    return t("localDomainsPanel.keyStore.windows", "Windows Credential Manager");
-  },
-  get macos() {
-    return t("localDomainsPanel.keyStore.macos", "your Keychain");
-  },
-  get linux() {
-    return t("localDomainsPanel.keyStore.linux", "the Secret Service (GNOME Keyring or KWallet)");
-  },
-} as const;
+export const KEY_STORE = { windows: "Windows Credential Manager", macos: "your Keychain", linux: "the Secret Service (GNOME Keyring or KWallet)" } as const;
 
 const VERDICT_ICON = { ok: CircleCheck, warn: TriangleExclamationPoint, danger: CircleX } as const;
-
-/** The verb that leads a "What will change" row. */
-const changeWord = (text: ReactNode) => <span className="engine-change-word">{text}</span>;
 
 /** Keeps every view of the status in step after an action. */
 function useSetStatus() {
@@ -43,7 +29,6 @@ function useSetStatus() {
  * Trace a Request lays out its steps, with the verdict and the next action above them.
  */
 export function DomainsSetup({ status }: { status: DomainsStatus }) {
-  const t = useT();
   const setStatus = useSetStatus();
   const { notify } = useActivity();
   const [check, setCheck] = useState<DomainCheck | null>(null);
@@ -63,7 +48,7 @@ export function DomainsSetup({ status }: { status: DomainsStatus }) {
       setStatus(fresh);
       setCheck(fresh.routes.some((r) => r.url) ? await domainsApi.check() : null);
     } catch (e) {
-      notify({ tone: "danger", title: t("localDomainsPanel.setup.checkFailed", "Couldn't check local domains"), description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: "Couldn't check local domains", description: toEngineError(e).message }, "failure");
     } finally {
       setChecking(false);
     }
@@ -72,9 +57,9 @@ export function DomainsSetup({ status }: { status: DomainsStatus }) {
     setMaking(true);
     try {
       setStatus(await domainsApi.createAuthority());
-      notify({ tone: "ok", title: t("localDomainsPanel.setup.made", "Made a new certificate authority") }, "success");
+      notify({ tone: "ok", title: "Made a new certificate authority" }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: t("localDomainsPanel.setup.makeFailed", "Couldn't make a certificate authority"), description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: "Couldn't make a certificate authority", description: toEngineError(e).message }, "failure");
     } finally {
       setMaking(false);
     }
@@ -82,11 +67,11 @@ export function DomainsSetup({ status }: { status: DomainsStatus }) {
 
   const primary = !status.authority ? (
     <Button size="sm" variant="primary" icon={KeyRound} isPending={making} onPress={() => void makeOne()}>
-      {t("localDomainsPanel.setup.makeOne", "Make One")}
+      Make One
     </Button>
   ) : !status.trusted && status.trust?.runs ? (
     <Button size="sm" variant="primary" icon={ShieldCheck} onPress={() => setTrusting(true)}>
-      {t("localDomainsPanel.setup.trust", "Trust…")}
+      Trust…
     </Button>
   ) : null;
 
@@ -101,11 +86,11 @@ export function DomainsSetup({ status }: { status: DomainsStatus }) {
           <>
             {primary}
             <Button size="sm" icon={RotateCw} isPending={checking} isDisabled={status.starting} onPress={() => void runCheck()}>
-              {check || linux ? t("localDomainsPanel.setup.checkAgain", "Check Again") : t("localDomainsPanel.setup.check", "Check")}
+              {check || linux ? "Check Again" : "Check"}
             </Button>
             {first?.url && (
               <Button size="sm" icon={ExternalLink} onPress={() => openPort(first.url!)}>
-                {t("localDomainsPanel.openName", "Open {{name}}", { name: first.name })}
+                Open {first.name}
               </Button>
             )}
           </>
@@ -114,13 +99,9 @@ export function DomainsSetup({ status }: { status: DomainsStatus }) {
         {verdict.body}
       </Banner>
       <p className="visually-hidden" role="status">
-        {checking
-          ? t("localDomainsPanel.setup.checking", "Checking local domains")
-          : check
-            ? t("localDomainsPanel.setup.checked", "{{verdict}}. {{summary}}", { verdict: verdict.title, summary: steps[3].summary })
-            : ""}
+        {checking ? "Checking local domains" : check ? `${verdict.title}. ${steps[3].summary}` : ""}
       </p>
-      <ol className="steps trace-steps" aria-label={t("localDomainsPanel.setup.steps", "Setting up local domains")} aria-busy={checking || status.starting || undefined}>
+      <ol className="steps trace-steps" aria-label="Setting up local domains" aria-busy={checking || status.starting || undefined}>
         {steps.map((step, i) => {
           const open = toggled[step.id] ?? (step.status === "fail" || (linux && step.id === "trust" && step.status === "warn") || (step.id === "listen" && !!status.capability));
           return <StepRow key={step.id} step={step} index={i + 1} open={open} onToggle={() => setToggled((t) => ({ ...t, [step.id]: !open }))} />;
@@ -138,7 +119,6 @@ function StepIcon({ step }: { step: TrustStep }) {
 
 /** A plan's steps as "What will change" rows: what each does, and the exact store or command. */
 function PlanList({ plan, label }: { plan: TrustPlan; label: string }) {
-  const t = useT();
   return (
     <ol className="engine-changes" aria-label={label}>
       {plan.steps.map((step, i) => (
@@ -148,14 +128,9 @@ function PlanList({ plan, label }: { plan: TrustPlan; label: string }) {
             {step.kind === "windowsStore" ? (
               <>
                 <span className="engine-change-what">
-                  {step.add ? (
-                    <T id="localDomainsPanel.plan.addsTo" message="{{#word}}Adds it to{{/word}} {{store}}" values={{ word: changeWord, store: step.shown }} />
-                  ) : (
-                    <T id="localDomainsPanel.plan.takesOut" message="{{#word}}Takes it out of{{/word}} {{store}}" values={{ word: changeWord, store: step.shown }} />
-                  )}
+                  <span className="engine-change-word">{step.add ? "Adds it to" : "Takes it out of"}</span> {step.shown}
                 </span>
                 <span className="subtle mono" translate="no">
-                  {/* i18n-ignore: a certificate store's path in PowerShell */}
                   Cert:\{step.location}\{step.store}
                 </span>
               </>
@@ -169,7 +144,7 @@ function PlanList({ plan, label }: { plan: TrustPlan; label: string }) {
             ) : (
               <>
                 <span className="engine-change-what">{step.what}</span>
-                <Snippet text={step.command} label={t("localDomainsPanel.plan.copyCommand", "Copy the command to {{what}}", { what: step.what.toLowerCase() })} lang="shellscript" />
+                <Snippet text={step.command} label={`Copy the command to ${step.what.toLowerCase()}`} lang="shellscript" />
               </>
             )}
           </span>
@@ -181,7 +156,6 @@ function PlanList({ plan, label }: { plan: TrustPlan; label: string }) {
 
 /** "What will change" before Trust: exactly which store gets the authority, and what the system asks. */
 export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: DomainsStatus; plan: TrustPlan; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useT();
   const setStatus = useSetStatus();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
@@ -196,16 +170,8 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
       close();
       notify(
         fresh.trusted
-          ? {
-              tone: "ok",
-              title: t("localDomainsPanel.trust.done", "This computer trusts Quayside's certificate authority"),
-              description: t("localDomainsPanel.trust.doneHint", "Names open over HTTPS without a warning. Restart a browser that was open to have it read the change."),
-            }
-          : {
-              tone: "warn",
-              title: t("localDomainsPanel.trust.notYet", "It was added, but this computer doesn't trust it yet"),
-              description: t("localDomainsPanel.trust.notYetHint", "Check Again after a moment, or restart Quayside."),
-            },
+          ? { tone: "ok", title: "This computer trusts Quayside's certificate authority", description: "Names open over HTTPS without a warning. Restart a browser that was open to have it read the change." }
+          : { tone: "warn", title: "It was added, but this computer doesn't trust it yet", description: "Check Again after a moment, or restart Quayside." },
         fresh.trusted ? "success" : "info",
       );
     } catch (e) {
@@ -221,37 +187,26 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                {t("localDomainsPanel.trust.title", "Trust Quayside's certificate authority?")}
+                Trust Quayside's certificate authority?
               </Heading>
               <div className="dialog-body">
                 <p>
-                  <T
-                    id="localDomainsPanel.trust.body"
-                    message="{{authority}} signs only names under {{suffix}}. Trusting it lets browsers open names such as {{example}} over HTTPS without a warning."
-                    values={{
-                      authority: (
-                        <span className="mono" translate="no">
-                          {authority.name}
-                        </span>
-                      ),
-                      // i18n-ignore: a domain suffix
-                      suffix: <span className="mono">.localhost</span>,
-                      example: (
-                        <span className="mono" translate="no">
-                          {status.routes.find((r) => r.url)?.name ?? "web.shop.localhost"}
-                        </span>
-                      ),
-                    }}
-                  />
+                  <span className="mono" translate="no">
+                    {authority.name}
+                  </span>{" "}
+                  signs only names under <span className="mono">.localhost</span>. Trusting it lets browsers open names such as{" "}
+                  <span className="mono" translate="no">
+                    {status.routes.find((r) => r.url)?.name ?? "web.shop.localhost"}
+                  </span>{" "}
+                  over HTTPS without a warning.
                 </p>
-                <PlanList plan={plan} label={t("localDomainsPanel.plan.label", "What will change")} />
+                <PlanList plan={plan} label="What will change" />
                 {plan.asks && (
                   <p className="domains-asks">
                     <Lock size={14} aria-hidden="true" /> {plan.asks}
                   </p>
                 )}
                 <p className="subtle">
-                  {/* i18n-ignore: the hash's name, before the fingerprint */}
                   SHA-256{" "}
                   <span className="mono domains-fingerprint" translate="no">
                     {authority.sha256}
@@ -265,10 +220,10 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
               </div>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={busy}>
-                  {t("localDomainsPanel.cancel", "Cancel")}
+                  Cancel
                 </Button>
                 <Button variant="primary" icon={ShieldCheck} isPending={busy} onPress={() => void trust(close)}>
-                  {t("localDomainsPanel.trust.confirm", "Trust")}
+                  Trust
                 </Button>
               </div>
             </>
@@ -281,7 +236,6 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
 
 /** Remove: takes the authority out of this computer's trusted roots, then deletes its key and certificate. */
 export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status: DomainsStatus; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useT();
   const setStatus = useSetStatus();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
@@ -296,14 +250,7 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
     try {
       setStatus(await domainsApi.removeAuthority());
       close();
-      notify(
-        {
-          tone: "ok",
-          title: t("localDomainsPanel.remove.done", "Removed {{name}}", { name: authority.name }),
-          description: status.on ? t("localDomainsPanel.remove.doneHint", "Names keep opening over HTTP. Make One starts HTTPS with a new one.") : undefined,
-        },
-        "success",
-      );
+      notify({ tone: "ok", title: `Removed ${authority.name}`, description: status.on ? "Names keep opening over HTTP. Make One starts HTTPS with a new one." : undefined }, "success");
     } catch (e) {
       setError(toEngineError(e).message);
     } finally {
@@ -317,32 +264,21 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                {t("localDomainsPanel.remove.title", "Remove {{name}}?", { name: authority.name })}
+                Remove {authority.name}?
               </Heading>
               <div className="dialog-body">
                 {linux ? (
-                  <p>{t("localDomainsPanel.remove.linux", "Run these first, to take it out of the places you trusted it. Quayside can't change Linux's certificate stores itself.")}</p>
+                  <p>Run these first, to take it out of the places you trusted it. Quayside can't change Linux's certificate stores itself.</p>
                 ) : (
-                  <p>
-                    {t("localDomainsPanel.remove.browsers", "Browsers stop trusting the names' certificates.")}{" "}
-                    {status.on ? t("localDomainsPanel.remove.https", "HTTPS stops until a new one is made; names keep opening over HTTP.") : ""}
-                  </p>
+                  <p>Browsers stop trusting the names' certificates. {status.on ? "HTTPS stops until a new one is made; names keep opening over HTTP." : ""}</p>
                 )}
-                <PlanList plan={plan} label={linux ? t("localDomainsPanel.plan.runFirst", "Run first") : t("localDomainsPanel.plan.label", "What will change")} />
-                <ol className="engine-changes" aria-label={t("localDomainsPanel.remove.then", "Then Quayside")}>
+                <PlanList plan={plan} label={linux ? "Run first" : "What will change"} />
+                <ol className="engine-changes" aria-label="Then Quayside">
                   <li className="engine-change">
                     <KeyRound className="engine-change-icon" size={16} aria-hidden="true" />
                     <span className="engine-change-text">
                       <span className="engine-change-what">
-                        <T
-                          id="localDomainsPanel.remove.key"
-                          message={{
-                            windows: "{{#word}}Deletes{{/word}} its key from Windows Credential Manager",
-                            macos: "{{#word}}Deletes{{/word}} its key from your Keychain",
-                            other: "{{#word}}Deletes{{/word}} its key from the Secret Service (GNOME Keyring or KWallet)",
-                          }}
-                          values={{ select: status.os, word: changeWord }}
-                        />
+                        <span className="engine-change-word">Deletes</span> its key from {KEY_STORE[status.os]}
                       </span>
                     </span>
                   </li>
@@ -350,7 +286,7 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
                     <Trash2 className="engine-change-icon" size={16} aria-hidden="true" />
                     <span className="engine-change-text">
                       <span className="engine-change-what">
-                        <T id="localDomainsPanel.remove.certificate" message="{{#word}}Deletes{{/word}} its certificate from Quayside's data folder" values={{ word: changeWord }} />
+                        <span className="engine-change-word">Deletes</span> its certificate from Quayside's data folder
                       </span>
                     </span>
                   </li>
@@ -368,10 +304,10 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
               </div>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={busy}>
-                  {t("localDomainsPanel.cancel", "Cancel")}
+                  Cancel
                 </Button>
                 <Button variant="danger" icon={Trash2} isPending={busy} onPress={() => void remove(close)}>
-                  {t("localDomainsPanel.remove.confirm", "Remove")}
+                  Remove
                 </Button>
               </div>
             </>
@@ -384,19 +320,18 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
 
 /** The authority's name and fingerprint, with Copy Certificate and Remove…. */
 export function AuthorityActions({ status }: { status: DomainsStatus }) {
-  const t = useT();
   const { notify } = useActivity();
   const [removing, setRemoving] = useState(false);
   const authority = status.authority;
   if (!authority) return null;
-  const copy = () => void navigator.clipboard.writeText(authority.certificate).then(() => notify({ tone: "ok", title: t("localDomainsPanel.authority.copied", "Copied the certificate") }, "info"));
+  const copy = () => void navigator.clipboard.writeText(authority.certificate).then(() => notify({ tone: "ok", title: "Copied the certificate" }, "info"));
   return (
     <span className="domains-authority-actions">
       <Button size="sm" icon={Copy} onPress={copy}>
-        {t("localDomainsPanel.authority.copy", "Copy Certificate")}
+        Copy Certificate
       </Button>
       <Button size="sm" variant="quiet" icon={Trash2} onPress={() => setRemoving(true)}>
-        {t("localDomainsPanel.authority.remove", "Remove…")}
+        Remove…
       </Button>
       <RemoveAuthorityDialog status={status} isOpen={removing} onOpenChange={setRemoving} />
     </span>
@@ -404,38 +339,27 @@ export function AuthorityActions({ status }: { status: DomainsStatus }) {
 }
 
 export function AuthorityFacts({ status }: { status: DomainsStatus }) {
-  const t = useT();
   const authority = status.authority;
   if (!authority) return null;
-  const until = new Date(authority.notAfterMs).toLocaleDateString(formatLocale(), { year: "numeric", month: "short", day: "numeric" });
-  const state = status.on
-    ? status.trusted
-      ? t("localDomainsPanel.authority.trusted", "Trusted here")
-      : t("localDomainsPanel.authority.notTrusted", "Not trusted here yet")
-    : t("localDomainsPanel.authority.off", "Turn on Local domains to use it");
+  const until = new Date(authority.notAfterMs).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
   return (
     <span className="domains-authority">
       <span className="mono" translate="no">
         {authority.name}
       </span>
       <span className="subtle">
-        {state} · {t("localDomainsPanel.authority.lasts", "Lasts until {{date}}", { date: until })}
+        {status.on ? (status.trusted ? "Trusted here" : "Not trusted here yet") : "Turn on Local domains to use it"} · Lasts until {until}
       </span>
-      {/* i18n-ignore-start: the hash's name, before the fingerprint */}
       <span className="subtle mono domains-fingerprint" translate="no" title={`SHA-256 ${authority.sha256}`}>
         SHA-256 {authority.sha256}
       </span>
-      {/* i18n-ignore-end */}
     </span>
   );
 }
 
 /** What a name opens, in a few words: "shop-web-1, port 80". */
 export function opensText(r: Pick<DomainRoute, "container" | "containerPort" | "app" | "service">): string {
-  const port = String(r.containerPort);
-  return r.app && r.service
-    ? t("localDomainsPanel.names.opensService", "{{service}} in {{app}} ({{container}}, port {{port}})", { service: r.service, app: r.app, container: r.container, port })
-    : t("localDomainsPanel.names.opensContainer", "{{container}}, port {{port}}", { container: r.container, port });
+  return r.app && r.service ? `${r.service} in ${r.app} (${r.container}, port ${r.containerPort})` : `${r.container}, port ${r.containerPort}`;
 }
 
 /** Names in order, each wildcard right after the name it covers: docs.localhost, then *.docs.localhost. */
@@ -446,36 +370,26 @@ function inOrder(routes: DomainRoute[]): DomainRoute[] {
 
 /** Every name, each opening its container in the browser, and what got in the way of others. */
 export function NamesList({ status }: { status: DomainsStatus }) {
-  const t = useT();
   const navigate = useNavigate();
   const waiting = status.waiting ?? [];
   return (
     <div className="domains-names">
       {status.routes.length === 0 && waiting.length > 0 ? null : status.routes.length === 0 ? (
         <p className="subtle">
-          <T
-            id="localDomainsPanel.names.empty"
-            message="No container has a name yet. A running container that publishes a web port gets one: {{servicePattern}} for a service in an app, {{containerPattern}} for any container, and the names in a {{label}} label."
-            values={{
-              // i18n-ignore-start: the shapes names take, and a label's key
-              servicePattern: <span className="mono">&lt;service&gt;.&lt;app&gt;.localhost</span>,
-              containerPattern: <span className="mono">&lt;container&gt;.localhost</span>,
-              label: <span className="mono">dev.quayside.domain</span>,
-              // i18n-ignore-end
-            }}
-          />
+          No container has a name yet. A running container that publishes a web port gets one: <span className="mono">&lt;service&gt;.&lt;app&gt;.localhost</span> for a service in an
+          app, <span className="mono">&lt;container&gt;.localhost</span> for any container, and the names in a <span className="mono">dev.quayside.domain</span> label.
         </p>
       ) : (
-        <ul className="domains-name-list" aria-label={t("localDomainsPanel.names.label", "Names")}>
+        <ul className="domains-name-list" aria-label="Names">
           {inOrder(status.routes).map((r) => (
             <li key={r.name} className="domains-name">
               <Globe size={14} className="domains-name-icon" aria-hidden="true" />
               {r.url ? (
-                <Button variant="quiet" size="sm" className="domains-name-link mono" onPress={() => openPort(r.url!)} aria-label={t("localDomainsPanel.openName", "Open {{name}}", { name: r.name })}>
+                <Button variant="quiet" size="sm" className="domains-name-link mono" onPress={() => openPort(r.url!)} aria-label={`Open ${r.name}`}>
                   <span translate="no">{r.name}</span>
                 </Button>
               ) : (
-                <span className="mono domains-name-text" translate="no" title={t("localDomainsPanel.names.wildcard", "Every name under it")}>
+                <span className="mono domains-name-text" translate="no" title="Every name under it">
                   {r.name}
                 </span>
               )}
@@ -493,19 +407,10 @@ export function NamesList({ status }: { status: DomainsStatus }) {
             <li key={`${c.name}:${c.container}`} className="field-warning">
               <TriangleExclamationPoint size={14} aria-hidden="true" />
               <span>
-                <T
-                  id="localDomainsPanel.names.conflict"
-                  message="{{name}} opens {{keptFor}}, so {{container}} doesn't get it."
-                  values={{
-                    name: (
-                      <span className="mono" translate="no">
-                        {c.name}
-                      </span>
-                    ),
-                    keptFor: c.keptFor,
-                    container: <span translate="no">{c.container}</span>,
-                  }}
-                />
+                <span className="mono" translate="no">
+                  {c.name}
+                </span>{" "}
+                opens {c.keptFor}, so <span translate="no">{c.container}</span> doesn't get it.
               </span>
             </li>
           ))}
@@ -521,7 +426,7 @@ export function NamesList({ status }: { status: DomainsStatus }) {
       )}
       {status.routes.length > 0 && (
         <Button size="sm" variant="quiet" onPress={() => navigate("/ports")}>
-          {t("localDomainsPanel.names.showOnPorts", { one: "Show {{count}} Name on the Ports Page", other: "Show {{count}} Names on the Ports Page" }, { count: status.routes.length })}
+          Show {pluralize(status.routes.length, "Name")} on the Ports Page
         </Button>
       )}
     </div>
@@ -530,16 +435,11 @@ export function NamesList({ status }: { status: DomainsStatus }) {
 
 /** The hosts-file lines for programs that don't know .localhost, and the command that adds them. Quayside never edits the file. */
 export function HostsDialog({ status, isOpen, onOpenChange }: { status: DomainsStatus; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useT();
   // Read each time it opens: someone may have just run the command.
   const read = useQuery({ queryKey: ["local-domains-hosts"], queryFn: domainsApi.hosts, enabled: isOpen, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
   const hosts: DomainHosts | undefined = read.data;
   const error = read.error ? toEngineError(read.error).message : null;
-  const admin = t(
-    "localDomainsPanel.hosts.admin",
-    { windows: "Run this command in PowerShell opened as an administrator.", other: "Run this command in a terminal; sudo asks for your password." },
-    { select: status.os },
-  );
+  const admin = status.os === "windows" ? "Run this command in PowerShell opened as an administrator." : "Run this command in a terminal; sudo asks for your password.";
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
       <Modal className="modal modal-wide">
@@ -547,25 +447,19 @@ export function HostsDialog({ status, isOpen, onOpenChange }: { status: DomainsS
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                {t("localDomainsPanel.hosts.title", "Names for other programs")}
+                Names for other programs
               </Heading>
               <div className="dialog-body">
                 <p>
-                  <T
-                    id="localDomainsPanel.hosts.intro"
-                    message="Browsers and curl find every {{suffix}} name on their own. Programs that ask the system, such as most SDKs and command-line tools, need the names in the hosts file. Changing it needs an administrator, so Quayside shows the lines and never edits the file."
-                    values={{
-                      // i18n-ignore: a domain suffix
-                      suffix: <span className="mono">.localhost</span>,
-                    }}
-                  />
+                  Browsers and curl find every <span className="mono">.localhost</span> name on their own. Programs that ask the system, such as most SDKs and command-line tools, need
+                  the names in the hosts file. Changing it needs an administrator, so Quayside shows the lines and never edits the file.
                 </p>
                 {error && (
                   <p className="field-error" role="alert">
                     {error}
                   </p>
                 )}
-                {!hosts && !error && <p className="subtle">{t("localDomainsPanel.hosts.reading", "Reading the hosts file…")}</p>}
+                {!hosts && !error && <p className="subtle">Reading the hosts file…</p>}
                 {hosts && (
                   <>
                     {hosts.problem && (
@@ -577,55 +471,45 @@ export function HostsDialog({ status, isOpen, onOpenChange }: { status: DomainsS
                       <p className="domains-asks">
                         <CircleCheck size={14} aria-hidden="true" className="net-ok-icon" />
                         <span>
-                          <T
-                            id="localDomainsPanel.hosts.present"
-                            message={{ one: "{{names}} is already in {{path}}.", other: "{{names}} are already in {{path}}." }}
-                            values={{
-                              count: hosts.present.length,
-                              names: <span translate="no">{hosts.present.join(", ")}</span>,
-                              path: (
-                                <span className="mono" translate="no">
-                                  {hosts.path}
-                                </span>
-                              ),
-                            }}
-                          />
+                          <span translate="no">{hosts.present.join(", ")}</span> {hosts.present.length === 1 ? "is" : "are"} already in{" "}
+                          <span className="mono" translate="no">
+                            {hosts.path}
+                          </span>
+                          .
                         </span>
                       </p>
                     )}
                     {hosts.command ? (
                       <>
                         <p>
-                          {t("localDomainsPanel.hosts.missing", { one: "{{count}} name to add.", other: "{{count}} names to add." }, { count: hosts.missing.length })} {admin}
+                          {pluralize(hosts.missing.length, "name")} to add. {admin}
                         </p>
-                        <Snippet text={hosts.command} label={t("localDomainsPanel.hosts.copyAdd", "Copy the command that adds them")} lang={status.os === "windows" ? "powershell" : "shellscript"} />
+                        <Snippet text={hosts.command} label="Copy the command that adds them" lang={status.os === "windows" ? "powershell" : "shellscript"} />
                         <details className="domains-details">
-                          <summary>{t("localDomainsPanel.hosts.lines", "The lines it adds")}</summary>
+                          <summary>The lines it adds</summary>
                           <pre className="detail-block mono" translate="no">
                             {hosts.lines.join("\n")}
                           </pre>
                         </details>
                       </>
                     ) : (
-                      hosts.missing.length === 0 && hosts.present.length > 0 && <p className="subtle">{t("localDomainsPanel.hosts.allPresent", "Every name is in the hosts file.")}</p>
+                      hosts.missing.length === 0 && hosts.present.length > 0 && <p className="subtle">Every name is in the hosts file.</p>
                     )}
                     {hosts.wildcards.length > 0 && (
                       <p className="subtle">
-                        {t("localDomainsPanel.hosts.wildcards", "{{names}} can't go in a hosts file, which holds whole names. Add each name under it that a program uses.", {
-                          names: hosts.wildcards.join(", "),
-                        })}
+                        {hosts.wildcards.join(", ")} can't go in a hosts file, which holds whole names. Add each name under it that a program uses.
                       </p>
                     )}
                     <details className="domains-details">
-                      <summary>{t("localDomainsPanel.hosts.remove", "Take the lines out again")}</summary>
-                      <Snippet text={hosts.removeCommand} label={t("localDomainsPanel.hosts.copyRemove", "Copy the command that takes them out")} lang={status.os === "windows" ? "powershell" : "shellscript"} />
+                      <summary>Take the lines out again</summary>
+                      <Snippet text={hosts.removeCommand} label="Copy the command that takes them out" lang={status.os === "windows" ? "powershell" : "shellscript"} />
                     </details>
                   </>
                 )}
               </div>
               <div className="dialog-actions">
                 <Button variant="primary" autoFocus onPress={close}>
-                  {t("localDomainsPanel.hosts.done", "Done")}
+                  Done
                 </Button>
               </div>
             </>
