@@ -180,7 +180,7 @@ export const flows = [
               s.preset === "claude-code" &&
               s.keys.join() === "ANTHROPIC_API_KEY" &&
               s.install.includes("sha256sum -c -") &&
-              s.network.hosts.includes("nodejs.org") &&
+              s.network.hosts.some((h) => h === "nodejs.org") &&
               s.limits.memoryMb === 4096 &&
               s.limits.pids === undefined,
           },
