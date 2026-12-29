@@ -12,8 +12,137 @@
 		}
 	},
 	"engines": {
+		"overview": {
+			"about": "about {{when}}",
+			"all": "Show All {{count}}",
+			"app": {
+				"detail": {
+					"one": "App · {{running}} of 1 running",
+					"other": "App · {{running}} of {{count}} running"
+				},
+				"partly": "Partly running",
+				"running": "Running",
+				"stopped": "Stopped"
+			},
+			"cargo": "Apps and containers",
+			"cargoOn": "Apps and containers on {{engine}}",
+			"change": {
+				"created": "{{name}} was created",
+				"failed": "{{name}} stopped with exit code {{code}}",
+				"other": "{{name}} changed",
+				"paused": "{{name}} was paused",
+				"removed": "{{name}} was removed",
+				"restarting": "{{name}} is restarting",
+				"started": "{{name}} started",
+				"stopped": "{{name}} stopped"
+			},
+			"checkAgain": "Check Again",
+			"checkFailed": "Couldn't check the engines",
+			"cpuHint": "What its running containers use, added up: 100% is one CPU",
+			"cpuTrend": "CPU on {{engine}}",
+			"disk": {
+				"drive": "{{what}}, on this computer's drive",
+				"engine": "Its images, containers, volumes and build cache, as the engine counts them"
+			},
+			"dragHint": "Drag onto {{engine}} to move it there",
+			"drop": "Drop to move {{name}} to {{engine}}",
+			"elsewhere": "Not on this computer",
+			"fact": {
+				"containers": "Containers",
+				"cpu": "CPU",
+				"disk": "Disk",
+				"lastChange": "Last change",
+				"memory": "Memory"
+			},
+			"fewer": "Show Fewer",
+			"foot": "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none. The slowest read took {{ms}} ms.",
+			"footIdle": "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none.",
+			"here": "This computer · {{version}}",
+			"hereOnly": "This computer",
+			"inUse": "In use",
+			"lamp": {
+				"notResponding": "Not responding",
+				"stopped": "Stopped"
+			},
+			"measuring": "Measuring…",
+			"memoryHint": "What its running containers use, added up",
+			"memoryTrend": "Memory on {{engine}}",
+			"meta": {
+				"one": "{{running}} of 1 engine running",
+				"other": "{{running}} of {{count}} engines running"
+			},
+			"more": {
+				"one": "and 1 more",
+				"other": "and {{count}} more"
+			},
+			"moveHere": "Move Here",
+			"moveHereName": "Move Here: {{name}}",
+			"moveRemoteSource": "Move works between engines on this computer, so what's on {{engine}} stays there.",
+			"moveRemoteTarget": "Move works between engines on this computer, and {{engine}} is on another one.",
+			"moveToWindows": "{{engine}} runs Windows images only, so these can't move there.",
+			"noChange": "Nothing yet",
+			"noContainers": "No containers.",
+			"noReading": "No reading",
+			"notAvailable": "Not available",
+			"open": "Open",
+			"openName": "Open {{name}}",
+			"reading": "Reading {{engine}}",
+			"remoteUnchecked": "Not checked yet.",
+			"resting": "{{rest}} It wakes when you start something on it.",
+			"running": "{{running}} of {{total}} running",
+			"stopped": {
+				"apple": "Apple's container services are stopped.",
+				"distro": "Its WSL distro, {{machine}}, is stopped.",
+				"machine": "The {{machine}} machine is stopped.",
+				"service": "Its service is stopped until Quayside needs it."
+			},
+			"there": "{{host}} · {{engine}}",
+			"thereVersion": "{{host}} · {{engine}} {{version}}",
+			"tiles": "Engines",
+			"tryAgain": "Try Again",
+			"useRemote": "Use {{name}}",
+			"wake": "Wake Now",
+			"wakeFailed": "{{name}} didn't wake",
+			"windowsOnly": "Runs Windows images only. Linux images need one of your other engines."
+		},
 		"plate": {
 			"remote": "Remote"
+		},
+		"search": {
+			"clear": "Clear Search",
+			"containers": "Containers",
+			"containersFound": {
+				"one": "1 container",
+				"other": "{{count}} containers"
+			},
+			"enginesSearched": {
+				"one": "1 engine searched",
+				"other": "{{count}} engines searched"
+			},
+			"imageOn": "{{image}} is on {{engines}}",
+			"images": "Images",
+			"imagesFound": {
+				"one": "1 image",
+				"other": "{{count}} images"
+			},
+			"inApp": "{{image}} · in {{app}}",
+			"label": "Find on every engine",
+			"notSearched": "Not searched",
+			"placeholder": "Find containers and images…",
+			"pullHere": "Pull Here",
+			"pullHereName": "Pull Here: {{name}}",
+			"searching": "Searching every running engine…",
+			"skip": {
+				"failed": "Didn't answer: {{why}}",
+				"reading": "Still reading…",
+				"resting": "Resting. Wake it to search it.",
+				"stopped": "{{why}} Quayside doesn't start an engine to search it."
+			},
+			"summary": "{{containers}} and {{images}}, from {{engines}}.",
+			"what": "containers or images"
+		},
+		"switcher": {
+			"all": "All Engines"
 		},
 		"windows": {
 			"setUp": "Set Up…",
@@ -163,6 +292,7 @@
 		"deploy": "Deploy",
 		"devices": "Devices",
 		"diagnostics": "Diagnostics",
+		"engines": "Engines",
 		"expand": "Expand Sidebar",
 		"explore": "Explore",
 		"extensionPages": "Extensions",
@@ -205,8 +335,13 @@
 			"openPage": "Open {{page}}",
 			"title": "Extensions"
 		},
+		"find": {
+			"label": "Find on Every Engine: {{text}}",
+			"title": "Every engine"
+		},
 		"go": {
-			"devices": "Go to Devices"
+			"devices": "Go to Devices",
+			"engines": "Go to Engines"
 		}
 	},
 	"refresh": {
