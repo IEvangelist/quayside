@@ -30,6 +30,7 @@ import { usePreferences } from "./lib/preferences";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { ariaShortcut, shortcutText } from "./lib/platform";
 import { useShortcuts } from "./lib/shortcuts";
+import { refreshEngine } from "./lib/refresh";
 import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
 import { WelcomePage } from "./pages/Welcome";
@@ -488,7 +489,7 @@ function Workspace() {
     help: () => setShortcutsOpen(true),
     sidebar: toggleSidebar,
     search: () => main.current?.querySelector<HTMLInputElement>(".search input")?.focus(),
-    refresh: () => void queryClient.invalidateQueries({ queryKey: [active?.kind] }),
+    refresh: () => active && void refreshEngine(queryClient, active.kind),
   });
 
   return (

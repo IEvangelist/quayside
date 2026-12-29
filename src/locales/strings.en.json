@@ -43,6 +43,13 @@
 			"devices": "Go to Devices"
 		}
 	},
+	"refresh": {
+		"busy": "Refreshing…",
+		"done": "Refreshed",
+		"label": "Refresh",
+		"tooltip": "Refresh ({{key}})",
+		"updated": "Updated {{ago}}"
+	},
 	"run": {
 		"isolation": {
 			"gpu": "Containers with Hyper-V isolation can't reach the GPU. Choose Process, or no GPU.",
