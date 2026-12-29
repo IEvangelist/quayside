@@ -66,6 +66,7 @@ export const flows = [
       { expect: { css: ".alert-rule .lamp", hasText: "Can't follow" } },
       { expect: { css: ".alert-rule-problem", hasText: /^Can't reach the cluster: Unable to connect to the server/ } },
       { expect: { css: ".alert-rule-meta", hasText: "Following" }, count: 0 },
+      { expect: { role: "dialog", name: "Alert rules for the payments app" } },
       { shot: "unreachable" },
       { press: "Escape" },
       { go: "#/settings?section=log-alerts" },
