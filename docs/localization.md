@@ -44,6 +44,8 @@ Dates and numbers follow the language through the helpers in `src/lib/format.ts`
 
 English is never loaded at runtime: it's in the code. Each Preview language's file, `src/locales/strings.<code>.json`, is a chunk of its own that loads when someone picks it. The codes are Azure AI Translator's: `pt` is Portuguese (Brazil).
 
+A production build swaps each id for a key of one to three characters, in the code and in each language's chunk, so ids cost almost nothing in the app however descriptive they are. The dev server and the tests keep the ids, and so does every file in the repository.
+
 ## Machine translation
 
 `.github/workflows/translate.yml` runs [IEvangelist/resource-translator](https://ievangelist.github.io/resource-translator/) whenever `strings.en.json` changes on main, and from **Actions** > **Translate** > **Run workflow**. Azure AI Translator translates the new and changed messages into each Preview language, and the workflow opens a pull request from the `machine-translation` branch, labeled `localization`, then starts CI on it, since a pull request opened with the workflow's own token starts none. `.github/resource-translator.yml` lists the languages, the files and the product names that stay as they are (Quayside, Docker, Podman, Compose, Kubernetes, Aspire, WSL and others): each is swapped for a placeholder before the text goes to the translator and put back after, and the glossary writes them as listed. Add a product name there when one appears in the interface.

@@ -53,6 +53,27 @@ const problems = await reactAriaProblems();
 for (const p of problems) console.error(p);
 if (problems.length === 0) console.log(`React Aria's strings: English at startup; ${LAZY_ARIA_LOCALES.join(", ")} in chunks of their own; no other language.`);
 
+/** A production build swaps each message id for a short key (scripts/vite-i18n.mjs); any id left at startup means it didn't. */
+function idsAtStartup() {
+  const ids = new Set();
+  const walk = (tree, prefix) => {
+    for (const [key, value] of Object.entries(tree ?? {})) {
+      const id = prefix ? `${prefix}.${key}` : key;
+      if (typeof value === "string" || typeof value?.other === "string") ids.add(id);
+      else if (value && typeof value === "object") walk(value, id);
+    }
+  };
+  walk(JSON.parse(readFileSync(join("src", "locales", "strings.en.json"), "utf8")), "");
+  const startup = entries.map((f) => readFileSync(join(dist, f), "utf8")).join("\n");
+  return [...new Set([...startup.matchAll(/["'`]([a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+)["'`]/g)].map((m) => m[1]).filter((id) => ids.has(id)))];
+}
+const leftIds = idsAtStartup();
+if (leftIds.length) {
+  const problem = `${leftIds.length} message ids are in the startup code, such as ${leftIds.slice(0, 3).join(", ")}; the build should have swapped them for short keys (scripts/vite-i18n.mjs).`;
+  console.error(problem);
+  problems.push(problem);
+}
+
 if (kb > BUDGET_KB) {
   console.error(`Over budget by ${kb - BUDGET_KB} KB. Load the new code on demand, or raise the budget in docs/performance.md and here with a reason.`);
   process.exit(1);
