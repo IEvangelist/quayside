@@ -83,7 +83,7 @@ React Aria's components carry strings of their own, such as a popover's Dismiss 
 
 ## The ratchet
 
-`src/locales/untranslated.json` counts, for each source file, the text people read that doesn't go through the catalog: JSX text, text attributes (`title`, `aria-label`, `placeholder` and any prop ending in `Label` or `Text`) and string literals that read as words. `pnpm test` fails when a file has more than its count there. A new file isn't counted until the baseline is written again.
+`src/locales/untranslated.json` counts, for each source file, the text people read that doesn't go through the catalog: JSX text, text attributes (`title`, `aria-label`, `placeholder` and any prop ending in `Label` or `Text`) and string literals that read as words. Literals in code attributes (`className`, `value` and the like) don't count, though JSX inside one does, as with the button an `action` prop shows. `pnpm test` fails when a file has more than its count there. A new file isn't counted until the baseline is written again.
 
 ```powershell
 node scripts/i18n.mjs ratchet                    # each file against the baseline

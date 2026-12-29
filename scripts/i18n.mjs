@@ -9,9 +9,10 @@
 // A message is t(id, message, values) or <T id message values />, with an id and an English message
 // written as literals. The ratchet counts text people read that doesn't go through either: JSX
 // text, text attributes (title, aria-label, placeholder, anything ending in Label or Text) and
-// string literals that read as words. A comment with `i18n-ignore` exempts its own line and the
-// next, `i18n-ignore-start` and `i18n-ignore-end` exempt the lines between them, and
-// `i18n-ignore-file` exempts the file.
+// string literals that read as words. Literals in code attributes (className, value and the like)
+// don't count, though JSX inside one does, as with the button an action prop shows. A comment with
+// `i18n-ignore` exempts its own line and the next, `i18n-ignore-start` and `i18n-ignore-end` exempt
+// the lines between them, and `i18n-ignore-file` exempts the file.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -146,9 +147,24 @@ export function scanSource(file, code) {
     if (value == null) return problem(node, `${id}: the English message must be a string literal, or an object of string literals for plural and select forms`);
     messages.push({ id, message: value, file, line: lineAt(starts, node.start) });
   };
+  // Inside a code attribute (className, action, value...) literals are code, but JSX is still
+  // text people read, and messages are collected wherever they are.
+  let inCode = false;
   const count = (node, text) => {
+    if (inCode) return;
     const line = lineAt(starts, node.start);
     if (!ignoredLines.has(line)) untranslated.push({ line, text: text.trim().replace(/\s+/g, " ").slice(0, 80) });
+  };
+  const within = (code, work) => {
+    const was = inCode;
+    inCode = code;
+    work();
+    inCode = was;
+  };
+  const children = (node) => {
+    for (const [key, child] of Object.entries(node)) {
+      if (key !== "type" && child && typeof child === "object") visit(child);
+    }
   };
 
   const visit = (node) => {
@@ -177,7 +193,7 @@ export function scanSource(file, code) {
         // The id and the English message are the catalog's; values passed with them are still text.
         if (callee.type === "Identifier" && callee.name === "t" && node.arguments.length >= 2) {
           message(node, node.arguments[0], node.arguments[1]);
-          return visit(node.arguments.slice(2));
+          return within(false, () => visit(node.arguments.slice(2)));
         }
         if (callee.type === "MemberExpression" && callee.object.type === "Identifier" && callee.object.name === "console") return;
         break;
@@ -188,15 +204,19 @@ export function scanSource(file, code) {
           const attr = (name) => opening.attributes.find((a) => a.type === "JSXAttribute" && attrName(a) === name)?.value;
           const unwrap = (v) => (v?.type === "JSXExpressionContainer" ? v.expression : v);
           message(node, unwrap(attr("id")), unwrap(attr("message")));
-          visit(opening.attributes.filter((a) => a.type !== "JSXAttribute" || !["id", "message"].includes(attrName(a))));
-          return visit(node.children);
+          return within(false, () => {
+            visit(opening.attributes.filter((a) => a.type !== "JSXAttribute" || !["id", "message"].includes(attrName(a))));
+            visit(node.children);
+          });
         }
-        break;
+        return within(false, () => children(node));
       }
+      case "JSXFragment":
+        return within(false, () => children(node));
       case "JSXAttribute": {
         const name = attrName(node);
-        if (CODE_ATTR.test(name)) return;
         const value = node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value;
+        if (CODE_ATTR.test(name)) return within(true, () => visit(value));
         const text = value && TEXT_ATTR.test(name) ? textOf(value) : null;
         if (text != null) {
           if (/[A-Za-z]/.test(text)) count(value, text);
@@ -231,9 +251,7 @@ export function scanSource(file, code) {
         return;
       }
     }
-    for (const [key, child] of Object.entries(node)) {
-      if (key !== "type" && child && typeof child === "object") visit(child);
-    }
+    children(node);
   };
   visit(parsed.program);
   return { messages, problems, untranslated: ignoreFile ? [] : untranslated };
