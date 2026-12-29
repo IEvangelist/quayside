@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SignInDialog } from "../components/Registries";
 import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
@@ -31,11 +30,19 @@ interface UiFlags {
   shortcutsOpen: boolean;
 }
 
-// Pull and Build load after startup, keeping first paint small, and are mounted long before anyone opens them.
-type Dialogs = { Pull: typeof import("../components/PullDialog").PullDialog; Build: typeof import("../components/BuildDialog").BuildDialog };
+// Pull, Build and Sign In load after startup, keeping first paint small, and are mounted long before anyone opens them.
+type Dialogs = {
+  Pull: typeof import("../components/PullDialog").PullDialog;
+  Build: typeof import("../components/BuildDialog").BuildDialog;
+  SignIn: typeof import("../components/Registries").SignInDialog;
+};
 let dialogs: Promise<Dialogs> | null = null;
 function loadDialogs() {
-  dialogs ??= Promise.all([import("../components/PullDialog"), import("../components/BuildDialog")]).then(([p, b]) => ({ Pull: p.PullDialog, Build: b.BuildDialog }));
+  dialogs ??= Promise.all([import("../components/PullDialog"), import("../components/BuildDialog"), import("../components/Registries")]).then(([p, b, r]) => ({
+    Pull: p.PullDialog,
+    Build: b.BuildDialog,
+    SignIn: r.SignInDialog,
+  }));
   return dialogs;
 }
 
@@ -107,7 +114,13 @@ export function UiProvider({ children }: { children: ReactNode }) {
     setBuildOpen(true);
     showDialogs();
   }, [showDialogs]);
-  const openSignIn = useCallback((server = "") => setSignIn(server), []);
+  const openSignIn = useCallback(
+    (server = "") => {
+      setSignIn(server);
+      showDialogs();
+    },
+    [showDialogs],
+  );
 
   useEffect(() => whenIdle(showDialogs, 3000), [showDialogs]);
 
@@ -117,10 +130,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, [activityOpen]);
 
   useEffect(() => {
-    const onRequest = (e: Event) => setSignIn((e as CustomEvent<string>).detail ?? "");
+    const onRequest = (e: Event) => openSignIn((e as CustomEvent<string>).detail ?? "");
     window.addEventListener(SIGN_IN_EVENT, onRequest);
     return () => window.removeEventListener(SIGN_IN_EVENT, onRequest);
-  }, []);
+  }, [openSignIn]);
   const resolver = useRef<((value: boolean) => void) | null>(null);
   const lastConfirm = useRef<ConfirmOptions | null>(null);
 
@@ -161,7 +174,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       )}
       {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       <ShortcutsSheet isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
+      {active && Dialogs && <Dialogs.SignIn isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog
         isOpen={confirmState !== null}
         options={confirmState ?? lastConfirm.current}

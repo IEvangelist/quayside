@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router";
 import { App } from "./App";
@@ -10,13 +10,15 @@ import { PreferencesProvider } from "./lib/preferences";
 import { ContextMenuProvider } from "./lib/contextMenu";
 import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
-import { UpdateDialog } from "./components/UpdateDialog";
 import { TooltipLayer } from "./components/Tooltips";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { reportUncaughtErrors } from "./lib/diagnostics";
 import { platform } from "./lib/platform";
 import { followWindowFocus } from "./lib/windowFocus";
 import "./styles/app.css";
+
+/** The update dialog loads just after first paint; nothing can open it sooner. */
+const UpdateDialog = lazy(() => import("./components/UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
 
 reportUncaughtErrors();
 followWindowFocus();
@@ -64,7 +66,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
                   <UiProvider>
                     <ContextMenuProvider>
                       <App />
-                      <UpdateDialog />
+                      <Suspense fallback={null}>
+                        <UpdateDialog />
+                      </Suspense>
                       <TooltipLayer />
                     </ContextMenuProvider>
                   </UiProvider>

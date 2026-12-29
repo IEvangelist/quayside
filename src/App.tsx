@@ -32,7 +32,7 @@ import { useShortcuts } from "./lib/shortcuts";
 import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
 import { WelcomePage } from "./pages/Welcome";
-import { useRestartEngine } from "./components/EngineResources";
+import { useRestartEngine } from "./lib/restartEngine";
 import { RestingBanner } from "./components/ResourceSaver";
 import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
