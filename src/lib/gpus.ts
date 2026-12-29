@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { call, type EngineKind } from "./api";
 import { useActiveKind, useEngine } from "./engine";
 import { isCdiName, type GpuDriver, type Gpus } from "./gpuSpec";
+import { t } from "./i18n";
 import type { StepStatus, TraceVerdict } from "./netdiag";
 import { usePageVisible } from "./queries";
 
@@ -141,15 +142,16 @@ export const GPU_SAMPLE_INTERVAL = 2_000;
 
 // ───────────── Words ─────────────
 
+// i18n-ignore: the APIs' own names, and a path
 export const apiLabels: Record<GpuApiKind, string> = { cuda: "CUDA", directx: "DirectX 12", dri: "/dev/dri", vulkan: "Vulkan" };
 
 export const readinessLabels: Record<GpuReadiness, string> = {
-  ready: "Ready",
-  setup: "Needs setup",
-  noGpu: "No GPU",
-  unsupported: "Not supported",
-  notRunning: "Not running",
-  unknown: "Can't tell",
+  get ready() { return t("gpus.readiness.ready", "Ready"); },
+  get setup() { return t("gpus.readiness.setup", "Needs setup"); },
+  get noGpu() { return t("gpus.readiness.noGpu", "No GPU"); },
+  get unsupported() { return t("gpus.readiness.unsupported", "Not supported"); },
+  get notRunning() { return t("gpus.readiness.notRunning", "Not running"); },
+  get unknown() { return t("gpus.readiness.unknown", "Can't tell"); },
 };
 
 /** What a container's GPUs give it: "CUDA and DirectX 12", "DirectX 12", "CUDA". WSL Containers'
@@ -159,59 +161,62 @@ export function gpuReach(g: ContainerGpus, apis: GpuApiKind[] | undefined): stri
     case "nvidia":
       return "CUDA";
     case "cdi":
-      return Array.isArray(g.gpus) && g.gpus.some((id) => isCdiName(id) && !id.startsWith("nvidia.com/")) ? "CDI devices" : "CUDA through CDI";
+      return Array.isArray(g.gpus) && g.gpus.some((id) => isCdiName(id) && !id.startsWith("nvidia.com/"))
+        ? t("gpus.reach.cdiDevices", "CDI devices")
+        : t("gpus.reach.cudaThroughCdi", "CUDA through CDI");
     case "directx":
       return "DirectX 12";
     case "dri":
       return "/dev/dri";
     default: {
       const names = (apis ?? []).filter((a) => a === "cuda" || a === "directx").map((a) => apiLabels[a]);
-      return names.length ? names.join(" and ") : "DirectX 12";
+      return names.length ? names.reduce((first, second) => t("gpus.reach.both", "{{first}} and {{second}}", { first, second })) : "DirectX 12";
     }
   }
 }
 
 /** "every GPU", "2 GPUs", "GPU 0", as a sentence says it. */
 export function gpusPhrase(gpus: Gpus): string {
-  const label = gpusLabel(gpus);
-  return label.startsWith("Every") || label.startsWith("No") ? label.toLowerCase().replace("gpu", "GPU") : label;
+  if (gpus === null) return t("gpus.phrase.noGpu", "no GPU");
+  if (gpus === "all") return t("gpus.phrase.everyGpu", "every GPU");
+  return gpusLabel(gpus);
 }
 
 /** "Every GPU", "2 GPUs", "GPU 0", "GPUs 0 and 1". */
 export function gpusLabel(gpus: Gpus): string {
-  if (gpus === null) return "No GPU";
-  if (gpus === "all") return "Every GPU";
-  if (typeof gpus === "number") return gpus === 1 ? "1 GPU" : `${gpus} GPUs`;
+  if (gpus === null) return t("gpus.devices.none", "No GPU");
+  if (gpus === "all") return t("gpus.devices.every", "Every GPU");
+  if (typeof gpus === "number") return t("gpus.devices.count", { one: "{{count}} GPU", other: "{{count}} GPUs" }, { count: gpus });
   const names = gpus.map((g) => g.replace(/^nvidia\.com\/gpu=/, ""));
-  if (names.length === 1) return `GPU ${names[0]}`;
-  return `GPUs ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const list = names.length === 1 ? names[0] : t("gpus.devices.list", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
+  return t("gpus.devices.chosen", { one: "GPU {{names}}", other: "GPUs {{names}}" }, { count: names.length, names: list });
 }
 
 /** GPU memory in the binary units GPU makers and Task Manager use, so a 24 GB card reads "24 GB". */
 export function formatGpuMemory(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes)) return "—";
   const gib = bytes / 1024 ** 3;
-  if (gib >= 1) return `${Number(gib.toFixed(gib >= 10 ? 0 : 1))} GB`;
-  return `${Math.round(bytes / 1024 ** 2)} MB`;
+  if (gib >= 1) return t("gpus.memory.gb", "{{size}} GB", { size: String(Number(gib.toFixed(gib >= 10 ? 0 : 1))) });
+  return t("gpus.memory.mb", "{{size}} MB", { size: String(Math.round(bytes / 1024 ** 2)) });
 }
 
 /** A GPU's memory, as the Run dialog's choices and Settings list it. */
 export function gpuMemory(gpu: Gpu): string | null {
-  if (gpu.memoryBytes && !(gpu.integrated && gpu.memoryBytes < 1024 ** 3)) return `${formatGpuMemory(gpu.memoryBytes)} memory`;
-  if (gpu.sharedBytes) return `shares ${formatGpuMemory(gpu.sharedBytes)} of system memory`;
-  return gpu.memoryBytes ? `${formatGpuMemory(gpu.memoryBytes)} memory` : null;
+  if (gpu.memoryBytes && !(gpu.integrated && gpu.memoryBytes < 1024 ** 3)) return t("gpus.memory.own", "{{size}} memory", { size: formatGpuMemory(gpu.memoryBytes) });
+  if (gpu.sharedBytes) return t("gpus.memory.shared", "shares {{size}} of system memory", { size: formatGpuMemory(gpu.sharedBytes) });
+  return gpu.memoryBytes ? t("gpus.memory.own", "{{size}} memory", { size: formatGpuMemory(gpu.memoryBytes) }) : null;
 }
 
 /** "AMD Radeon(TM) 860M Graphics · 512 MB memory · driver 32.0.31044.1004". */
 export function gpuLine(gpu: Gpu): string {
-  return [gpu.name, gpuMemory(gpu), gpu.driver ? `driver ${gpu.driver}` : null].filter(Boolean).join(" · ");
+  return [gpu.name, gpuMemory(gpu), gpu.driver ? t("gpus.line.driver", "driver {{version}}", { version: gpu.driver }) : null].filter(Boolean).join(" · ");
 }
 
 /** A GPU choice with what's known about the GPU behind it. */
 export function choiceLine(choice: GpuChoice, host: GpuHost | undefined): { label: string; detail: string | null } {
   const gpu = host?.gpus.find((g) => g.id === choice.gpu);
   if (!gpu) return { label: choice.label, detail: null };
-  return { label: choice.label, detail: [gpuMemory(gpu), gpu.driver ? `driver ${gpu.driver}` : null].filter(Boolean).join(" · ") || null };
+  return { label: choice.label, detail: [gpuMemory(gpu), gpu.driver ? t("gpus.line.driver", "driver {{version}}", { version: gpu.driver }) : null].filter(Boolean).join(" · ") || null };
 }
 
 /** The run spec's GPUs from the Run dialog's field. */
@@ -230,7 +235,7 @@ export function fieldOf(gpus: Gpus | undefined): { mode: "none" | "all" | "choos
 
 /** The chip's tooltip: "Every GPU, with CUDA and DirectX 12." */
 export function chipTitle(g: ContainerGpus, apis: GpuApiKind[] | undefined): string {
-  return `${gpusLabel(g.gpus)}, with ${gpuReach(g, apis)}.`;
+  return t("gpus.chip.title", "{{gpus}}, with {{apis}}.", { gpus: gpusLabel(g.gpus), apis: gpuReach(g, apis) });
 }
 
 // ───────────── Queries ─────────────

@@ -2,6 +2,7 @@
  * Turns a Quayside graph into files: a standalone SVG drawn from the same layout and theme colours,
  * a PNG rendered from that SVG, and Mermaid text that other tools can redraw.
  */
+import { t } from "./i18n";
 
 export type Tone = "ok" | "warn" | "danger" | "idle" | "info";
 
@@ -224,7 +225,7 @@ export async function svgToPng(svg: string, width: number, height: number, scale
   const ctx = canvas.getContext("2d")!;
   ctx.scale(scale, scale);
   ctx.drawImage(img, 0, 0, width, height);
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The image couldn't be encoded."))), "image/png"));
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("graphExport.png.notEncoded", "The image couldn't be encoded.")))), "image/png"));
 }
 
 /** Mermaid node IDs: letters, digits and underscores, unique, and never a Mermaid keyword. */

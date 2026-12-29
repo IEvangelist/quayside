@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { call } from "./api";
 import type { DiffLine } from "./ai";
+import { t } from "./i18n";
 
 /**
  * Helm releases in the cluster browser (docs/kubernetes.md#helm): each release's history, values
@@ -177,11 +178,11 @@ export function statusTone(status: string): "ok" | "warn" | "danger" | "idle" | 
 export function changeSummary(objects: Pick<ObjectDiff, "change">[]): string {
   const count = (c: ObjectChange) => objects.filter((o) => o.change === c).length;
   const parts = [
-    count("changed") && `${count("changed")} changed`,
-    count("added") && `${count("added")} added`,
-    count("removed") && `${count("removed")} removed`,
+    count("changed") && t("helm.changeSummary.changed", { one: "{{count}} changed", other: "{{count}} changed" }, { count: count("changed") }),
+    count("added") && t("helm.changeSummary.added", { one: "{{count}} added", other: "{{count}} added" }, { count: count("added") }),
+    count("removed") && t("helm.changeSummary.removed", { one: "{{count}} removed", other: "{{count}} removed" }, { count: count("removed") }),
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "Nothing changes";
+  return parts.length ? parts.join(", ") : t("helm.changeSummary.nothing", "Nothing changes");
 }
 
 /** The chart reference to suggest for a release whose source Helm didn't record. */
@@ -198,8 +199,8 @@ export function releaseNameFor(chart: string): string {
 
 /** Why a release name won't do, or null when it will. */
 export function releaseNameProblem(name: string): string | null {
-  if (!name.trim()) return "Enter a name.";
-  if (name.length > 53) return "Up to 53 characters.";
-  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) return "Lowercase letters, digits, hyphens and dots, starting and ending with a letter or digit.";
+  if (!name.trim()) return t("helm.releaseNameProblem.empty", "Enter a name.");
+  if (name.length > 53) return t("helm.releaseNameProblem.tooLong", "Up to 53 characters.");
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) return t("helm.releaseNameProblem.characters", "Lowercase letters, digits, hyphens and dots, starting and ending with a letter or digit.");
   return null;
 }

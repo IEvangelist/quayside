@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
-import { LANGUAGE_CHOICES, type LanguageChoice } from "./i18n";
+import { LANGUAGE_CHOICES, t, type LanguageChoice } from "./i18n";
 import { usePolicy, type PolicyView } from "./policy";
 import { isRecord, readJson, writeJson } from "./storage";
 
@@ -92,31 +92,35 @@ export const defaultPreferences: Preferences = {
   imageUpdateChecks: "off",
 };
 
+/** A choice whose name, and hint if it has one, are read in the window's language each time. */
+const accent = (id: Accent, label: () => string) => ({ id, get label() { return label(); } });
+const palette = (id: Palette, label: () => string, hint: () => string) => ({ id, get label() { return label(); }, get hint() { return hint(); } });
+
 export const accents: { id: Accent; label: string }[] = [
-  { id: "pinkink", label: "Pink Ink" },
-  { id: "orange", label: "Container Orange" },
-  { id: "blue", label: "Ocean Blue" },
-  { id: "maroon", label: "Maroon" },
-  { id: "green", label: "Evergreen" },
-  { id: "teal", label: "Harbor Teal" },
-  { id: "violet", label: "Violet" },
-  { id: "rose", label: "Rose" },
-  { id: "mondrian", label: "Mondrian" },
-  { id: "amber", label: "Amber" },
-  { id: "graphite", label: "Graphite" },
+  accent("pinkink", () => t("preferences.accent.pinkink", "Pink Ink")),
+  accent("orange", () => t("preferences.accent.orange", "Container Orange")),
+  accent("blue", () => t("preferences.accent.blue", "Ocean Blue")),
+  accent("maroon", () => t("preferences.accent.maroon", "Maroon")),
+  accent("green", () => t("preferences.accent.green", "Evergreen")),
+  accent("teal", () => t("preferences.accent.teal", "Harbor Teal")),
+  accent("violet", () => t("preferences.accent.violet", "Violet")),
+  accent("rose", () => t("preferences.accent.rose", "Rose")),
+  accent("mondrian", () => t("preferences.accent.mondrian", "Mondrian")),
+  accent("amber", () => t("preferences.accent.amber", "Amber")),
+  accent("graphite", () => t("preferences.accent.graphite", "Graphite")),
 ];
 
 export const palettes: { id: Palette; label: string; hint: string }[] = [
-  { id: "galvanized", label: "Galvanized", hint: "Cool neutral steel, the default" },
-  { id: "harbor", label: "Harbor", hint: "Slate with a blue cast" },
-  { id: "graphite", label: "Graphite", hint: "True neutral grays" },
-  { id: "linen", label: "Linen", hint: "Warm paper and charcoal" },
-  { id: "sage", label: "Sage", hint: "Soft green-gray, easy on the eyes" },
-  { id: "dusk", label: "Dusk", hint: "Muted plum-gray" },
-  { id: "ink", label: "Ink", hint: "Blackened plum and crisp white, from PinkInk" },
-  { id: "mondrian", label: "Mondrian", hint: "Deep indigo, after the GitHub Copilot app's theme" },
-  { id: "midnight", label: "Midnight", hint: "Crisp white, near-black" },
-  { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
+  palette("galvanized", () => t("preferences.palette.galvanized", "Galvanized"), () => t("preferences.palette.galvanizedHint", "Cool neutral steel, the default")),
+  palette("harbor", () => t("preferences.palette.harbor", "Harbor"), () => t("preferences.palette.harborHint", "Slate with a blue cast")),
+  palette("graphite", () => t("preferences.palette.graphite", "Graphite"), () => t("preferences.palette.graphiteHint", "True neutral grays")),
+  palette("linen", () => t("preferences.palette.linen", "Linen"), () => t("preferences.palette.linenHint", "Warm paper and charcoal")),
+  palette("sage", () => t("preferences.palette.sage", "Sage"), () => t("preferences.palette.sageHint", "Soft green-gray, easy on the eyes")),
+  palette("dusk", () => t("preferences.palette.dusk", "Dusk"), () => t("preferences.palette.duskHint", "Muted plum-gray")),
+  palette("ink", () => t("preferences.palette.ink", "Ink"), () => t("preferences.palette.inkHint", "Blackened plum and crisp white, from PinkInk")),
+  palette("mondrian", () => t("preferences.palette.mondrian", "Mondrian"), () => t("preferences.palette.mondrianHint", "Deep indigo, after the GitHub Copilot app's theme")),
+  palette("midnight", () => t("preferences.palette.midnight", "Midnight"), () => t("preferences.palette.midnightHint", "Crisp white, near-black")),
+  palette("contrast", () => t("preferences.palette.contrast", "High Contrast"), () => t("preferences.palette.contrastHint", "Strong rules, full-strength text")),
 ];
 
 export const PREFERENCES_KEY = "quayside.preferences.v1";
@@ -292,6 +296,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
 export function usePreferences() {
   const context = useContext(PreferencesContext);
+  // i18n-ignore: a developer's error
   if (!context) throw new Error("usePreferences must be used inside PreferencesProvider");
   return context;
 }

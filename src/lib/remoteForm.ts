@@ -2,6 +2,7 @@
  * Add Remote Engine's form: what someone typed, checked in the backend's words, and what the test
  * depends on. Loaded with the dialog, not at startup.
  */
+import { t } from "./i18n";
 import type { Draft, Identity, RemoteKind, RemoteView, SshHost } from "./remoteEngines";
 /** `build-box`, `dev@build-box`, `ssh://dev@build-box:2222`, `[::1]:2222`: the parts, as the backend reads them. */
 export function parseTyped(raw: string): { user: string | null; host: string; port: number | null } {
@@ -33,21 +34,21 @@ export function defaultName(host: string): string {
 /** Why a name won't do, in the backend's words. */
 export function nameProblem(name: string, taken: string[]): string | null {
   const n = name.trim();
-  if (!n) return "Give the engine a name, like build-box.";
-  if (n.length > 40) return "Keep the name to 40 characters.";
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n)) return "Names use letters, digits, -, _ and ., and start with a letter or digit.";
-  if (taken.some((t) => t.toLowerCase() === n.toLowerCase())) return `There's already a remote engine called ${n}. Choose another name.`;
+  if (!n) return t("remoteForm.name.missing", "Give the engine a name, like {{example}}.", { example: "build-box" });
+  if (n.length > 40) return t("remoteForm.name.tooLong", "Keep the name to 40 characters.");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n)) return t("remoteForm.name.invalid", "Names use letters, digits, -, _ and ., and start with a letter or digit.");
+  if (taken.some((other) => other.toLowerCase() === n.toLowerCase())) return t("remoteForm.name.taken", "There's already a remote engine called {{name}}. Choose another name.", { name: n });
   return null;
 }
 
 /** Why a host won't do, in the backend's words. */
 export function hostProblem(host: string): string | null {
   const h = host.trim();
-  if (!h) return "Enter the host's name or address.";
-  if (h.startsWith("-")) return "A host can't start with a hyphen.";
+  if (!h) return t("remoteForm.host.missing", "Enter the host's name or address.");
+  if (h.startsWith("-")) return t("remoteForm.host.hyphen", "A host can't start with a hyphen.");
   const bare = h.replace(/^\[(.*)\]$/, "$1");
-  if (bare.includes(":")) return /^[0-9A-Fa-f:.]+(%[A-Za-z0-9_.-]+)?$/.test(bare) ? null : `"${h}" isn't an IPv6 address.`;
-  if (!/^[A-Za-z0-9_.-]+$/.test(bare)) return `"${h}" isn't a host name. Use letters, digits, -, _ and dots, or an address.`;
+  if (bare.includes(":")) return /^[0-9A-Fa-f:.]+(%[A-Za-z0-9_.-]+)?$/.test(bare) ? null : t("remoteForm.host.notIpv6", "\"{{host}}\" isn't an IPv6 address.", { host: h });
+  if (!/^[A-Za-z0-9_.-]+$/.test(bare)) return t("remoteForm.host.invalid", "\"{{host}}\" isn't a host name. Use letters, digits, -, _ and dots, or an address.", { host: h });
   return null;
 }
 
@@ -55,7 +56,7 @@ export function hostProblem(host: string): string | null {
 export function userProblem(user: string): string | null {
   const u = user.trim();
   if (!u) return null;
-  if (u.length > 64 || u.startsWith("-") || !/^[A-Za-z0-9_.-]+$/.test(u)) return "User names use letters, digits, -, _ and ., and can't start with a hyphen.";
+  if (u.length > 64 || u.startsWith("-") || !/^[A-Za-z0-9_.-]+$/.test(u)) return t("remoteForm.user.invalid", "User names use letters, digits, -, _ and ., and can't start with a hyphen.");
   return null;
 }
 
@@ -63,7 +64,7 @@ export function userProblem(user: string): string | null {
 export function portProblem(port: string): string | null {
   const p = port.trim();
   if (!p) return null;
-  if (!/^\d+$/.test(p) || Number(p) < 1 || Number(p) > 65535) return "Ports run from 1 to 65535.";
+  if (!/^\d+$/.test(p) || Number(p) < 1 || Number(p) > 65535) return t("remoteForm.port.outOfRange", "Ports run from 1 to 65535.");
   return null;
 }
 
@@ -139,7 +140,7 @@ export function formProblems(form: RemoteForm, taken: string[]): Partial<Record<
     host: hostProblem(form.host) ?? undefined,
     user: userProblem(form.user) ?? undefined,
     port: portProblem(form.port) ?? undefined,
-    key: form.auth === "key" && !form.key.trim() ? "Choose the key file, or use the SSH agent." : undefined,
+    key: form.auth === "key" && !form.key.trim() ? t("remoteForm.key.missing", "Choose the key file, or use the SSH agent.") : undefined,
     name: form.host.trim() || form.named ? (nameProblem(nameOf(form), taken) ?? undefined) : undefined,
   };
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Partial<Record<FormField, string>>;
@@ -166,11 +167,11 @@ export function typedHasParts(typed: string): boolean {
 /** What `~/.ssh/config` says for an alias, in a sentence, for the Host field. */
 export function aliasSentence(host: SshHost): string | null {
   const parts = [
-    host.hostName && host.hostName !== host.alias ? `goes to ${host.hostName}` : null,
-    host.user ? `as ${host.user}` : null,
-    host.port ? `on port ${host.port}` : null,
-    host.identityFile ? `with ${host.identityFile}` : null,
-    host.proxyJump ? `through ${host.proxyJump}` : null,
+    host.hostName && host.hostName !== host.alias ? t("remoteForm.alias.hostName", "goes to {{host}}", { host: host.hostName }) : null,
+    host.user ? t("remoteForm.alias.user", "as {{user}}", { user: host.user }) : null,
+    host.port ? t("remoteForm.alias.port", "on port {{port}}", { port: String(host.port) }) : null,
+    host.identityFile ? t("remoteForm.alias.identityFile", "with {{file}}", { file: host.identityFile }) : null,
+    host.proxyJump ? t("remoteForm.alias.proxyJump", "through {{jump}}", { jump: host.proxyJump }) : null,
   ].filter(Boolean);
-  return parts.length ? `From your SSH config: ${host.alias} ${parts.join(", ")}.` : null;
+  return parts.length ? t("remoteForm.alias.sentence", "From your SSH config: {{alias}} {{details}}.", { alias: host.alias, details: parts.join(", ") }) : null;
 }

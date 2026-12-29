@@ -143,7 +143,7 @@ See [Updates](/docs/updates).
 
 ### Language
 
-Quayside is written in English. Turn on **Preview languages** in **Settings** > **Labs** and the Language list adds machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. Azure AI Translator writes them and native speakers haven't checked them yet, so anything not translated shows in English.
+Quayside is written in English. Turn on **Preview languages** in **Settings** > **Labs** and the Language list adds machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. Azure AI Translator writes them and native speakers haven't checked them yet, so anything not translated shows in English. Text that comes from an engine or from Quayside's backend stays in English in every language: an engine's errors, insights, desktop notifications and the confirmations MCP clients ask for.
 
 ::shot settings-language | The Language list with Preview languages on: System and English, then Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with its English name and how much of Quayside it covers, and the pseudo-locale for checking layouts
 

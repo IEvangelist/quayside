@@ -23,6 +23,7 @@ import {
 import type { DiffLine } from "./ai";
 import { useActivity } from "./activity";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import type { FeedSpec } from "./logquery";
 
 /** Kubernetes apps on the Apps page (docs/app-model.md#kubernetes): the context, discovery, actions and permissions. */
@@ -154,7 +155,7 @@ export function readPermissions(checks: ReturnType<typeof permissionChecks>, ans
     if (!answers) return null;
     const i = checks.findIndex((c) => c.action === action && (c.kind === null || kind === null || c.kind === kind));
     const answer = i >= 0 ? answers[i] : undefined;
-    return answer && !answer.allowed ? (answer.reason ?? "This account isn't allowed to do that.") : null;
+    return answer && !answer.allowed ? (answer.reason ?? t("kube.readPermissions.notAllowed", "This account isn't allowed to do that.")) : null;
   };
 }
 
@@ -180,7 +181,7 @@ export function useKubeJob() {
   return (context: string, op: KubeOp, title: string, done: string, href?: string) =>
     runTask(engine, title, (id, onOutput) => kubeApi.job(context, op, id, onOutput), {
       title: done,
-      action: href ? { label: "View App", href } : undefined,
+      action: href ? { label: t("kube.kubeJob.viewApp", "View App"), href } : undefined,
       invalidate: ["kubeApps"],
     });
 }
@@ -200,8 +201,8 @@ export function since(iso: string | null, now = Date.now()): string {
   const ms = now - Date.parse(iso);
   if (!Number.isFinite(ms)) return "";
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86_400)}d ago`;
+  if (s < 60) return t("kube.sinceAgo.seconds", "{{count}}s ago", { count: s });
+  if (s < 3600) return t("kube.sinceAgo.minutes", "{{count}}m ago", { count: Math.round(s / 60) });
+  if (s < 86_400) return t("kube.sinceAgo.hours", "{{count}}h ago", { count: Math.round(s / 3600) });
+  return t("kube.sinceAgo.days", "{{count}}d ago", { count: Math.round(s / 86_400) });
 }

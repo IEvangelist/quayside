@@ -6,6 +6,7 @@
  */
 import { Channel } from "@tauri-apps/api/core";
 import { call, type AppModel, type EngineKind } from "./api";
+import { t } from "./i18n";
 
 /** One published port of a stack: the port its compose file asks for, and the one it has here. */
 export interface StackPort {
@@ -104,7 +105,7 @@ export function bayApps(apps: AppModel[]): { bays: RepoBay[]; rest: AppModel[] }
 
 /** `web 3000 → 43000`: what a stack did with one port, in words a screen reader reads as "moved to". */
 export function portMove(p: StackPort): { service: string; from: number; to: number; label: string } {
-  return { service: p.service, from: p.requested, to: p.host, label: `${p.service} ${p.requested}, moved to ${p.host}` };
+  return { service: p.service, from: p.requested, to: p.host, label: t("stacks.portMove.label", "{{service}} {{from}}, moved to {{to}}", { service: p.service, from: String(p.requested), to: String(p.host) }) };
 }
 
 /** The ports a stack publishes, once per service and port, in the order its file lists them. */

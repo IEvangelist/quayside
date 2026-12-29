@@ -255,6 +255,19 @@ export function currentLanguage(): LanguageState {
   return state;
 }
 
+/**
+ * Calls `listener` after the window changes language, for text a module keeps outside React, such
+ * as an exported value components read while they render. Returns a function that stops it.
+ */
+export function onLanguageChange(listener: () => void): () => void {
+  let shown = state.t;
+  return subscribe(() => {
+    if (state.t === shown) return;
+    shown = state.t;
+    listener();
+  });
+}
+
 const catalogs = import.meta.glob<unknown>(["../locales/strings.*.json", "!../locales/strings.en.json"], { import: "default" });
 
 /** A Preview language's catalog, as its own chunk. */

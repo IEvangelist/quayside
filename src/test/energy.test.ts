@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { view } from "../../demo/fixtures/features/w3-energy";
-import { batteryShare, busyOnBattery, containerWatts, formatCpus, formatWatts, idleMinutes, sharedNote, sourceSentence, wattsPerCpuFor, type EnergyView, type EngineEnergy } from "../lib/energy";
+import { batteryShare, busyOnBattery, containerWatts, formatCpus, formatWatts, idleMinutes, processesMissing, sharedNote, sourceSentence, wattsPerCpuFor, type EnergyView, type EngineEnergy } from "../lib/energy";
 
 const nbsp = (s: string) => s.replace(/\u00a0/g, " ");
 const MIN = 60_000;
@@ -70,5 +70,10 @@ describe("the status bar's note", () => {
     );
     expect(nbsp(sourceSentence({ ...now, source: "rapl" }))).toContain("measured by its energy counter");
     expect(sourceSentence({ ...now, source: "process" })).toBe("Engines' figures are macOS's own energy counts. Containers' are estimated from their CPU time.");
+  });
+
+  it("names an engine whose processes weren't found in one message, with its possessive in English", () => {
+    expect(processesMissing("Docker Engine")).toBe("Quayside didn't find Docker Engine's processes on this computer, so only the container is estimated.");
+    expect(processesMissing("WSL Containers")).toBe("Quayside didn't find WSL Containers' processes on this computer, so only the container is estimated.");
   });
 });

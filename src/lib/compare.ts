@@ -1,5 +1,6 @@
 import type { CompareRow, Image, PackageChange } from "./api";
 import { shortId } from "./format";
+import { t } from "./i18n";
 import { compareTypes } from "./packages";
 
 /** `repository:tag`, or null when the image has no tag: a bare repository means `:latest` to the engine, which may be a different image. */
@@ -93,20 +94,20 @@ export function countChanges(rows: CompareRow[]) {
 /** What changed about a path, in words: "content and size", "permissions". */
 export function describeWhat(what: number) {
   const words: string[] = [];
-  if (what & WHAT.kind) words.push("type");
-  if (what & WHAT.content) words.push("content");
-  else if (what & WHAT.size) words.push("size");
-  if (what & WHAT.mode) words.push("permissions");
-  if (what & WHAT.owner) words.push("owner");
-  if (what & WHAT.link) words.push("link target");
+  if (what & WHAT.kind) words.push(t("compare.whatChanged.type", "type"));
+  if (what & WHAT.content) words.push(t("compare.whatChanged.content", "content"));
+  else if (what & WHAT.size) words.push(t("compare.whatChanged.size", "size"));
+  if (what & WHAT.mode) words.push(t("compare.whatChanged.permissions", "permissions"));
+  if (what & WHAT.owner) words.push(t("compare.whatChanged.owner", "owner"));
+  if (what & WHAT.link) words.push(t("compare.whatChanged.linkTarget", "link target"));
   if (words.length <= 1) return words[0] ?? "";
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return t("compare.whatChanged.list", "{{items}} and {{last}}", { items: words.slice(0, -1).join(", "), last: words[words.length - 1] });
 }
 
 /** "+1.2 MB", "−300 KB", or "same size". */
 export function sizeChange(before: number, after: number, bytes: (n: number) => string) {
   const delta = after - before;
-  if (delta === 0) return "same size";
+  if (delta === 0) return t("compare.sizeChange.same", "same size");
   return `${delta > 0 ? "+" : "−"}${bytes(Math.abs(delta))}`;
 }
 

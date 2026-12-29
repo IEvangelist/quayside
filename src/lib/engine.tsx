@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, engineNames, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
 import { FEATURES_EVENT } from "./features";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 import { remoteApi, setPortHost, useRemoteEngines, REMOTE_KEY, type RemoteRef, type RemoteView } from "./remoteEngines";
 
@@ -300,12 +301,8 @@ export interface EngineElsewhere {
   reason: string;
 }
 
-const elsewhereReasons: Record<Exclude<EngineKind, "windows">, string> = {
-  wslc: "Runs only on Windows.",
-  docker: "Isn't available on this computer.",
-  podman: "Isn't available on this computer.",
-  apple: "Needs a Mac with Apple silicon.",
-};
+/** The engines this computer may lack, in the order they're listed. */
+const ELSEWHERE: Exclude<EngineKind, "windows">[] = ["wslc", "docker", "podman", "apple"];
 
 /** The engines Quayside supports that this computer can't run, from the ones the backend found
  * here. Empty until the backend has listed them. Windows containers aren't among them: they're a
@@ -313,21 +310,23 @@ const elsewhereReasons: Record<Exclude<EngineKind, "windows">, string> = {
 export function enginesElsewhere(here: EngineInfo[]): EngineElsewhere[] {
   if (!here.length) return [];
   const found = new Set(here.map((e) => e.kind));
-  return (Object.keys(elsewhereReasons) as Exclude<EngineKind, "windows">[])
-    .filter((kind) => !found.has(kind))
-    .map((kind) => ({ kind, displayName: engineNames[kind], reason: elsewhereReasons[kind] }));
+  return ELSEWHERE.filter((kind) => !found.has(kind)).map((kind) => ({
+    kind,
+    displayName: engineNames[kind],
+    reason: t("engine.elsewhere.reason", { wslc: "Runs only on Windows.", apple: "Needs a Mac with Apple silicon.", other: "Isn't available on this computer." }, { select: kind }),
+  }));
 }
 
 export function useEngine() {
   const context = useContext(EngineContext);
-  if (!context) throw new Error("useEngine must be used inside EngineProvider");
+  if (!context) throw new Error("useEngine must be used inside EngineProvider"); // i18n-ignore: a developer's error
   return context;
 }
 
 /** The active engine kind; only call beneath a screen that renders when an engine is active. */
 export function useActiveKind(): EngineKind {
   const { active } = useEngine();
-  if (!active) throw new Error("No active engine");
+  if (!active) throw new Error("No active engine"); // i18n-ignore: a developer's error
   return active.kind;
 }
 

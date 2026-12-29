@@ -3,6 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { engineNames, type EngineErrorPayload, type EngineKind } from "./api";
 import { useActivity } from "./activity";
 import { engineGpusKey, gpuApi, type GpuCheckReport, type GpuCheckStep } from "./gpus";
+import { t } from "./i18n";
 import { stepStatusLabel, type StepStatus } from "./netdiag";
 
 /** Check GPU (`src-tauri/src/host/gpu/check.rs`): Settings > Engines > GPUs runs it as an Activity job. */
@@ -54,7 +55,7 @@ export function useGpuCheck(engine: EngineKind) {
       setCheck(engine, { phase: "running", jobId: null, report: null });
       runTask(
         engine,
-        `Check GPU on ${engineNames[engine]}`,
+        t("gpuCheck.job.check", "Check GPU on {{engine}}", { engine: engineNames[engine] }),
         async (jobId, onOutput) => {
           setCheck(engine, { phase: "running", jobId, report: null });
           const said = new Set<string>();
@@ -87,7 +88,7 @@ export function useGpuCheck(engine: EngineKind) {
             void client.invalidateQueries({ queryKey: engineGpusKey(engine) });
           }
         },
-        { title: `Checked GPUs on ${engineNames[engine]}`, invalidate: ["images"], quiet: () => panelsOnScreen > 0 },
+        { title: t("gpuCheck.job.checked", "Checked GPUs on {{engine}}", { engine: engineNames[engine] }), invalidate: ["images"], quiet: () => panelsOnScreen > 0 },
       );
     },
     [client, engine, runTask],

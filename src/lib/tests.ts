@@ -10,7 +10,7 @@ import { Circle, CircleCheck, CircleDashed, CircleMinus, Pause, TriangleExclamat
 import { useEffect } from "react";
 import type { LampSpec } from "../components/status";
 import { call, type EngineKind } from "./api";
-import { formatCount, pluralize } from "./format";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 export type Outcome = "running" | "finished" | "cleanedUp" | "leftBehind" | "unknown";
@@ -158,6 +158,7 @@ interface Language {
   color: number;
 }
 
+// i18n-ignore-start: languages' names, and the short marks in their icons
 const LANGUAGES: Record<string, Language> = {
   java: { name: "Java", mark: "Jv", color: 3 },
   go: { name: "Go", mark: "Go", color: 1 },
@@ -167,15 +168,18 @@ const LANGUAGES: Record<string, Language> = {
   rust: { name: "Rust", mark: "Rs", color: 4 },
   ruby: { name: "Ruby", mark: "Rb", color: 6 },
 };
+// i18n-ignore-end
 
 export function language(lang: string | null | undefined): Language {
   if (lang && Object.hasOwn(LANGUAGES, lang)) return LANGUAGES[lang];
+  // i18n-ignore: a product name, and the short mark in its icon
   return { name: lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : "Testcontainers", mark: lang ? lang.slice(0, 2) : "Tc", color: 7 };
 }
 
 /** "Testcontainers for Java 1.21.3". */
 export function library(s: Pick<SessionView, "lang" | "version">): string {
-  const name = s.lang ? `Testcontainers for ${language(s.lang).name}` : "Testcontainers";
+  // i18n-ignore: a product name, alone
+  const name = s.lang ? t("tests.libraryName.forLanguage", "Testcontainers for {{language}}", { language: language(s.lang).name }) : "Testcontainers";
   return s.version ? `${name} ${s.version}` : name;
 }
 
@@ -188,57 +192,57 @@ export function folderName(folder: string | null | undefined): string | null {
 
 /** What a session is called: its folder, or its library and the start of its ID. */
 export function sessionTitle(s: Pick<SessionView, "folder" | "lang" | "id">): string {
-  return folderName(s.folder) ?? `${language(s.lang).name} session ${s.id.slice(0, 8)}`;
+  return folderName(s.folder) ?? t("tests.sessionTitle.withoutFolder", "{{language}} session {{id}}", { language: language(s.lang).name, id: s.id.slice(0, 8) });
 }
 
 /** A session's state as a lamp: kept wins over running, since it says why nothing ends. */
 export function sessionLamp(s: Pick<SessionView, "outcome" | "held" | "ryukHeld">): LampSpec {
-  if (s.held > 0 || s.ryukHeld) return { tone: "info", label: "Kept", icon: Pause };
+  if (s.held > 0 || s.ryukHeld) return { tone: "info", label: t("tests.sessionLamp.kept", "Kept"), icon: Pause };
   switch (s.outcome) {
     case "running":
-      return { tone: "ok", label: "Running", icon: Circle, filled: true };
+      return { tone: "ok", label: t("tests.sessionLamp.running", "Running"), icon: Circle, filled: true };
     case "finished":
-      return { tone: "ok", label: "Finished", icon: CircleCheck };
+      return { tone: "ok", label: t("tests.sessionLamp.finished", "Finished"), icon: CircleCheck };
     case "cleanedUp":
-      return { tone: "idle", label: "Cleaned up", icon: CircleMinus };
+      return { tone: "idle", label: t("tests.sessionLamp.cleanedUp", "Cleaned up"), icon: CircleMinus };
     case "leftBehind":
-      return { tone: "warn", label: "Left behind", icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("tests.sessionLamp.leftBehind", "Left behind"), icon: TriangleExclamationPoint };
     default:
-      return { tone: "idle", label: "Unknown", icon: CircleDashed };
+      return { tone: "idle", label: t("tests.sessionLamp.unknown", "Unknown"), icon: CircleDashed };
   }
 }
 
 /** What the outcome means, in a sentence. `held` says what Keep Containers holds first, when it holds anything. */
 export function outcomeText(s: SessionView, held = true): string {
-  if (held && s.held > 0) return `Keep Containers holds ${pluralize(s.held, "removal")}. The tests wait until you release them.`;
-  if (held && s.ryukHeld) return "Keep Containers holds Ryuk, so the containers stay after the tests finish.";
+  if (held && s.held > 0) return t("tests.outcomeText.heldRemovals", { one: "Keep Containers holds {{count}} removal. The tests wait until you release them.", other: "Keep Containers holds {{count}} removals. The tests wait until you release them." }, { count: s.held });
+  if (held && s.ryukHeld) return t("tests.outcomeText.heldRyuk", "Keep Containers holds Ryuk, so the containers stay after the tests finish.");
   switch (s.outcome) {
     case "running":
-      return "The tests are still running.";
+      return t("tests.outcomeText.running", "The tests are still running.");
     case "finished":
-      return "The tests removed every container they made.";
+      return t("tests.outcomeText.finished", "The tests removed every container they made.");
     case "cleanedUp":
-      return s.ryuk ? "Ryuk removed what the tests left once they were done." : "Something other than the tests removed what they left.";
+      return s.ryuk ? t("tests.outcomeText.cleanedUpByRyuk", "Ryuk removed what the tests left once they were done.") : t("tests.outcomeText.cleanedUpBySomethingElse", "Something other than the tests removed what they left.");
     case "leftBehind":
-      return `${pluralize(s.left, "container")} ${s.left === 1 ? "is" : "are"} still there after the tests ended.`;
+      return t("tests.outcomeText.leftBehind", { one: "{{count}} container is still there after the tests ended.", other: "{{count}} containers are still there after the tests ended." }, { count: s.left });
     default:
-      return "Written by a newer Quayside.";
+      return t("tests.outcomeText.newerQuayside", "Written by a newer Quayside.");
   }
 }
 
 /** A length of time: "0.4 s", "12 s", "2 min 5 s", "1 h 3 min". */
 export function formatSpan(ms: number): string {
   const s = Math.max(0, ms) / 1000;
-  if (s < 10) return `${(Math.round(s * 10) / 10).toLocaleString()} s`;
-  if (s < 60) return `${Math.round(s)} s`;
+  if (s < 10) return t("tests.formatSpan.seconds", "{{seconds}} s", { seconds: Math.round(s * 10) / 10 });
+  if (s < 60) return t("tests.formatSpan.seconds", "{{seconds}} s", { seconds: Math.round(s) });
   const minutes = Math.floor(s / 60);
   if (minutes < 60) {
     const rest = Math.round(s - minutes * 60);
-    return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+    return rest ? t("tests.formatSpan.minutesSeconds", "{{minutes}} min {{seconds}} s", { minutes, seconds: rest }) : t("tests.formatSpan.minutes", "{{minutes}} min", { minutes });
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes - hours * 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  return rest ? t("tests.formatSpan.hoursMinutes", "{{hours}} h {{minutes}} min", { hours, minutes: rest }) : t("tests.formatSpan.hours", "{{hours}} h", { hours });
 }
 
 /** How long a session ran, or has so far. */
@@ -247,7 +251,7 @@ export function duration(s: Pick<SessionView, "started" | "ended" | "lastSeen">,
 }
 
 export function heldText(s: Pick<SessionView, "held" | "ryukHeld">): string {
-  const parts = [s.held > 0 ? pluralize(s.held, "removal") + " held" : null, s.ryukHeld ? "Ryuk waits" : null].filter(Boolean);
+  const parts = [s.held > 0 ? t("tests.heldText.removals", { one: "{{count}} removal held", other: "{{count}} removals held" }, { count: s.held }) : null, s.ryukHeld ? t("tests.heldText.ryukWaits", "Ryuk waits") : null].filter(Boolean);
   return parts.join(" · ");
 }
 
@@ -280,24 +284,24 @@ export interface Lane {
   summary: string;
 }
 
-const REMOVED_BY: Record<RemovedBy, string> = { test: "by the tests", ryuk: "by Ryuk", quayside: "by Quayside", other: "by something else" };
-
 export function readyWord(c: TestContainer): string {
-  return c.readyBy === "healthCheck" ? "Healthy" : "Ready";
+  return c.readyBy === "healthCheck" ? t("tests.readyWord.healthy", "Healthy") : t("tests.readyWord.ready", "Ready");
 }
 
 function markLabel(kind: Mark["kind"], c: TestContainer): string {
   switch (kind) {
     case "created":
-      return "Created";
+      return t("tests.markLabel.created", "Created");
     case "started":
-      return "Started";
+      return t("tests.markLabel.started", "Started");
     case "ready":
-      return c.readyBy === "healthCheck" ? "Healthy: its health check passed" : c.readyBy === "log" ? "Ready: the tests saw the log line they waited for" : "Ready: the tests stopped checking on it and moved on";
+      return c.readyBy === "healthCheck" ? t("tests.markLabel.healthy", "Healthy: its health check passed") : c.readyBy === "log" ? t("tests.markLabel.readyLog", "Ready: the tests saw the log line they waited for") : t("tests.markLabel.readyMovedOn", "Ready: the tests stopped checking on it and moved on");
     case "exited":
-      return c.exitCode != null ? `Exited with code ${c.exitCode}` : "Stopped";
+      return c.exitCode != null ? t("tests.markLabel.exited", "Exited with code {{code}}", { code: String(c.exitCode) }) : t("tests.markLabel.stopped", "Stopped");
     case "removed":
-      return `Removed ${REMOVED_BY[c.removedBy ?? "other"]}${c.approx ? ", about then" : ""}`;
+      return c.approx
+        ? t("tests.markLabel.removedAboutThen", { test: "Removed by the tests, about then", ryuk: "Removed by Ryuk, about then", quayside: "Removed by Quayside, about then", other: "Removed by something else, about then" }, { select: c.removedBy ?? "other" })
+        : t("tests.markLabel.removed", { test: "Removed by the tests", ryuk: "Removed by Ryuk", quayside: "Removed by Quayside", other: "Removed by something else" }, { select: c.removedBy ?? "other" });
   }
 }
 
@@ -327,12 +331,18 @@ export function lanes(containers: TestContainer[], session: Pick<SessionView, "s
     push("starting", c.started, c.ready ?? c.exited ?? end);
     push("up", c.ready, c.exited ?? end);
     push("stopped", c.exited, end);
+    // i18n-ignore: a product name, alone
     const name = c.ryuk ? "Ryuk" : (c.name ?? c.id.slice(0, 12));
     const said = marks.map((m) => {
-      const word = m.label.split(":")[0];
-      return `${word.charAt(0).toLowerCase()}${word.slice(1)} at ${formatSpan(m.at - from)}`;
+      const word = m.kind === "ready" ? readyWord(c) : m.label;
+      return t("tests.laneSummary.markAt", "{{mark}} at {{time}}", { mark: `${word.charAt(0).toLowerCase()}${word.slice(1)}`, time: formatSpan(m.at - from) });
     });
-    const summary = `${name}${c.image && !c.ryuk ? `, ${c.image}` : ""}: ${said.join(", ") || "nothing recorded yet"}${c.removed == null ? ", still there" : ""}.`;
+    const events = said.join(", ") || t("tests.laneSummary.nothingYet", "nothing recorded yet");
+    const select = c.removed == null ? "open" : "removed";
+    const summary =
+      c.image && !c.ryuk
+        ? t("tests.laneSummary.withImage", { open: "{{name}}, {{image}}: {{events}}, still there.", other: "{{name}}, {{image}}: {{events}}." }, { select, name, image: c.image, events })
+        : t("tests.laneSummary.nameOnly", { open: "{{name}}: {{events}}, still there.", other: "{{name}}: {{events}}." }, { select, name, events });
     return { container: c, name, marks, stretches, open: c.removed == null, summary };
   });
   return { from, to, lanes: out };
@@ -344,7 +354,7 @@ const STEPS = [100, 250, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_00
 export function ticks(length: number, most = 6): { at: number; x: number; label: string }[] {
   const step = STEPS.find((s) => length / s <= most) ?? STEPS[STEPS.length - 1];
   const out = [];
-  for (let at = 0; at <= length; at += step) out.push({ at, x: (at / length) * 100, label: at === 0 ? "0 s" : formatSpan(at) });
+  for (let at = 0; at <= length; at += step) out.push({ at, x: (at / length) * 100, label: formatSpan(at) });
   return out;
 }
 
@@ -370,5 +380,5 @@ export function imageMatches(rule: string, image: string): boolean {
 
 /** "3 containers · 212 requests". */
 export function countsText(s: Pick<SessionView, "containers" | "requests">): string {
-  return `${pluralize(s.containers, "container")} · ${formatCount(s.requests)} ${s.requests === 1 ? "request" : "requests"}`;
+  return `${t("tests.countsText.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count: s.containers })} · ${t("tests.countsText.requests", { one: "{{count}} request", other: "{{count}} requests" }, { count: s.requests })}`;
 }

@@ -1,6 +1,7 @@
 import type { EngineErrorPayload } from "./api";
 import type { AgentPrompt, AgentStep, AnswerUsage, AssistAnswer, AssistEvent, AssistPreview } from "./ai";
-import { formatCount, pluralize } from "./format";
+import { formatCount } from "./format";
+import { t } from "./i18n";
 import { formatLocale } from "./locale";
 
 /**
@@ -58,7 +59,17 @@ export type AssistAction =
 export const initialSession: AssistSession = { phase: "preparing" };
 
 function turn(jobId: string, question: string | null): Turn {
-  return { question, jobId, state: "answering", status: question ? "Asking…" : "Sending…", timeline: [], approvals: [], text: "", answer: null, error: null };
+  return {
+    question,
+    jobId,
+    state: "answering",
+    status: question ? t("assistSession.turnStatus.asking", "Asking…") : t("assistSession.turnStatus.sending", "Sending…"),
+    timeline: [],
+    approvals: [],
+    text: "",
+    answer: null,
+    error: null,
+  };
 }
 
 function talking(preview: AssistPreview, jobId: string): AssistSession {
@@ -140,12 +151,38 @@ export function sentSummary(preview: AssistPreview, turns: Turn[]): string {
   const results = turns.reduce((n, t) => n + t.timeline.filter((i) => i.kind === "step" && i.step.status !== "running").length, 0);
   const questions = turns.filter((t) => t.question).length;
   const hidden = preview.redactions + turns.reduce((n, t) => n + (t.answer?.hidden ?? 0), 0);
-  const parts = ["Quayside's instructions and the facts below"];
-  if (results) parts.push(pluralize(results, "tool result"));
-  if (questions) parts.push(pluralize(questions, "follow-up question"));
-  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  const secrets = hidden > 0 ? `${pluralize(hidden, "value")} that looked secret ${hidden === 1 ? "was" : "were"} hidden first.` : "Nothing in it looked secret.";
-  return `Sent to ${preview.provider}: ${what}. ${secrets}`;
+  const provider = preview.provider;
+  const sent =
+    results && questions
+      ? t(
+          "assistSession.sentSummary.resultsAndQuestions",
+          {
+            one: "Sent to {{provider}}: Quayside's instructions and the facts below, {{results}} and {{count}} follow-up question.",
+            other: "Sent to {{provider}}: Quayside's instructions and the facts below, {{results}} and {{count}} follow-up questions.",
+          },
+          { count: questions, provider, results: t("assistSession.sentSummary.toolResults", { one: "{{count}} tool result", other: "{{count}} tool results" }, { count: results }) },
+        )
+      : results
+        ? t(
+            "assistSession.sentSummary.results",
+            { one: "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} tool result.", other: "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} tool results." },
+            { count: results, provider },
+          )
+        : questions
+          ? t(
+              "assistSession.sentSummary.questions",
+              {
+                one: "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} follow-up question.",
+                other: "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} follow-up questions.",
+              },
+              { count: questions, provider },
+            )
+          : t("assistSession.sentSummary.facts", "Sent to {{provider}}: Quayside's instructions and the facts below.", { provider });
+  const secrets =
+    hidden > 0
+      ? t("assistSession.sentSummary.hidden", { one: "{{count}} value that looked secret was hidden first.", other: "{{count}} values that looked secret were hidden first." }, { count: hidden })
+      : t("assistSession.sentSummary.nothingHidden", "Nothing in it looked secret.");
+  return `${sent} ${secrets}`;
 }
 
 let fractions: { locale: string | undefined; tenths: Intl.NumberFormat; hundredths: Intl.NumberFormat } | null = null;
@@ -162,19 +199,28 @@ function fractionFormats() {
 export function compactTokens(n: number): string {
   if (n < 1000) return formatCount(Math.round(n));
   const { tenths } = fractionFormats();
-  if (n < 999_950) return `${tenths.format(n / 1000)}k`;
-  return `${tenths.format(n / 1_000_000)}M`;
+  if (n < 999_950) return t("assistSession.compactTokens.thousands", "{{number}}k", { number: tenths.format(n / 1000) });
+  return t("assistSession.compactTokens.millions", "{{number}}M", { number: tenths.format(n / 1_000_000) });
 }
 
 /** The quiet line under an answer: "1.2k tokens in, 340 out", with Copilot's charge when it reported one. Null when the provider didn't report usage. */
 export function usageLine(usage: AnswerUsage | null | undefined): string | null {
   if (!usage || usage.inputTokens + usage.outputTokens <= 0) return null;
-  const tokens = `${compactTokens(usage.inputTokens)} ${usage.inputTokens === 1 ? "token" : "tokens"} in, ${compactTokens(usage.outputTokens)} out`;
+  const tokens = t(
+    "assistSession.usageLine.tokens",
+    { one: "{{input}} token in, {{output}} out", other: "{{input}} tokens in, {{output}} out" },
+    { count: usage.inputTokens, input: compactTokens(usage.inputTokens), output: compactTokens(usage.outputTokens) },
+  );
   const credits = usage.credits;
   if (credits == null || !Number.isFinite(credits) || credits < 0) return tokens;
-  if (credits === 0) return `${tokens} · no AI credits`;
-  if (credits < 0.01) return `${tokens} · under 0.01 AI credits`;
-  return `${tokens} · ${fractionFormats().hundredths.format(credits)} AI ${Math.round(credits * 100) === 100 ? "credit" : "credits"}`;
+  if (credits === 0) return t("assistSession.usageLine.noCredits", "{{tokens}} · no AI credits", { tokens });
+  if (credits < 0.01) return t("assistSession.usageLine.underCredits", "{{tokens}} · under 0.01 AI credits", { tokens });
+  // The count is the charge as shown, to two decimals: 1.00 reads as one credit.
+  return t(
+    "assistSession.usageLine.credits",
+    { one: "{{tokens}} · {{credits}} AI credit", other: "{{tokens}} · {{credits}} AI credits" },
+    { count: Math.round(credits * 100) / 100, tokens, credits: fractionFormats().hundredths.format(credits) },
+  );
 }
 
 /** The conversation as one answer, for Recent sessions: the first answer, then each follow-up. */

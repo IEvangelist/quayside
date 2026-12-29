@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { call, type EngineKind } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 import { formatLocale } from "./locale";
 import { usePageVisible } from "./queries";
@@ -144,15 +145,17 @@ function number(value: number, digits: number): string {
 /** "0.11 W", "3.5 W", "12 W", "<0.01 W". */
 export function formatWatts(watts: number | null | undefined): string {
   if (watts == null || !Number.isFinite(watts)) return "—";
-  if (watts <= 0) return "0\u00a0W";
-  if (watts < 0.01) return "<0.01\u00a0W";
-  return `${number(watts, watts < 1 ? 2 : watts < 10 ? 1 : 0)}\u00a0W`;
+  if (watts <= 0) return t("energy.formatWatts.watts", "{{watts}}\u00a0W", { watts: "0" });
+  if (watts < 0.01) return t("energy.formatWatts.underHundredth", "<0.01\u00a0W");
+  return t("energy.formatWatts.watts", "{{watts}}\u00a0W", { watts: number(watts, watts < 1 ? 2 : watts < 10 ? 1 : 0) });
 }
 
 /** "6% of a CPU", "1.2 CPUs". */
 export function formatCpus(cpus: number): string {
-  if (!Number.isFinite(cpus) || cpus <= 0) return "no CPU";
-  return cpus < 1 ? `${number(Math.max(1, Math.round(cpus * 100)), 0)}% of a CPU` : `${number(cpus, 1)} CPUs`;
+  if (!Number.isFinite(cpus) || cpus <= 0) return t("energy.formatCpus.none", "no CPU");
+  return cpus < 1
+    ? t("energy.formatCpus.share", "{{percent}}% of a CPU", { percent: number(Math.max(1, Math.round(cpus * 100)), 0) })
+    : t("energy.formatCpus.cpus", "{{cpus}} CPUs", { cpus: number(cpus, 1) });
 }
 
 /** A container's watts: its CPU (in percent of one CPU, as stats give it) at what a busy CPU costs now. */
@@ -176,8 +179,8 @@ export function wattsPerCpuFor(view: EnergyView | undefined, engine: EngineKind)
 export function batteryShare(watts: number | null, power: PowerSource | undefined): string | null {
   if (watts == null || power?.kind !== "battery" || !power.capacityWh) return null;
   const percent = (watts / power.capacityWh) * 100;
-  if (percent < 0.1) return "under 0.1% of the battery an hour";
-  return `${number(percent, percent < 10 ? 1 : 0)}% of the battery an hour`;
+  if (percent < 0.1) return t("energy.batteryShare.underTenth", "under 0.1% of the battery an hour");
+  return t("energy.batteryShare.percent", "{{percent}}% of the battery an hour", { percent: number(percent, percent < 10 ? 1 : 0) });
 }
 
 /** Minutes an engine has been busy with nothing running, as far as Quayside watched. */
@@ -194,25 +197,41 @@ export function busyOnBattery(view: EnergyView | undefined): EngineEnergy[] {
 /** What else runs in an engine's processes, when something does. */
 export function sharedNote(e: EngineEnergy): string | null {
   if (!e.shared) return null;
-  return e.label === "WSL's VM" ? "shared with your other WSL distros" : "shared with another engine";
+  return e.label === "WSL's VM" ? t("energy.sharedNote.wslDistros", "shared with your other WSL distros") : t("energy.sharedNote.engine", "shared with another engine");
 }
 
-/** "WSL Containers'", "Docker Engine's". */
+/** "WSL Containers'", "Docker Engine's": English only. Text people read is a whole message with the name as a value, such as `processesMissing`. */
 export function possessive(name: string): string {
   return name.endsWith("s") ? `${name}'` : `${name}'s`;
 }
 
+/** When an engine's own processes weren't found on this computer, so only the container is estimated. */
+export function processesMissing(engine: string): string {
+  return t(
+    "energy.processesMissing.sentence",
+    {
+      s: "Quayside didn't find {{engine}}' processes on this computer, so only the container is estimated.",
+      other: "Quayside didn't find {{engine}}'s processes on this computer, so only the container is estimated.",
+    },
+    { select: engine.endsWith("s") ? "s" : "other", engine },
+  );
+}
+
 /** Where the figures come from, in one sentence. */
 export function sourceSentence(view: EnergyView): string {
-  const rated = `${number(view.device.ratedW, 0)}\u00a0W`;
+  const rated = t("energy.formatWatts.watts", "{{watts}}\u00a0W", { watts: number(view.device.ratedW, 0) });
   switch (view.source) {
     case "process":
-      return "Engines' figures are macOS's own energy counts. Containers' are estimated from their CPU time.";
+      return t("energy.sourceSentence.process", "Engines' figures are macOS's own energy counts. Containers' are estimated from their CPU time.");
     case "rapl":
-      return `Estimated from CPU time, with the processor's power (${rated}) measured by its energy counter.`;
+      return t("energy.sourceSentence.rapl", "Estimated from CPU time, with the processor's power ({{rated}}) measured by its energy counter.", { rated });
     case "battery":
-      return `Estimated from CPU time, with the processor's power (${rated}) measured from the battery's discharge.`;
+      return t("energy.sourceSentence.battery", "Estimated from CPU time, with the processor's power ({{rated}}) measured from the battery's discharge.", { rated });
     default:
-      return `Estimated from CPU time and a model of a ${rated} ${view.device.class} processor.`;
+      return t(
+        "energy.sourceSentence.model",
+        { laptop: "Estimated from CPU time and a model of a {{rated}} laptop processor.", other: "Estimated from CPU time and a model of a {{rated}} desktop processor." },
+        { select: view.device.class, rated },
+      );
   }
 }

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { DiffLine } from "./ai";
 import { call, type EngineKind } from "./api";
 import { formatBytes, formatRelative } from "./format";
+import { t } from "./i18n";
 import { platform } from "./platform";
 import { isRecord, readJson, writeJson } from "./storage";
 
@@ -253,30 +254,26 @@ const GIB = 2 ** 30;
 export function memoryText(bytes: number): string {
   if (bytes >= GIB) {
     const g = bytes / GIB;
-    return `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} GB`;
+    return t("wsldoctor.memoryText.gb", "{{size}} GB", { size: g >= 100 ? Math.round(g) : Math.round(g * 10) / 10 });
   }
-  return `${Math.max(0, Math.round(bytes / 2 ** 20))} MB`;
+  return t("wsldoctor.memoryText.mb", "{{size}} MB", { size: Math.max(0, Math.round(bytes / 2 ** 20)) });
 }
 
 /** What kind of disk it is, as its row says. */
 export function roleText(d: Pick<WslDisk, "role" | "owner">): string {
-  if (d.role === "data") return "Data disk";
-  if (d.role === "session") return "Session disk";
-  return d.owner === "distro" ? "Distro disk" : "System disk";
-}
-
-/** "Docker Engine's", "WSL Containers'". */
-export function possessive(name: string): string {
-  return name.endsWith("s") ? `${name}'` : `${name}'s`;
+  if (d.role === "data") return t("wsldoctor.roleText.data", "Data disk");
+  if (d.role === "session") return t("wsldoctor.roleText.session", "Session disk");
+  return d.owner === "distro" ? t("wsldoctor.roleText.distro", "Distro disk") : t("wsldoctor.roleText.system", "System disk");
 }
 
 /** "Docker Engine's data disk", "WSL Containers' session disk", for sentences. */
 export function diskName(d: Pick<WslDisk, "role" | "owner" | "label">): string {
-  const whose = possessive(d.label);
-  if (d.role === "data") return `${whose} data disk`;
-  if (d.role === "system" && d.owner !== "distro") return `${whose} system disk`;
-  if (d.role === "session" && !d.label.includes("session")) return `${whose} session disk`;
-  return `${whose} disk`;
+  // English writes "WSL Containers'" for a name that ends in s.
+  const whose = { select: d.label.endsWith("s") ? "endsInS" : "other", name: d.label };
+  if (d.role === "data") return t("wsldoctor.diskName.data", { endsInS: "{{name}}' data disk", other: "{{name}}'s data disk" }, whose);
+  if (d.role === "system" && d.owner !== "distro") return t("wsldoctor.diskName.system", { endsInS: "{{name}}' system disk", other: "{{name}}'s system disk" }, whose);
+  if (d.role === "session" && !d.label.includes("session")) return t("wsldoctor.diskName.session", { endsInS: "{{name}}' session disk", other: "{{name}}'s session disk" }, whose);
+  return t("wsldoctor.diskName.disk", { endsInS: "{{name}}' disk", other: "{{name}}'s disk" }, whose);
 }
 
 /** Worth compacting: at least 1 GB to free, and over a quarter of the file. */
@@ -288,46 +285,66 @@ export function worthCompacting(d: Pick<WslDisk, "reclaimableBytes" | "onDiskByt
 /** What's used inside and what compacting would free; the row's size column says what it takes on the drive. */
 export function diskFacts(d: WslDisk, now = Date.now()): string[] {
   if (d.usedBytes == null) {
-    if (d.owner === "dockerDesktop") return ["Quayside doesn't look inside Docker Desktop's disks"];
-    return [d.running ? "Couldn't read what's used inside" : `Start ${d.owner === "distro" ? "it" : d.label} to see what's used inside`];
+    if (d.owner === "dockerDesktop") return [t("wsldoctor.diskFacts.dockerDesktop", "Quayside doesn't look inside Docker Desktop's disks")];
+    if (d.running) return [t("wsldoctor.diskFacts.unread", "Couldn't read what's used inside")];
+    return [d.owner === "distro" ? t("wsldoctor.diskFacts.startDistro", "Start it to see what's used inside") : t("wsldoctor.diskFacts.startEngine", "Start {{name}} to see what's used inside", { name: d.label })];
   }
   const used = formatBytes(d.usedBytes);
   const r = d.reclaimableBytes ?? 0;
-  return [d.usedAtMs == null ? `${used} used inside` : `${used} used inside when last read, ${formatRelative(Math.round(d.usedAtMs / 1000), now)}`, r >= GB ? `about ${formatBytes(r)} to free` : "little to free"];
+  return [
+    d.usedAtMs == null
+      ? t("wsldoctor.diskFacts.used", "{{used}} used inside", { used })
+      : t("wsldoctor.diskFacts.usedBefore", "{{used}} used inside when last read, {{when}}", { used, when: formatRelative(Math.round(d.usedAtMs / 1000), now) }),
+    r >= GB ? t("wsldoctor.diskFacts.toFree", "about {{size}} to free", { size: formatBytes(r) }) : t("wsldoctor.diskFacts.littleToFree", "little to free"),
+  ];
 }
 
 /** The preview's first line: "Frees about 18 GB. Docker Engine stops while it runs." */
 export function planSentence(p: DiskPlan): string {
-  const frees = p.action === "compact" ? (p.freesBytes != null && p.freesBytes >= GB ? `Frees about ${formatBytes(p.freesBytes)}.` : "Frees what WSL can give back.") : "Gives space back on its own from now on.";
+  const frees =
+    p.action === "compact"
+      ? p.freesBytes != null && p.freesBytes >= GB
+        ? t("wsldoctor.planSentence.freesAbout", "Frees about {{size}}.", { size: formatBytes(p.freesBytes) })
+        : t("wsldoctor.planSentence.freesWhatItCan", "Frees what WSL can give back.")
+      : t("wsldoctor.planSentence.sparse", "Gives space back on its own from now on.");
+  const stopping = { count: p.shutdown.length, distros: listText(p.shutdown.map((s) => s.name)), name: p.stops ?? "" };
   const stops = p.shutsDown
-    ? p.shutdown.length > 0
-      ? `WSL shuts down while it runs, so ${listText(p.shutdown.map((s) => s.name))} ${p.shutdown.length === 1 ? "stops" : "stop"} too.`
-      : "WSL shuts down while it runs."
+    ? p.stops
+      ? p.shutdown.length > 0
+        ? t(
+            "wsldoctor.planSentence.stopsAndShutdownStops",
+            { "=1": "{{name}} stops, and WSL shuts down while it runs, so {{distros}} stops too.", other: "{{name}} stops, and WSL shuts down while it runs, so {{distros}} stop too." },
+            stopping,
+          )
+        : t("wsldoctor.planSentence.stopsAndShutdown", "{{name}} stops, and WSL shuts down while it runs.", stopping)
+      : p.shutdown.length > 0
+        ? t("wsldoctor.planSentence.shutdownStops", { "=1": "WSL shuts down while it runs, so {{distros}} stops too.", other: "WSL shuts down while it runs, so {{distros}} stop too." }, stopping)
+        : t("wsldoctor.planSentence.shutdown", "WSL shuts down while it runs.")
     : p.stops
-      ? `${p.stops} stops while it runs.`
-      : "Nothing stops.";
-  return p.stops && p.shutsDown ? `${frees} ${p.stops} stops, and ${stops}` : `${frees} ${stops}`;
+      ? t("wsldoctor.planSentence.stops", "{{name}} stops while it runs.", stopping)
+      : t("wsldoctor.planSentence.nothingStops", "Nothing stops.");
+  return `${frees} ${stops}`;
 }
 
 /** "a", "a and b", "a, b and c". */
 export function listText(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return t("wsldoctor.listText.and", "{{items}} and {{last}}", { items: names.slice(0, -1).join(", "), last: names[names.length - 1] });
 }
 
 /** What Reclaim Now gave back, as its toast says it. */
 export function reclaimedText(r: Reclaimed): string {
-  if (r.beforeBytes == null || r.afterBytes == null) return "WSL gives the memory back over the next few seconds.";
+  if (r.beforeBytes == null || r.afterBytes == null) return t("wsldoctor.reclaimedText.soon", "WSL gives the memory back over the next few seconds.");
   const given = r.beforeBytes - r.afterBytes;
-  if (given < 100 * 2 ** 20) return `It held ${memoryText(r.afterBytes)}, as little as it could already.`;
-  return `It held ${memoryText(r.beforeBytes)} and holds ${memoryText(r.afterBytes)} now.`;
+  if (given < 100 * 2 ** 20) return t("wsldoctor.reclaimedText.already", "It held {{held}}, as little as it could already.", { held: memoryText(r.afterBytes) });
+  return t("wsldoctor.reclaimedText.gave", "It held {{held}} and holds {{holds}} now.", { held: memoryText(r.beforeBytes), holds: memoryText(r.afterBytes) });
 }
 
 /** What `.wslconfig`'s autoMemoryReclaim does, as Settings rows say it. */
 export const RECLAIM_WORDS: Record<Reclaim, string> = {
-  disabled: "Off: WSL keeps its cache until it shuts down",
-  gradual: "Gradually, as the cache goes unused",
-  dropCache: "All at once, when WSL has been idle a while",
+  get disabled() { return t("wsldoctor.reclaimWords.disabled", "Off: WSL keeps its cache until it shuts down"); },
+  get gradual() { return t("wsldoctor.reclaimWords.gradual", "Gradually, as the cache goes unused"); },
+  get dropCache() { return t("wsldoctor.reclaimWords.dropCache", "All at once, when WSL has been idle a while"); },
 };
 
 // ───────────── Compact when idle ─────────────

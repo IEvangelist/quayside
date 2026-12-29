@@ -21,6 +21,9 @@ include:
 protectPlaceholders: true
 customPlaceholderPatterns:
   - '\{\{[#/][A-Za-z_]\w*\}\}'
+  - '\b(?:Windows Server|Hyper-V|VS Code|Dev Container|devcontainer\.json|Dockerfile|Containerfile|Bake|Flatpak|Flathub|Scoop|systemd|Quadlet|CRIU|Sigstore|Hugging Face|OpenVMM|NVX|Ubuntu|Apple|Bluetooth|Ryuk|SSH|TCP|SIGTERM|SIGQUIT|nginx|curl|PATH)\b'
+  # Dockerfile instructions, in the capitals they're written in.
+  - '\b(?:FROM|RUN|CMD|ENTRYPOINT|COPY|ADD|ENV|ARG|WORKDIR|USER|EXPOSE|VOLUME|LABEL|HEALTHCHECK|SHELL|STOPSIGNAL|ONBUILD|MAINTAINER)\b'
   - '\b(?:Quayside|Docker Desktop|Docker Engine|Docker Hub|Docker Model Runner|Docker Compose|Docker|Podman Desktop|Podman|WSL Containers|WSL|Compose|Kubernetes|Helm|Aspire|GitHub Copilot|GitHub|Copilot|Azure|Windows|macOS|Linux|Ollama|LM Studio|Foundry Local|Rancher Desktop|Colima|OrbStack|Lima|BuildKit|Buildx|Trivy|Grype|Syft|cosign|Testcontainers|Dev Containers|Visual Studio Code|MCP|containerd|nerdctl|kubectl|docker|podman|wsl|quayside)\b'
 
 # Applied after translation: product names as written here, wherever a translation names them.

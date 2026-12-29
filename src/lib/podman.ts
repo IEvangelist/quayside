@@ -6,6 +6,7 @@ import type { LampSpec } from "../components/status";
 import { call, supportOf, type Container, type ContainerState, type EngineInfo, type EngineKind, type PortBinding } from "./api";
 import { useActiveKind, useEngine } from "./engine";
 import type { Endpoint, Probe } from "./endpoints";
+import { t } from "./i18n";
 
 /**
  * Pods, Kubernetes YAML, Quadlet units, secrets, and checkpoint and restore for Podman
@@ -304,19 +305,23 @@ export function podmanSupport(info: EngineInfo | undefined, feature: PodmanFeatu
   const support = supportOf(info, PODMAN_FEATURES[feature]);
   if (support?.support === "available") return { ok: true };
   if (support?.support === "unsupported") return { ok: false, reason: support.reason };
-  return { ok: false, reason: `${info?.displayName ?? "This engine"} can't do this. Podman can.` };
+  const engine = info?.displayName;
+  return { ok: false, reason: engine != null ? t("podman.support.engineCant", "{{engine}} can't do this. Podman can.", { engine }) : t("podman.support.thisEngineCant", "This engine can't do this. Podman can.") };
 }
 
 /** A few words for a menu item's hint, from the reason a feature is missing. */
 export function shortReason(info: EngineInfo | undefined, reason: string): string {
-  if (info?.kind !== "podman") return `Not on ${info?.displayName ?? "this engine"}`;
-  if (/only (for|with) Podman on this computer/i.test(reason)) return "Not on a remote engine";
-  if (/runs as root here/i.test(reason)) return "Needs Quayside as root";
-  if (/rootless/i.test(reason)) return "Needs rootful Podman";
-  if (/CRIU, which isn't installed/i.test(reason)) return "Needs CRIU";
-  if (/machine/i.test(reason) && /CRIU/i.test(reason)) return "Linux only";
-  if (/systemd/i.test(reason)) return "Needs systemd";
-  return "Not on this Podman";
+  if (info?.kind !== "podman") {
+    const engine = info?.displayName;
+    return engine != null ? t("podman.shortReason.notOnEngine", "Not on {{engine}}", { engine }) : t("podman.shortReason.notOnThisEngine", "Not on this engine");
+  }
+  if (/only (for|with) Podman on this computer/i.test(reason)) return t("podman.shortReason.remote", "Not on a remote engine");
+  if (/runs as root here/i.test(reason)) return t("podman.shortReason.needsRoot", "Needs Quayside as root");
+  if (/rootless/i.test(reason)) return t("podman.shortReason.needsRootful", "Needs rootful Podman");
+  if (/CRIU, which isn't installed/i.test(reason)) return t("podman.shortReason.needsCriu", "Needs CRIU");
+  if (/machine/i.test(reason) && /CRIU/i.test(reason)) return t("podman.shortReason.linuxOnly", "Linux only");
+  if (/systemd/i.test(reason)) return t("podman.shortReason.needsSystemd", "Needs systemd");
+  return t("podman.shortReason.notOnThisPodman", "Not on this Podman");
 }
 
 // ───────────── Words ─────────────
@@ -324,47 +329,48 @@ export function shortReason(info: EngineInfo | undefined, reason: string): strin
 export function podLamp(status: PodStatus): LampSpec {
   switch (status) {
     case "running":
-      return { tone: "ok", label: "Running", icon: Circle, filled: true };
+      return { tone: "ok", label: t("podman.podLamp.running", "Running"), icon: Circle, filled: true };
     case "degraded":
-      return { tone: "warn", label: "Degraded", icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("podman.podLamp.degraded", "Degraded"), icon: TriangleExclamationPoint };
     case "paused":
-      return { tone: "warn", label: "Paused", icon: Pause };
+      return { tone: "warn", label: t("podman.podLamp.paused", "Paused"), icon: Pause };
     case "created":
-      return { tone: "idle", label: "Created", icon: CircleDashed };
+      return { tone: "idle", label: t("podman.podLamp.created", "Created"), icon: CircleDashed };
     case "stopped":
     case "exited":
-      return { tone: "idle", label: "Stopped", icon: Circle };
+      return { tone: "idle", label: t("podman.podLamp.stopped", "Stopped"), icon: Circle };
     case "dead":
     case "error":
-      return { tone: "danger", label: "Failed", icon: CircleX };
+      return { tone: "danger", label: t("podman.podLamp.failed", "Failed"), icon: CircleX };
     default:
-      return { tone: "idle", label: "Unknown", icon: CircleDashed };
+      return { tone: "idle", label: t("podman.podLamp.unknown", "Unknown"), icon: CircleDashed };
   }
 }
 
 export function unitLamp(state: UnitState): LampSpec {
-  if (state.load && state.load !== "loaded") return { tone: "danger", label: "Not loaded", icon: CircleX };
+  if (state.load && state.load !== "loaded") return { tone: "danger", label: t("podman.unitLamp.notLoaded", "Not loaded"), icon: CircleX };
   switch (state.active) {
     case "active":
-      return { tone: "ok", label: "Active", icon: Circle, filled: true };
+      return { tone: "ok", label: t("podman.unitLamp.active", "Active"), icon: Circle, filled: true };
     case "activating":
     case "reloading":
-      return { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("podman.unitLamp.starting", "Starting"), icon: LoaderCircle, spin: true };
     case "deactivating":
-      return { tone: "warn", label: "Stopping", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("podman.unitLamp.stopping", "Stopping"), icon: LoaderCircle, spin: true };
     case "failed":
-      return { tone: "danger", label: "Failed", icon: CircleX };
+      return { tone: "danger", label: t("podman.unitLamp.failed", "Failed"), icon: CircleX };
     default:
-      return { tone: "idle", label: "Inactive", icon: Circle };
+      return { tone: "idle", label: t("podman.unitLamp.inactive", "Inactive"), icon: Circle };
   }
 }
 
 /** The line under a unit's lamp: why it failed or isn't loaded, or how long it's been up. */
 export function unitDetail(state: UnitState): string | null {
-  if (state.load === "not-found") return "Quadlet made no service from it: the file has a mistake";
-  if (state.load && state.load !== "loaded") return `systemd says ${state.load}`;
-  if (state.active === "failed") return state.result && state.result !== "success" ? `Last run ended with ${state.result}` : "Its last run failed";
-  if (state.active === "active" && state.since) return `Since ${state.since}`;
+  if (state.load === "not-found") return t("podman.unitDetail.notFound", "Quadlet made no service from it: the file has a mistake");
+  if (state.load && state.load !== "loaded") return t("podman.unitDetail.systemdSays", "systemd says {{load}}", { load: state.load });
+  if (state.active === "failed")
+    return state.result && state.result !== "success" ? t("podman.unitDetail.lastRunEnded", "Last run ended with {{result}}", { result: state.result }) : t("podman.unitDetail.lastRunFailed", "Its last run failed");
+  if (state.active === "active" && state.since) return t("podman.unitDetail.since", "Since {{since}}", { since: state.since });
   return null;
 }
 
@@ -373,15 +379,17 @@ export function quadletWhere(status: Pick<QuadletStatus, "host" | "dir">): strin
   const host = status.host;
   const dir = status.dir ?? "";
   if (!host) return dir;
-  if (host.kind === "machine") return `${host.system ? "System units" : "Your units"} in the Podman machine ${host.name}, in ${dir}`;
-  return `${host.system ? "System units" : "Your user's units"}, in ${dir}`;
+  const select = host.system ? "system" : "user";
+  if (host.kind === "machine")
+    return t("podman.quadletWhere.machine", { system: "System units in the Podman machine {{machine}}, in {{dir}}", other: "Your units in the Podman machine {{machine}}, in {{dir}}" }, { select, machine: host.name, dir });
+  return t("podman.quadletWhere.local", { system: "System units, in {{dir}}", other: "Your user's units, in {{dir}}" }, { select, dir });
 }
 
 /** When a unit set to start on its own starts: at login for a user's units, at boot for the system's. */
 export function startsWhen(status: Pick<QuadletStatus, "host"> | undefined): string {
   const host = status?.host;
-  if (host?.kind === "machine") return "when the machine starts";
-  return host?.system ? "at boot" : "at login";
+  if (host?.kind === "machine") return t("podman.startsWhen.machine", "when the machine starts");
+  return host?.system ? t("podman.startsWhen.boot", "at boot") : t("podman.startsWhen.login", "at login");
 }
 
 /** A container's own members, without the infra container. */
@@ -392,9 +400,11 @@ export function yours(pod: Pick<Pod, "members">): PodMember[] {
 /** `2 of 3 running`, or that there are none yet. */
 export function memberSummary(pod: Pick<Pod, "members">): string {
   const own = yours(pod);
-  if (own.length === 0) return "No containers yet";
+  if (own.length === 0) return t("podman.memberSummary.none", "No containers yet");
   const running = own.filter((m) => m.state === "running").length;
-  return running === own.length ? `${own.length === 1 ? "1 container" : `${own.length} containers`} running` : `${running} of ${own.length} running`;
+  return running === own.length
+    ? t("podman.memberSummary.allRunning", { one: "{{count}} container running", other: "{{count}} containers running" }, { count: own.length })
+    : t("podman.memberSummary.someRunning", "{{running}} of {{total}} running", { running, total: own.length });
 }
 
 /** Whether two IDs name the same container: one can be the other's short form. */
@@ -451,26 +461,32 @@ const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 /** What's wrong with a name for a pod, a secret or a container, as the backend checks it, or null. */
 export function nameProblem(value: string, what: "pod" | "secret" | "container", taken: readonly string[] = []): string | null {
   const name = value.trim();
-  if (!name) return `Enter a name for the ${what}.`;
-  if (!NAME.test(name)) return "Start with a letter or number, then use letters, numbers, _ . and - only.";
-  if (name.length > 128) return "Use 128 characters or fewer.";
-  if (taken.includes(name)) return `A ${what} named ${name} already exists.`;
+  if (!name) return t("podman.nameProblem.empty", { pod: "Enter a name for the pod.", secret: "Enter a name for the secret.", other: "Enter a name for the container." }, { select: what });
+  if (!NAME.test(name)) return t("podman.nameProblem.format", "Start with a letter or number, then use letters, numbers, _ . and - only.");
+  if (name.length > 128) return t("podman.nameProblem.tooLong", "Use 128 characters or fewer.");
+  if (taken.includes(name))
+    return t("podman.nameProblem.taken", { pod: "A pod named {{name}} already exists.", secret: "A secret named {{name}} already exists.", other: "A container named {{name}} already exists." }, { select: what, name });
   return null;
 }
 
 /** An environment variable's name. */
 export function envNameProblem(value: string): string | null {
-  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? null : "Use letters, numbers and _, not starting with a number.";
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? null : t("podman.envNameProblem.format", "Use letters, numbers and _, not starting with a number.");
 }
 
 /** What's wrong with a secret the Run dialog gives a container, or null. `names` are the secrets there are, once read. */
 export function secretMountProblem(m: SecretMount, names: readonly string[] | undefined): string | null {
   const name = m.name.trim();
-  if (!name) return "Choose a secret.";
-  if (names && !names.includes(name)) return `There's no secret named ${name}. Make it on the Pods page's Secrets tab first.`;
+  if (!name) return t("podman.secretMountProblem.choose", "Choose a secret.");
+  if (names && !names.includes(name)) return t("podman.secretMountProblem.missing", "There's no secret named {{name}}. Make it on the Pods page's Secrets tab first.", { name });
   const target = m.target?.trim() ?? "";
-  if (m.env) return envNameProblem(target || name) ? (target ? envNameProblem(target) : `${name} can't be a variable's name. Enter one, like ${name.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase()}.`) : null;
-  if (target.includes("..")) return "Use a path without ..";
+  if (m.env)
+    return envNameProblem(target || name)
+      ? target
+        ? envNameProblem(target)
+        : t("podman.secretMountProblem.notVariable", "{{name}} can't be a variable's name. Enter one, like {{example}}.", { name, example: name.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase() })
+      : null;
+  if (target.includes("..")) return t("podman.secretMountProblem.dotDot", "Use a path without ..");
   return null;
 }
 
@@ -486,6 +502,7 @@ export function planCounts(plan: KubePlan) {
   return { pods: plan.pods.length, containers, ports, pulls: plan.pulls.length, volumes: plan.volumes.filter((v) => !v.exists).length };
 }
 
+// i18n-ignore-start: a Kubernetes YAML sample, which is code
 export const EXAMPLE_YAML = `apiVersion: v1
 kind: Pod
 metadata:
@@ -499,6 +516,7 @@ spec:
           hostPort: 8088
           hostIP: 127.0.0.1
 `;
+// i18n-ignore-end
 
 // ───────────── Queries ─────────────
 

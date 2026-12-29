@@ -5,6 +5,7 @@ import { useActivity } from "./activity";
 import { call, type EngineErrorPayload, type IsolationKind } from "./api";
 import { useEngine } from "./engine";
 import { formatBytes } from "./format";
+import { onLanguageChange, t } from "./i18n";
 import { useUi } from "./ui";
 
 /** Windows Hypervisor Platform, as `sandbox/microvm/whp.rs` reads it. */
@@ -56,6 +57,7 @@ export const MICROVM_SETUP_KEY = ["microvm-setup"];
 export const MICROVM: IsolationKind = "microVm";
 
 /** The Windows feature's name, as Windows Features lists it. */
+// i18n-ignore: product name, a Windows feature
 export const WHP = "Windows Hypervisor Platform";
 
 export const microvmApi = {
@@ -83,20 +85,28 @@ export function downloadProgress(line: string): { bytes: number; total: number }
 
 /** About 69 MB: a download size as the page says it. */
 export function megabytesText(bytes: number): string {
-  return `${Math.round(bytes / 1_000_000)} MB`;
+  return t("microvm.megabytesText.size", "{{size}} MB", { size: Math.round(bytes / 1_000_000) });
 }
 
 /** The hypervisor's state as the setup list shows it: a word, and what to do. */
 export function hypervisorText(state: HypervisorState): { label: string; tone: "ok" | "warn" | "idle" | "danger"; hint: string } {
   switch (state) {
     case "ready":
-      return { label: "Ready", tone: "ok", hint: "Running. microVMs start on it." };
+      return { label: t("microvm.hypervisorText.ready", "Ready"), tone: "ok", hint: t("microvm.hypervisorText.readyHint", "Running. microVMs start on it.") };
     case "off":
-      return { label: "Off", tone: "warn", hint: "An optional Windows feature. Turning it on takes administrator rights and a restart." };
+      return {
+        label: t("microvm.hypervisorText.off", "Off"),
+        tone: "warn",
+        hint: t("microvm.hypervisorText.offHint", "An optional Windows feature. Turning it on takes administrator rights and a restart."),
+      };
     case "restart":
-      return { label: "Needs a restart", tone: "warn", hint: "It's on, but no hypervisor runs yet. Restart Windows, or turn on virtualization in the PC's firmware settings." };
+      return {
+        label: t("microvm.hypervisorText.restart", "Needs a restart"),
+        tone: "warn",
+        hint: t("microvm.hypervisorText.restartHint", "It's on, but no hypervisor runs yet. Restart Windows, or turn on virtualization in the PC's firmware settings."),
+      };
     case "unsupported":
-      return { label: "Not here", tone: "idle", hint: "microVM sandboxes run on Windows only." };
+      return { label: t("microvm.hypervisorText.unsupported", "Not here"), tone: "idle", hint: t("microvm.hypervisorText.unsupportedHint", "microVM sandboxes run on Windows only.") };
   }
 }
 
@@ -107,15 +117,26 @@ export function isMicrovm(s: { isolation: IsolationKind }): boolean {
 
 /** "2 CPUs, 2 GB memory, 16 GB disk": a microVM's machine in a few words. */
 export function machineSummary(vm: { processors: number; memoryMb: number; diskGb: number }): string {
-  const memory = vm.memoryMb >= 1024 && vm.memoryMb % 1024 === 0 ? `${vm.memoryMb / 1024} GB` : `${vm.memoryMb} MB`;
-  return `${vm.processors} ${vm.processors === 1 ? "CPU" : "CPUs"}, ${memory} memory, ${vm.diskGb} GB disk`;
+  const memory =
+    vm.memoryMb >= 1024 && vm.memoryMb % 1024 === 0
+      ? t("microvm.machineSummary.memoryGb", "{{size}} GB", { size: vm.memoryMb / 1024 })
+      : t("microvm.machineSummary.memoryMb", "{{size}} MB", { size: vm.memoryMb });
+  return t(
+    "microvm.machineSummary.machine",
+    { one: "{{count}} CPU, {{memory}} memory, {{disk}} GB disk", other: "{{count}} CPUs, {{memory}} memory, {{disk}} GB disk" },
+    { count: vm.processors, memory, disk: vm.diskGb },
+  );
 }
 
 /** The defaults `sandbox/microvm/mod.rs` gives a microVM that names none. */
 export const MICROVM_DEFAULTS = { processors: 2, memoryMb: 2048, diskGb: 16 } as const;
 
-/** The Activity title of the runtime's download, so every place that shows it finds the same job. */
-export const MICROVM_JOB_TITLE = "Download the microVM runtime";
+/** The Activity title of the runtime's download, in the window's language, so every place that shows it finds the same job. */
+const microvmJobTitle = () => t("microvm.download.jobTitle", "Download the microVM runtime");
+export let MICROVM_JOB_TITLE = microvmJobTitle();
+/** The title in each language the window has shown, so a download started before a language change is still found. */
+const jobTitles = new Set([MICROVM_JOB_TITLE]);
+onLanguageChange(() => jobTitles.add((MICROVM_JOB_TITLE = microvmJobTitle())));
 
 /**
  * The runtime's download, removal and the hypervisor's switch, each asked first. The download runs
@@ -127,18 +148,22 @@ export function useMicrovmActions() {
   const { active } = useEngine();
   const client = useQueryClient();
   const setup = client.getQueryData<MicrovmSetup>(MICROVM_SETUP_KEY);
-  const mine = jobs.filter((j) => j.kind === "task" && j.title === MICROVM_JOB_TITLE);
+  const mine = jobs.filter((j) => j.kind === "task" && jobTitles.has(j.title));
   const job = mine.find((j) => j.status === "running");
   const last = mine.reduce<(typeof mine)[number] | undefined>((a, j) => (!a || j.startedAt > a.startedAt ? j : a), undefined);
   const progress = job ? job.output.map(downloadProgress).filter(Boolean).at(-1) ?? null : null;
 
   const download = useCallback(async () => {
     if (job) return;
-    const size = setup ? megabytesText(setup.runtime.downloadBytes) : "about 69 MB";
+    const size = setup ? megabytesText(setup.runtime.downloadBytes) : t("microvm.download.sizeUnknown", "about 69 MB");
     const ok = await confirm({
-      title: "Download the microVM runtime?",
-      body: `A one-time ${size} download of NVX ${setup?.runtime.tag ?? ""} from GitHub: OpenVMM, its Linux kernel and initramfs, and an Ubuntu image. Each file is checked against the SHA-256 Quayside pins before it's kept.`,
-      confirmLabel: "Download",
+      title: t("microvm.download.confirmTitle", "Download the microVM runtime?"),
+      body: t(
+        "microvm.download.confirmBody",
+        "A one-time {{size}} download of NVX {{release}} from GitHub: OpenVMM, its Linux kernel and initramfs, and an Ubuntu image. Each file is checked against the SHA-256 Quayside pins before it's kept.",
+        { size, release: setup?.runtime.tag ?? "" },
+      ),
+      confirmLabel: t("microvm.download.confirmAction", "Download"),
       tone: "primary",
     });
     if (!ok) return;
@@ -153,30 +178,37 @@ export function useMicrovmActions() {
             if (p) onTransfer(p);
           })
           .then((next) => client.setQueryData(MICROVM_SETUP_KEY, next)),
-      { title: "The microVM runtime is ready", invalidate: [] },
+      { title: t("microvm.download.ready", "The microVM runtime is ready"), invalidate: [] },
     );
   }, [job, setup, confirm, runTask, active, client]);
 
   const remove = useCallback(async () => {
     const ok = await confirm({
-      title: "Remove the microVM runtime?",
-      body: `Quayside deletes its copy${setup?.runtime.diskBytes ? `, freeing ${formatBytes(setup.runtime.diskBytes)}` : ""}. microVM sandboxes keep their disks and start again once you download it.`,
-      confirmLabel: "Remove Runtime",
+      title: t("microvm.remove.confirmTitle", "Remove the microVM runtime?"),
+      body: setup?.runtime.diskBytes
+        ? t("microvm.remove.confirmBodyFreeing", "Quayside deletes its copy, freeing {{size}}. microVM sandboxes keep their disks and start again once you download it.", {
+            size: formatBytes(setup.runtime.diskBytes),
+          })
+        : t("microvm.remove.confirmBody", "Quayside deletes its copy. microVM sandboxes keep their disks and start again once you download it."),
+      confirmLabel: t("microvm.remove.confirmAction", "Remove Runtime"),
     });
     if (!ok) return;
     try {
       client.setQueryData(MICROVM_SETUP_KEY, await microvmApi.removeRuntime());
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't remove the microVM runtime", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("microvm.remove.failed", "Couldn't remove the microVM runtime"), description: (e as EngineErrorPayload).message }, "failure");
     }
   }, [setup, confirm, client, notify]);
 
   /** Turns the hypervisor on after saying what it takes. Resolves to whether Windows needs a restart now. */
   const enableHypervisor = useCallback(async (): Promise<boolean> => {
     const ok = await confirm({
-      title: `Turn on ${WHP}?`,
-      body: `Windows asks for administrator rights, then turns on the feature microVMs run on. It takes effect after Windows restarts; Quayside doesn't restart it for you.`,
-      confirmLabel: "Turn On",
+      title: t("microvm.enableHypervisor.confirmTitle", "Turn on {{feature}}?", { feature: WHP }),
+      body: t(
+        "microvm.enableHypervisor.confirmBody",
+        "Windows asks for administrator rights, then turns on the feature microVMs run on. It takes effect after Windows restarts; Quayside doesn't restart it for you.",
+      ),
+      confirmLabel: t("microvm.enableHypervisor.confirmAction", "Turn On"),
       tone: "primary",
     });
     if (!ok) return false;
@@ -186,7 +218,7 @@ export function useMicrovmActions() {
       return next.hypervisor.state === "restart";
     } catch (e) {
       const error = e as EngineErrorPayload;
-      if (error.code !== "cancelled") notify({ tone: "danger", title: `Couldn't turn on ${WHP}`, description: error.detail ?? error.message }, "failure");
+      if (error.code !== "cancelled") notify({ tone: "danger", title: t("microvm.enableHypervisor.failed", "Couldn't turn on {{feature}}", { feature: WHP }), description: error.detail ?? error.message }, "failure");
       return false;
     }
   }, [confirm, client, notify]);

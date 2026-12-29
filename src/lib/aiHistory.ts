@@ -27,6 +27,8 @@ export interface Explanation {
   background?: boolean;
   /** Tokens (and AI credits) the answer used, when the provider said. */
   usage?: AnswerUsage | null;
+  /** The question in terms no language changes: the assist, what sets its question apart, and the subject. Answers kept before 0.12.1 have none. */
+  key?: string;
 }
 
 export type AskAgain =
@@ -39,6 +41,7 @@ export type AskAgain =
 
 export const HISTORY_KEY = "quayside.ai.history.v1";
 /** Background diagnoses are kept under this title, with the insight's title as the subject. */
+// i18n-ignore: stored with each answer and matched on later, so it stays the same in every language
 export const BACKGROUND_TITLE = "Diagnose";
 export const MAX_EXPLANATIONS = 20;
 export const MAX_ANSWER_CHARS = 16_000;
@@ -78,9 +81,11 @@ function load(): Explanation[] {
       const entry: Explanation = { ...e, truncated: e.truncated === true, href: typeof e.href === "string" ? e.href : null, ask: sanitizeAsk(e.ask) };
       delete entry.background;
       delete entry.usage;
+      delete entry.key;
       if (e.background === true) entry.background = true;
       const usage = sanitizeUsage(e.usage);
       if (usage) entry.usage = usage;
+      if (typeof e.key === "string") entry.key = e.key;
       return entry;
     });
 }
@@ -144,6 +149,16 @@ export function askAgainFor(input: AssistInput): AskAgain | null {
   }
 }
 
+/**
+ * The same question asked again, whatever the window's language: the assist, what sets its question
+ * apart (a container's trouble, a moment on a timeline, the words asked) and the subject. The
+ * assist's label isn't part of it, since it's in the language the window had then.
+ */
+function questionKey(input: AssistInput, subject: string, background: boolean): string {
+  const apart = input.assist === "container" ? [input.trouble, input.at != null] : input.assist === "app" ? [input.at != null] : input.assist === "ask" ? [input.question] : [];
+  return JSON.stringify([input.assist, background, ...apart, subject]);
+}
+
 /** Keeps an answer that finished. The same question about the same subject replaces its older answer. */
 export function recordExplanation(answer: {
   title: string;
@@ -173,7 +188,9 @@ export function recordExplanation(answer: {
   };
   if (answer.background) entry.background = true;
   if (answer.usage) entry.usage = answer.usage;
-  const kept = current().filter((e) => !(e.title === entry.title && e.subject === entry.subject));
+  entry.key = questionKey(answer.input, answer.subject, answer.background === true);
+  // Answers kept before keys were stored match by their title, as they always did.
+  const kept = current().filter((e) => !(e.key ? e.key === entry.key : e.title === entry.title && e.subject === entry.subject));
   const next = [entry, ...kept].slice(0, MAX_EXPLANATIONS);
   for (const e of current()) if (!next.includes(e)) inputs.delete(e.id);
   inputs.set(entry.id, answer.input);

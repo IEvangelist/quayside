@@ -232,89 +232,98 @@ export interface SetupStep {
   elapsedMs: number | null;
 }
 
-const OS_NAME = { windows: "Windows", macos: "macOS", linux: "This computer" } as const;
-
 function listenStep(s: DomainsStatus): SetupStep {
   const { http, https } = s;
   const step = (status: StepStatus, summary: string, explanation: string | null = null, evidence: SetupStep["evidence"] = []): SetupStep => ({
     id: "listen",
     status,
-    title: "Listen on this computer",
+    title: t("localDomains.listenStep.title", "Listen on this computer"),
     summary,
     explanation,
     evidence,
     elapsedMs: null,
   });
-  if (s.starting) return step("running", "Opening ports 80 and 443…");
+  if (s.starting) return step("running", t("localDomains.listenStep.opening", "Opening ports 80 and 443…"));
   const skipped = [...http.skipped, ...https.skipped];
   const both = http.port != null && https.port != null;
-  const at = http.ipv6 || https.ipv6 ? "127.0.0.1 and ::1" : "127.0.0.1";
-  const ports = [http.port != null ? `HTTP on port ${http.port}` : null, https.port != null ? `HTTPS on port ${https.port}` : null].filter(Boolean).join(" and ");
   const lowPorts = !!s.capability;
   // With Linux's command to give, one sentence covers every low port it refused.
   const reasons = skipped.filter((k) => !(lowPorts && k.taken === "notAllowed" && k.port < 1024)).map((k) => k.reason);
   const explanation = [
     reasons.length ? `${reasons.join(". ")}.` : null,
-    lowPorts ? "Linux lets only programs with the CAP_NET_BIND_SERVICE capability use ports below 1024. Give it to Quayside with this command, then turn Local domains off and on again." : null,
+    lowPorts ? t("localDomains.listenStep.capability", "Linux lets only programs with the CAP_NET_BIND_SERVICE capability use ports below 1024. Give it to Quayside with this command, then turn Local domains off and on again.") : null,
   ]
     .filter(Boolean)
     .join(" ");
   const evidence = s.capability ? [{ command: s.capability, output: "" }] : [];
-  if (http.port == null && https.port == null) return step("fail", "Quayside couldn't take a port for HTTP or HTTPS", explanation || null, evidence);
-  if (!skipped.length && both) return step("pass", `${ports}, at ${at}`);
-  if (!s.authority && https.port == null && http.port != null && !https.skipped.length) return step("pass", `HTTP on port ${http.port}, at ${at}`);
-  return step("warn", `${ports}, at ${at}`, explanation || null, evidence);
+  if (http.port == null && https.port == null) return step("fail", t("localDomains.listenStep.failed", "Quayside couldn't take a port for HTTP or HTTPS"), explanation || null, evidence);
+  const values = { select: both ? "both" : http.port != null ? "http" : "https", http: String(http.port), https: String(https.port), ipv4: "127.0.0.1", ipv6: "::1" };
+  const ports =
+    http.ipv6 || https.ipv6
+      ? t("localDomains.listenStep.portsDualStack", { both: "HTTP on port {{http}} and HTTPS on port {{https}}, at {{ipv4}} and {{ipv6}}", http: "HTTP on port {{http}}, at {{ipv4}} and {{ipv6}}", other: "HTTPS on port {{https}}, at {{ipv4}} and {{ipv6}}" }, values)
+      : t("localDomains.listenStep.ports", { both: "HTTP on port {{http}} and HTTPS on port {{https}}, at {{ipv4}}", http: "HTTP on port {{http}}, at {{ipv4}}", other: "HTTPS on port {{https}}, at {{ipv4}}" }, values);
+  if (!skipped.length && both) return step("pass", ports);
+  if (!s.authority && https.port == null && http.port != null && !https.skipped.length) return step("pass", ports);
+  return step("warn", ports, explanation || null, evidence);
 }
 
 function authorityStep(s: DomainsStatus): SetupStep {
-  const base = { id: "authority" as const, title: "Make a certificate authority", elapsedMs: null };
-  if (s.starting && !s.authority) return { ...base, status: "running", summary: "Making one…", explanation: null, evidence: [] };
-  if (s.authorityProblem) return { ...base, status: "fail", summary: "There's none, so HTTPS is off", explanation: s.authorityProblem, evidence: [] };
-  if (!s.authority) return { ...base, status: "fail", summary: "There's none, so HTTPS is off", explanation: "Make One makes a new one, which signs only names under .localhost.", evidence: [] };
+  const base = { id: "authority" as const, title: t("localDomains.authorityStep.title", "Make a certificate authority"), elapsedMs: null };
+  if (s.starting && !s.authority) return { ...base, status: "running", summary: t("localDomains.authorityStep.making", "Making one…"), explanation: null, evidence: [] };
+  if (s.authorityProblem) return { ...base, status: "fail", summary: t("localDomains.authorityStep.none", "There's none, so HTTPS is off"), explanation: s.authorityProblem, evidence: [] };
+  if (!s.authority) return { ...base, status: "fail", summary: t("localDomains.authorityStep.none", "There's none, so HTTPS is off"), explanation: t("localDomains.authorityStep.makeOne", "Make One makes a new one, which signs only names under {{domain}}.", { domain: ".localhost" }), evidence: [] };
   const made = new Date(s.authority.createdMs).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
   return {
     ...base,
     status: "pass",
-    summary: `${s.authority.name}, made ${made}`,
-    explanation: "It signs only names under .localhost, and its certificate says so, so browsers refuse anything it signed for another name. Its key is in this computer's credential store, never in a file.",
+    summary: t("localDomains.authorityStep.made", "{{name}}, made {{date}}", { name: s.authority.name, date: made }),
+    explanation: t("localDomains.authorityStep.scope", "It signs only names under {{domain}}, and its certificate says so, so browsers refuse anything it signed for another name. Its key is in this computer's credential store, never in a file.", { domain: ".localhost" }),
     evidence: [{ command: `SHA-256 ${s.authority.sha256}`, output: "" }],
   };
 }
 
 function trustStep(s: DomainsStatus): SetupStep {
-  const base = { id: "trust" as const, title: "Trust it on this computer", elapsedMs: null };
-  if (!s.authority) return { ...base, status: "skipped", summary: "Waits for a certificate authority", explanation: null, evidence: [] };
-  if (s.trusted) return { ...base, status: "pass", summary: `${OS_NAME[s.os]} trusts it, so names open over HTTPS without a warning`, explanation: null, evidence: [] };
+  const base = { id: "trust" as const, title: t("localDomains.trustStep.title", "Trust it on this computer"), elapsedMs: null };
+  if (!s.authority) return { ...base, status: "skipped", summary: t("localDomains.trustStep.waiting", "Waits for a certificate authority"), explanation: null, evidence: [] };
+  if (s.trusted) {
+    const summary = t("localDomains.trustStep.trusted", { windows: "Windows trusts it, so names open over HTTPS without a warning", macos: "macOS trusts it, so names open over HTTPS without a warning", other: "This computer trusts it, so names open over HTTPS without a warning" }, { select: s.os });
+    return { ...base, status: "pass", summary, explanation: null, evidence: [] };
+  }
   // Each command under a comment saying what it does, so a copied one still says so in the terminal.
   const commands = (s.trust?.steps ?? []).flatMap((step) => (step.kind === "show" ? [{ command: `# ${step.what}\n${step.command}`, output: "" }] : []));
   return {
     ...base,
     status: "warn",
-    summary: "Not yet: browsers warn about HTTPS until it is",
+    summary: t("localDomains.trustStep.notYet", "Not yet: browsers warn about HTTPS until it is"),
     explanation:
       s.os === "linux"
-        ? "Quayside can't change Linux's certificate stores itself. Run these in a terminal, then select Check Again."
+        ? t("localDomains.trustStep.linux", "Quayside can't change Linux's certificate stores itself. Run these in a terminal, then select Check Again.")
         : s.os === "windows"
-          ? "Trust adds it to your account's trusted roots. Windows shows a security warning and asks first."
-          : "Trust adds it to your login keychain, trusted for SSL. macOS asks for your password.",
+          ? t("localDomains.trustStep.windows", "Trust adds it to your account's trusted roots. Windows shows a security warning and asks first.")
+          : t("localDomains.trustStep.macos", "Trust adds it to your login keychain, trusted for SSL. macOS asks for your password."),
     evidence: commands,
   };
 }
 
 function openStep(s: DomainsStatus, check: DomainCheck | null | undefined, checking: boolean): SetupStep {
-  const base = { id: "open" as const, title: "Open a name", evidence: [] as SetupStep["evidence"], explanation: null as string | null };
+  const base = { id: "open" as const, title: t("localDomains.openStep.title", "Open a name"), evidence: [] as SetupStep["evidence"], explanation: null as string | null };
   const first = s.routes.find((r) => r.url);
-  if (checking) return { ...base, status: "running", summary: `Opening ${check?.name ?? first?.name ?? "a name"}…`, elapsedMs: null };
-  if (!first && s.waiting?.length) return { ...base, status: "skipped", summary: t("remotePorts.names.step", "Names wait for their container's port to be forwarded to this computer."), elapsedMs: null };
-  if (!first) return { ...base, status: "skipped", summary: "No container has a name yet. One that publishes a web port gets one.", elapsedMs: null };
-  if (!check) return { ...base, status: "pending", summary: `Check opens ${first.name} through Quayside`, elapsedMs: null };
-  if (check.error || check.status == null) {
-    return { ...base, status: "fail", summary: `${check.name} didn't answer`, explanation: check.error, evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
+  if (checking) {
+    const name = check?.name ?? first?.name;
+    return { ...base, status: "running", summary: name != null ? t("localDomains.openStep.opening", "Opening {{name}}…", { name }) : t("localDomains.openStep.openingAny", "Opening a name…"), elapsedMs: null };
   }
-  const answered = `${check.name} answered HTTP ${check.status}${check.title ? `: ${check.title}` : ""}`;
+  if (!first && s.waiting?.length) return { ...base, status: "skipped", summary: t("remotePorts.names.step", "Names wait for their container's port to be forwarded to this computer."), elapsedMs: null };
+  if (!first) return { ...base, status: "skipped", summary: t("localDomains.openStep.noNames", "No container has a name yet. One that publishes a web port gets one."), elapsedMs: null };
+  if (!check) return { ...base, status: "pending", summary: t("localDomains.openStep.pending", "Check opens {{name}} through Quayside", { name: first.name }), elapsedMs: null };
+  if (check.error || check.status == null) {
+    return { ...base, status: "fail", summary: t("localDomains.openStep.noAnswer", "{{name}} didn't answer", { name: check.name }), explanation: check.error, evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
+  }
+  const answered = check.title
+    ? t("localDomains.openStep.answeredTitle", "{{name}} answered HTTP {{status}}: {{title}}", { name: check.name, status: String(check.status), title: check.title })
+    : t("localDomains.openStep.answered", "{{name}} answered HTTP {{status}}", { name: check.name, status: String(check.status) });
   const https = check.url.startsWith("https:");
   if (check.status >= 500) return { ...base, status: "fail", summary: answered, evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
-  if (https && !check.trusted) return { ...base, status: "warn", summary: `${answered}. Browsers warn about its certificate until this computer trusts it.`, evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
+  if (https && !check.trusted) return { ...base, status: "warn", summary: t("localDomains.openStep.untrusted", "{{answer}}. Browsers warn about its certificate until this computer trusts it.", { answer: answered }), evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
   return { ...base, status: check.status >= 400 ? "warn" : "pass", summary: answered, evidence: [{ command: check.url, output: "" }], elapsedMs: check.ms };
 }
 
@@ -327,14 +336,14 @@ export type Verdict = { tone: "ok" | "warn" | "danger"; title: string; body: str
 
 /** One sentence for where things stand, after the steps. */
 export function setupVerdict(s: DomainsStatus): Verdict {
-  if (s.starting) return { tone: "warn", title: "Local domains are starting", body: null };
-  if (s.http.port == null && s.https.port == null) return { tone: "danger", title: "Local domains aren't listening", body: "Free one of the ports in step 1, then turn Local domains off and on again." };
+  if (s.starting) return { tone: "warn", title: t("localDomains.setupVerdict.starting", "Local domains are starting"), body: null };
+  if (s.http.port == null && s.https.port == null) return { tone: "danger", title: t("localDomains.setupVerdict.notListening", "Local domains aren't listening"), body: t("localDomains.setupVerdict.freePort", "Free one of the ports in step 1, then turn Local domains off and on again.") };
 
-  if (!s.authority || s.https.port == null) return { tone: "warn", title: "Names open over HTTP", body: "HTTPS needs a certificate authority and port 443 or 8443." };
+  if (!s.authority || s.https.port == null) return { tone: "warn", title: t("localDomains.setupVerdict.http", "Names open over HTTP"), body: t("localDomains.setupVerdict.httpsNeeds", "HTTPS needs a certificate authority and port 443 or 8443.") };
   if (!s.trusted) {
     return s.http.port != null
-      ? { tone: "warn", title: "Names open over HTTP", body: "Trust the certificate authority to open them over HTTPS without a warning." }
-      : { tone: "warn", title: "Names open over HTTPS with a warning", body: "Browsers warn about the names' certificates until this computer trusts the certificate authority." };
+      ? { tone: "warn", title: t("localDomains.setupVerdict.http", "Names open over HTTP"), body: t("localDomains.setupVerdict.trustHint", "Trust the certificate authority to open them over HTTPS without a warning.") }
+      : { tone: "warn", title: t("localDomains.setupVerdict.httpsWarning", "Names open over HTTPS with a warning"), body: t("localDomains.setupVerdict.untrusted", "Browsers warn about the names' certificates until this computer trusts the certificate authority.") };
   }
-  return { tone: "ok", title: "Names open over HTTPS without a warning", body: s.redirects ? "Plain HTTP redirects to HTTPS." : null };
+  return { tone: "ok", title: t("localDomains.setupVerdict.https", "Names open over HTTPS without a warning"), body: s.redirects ? t("localDomains.setupVerdict.redirects", "Plain HTTP redirects to HTTPS.") : null };
 }

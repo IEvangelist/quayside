@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobFacts } from "./ai";
+import { t } from "./i18n";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. It leaves the machine only when OpenTelemetry
@@ -209,7 +210,7 @@ export function errorTrace(error: unknown): string | null {
  * with its stack trace (and the component stack, for a crashed view).
  */
 export function recordUiError(operation: string, error: unknown, detail?: string, componentStack?: string | null) {
-  const trace = [errorTrace(error), componentStack?.trim() ? `Component stack:\n${componentStack.replace(/^\n+/, "")}` : null].filter(Boolean).join("\n\n");
+  const trace = [errorTrace(error), componentStack?.trim() ? `${t("diagnostics.uiError.componentStack", "Component stack:")}\n${componentStack.replace(/^\n+/, "")}` : null].filter(Boolean).join("\n\n");
   ipc.push({
     id: `ipc-${++ipcSeq}`,
     at: Date.now(),
@@ -238,13 +239,13 @@ export function reportUncaughtErrors() {
   window.addEventListener("error", (e) => {
     // Resizing can trip ResizeObserver's loop notice; it's harmless and constant.
     if (/ResizeObserver loop/.test(e.message)) return;
-    recordUiError("uncaught error", e.error ?? e.message, e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined);
+    recordUiError("uncaught error", e.error ?? e.message, e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined); // i18n-ignore: an operation's name, kept as is like a command's in the log and its spans
   });
   window.addEventListener("unhandledrejection", (e) => {
     const reason: unknown = e.reason;
     // Failed backend calls are already in the log, recorded when they returned.
     if (reason && typeof reason === "object" && !(reason instanceof Error) && "code" in reason) return;
-    recordUiError("unhandled rejection", reason);
+    recordUiError("unhandled rejection", reason); // i18n-ignore: an operation's name, as above
   });
 }
 
@@ -413,30 +414,24 @@ export function operationStats(calls: Call[]): OperationStats[] {
 }
 
 export function formatDuration(ms: number) {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+  if (ms < 1000) return t("diagnostics.duration.ms", "{{ms}} ms", { ms: String(Math.round(ms)) });
+  if (ms < 60_000) return t("diagnostics.duration.seconds", "{{seconds}} s", { seconds: (ms / 1000).toFixed(ms < 10_000 ? 2 : 1) });
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
-  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+  return t("diagnostics.duration.minutes", "{{minutes}}m {{seconds}}s", { minutes: String(minutes), seconds: String(seconds).padStart(2, "0") });
 }
-
-const CALL_KIND_NAME: Record<CallKind, string> = {
-  command: "engine command",
-  stream: "engine stream",
-  http: "network request",
-  ipc: "app call",
-  mcp: "agent request",
-  dockerApi: "Docker client request",
-  extension: "extension call", // i18n-ignore: what Diagnose tells the AI, not shown
-};
 
 /** A failed call as Diagnose's facts: what ran, how it ended and what it printed. */
 export function callFacts(c: Call): JobFacts {
-  const status = c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"} ${c.status}` : null;
+  const status = c.status ? t("diagnostics.facts.status", { command: "Exit code {{status}}", stream: "Exit code {{status}}", other: "Status {{status}}" }, { select: c.kind, status: c.status }) : null;
   return {
-    kind: CALL_KIND_NAME[c.kind],
+    kind: t(
+      "diagnostics.facts.kind",
+      { command: "engine command", stream: "engine stream", http: "network request", ipc: "app call", mcp: "agent request", dockerApi: "Docker client request", other: "extension call" },
+      { select: c.kind },
+    ),
     title: c.operation,
-    error: c.error ?? "It failed without a message.",
+    error: c.error ?? t("diagnostics.facts.noMessage", "It failed without a message."),
     detail: [c.detail !== c.operation ? c.detail : null, status].filter(Boolean).join("\n") || null,
     output: (c.output ?? "").split("\n").slice(-60),
     startedMs: c.at,
@@ -449,25 +444,43 @@ const ISSUE_OUTPUT_CHARS = 3000;
 
 /** The title and body for a GitHub issue about a failed call, details already masked. */
 export function callIssue(c: Call, about: { version: string | null; engine: string; platform: string }) {
-  const firstLine = (c.error ?? "failed").split("\n")[0];
+  const firstLine = (c.error ?? t("diagnostics.issue.failed", "failed")).split("\n")[0];
   const title = `${c.operation}: ${firstLine}`.slice(0, 120);
   const output = c.output ? (c.output.length > ISSUE_OUTPUT_CHARS ? `…${c.output.slice(-ISSUE_OUTPUT_CHARS)}` : c.output) : null;
   const fence = (text: string) => ["```", text.replaceAll("```", "`\u200b``"), "```"];
+  const status = c.status ? t("diagnostics.issue.status", { command: "Exit code: {{status}}", stream: "Exit code: {{status}}", other: "Status: {{status}}" }, { select: c.kind, status: c.status }) : null;
+  const failedCall = t(
+    "diagnostics.issue.failedCall",
+    {
+      command: "The engine command that failed",
+      stream: "The engine stream that failed",
+      http: "The network request that failed",
+      ipc: "The app call that failed",
+      mcp: "The agent request that failed",
+      dockerApi: "The Docker client request that failed",
+      other: "The extension call that failed",
+    },
+    { select: c.kind },
+  );
   const body = [
-    "**What were you doing?**",
+    `**${t("diagnostics.issue.doing", "What were you doing?")}**`,
     "",
     "",
-    "**What did you expect to happen?**",
+    `**${t("diagnostics.issue.expected", "What did you expect to happen?")}**`,
     "",
     "",
-    `**The ${CALL_KIND_NAME[c.kind]} that failed**`,
-    ...fence([c.detail, c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"}: ${c.status}` : null, `Error: ${c.error ?? "none"}`, `Took: ${c.durationMs} ms`].filter(Boolean).join("\n")),
-    ...(output ? ["", "**Output**", ...fence(output)] : []),
+    `**${failedCall}**`,
+    ...fence(
+      [c.detail, status, t("diagnostics.issue.error", "Error: {{error}}", { error: c.error ?? t("diagnostics.issue.noError", "none") }), t("diagnostics.issue.took", "Took: {{ms}} ms", { ms: String(c.durationMs) })]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+    ...(output ? ["", `**${t("diagnostics.issue.output", "Output")}**`, ...fence(output)] : []),
     "",
     "---",
-    `Quayside ${about.version || "(unknown version)"} · ${about.engine} · ${about.platform}`,
+    `Quayside ${about.version || t("diagnostics.issue.unknownVersion", "(unknown version)")} · ${about.engine} · ${about.platform}`,
     "",
-    "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks.",
+    t("diagnostics.issue.secrets", "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks."),
   ].join("\n");
   return { title, body };
 }

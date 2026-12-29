@@ -1,3 +1,4 @@
+// i18n-ignore-file: a test, whose names and fixtures nobody reads in the app
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { fileType } from "./fileTypes";

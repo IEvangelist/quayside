@@ -1,4 +1,5 @@
 /** Cloud networks: site-to-site links from a container network (`src-tauri/src/cloudnet`). */
+import { t } from "./i18n";
 
 export type CloudProtocol = "wireguard" | "ipsec";
 export type CloudProvider = "azure" | "aws" | "gcp" | "selfHosted";
@@ -74,10 +75,12 @@ export interface ConnectOutcome {
 }
 
 export const PROVIDERS: { id: CloudProvider; label: string; protocol: CloudProtocol; guide: string }[] = [
+  // i18n-ignore-start: cloud names
   { id: "azure", label: "Azure", protocol: "ipsec", guide: "azure" },
   { id: "aws", label: "AWS", protocol: "ipsec", guide: "aws" },
   { id: "gcp", label: "Google Cloud", protocol: "ipsec", guide: "google-cloud" },
-  { id: "selfHosted", label: "Self-hosted", protocol: "wireguard", guide: "self-hosted" },
+  // i18n-ignore-end
+  { id: "selfHosted", get label() { return t("cloudnet.provider.selfHosted", "Self-hosted"); }, protocol: "wireguard", guide: "self-hosted" },
 ];
 
 /** Splits a field of ranges, servers or domains on commas, spaces and new lines. */

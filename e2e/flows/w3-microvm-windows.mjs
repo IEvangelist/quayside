@@ -349,7 +349,8 @@ export const a11y = [
   {
     id: "microvm-mismatch",
     route: "?scenario=w3-microvm-windows-mismatch&flags=microvm-sandboxes#/sandboxes",
-    steps: [{ wait: 600 }, { click: 'li:has-text("NVX runtime") button:has-text("Download")' }, { click: '[role=alertdialog] button:has-text("Download")' }, { wait: 4_000 }],
+    // By their places, since the `pseudo` mode renames them: the runtime's Download, then its confirmation's.
+    steps: [{ wait: 600 }, { click: "li.storage-row:has(.microvm-tag) button:has(svg.lucide-download)" }, { click: "[role=alertdialog] .dialog-actions button:last-child" }, { wait: 4_000 }],
     probe: ".microvm-detail",
   },
   {

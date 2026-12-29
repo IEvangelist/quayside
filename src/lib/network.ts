@@ -3,7 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { call } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { formatLocale } from "./locale";
 import { POLICY_EVENT } from "./policy";
 
 /** Network settings: the proxy, its sign-in and added certificates (`src-tauri/src/http`). */
@@ -154,7 +156,12 @@ export function useInspection() {
   return useQuery({ queryKey: INSPECTION_KEY, queryFn: () => networkApi.inspect(false), staleTime: 10 * 60_000, refetchOnWindowFocus: false });
 }
 
-export const modeLabels: Record<ProxyMode, string> = { system: "System", manual: "Manual", pac: "PAC Script", off: "Off" };
+export const modeLabels: Record<ProxyMode, string> = {
+  get system() { return t("network.modeLabels.system", "System"); },
+  get manual() { return t("network.modeLabels.manual", "Manual"); },
+  get pac() { return t("network.modeLabels.pac", "PAC Script"); },
+  get off() { return t("network.modeLabels.off", "Off"); },
+};
 
 /** The fields a mode reads. Fields for other modes keep their values but don't count. */
 export function sameSettings(a: NetworkSettings, b: NetworkSettings): boolean {
@@ -163,34 +170,40 @@ export function sameSettings(a: NetworkSettings, b: NetworkSettings): boolean {
 
 /** What's missing before a mode can be saved, or null when it's ready. The backend checks the rest. */
 export function missingField(s: NetworkSettings): string | null {
-  if (s.mode === "manual" && !s.httpProxy.trim() && !s.httpsProxy.trim()) return "Enter a proxy address, such as http://proxy.contoso.com:8080.";
-  if (s.mode === "pac" && !s.pacUrl.trim()) return "Enter the auto-config script's address, such as http://wpad.contoso.com/wpad.dat.";
+  if (s.mode === "manual" && !s.httpProxy.trim() && !s.httpsProxy.trim()) return t("network.missingField.proxy", "Enter a proxy address, such as {{example}}.", { example: "http://proxy.contoso.com:8080" });
+  if (s.mode === "pac" && !s.pacUrl.trim()) return t("network.missingField.pacUrl", "Enter the auto-config script's address, such as {{example}}.", { example: "http://wpad.contoso.com/wpad.dat" });
   return null;
 }
 
 /** "Docker Hub and GitHub Container Registry", in a sentence. */
 export function joinNames(names: string[]): string {
   if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return t("network.joinNames.joined", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
 }
 
 /** How the usual addresses connect, grouped: "Docker Hub and GitHub Container Registry connect through proxy:8080. Quayside updates connect directly." */
 export function routeSentence(routes: NetworkRoute[]): string {
   const groups = new Map<string, string[]>();
   for (const r of routes) groups.set(r.proxy ?? "", [...(groups.get(r.proxy ?? "") ?? []), r.label]);
-  return [...groups.entries()].map(([proxy, labels]) => `${joinNames(labels)} ${labels.length === 1 ? "connects" : "connect"} ${proxy ? `through ${proxy}` : "directly"}.`).join(" ");
+  return [...groups.entries()]
+    .map(([proxy, labels]) =>
+      proxy
+        ? t("network.routeSentence.through", { one: "{{names}} connects through {{proxy}}.", other: "{{names}} connect through {{proxy}}." }, { count: labels.length, names: joinNames(labels), proxy })
+        : t("network.routeSentence.direct", { one: "{{names}} connects directly.", other: "{{names}} connect directly." }, { count: labels.length, names: joinNames(labels) }),
+    )
+    .join(" ");
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const date = (ms: number) => new Intl.DateTimeFormat(formatLocale(), { dateStyle: "medium" }).format(ms);
 
 /** A certificate's dates as a lamp tone and a word, per the Lamp Rule. */
 export function expiry(cert: CertificateInfo, now = Date.now()): { tone: "ok" | "warn" | "danger"; label: string; detail: string } {
-  if (cert.notAfterMs < now) return { tone: "danger", label: "Expired", detail: `Expired ${date.format(cert.notAfterMs)}` };
-  if (cert.notBeforeMs > now) return { tone: "warn", label: "Not yet valid", detail: `Valid from ${date.format(cert.notBeforeMs)}` };
+  if (cert.notAfterMs < now) return { tone: "danger", label: t("network.expiry.expired", "Expired"), detail: t("network.expiry.expiredOn", "Expired {{date}}", { date: date(cert.notAfterMs) }) };
+  if (cert.notBeforeMs > now) return { tone: "warn", label: t("network.expiry.notYetValid", "Not yet valid"), detail: t("network.expiry.validFrom", "Valid from {{date}}", { date: date(cert.notBeforeMs) }) };
   const days = Math.floor((cert.notAfterMs - now) / DAY);
-  if (days <= 30) return { tone: "warn", label: "Expires soon", detail: days === 0 ? "Expires today" : `Expires in ${days} ${days === 1 ? "day" : "days"}` };
-  return { tone: "ok", label: "Valid", detail: `Valid until ${date.format(cert.notAfterMs)}` };
+  if (days <= 30) return { tone: "warn", label: t("network.expiry.soon", "Expires soon"), detail: t("network.expiry.expiresIn", { "=0": "Expires today", one: "Expires in {{count}} day", other: "Expires in {{count}} days" }, { count: days }) };
+  return { tone: "ok", label: t("network.expiry.valid", "Valid"), detail: t("network.expiry.validUntil", "Valid until {{date}}", { date: date(cert.notAfterMs) }) };
 }
 
 /** `88:F6:AF:03:…`, as certificate viewers show a fingerprint; `groups` keeps the first few. */

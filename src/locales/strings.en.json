@@ -1,7 +1,565 @@
 {
+	"activity": {
+		"agentJob": {
+			"askedBy": "Asked by {{client}}.",
+			"title": "{{title}} · asked by {{client}}"
+		},
+		"backup": {
+			"notDone": {
+				"other": "The scheduled backup of {{volume}} failed",
+				"skipped": "Skipped the scheduled backup of {{volume}}"
+			},
+			"skippedMessage": "Skipped. {{message}}",
+			"viewBackups": "View Backups"
+		},
+		"build": {
+			"done": "Built {{name}}",
+			"failed": "Couldn't build {{name}}",
+			"title": "Build {{name}}",
+			"unnamed": "image",
+			"viewBuild": "View Build",
+			"viewImage": "View Image",
+			"viewImages": "View Images"
+		},
+		"failure": {
+			"title": "{{title}} failed"
+		},
+		"install": {
+			"done": {
+				"install": "{{engine}} is installed",
+				"other": "{{engine}} is updated"
+			}
+		},
+		"prepare": {
+			"ready": "{{engine}} is ready"
+		},
+		"pull": {
+			"done": "Pulled {{reference}}",
+			"viewImages": "View Images"
+		},
+		"push": {
+			"available": "It's now available from {{registry}}.",
+			"done": "Pushed {{reference}}"
+		},
+		"trace": {
+			"done": {
+				"other": "{{title}}: not reachable",
+				"pass": "{{title}}: reachable",
+				"warn": "{{title}}: reachable, with a warning"
+			},
+			"starting": "Starting the trace…",
+			"verdict": {
+				"other": "Not reachable. {{summary}}",
+				"pass": "Reachable. {{summary}}",
+				"warn": "Reachable, with a warning. {{summary}}"
+			},
+			"viewTrace": "View Trace"
+		},
+		"transfer": {
+			"allowedRegistries": "See Allowed Registries",
+			"failed": {
+				"other": "Couldn't push {{reference}}",
+				"pull": "Couldn't pull {{reference}}"
+			},
+			"networkDoctor": "Run Network Doctor",
+			"refused": {
+				"other": "{{registry}} turned the push down. Sign in with an account that can write to this repository.",
+				"pull": "{{registry}} turned the request down. Sign in if the image is private, and check the name and tag."
+			},
+			"signIn": "Sign In…",
+			"title": {
+				"other": "Push {{reference}}",
+				"pull": "Pull {{reference}}"
+			}
+		},
+		"transferSummary": {
+			"ofAbout": "{{bytes}} of about {{total}}",
+			"starting": "Starting…",
+			"written": "{{bytes}} written"
+		},
+		"watch": {
+			"rebuild": "Rebuild {{name}}",
+			"viewWatch": "View Watch"
+		}
+	},
+	"ai": {
+		"stateLine": {
+			"almostReady": "Almost ready",
+			"off": "Off",
+			"ready": "Ready: {{provider}}"
+		}
+	},
+	"allowlist": {
+		"refusal": {
+			"policy": "Your organization doesn't allow images from {{registry}} ({{key}}).",
+			"unknownRegistry": "Quayside can't tell which registry {{reference}} comes from, and your organization limits the registries it uses ({{key}}).",
+			"wslContainers": "Windows doesn't allow WSL Containers to use images from {{registry}} ({{key}})."
+		}
+	},
+	"apps": {
+		"appLamp": {
+			"fileMissing": "File missing",
+			"initFailed": "Init failed",
+			"partial": "{{up}} of {{total}} running",
+			"starting": "Starting",
+			"stopped": "Stopped",
+			"unhealthy": "Unhealthy"
+		},
+		"roleLabel": {
+			"init": "Init",
+			"main": "Main",
+			"sidecar": "Sidecar"
+		},
+		"roleNote": {
+			"init": "Runs once, before what waits on it",
+			"sidecar": "Shares another container's network",
+			"sidecarOf": "Shares {{main}}'s network"
+		},
+		"serviceLamp": {
+			"completed": "Completed",
+			"creating": "Creating",
+			"failedExit": "Failed (exit {{code}})",
+			"initRunning": "Running",
+			"initializing": "Initializing",
+			"notStarted": "Not started",
+			"pending": "Pending",
+			"scaledToZero": "Scaled to 0",
+			"unschedulable": "Can't be scheduled"
+		}
+	},
+	"askContext": {
+		"contextLabel": {
+			"page": "{{page}} page",
+			"subject": "{{page}} {{name}}"
+		},
+		"pages": {
+			"ai": "AI",
+			"app": "App",
+			"apps": "Apps",
+			"build": "Build",
+			"builds": "Builds",
+			"container": "Container",
+			"containers": "Containers",
+			"deploy": "Deploy",
+			"diagnostics": "Diagnostics",
+			"explore": "Explore",
+			"image": "Image",
+			"images": "Images",
+			"network": "Network",
+			"networks": "Networks",
+			"security": "Security",
+			"settings": "Settings",
+			"storage": "Storage",
+			"testSession": "Test session",
+			"tests": "Tests",
+			"volume": "Volume",
+			"volumes": "Volumes"
+		},
+		"starterQuestions": {
+			"appMemory": "Which service in {{name}} uses the most memory?",
+			"appReady": "Is {{name}} ready for everyday use?",
+			"appRunning": "Why isn't everything in {{name}} running?",
+			"appsRunning": "Which apps aren't fully running, and why?",
+			"attention": "What needs my attention?",
+			"buildFailed": "Why did this build fail?",
+			"buildSlow": "Why did this build take so long?",
+			"buildSmaller": "How can I make this image smaller?",
+			"buildsFailed": "Why did my last build fail?",
+			"buildsFaster": "How can I make my builds faster?",
+			"containerHealthy": "Is {{name}} healthy?",
+			"containerReach": "Can {{name}} reach the services it needs?",
+			"containerSlow": "Why is {{name}} slow?",
+			"containersMemory": "Which containers use the most memory?",
+			"containersRestarting": "Why do my containers keep restarting?",
+			"freeUp": "Free up 10 GB",
+			"imageSafe": "Is {{name}} safe to run?",
+			"imageSmaller": "How can I make {{name}} smaller?",
+			"imageUsers": "What uses {{name}}?",
+			"imagesDelete": "Which images can I delete?",
+			"imagesLargest": "Which images are the largest, and why?",
+			"networkContainers": "Which containers are on {{name}}?",
+			"networkReach": "Can the containers on {{name}} reach each other?",
+			"securityFirst": "Which vulnerabilities should I fix first?",
+			"securityRisk": "Which running containers are most at risk?",
+			"storageMost": "What's taking the most space?",
+			"storageUnused": "Which images haven't been used in a while?",
+			"volumeDelete": "What uses {{name}}, and is it safe to delete?",
+			"volumeSpace": "How much space does {{name}} take?",
+			"webReachDb": "Why can't web reach db?"
+		}
+	},
+	"assistSession": {
+		"compactTokens": {
+			"millions": "{{number}}M",
+			"thousands": "{{number}}k"
+		},
+		"sentSummary": {
+			"facts": "Sent to {{provider}}: Quayside's instructions and the facts below.",
+			"hidden": {
+				"one": "{{count}} value that looked secret was hidden first.",
+				"other": "{{count}} values that looked secret were hidden first."
+			},
+			"nothingHidden": "Nothing in it looked secret.",
+			"questions": {
+				"one": "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} follow-up question.",
+				"other": "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} follow-up questions."
+			},
+			"results": {
+				"one": "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} tool result.",
+				"other": "Sent to {{provider}}: Quayside's instructions and the facts below and {{count}} tool results."
+			},
+			"resultsAndQuestions": {
+				"one": "Sent to {{provider}}: Quayside's instructions and the facts below, {{results}} and {{count}} follow-up question.",
+				"other": "Sent to {{provider}}: Quayside's instructions and the facts below, {{results}} and {{count}} follow-up questions."
+			},
+			"toolResults": {
+				"one": "{{count}} tool result",
+				"other": "{{count}} tool results"
+			}
+		},
+		"turnStatus": {
+			"asking": "Asking…",
+			"sending": "Sending…"
+		},
+		"usageLine": {
+			"credits": {
+				"one": "{{tokens}} · {{credits}} AI credit",
+				"other": "{{tokens}} · {{credits}} AI credits"
+			},
+			"noCredits": "{{tokens}} · no AI credits",
+			"tokens": {
+				"one": "{{input}} token in, {{output}} out",
+				"other": "{{input}} tokens in, {{output}} out"
+			},
+			"underCredits": "{{tokens}} · under 0.01 AI credits"
+		}
+	},
+	"backgroundDiagnosis": {
+		"notice": {
+			"body": "Open Quayside to read why.",
+			"read": "Read Answer",
+			"title": "Quayside looked into: {{insight}}",
+			"toast": "Read the answer on the AI page."
+		}
+	},
+	"buildkit": {
+		"bakePicker": {
+			"file": "Choose a Bake file",
+			"filter": "Bake files",
+			"folder": "Choose a folder with a Bake file"
+		},
+		"bakeTask": {
+			"done": "Baked {{label}}",
+			"title": "Bake {{label}} in {{folder}}",
+			"view": "View Bake"
+		},
+		"builderName": {
+			"invalid": "“{{name}}” isn't a builder name. Use letters, digits, dots, dashes and underscores, starting with a letter or digit.",
+			"missing": "Name the builder.",
+			"taken": "There's already a builder called {{name}}. Choose another name."
+		},
+		"cache": {
+			"badReference": "“{{reference}}” isn't an image reference. Use the form registry.example.com/team/app-cache:latest.",
+			"noFolder": "Choose a folder for the cache.",
+			"noReference": "Enter the image reference the cache lives at.",
+			"notFullPath": "Choose a cache folder by its full path, without commas or quotes."
+		},
+		"cachedSteps": {
+			"noSteps": "No steps",
+			"noneCached": "No steps cached of {{total}}",
+			"someCached": "{{cached}} of {{total}} steps cached"
+		},
+		"duration": {
+			"minutes": "{{minutes}}m {{seconds}}s",
+			"seconds": "{{seconds}} s"
+		},
+		"endpoint": {
+			"badHost": "“{{host}}” isn't a host name or address.",
+			"badPort": "“{{port}}” isn't a port. Use a number from 1 to 65535.",
+			"badUser": "“{{user}}” isn't a user name for SSH.",
+			"missing": "Enter where BuildKit answers.",
+			"noPort": "Add the port BuildKit listens on, as in tcp://buildkit.example.com:1234.",
+			"scheme": "Use tcp://host:port for a BuildKit daemon that listens on TCP, or ssh://user@host for one Quayside reaches over SSH."
+		},
+		"runLine": {
+			"status": {
+				"cancelled": "{{name}}: stopped",
+				"failed": "{{name}}: failed",
+				"other": "{{name}}: cut short",
+				"running": "{{name}}: building",
+				"succeeded": "{{name}}: built"
+			},
+			"step": "{{name}}: step {{index}} of {{total}}, {{instruction}}"
+		}
+	},
 	"calls": {
 		"kind": {
 			"extension": "Extension"
+		}
+	},
+	"cli": {
+		"pathHint": {
+			"add": "Add it to your PATH, then open a new terminal.",
+			"addWithLink": "Add it to your PATH, then open a new terminal. macOS asks for your password to add the link in {{folder}}.",
+			"flatpak": "From a terminal, run it through Flatpak: {{command}}.",
+			"found": "A new terminal finds it at {{command}}.",
+			"installer": "The installer put it on your PATH.",
+			"otherFirst": "A new terminal runs a different quayside first, at {{command}}. Remove that one, or move it after Quayside's on your PATH.",
+			"package": "It's installed with Quayside's package, as {{command}}.",
+			"quayside": "Quayside put it on your PATH.",
+			"what": "Check on Quayside and its containers from a terminal with {{status}}, {{ps}} or {{logs}}, and script them with {{json}}."
+		},
+		"pathLamp": {
+			"flatpak": "Runs through Flatpak",
+			"missing": "Not on your PATH",
+			"otherFirst": "Another quayside comes first",
+			"ready": "On your PATH"
+		}
+	},
+	"cloudnet": {
+		"provider": {
+			"selfHosted": "Self-hosted"
+		}
+	},
+	"clusterSetup": {
+		"nodesText": {
+			"agents": {
+				"one": "1 server and {{count}} agent",
+				"other": "1 server and {{count}} agents"
+			},
+			"server": "1 server"
+		},
+		"runStepLine": {
+			"failed": "{{step}} failed",
+			"seconds": "{{seconds}} s",
+			"skipped": "skipped"
+		},
+		"runtimeName": {
+			"containers": "containers",
+			"containersOn": "containers on {{engine}}",
+			"wsl": "a WSL distro"
+		},
+		"supportLabel": {
+			"endOfLife": "End of life",
+			"endsSoon": "Support ends soon",
+			"supported": "Supported"
+		},
+		"supportLine": {
+			"ended": "Support ended {{date}}",
+			"ends": "Support ends {{date}}",
+			"until": "Supported until {{date}}"
+		}
+	},
+	"compare": {
+		"sizeChange": {
+			"same": "same size"
+		},
+		"whatChanged": {
+			"content": "content",
+			"linkTarget": "link target",
+			"list": "{{items}} and {{last}}",
+			"owner": "owner",
+			"permissions": "permissions",
+			"size": "size",
+			"type": "type"
+		}
+	},
+	"compatibility": {
+		"cellLabel": {
+			"notSupported": "Not supported",
+			"planned": "Planned",
+			"verified": "Verified"
+		}
+	},
+	"containerize": {
+		"folderPicker": {
+			"title": "Choose a project folder to containerize"
+		},
+		"joinNames": {
+			"list": "{{names}} and {{last}}"
+		},
+		"stateWords": {
+			"changed": "Differs",
+			"new": "New",
+			"same": "In folder"
+		}
+	},
+	"contextMenu": {
+		"edit": {
+			"copy": "Copy",
+			"cut": "Cut",
+			"label": "Edit",
+			"paste": "Paste",
+			"selectAll": "Select All"
+		},
+		"selection": {
+			"copy": "Copy",
+			"label": "Selection"
+		}
+	},
+	"convert": {
+		"deployTarget": {
+			"needsKubectl": "Quayside needs kubectl to deploy. Get it in Settings > Kubernetes.",
+			"noKubectl": "Quayside works with Kubernetes through kubectl, and it isn't on PATH.",
+			"ownCluster": "Quayside's cluster",
+			"ownNotRunning": "Quayside's cluster isn't running. Start it first.",
+			"ownStarting": "Quayside's cluster is starting."
+		},
+		"listOf": {
+			"and": "{{items}} and {{last}}"
+		},
+		"namespaceProblem": {
+			"characters": "Lowercase letters, digits and dashes, starting and ending with a letter or digit.",
+			"empty": "Enter a namespace.",
+			"tooLong": "Up to 63 characters."
+		},
+		"ownState": {
+			"failed": "Didn't start",
+			"notInstalled": "Not set up",
+			"running": "Running",
+			"starting": "Starting",
+			"stopped": "Stopped"
+		},
+		"reportSummary": {
+			"changed": {
+				"one": "{{count}} that change",
+				"other": "{{count}} that change"
+			},
+			"check": {
+				"one": "{{count}} to check",
+				"other": "{{count}} to check"
+			},
+			"kept": {
+				"one": "{{count}} kept",
+				"other": "{{count}} kept"
+			},
+			"leftOut": {
+				"one": "{{count}} left out",
+				"other": "{{count}} left out"
+			},
+			"nothing": "Nothing changes meaning"
+		}
+	},
+	"craft": {
+		"verdictText": {
+			"fix": {
+				"one": "Fix {{count}} thing before publishing",
+				"other": "Fix {{count}} things before publishing"
+			},
+			"fixWith": {
+				"one": "Fix {{count}} thing before publishing ({{details}})",
+				"other": "Fix {{count}} things before publishing ({{details}})"
+			},
+			"ready": "Ready to publish",
+			"readyWith": "Ready to publish ({{details}})",
+			"unknown": {
+				"one": "{{count}} not checked yet",
+				"other": "{{count}} not checked yet"
+			},
+			"warnings": {
+				"one": "{{count}} warning",
+				"other": "{{count}} warnings"
+			}
+		}
+	},
+	"debugShell": {
+		"enginesText": {
+			"every": "every Linux engine",
+			"list": "{{engines}} and {{last}}",
+			"none": "no engine"
+		},
+		"strategyNames": {
+			"copy": "Copy In",
+			"toolbox": "Toolbox"
+		},
+		"toolGroups": {
+			"capture": "Capture",
+			"files": "Files",
+			"more": "More",
+			"names": "Names",
+			"network": "Network",
+			"paths": "Paths",
+			"processes": "Processes",
+			"sockets": "Sockets",
+			"system": "System",
+			"text": "Text"
+		},
+		"toolboxes": {
+			"busyboxSize": "about 2 MB",
+			"busyboxSummary": "{{tools}} and about 400 more",
+			"netshootSize": "about 160 MB",
+			"netshootSummary": "{{tools}} and other network tools"
+		}
+	},
+	"devcontainers": {
+		"busyLamp": {
+			"action": {
+				"other": "Rebuilding…",
+				"remove": "Removing…",
+				"start": "Starting…",
+				"stop": "Stopping…"
+			},
+			"step": "{{step}}…"
+		},
+		"copyCommand": {
+			"copied": "Copied the VS Code command",
+			"paste": "Paste it in a terminal to open the dev container."
+		},
+		"devLamp": {
+			"configError": "Config error",
+			"unreadable": "Can't read config"
+		},
+		"forget": {
+			"failed": "Couldn't forget {{name}}"
+		},
+		"openFolder": {
+			"failed": "Quayside can't open that as a dev container",
+			"title": "Open a Folder with a Dev Container"
+		},
+		"openVsCode": {
+			"buildsFirst": "VS Code builds the container first, then opens it in a new window.",
+			"copyCommand": "Copy Command",
+			"failed": "Couldn't open {{name}} in VS Code",
+			"newWindow": "It opens in a new window.",
+			"opening": "Opening {{name}} in VS Code"
+		},
+		"remove": {
+			"againListed": "It stays listed here, and Rebuild creates it again.",
+			"againOpen": "Open it in VS Code, or open its folder here, to create it again.",
+			"bodyContainer": "Its container is deleted, with anything changed inside it outside {{folder}}. Your folder and its devcontainer.json stay. {{again}}",
+			"bodyContainers": "Its containers and network are deleted. Volumes keep their data, and your folder and its devcontainer.json stay. {{again}}",
+			"confirmContainer": "Remove Container",
+			"confirmContainers": "Remove Containers",
+			"titleContainer": "Remove {{name}}'s container?",
+			"titleContainers": "Remove {{name}}'s containers?"
+		},
+		"run": {
+			"done": {
+				"other": "Rebuilt {{name}}",
+				"remove": "Removed {{name}}",
+				"start": "Started {{name}}",
+				"stop": "Stopped {{name}}"
+			},
+			"task": {
+				"other": "Rebuild {{name}}",
+				"remove": "Remove {{name}}",
+				"start": "Start {{name}}",
+				"stop": "Stop {{name}}"
+			},
+			"view": "View Dev Container"
+		},
+		"sourceSummary": {
+			"configError": "devcontainer.json has an error",
+			"configMissing": "devcontainer.json is missing",
+			"features": {
+				"one": "{{source}} + {{count}} feature",
+				"other": "{{source}} + {{count}} features"
+			}
+		},
+		"stepLine": {
+			"doneTime": "{{step}} ({{seconds}} s)",
+			"failed": "{{step}} failed",
+			"failedWhy": "{{step}} failed: {{summary}}"
 		}
 	},
 	"diagnostics": {
@@ -9,13 +567,103 @@
 			"kind": {
 				"extensions": "Extensions"
 			}
+		},
+		"duration": {
+			"minutes": "{{minutes}}m {{seconds}}s",
+			"ms": "{{ms}} ms",
+			"seconds": "{{seconds}} s"
+		},
+		"facts": {
+			"kind": {
+				"command": "engine command",
+				"dockerApi": "Docker client request",
+				"http": "network request",
+				"ipc": "app call",
+				"mcp": "agent request",
+				"other": "extension call",
+				"stream": "engine stream"
+			},
+			"noMessage": "It failed without a message.",
+			"status": {
+				"command": "Exit code {{status}}",
+				"other": "Status {{status}}",
+				"stream": "Exit code {{status}}"
+			}
+		},
+		"issue": {
+			"doing": "What were you doing?",
+			"error": "Error: {{error}}",
+			"expected": "What did you expect to happen?",
+			"failed": "failed",
+			"failedCall": {
+				"command": "The engine command that failed",
+				"dockerApi": "The Docker client request that failed",
+				"http": "The network request that failed",
+				"ipc": "The app call that failed",
+				"mcp": "The agent request that failed",
+				"other": "The extension call that failed",
+				"stream": "The engine stream that failed"
+			},
+			"noError": "none",
+			"output": "Output",
+			"secrets": "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks.",
+			"status": {
+				"command": "Exit code: {{status}}",
+				"other": "Status: {{status}}",
+				"stream": "Exit code: {{status}}"
+			},
+			"took": "Took: {{ms}} ms",
+			"unknownVersion": "(unknown version)"
+		},
+		"uiError": {
+			"componentStack": "Component stack:"
+		}
+	},
+	"dictation": {
+		"mic": {
+			"failed": "Dictation didn't work",
+			"notAllowed": "Quayside wasn't allowed to use the microphone. Allow it in your system's privacy settings and try again.",
+			"notFound": "No microphone was found.",
+			"speechNotAllowed": "Quayside wasn't allowed to use speech recognition. Allow it in System Settings › Privacy & Security.",
+			"speechStopped": "Speech recognition stopped: {{error}}."
+		},
+		"voiceModel": {
+			"downloadAction": "Download Model",
+			"downloadBody": "A one-time {{size}} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.",
+			"downloadTitle": "Download the speech model for dictation?",
+			"downloadTitleNamed": "Download {{name}} for dictation?",
+			"jobTitle": "Download the speech model",
+			"ready": "Dictation is ready",
+			"removeAction": "Remove Model",
+			"removeBody": "Quayside deletes its copy. Dictation with the on-device model asks to download it again the next time you use it.",
+			"removeBodyFreeing": "Quayside deletes its copy, freeing {{size}}. Dictation with the on-device model asks to download it again the next time you use it.",
+			"removeFailed": "Couldn't remove the speech model",
+			"removeTitle": "Remove the speech model?",
+			"removeTitleNamed": "Remove {{name}}?",
+			"sizeUnknown": "about 500 MB"
 		}
 	},
 	"dockerApi": {
+		"apiLine": {
+			"clients": {
+				"one": "On. {{count}} client connected.",
+				"other": "On. {{count}} clients connected."
+			},
+			"failed": "The Docker API couldn't start.",
+			"off": "Off. Docker clients can't reach Quayside's engine.",
+			"on": "On.",
+			"starting": "Starting…"
+		},
 		"endpoint": {
 			"copy": "Copy DOCKER_HOST for {{pipe}}",
 			"default": "the default pipe",
 			"own": "Quayside's pipe"
+		},
+		"endpointState": {
+			"failed": "Couldn't open",
+			"listening": "Listening",
+			"off": "Off",
+			"skipped": "Left alone"
 		}
 	},
 	"dockerClients": {
@@ -44,6 +692,317 @@
 			"self": "Finds this pipe by itself. Leave DOCKER_HOST unset.",
 			"served": "Reads no pipe from DOCKER_HOST. Leave it unset and it uses Windows' default pipe, which Quayside serves now.",
 			"taken": "Reads no pipe from DOCKER_HOST, so it uses Windows' default pipe, which another program holds now."
+		}
+	},
+	"dockerPipes": {
+		"holderLabel": {
+			"account": "Another account holds it",
+			"anotherProgram": "In use by another program",
+			"sandboxed": "A sandboxed program holds it"
+		},
+		"pipeWarnings": {
+			"own": "Quayside's pipe",
+			"windowsDefault": "Windows' default Docker pipe"
+		}
+	},
+	"dockerfileDocs": {
+		"form": {
+			"entrypointArgs": "{{form}} (arguments for ENTRYPOINT)",
+			"exec": "{{form}} (exec form)",
+			"execNoShell": "{{form}} (exec form, no shell)",
+			"shell": "{{form}} (shell form)",
+			"shellThroughSh": "{{form}} (shell form, through /bin/sh -c)"
+		},
+		"instruction": {
+			"add": {
+				"checksum": "A URL is downloaded without any check unless you give --checksum.",
+				"preferCopy": "Use COPY for plain files, so readers don't have to wonder what ADD does with them.",
+				"summary": "Like COPY, but it also unpacks local tar archives and can download URLs or Git repositories."
+			},
+			"arg": {
+				"history": "Values are recorded in the image's history. Use RUN --mount=type=secret for secrets.",
+				"scope": "An ARG before the first FROM is only in scope for FROM lines. Declare it again inside a stage to use it there.",
+				"summary": "A build-time variable, set with docker build --build-arg. It isn't in the running container."
+			},
+			"cmd": {
+				"lastOnly": "Only the last CMD in a stage counts.",
+				"signals": "In shell form the shell is process 1 and doesn't pass SIGTERM on, so docker stop waits 10 seconds, then kills the app.",
+				"summary": "The default command when a container starts. docker run arguments replace it.",
+				"withEntrypoint": "With an ENTRYPOINT, CMD becomes its default arguments."
+			},
+			"copy": {
+				"manifestsFirst": "Copy dependency manifests and install before copying the rest, so code changes don't reinstall everything.",
+				"severalSources": "With several sources, the destination must end in /.",
+				"summary": "Copies files from the build context, or from another stage with --from, into the image.",
+				"wholeContext": "COPY . copies the whole build context except what .dockerignore leaves out."
+			},
+			"entrypoint": {
+				"mixedForms": "An exec-form ENTRYPOINT with a shell-form CMD receives /bin/sh -c and the command as arguments.",
+				"override": "Override it with docker run --entrypoint.",
+				"shellForm": "In shell form it ignores CMD and docker run arguments, and your program isn't process 1.",
+				"summary": "The program the container always runs. docker run arguments, or CMD, are passed to it."
+			},
+			"env": {
+				"keyValue": "Prefer key=value; the old ENV key value form sets one variable.",
+				"secrets": "ENV values are saved in the image. Anyone who pulls it can read them, so never put secrets here.",
+				"summary": "Sets environment variables for the steps after it and for containers made from the image."
+			},
+			"expose": {
+				"publish": "Publishing happens with docker run -p or in compose, not here.",
+				"summary": "Documents which port the app listens on. It doesn't publish the port on your computer."
+			},
+			"from": {
+				"argScope": "ARGs declared before the first FROM can only be used in FROM lines.",
+				"freshStage": "Each FROM starts fresh: files, ENV and ARG from earlier stages don't carry over unless you COPY --from them.",
+				"summary": "Starts a build stage from an image, or from an earlier stage by its name. The last stage is the image you get.",
+				"untagged": "Without a tag you get :latest, which changes when the publisher releases."
+			},
+			"healthcheck": {
+				"kubernetes": "Kubernetes ignores it and uses probes.",
+				"summary": "A command the engine runs inside the container to tell whether the app is healthy.",
+				"tool": "The command needs a tool the image has: curl isn't in slim or distroless images."
+			},
+			"label": {
+				"oci": "Registries and scanners read the org.opencontainers.image.* labels.",
+				"summary": "Adds metadata to the image, such as its source, version and license."
+			},
+			"maintainer": {
+				"summary": "Deprecated. Use the org.opencontainers.image.authors label."
+			},
+			"onbuild": {
+				"hidden": "It runs in someone else's build, where it's easy to miss. Most images don't need it.",
+				"summary": "An instruction saved in the image that runs when another Dockerfile builds FROM it."
+			},
+			"run": {
+				"cache": "Docker reuses a RUN's cached layer while its text and everything before it are unchanged, even if the internet has moved on.",
+				"cd": "cd only lasts for that RUN. Use WORKDIR to change folders for what follows.",
+				"cleanUp": "Files deleted in a later RUN are still stored in the earlier layer. Clean up in the same RUN that made them.",
+				"summary": "Runs a command at build time and saves what it changed as a new layer."
+			},
+			"shell": {
+				"pipefail": "With pipefail, a failure anywhere in a pipe fails the RUN, not only the last command.",
+				"summary": "Changes the shell that shell-form instructions run through."
+			},
+			"stopsignal": {
+				"otherSignal": "Set it when your program shuts down cleanly on a signal other than SIGTERM, as nginx does with SIGQUIT.",
+				"summary": "The signal docker stop sends to ask the container to exit."
+			},
+			"user": {
+				"afterRoot": "Put it after steps that need root, such as installing packages.",
+				"root": "Without USER the container runs as root.",
+				"summary": "The user (and group) that later steps and the container's process run as."
+			},
+			"volume": {
+				"anonymous": "Every docker run creates another anonymous volume unless you name one.",
+				"laterChanges": "Changes a later RUN makes in that folder are thrown away.",
+				"summary": "Marks a folder as a mount point, so the engine creates an anonymous volume there when nothing is mounted."
+			},
+			"workdir": {
+				"absolute": "Use an absolute path: a relative one depends on the base image's working folder.",
+				"summary": "Sets the folder that RUN, CMD, ENTRYPOINT, COPY and ADD work in, creating it if needed."
+			}
+		},
+		"learn": {
+			"argEnv": {
+				"lifetime": "ARG exists only while building and is set with --build-arg. ENV is saved in the image and set in every container.",
+				"scope": "An ARG before the first FROM is visible only to FROM lines. Declare it again in a stage to use it there. Neither is a place for secrets: use RUN --mount=type=secret.",
+				"title": "ARG and ENV"
+			},
+			"cmdEntrypoint": {
+				"override": "docker run image extra replaces CMD with extra and keeps ENTRYPOINT. Use ENTRYPOINT for a program that always runs, and CMD for what people may want to change.",
+				"roles": "ENTRYPOINT is the program a container always runs. CMD is the default: a whole command when there's no ENTRYPOINT, or the default arguments when there is one.",
+				"title": "CMD and ENTRYPOINT"
+			},
+			"copyAdd": {
+				"title": "COPY and ADD",
+				"which": "COPY copies files and folders. ADD also unpacks tar archives and downloads URLs. Use COPY unless you want one of those, and give a URL --checksum."
+			},
+			"execShell": {
+				"exec": "Exec form ([\"program\", \"arg\"]) starts your program directly, so it is process 1 and receives SIGTERM when the container stops.",
+				"shell": "Shell form (program arg) runs through /bin/sh -c. You get variables, pipes and &&, but the shell is process 1 and doesn't pass signals on. When you need the shell, start the command with exec.",
+				"title": "Exec form and shell form"
+			},
+			"exposeVolume": {
+				"title": "EXPOSE and VOLUME",
+				"what": "EXPOSE documents a port; it doesn't publish one. VOLUME makes the engine create an anonymous volume at that folder when nothing is mounted there, and throws away later build changes inside it."
+			},
+			"layers": {
+				"cleanUp": "Each RUN, COPY and ADD makes a layer. A file deleted in a later layer is still stored in the one that added it, so clean up in the same RUN.",
+				"order": "Docker reuses cached layers until one changes, then rebuilds everything after it. Put what changes least (dependency installs) before what changes most (your code).",
+				"title": "Layers and the build cache"
+			},
+			"multiStage": {
+				"how": "Build in a stage that has compilers and SDKs, then start a new stage from a small runtime image and COPY --from only what runs. The final image is the last stage.",
+				"title": "Multi-stage builds"
+			}
+		}
+	},
+	"doctor": {
+		"hop": {
+			"engine": "Where {{engine}} runs",
+			"host": "This computer",
+			"newContainer": "A new container",
+			"proxy": "The proxy",
+			"proxyAt": "The proxy at {{proxy}}",
+			"target": "The target"
+		},
+		"job": {
+			"checked": "Network Doctor checked the way to {{to}}",
+			"title": "Network Doctor: {{from}} to {{to}}"
+		},
+		"markdown": {
+			"engine": "Engine: {{engine}}",
+			"from": "From: {{from}}",
+			"noProxy": "Proxy: none",
+			"proxy": "Proxy: {{proxy}}",
+			"title": "Network Doctor: {{from}} to {{to}}",
+			"to": "To: {{to}}",
+			"when": "When: {{time}}"
+		},
+		"toast": {
+			"verdict": {
+				"other": "Network Doctor: the way out is broken",
+				"pass": "Network Doctor: the way out works",
+				"warn": "Network Doctor: the way out works, with a warning"
+			},
+			"viewResult": "View Result"
+		},
+		"verdict": {
+			"fail": "The way out is broken",
+			"pass": "The way out works",
+			"warn": "The way out works, with a warning"
+		}
+	},
+	"efficiency": {
+		"buildChange": {
+			"larger": "image {{size}} larger",
+			"sameScore": "same efficiency",
+			"sameSize": "same size",
+			"sameWaste": "same wasted space",
+			"scoreDown": "efficiency down {{points}} points",
+			"scoreUp": "efficiency up {{points}} points",
+			"smaller": "image {{size}} smaller",
+			"wasteDown": "wasted space down {{size}}",
+			"wasteUp": "wasted space up {{size}}"
+		}
+	},
+	"endpoints": {
+		"freeing": {
+			"dynamicRange": "Move the dynamic range back",
+			"dynamicRangeDetail": "Windows lends ports from {{start}} up here, so its reserved blocks can land on ports like 3000, 5000 and 8080. Its default starts at {{default}}. Restart Windows after changing it.",
+			"keepPort": "Keep one port for good",
+			"keepPortDetail": "Reserve the port yourself while Windows NAT is stopped. It then shows here as reserved by an administrator: Windows NAT leaves it alone, and your program can still listen on it.",
+			"keepPortExample": "Reserve the port you use, here 8080, while Windows NAT is stopped. It then shows here as reserved by an administrator: Windows NAT leaves it alone, and your program can still listen on it.",
+			"restartNat": "Free the ranges now",
+			"restartNatDetail": "Restarting Windows NAT releases the blocks it reserved. Containers and WSL lose their network while it's stopped, and now and then only get it back after Windows restarts."
+		},
+		"program": {
+			"unnamed": "A program Quayside can't name",
+			"withPid": "{{name}} (PID {{pid}})"
+		},
+		"range": {
+			"span": "{{start}} to {{end}}"
+		}
+	},
+	"energy": {
+		"batteryShare": {
+			"percent": "{{percent}}% of the battery an hour",
+			"underTenth": "under 0.1% of the battery an hour"
+		},
+		"formatCpus": {
+			"cpus": "{{cpus}} CPUs",
+			"none": "no CPU",
+			"share": "{{percent}}% of a CPU"
+		},
+		"formatWatts": {
+			"underHundredth": "<0.01 W",
+			"watts": "{{watts}} W"
+		},
+		"processesMissing": {
+			"sentence": {
+				"other": "Quayside didn't find {{engine}}'s processes on this computer, so only the container is estimated.",
+				"s": "Quayside didn't find {{engine}}' processes on this computer, so only the container is estimated."
+			}
+		},
+		"sharedNote": {
+			"engine": "shared with another engine",
+			"wslDistros": "shared with your other WSL distros"
+		},
+		"sourceSentence": {
+			"battery": "Estimated from CPU time, with the processor's power ({{rated}}) measured from the battery's discharge.",
+			"model": {
+				"laptop": "Estimated from CPU time and a model of a {{rated}} laptop processor.",
+				"other": "Estimated from CPU time and a model of a {{rated}} desktop processor."
+			},
+			"process": "Engines' figures are macOS's own energy counts. Containers' are estimated from their CPU time.",
+			"rapl": "Estimated from CPU time, with the processor's power ({{rated}}) measured by its energy counter."
+		}
+	},
+	"engine": {
+		"elsewhere": {
+			"reason": {
+				"apple": "Needs a Mac with Apple silicon.",
+				"other": "Isn't available on this computer.",
+				"wslc": "Runs only on Windows."
+			}
+		}
+	},
+	"engineNetwork": {
+		"certificatesHint": {
+			"added": {
+				"one": "New containers get this computer's trusted certificates and the added certificate in one bundle, mounted read-only at {{path}}, with {{variables}} pointing at it. Java's trust store isn't covered.",
+				"other": "New containers get this computer's trusted certificates and the {{count}} added certificates in one bundle, mounted read-only at {{path}}, with {{variables}} pointing at it. Java's trust store isn't covered."
+			},
+			"none": "No certificates are added, so new containers keep their own. Add one above and they get it with this computer's trusted certificates."
+		},
+		"listOf": {
+			"joined": "{{items}} and {{last}}"
+		},
+		"proxyHint": {
+			"loopback": "{{host}} is on this computer, so containers get it at {{dockerHost}}, or {{podmanHost}} on Podman. Containers of Docker Engine in a WSL distro can't reach it there.",
+			"none": "No proxy is set in Settings > Network, so new containers get nothing from this yet.",
+			"passed": "Containers you run, apps you start and Docker API clients get HTTP_PROXY, HTTPS_PROXY and NO_PROXY for {{host}}, unless they set their own.",
+			"signInLeftOut": "Your proxy sign-in stays out, since anyone who can inspect a container can read its variables."
+		},
+		"proxyTopic": {
+			"check": "Check {{name}} again",
+			"empty": "No engine is installed here yet. Once one is, its proxy and certificates show here.",
+			"label": "Engines",
+			"reads": "Quayside's proxy and certificates",
+			"restart": "Restart {{engine}}"
+		},
+		"runNote": {
+			"both": "Proxy and certificates passed in",
+			"certificates": "Certificates passed in",
+			"detail": {
+				"anyProxy": "This container gets HTTP_PROXY, HTTPS_PROXY and NO_PROXY for the proxy, from Settings > Network. Variables you set here win.",
+				"both": "This container gets HTTP_PROXY, HTTPS_PROXY and NO_PROXY for {{host}}, and the added certificates at {{path}}, from Settings > Network. Variables you set here win.",
+				"bothAnyProxy": "This container gets HTTP_PROXY, HTTPS_PROXY and NO_PROXY for the proxy, and the added certificates at {{path}}, from Settings > Network. Variables you set here win.",
+				"other": "This container gets the added certificates at {{path}}, from Settings > Network. Variables you set here win.",
+				"proxy": "This container gets HTTP_PROXY, HTTPS_PROXY and NO_PROXY for {{host}}, from Settings > Network. Variables you set here win."
+			},
+			"proxy": "Proxy passed in"
+		},
+		"stateWord": {
+			"applied": "Applied",
+			"differs": "Differs",
+			"failed": "Couldn't check",
+			"needsRestart": "Needs restart",
+			"notApplied": "Not applied",
+			"setElsewhere": "Set elsewhere",
+			"stopped": "Not running",
+			"unsupported": "Not supported"
+		},
+		"stoppingSentence": {
+			"andMore": {
+				"one": "{{names}} and {{count}} more",
+				"other": "{{names}} and {{count}} more"
+			},
+			"named": {
+				"one": "Running container {{list}} stops; ones with a restart policy start again.",
+				"other": "Running containers {{list}} stop; ones with a restart policy start again."
+			},
+			"none": "No containers are running, so nothing stops."
 		}
 	},
 	"engines": {
@@ -209,22 +1168,561 @@
 			"placeholder": "Install from an image, like docker/disk-usage-extension:0.2.9",
 			"placeholderQuayside": "Install from an image, a Quayside or Docker Desktop extension"
 		},
+		"permissionLines": {
+			"backend": {
+				"=1": "Its backend runs a container with Docker Compose.",
+				"other": "Its backend runs {{count}} containers with Docker Compose."
+			},
+			"backendImages": {
+				"=1": "Its backend runs a container with Docker Compose from {{images}}.",
+				"other": "Its backend runs {{count}} containers with Docker Compose from {{images}}."
+			},
+			"docker": "It can run docker commands and list containers and images on the engine.",
+			"dockerSocket": "Its backend mounts the engine's Docker socket, so it can control every container.",
+			"hostAccess": "Its backend reaches the host: {{access}}.",
+			"hostBinaries": "It can run {{binaries}} on this PC, as you.",
+			"ports": "Its backend publishes {{ports}}.",
+			"privileged": "Its backend runs privileged.",
+			"uiFrom": "Its UI comes from {{source}}.",
+			"uiInQuayside": "Its UI runs in Quayside, on an origin of its own."
+		},
 		"subtitle": "Docker Desktop extensions, on every engine",
 		"subtitleQuayside": "Quayside and Docker Desktop extensions"
 	},
+	"features": {
+		"command": {
+			"label": {
+				"on": "Turn Off {{feature}}",
+				"other": "Turn On {{feature}}"
+			}
+		},
+		"lock": {
+			"label": {
+				"environment": "Turned on by {{variable}}",
+				"other": "Set by your organization"
+			}
+		}
+	},
+	"fileTypes": {
+		"access": {
+			"everyoneElse": "Everyone else",
+			"file": {
+				"other": "No access",
+				"r": "Read",
+				"rw": "Read, edit",
+				"rwx": "Read, edit, run",
+				"rx": "Read, run",
+				"w": "Edit",
+				"wx": "Edit, run",
+				"x": "Run"
+			},
+			"folder": {
+				"other": "No access",
+				"r": "See contents",
+				"rw": "See contents, add and remove",
+				"rwx": "See contents, add and remove, open",
+				"rx": "See contents, open",
+				"w": "Add and remove",
+				"wx": "Add and remove, open",
+				"x": "Open"
+			},
+			"group": "Group",
+			"link": "Link",
+			"owner": "Owner",
+			"runnable": {
+				"anyoneEdits": "Runnable · anyone can edit",
+				"groupEdits": "Runnable · group can edit",
+				"none": "Runnable · no access",
+				"other": "Runnable · others can read",
+				"ownerOnly": "Runnable · owner only",
+				"readOnly": "Runnable · read-only"
+			},
+			"summary": {
+				"anyoneAdds": "Anyone can add files",
+				"anyoneEdits": "Anyone can edit",
+				"groupEdits": "Group can edit",
+				"none": "No access",
+				"other": "Others can read",
+				"ownerOnly": "Owner only",
+				"readOnly": "Read-only"
+			},
+			"unknown": "Unknown"
+		},
+		"kind": {
+			"archive": "{{format}} archive",
+			"audio": "{{format}} audio",
+			"batchScript": "Batch script",
+			"bitmap": "Bitmap image",
+			"certificate": "Certificate",
+			"certificateBundle": "Certificate bundle",
+			"certificateOrKey": "{{format}} certificate or key",
+			"config": "Config",
+			"database": "Database",
+			"environment": "Environment",
+			"executable": "Executable",
+			"file": "File",
+			"folder": "Folder",
+			"groups": "Groups",
+			"header": "{{language}} header",
+			"hosts": "Hosts file",
+			"icon": "Icon",
+			"ignoreRules": "Ignore rules",
+			"image": "{{format}} image",
+			"library": "Library",
+			"license": "License",
+			"link": "Link",
+			"log": "Log",
+			"package": "{{format}} package",
+			"passwordHashes": "Password hashes",
+			"privateKey": "Private key",
+			"productDatabase": "{{product}} database",
+			"program": "Program",
+			"project": "{{language}} project",
+			"properties": "Properties",
+			"propertyList": "Property list",
+			"readme": "Readme",
+			"schema": "{{format}} schema",
+			"script": "{{shell}} script",
+			"sharedLibrary": "Shared library",
+			"shellProfile": "Shell profile",
+			"shellScript": "Shell script",
+			"text": "Text",
+			"userAccounts": "User accounts",
+			"video": "{{format}} video",
+			"webArchive": "Web archive",
+			"withComments": "{{format}} with comments"
+		}
+	},
+	"fonts": {
+		"choice": {
+			"default": {
+				"other": "{{font}} (default)",
+				"prose": "Same as interface (default)"
+			},
+			"notInstalled": "{{font}} (not installed)"
+		}
+	},
+	"format": {
+		"age": {
+			"compact": {
+				"d": "{{n}}d",
+				"h": "{{n}}h",
+				"m": "{{n}}m",
+				"mo": "{{n}}mo",
+				"other": "{{n}}y",
+				"w": "{{n}}w"
+			},
+			"now": "now"
+		}
+	},
+	"gpuCheck": {
+		"job": {
+			"check": "Check GPU on {{engine}}",
+			"checked": "Checked GPUs on {{engine}}"
+		}
+	},
+	"gpus": {
+		"chip": {
+			"title": "{{gpus}}, with {{apis}}."
+		},
+		"devices": {
+			"chosen": {
+				"one": "GPU {{names}}",
+				"other": "GPUs {{names}}"
+			},
+			"count": {
+				"one": "{{count}} GPU",
+				"other": "{{count}} GPUs"
+			},
+			"every": "Every GPU",
+			"list": "{{names}} and {{last}}",
+			"none": "No GPU"
+		},
+		"line": {
+			"driver": "driver {{version}}"
+		},
+		"memory": {
+			"gb": "{{size}} GB",
+			"mb": "{{size}} MB",
+			"own": "{{size}} memory",
+			"shared": "shares {{size}} of system memory"
+		},
+		"phrase": {
+			"everyGpu": "every GPU",
+			"noGpu": "no GPU"
+		},
+		"reach": {
+			"both": "{{first}} and {{second}}",
+			"cdiDevices": "CDI devices",
+			"cudaThroughCdi": "CUDA through CDI"
+		},
+		"readiness": {
+			"noGpu": "No GPU",
+			"notRunning": "Not running",
+			"ready": "Ready",
+			"setup": "Needs setup",
+			"unknown": "Can't tell",
+			"unsupported": "Not supported"
+		}
+	},
+	"graphExport": {
+		"png": {
+			"notEncoded": "The image couldn't be encoded."
+		}
+	},
+	"handoff": {
+		"prompt": {
+			"asked": "I asked Quayside's assistant \"{{question}}\" about my containers on {{engine}}. Its answer:",
+			"pickUp": "Pick it up from here with the quayside MCP tools. Check that the answer still holds against what's running now before changing anything; Quayside asks me before each change.",
+			"ran": "Quayside's assistant ran {{assist}} on {{subject}} ({{engine}}). Its answer:",
+			"shortened": "(Shortened. The whole answer is on the clipboard.)",
+			"shortenedCli": "(Shortened.)"
+		}
+	},
+	"helm": {
+		"changeSummary": {
+			"added": {
+				"one": "{{count}} added",
+				"other": "{{count}} added"
+			},
+			"changed": {
+				"one": "{{count}} changed",
+				"other": "{{count}} changed"
+			},
+			"nothing": "Nothing changes",
+			"removed": {
+				"one": "{{count}} removed",
+				"other": "{{count}} removed"
+			}
+		},
+		"releaseNameProblem": {
+			"characters": "Lowercase letters, digits, hyphens and dots, starting and ending with a letter or digit.",
+			"empty": "Enter a name.",
+			"tooLong": "Up to 53 characters."
+		}
+	},
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
+	},
+	"imageUpdates": {
+		"checkJob": {
+			"all": "Check images for updates",
+			"reference": "Check {{reference}} for an update"
+		},
+		"checkLine": {
+			"available": "{{reference}}: update available",
+			"availablePublished": "{{reference}}: update available, published {{when}}",
+			"cantCheck": "{{reference}}: can't check. {{message}}"
+		},
+		"getCosign": {
+			"confirmAction": "Download cosign",
+			"confirmBody": "Quayside downloads cosign {{version}}, the Sigstore project's signing tool, from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it in Settings > Images.",
+			"confirmTitle": "Get cosign?",
+			"job": "Get cosign",
+			"ready": "cosign is ready"
+		},
+		"jobTitle": {
+			"rollBack": "Roll back {{reference}}",
+			"update": "Update {{reference}}"
+		},
+		"nameList": {
+			"and": "{{names}} and {{last}}",
+			"more": "{{names}} and {{count}} more"
+		},
+		"outcomeToast": {
+			"kept": "The previous image is kept until {{date}} in case you roll back.",
+			"recreated": "Recreated {{names}}.",
+			"restored": {
+				"one": "{{names}} has the data from before the update again.",
+				"other": "{{names}} have the data from before the update again."
+			},
+			"rolledBack": "Rolled back {{reference}}",
+			"rolledBackPartly": {
+				"one": "Rolled back {{reference}}, but {{count}} container wasn't recreated",
+				"other": "Rolled back {{reference}}, but {{count}} containers wasn't recreated"
+			},
+			"updated": "Updated {{reference}}",
+			"updatedPartly": {
+				"one": "Updated {{reference}}, but {{count}} container wasn't recreated",
+				"other": "Updated {{reference}}, but {{count}} containers wasn't recreated"
+			},
+			"view": "View"
+		},
+		"runCheck": {
+			"checking": {
+				"one": "Checking {{count}} tag…",
+				"other": "Checking {{count}} tags…"
+			}
+		},
+		"sizeDelta": {
+			"same": "same size"
+		},
+		"summaryText": {
+			"available": {
+				"one": "{{available}} of {{count}} tag can be updated, checked in {{seconds}} s.",
+				"other": "{{available}} of {{count}} tags can be updated, checked in {{seconds}} s."
+			},
+			"problems": {
+				"one": "{{count}} tag couldn't be checked.",
+				"other": "{{count}} tags couldn't be checked."
+			},
+			"upToDate": {
+				"=1": "The tag is up to date, checked in {{seconds}} s.",
+				"other": "All {{count}} tags are up to date, checked in {{seconds}} s."
+			}
+		},
+		"summaryToast": {
+			"available": {
+				"=1": "An image can be updated",
+				"other": "{{count}} images can be updated"
+			},
+			"problems": {
+				"one": "{{count}} tag couldn't be checked",
+				"other": "{{count}} tags couldn't be checked"
+			},
+			"problemsHint": "The Updates column says why.",
+			"upToDate": "Every image is up to date",
+			"view": "View Updates"
+		},
+		"trustLamp": {
+			"checking": "Checking…",
+			"failed": "Didn't verify",
+			"notChecked": "Not checked",
+			"signed": "Signed",
+			"unsigned": "Not signed",
+			"verified": "Verified"
+		},
+		"updateConfirm": {
+			"action": "Update and Recreate",
+			"body": {
+				"other": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.",
+				"saves": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too. The previous image is kept for 7 days so you can roll back."
+			},
+			"title": {
+				"one": "Update {{reference}} and recreate {{count}} container?",
+				"other": "Update {{reference}} and recreate {{count}} containers?"
+			}
+		},
+		"updateLamp": {
+			"available": "Update available",
+			"availablePublished": "A newer image was published {{when}}",
+			"availableTitle": "A newer image is published under this tag",
+			"cantCheck": "Can't check",
+			"cantCheckTitle": "Quayside couldn't check this image",
+			"checking": "Checking…",
+			"checkingTitle": "Checking for an update",
+			"local": "Built here",
+			"localTitle": "Built on this computer",
+			"upToDate": "Up to date",
+			"upToDateTitle": "Up to date, checked {{when}}"
+		}
 	},
 	"images": {
 		"fitNotRead": "Not read",
 		"runsHere": "Runs Here"
 	},
 	"insights": {
+		"kindWord": {
+			"appChecks": "Checks failing",
+			"buildCache": "Build cache",
+			"cpuPegged": "CPU maxed out",
+			"crashed": "Crashed",
+			"danglingImages": "Unnamed images",
+			"dataDiskFull": "Data disk almost full",
+			"dockerPipeTaken": "Docker pipe taken",
+			"engineIdleCpu": "Busy while idle",
+			"fixableVulnerabilities": "Fixable vulnerabilities",
+			"imagePull": "Image pull failing",
+			"imageUpdates": "Updates available",
+			"logAlert": "Alert rule fired",
+			"lowDisk": "Drive almost full",
+			"memoryGrowing": "Memory growing",
+			"memoryNearLimit": "Memory near limit",
+			"oomKilled": "Out of memory",
+			"portConflict": "Port conflict",
+			"pullNetwork": "Pulls failing",
+			"restartLoop": "Restart loop",
+			"stoppedContainers": "Stopped containers",
+			"unhealthy": "Unhealthy",
+			"unpinnedImage": "Unpinned image",
+			"unschedulable": "Can't be scheduled",
+			"unsignedUpdate": "Update not signed",
+			"unusedImages": "Unused images",
+			"unusedVolumes": "Unused volumes",
+			"updateFixesCritical": "Update fixes criticals",
+			"wslDiskBloat": "WSL disk can shrink",
+			"wslMemoryHeld": "WSL holding memory"
+		},
 		"subject": {
 			"app": "App",
 			"container": "Container",
 			"image": "Image",
 			"pod": "Pod"
+		}
+	},
+	"inspect": {
+		"restartPolicy": {
+			"always": "Always restart",
+			"never": "Never restart",
+			"onFailure": "Restart on failure",
+			"unlessStopped": "Restart unless stopped"
+		}
+	},
+	"kube": {
+		"kubeJob": {
+			"viewApp": "View App"
+		},
+		"readPermissions": {
+			"notAllowed": "This account isn't allowed to do that."
+		},
+		"sinceAgo": {
+			"days": "{{count}}d ago",
+			"hours": "{{count}}h ago",
+			"minutes": "{{count}}m ago",
+			"seconds": "{{count}}s ago"
+		}
+	},
+	"layers": {
+		"progress": {
+			"bytes": "{{done}} of {{size}}",
+			"downloading": {
+				"other": "Downloading layer",
+				"several": "Downloading layer {{layer}} of {{total}}"
+			},
+			"exporting": "Exporting the image…",
+			"reading": {
+				"other": "Reading layer",
+				"several": "Reading layer {{layer}} of {{total}}"
+			},
+			"starting": "Starting…"
+		},
+		"sighting": {
+			"addedBack": "Added back after being removed",
+			"changed": "Changed",
+			"changedMetadata": "Changed metadata",
+			"changedWhat": "Changed {{what}}",
+			"contents": "contents",
+			"created": "Created",
+			"deleted": "Deleted",
+			"firstWritten": "First written",
+			"folderWhiteout": "Deleted with its folder {{folder}}",
+			"mode": "mode {{before}} → {{after}}",
+			"opaque": "{{folder}} was emptied (an opaque folder)",
+			"owner": "owner {{before}} → {{after}}",
+			"replaced": "{{folder}} was replaced by a file",
+			"size": "size {{before}} → {{after}}",
+			"storedAgain": "Same bytes stored again, so the image carries both copies",
+			"target": "target",
+			"type": "type",
+			"whiteout": "Deleted (a whiteout file)"
+		},
+		"sightingLabel": {
+			"added": "Added",
+			"modified": "Modified",
+			"removed": "Removed",
+			"unchanged": "Copied again"
+		}
+	},
+	"list": {
+		"resizer": {
+			"any": "Resize column",
+			"column": "Resize {{column}}"
+		}
+	},
+	"localDomains": {
+		"authorityStep": {
+			"made": "{{name}}, made {{date}}",
+			"makeOne": "Make One makes a new one, which signs only names under {{domain}}.",
+			"making": "Making one…",
+			"none": "There's none, so HTTPS is off",
+			"scope": "It signs only names under {{domain}}, and its certificate says so, so browsers refuse anything it signed for another name. Its key is in this computer's credential store, never in a file.",
+			"title": "Make a certificate authority"
+		},
+		"listenStep": {
+			"capability": "Linux lets only programs with the CAP_NET_BIND_SERVICE capability use ports below 1024. Give it to Quayside with this command, then turn Local domains off and on again.",
+			"failed": "Quayside couldn't take a port for HTTP or HTTPS",
+			"opening": "Opening ports 80 and 443…",
+			"ports": {
+				"both": "HTTP on port {{http}} and HTTPS on port {{https}}, at {{ipv4}}",
+				"http": "HTTP on port {{http}}, at {{ipv4}}",
+				"other": "HTTPS on port {{https}}, at {{ipv4}}"
+			},
+			"portsDualStack": {
+				"both": "HTTP on port {{http}} and HTTPS on port {{https}}, at {{ipv4}} and {{ipv6}}",
+				"http": "HTTP on port {{http}}, at {{ipv4}} and {{ipv6}}",
+				"other": "HTTPS on port {{https}}, at {{ipv4}} and {{ipv6}}"
+			},
+			"title": "Listen on this computer"
+		},
+		"openStep": {
+			"answered": "{{name}} answered HTTP {{status}}",
+			"answeredTitle": "{{name}} answered HTTP {{status}}: {{title}}",
+			"noAnswer": "{{name}} didn't answer",
+			"noNames": "No container has a name yet. One that publishes a web port gets one.",
+			"opening": "Opening {{name}}…",
+			"openingAny": "Opening a name…",
+			"pending": "Check opens {{name}} through Quayside",
+			"title": "Open a name",
+			"untrusted": "{{answer}}. Browsers warn about its certificate until this computer trusts it."
+		},
+		"setupVerdict": {
+			"freePort": "Free one of the ports in step 1, then turn Local domains off and on again.",
+			"http": "Names open over HTTP",
+			"https": "Names open over HTTPS without a warning",
+			"httpsNeeds": "HTTPS needs a certificate authority and port 443 or 8443.",
+			"httpsWarning": "Names open over HTTPS with a warning",
+			"notListening": "Local domains aren't listening",
+			"redirects": "Plain HTTP redirects to HTTPS.",
+			"starting": "Local domains are starting",
+			"trustHint": "Trust the certificate authority to open them over HTTPS without a warning.",
+			"untrusted": "Browsers warn about the names' certificates until this computer trusts the certificate authority."
+		},
+		"trustStep": {
+			"linux": "Quayside can't change Linux's certificate stores itself. Run these in a terminal, then select Check Again.",
+			"macos": "Trust adds it to your login keychain, trusted for SSL. macOS asks for your password.",
+			"notYet": "Not yet: browsers warn about HTTPS until it is",
+			"title": "Trust it on this computer",
+			"trusted": {
+				"macos": "macOS trusts it, so names open over HTTPS without a warning",
+				"other": "This computer trusts it, so names open over HTTPS without a warning",
+				"windows": "Windows trusts it, so names open over HTTPS without a warning"
+			},
+			"waiting": "Waits for a certificate authority",
+			"windows": "Trust adds it to your account's trusted roots. Windows shows a security warning and asks first."
+		}
+	},
+	"logalerts": {
+		"when": {
+			"atLeastStart": {
+				"one": "At least {{count}} match in {{minutes}}",
+				"other": "At least {{count}} matches in {{minutes}}"
+			},
+			"noneStart": "No match for {{minutes}}"
+		}
+	},
+	"logquery": {
+		"builtInField": {
+			"level": "Its level, such as {{example}}",
+			"message": "Its message",
+			"service": "One service's lines, such as {{example}}",
+			"stream": "{{stdout}} or {{stderr}}"
+		},
+		"suggest": {
+			"entries": {
+				"one": "{{n}} entry",
+				"other": "{{n}} entries"
+			},
+			"numberEntries": {
+				"one": "{{n}} entry · number",
+				"other": "{{n}} entries · number"
+			}
+		},
+		"timePreset": {
+			"hourToHalfHour": "From an hour ago to half an hour ago",
+			"last15Minutes": "The last 15 minutes",
+			"last5Minutes": "The last 5 minutes",
+			"lastDay": "The last day",
+			"lastHour": "The last hour"
 		}
 	},
 	"logs": {
@@ -300,6 +1798,91 @@
 				},
 				"none": "no match for {{minutes}}"
 			}
+		},
+		"formatNames": {
+			"text": "Text"
+		},
+		"formatSummary": {
+			"entries": {
+				"one": "{{format}}: {{entries}} entry",
+				"other": "{{format}}: {{entries}} entries"
+			},
+			"more": {
+				"one": "{{format}} + {{count}} more",
+				"other": "{{format}} + {{count}} more"
+			}
+		}
+	},
+	"machines": {
+		"factsLine": {
+			"cpus": {
+				"one": "{{count}} CPU",
+				"other": "{{count}} CPUs"
+			},
+			"disk": "{{size}} on the drive",
+			"memory": "{{size}} memory"
+		},
+		"keepLabel": {
+			"all": "All"
+		},
+		"machineLamp": {
+			"broken": "Broken",
+			"resting": "Resting",
+			"running": "Running",
+			"starting": "Starting",
+			"stopped": "Stopped",
+			"stopping": "Stopping",
+			"unknown": "Unknown",
+			"waking": "Waking"
+		},
+		"nameProblem": {
+			"empty": "Give the machine a name.",
+			"invalid": "Use letters, digits, dots, dashes and underscores, starting with a letter or digit, up to 63 characters.",
+			"taken": "There's already a machine called {{name}}."
+		},
+		"ownerText": {
+			"anotherProgram": "Another program",
+			"kubernetes": "Quayside's Kubernetes cluster"
+		},
+		"providerNoun": {
+			"apple": "Apple container machine",
+			"lima": "Lima instance",
+			"podman": "Podman machine",
+			"wsl": "WSL distro"
+		},
+		"rateText": {
+			"minutesLeft": "{{speed}} · about {{minutes}} min left",
+			"secondsLeft": "{{speed}} · about {{seconds}} s left",
+			"speed": "{{size}}/s"
+		},
+		"reasonText": {
+			"agent": "By an agent",
+			"beforeRestore": "Before a restore"
+		},
+		"reportTitle": {
+			"done": "{{machine}} is done"
+		},
+		"snapshotsText": {
+			"count": {
+				"one": "{{count}} snapshot",
+				"other": "{{count}} snapshots"
+			},
+			"countSize": {
+				"one": "{{count}} snapshot, {{size}}",
+				"other": "{{count}} snapshots, {{size}}"
+			},
+			"none": "No snapshots"
+		},
+		"stepLamp": {
+			"done": "Done",
+			"failed": "Failed",
+			"running": "Running",
+			"skipped": "Skipped",
+			"waiting": "Waiting"
+		},
+		"userProblem": {
+			"invalid": "Use lowercase letters, digits, dashes and underscores, starting with a letter.",
+			"root": "Every distro has {{user}} already. Pick another name, or leave it empty to start as {{user}}."
 		}
 	},
 	"mcp": {
@@ -309,6 +1892,159 @@
 			},
 			"note": {
 				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers."
+			}
+		}
+	},
+	"microvm": {
+		"download": {
+			"confirmAction": "Download",
+			"confirmBody": "A one-time {{size}} download of NVX {{release}} from GitHub: OpenVMM, its Linux kernel and initramfs, and an Ubuntu image. Each file is checked against the SHA-256 Quayside pins before it's kept.",
+			"confirmTitle": "Download the microVM runtime?",
+			"jobTitle": "Download the microVM runtime",
+			"ready": "The microVM runtime is ready",
+			"sizeUnknown": "about 69 MB"
+		},
+		"enableHypervisor": {
+			"confirmAction": "Turn On",
+			"confirmBody": "Windows asks for administrator rights, then turns on the feature microVMs run on. It takes effect after Windows restarts; Quayside doesn't restart it for you.",
+			"confirmTitle": "Turn on {{feature}}?",
+			"failed": "Couldn't turn on {{feature}}"
+		},
+		"hypervisorText": {
+			"off": "Off",
+			"offHint": "An optional Windows feature. Turning it on takes administrator rights and a restart.",
+			"ready": "Ready",
+			"readyHint": "Running. microVMs start on it.",
+			"restart": "Needs a restart",
+			"restartHint": "It's on, but no hypervisor runs yet. Restart Windows, or turn on virtualization in the PC's firmware settings.",
+			"unsupported": "Not here",
+			"unsupportedHint": "microVM sandboxes run on Windows only."
+		},
+		"machineSummary": {
+			"machine": {
+				"one": "{{count}} CPU, {{memory}} memory, {{disk}} GB disk",
+				"other": "{{count}} CPUs, {{memory}} memory, {{disk}} GB disk"
+			},
+			"memoryGb": "{{size}} GB",
+			"memoryMb": "{{size}} MB"
+		},
+		"megabytesText": {
+			"size": "{{size}} MB"
+		},
+		"remove": {
+			"confirmAction": "Remove Runtime",
+			"confirmBody": "Quayside deletes its copy. microVM sandboxes keep their disks and start again once you download it.",
+			"confirmBodyFreeing": "Quayside deletes its copy, freeing {{size}}. microVM sandboxes keep their disks and start again once you download it.",
+			"confirmTitle": "Remove the microVM runtime?",
+			"failed": "Couldn't remove the microVM runtime"
+		}
+	},
+	"mirrors": {
+		"health": {
+			"cantConnect": "Can't connect",
+			"checking": "Checking",
+			"notWorking": "Not working",
+			"plainHttp": "Plain HTTP",
+			"reachable": "Reachable",
+			"warning": "Warning"
+		},
+		"registry": {
+			"kubernetes": "Kubernetes registry"
+		},
+		"topic": {
+			"check": "Check {{name}}'s mirrors again",
+			"empty": "No engine is installed here yet. Once one is, its mirrors show here.",
+			"label": "Engine mirrors",
+			"reads": "Quayside's mirrors",
+			"reloadDocker": "Reload Docker Engine",
+			"restartPodman": "Restart Podman's Service"
+		},
+		"usage": {
+			"served": {
+				"one": "Served {{count}} read for Quayside.",
+				"other": "Served {{count}} reads for Quayside."
+			},
+			"servedLast": {
+				"one": "Served {{count}} read for Quayside, the last {{ago}}.",
+				"other": "Served {{count}} reads for Quayside, the last {{ago}}."
+			},
+			"skipped": "Skipped until {{time}}.",
+			"skippedFor": "Skipped until {{time}}: {{problem}}."
+		}
+	},
+	"models": {
+		"aiBlock": {
+			"embedding": "{{model}} is an embedding model: it turns text into vectors and doesn't answer prompts.",
+			"managed": "Your organization's settings don't allow local models for Quayside's AI."
+		},
+		"appModelLamp": {
+			"notProvided": "Not provided",
+			"provided": "Provided"
+		},
+		"fitExplained": {
+			"estimate": "An estimate: the model's {{size}} of weights, the cache for a {{context}}-token context and working buffers.",
+			"measured": "What the server reports for the model it has loaded.",
+			"unknown": "The server doesn't say how big this model is."
+		},
+		"fitOf": {
+			"cpu": "Runs on the CPU",
+			"fits": "Fits the GPU",
+			"needs": {
+				"measured": "Uses {{size}}",
+				"other": "Needs about {{size}}"
+			},
+			"needsMoreThan": {
+				"measured": "Uses {{size}}, more than {{gpu}}",
+				"other": "Needs about {{size}}, more than {{gpu}}"
+			},
+			"needsMoreThanGpu": {
+				"measured": "Uses {{size}}, more than the GPU has",
+				"other": "Needs about {{size}}, more than the GPU has"
+			},
+			"needsOfGpu": {
+				"measured": "Uses {{size}} of {{gpu}}",
+				"other": "Needs about {{size}} of {{gpu}}"
+			},
+			"partly": "{{percent}}% on the GPU",
+			"unknown": "Size unknown"
+		},
+		"modelFacts": {
+			"parameters": "{{parameters}} parameters"
+		},
+		"nameProblem": {
+			"empty": "Type the model's name.",
+			"invalid": "{{name}} isn't a model name Quayside can use."
+		},
+		"pullSource": {
+			"modelRunner": "Docker Model Runner downloads it from Docker Hub, or Hugging Face for an hf.co name, and keeps it with its other models.",
+			"ollama": "Ollama downloads it from its library at ollama.com and keeps it with its other models."
+		},
+		"pullTitle": {
+			"job": "Pull {{model}} into {{server}}"
+		},
+		"servedBy": {
+			"off": "Local models is off",
+			"ollamaAs": "Ollama, as {{name}}",
+			"whenStarted": "Provided when the app starts"
+		},
+		"serverLamp": {
+			"checking": "Checking",
+			"error": "Can't read it",
+			"exposed": "Open to your network",
+			"needsKey": "Needs a key",
+			"notRunning": "Not running",
+			"running": "Running"
+		},
+		"serversSummary": {
+			"counts": "{{models}} on {{servers}}",
+			"models": {
+				"one": "{{count}} model",
+				"other": "{{count}} models"
+			},
+			"none": "No servers running",
+			"servers": {
+				"one": "{{count}} server",
+				"other": "{{count}} servers"
 			}
 		}
 	},
@@ -365,6 +2101,182 @@
 		"tools": "Tools",
 		"volumes": "Volumes"
 	},
+	"netdiag": {
+		"markdown": {
+			"engine": "Engine: {{engine}}",
+			"fix": "Fix:",
+			"from": "From: {{source}}",
+			"steps": "Steps",
+			"title": "Trace: {{source}} → {{target}}",
+			"to": "To: {{target}}",
+			"toPort": {
+				"other": "To: {{target}}, port {{port}}",
+				"udp": "To: {{target}}, UDP port {{port}}"
+			},
+			"verdict": {
+				"other": "Not reachable",
+				"pass": "Reachable",
+				"warn": "Reachable, with a warning"
+			},
+			"when": "When: {{time}}"
+		},
+		"probeTime": {
+			"ms": "{{ms}} ms",
+			"seconds": "{{seconds}} s",
+			"under": "<10 ms"
+		},
+		"stepStatus": {
+			"fail": "Failed",
+			"pass": "Passed",
+			"pending": "Waiting",
+			"running": "Running",
+			"skipped": "Skipped",
+			"warn": "Warning"
+		},
+		"trace": {
+			"failed": "The trace failed."
+		}
+	},
+	"network": {
+		"expiry": {
+			"expired": "Expired",
+			"expiredOn": "Expired {{date}}",
+			"expiresIn": {
+				"=0": "Expires today",
+				"one": "Expires in {{count}} day",
+				"other": "Expires in {{count}} days"
+			},
+			"notYetValid": "Not yet valid",
+			"soon": "Expires soon",
+			"valid": "Valid",
+			"validFrom": "Valid from {{date}}",
+			"validUntil": "Valid until {{date}}"
+		},
+		"joinNames": {
+			"joined": "{{names}} and {{last}}"
+		},
+		"missingField": {
+			"pacUrl": "Enter the auto-config script's address, such as {{example}}.",
+			"proxy": "Enter a proxy address, such as {{example}}."
+		},
+		"modeLabels": {
+			"manual": "Manual",
+			"off": "Off",
+			"pac": "PAC Script",
+			"system": "System"
+		},
+		"routeSentence": {
+			"direct": {
+				"one": "{{names}} connects directly.",
+				"other": "{{names}} connect directly."
+			},
+			"through": {
+				"one": "{{names}} connects through {{proxy}}.",
+				"other": "{{names}} connect through {{proxy}}."
+			}
+		}
+	},
+	"networkCreate": {
+		"dns": {
+			"notAddress": "{{server}} isn't an IP address. DNS servers are addresses, like {{example}}.",
+			"tooMany": "Containers use at most {{max}} DNS servers."
+		},
+		"driver": {
+			"overlayNoSwarm": "Overlay networks span the computers in a Docker Swarm, and this Docker Engine isn't in one. {{command}} starts one."
+		},
+		"fix": {
+			"use": "Use {{value}}"
+		},
+		"gateway": {
+			"broadcast": "{{gateway}} is the subnet's broadcast address. Use one before it.",
+			"format": "Enter the gateway as an IPv4 address, like {{example}}.",
+			"needsSubnet": "Set a subnet first: the gateway is an address inside it.",
+			"outside": "The gateway has to be inside {{block}}.",
+			"subnetAddress": "{{gateway}} is the subnet's own address. Use one after it, like {{first}}."
+		},
+		"ipRange": {
+			"format": "Enter the IP range as an address and a prefix length, like {{example}}.",
+			"hostBits": "An IP range starts at its first address: use {{block}}.",
+			"needsSubnet": "Set a subnet first: the IP range is part of it.",
+			"notIpv4": "Enter an IPv4 range, like {{example}}.",
+			"outside": "The IP range has to be inside {{block}}."
+		},
+		"ipv6": {
+			"format": "Enter the IPv6 subnet as an address and a prefix length, like {{example}}.",
+			"hostBits": "An IPv6 subnet starts at its first address: use {{block}}.",
+			"isIpv4": "That's an IPv4 subnet. Enter it as the subnet.",
+			"moveToSubnet": "Move to Subnet",
+			"required": "WSL Containers needs an IPv6 subnet for an IPv6 network. Enter one, or use Suggest.",
+			"size": "Use an IPv6 subnet from /32 to /124. Most networks use a /64."
+		},
+		"labels": {
+			"duplicate": "{{key}} is there twice. Give each label a name of its own.",
+			"invalidName": "{{key}} can't be a label name. Label names use letters, numbers, . _ / and -, starting with a letter or number.",
+			"noName": "Give every label a name.",
+			"valueTooLong": "{{key}}'s value has to be one line of up to 1,024 characters."
+		},
+		"name": {
+			"invalid": "Start with a letter or number, then use letters, numbers, _ . or - only.",
+			"missing": "Enter a network name.",
+			"taken": "There's already a network named {{name}}.",
+			"tooLong": "Use 128 characters or fewer."
+		},
+		"parent": {
+			"invalid": "Interface names are up to 15 letters, numbers, _ . or -, like {{example}}.",
+			"standIn": "With no parent interface, {{engine}} makes a stand-in one: containers reach each other but nothing outside.",
+			"standInAnyEngine": "With no parent interface, the engine makes a stand-in one: containers reach each other but nothing outside.",
+			"unknown": "There's no network interface named {{name}} on this computer.",
+			"useIpvlan": "Use IPvlan",
+			"wifi": "{{name}} is Wi-Fi. Access points drop traffic from MAC addresses that didn't connect to them, and macvlan gives each container its own. IPvlan containers share {{name}}'s, so they work over Wi-Fi."
+		},
+		"route": {
+			"through": "a route through {{name}}",
+			"vpn": "a route through a VPN ({{name}})"
+		},
+		"subnet": {
+			"format": "Enter the subnet as an address and a prefix length, like {{example}}.",
+			"hostBits": "A subnet starts at its first address: use {{block}}.",
+			"inUse": "{{name}} already uses {{prefix}}. Choose another subnet, or use Suggest.",
+			"isIpv6": "That's an IPv6 subnet. Turn on IPv6 and enter it as the IPv6 subnet.",
+			"moveToIpv6": "Move to IPv6",
+			"notPrivate": "{{block}} isn't a private range, so containers on this network can't reach the internet addresses in it.",
+			"offParent": "{{parent}} is on {{subnet}}, so containers on this subnet won't reach the devices there.",
+			"overlapsRoute": {
+				"other": "Overlaps {{prefix}}, a route through {{name}}. Containers on this network can't reach addresses in it.",
+				"vpn": "Overlaps {{prefix}}, a route through a VPN ({{name}}). Containers on this network can't reach addresses in it."
+			},
+			"size": "Use a subnet from /8 to /30. A /24 has room for 253 containers."
+		},
+		"toast": {
+			"created": "Created network {{name}}",
+			"open": "Open Network"
+		}
+	},
+	"org": {
+		"intervalText": {
+			"hour": "every hour",
+			"hours": {
+				"one": "every {{count}} hour",
+				"other": "every {{count}} hours"
+			},
+			"minutes": {
+				"one": "every {{count}} minute",
+				"other": "every {{count}} minutes"
+			}
+		}
+	},
+	"packages": {
+		"typeLabel": {
+			"binaries": "Binaries",
+			"githubWorkflows": "GitHub workflows",
+			"kernelModules": "Kernel modules",
+			"linuxKernel": "Linux kernel",
+			"modules": "{{name}} modules",
+			"osPackages": "{{distro}} packages ({{tool}})",
+			"packages": "{{name}} packages",
+			"plugins": "{{name}} plugins"
+		}
+	},
 	"palette": {
 		"extensions": {
 			"openPage": "Open {{page}}",
@@ -377,6 +2289,302 @@
 		"go": {
 			"devices": "Go to Devices",
 			"engines": "Go to Engines"
+		},
+		"watchCommand": {
+			"start": "Start Watching {{app}}",
+			"stop": "Stop Watching {{app}}"
+		},
+		"withAsk": {
+			"title": "Ask Quayside"
+		}
+	},
+	"platform": {
+		"keys": {
+			"alt": "Alt",
+			"backspace": "Backspace",
+			"ctrl": "Ctrl",
+			"enter": "Enter",
+			"esc": "Esc",
+			"shift": "Shift",
+			"space": "Space"
+		},
+		"os": {
+			"credentialStore": {
+				"macos": "your Keychain",
+				"other": "your desktop's keyring (Secret Service)",
+				"windows": "Windows Credential Manager"
+			},
+			"trayArea": {
+				"macos": "the menu bar",
+				"other": "the system tray",
+				"windows": "the notification area"
+			}
+		}
+	},
+	"podman": {
+		"envNameProblem": {
+			"format": "Use letters, numbers and _, not starting with a number."
+		},
+		"memberSummary": {
+			"allRunning": {
+				"one": "{{count}} container running",
+				"other": "{{count}} containers running"
+			},
+			"none": "No containers yet",
+			"someRunning": "{{running}} of {{total}} running"
+		},
+		"nameProblem": {
+			"empty": {
+				"other": "Enter a name for the container.",
+				"pod": "Enter a name for the pod.",
+				"secret": "Enter a name for the secret."
+			},
+			"format": "Start with a letter or number, then use letters, numbers, _ . and - only.",
+			"taken": {
+				"other": "A container named {{name}} already exists.",
+				"pod": "A pod named {{name}} already exists.",
+				"secret": "A secret named {{name}} already exists."
+			},
+			"tooLong": "Use 128 characters or fewer."
+		},
+		"podLamp": {
+			"created": "Created",
+			"degraded": "Degraded",
+			"failed": "Failed",
+			"paused": "Paused",
+			"running": "Running",
+			"stopped": "Stopped",
+			"unknown": "Unknown"
+		},
+		"quadletWhere": {
+			"local": {
+				"other": "Your user's units, in {{dir}}",
+				"system": "System units, in {{dir}}"
+			},
+			"machine": {
+				"other": "Your units in the Podman machine {{machine}}, in {{dir}}",
+				"system": "System units in the Podman machine {{machine}}, in {{dir}}"
+			}
+		},
+		"secretMountProblem": {
+			"choose": "Choose a secret.",
+			"dotDot": "Use a path without ..",
+			"missing": "There's no secret named {{name}}. Make it on the Pods page's Secrets tab first.",
+			"notVariable": "{{name}} can't be a variable's name. Enter one, like {{example}}."
+		},
+		"shortReason": {
+			"linuxOnly": "Linux only",
+			"needsCriu": "Needs CRIU",
+			"needsRoot": "Needs Quayside as root",
+			"needsRootful": "Needs rootful Podman",
+			"needsSystemd": "Needs systemd",
+			"notOnEngine": "Not on {{engine}}",
+			"notOnThisEngine": "Not on this engine",
+			"notOnThisPodman": "Not on this Podman",
+			"remote": "Not on a remote engine"
+		},
+		"startsWhen": {
+			"boot": "at boot",
+			"login": "at login",
+			"machine": "when the machine starts"
+		},
+		"support": {
+			"engineCant": "{{engine}} can't do this. Podman can.",
+			"thisEngineCant": "This engine can't do this. Podman can."
+		},
+		"unitDetail": {
+			"lastRunEnded": "Last run ended with {{result}}",
+			"lastRunFailed": "Its last run failed",
+			"notFound": "Quadlet made no service from it: the file has a mistake",
+			"since": "Since {{since}}",
+			"systemdSays": "systemd says {{load}}"
+		},
+		"unitLamp": {
+			"active": "Active",
+			"failed": "Failed",
+			"inactive": "Inactive",
+			"notLoaded": "Not loaded",
+			"starting": "Starting",
+			"stopping": "Stopping"
+		}
+	},
+	"policy": {
+		"group": {
+			"ai": "AI",
+			"features": "Labs features",
+			"mcp": "MCP server",
+			"network": "Network",
+			"registries": "Registries",
+			"reporting": "Reporting",
+			"settings": "Settings",
+			"tools": "Tools",
+			"updates": "Updates"
+		},
+		"scope": {
+			"text": {
+				"machine": "Every user of this computer",
+				"other": "{{variable}}, for testing",
+				"user": "Your account"
+			}
+		},
+		"value": {
+			"setting": {
+				"locked": "{{value}}, locked",
+				"other": "{{value}}, as a starting value"
+			}
+		}
+	},
+	"portabilityView": {
+		"counts": {
+			"blockers": {
+				"one": "{{count}} blocker",
+				"other": "{{count}} blockers"
+			},
+			"issues": {
+				"one": "{{count}} issue",
+				"other": "{{count}} issues"
+			},
+			"notes": {
+				"one": "{{count}} note",
+				"other": "{{count}} notes"
+			},
+			"unchecked": {
+				"one": "{{count}} not checked",
+				"other": "{{count}} not checked"
+			}
+		},
+		"countsText": {
+			"and": "{{items}} and {{last}}",
+			"nothing": "Nothing to change"
+		},
+		"statusLamp": {
+			"ready": "Ready"
+		},
+		"statusWord": {
+			"ready": "ready"
+		},
+		"verdictLamp": {
+			"blocker": "Blocker",
+			"issue": "Issue",
+			"note": "Note",
+			"unchecked": "Not checked",
+			"works": "Works"
+		}
+	},
+	"preferences": {
+		"accent": {
+			"amber": "Amber",
+			"blue": "Ocean Blue",
+			"graphite": "Graphite",
+			"green": "Evergreen",
+			"maroon": "Maroon",
+			"mondrian": "Mondrian",
+			"orange": "Container Orange",
+			"pinkink": "Pink Ink",
+			"rose": "Rose",
+			"teal": "Harbor Teal",
+			"violet": "Violet"
+		},
+		"palette": {
+			"contrast": "High Contrast",
+			"contrastHint": "Strong rules, full-strength text",
+			"dusk": "Dusk",
+			"duskHint": "Muted plum-gray",
+			"galvanized": "Galvanized",
+			"galvanizedHint": "Cool neutral steel, the default",
+			"graphite": "Graphite",
+			"graphiteHint": "True neutral grays",
+			"harbor": "Harbor",
+			"harborHint": "Slate with a blue cast",
+			"ink": "Ink",
+			"inkHint": "Blackened plum and crisp white, from PinkInk",
+			"linen": "Linen",
+			"linenHint": "Warm paper and charcoal",
+			"midnight": "Midnight",
+			"midnightHint": "Crisp white, near-black",
+			"mondrian": "Mondrian",
+			"mondrianHint": "Deep indigo, after the GitHub Copilot app's theme",
+			"sage": "Sage",
+			"sageHint": "Soft green-gray, easy on the eyes"
+		}
+	},
+	"quaysideExtensions": {
+		"summary": {
+			"appTabs": {
+				"one": "{{count}} app tab",
+				"other": "{{count}} app tabs"
+			},
+			"commands": {
+				"one": "{{count}} command",
+				"other": "{{count}} commands"
+			},
+			"containerTabs": {
+				"one": "{{count}} container tab",
+				"other": "{{count}} container tabs"
+			},
+			"imageTabs": {
+				"one": "{{count}} image tab",
+				"other": "{{count}} image tabs"
+			},
+			"list": "{{parts}} and {{last}}",
+			"nothing": "Adds nothing yet",
+			"pages": {
+				"one": "{{count}} page",
+				"other": "{{count}} pages"
+			},
+			"tools": {
+				"one": "{{count}} agent tool",
+				"other": "{{count}} agent tools"
+			}
+		}
+	},
+	"queries": {
+		"action": {
+			"failed": {
+				"kill": "Couldn't kill {{name}}",
+				"other": "Couldn't resume {{name}}",
+				"pause": "Couldn't pause {{name}}",
+				"restart": "Couldn't restart {{name}}",
+				"start": "Couldn't start {{name}}",
+				"stop": "Couldn't stop {{name}}"
+			}
+		},
+		"createVolume": {
+			"done": "Created volume {{name}}",
+			"failed": "Couldn't create volume {{name}}"
+		},
+		"pin": {
+			"done": {
+				"other": "Unpinned {{name}}",
+				"pin": "Pinned {{name}}"
+			},
+			"failed": {
+				"other": "Couldn't unpin {{name}}",
+				"pin": "Couldn't pin {{name}}"
+			},
+			"stoppedKeeping": "Stopped keeping {{name}}"
+		},
+		"prune": {
+			"done": {
+				"containers": "Removed stopped containers",
+				"danglingImages": "Removed dangling images",
+				"networks": "Removed unused networks",
+				"other": "Cleared the build cache",
+				"unusedImages": "Removed unused images",
+				"volumes": "Removed unused volumes"
+			},
+			"failed": {
+				"containers": "Couldn't remove stopped containers",
+				"danglingImages": "Couldn't remove dangling images",
+				"networks": "Couldn't remove unused networks",
+				"other": "Couldn't clear the build cache",
+				"unusedImages": "Couldn't remove unused images",
+				"volumes": "Couldn't remove unused volumes"
+			}
+		},
+		"remove": {
+			"done": "Removed {{name}}",
+			"failed": "Couldn't remove {{name}}"
 		}
 	},
 	"refresh": {
@@ -385,6 +2593,37 @@
 		"label": "Refresh",
 		"tooltip": "Refresh ({{key}})",
 		"updated": "Updated {{ago}}"
+	},
+	"remoteForm": {
+		"alias": {
+			"hostName": "goes to {{host}}",
+			"identityFile": "with {{file}}",
+			"port": "on port {{port}}",
+			"proxyJump": "through {{jump}}",
+			"sentence": "From your SSH config: {{alias}} {{details}}.",
+			"user": "as {{user}}"
+		},
+		"host": {
+			"hyphen": "A host can't start with a hyphen.",
+			"invalid": "\"{{host}}\" isn't a host name. Use letters, digits, -, _ and dots, or an address.",
+			"missing": "Enter the host's name or address.",
+			"notIpv6": "\"{{host}}\" isn't an IPv6 address."
+		},
+		"key": {
+			"missing": "Choose the key file, or use the SSH agent."
+		},
+		"name": {
+			"invalid": "Names use letters, digits, -, _ and ., and start with a letter or digit.",
+			"missing": "Give the engine a name, like {{example}}.",
+			"taken": "There's already a remote engine called {{name}}. Choose another name.",
+			"tooLong": "Keep the name to 40 characters."
+		},
+		"port": {
+			"outOfRange": "Ports run from 1 to 65535."
+		},
+		"user": {
+			"invalid": "User names use letters, digits, -, _ and ., and can't start with a hyphen."
+		}
 	},
 	"remotePorts": {
 		"action": {
@@ -464,6 +2703,68 @@
 			"stopped": "Stopped forwarding {{address}}"
 		}
 	},
+	"remoteReport": {
+		"markdown": {
+			"engine": "Engine: {{engine}}",
+			"steps": "Steps",
+			"title": "Remote engine test: {{target}}",
+			"when": "When: {{time}}"
+		}
+	},
+	"reset": {
+		"deletedItems": {
+			"buildCache": "The build cache ({{size}})",
+			"containers": {
+				"one": "{{count}} container",
+				"other": "{{count}} containers"
+			},
+			"containersRunning": {
+				"one": "{{count}} container, {{running}} of them running",
+				"other": "{{count}} containers, {{running}} of them running"
+			},
+			"images": {
+				"one": "{{count}} image",
+				"other": "{{count}} images"
+			},
+			"imagesSize": {
+				"one": "{{count}} image ({{size}})",
+				"other": "{{count}} images ({{size}})"
+			},
+			"networks": {
+				"one": "{{count}} network you created",
+				"other": "{{count}} networks you created"
+			},
+			"volumes": {
+				"one": "{{count}} volume and its data",
+				"other": "{{count}} volumes and their data"
+			},
+			"volumesSize": {
+				"one": "{{count}} volume and its data ({{size}})",
+				"other": "{{count}} volumes and their data ({{size}})"
+			}
+		}
+	},
+	"restartEngine": {
+		"confirm": {
+			"button": "Restart Engine",
+			"nothingRunning": "Nothing is running, so nothing is interrupted.",
+			"restartPolicy": "Containers with a restart policy start again on their own; others stay stopped until you start them.",
+			"stops": {
+				"one": "{{count}} running container will stop.",
+				"other": "{{count}} running containers will stop."
+			},
+			"title": "Restart {{name}}?"
+		},
+		"done": {
+			"title": "{{name}} restarted"
+		},
+		"failed": {
+			"title": "Couldn't restart {{name}}"
+		},
+		"name": {
+			"fallback": "the engine"
+		}
+	},
 	"run": {
 		"isolation": {
 			"gpu": "Containers with Hyper-V isolation can't reach the GPU. Choose Process, or no GPU.",
@@ -524,10 +2825,41 @@
 			"container": "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
 			"vm": "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
 		},
+		"egressSentence": {
+			"tried": "{{sandbox}} tried to reach {{host}}"
+		},
 		"empty": {
 			"make": "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty.",
 			"needs": "Sandboxes need a runtime that gives containers their own kernel.",
 			"needsVm": "Sandboxes need a runtime that gives containers their own kernel, or microVMs set up above."
+		},
+		"eventText": {
+			"called": "Called {{tool}}",
+			"calledFailed": "Called {{tool}}, which failed",
+			"files": "Files",
+			"filesChanged": {
+				"one": "{{count}} file changed in {{folder}}",
+				"other": "{{count}} files changed in {{folder}}"
+			},
+			"gateway": "Gateway",
+			"refused": "Refused {{target}}",
+			"sample": "CPU {{percent}}%, {{memory}} memory",
+			"use": "Use"
+		},
+		"flightLanes": {
+			"commands": "Commands",
+			"files": "Files",
+			"network": "Network",
+			"use": "CPU and memory"
+		},
+		"hostProblem": {
+			"everyAddress": "{{entry}} would allow every address.",
+			"invalid": "{{entry}} isn't a host name, *.domain or address.",
+			"range": "{{entry}} isn't an address range."
+		},
+		"keysRefusal": {
+			"apple": "Apple's containers take environment values only as arguments, where other programs can read them, so Quayside doesn't pass keys to them. Sign the agent in inside the sandbox instead.",
+			"remote": "Keys stay on this computer, so Quayside doesn't pass them to an engine on another one. Sign the agent in inside the sandbox instead."
 		},
 		"lede": {
 			"containers": "A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it.",
@@ -543,6 +2875,26 @@
 			"pidsHint": "Like 2048",
 			"swap": "Swap (MB)",
 			"swapHint": "0 for none"
+		},
+		"limitsProblem": {
+			"cpus": "CPUs run from 0.1 to 256.",
+			"memory": "Memory runs from 64 MB to 1 TB.",
+			"pids": "Allow from 16 to 4,194,304 processes.",
+			"swap": "Set memory before swap: swap is counted on top of it."
+		},
+		"limitsSummary": {
+			"cpus": {
+				"one": "{{count}} CPU",
+				"other": "{{count}} CPUs"
+			},
+			"memory": "{{size}} memory",
+			"noSwap": "no swap",
+			"pids": "{{count}} processes",
+			"swap": "{{size}} swap"
+		},
+		"megabytes": {
+			"gb": "{{size}} GB",
+			"mb": "{{size}} MB"
 		},
 		"microvm": {
 			"blockedOff": "Turn on microVM sandboxes in Labs",
@@ -560,6 +2912,11 @@
 			"offer": "On Windows, a sandbox can run in a small VM of its own, with its own Linux kernel and no container engine.",
 			"offerTitle": "Run sandboxes in microVMs",
 			"turnOn": "Turn On in Labs"
+		},
+		"networkSummary": {
+			"more": "{{host}} and {{count}} more",
+			"noHosts": "No hosts",
+			"off": "No network"
 		},
 		"new": {
 			"disk": "Disk (GB)",
@@ -585,12 +2942,88 @@
 			"vmKernel": "A small VM of its own on Windows Hypervisor Platform, with its own disk and no container engine.",
 			"vmRefused": "{{kernel}} isn't offered: {{reason}}"
 		},
+		"picker": {
+			"devcontainer": "Choose a folder with a devcontainer.json",
+			"project": "Choose the sandbox's project folder"
+		},
+		"portProblem": {
+			"range": "Port numbers run from 1 to 65535.",
+			"taken": "Another port already answers at 127.0.0.1:{{port}}."
+		},
+		"portsRefusal": {
+			"apple": "Apple's containers each run in a VM with an address of its own, so Quayside doesn't open ports to them. Reach the sandbox at its address instead."
+		},
 		"steps": {
 			"boot": "Boot its microVM",
+			"build": "Build the devcontainer's Dockerfile",
 			"container": "Start the sandbox on its own kernel",
 			"disk": "Make its disk",
 			"gateway": "Start the egress gateway",
-			"proxy": "Start its egress proxy"
+			"installAgent": "Install {{agent}}",
+			"installCommand": "Run its install command",
+			"ports": "Open its ports on 127.0.0.1",
+			"proxy": "Start its egress proxy",
+			"pull": "Pull {{image}}"
+		}
+	},
+	"savepoints": {
+		"every": {
+			"day": "Every day",
+			"hour": "Every hour",
+			"week": "Every week"
+		},
+		"hold": {
+			"paused": "Paused while copied",
+			"running": "Copied while running",
+			"stopped": "Stopped while copied"
+		},
+		"run": {
+			"backedUp": "Backed up",
+			"failed": "Failed",
+			"off": "Off",
+			"skipped": "Skipped",
+			"waiting": "Waiting for its first run"
+		},
+		"taken": {
+			"description": {
+				"agent": "Of {{volumes}}, before {{client}} changed {{app}}.",
+				"applyChanges": "Of {{volumes}}, before Apply Changes to {{app}}.",
+				"imageUpdate": "Of {{volumes}}, before updating {{image}}.",
+				"other": "Of {{volumes}}, {{why}}."
+			},
+			"pair": "{{first}} and {{second}}",
+			"restore": "Restore…",
+			"settings": "Settings",
+			"skipped": {
+				"one": "Save point skipped",
+				"other": "Save points skipped"
+			},
+			"title": {
+				"one": "Save point taken",
+				"other": "Save points taken"
+			},
+			"volumes": "{{count}} volumes"
+		},
+		"transfer": {
+			"ofTotal": "{{step}} · {{done}} of {{total}}"
+		},
+		"trigger": {
+			"agent": "Before {{client}} changed {{app}}",
+			"applyChanges": "Before Apply Changes to {{app}}",
+			"found": "Found on the engine",
+			"imageUpdate": "Before updating {{image}}",
+			"import": "What was there before an import",
+			"manual": "Taken by you",
+			"mid": {
+				"agent": "before {{client}} changed {{app}}",
+				"applyChanges": "before Apply Changes to {{app}}",
+				"found": "found on the engine",
+				"imageUpdate": "before updating {{image}}",
+				"import": "what was there before an import",
+				"other": "taken by you",
+				"restore": "what was there before a restore"
+			},
+			"restore": "What was there before a restore"
 		}
 	},
 	"settings": {
@@ -788,14 +3221,387 @@
 		},
 		"title": "Settings"
 	},
+	"shortcuts": {
+		"context": {
+			"contextMenu": "Open the context menu",
+			"details": {
+				"focus": "Focus on the tab content",
+				"leave": "Leave focus mode",
+				"tabs": "Switch tabs (with a tab focused)",
+				"title": "Details"
+			},
+			"files": {
+				"back": "Back",
+				"close": "Close the file",
+				"forward": "Forward",
+				"open": "Open a folder or file",
+				"previousNext": "Previous or next file",
+				"title": "Files",
+				"typePath": "Type a path",
+				"up": "Up one level"
+			},
+			"lists": {
+				"clear": "Clear the selection",
+				"filter": "Filter the list",
+				"moveRows": "Move between rows",
+				"open": "Open the focused row",
+				"select": "Select the focused row",
+				"title": "Lists"
+			},
+			"logs": {
+				"copy": "Copy a line or the logs",
+				"details": "Show or hide a line's details",
+				"moveLines": "Move between lines",
+				"nextError": "Next error",
+				"previousError": "Previous error",
+				"search": "Search the logs",
+				"title": "Logs"
+			},
+			"page": {
+				"filter": "Filter",
+				"searchSettings": "Search settings",
+				"settings": "Settings",
+				"thisPage": "This page"
+			},
+			"terminal": {
+				"copy": "Copy the selection",
+				"leave": "Leave the terminal",
+				"paste": "Paste",
+				"title": "Terminal"
+			},
+			"text": {
+				"close": "Close a dialog or menu",
+				"editMenu": "Edit menu in a text field",
+				"title": "Text and menus"
+			}
+		},
+		"global": {
+			"activity": "Show activity",
+			"ai": "Go to AI",
+			"ask": "Ask Quayside (open or close)",
+			"back": "Go back",
+			"containers": "Go to Containers",
+			"expand": "Focus on the current detail panel",
+			"forward": "Go forward",
+			"help": "Show keyboard shortcuts",
+			"images": "Go to Images",
+			"networks": "Go to Networks",
+			"palette": "Open the command palette",
+			"pull": "Pull an image",
+			"refresh": "Refresh",
+			"search": "Filter the current list",
+			"settings": "Open Settings",
+			"sidebar": "Collapse or expand the sidebar",
+			"storage": "Go to Storage",
+			"volumes": "Go to Volumes"
+		}
+	},
+	"stacks": {
+		"portMove": {
+			"label": "{{service}} {{from}}, moved to {{to}}"
+		}
+	},
+	"templates": {
+		"nameProblem": {
+			"format": "Use up to 40 lowercase letters, digits and hyphens, starting with a letter or digit."
+		},
+		"portProblem": {
+			"notNumber": "Enter a port number, or leave it empty for any free port.",
+			"range": "Use a port from 1024 to 65535.",
+			"twice": "Port {{port}} is used twice."
+		},
+		"stepLine": {
+			"doneTime": "{{step}} ({{seconds}} s)",
+			"failed": "{{step}} failed",
+			"failedTime": "{{step}} failed ({{seconds}} s)",
+			"skipped": "{{step}}: skipped",
+			"summary": "{{step}}: {{summary}}",
+			"warnTime": "{{step}} ({{seconds}} s): {{summary}}"
+		},
+		"takenProblem": {
+			"name": "{{name}} is already a container or app here. Choose another name.",
+			"volume": "A volume named {{volume}} is already here, from an earlier launch. Choose another name, or remove that volume."
+		}
+	},
 	"tests": {
 		"containers": {
 			"trace": "Trace"
+		},
+		"countsText": {
+			"containers": {
+				"one": "{{count}} container",
+				"other": "{{count}} containers"
+			},
+			"requests": {
+				"one": "{{count}} request",
+				"other": "{{count}} requests"
+			}
+		},
+		"formatSpan": {
+			"hours": "{{hours}} h",
+			"hoursMinutes": "{{hours}} h {{minutes}} min",
+			"minutes": "{{minutes}} min",
+			"minutesSeconds": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"heldText": {
+			"removals": {
+				"one": "{{count}} removal held",
+				"other": "{{count}} removals held"
+			},
+			"ryukWaits": "Ryuk waits"
+		},
+		"laneSummary": {
+			"markAt": "{{mark}} at {{time}}",
+			"nameOnly": {
+				"open": "{{name}}: {{events}}, still there.",
+				"other": "{{name}}: {{events}}."
+			},
+			"nothingYet": "nothing recorded yet",
+			"withImage": {
+				"open": "{{name}}, {{image}}: {{events}}, still there.",
+				"other": "{{name}}, {{image}}: {{events}}."
+			}
+		},
+		"libraryName": {
+			"forLanguage": "Testcontainers for {{language}}"
+		},
+		"markLabel": {
+			"created": "Created",
+			"exited": "Exited with code {{code}}",
+			"healthy": "Healthy: its health check passed",
+			"readyLog": "Ready: the tests saw the log line they waited for",
+			"readyMovedOn": "Ready: the tests stopped checking on it and moved on",
+			"removed": {
+				"other": "Removed by something else",
+				"quayside": "Removed by Quayside",
+				"ryuk": "Removed by Ryuk",
+				"test": "Removed by the tests"
+			},
+			"removedAboutThen": {
+				"other": "Removed by something else, about then",
+				"quayside": "Removed by Quayside, about then",
+				"ryuk": "Removed by Ryuk, about then",
+				"test": "Removed by the tests, about then"
+			},
+			"started": "Started",
+			"stopped": "Stopped"
+		},
+		"outcomeText": {
+			"cleanedUpByRyuk": "Ryuk removed what the tests left once they were done.",
+			"cleanedUpBySomethingElse": "Something other than the tests removed what they left.",
+			"finished": "The tests removed every container they made.",
+			"heldRemovals": {
+				"one": "Keep Containers holds {{count}} removal. The tests wait until you release them.",
+				"other": "Keep Containers holds {{count}} removals. The tests wait until you release them."
+			},
+			"heldRyuk": "Keep Containers holds Ryuk, so the containers stay after the tests finish.",
+			"leftBehind": {
+				"one": "{{count}} container is still there after the tests ended.",
+				"other": "{{count}} containers are still there after the tests ended."
+			},
+			"newerQuayside": "Written by a newer Quayside.",
+			"running": "The tests are still running."
+		},
+		"readyWord": {
+			"healthy": "Healthy",
+			"ready": "Ready"
+		},
+		"sessionLamp": {
+			"cleanedUp": "Cleaned up",
+			"finished": "Finished",
+			"kept": "Kept",
+			"leftBehind": "Left behind",
+			"running": "Running",
+			"unknown": "Unknown"
+		},
+		"sessionTitle": {
+			"withoutFolder": "{{language}} session {{id}}"
 		},
 		"trace": {
 			"copy": "Copy trace ID",
 			"open": "Open trace in the dashboard",
 			"openFailed": "Couldn't open the trace"
+		}
+	},
+	"timeline": {
+		"actorHint": {
+			"agent": "{{agent}} did this through Quayside's MCP server, after you allowed it.",
+			"assistant": "Quayside's AI assistant did this, after you approved it.",
+			"engine": "{{engine}} reported this, and nothing in Quayside asked for it: a restart policy, a crash, or a command run elsewhere.",
+			"outside": "The file changed on disk, and Quayside didn't change it: an editor, git or another tool did.",
+			"unknown": "A newer Quayside recorded this.",
+			"watch": "Watch did this after you saved a file.",
+			"you": "You did this in Quayside."
+		},
+		"actorLabel": {
+			"assistant": "Assistant",
+			"engine": "Engine",
+			"outside": "Outside Quayside",
+			"unknown": "Unknown",
+			"watch": "Watch",
+			"you": "You"
+		},
+		"dayLabel": {
+			"today": "Today",
+			"yesterday": "Yesterday"
+		},
+		"entryLamp": {
+			"applied": "Applied",
+			"checking": "Checking",
+			"created": "Created",
+			"done": "Done",
+			"edited": "Edited",
+			"exited": "Exited",
+			"failed": "Failed",
+			"fileChanged": "File changed",
+			"healthy": "Healthy",
+			"killed": "Killed",
+			"newImage": "New image",
+			"outOfMemory": "Out of memory",
+			"paused": "Paused",
+			"rebuilt": "Rebuilt",
+			"recorded": "Recorded",
+			"recreated": "Recreated",
+			"removed": "Removed",
+			"renamed": "Renamed",
+			"resumed": "Resumed",
+			"started": "Started",
+			"unhealthy": "Unhealthy",
+			"updated": "Updated"
+		},
+		"gapLabel": {
+			"days": {
+				"one": "{{count}} day",
+				"other": "{{count}} days"
+			},
+			"hours": "{{hours}} h",
+			"minutes": "{{minutes}} min",
+			"seconds": "{{seconds}} s"
+		},
+		"kindLabel": {
+			"action": "Action",
+			"apply": "Apply Changes",
+			"compose": "Compose file",
+			"edit": "File edit",
+			"engineEvent": "Engine event",
+			"fromNewer": "From a newer Quayside",
+			"image": "Image change",
+			"rebuild": "Rebuild",
+			"recreate": "Recreate"
+		},
+		"took": {
+			"milliseconds": "{{ms}} ms",
+			"minutes": "{{minutes}} min",
+			"minutesSeconds": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		}
+	},
+	"tray": {
+		"hidden": {
+			"body": "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings.",
+			"title": "Quayside is still running"
+		},
+		"status": {
+			"noEngine": "No engine selected",
+			"restarting": "Restarting…"
+		}
+	},
+	"ui": {
+		"reference": {
+			"characters": "Use letters, numbers, and {{characters}} only, starting with a letter or number.",
+			"empty": "Enter an image reference.",
+			"spaces": "Image references can't contain spaces.",
+			"unfinished": "Finish the image name."
+		}
+	},
+	"updates": {
+		"managed": {
+			"bundleDownload": "This copy is a Flatpak bundle, which can't update itself. Download the new bundle and open it, or install it with:",
+			"bundleEachRelease": "This copy is a Flatpak bundle, which can't update itself. Install the bundle from each new release; Quayside tells you when one is out.",
+			"bundleInstalled": "Installed from a Flatpak bundle",
+			"flathubStable": "Flathub has stable releases only, so this copy checks the Stable channel. Previews come as Flatpak bundles on the GitHub releases page.",
+			"flatpakInstalled": "Installed with Flatpak",
+			"flatpakLater": "Flatpak updates this copy, from your software center or with {{command}}. Quayside tells you when a new version is out.",
+			"flatpakRun": "Flatpak installs updates for this copy. Update Quayside from your software center, or run:",
+			"scoopInstalled": "Installed with Scoop",
+			"scoopLater": "Scoop updates this copy with {{command}}. Quayside tells you when a new version is out.",
+			"scoopRun": "Scoop installs updates for this copy. Run:",
+			"scoopStable": "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page."
+		},
+		"toast": {
+			"available": "Quayside {{version}} is available",
+			"ready": "Quayside {{version}} is ready",
+			"restart": "Restart",
+			"restartToFinish": "Restart to finish updating.",
+			"upToDate": "Quayside is up to date",
+			"updated": "Updated to Quayside {{version}}",
+			"viewUpdate": "View Update",
+			"whatsNew": "What's New"
+		}
+	},
+	"updatesRunner": {
+		"freshToast": {
+			"review": "Review",
+			"title": {
+				"=1": "{{image}} can be updated",
+				"other": "{{count}} images can be updated"
+			},
+			"viewUpdates": "View Updates"
+		},
+		"task": {
+			"check": "Check images for updates"
+		}
+	},
+	"usbDevices": {
+		"deviceProblem": {
+			"empty": "Choose a device, or type its path, like {{example}}.",
+			"inside": "Use an absolute path inside the container, like {{example}}.",
+			"notDev": "Use a path under {{folder}}, like {{example}}."
+		},
+		"takesFromWindows": {
+			"bluetooth": "Windows' Bluetooth stops while it's attached to WSL, with every Bluetooth device on it.",
+			"input": "If it's your keyboard, mouse or security key, Windows can't use it while it's attached to WSL.",
+			"network": "Windows loses this network adapter while it's attached to WSL.",
+			"storage": "Windows can't open its files while it's attached to WSL. Eject it in Windows first."
+		}
+	},
+	"watch": {
+		"actionLabel": {
+			"rebuild": "Rebuild",
+			"restart": "Restart",
+			"sync": "Sync",
+			"syncExec": "Sync and Run",
+			"syncRestart": "Sync and Restart"
+		},
+		"eventLamp": {
+			"cancelled": "Cancelled",
+			"failed": "Failed",
+			"ran": "Ran",
+			"rebuilding": "Rebuilding",
+			"rebuilt": "Rebuilt",
+			"restarted": "Restarted",
+			"stopped": "Stopped",
+			"synced": "Synced",
+			"waiting": "Waiting",
+			"watching": "Watching"
+		},
+		"formatTook": {
+			"milliseconds": "{{ms}} ms",
+			"minutes": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"watchLamp": {
+			"activity": "{{activity}}…",
+			"folderMissing": "Watching, a folder is missing",
+			"updating": "Updating…",
+			"watching": "Watching"
+		}
+	},
+	"watching": {
+		"toggle": {
+			"couldNotStop": "Couldn't stop watching {{app}}",
+			"couldNotWatch": "Couldn't watch {{app}}"
 		}
 	},
 	"welcome": {
@@ -806,6 +3612,163 @@
 			"both": "Quayside runs Linux containers on {{engines}}, and Windows containers on Windows Containers.",
 			"linux": "Quayside runs Linux containers on {{engines}}.",
 			"windows": "Quayside runs Windows containers on Windows Containers."
+		}
+	},
+	"windowsFit": {
+		"fitReason": {
+			"newer": {
+				"named": "It's built for {{release}} (build {{build}}), newer than this PC's build {{host}}. Windows can't run newer images.",
+				"other": "It's built for build {{build}}, newer than this PC's build {{host}}. Windows can't run newer images."
+			},
+			"noBuild": "It doesn't say which Windows build it's for, so Hyper-V isolation is the safe choice.",
+			"notWindows": "It's a non-Windows image. Run it on one of the Linux engines.",
+			"olderHyperv": {
+				"named": "It's built for {{release}} (build {{build}}). This PC's build is {{host}}, so it runs only with Hyper-V isolation.",
+				"other": "It's built for build {{build}}. This PC's build is {{host}}, so it runs only with Hyper-V isolation."
+			},
+			"olderProcess": {
+				"named": "It's built for {{release}} (build {{build}}), which Windows runs with process isolation on this PC's build {{host}}.",
+				"other": "It's built for build {{build}}, which Windows runs with process isolation on this PC's build {{host}}."
+			},
+			"otherArch": "It's built for {{arch}} PCs, and this PC is {{here}}.",
+			"otherOs": "It's a {{os}} image. Run it on one of the Linux engines.",
+			"sameBuild": "It's built for this PC's build, {{build}}, so it runs with process isolation.",
+			"unknownArch": "It's built for another architecture PCs, and this PC is {{here}}."
+		},
+		"releaseName": {
+			"version": "Windows Server, version {{version}}"
+		}
+	},
+	"wslCompactWatcher": {
+		"doneToast": {
+			"compacted": "Compacted {{disk}}",
+			"freed": "Freed {{size}}",
+			"size": "{{disk}} takes {{size}} on the drive now."
+		},
+		"idleToast": {
+			"description": "Compacting {{disk}} now. Windows asks for administrator approval first.",
+			"title": "{{engine}} is idle"
+		},
+		"task": {
+			"compact": "Compact {{disk}}"
+		}
+	},
+	"wslIntegration": {
+		"ago": {
+			"days": {
+				"one": "{{count}} day ago",
+				"other": "{{count}} days ago"
+			},
+			"hours": {
+				"one": "{{count}} hour ago",
+				"other": "{{count}} hours ago"
+			},
+			"justNow": "just now",
+			"minutes": {
+				"one": "{{count}} minute ago",
+				"other": "{{count}} minutes ago"
+			}
+		},
+		"distroHint": {
+			"direct": "Docker here reaches {{distro}}'s Docker Engine directly.",
+			"lastUsed": "Last used {{when}}.",
+			"newerRelay": "Quayside has a newer relay for it.",
+			"off": "Docker here doesn't reach Quayside.",
+			"selectedThroughQuayside": "Docker here reaches the engine selected in Quayside through Quayside.",
+			"startsWithDistro": "The relay starts with the distro.",
+			"startsWithShell": "The relay starts when a shell opens.",
+			"throughQuayside": "Docker here reaches {{engine}} through Quayside.",
+			"version": "WSL {{version}}."
+		},
+		"distroLamp": {
+			"distroStopped": "On, distro stopped",
+			"off": "Off",
+			"on": "On",
+			"problem": "Problem",
+			"relayStopped": "Relay stopped",
+			"updateNeeded": "Update needed",
+			"waitingForShell": "On, waiting for a shell"
+		},
+		"verdictWord": {
+			"doesNotWork": "Doesn't work",
+			"turnOffFailed": "Couldn't turn it all off",
+			"turnOnFailed": "Couldn't turn it on",
+			"turnedOff": "Turned off",
+			"turnedOffWithNote": "Turned off, with a note",
+			"turnedOn": "Turned on",
+			"turnedOnWithWarning": "Turned on, with a warning",
+			"works": "Works",
+			"worksWithWarning": "Works, with a warning"
+		}
+	},
+	"wsldoctor": {
+		"diskFacts": {
+			"dockerDesktop": "Quayside doesn't look inside Docker Desktop's disks",
+			"littleToFree": "little to free",
+			"startDistro": "Start it to see what's used inside",
+			"startEngine": "Start {{name}} to see what's used inside",
+			"toFree": "about {{size}} to free",
+			"unread": "Couldn't read what's used inside",
+			"used": "{{used}} used inside",
+			"usedBefore": "{{used}} used inside when last read, {{when}}"
+		},
+		"diskName": {
+			"data": {
+				"endsInS": "{{name}}' data disk",
+				"other": "{{name}}'s data disk"
+			},
+			"disk": {
+				"endsInS": "{{name}}' disk",
+				"other": "{{name}}'s disk"
+			},
+			"session": {
+				"endsInS": "{{name}}' session disk",
+				"other": "{{name}}'s session disk"
+			},
+			"system": {
+				"endsInS": "{{name}}' system disk",
+				"other": "{{name}}'s system disk"
+			}
+		},
+		"listText": {
+			"and": "{{items}} and {{last}}"
+		},
+		"memoryText": {
+			"gb": "{{size}} GB",
+			"mb": "{{size}} MB"
+		},
+		"planSentence": {
+			"freesAbout": "Frees about {{size}}.",
+			"freesWhatItCan": "Frees what WSL can give back.",
+			"nothingStops": "Nothing stops.",
+			"shutdown": "WSL shuts down while it runs.",
+			"shutdownStops": {
+				"=1": "WSL shuts down while it runs, so {{distros}} stops too.",
+				"other": "WSL shuts down while it runs, so {{distros}} stop too."
+			},
+			"sparse": "Gives space back on its own from now on.",
+			"stops": "{{name}} stops while it runs.",
+			"stopsAndShutdown": "{{name}} stops, and WSL shuts down while it runs.",
+			"stopsAndShutdownStops": {
+				"=1": "{{name}} stops, and WSL shuts down while it runs, so {{distros}} stops too.",
+				"other": "{{name}} stops, and WSL shuts down while it runs, so {{distros}} stop too."
+			}
+		},
+		"reclaimWords": {
+			"disabled": "Off: WSL keeps its cache until it shuts down",
+			"dropCache": "All at once, when WSL has been idle a while",
+			"gradual": "Gradually, as the cache goes unused"
+		},
+		"reclaimedText": {
+			"already": "It held {{held}}, as little as it could already.",
+			"gave": "It held {{held}} and holds {{holds}} now.",
+			"soon": "WSL gives the memory back over the next few seconds."
+		},
+		"roleText": {
+			"data": "Data disk",
+			"distro": "Distro disk",
+			"session": "Session disk",
+			"system": "System disk"
 		}
 	}
 }

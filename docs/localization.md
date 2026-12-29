@@ -15,10 +15,12 @@ t("settings.appearance.theme.hint", "System follows your {{os}} light or dark se
 ```
 
 - In a component, take `t` from `useT()`, so the component renders again when the language changes. `t` imported from `src/lib/i18n.tsx` works anywhere else, such as a toast's text built outside React.
+- Code outside React calls `t` when it runs, never while its module loads, or the text stays in the language the window had then. A table of labels keeps its shape with getters (`{ id: "pinkink", get label() { return t("preferences.accent.pinkink", "Pink Ink"); } }`), and an exported value that holds text is an `export let` that `onLanguageChange` sets again, as `credentialStore` in `src/lib/platform.ts` is. A component that shows text from such a helper takes `useT()` itself, so it renders again, and puts `t` in the dependencies of a `useMemo` that keeps the text.
 - An id is dotted lowerCamelCase words that say where the text is: `settings.appearance.language.label`. Keep the id when the English changes; the workflow translates the new English. Give text a new id only when it means something else.
 - `{{name}}` takes a value. A number is formatted for the language (`1,234`, or `1.234` in German); pass a string, such as a port, to keep its digits as they are.
 - Write whole sentences. A sentence put together from pieces can't be translated, because other languages order the pieces differently.
 - A value that people read has to go through `t()` too; the ratchet counts a literal passed as a value.
+- Text that comes from Rust stays in English: an engine's errors, insights, desktop notifications and MCP confirmations. Translating it would take ids and values across the IPC boundary. Pass it into a message as a value, and don't wrap it in `t()`.
 
 Plural and select messages are objects with an `other` form:
 

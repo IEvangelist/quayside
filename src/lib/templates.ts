@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { call, type Container, type EngineErrorPayload, type EngineKind, type PullProgress } from "./api";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 
 export type TemplateIcon =
   | "database"
@@ -192,7 +193,7 @@ export function useLaunches() {
 /** Why `name` can't name a launch, matching `plan::name_problem` in the backend. */
 export function nameProblem(name: string): string | null {
   const ok = name.length >= 1 && name.length <= 40 && /^[a-z0-9]/.test(name) && !name.endsWith("-") && /^[a-z0-9-]+$/.test(name);
-  return ok ? null : "Use up to 40 lowercase letters, digits and hyphens, starting with a letter or digit.";
+  return ok ? null : t("templates.nameProblem.format", "Use up to 40 lowercase letters, digits and hyphens, starting with a letter or digit.");
 }
 
 /** The volumes a launch named `name` keeps its data in, as the backend names them. */
@@ -200,22 +201,22 @@ export function volumeNames(t: Pick<Template, "kind" | "volumes">, name: string)
   return t.volumes.map((v) => (t.kind === "stack" ? `${name}_${v}` : `${name}-${v}`));
 }
 
-/** Why `name` is taken for `t`, as the dialog says it while someone types. */
-export function takenProblem(t: Pick<Template, "kind" | "volumes">, plan: Pick<LaunchPlan, "taken" | "takenVolumes">, name: string): string | null {
+/** Why `name` is taken for `template`, as the dialog says it while someone types. */
+export function takenProblem(template: Pick<Template, "kind" | "volumes">, plan: Pick<LaunchPlan, "taken" | "takenVolumes">, name: string): string | null {
   const format = nameProblem(name);
   if (format) return format;
-  if (plan.taken.includes(name)) return `${name} is already a container or app here. Choose another name.`;
-  const volume = volumeNames(t, name).find((v) => plan.takenVolumes.includes(v));
-  return volume ? `A volume named ${volume} is already here, from an earlier launch. Choose another name, or remove that volume.` : null;
+  if (plan.taken.includes(name)) return t("templates.takenProblem.name", "{{name}} is already a container or app here. Choose another name.", { name });
+  const volume = volumeNames(template, name).find((v) => plan.takenVolumes.includes(v));
+  return volume ? t("templates.takenProblem.volume", "A volume named {{volume}} is already here, from an earlier launch. Choose another name, or remove that volume.", { volume }) : null;
 }
 
 /** Why a typed port won't do, if it won't. Empty means Quayside picks a free one. */
 export function portProblem(text: string, others: number[]): string | null {
   if (!text.trim()) return null;
-  if (!/^\d{1,5}$/.test(text.trim())) return "Enter a port number, or leave it empty for any free port.";
+  if (!/^\d{1,5}$/.test(text.trim())) return t("templates.portProblem.notNumber", "Enter a port number, or leave it empty for any free port.");
   const port = Number(text);
-  if (port < 1024 || port > 65535) return "Use a port from 1024 to 65535.";
-  if (others.includes(port)) return `Port ${port} is used twice.`;
+  if (port < 1024 || port > 65535) return t("templates.portProblem.range", "Use a port from 1024 to 65535.");
+  if (others.includes(port)) return t("templates.portProblem.twice", "Port {{port}} is used twice.", { port: String(port) });
   return null;
 }
 
@@ -330,16 +331,18 @@ export function shownStatus(step: Pick<Step, "status">, flight: Pick<Flight, "st
 
 /** One Activity line for a step that finished. */
 export function stepLine(step: Step): string | null {
-  const time = step.elapsedMs != null ? ` (${(step.elapsedMs / 1000).toFixed(1)} s)` : "";
+  const seconds = step.elapsedMs != null ? (step.elapsedMs / 1000).toFixed(1) : null;
   switch (step.status) {
     case "done":
-      return `${step.title}${time}`;
+      return seconds ? t("templates.stepLine.doneTime", "{{step}} ({{seconds}} s)", { step: step.title, seconds }) : step.title;
     case "warn":
-      return `${step.title}${time}: ${step.summary ?? ""}`;
+      return seconds
+        ? t("templates.stepLine.warnTime", "{{step}} ({{seconds}} s): {{summary}}", { step: step.title, seconds, summary: step.summary ?? "" })
+        : t("templates.stepLine.summary", "{{step}}: {{summary}}", { step: step.title, summary: step.summary ?? "" });
     case "skipped":
-      return `${step.title}: ${step.summary ?? "skipped"}`;
+      return step.summary != null ? t("templates.stepLine.summary", "{{step}}: {{summary}}", { step: step.title, summary: step.summary }) : t("templates.stepLine.skipped", "{{step}}: skipped", { step: step.title });
     case "failed":
-      return `${step.title} failed${time}`;
+      return seconds ? t("templates.stepLine.failedTime", "{{step}} failed ({{seconds}} s)", { step: step.title, seconds }) : t("templates.stepLine.failed", "{{step}} failed", { step: step.title });
     default:
       return null;
   }

@@ -1,21 +1,23 @@
 import type { ImagePackage } from "./api";
+import { t } from "./i18n";
 
 /** How each of Syft's package types reads in Quayside; OS packages come first, binaries last. */
 const TYPES: Record<string, { label: string; os?: boolean }> = {
-  apk: { label: "Alpine packages (apk)", os: true },
-  deb: { label: "Debian packages (dpkg)", os: true },
-  rpm: { label: "RPM packages", os: true },
-  alpm: { label: "Arch packages (pacman)", os: true },
-  portage: { label: "Gentoo packages", os: true },
-  "linux-kernel": { label: "Linux kernel", os: true },
-  "linux-kernel-module": { label: "Kernel modules", os: true },
+  // i18n-ignore-start: distribution, package manager and language names
+  apk: { get label() { return t("packages.typeLabel.osPackages", "{{distro}} packages ({{tool}})", { distro: "Alpine", tool: "apk" }); }, os: true },
+  deb: { get label() { return t("packages.typeLabel.osPackages", "{{distro}} packages ({{tool}})", { distro: "Debian", tool: "dpkg" }); }, os: true },
+  rpm: { get label() { return t("packages.typeLabel.packages", "{{name}} packages", { name: "RPM" }); }, os: true },
+  alpm: { get label() { return t("packages.typeLabel.osPackages", "{{distro}} packages ({{tool}})", { distro: "Arch", tool: "pacman" }); }, os: true },
+  portage: { get label() { return t("packages.typeLabel.packages", "{{name}} packages", { name: "Gentoo" }); }, os: true },
+  "linux-kernel": { get label() { return t("packages.typeLabel.linuxKernel", "Linux kernel"); }, os: true },
+  "linux-kernel-module": { get label() { return t("packages.typeLabel.kernelModules", "Kernel modules"); }, os: true },
   npm: { label: "npm" },
   python: { label: "Python (pip)" },
   dotnet: { label: "NuGet (.NET)" },
-  "go-module": { label: "Go modules" },
+  "go-module": { get label() { return t("packages.typeLabel.modules", "{{name}} modules", { name: "Go" }); } },
   "rust-crate": { label: "Cargo (Rust)" },
   "java-archive": { label: "Maven (Java)" },
-  "jenkins-plugin": { label: "Jenkins plugins" },
+  "jenkins-plugin": { get label() { return t("packages.typeLabel.plugins", "{{name}} plugins", { name: "Jenkins" }); } },
   gem: { label: "RubyGems" },
   "php-composer": { label: "Composer (PHP)" },
   "php-pecl": { label: "PECL (PHP)" },
@@ -24,12 +26,13 @@ const TYPES: Record<string, { label: string; os?: boolean }> = {
   "erlang-otp": { label: "Erlang/OTP" },
   conan: { label: "Conan (C/C++)" },
   cocoapods: { label: "CocoaPods" },
-  "swift-package-manager": { label: "Swift packages" },
+  "swift-package-manager": { get label() { return t("packages.typeLabel.packages", "{{name}} packages", { name: "Swift" }); } },
   "lua-rocks": { label: "LuaRocks" },
-  "R-package": { label: "R packages" },
+  "R-package": { get label() { return t("packages.typeLabel.packages", "{{name}} packages", { name: "R" }); } },
   "github-action": { label: "GitHub Actions" },
-  "github-action-workflow": { label: "GitHub workflows" },
-  binary: { label: "Binaries" },
+  "github-action-workflow": { get label() { return t("packages.typeLabel.githubWorkflows", "GitHub workflows"); } },
+  // i18n-ignore-end
+  binary: { get label() { return t("packages.typeLabel.binaries", "Binaries"); } },
 };
 
 export const packageType = (type: string) => ({ label: TYPES[type]?.label ?? type, os: !!TYPES[type]?.os });

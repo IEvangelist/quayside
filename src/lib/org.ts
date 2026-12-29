@@ -11,6 +11,7 @@ import { checkReference, registryRefusal, type Allowlist, type Refusal } from ".
 import { call, type EngineKind } from "./api";
 import { useActiveKindOrNull } from "./engine";
 import { FEATURES_EVENT } from "./features";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 import { POLICY_EVENT } from "./policy";
 
@@ -267,7 +268,7 @@ export function useRefusal(reference: string | null, whole = false): Refusal | n
 
 /** "every 60 minutes", "every 2 hours". */
 export function intervalText(minutes: number): string {
-  if (minutes % 60 === 0 && minutes >= 120) return `every ${minutes / 60} hours`;
-  if (minutes === 60) return "every hour";
-  return `every ${minutes} minutes`;
+  if (minutes % 60 === 0 && minutes >= 120) return t("org.intervalText.hours", { one: "every {{count}} hour", other: "every {{count}} hours" }, { count: minutes / 60 });
+  if (minutes === 60) return t("org.intervalText.hour", "every hour");
+  return t("org.intervalText.minutes", { one: "every {{count}} minute", other: "every {{count}} minutes" }, { count: minutes });
 }

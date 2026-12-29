@@ -8,6 +8,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { call, type EngineKind } from "./api";
+import { t } from "./i18n";
 import { usePageVisible } from "./queries";
 
 export type UsbPlatform = "windows" | "linux" | "macos";
@@ -211,13 +212,13 @@ export function idsOf(d: Pick<UsbDevice, "vid" | "pid">): string | null {
 export function takesFromWindows(d: UsbDevice): string | null {
   switch (d.kind) {
     case "input":
-      return "If it's your keyboard, mouse or security key, Windows can't use it while it's attached to WSL.";
+      return t("usbDevices.takesFromWindows.input", "If it's your keyboard, mouse or security key, Windows can't use it while it's attached to WSL.");
     case "storage":
-      return "Windows can't open its files while it's attached to WSL. Eject it in Windows first.";
+      return t("usbDevices.takesFromWindows.storage", "Windows can't open its files while it's attached to WSL. Eject it in Windows first.");
     case "bluetooth":
-      return "Windows' Bluetooth stops while it's attached to WSL, with every Bluetooth device on it.";
+      return t("usbDevices.takesFromWindows.bluetooth", "Windows' Bluetooth stops while it's attached to WSL, with every Bluetooth device on it.");
     case "network":
-      return "Windows loses this network adapter while it's attached to WSL.";
+      return t("usbDevices.takesFromWindows.network", "Windows loses this network adapter while it's attached to WSL.");
     default:
       return null;
   }
@@ -234,9 +235,10 @@ export function deviceFlag(path: string, inside = path): string {
  */
 export function deviceProblem(host: string, inside: string): string | null {
   const path = (p: string) => p.startsWith("/") && !p.split("/").includes("..") && !/[\s:]/.test(p);
-  if (!host.trim()) return "Choose a device, or type its path, like /dev/ttyUSB0.";
-  if (!host.trim().startsWith("/dev/") || !path(host.trim())) return "Use a path under /dev, like /dev/ttyUSB0.";
-  if (inside.trim() && !path(inside.trim())) return "Use an absolute path inside the container, like /dev/ttyUSB0.";
+  const example = { example: "/dev/ttyUSB0", folder: "/dev" };
+  if (!host.trim()) return t("usbDevices.deviceProblem.empty", "Choose a device, or type its path, like {{example}}.", example);
+  if (!host.trim().startsWith("/dev/") || !path(host.trim())) return t("usbDevices.deviceProblem.notDev", "Use a path under {{folder}}, like {{example}}.", example);
+  if (inside.trim() && !path(inside.trim())) return t("usbDevices.deviceProblem.inside", "Use an absolute path inside the container, like {{example}}.", example);
   return null;
 }
 

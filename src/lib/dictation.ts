@@ -5,6 +5,7 @@ import { aiApi, useAi, useVoice, VOICE_KEY, type Dictation, type VoiceStatus } f
 import { api, type EngineErrorPayload } from "./api";
 import { useEngine } from "./engine";
 import { formatBytes } from "./format";
+import { onLanguageChange, t } from "./i18n";
 import { isMac } from "./platform";
 import { useUi } from "./ui";
 
@@ -104,8 +105,12 @@ async function record(onChunk: (pcm: Uint8Array) => void) {
 
 export type DictationState = "idle" | "listening" | "transcribing";
 
-/** The Activity title of the speech model's download, so every place that shows it finds the same job. */
-export const VOICE_JOB_TITLE = "Download the speech model";
+/** The Activity title of the speech model's download, in the window's language, so every place that shows it finds the same job. */
+const voiceJobTitle = () => t("dictation.voiceModel.jobTitle", "Download the speech model");
+export let VOICE_JOB_TITLE = voiceJobTitle();
+/** The title in each language the window has shown, so a download started before a language change is still found. */
+const voiceJobTitles = new Set([VOICE_JOB_TITLE]);
+onLanguageChange(() => voiceJobTitles.add((VOICE_JOB_TITLE = voiceJobTitle())));
 
 /** How far a download is, in MB, from its latest "Downloaded 120 of 485 MB" line (`progress_line` in `ai/voice/model.rs`). */
 export function voiceProgress(output: readonly string[]): { done: number; of: number } | null {
@@ -124,17 +129,24 @@ export function useVoiceModel(enabled = true) {
   const { active } = useEngine();
   const queryClient = useQueryClient();
   const model = voice.data?.model;
-  const job = jobs.find((j) => j.kind === "task" && j.title === VOICE_JOB_TITLE && j.status === "running");
+  const job = jobs.find((j) => j.kind === "task" && voiceJobTitles.has(j.title) && j.status === "running");
 
   const download = useCallback(
     async (ask = true) => {
       if (job) return;
       if (ask) {
-        const size = model?.downloadBytes ? formatBytes(model.downloadBytes) : "about 500 MB";
+        const size = model?.downloadBytes ? formatBytes(model.downloadBytes) : t("dictation.voiceModel.sizeUnknown", "about 500 MB");
         const ok = await confirm({
-          title: `Download ${model?.name ?? "the speech model"} for dictation?`,
-          body: `A one-time ${size} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.`,
-          confirmLabel: "Download Model",
+          title:
+            model?.name != null
+              ? t("dictation.voiceModel.downloadTitleNamed", "Download {{name}} for dictation?", { name: model.name })
+              : t("dictation.voiceModel.downloadTitle", "Download the speech model for dictation?"),
+          body: t(
+            "dictation.voiceModel.downloadBody",
+            "A one-time {{size}} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.",
+            { size },
+          ),
+          confirmLabel: t("dictation.voiceModel.downloadAction", "Download Model"),
           tone: "primary",
         });
         if (!ok) return;
@@ -146,7 +158,7 @@ export function useVoiceModel(enabled = true) {
           aiApi.installVoiceModel(jobId, onOutput).then((status) => {
             queryClient.setQueryData(VOICE_KEY, status);
           }),
-        { title: "Dictation is ready", invalidate: [] },
+        { title: t("dictation.voiceModel.ready", "Dictation is ready"), invalidate: [] },
       );
     },
     [job, model, confirm, runTask, active, queryClient],
@@ -154,15 +166,21 @@ export function useVoiceModel(enabled = true) {
 
   const remove = useCallback(async () => {
     const ok = await confirm({
-      title: `Remove ${model?.name ?? "the speech model"}?`,
-      body: `Quayside deletes its copy${model?.diskBytes ? `, freeing ${formatBytes(model.diskBytes)}` : ""}. Dictation with the on-device model asks to download it again the next time you use it.`,
-      confirmLabel: "Remove Model",
+      title: model?.name != null ? t("dictation.voiceModel.removeTitleNamed", "Remove {{name}}?", { name: model.name }) : t("dictation.voiceModel.removeTitle", "Remove the speech model?"),
+      body: model?.diskBytes
+        ? t(
+            "dictation.voiceModel.removeBodyFreeing",
+            "Quayside deletes its copy, freeing {{size}}. Dictation with the on-device model asks to download it again the next time you use it.",
+            { size: formatBytes(model.diskBytes) },
+          )
+        : t("dictation.voiceModel.removeBody", "Quayside deletes its copy. Dictation with the on-device model asks to download it again the next time you use it."),
+      confirmLabel: t("dictation.voiceModel.removeAction", "Remove Model"),
     });
     if (!ok) return;
     try {
       queryClient.setQueryData(VOICE_KEY, await aiApi.removeVoiceModel());
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't remove the speech model", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("dictation.voiceModel.removeFailed", "Couldn't remove the speech model"), description: (e as EngineErrorPayload).message }, "failure");
     }
   }, [model, confirm, queryClient, notify]);
 
@@ -200,11 +218,11 @@ export function useDictation(onText: (text: string) => void) {
       const error = e as EngineErrorPayload | DOMException;
       const message =
         error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")
-          ? "Quayside wasn't allowed to use the microphone. Allow it in your system's privacy settings and try again."
+          ? t("dictation.mic.notAllowed", "Quayside wasn't allowed to use the microphone. Allow it in your system's privacy settings and try again.")
           : error instanceof DOMException && error.name === "NotFoundError"
-            ? "No microphone was found."
+            ? t("dictation.mic.notFound", "No microphone was found.")
             : (error as { message?: string }).message || String(e);
-      notify({ tone: "danger", title: "Dictation didn't work", description: message }, "failure");
+      notify({ tone: "danger", title: t("dictation.mic.failed", "Dictation didn't work"), description: message }, "failure");
     },
     [notify],
   );
@@ -267,7 +285,14 @@ export function useDictation(onText: (text: string) => void) {
         setPartial(interim);
       };
       recognition.onerror = (event) => {
-        if (event.error !== "aborted" && event.error !== "no-speech") fail({ message: event.error === "not-allowed" ? "Quayside wasn't allowed to use speech recognition. Allow it in System Settings › Privacy & Security." : `Speech recognition stopped: ${event.error}.` });
+        if (event.error !== "aborted" && event.error !== "no-speech") {
+          fail({
+            message:
+              event.error === "not-allowed"
+                ? t("dictation.mic.speechNotAllowed", "Quayside wasn't allowed to use speech recognition. Allow it in System Settings › Privacy & Security.")
+                : t("dictation.mic.speechStopped", "Speech recognition stopped: {{error}}.", { error: event.error }),
+          });
+        }
       };
       recognition.onend = () => {
         cleanup();

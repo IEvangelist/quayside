@@ -13,6 +13,7 @@ import {
   type SortDescriptor,
 } from "react-aria-components";
 import { useSearchParams } from "react-router";
+import { useT } from "./i18n";
 import { useParamWriter } from "./searchParams";
 
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
@@ -105,6 +106,7 @@ export function SortableColumn({
   onResetWidth,
   ...props
 }: ColumnProps & { children: ReactNode; className?: string; resizable?: boolean; onResetWidth?: () => void }) {
+  const t = useT();
   return (
     <Column {...props} className={`react-aria-Column ${className ?? ""}`}>
       {({ allowsSorting, sortDirection }) => (
@@ -124,7 +126,7 @@ export function SortableColumn({
             <ResizerSlot columnKey={props.id} sortable={allowsSorting}>
               <ColumnResizer
                 className="column-resizer"
-                aria-label={typeof children === "string" ? `Resize ${children}` : "Resize column"}
+                aria-label={typeof children === "string" ? t("list.resizer.column", "Resize {{column}}", { column: children }) : t("list.resizer.any", "Resize column")}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   onResetWidth?.();

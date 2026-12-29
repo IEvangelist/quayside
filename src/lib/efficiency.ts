@@ -1,4 +1,5 @@
 import type { BuildRecord, ImageEfficiency, ImageLayers } from "./api";
+import { t } from "./i18n";
 
 /** The step that made each layer, or "" where the image's history doesn't say. */
 export function instructionsOf(info: ImageLayers): string[] {
@@ -66,8 +67,26 @@ export function describeChange(change: EfficiencyChange, bytes: (n: number) => s
   const part = (delta: number, same: string, up: string, down: string, upIsBetter: boolean) =>
     delta === 0 ? { text: same, better: null } : { text: delta > 0 ? up : down, better: delta > 0 === upIsBetter };
   return [
-    part(points, "same efficiency", `efficiency up ${points.toFixed(1)} points`, `efficiency down ${Math.abs(points).toFixed(1)} points`, true),
-    part(change.wastedBytes, "same wasted space", `wasted space up ${bytes(change.wastedBytes)}`, `wasted space down ${bytes(-change.wastedBytes)}`, false),
-    part(change.bytes, "same size", `image ${bytes(change.bytes)} larger`, `image ${bytes(-change.bytes)} smaller`, false),
+    part(
+      points,
+      t("efficiency.buildChange.sameScore", "same efficiency"),
+      t("efficiency.buildChange.scoreUp", "efficiency up {{points}} points", { points: points.toFixed(1) }),
+      t("efficiency.buildChange.scoreDown", "efficiency down {{points}} points", { points: Math.abs(points).toFixed(1) }),
+      true,
+    ),
+    part(
+      change.wastedBytes,
+      t("efficiency.buildChange.sameWaste", "same wasted space"),
+      t("efficiency.buildChange.wasteUp", "wasted space up {{size}}", { size: bytes(change.wastedBytes) }),
+      t("efficiency.buildChange.wasteDown", "wasted space down {{size}}", { size: bytes(-change.wastedBytes) }),
+      false,
+    ),
+    part(
+      change.bytes,
+      t("efficiency.buildChange.sameSize", "same size"),
+      t("efficiency.buildChange.larger", "image {{size}} larger", { size: bytes(change.bytes) }),
+      t("efficiency.buildChange.smaller", "image {{size}} smaller", { size: bytes(-change.bytes) }),
+      false,
+    ),
   ];
 }

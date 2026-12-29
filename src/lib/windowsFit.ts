@@ -2,9 +2,10 @@
  * Which Windows images run on a PC, and how, by Microsoft's version compatibility tables, as
  * `engine::windows::images` decides it. Both read `src-tauri/tests/fixtures/windows/fit.json` in
  * their tests, so Explore (which works it out here, without an engine) and the Images page (which
- * asks the backend) agree. Nothing here imports the rest of the app, so the demo's fixtures can use
- * it before the app loads.
+ * asks the backend) agree. Nothing here imports the rest of the app but its messages, so the demo's
+ * fixtures can use it before the app loads.
  */
+import { t } from "./i18n";
 
 export type Fit = "process" | "hyperv" | "no";
 
@@ -24,21 +25,29 @@ export function buildOf(version: string | null | undefined): number | null {
   return n > 0 ? n : null;
 }
 
+// i18n-ignore-start: product names
 const RELEASES: Record<number, string> = {
   14393: "Windows Server 2016",
-  16299: "Windows Server, version 1709",
-  17134: "Windows Server, version 1803",
   17763: "Windows Server 2019",
-  18362: "Windows Server, version 1903",
-  18363: "Windows Server, version 1909",
-  19041: "Windows Server, version 2004",
-  19042: "Windows Server, version 20H2",
   20348: "Windows Server 2022",
   26100: "Windows Server 2025",
+};
+// i18n-ignore-end
+
+/** The semi-annual releases, named by their version: "Windows Server, version 1709". */
+const VERSIONS: Record<number, string> = {
+  16299: "1709",
+  17134: "1803",
+  18362: "1903",
+  18363: "1909",
+  19041: "2004",
+  19042: "20H2",
 };
 
 /** The release Windows base images of this build come from. */
 export function releaseName(build: number): string | null {
+  const version = VERSIONS[build];
+  if (version) return t("windowsFit.releaseName.version", "Windows Server, version {{version}}", { version });
   return RELEASES[build] ?? null;
 }
 
@@ -67,20 +76,62 @@ export function buildFromTag(tag: string): number | null {
   return null;
 }
 
-const archName = (a: string) => (a.toLowerCase() === "arm64" ? "Arm64" : a.toLowerCase() === "amd64" ? "x64" : "another architecture");
+const archName = (a: string) => (a.toLowerCase() === "arm64" ? "Arm64" : a.toLowerCase() === "amd64" ? "x64" : null);
 
 /** How an image built for `os` on `arch` with Windows `build` runs on `host`. */
 export function fit(host: FitHost, os: string, arch: string | null, build: number | null): { fit: Fit; reason: string } {
-  if (os.toLowerCase() !== "windows") return { fit: "no", reason: `It's a ${os || "non-Windows"} image. Run it on one of the Linux engines.` };
+  if (os.toLowerCase() !== "windows") {
+    const reason = os
+      ? t("windowsFit.fitReason.otherOs", "It's a {{os}} image. Run it on one of the Linux engines.", { os })
+      : t("windowsFit.fitReason.notWindows", "It's a non-Windows image. Run it on one of the Linux engines.");
+    return { fit: "no", reason };
+  }
   const here = host.arch === "arm64" ? "arm64" : "amd64";
-  if (arch && arch.toLowerCase() !== here) return { fit: "no", reason: `It's built for ${archName(arch)} PCs, and this PC is ${archName(here)}.` };
-  if (build == null) return { fit: "hyperv", reason: "It doesn't say which Windows build it's for, so Hyper-V isolation is the safe choice." };
-  const named = (b: number) => (releaseName(b) ? `${releaseName(b)} (build ${b})` : `build ${b}`);
-  if (build > host.build) return { fit: "no", reason: `It's built for ${named(build)}, newer than this PC's build ${host.build}. Windows can't run newer images.` };
-  if (build === host.build) return { fit: "process", reason: `It's built for this PC's build, ${build}, so it runs with process isolation.` };
+  const hereName = archName(here) ?? here;
+  if (arch && arch.toLowerCase() !== here) {
+    const built = archName(arch);
+    const reason = built
+      ? t("windowsFit.fitReason.otherArch", "It's built for {{arch}} PCs, and this PC is {{here}}.", { arch: built, here: hereName })
+      : t("windowsFit.fitReason.unknownArch", "It's built for another architecture PCs, and this PC is {{here}}.", { here: hereName });
+    return { fit: "no", reason };
+  }
+  if (build == null) return { fit: "hyperv", reason: t("windowsFit.fitReason.noBuild", "It doesn't say which Windows build it's for, so Hyper-V isolation is the safe choice.") };
+  // An image's build, with its release's name when it has one: "Windows Server 2022 (build 20348)".
+  const release = releaseName(build);
+  const builds = { select: release ? "named" : "other", release: release ?? "", build: String(build), host: String(host.build) };
+  if (build > host.build) {
+    const reason = t(
+      "windowsFit.fitReason.newer",
+      {
+        named: "It's built for {{release}} (build {{build}}), newer than this PC's build {{host}}. Windows can't run newer images.",
+        other: "It's built for build {{build}}, newer than this PC's build {{host}}. Windows can't run newer images.",
+      },
+      builds,
+    );
+    return { fit: "no", reason };
+  }
+  if (build === host.build) return { fit: "process", reason: t("windowsFit.fitReason.sameBuild", "It's built for this PC's build, {{build}}, so it runs with process isolation.", builds) };
   const process = (build === 20348 && host.build >= 22000) || (build === 26100 && !host.server && host.build >= 26100);
-  if (process) return { fit: "process", reason: `It's built for ${named(build)}, which Windows runs with process isolation on this PC's build ${host.build}.` };
-  return { fit: "hyperv", reason: `It's built for ${named(build)}. This PC's build is ${host.build}, so it runs only with Hyper-V isolation.` };
+  if (process) {
+    const reason = t(
+      "windowsFit.fitReason.olderProcess",
+      {
+        named: "It's built for {{release}} (build {{build}}), which Windows runs with process isolation on this PC's build {{host}}.",
+        other: "It's built for build {{build}}, which Windows runs with process isolation on this PC's build {{host}}.",
+      },
+      builds,
+    );
+    return { fit: "process", reason };
+  }
+  const reason = t(
+    "windowsFit.fitReason.olderHyperv",
+    {
+      named: "It's built for {{release}} (build {{build}}). This PC's build is {{host}}, so it runs only with Hyper-V isolation.",
+      other: "It's built for build {{build}}. This PC's build is {{host}}, so it runs only with Hyper-V isolation.",
+    },
+    builds,
+  );
+  return { fit: "hyperv", reason };
 }
 
 const RANK: Record<Fit, number> = { process: 0, hyperv: 1, no: 2 };

@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { call, type ProposedWatchRule } from "./api";
 import type { DiffLine } from "./ai";
 import type { DockerfileFinding, DockerfileStage } from "./craft";
+import { t } from "./i18n";
 
 /**
  * Containerize a Folder (src-tauri/src/craft/scaffold): Quayside reads a project folder, says what
@@ -135,15 +136,13 @@ export function containerizeHref(folder?: string | null) {
   return folder ? `/builds/containerize?${new URLSearchParams({ path: folder })}` : "/builds/containerize";
 }
 
-/** The title of the folder picker, which the demo answers by. */
-export const CHOOSE_FOLDER_TITLE = "Choose a project folder to containerize";
-
-/** Asks for a project folder; null when the picker is closed. */
+/** Asks for a project folder; null when the picker is closed. The demo answers the picker by its title. */
 export async function chooseFolderToContainerize(): Promise<string | null> {
-  const picked = await open({ directory: true, multiple: false, title: CHOOSE_FOLDER_TITLE });
+  const picked = await open({ directory: true, multiple: false, title: t("containerize.folderPicker.title", "Choose a project folder to containerize") });
   return typeof picked === "string" ? picked : null;
 }
 
+// i18n-ignore-start: product names
 export const STACK_NAMES: Record<Stack, string> = {
   node: "Node.js",
   python: "Python",
@@ -154,14 +153,25 @@ export const STACK_NAMES: Record<Stack, string> = {
   php: "PHP",
   ruby: "Ruby",
 };
+// i18n-ignore-end
 
 /** What a file's state means beside its name. */
-export const STATE_WORDS: Record<FileState, string> = { new: "New", same: "In folder", changed: "Differs" };
+export const STATE_WORDS: Record<FileState, string> = {
+  get new() {
+    return t("containerize.stateWords.new", "New");
+  },
+  get same() {
+    return t("containerize.stateWords.same", "In folder");
+  },
+  get changed() {
+    return t("containerize.stateWords.changed", "Differs");
+  },
+};
 
 /** "Dockerfile, .dockerignore and compose.yaml". */
 export function joinNames(names: readonly string[]) {
   if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return t("containerize.joinNames.list", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
 }
 
 /** What Write Files does with each file: write new ones, replace changed ones only once their diff is shown, and leave ones already there. */

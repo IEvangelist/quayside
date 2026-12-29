@@ -15,6 +15,7 @@ import { useEffect, useMemo } from "react";
 import { call, type EngineKind } from "./api";
 import type { ExtensionPermissions } from "./extensions";
 import { useFeature } from "./features";
+import { t } from "./i18n";
 import type { TrustReport } from "./imageUpdates";
 import { bindListener } from "./listen";
 
@@ -266,18 +267,20 @@ export function commandsOf(list: QuaysideExtension[] | undefined): CommandEntry[
 /** What an extension adds, in a few words: "2 pages, a container tab, 1 command and 1 tool". */
 export function contributionSummary(m: Manifest): string {
   const c = m.contributes;
-  const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
   const parts = [
-    c.pages.length ? count(c.pages.length, "page", "pages") : null,
+    c.pages.length ? t("quaysideExtensions.summary.pages", { one: "{{count}} page", other: "{{count}} pages" }, { count: c.pages.length }) : null,
     ...(["container", "image", "app"] as const).map((target) => {
-      const n = c.tabs.filter((t) => t.for === target).length;
-      return n ? count(n, `${target} tab`, `${target} tabs`) : null;
+      const n = c.tabs.filter((tab) => tab.for === target).length;
+      if (!n) return null;
+      if (target === "container") return t("quaysideExtensions.summary.containerTabs", { one: "{{count}} container tab", other: "{{count}} container tabs" }, { count: n });
+      if (target === "image") return t("quaysideExtensions.summary.imageTabs", { one: "{{count}} image tab", other: "{{count}} image tabs" }, { count: n });
+      return t("quaysideExtensions.summary.appTabs", { one: "{{count}} app tab", other: "{{count}} app tabs" }, { count: n });
     }),
-    c.commands.length ? count(c.commands.length, "command", "commands") : null,
-    c.tools.length ? count(c.tools.length, "agent tool", "agent tools") : null,
+    c.commands.length ? t("quaysideExtensions.summary.commands", { one: "{{count}} command", other: "{{count}} commands" }, { count: c.commands.length }) : null,
+    c.tools.length ? t("quaysideExtensions.summary.tools", { one: "{{count}} agent tool", other: "{{count}} agent tools" }, { count: c.tools.length }) : null,
   ].filter((p): p is string => !!p);
-  if (!parts.length) return "Adds nothing yet";
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  if (!parts.length) return t("quaysideExtensions.summary.nothing", "Adds nothing yet");
+  return parts.length === 1 ? parts[0] : t("quaysideExtensions.summary.list", "{{parts}} and {{last}}", { parts: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] });
 }
 
 /** Where it came from, as a person reads it. */

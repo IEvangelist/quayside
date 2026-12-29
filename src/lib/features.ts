@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { call } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 /** Every flag, by the id the backend, policies and QUAYSIDE_FEATURES use. */
@@ -112,14 +113,20 @@ export function changeable(f: Feature): boolean {
 
 /** What holds a flag, in a few words. */
 export function lockLabel(lock: FeatureLock): string {
-  return lock.by === "environment" ? "Turned on by QUAYSIDE_FEATURES" : "Set by your organization";
+  return t("features.lock.label", { environment: "Turned on by {{variable}}", other: "Set by your organization" }, { select: lock.by, variable: "QUAYSIDE_FEATURES" });
 }
 
 /** The palette's Turn On and Turn Off commands. The first Turn On of a flag still shows what it changes. */
 export function featureCommands(view: FeaturesView | undefined): { id: FeatureId; title: string; label: string; on: boolean; asks: boolean }[] {
   return labsFeatures(view)
     .filter(changeable)
-    .map((f) => ({ id: f.id, title: f.title, label: `${f.on ? "Turn Off" : "Turn On"} ${f.title}`, on: !f.on, asks: !f.on && !f.confirmed }));
+    .map((f) => ({
+      id: f.id,
+      title: f.title,
+      label: t("features.command.label", { on: "Turn Off {{feature}}", other: "Turn On {{feature}}" }, { select: f.on ? "on" : "off", feature: f.title }),
+      on: !f.on,
+      asks: !f.on && !f.confirmed,
+    }));
 }
 
 /** Flags that keep what they recorded after going off. Labs offers to delete it (`?kept=<id>`). */

@@ -9,6 +9,7 @@ import { useActivity } from "./activity";
 import { call, type AppModel, type EngineErrorPayload, type EngineKind, type TerminalEvent } from "./api";
 import { appLamp } from "./apps";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import { useUi } from "./ui";
 
 /**
@@ -199,36 +200,34 @@ export function sourceSummary(dev: Pick<DevContainerApp, "devcontainer">): strin
   const info = dev.devcontainer;
   const source = info.config?.source;
   const features = info.config?.features.length ?? 0;
-  const plus = features ? ` + ${features === 1 ? "1 feature" : `${features} features`}` : "";
+  const plus = (from: string) => (features ? t("devcontainers.sourceSummary.features", { one: "{{source}} + {{count}} feature", other: "{{source}} + {{count}} features" }, { source: from, count: features }) : from);
   switch (source?.kind) {
     case "image":
-      return `${shortImage(source.image)}${plus}`;
+      return plus(shortImage(source.image));
     case "dockerfile":
-      return `${relativeTo(info.folder, source.dockerfile)}${plus}`;
+      return plus(relativeTo(info.folder, source.dockerfile));
     case "compose":
+      // i18n-ignore: a product name, alone or before the service's name
       return source.service ? `Compose · ${source.service}` : "Compose";
     default:
-      return info.problem ? "devcontainer.json has an error" : info.configMissing ? "devcontainer.json is missing" : "";
+      return info.problem
+        ? t("devcontainers.sourceSummary.configError", "devcontainer.json has an error")
+        : info.configMissing
+          ? t("devcontainers.sourceSummary.configMissing", "devcontainer.json is missing")
+          : "";
   }
 }
 
 /** Its lamp: the app's, except a dev container that can't be built says so. */
 export function devLamp(dev: DevContainerApp): LampSpec {
   const created = dev.workloads.some((w) => w.containers.some((c) => c.containerId));
-  if (!created && dev.devcontainer.problem) return { tone: "danger", label: "Config error", icon: CircleX };
-  if (!created && dev.devcontainer.unreadable) return { tone: "warn", label: "Can't read config", icon: TriangleExclamationPoint };
+  if (!created && dev.devcontainer.problem) return { tone: "danger", label: t("devcontainers.devLamp.configError", "Config error"), icon: CircleX };
+  if (!created && dev.devcontainer.unreadable) return { tone: "warn", label: t("devcontainers.devLamp.unreadable", "Can't read config"), icon: TriangleExclamationPoint };
   return appLamp(dev);
 }
 
 /** What to type to open it from a terminal. */
 export const vsCodeCommand = (dev: Pick<DevContainerApp, "devcontainer">) => `code --folder-uri "${dev.devcontainer.uri}"`;
-
-export const DEV_VERBS: Record<DevAction, [string, string]> = {
-  start: ["Start", "Started"],
-  stop: ["Stop", "Stopped"],
-  remove: ["Remove", "Removed"],
-  rebuild: ["Rebuild", "Rebuilt"],
-};
 
 // ───────────── A job in flight ─────────────
 
@@ -313,15 +312,16 @@ export function useDevRun(key: string | null): DevRun | undefined {
 
 /** One Activity line for a step that finished. */
 export function stepLine(step: RunStep): string | null {
-  const time = step.elapsedMs != null && step.elapsedMs >= 100 ? ` (${(step.elapsedMs / 1000).toFixed(1)} s)` : "";
-  if (step.status === "done") return `${step.title}${time}`;
-  if (step.status === "failed") return `${step.title} failed${step.summary ? `: ${step.summary}` : ""}`;
+  const seconds = step.elapsedMs != null && step.elapsedMs >= 100 ? (step.elapsedMs / 1000).toFixed(1) : null;
+  if (step.status === "done") return seconds ? t("devcontainers.stepLine.doneTime", "{{step}} ({{seconds}} s)", { step: step.title, seconds }) : step.title;
+  if (step.status === "failed")
+    return step.summary
+      ? t("devcontainers.stepLine.failedWhy", "{{step}} failed: {{summary}}", { step: step.title, summary: step.summary })
+      : t("devcontainers.stepLine.failed", "{{step}} failed", { step: step.title });
   return null;
 }
 
 // ───────────── Acting on it ─────────────
-
-export const OPEN_FOLDER_TITLE = "Open a Folder with a Dev Container";
 
 /** Start, Stop, Remove and Rebuild as Activity jobs; Open in VS Code; opening and forgetting folders. */
 export function useDevActions() {
@@ -333,12 +333,11 @@ export function useDevActions() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: devListKey(engine) });
 
   const run = (dev: DevContainerApp, action: DevAction, opts: { noCache?: boolean; quiet?: () => boolean; after?: () => void } = {}) => {
-    const [verb, done] = DEV_VERBS[action];
     const key = dev.devcontainer.key;
     runStore.start({ key, name: dev.name, action, engine });
     runTask(
       engine,
-      `${verb} ${dev.name}`,
+      t("devcontainers.run.task", { start: "Start {{name}}", stop: "Stop {{name}}", remove: "Remove {{name}}", other: "Rebuild {{name}}" }, { select: action, name: dev.name }),
       (jobId, onOutput) => {
         runStore.patch(key, () => ({ jobId }));
         return devcontainersApi
@@ -360,8 +359,8 @@ export function useDevActions() {
           );
       },
       {
-        title: `${done} ${dev.name}`,
-        action: action === "remove" ? undefined : { label: "View Dev Container", href: devHref(dev) },
+        title: t("devcontainers.run.done", { start: "Started {{name}}", stop: "Stopped {{name}}", remove: "Removed {{name}}", other: "Rebuilt {{name}}" }, { select: action, name: dev.name }),
+        action: action === "remove" ? undefined : { label: t("devcontainers.run.view", "View Dev Container"), href: devHref(dev) },
         invalidate: ["apps", "containers"],
         quiet: opts.quiet,
         quietFailure: opts.quiet,
@@ -374,13 +373,16 @@ export function useDevActions() {
   const remove = async (dev: DevContainerApp, after?: () => void) => {
     const info = dev.devcontainer;
     const compose = !!info.composeProject;
-    const again = info.openedMs != null ? "It stays listed here, and Rebuild creates it again." : "Open it in VS Code, or open its folder here, to create it again.";
+    const again =
+      info.openedMs != null
+        ? t("devcontainers.remove.againListed", "It stays listed here, and Rebuild creates it again.")
+        : t("devcontainers.remove.againOpen", "Open it in VS Code, or open its folder here, to create it again.");
     const ok = await confirm({
-      title: compose ? `Remove ${dev.name}'s containers?` : `Remove ${dev.name}'s container?`,
+      title: compose ? t("devcontainers.remove.titleContainers", "Remove {{name}}'s containers?", { name: dev.name }) : t("devcontainers.remove.titleContainer", "Remove {{name}}'s container?", { name: dev.name }),
       body: compose
-        ? `Its containers and network are deleted. Volumes keep their data, and your folder and its devcontainer.json stay. ${again}`
-        : `Its container is deleted, with anything changed inside it outside ${info.workspaceFolder}. Your folder and its devcontainer.json stay. ${again}`,
-      confirmLabel: compose ? "Remove Containers" : "Remove Container",
+        ? t("devcontainers.remove.bodyContainers", "Its containers and network are deleted. Volumes keep their data, and your folder and its devcontainer.json stay. {{again}}", { again })
+        : t("devcontainers.remove.bodyContainer", "Its container is deleted, with anything changed inside it outside {{folder}}. Your folder and its devcontainer.json stay. {{again}}", { folder: info.workspaceFolder, again }),
+      confirmLabel: compose ? t("devcontainers.remove.confirmContainers", "Remove Containers") : t("devcontainers.remove.confirmContainer", "Remove Container"),
     });
     if (ok) run(dev, "remove", { after });
   };
@@ -390,12 +392,23 @@ export function useDevActions() {
     try {
       await devcontainersApi.openVsCode(info.folder, info.configFile, info.workspaceFolder);
       notify(
-        { tone: "ok", title: `Opening ${dev.name} in VS Code`, description: dev.workloads.some((w) => w.containers.some((c) => c.containerId)) ? "It opens in a new window." : "VS Code builds the container first, then opens it in a new window." },
+        {
+          tone: "ok",
+          title: t("devcontainers.openVsCode.opening", "Opening {{name}} in VS Code", { name: dev.name }),
+          description: dev.workloads.some((w) => w.containers.some((c) => c.containerId))
+            ? t("devcontainers.openVsCode.newWindow", "It opens in a new window.")
+            : t("devcontainers.openVsCode.buildsFirst", "VS Code builds the container first, then opens it in a new window."),
+        },
         "info",
       );
     } catch (e) {
       notify(
-        { tone: "danger", title: `Couldn't open ${dev.name} in VS Code`, description: (e as EngineErrorPayload).message, action: { label: "Copy Command", run: () => copyCommand(dev) } },
+        {
+          tone: "danger",
+          title: t("devcontainers.openVsCode.failed", "Couldn't open {{name}} in VS Code", { name: dev.name }),
+          description: (e as EngineErrorPayload).message,
+          action: { label: t("devcontainers.openVsCode.copyCommand", "Copy Command"), run: () => copyCommand(dev) },
+        },
         "failure",
       );
     }
@@ -403,7 +416,7 @@ export function useDevActions() {
 
   /** Opens a folder's dev containers and goes to the first. Returns whether it had any. */
   const openFolder = async (path?: string, quiet = false): Promise<boolean> => {
-    const picked = path ?? (await open({ directory: true, multiple: false, title: OPEN_FOLDER_TITLE }).then((p) => (typeof p === "string" ? p : null)));
+    const picked = path ?? (await open({ directory: true, multiple: false, title: t("devcontainers.openFolder.title", "Open a Folder with a Dev Container") }).then((p) => (typeof p === "string" ? p : null)));
     if (!picked) return false;
     try {
       const keys = await devcontainersApi.openFolder(picked);
@@ -411,7 +424,7 @@ export function useDevActions() {
       if (keys[0]) navigate(`/apps/devcontainer/${encodeURIComponent(keys[0])}`);
       return true;
     } catch (e) {
-      if (!quiet) notify({ tone: "danger", title: "Quayside can't open that as a dev container", description: (e as EngineErrorPayload).message }, "failure");
+      if (!quiet) notify({ tone: "danger", title: t("devcontainers.openFolder.failed", "Quayside can't open that as a dev container"), description: (e as EngineErrorPayload).message }, "failure");
       return false;
     }
   };
@@ -421,21 +434,22 @@ export function useDevActions() {
       await devcontainersApi.forget(dev.devcontainer.key);
       refresh();
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't forget ${dev.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("devcontainers.forget.failed", "Couldn't forget {{name}}", { name: dev.name }), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
 
   const copyCommand = (dev: DevContainerApp) =>
-    void navigator.clipboard.writeText(vsCodeCommand(dev)).then(() => notify({ tone: "ok", title: "Copied the VS Code command", description: "Paste it in a terminal to open the dev container." }, "info"));
+    void navigator.clipboard.writeText(vsCodeCommand(dev)).then(() => notify({ tone: "ok", title: t("devcontainers.copyCommand.copied", "Copied the VS Code command"), description: t("devcontainers.copyCommand.paste", "Paste it in a terminal to open the dev container.") }, "info"));
 
   return { run, remove, openInVsCode, openFolder, forget, copyCommand };
 }
-
-const BUSY: Record<DevAction, string> = { start: "Starting", stop: "Stopping", remove: "Removing", rebuild: "Rebuilding" };
 
 /** The lamp while an action runs on it: the step it's on, for a Rebuild. */
 export function busyLamp(run: DevRun | undefined): LampSpec | null {
   if (!run || run.status !== "running") return null;
   const step = run.steps.find((s) => s.status === "running");
-  return { tone: "info", label: step ? `${step.title}…` : `${BUSY[run.action]}…`, icon: LoaderCircle, spin: true };
+  const label = step
+    ? t("devcontainers.busyLamp.step", "{{step}}…", { step: step.title })
+    : t("devcontainers.busyLamp.action", { start: "Starting…", stop: "Stopping…", remove: "Removing…", other: "Rebuilding…" }, { select: run.action });
+  return { tone: "info", label, icon: LoaderCircle, spin: true };
 }

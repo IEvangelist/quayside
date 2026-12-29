@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { engineLamp } from "../components/status";
 import { useEngine } from "./engine";
+import { useT } from "./i18n";
 import { bindListener } from "./listen";
 import { isLinkRoute } from "./links";
 import { usePreferences } from "./preferences";
@@ -19,6 +20,7 @@ const HIDDEN_NOTICE_KEY = "quayside.trayNotice.v1";
  * actions that open a page or the Pull dialog.
  */
 export function useTrayBridge() {
+  const t = useT();
   const navigate = useNavigate();
   const { openPull } = useUi();
   const { preferences } = usePreferences();
@@ -33,9 +35,11 @@ export function useTrayBridge() {
   }, [preferences.diagnosticsDays, preferences.diagnosticsMaxMb]);
 
   useEffect(() => {
-    const text = !activeInfo ? "No engine selected" : `${activeInfo.displayName} · ${restarting ? "Restarting…" : engineLamp(activeInfo.state, connected).label}`;
+    const text = !activeInfo
+      ? t("tray.status.noEngine", "No engine selected")
+      : `${activeInfo.displayName} · ${restarting ? t("tray.status.restarting", "Restarting…") : engineLamp(activeInfo.state, connected).label}`;
     void invoke("tray_set_status", { text });
-  }, [activeInfo, connected, restarting]);
+  }, [activeInfo, connected, restarting, t]);
 
   useEffect(() => {
     // Started at sign-in straight into the tray: nothing to keep fresh until the window opens.
@@ -59,15 +63,15 @@ export function useTrayBridge() {
             writeString(HIDDEN_NOTICE_KEY, "1");
             if (await isPermissionGranted()) {
               sendNotification({
-                title: "Quayside is still running",
-                body: "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings.",
+                title: t("tray.hidden.title", "Quayside is still running"),
+                body: t("tray.hidden.body", "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings."),
               });
             }
           }
         }),
         "quayside://tray",
       ),
-    [navigate, openPull],
+    [navigate, openPull, t],
   );
 
   // An agent's show_in_quayside: the backend builds the route, so only a page path gets through.

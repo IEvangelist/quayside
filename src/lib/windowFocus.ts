@@ -19,7 +19,7 @@ export function followWindowFocus(onFocusChanged: OnFocusChanged = (handler) => 
       onFocusChanged(({ payload }) => {
         if (payload) check();
       }),
-      "window focus",
+      "window focus", // i18n-ignore: a listener's name in the call log, like the event names beside it
     );
     return () => {
       window.removeEventListener("visibilitychange", onVisibility);

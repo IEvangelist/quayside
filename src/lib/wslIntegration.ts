@@ -5,6 +5,7 @@ import { Circle, CircleDashed, CircleX, TriangleExclamationPoint } from "lucide-
 import { useEffect } from "react";
 import type { LampSpec } from "../components/status";
 import { call } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 /** Docker inside WSL distros (`src-tauri/src/distros`, docs/specs/w1-wsl-integration.md). */
@@ -145,46 +146,63 @@ const MINUTE = 60_000;
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
 export function ago(ms: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - ms) / MINUTE));
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  if (minutes < 1) return t("wslIntegration.ago.justNow", "just now");
+  if (minutes < 60) return t("wslIntegration.ago.minutes", { one: "{{count}} minute ago", other: "{{count}} minutes ago" }, { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  if (hours < 24) return t("wslIntegration.ago.hours", { one: "{{count}} hour ago", other: "{{count}} hours ago" }, { count: hours });
   const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
+  return t("wslIntegration.ago.days", { one: "{{count}} day ago", other: "{{count}} days ago" }, { count: days });
 }
 
 /** The distro's state as a lamp: shape plus a word, per the Lamp Rule. */
 export function distroLamp(d: WslDistro): LampSpec {
-  if (!d.enabled) return { tone: "idle", label: "Off", icon: Circle };
-  if (d.problem) return { tone: "danger", label: "Problem", icon: CircleX };
-  if (d.outdated) return { tone: "warn", label: "Update needed", icon: TriangleExclamationPoint };
-  if (!d.running) return { tone: "idle", label: "On, distro stopped", icon: CircleDashed };
-  if (d.relay?.running && d.relay.answers) return { tone: "ok", label: "On", icon: Circle, filled: true };
-  if (d.start === "profile") return { tone: "idle", label: "On, waiting for a shell", icon: CircleDashed };
-  return { tone: "warn", label: "Relay stopped", icon: TriangleExclamationPoint };
+  if (!d.enabled) return { tone: "idle", label: t("wslIntegration.distroLamp.off", "Off"), icon: Circle };
+  if (d.problem) return { tone: "danger", label: t("wslIntegration.distroLamp.problem", "Problem"), icon: CircleX };
+  if (d.outdated) return { tone: "warn", label: t("wslIntegration.distroLamp.updateNeeded", "Update needed"), icon: TriangleExclamationPoint };
+  if (!d.running) return { tone: "idle", label: t("wslIntegration.distroLamp.distroStopped", "On, distro stopped"), icon: CircleDashed };
+  if (d.relay?.running && d.relay.answers) return { tone: "ok", label: t("wslIntegration.distroLamp.on", "On"), icon: Circle, filled: true };
+  if (d.start === "profile") return { tone: "idle", label: t("wslIntegration.distroLamp.waitingForShell", "On, waiting for a shell"), icon: CircleDashed };
+  return { tone: "warn", label: t("wslIntegration.distroLamp.relayStopped", "Relay stopped"), icon: TriangleExclamationPoint };
 }
 
 /** The row's one-line hint: WSL version, then where Docker in it goes, then when it was last used. */
 export function distroHint(d: WslDistro, overview: Pick<WslOverview, "engine" | "fastPath">, now = Date.now()): string {
-  const version = `WSL ${d.version}.`;
-  if (!d.enabled) return `${version} Docker here doesn't reach Quayside.`;
+  const version = t("wslIntegration.distroHint.version", "WSL {{version}}.", { version: String(d.version) });
+  if (!d.enabled) return `${version} ${t("wslIntegration.distroHint.off", "Docker here doesn't reach Quayside.")}`;
   if (d.problem) return `${version} ${d.problem}`;
-  const engine = overview.engine ?? "the engine selected in Quayside";
   // The relay knows whether it can open the shared socket; without its word, WSL 2 distros can.
   const direct = !!overview.fastPath && (d.relay ? d.relay.fastPath : d.version === 2);
-  const via = direct ? `${overview.fastPath}'s Docker Engine directly` : `${engine} through Quayside`;
-  const parts = [`${version} Docker here reaches ${via}.`];
-  if (d.outdated) parts.push("Quayside has a newer relay for it.");
-  else if (!d.running) parts.push(d.start === "systemd" ? "The relay starts with the distro." : "The relay starts when a shell opens.");
-  else if (!d.relay?.running && d.start === "profile") parts.push("The relay starts when a shell opens.");
+  const parts = [
+    version,
+    direct
+      ? t("wslIntegration.distroHint.direct", "Docker here reaches {{distro}}'s Docker Engine directly.", { distro: overview.fastPath ?? "" })
+      : overview.engine != null
+        ? t("wslIntegration.distroHint.throughQuayside", "Docker here reaches {{engine}} through Quayside.", { engine: overview.engine })
+        : t("wslIntegration.distroHint.selectedThroughQuayside", "Docker here reaches the engine selected in Quayside through Quayside."),
+  ];
+  if (d.outdated) parts.push(t("wslIntegration.distroHint.newerRelay", "Quayside has a newer relay for it."));
+  else if (!d.running) parts.push(d.start === "systemd" ? t("wslIntegration.distroHint.startsWithDistro", "The relay starts with the distro.") : t("wslIntegration.distroHint.startsWithShell", "The relay starts when a shell opens."));
+  else if (!d.relay?.running && d.start === "profile") parts.push(t("wslIntegration.distroHint.startsWithShell", "The relay starts when a shell opens."));
   const last = d.relay?.lastConnectionMs;
-  if (last) parts.push(`Last used ${ago(last, now)}.`);
+  if (last) parts.push(t("wslIntegration.distroHint.lastUsed", "Last used {{when}}.", { when: ago(last, now) }));
   return parts.join(" ");
 }
 
 /** What a verdict's tone and word are. */
 export const verdictWord: Record<WslAction, Partial<Record<WslStepStatus, string>>> = {
-  turnOn: { pass: "Turned on", warn: "Turned on, with a warning", fail: "Couldn't turn it on" },
-  turnOff: { pass: "Turned off", warn: "Turned off, with a note", fail: "Couldn't turn it all off" },
-  test: { pass: "Works", warn: "Works, with a warning", fail: "Doesn't work" },
+  turnOn: {
+    get pass() { return t("wslIntegration.verdictWord.turnedOn", "Turned on"); },
+    get warn() { return t("wslIntegration.verdictWord.turnedOnWithWarning", "Turned on, with a warning"); },
+    get fail() { return t("wslIntegration.verdictWord.turnOnFailed", "Couldn't turn it on"); },
+  },
+  turnOff: {
+    get pass() { return t("wslIntegration.verdictWord.turnedOff", "Turned off"); },
+    get warn() { return t("wslIntegration.verdictWord.turnedOffWithNote", "Turned off, with a note"); },
+    get fail() { return t("wslIntegration.verdictWord.turnOffFailed", "Couldn't turn it all off"); },
+  },
+  test: {
+    get pass() { return t("wslIntegration.verdictWord.works", "Works"); },
+    get warn() { return t("wslIntegration.verdictWord.worksWithWarning", "Works, with a warning"); },
+    get fail() { return t("wslIntegration.verdictWord.doesNotWork", "Doesn't work"); },
+  },
 };

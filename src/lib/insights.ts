@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { AssistRequest, InsightFacts } from "./ai";
 import type { EngineKind } from "./api";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
@@ -63,35 +64,35 @@ export interface Insight {
 
 /** A short name for each kind, for row badges. */
 export const INSIGHT_WORD: Record<InsightKind, string> = {
-  restartLoop: "Restart loop",
-  crashed: "Crashed",
-  oomKilled: "Out of memory",
-  unhealthy: "Unhealthy",
-  memoryNearLimit: "Memory near limit",
-  memoryGrowing: "Memory growing",
-  cpuPegged: "CPU maxed out",
-  danglingImages: "Unnamed images",
-  buildCache: "Build cache",
-  stoppedContainers: "Stopped containers",
-  unusedVolumes: "Unused volumes",
-  unusedImages: "Unused images",
-  fixableVulnerabilities: "Fixable vulnerabilities",
-  appChecks: "Checks failing",
-  unpinnedImage: "Unpinned image",
-  portConflict: "Port conflict",
-  imagePull: "Image pull failing",
-  unschedulable: "Can't be scheduled",
-  lowDisk: "Drive almost full",
-  dataDiskFull: "Data disk almost full",
-  pullNetwork: "Pulls failing",
-  logAlert: "Alert rule fired",
-  imageUpdates: "Updates available",
-  updateFixesCritical: "Update fixes criticals",
-  unsignedUpdate: "Update not signed",
-  wslDiskBloat: "WSL disk can shrink",
-  wslMemoryHeld: "WSL holding memory",
-  dockerPipeTaken: "Docker pipe taken",
-  engineIdleCpu: "Busy while idle",
+  get restartLoop() { return t("insights.kindWord.restartLoop", "Restart loop"); },
+  get crashed() { return t("insights.kindWord.crashed", "Crashed"); },
+  get oomKilled() { return t("insights.kindWord.oomKilled", "Out of memory"); },
+  get unhealthy() { return t("insights.kindWord.unhealthy", "Unhealthy"); },
+  get memoryNearLimit() { return t("insights.kindWord.memoryNearLimit", "Memory near limit"); },
+  get memoryGrowing() { return t("insights.kindWord.memoryGrowing", "Memory growing"); },
+  get cpuPegged() { return t("insights.kindWord.cpuPegged", "CPU maxed out"); },
+  get danglingImages() { return t("insights.kindWord.danglingImages", "Unnamed images"); },
+  get buildCache() { return t("insights.kindWord.buildCache", "Build cache"); },
+  get stoppedContainers() { return t("insights.kindWord.stoppedContainers", "Stopped containers"); },
+  get unusedVolumes() { return t("insights.kindWord.unusedVolumes", "Unused volumes"); },
+  get unusedImages() { return t("insights.kindWord.unusedImages", "Unused images"); },
+  get fixableVulnerabilities() { return t("insights.kindWord.fixableVulnerabilities", "Fixable vulnerabilities"); },
+  get appChecks() { return t("insights.kindWord.appChecks", "Checks failing"); },
+  get unpinnedImage() { return t("insights.kindWord.unpinnedImage", "Unpinned image"); },
+  get portConflict() { return t("insights.kindWord.portConflict", "Port conflict"); },
+  get imagePull() { return t("insights.kindWord.imagePull", "Image pull failing"); },
+  get unschedulable() { return t("insights.kindWord.unschedulable", "Can't be scheduled"); },
+  get lowDisk() { return t("insights.kindWord.lowDisk", "Drive almost full"); },
+  get dataDiskFull() { return t("insights.kindWord.dataDiskFull", "Data disk almost full"); },
+  get pullNetwork() { return t("insights.kindWord.pullNetwork", "Pulls failing"); },
+  get logAlert() { return t("insights.kindWord.logAlert", "Alert rule fired"); },
+  get imageUpdates() { return t("insights.kindWord.imageUpdates", "Updates available"); },
+  get updateFixesCritical() { return t("insights.kindWord.updateFixesCritical", "Update fixes criticals"); },
+  get unsignedUpdate() { return t("insights.kindWord.unsignedUpdate", "Update not signed"); },
+  get wslDiskBloat() { return t("insights.kindWord.wslDiskBloat", "WSL disk can shrink"); },
+  get wslMemoryHeld() { return t("insights.kindWord.wslMemoryHeld", "WSL holding memory"); },
+  get dockerPipeTaken() { return t("insights.kindWord.dockerPipeTaken", "Docker pipe taken"); },
+  get engineIdleCpu() { return t("insights.kindWord.engineIdleCpu", "Busy while idle"); },
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };
@@ -247,6 +248,7 @@ export function insightFacts(i: Insight): InsightFacts {
 }
 
 export function insightRequest(engine: EngineKind, i: Insight): AssistRequest {
+  // i18n-ignore: the title of its answer in the AI history, which components/Insights.tsx matches on later by this English
   return { label: "Fix with AI", subject: i.title, input: () => ({ assist: "insight", engine, insight: insightFacts(i) }) };
 }
 

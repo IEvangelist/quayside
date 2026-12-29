@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { call, type EngineErrorPayload, type EngineKind, type KubeClusterStatus } from "./api";
+import { t } from "./i18n";
+import { formatLocale } from "./locale";
 
 /**
  * Quayside's cluster on any OS (docs/specs/w2-kube-everywhere.md): setting it up in a WSL distro or
@@ -88,31 +90,35 @@ export function useNewerReleases(open: boolean) {
   return useQuery({ queryKey: ["kube", "clusterNewer"], queryFn: clusterApi.newer, enabled: open, staleTime: 60 * 60_000, retry: false });
 }
 
-export const SUPPORT_LABEL: Record<SupportStatus, string> = { supported: "Supported", endsSoon: "Support ends soon", endOfLife: "End of life" };
+export const SUPPORT_LABEL: Record<SupportStatus, string> = {
+  get supported() { return t("clusterSetup.supportLabel.supported", "Supported"); },
+  get endsSoon() { return t("clusterSetup.supportLabel.endsSoon", "Support ends soon"); },
+  get endOfLife() { return t("clusterSetup.supportLabel.endOfLife", "End of life"); },
+};
 
 /** "Supported until Oct 28, 2027", "Support ends Feb 28, 2027", "Ended Oct 27, 2026". */
 export function supportLine(v: Pick<VersionInfo, "status" | "endOfLife">): string {
   if (!v.endOfLife) return SUPPORT_LABEL[v.status];
-  const date = new Date(`${v.endOfLife}T00:00:00Z`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  const date = new Date(`${v.endOfLife}T00:00:00Z`).toLocaleDateString(formatLocale(), { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   switch (v.status) {
     case "supported":
-      return `Supported until ${date}`;
+      return t("clusterSetup.supportLine.until", "Supported until {{date}}", { date });
     case "endsSoon":
-      return `Support ends ${date}`;
+      return t("clusterSetup.supportLine.ends", "Support ends {{date}}", { date });
     default:
-      return `Support ended ${date}`;
+      return t("clusterSetup.supportLine.ended", "Support ended {{date}}", { date });
   }
 }
 
 /** "1 server", "1 server and 2 agents". */
 export function nodesText(agents: number): string {
-  return agents === 0 ? "1 server" : `1 server and ${agents} agent${agents === 1 ? "" : "s"}`;
+  return agents === 0 ? t("clusterSetup.nodesText.server", "1 server") : t("clusterSetup.nodesText.agents", { one: "1 server and {{count}} agent", other: "1 server and {{count}} agents" }, { count: agents });
 }
 
 /** The name a runtime goes by in a sentence. */
 export function runtimeName(kind: ClusterKind, engine: EngineKind | null, names: Partial<Record<EngineKind, string>>): string {
-  if (kind === "wsl") return "a WSL distro";
-  return engine ? `containers on ${names[engine] ?? engine}` : "containers";
+  if (kind === "wsl") return t("clusterSetup.runtimeName.wsl", "a WSL distro");
+  return engine ? t("clusterSetup.runtimeName.containersOn", "containers on {{engine}}", { engine: names[engine] ?? engine }) : t("clusterSetup.runtimeName.containers", "containers");
 }
 
 // ───────────── Setups and upgrades in flight ─────────────
@@ -169,16 +175,16 @@ export function shownStepStatus(step: Pick<RunStep, "status">, run: Pick<Cluster
 
 /** One Activity line for a step that ended. */
 export function runStepLine(step: RunStep): string | null {
-  const time = step.elapsedMs != null ? ` (${(step.elapsedMs / 1000).toFixed(1)} s)` : "";
+  const time = step.elapsedMs != null ? ` (${t("clusterSetup.runStepLine.seconds", "{{seconds}} s", { seconds: (step.elapsedMs / 1000).toFixed(1) })})` : "";
   switch (step.status) {
     case "done":
       return `${step.title}${time}${step.summary ? `: ${step.summary}` : ""}`;
     case "warn":
       return `${step.title}${time}: ${step.summary ?? ""}`;
     case "skipped":
-      return `${step.title}: ${step.summary ?? "skipped"}`;
+      return `${step.title}: ${step.summary ?? t("clusterSetup.runStepLine.skipped", "skipped")}`;
     case "failed":
-      return `${step.title} failed${time}${step.summary ? `: ${step.summary}` : ""}`;
+      return `${t("clusterSetup.runStepLine.failed", "{{step}} failed", { step: step.title })}${time}${step.summary ? `: ${step.summary}` : ""}`;
     default:
       return null;
   }

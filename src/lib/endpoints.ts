@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { call, type Container, type EngineKind, type PortBinding } from "./api";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import { useContainers } from "./queries";
 import { forwardedPort, portHost, portsAreRemote } from "./remoteEngines";
 import type { RemoteSide } from "./remotePorts";
@@ -208,8 +209,8 @@ export function holdersOf(endpoint: Endpoint, owners: Owner[] | undefined) {
 
 /** A program as people say it: `node.exe (PID 4812)`. */
 export function programName(o: Pick<Owner, "process" | "pid">): string {
-  const name = o.process ?? "A program Quayside can't name";
-  return o.pid != null ? `${name} (PID ${o.pid})` : name;
+  const name = o.process ?? t("endpoints.program.unnamed", "A program Quayside can't name");
+  return o.pid != null ? t("endpoints.program.withPid", "{{name}} (PID {{pid}})", { name, pid: String(o.pid) }) : name;
 }
 
 /** The range Windows NAT reserved that keeps programs off `port`. An administrator's range doesn't. */
@@ -223,7 +224,7 @@ export function anyRange(ranges: ReservedRange[] | undefined, port: number): Res
 
 /** `50000 to 50059`, or one port. */
 export function rangeText(r: Pick<ReservedRange, "start" | "end">): string {
-  return r.start === r.end ? String(r.start) : `${r.start} to ${r.end}`;
+  return r.start === r.end ? String(r.start) : t("endpoints.range.span", "{{start}} to {{end}}", { start: String(r.start), end: String(r.end) });
 }
 
 /** Whether Windows' dynamic port range starts below its default, which lets Windows NAT reserve common ports. */
@@ -236,20 +237,24 @@ export function freeingSteps(port: number | null, reserved: Reserved | undefined
   const keep = port ?? 8080;
   const steps = [
     {
-      title: "Free the ranges now",
-      detail: "Restarting Windows NAT releases the blocks it reserved. Containers and WSL lose their network while it's stopped, and now and then only get it back after Windows restarts.",
+      title: t("endpoints.freeing.restartNat", "Free the ranges now"),
+      detail: t("endpoints.freeing.restartNatDetail", "Restarting Windows NAT releases the blocks it reserved. Containers and WSL lose their network while it's stopped, and now and then only get it back after Windows restarts."),
+      // i18n-ignore: commands people type
       commands: "net stop winnat\nnet start winnat",
     },
     {
-      title: "Keep one port for good",
-      detail: `${port == null ? "Reserve the port you use, here 8080, while Windows NAT is stopped." : "Reserve the port yourself while Windows NAT is stopped."} It then shows here as reserved by an administrator: Windows NAT leaves it alone, and your program can still listen on it.`,
+      title: t("endpoints.freeing.keepPort", "Keep one port for good"),
+      detail:
+        port == null
+          ? t("endpoints.freeing.keepPortExample", "Reserve the port you use, here 8080, while Windows NAT is stopped. It then shows here as reserved by an administrator: Windows NAT leaves it alone, and your program can still listen on it.")
+          : t("endpoints.freeing.keepPortDetail", "Reserve the port yourself while Windows NAT is stopped. It then shows here as reserved by an administrator: Windows NAT leaves it alone, and your program can still listen on it."),
       commands: `net stop winnat\nnetsh int ipv4 add excludedportrange protocol=tcp startport=${keep} numberofports=1\nnetsh int ipv6 add excludedportrange protocol=tcp startport=${keep} numberofports=1\nnet start winnat`,
     },
   ];
   if (dynamicMoved(reserved)) {
     steps.push({
-      title: "Move the dynamic range back",
-      detail: `Windows lends ports from ${reserved!.dynamic!.start} up here, so its reserved blocks can land on ports like 3000, 5000 and 8080. Its default starts at ${DYNAMIC_DEFAULT}. Restart Windows after changing it.`,
+      title: t("endpoints.freeing.dynamicRange", "Move the dynamic range back"),
+      detail: t("endpoints.freeing.dynamicRangeDetail", "Windows lends ports from {{start}} up here, so its reserved blocks can land on ports like 3000, 5000 and 8080. Its default starts at {{default}}. Restart Windows after changing it.", { start: String(reserved!.dynamic!.start), default: String(DYNAMIC_DEFAULT) }),
       commands: `netsh int ipv4 set dynamic tcp start=${DYNAMIC_DEFAULT} num=16384\nnetsh int ipv6 set dynamic tcp start=${DYNAMIC_DEFAULT} num=16384`,
     });
   }
