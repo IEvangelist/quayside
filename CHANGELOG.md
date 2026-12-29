@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other fixes
+
+- [Traces from your tests](https://ievangelist.github.io/quayside/docs/testcontainers#the-handler-in-net) now says to set .NET's trace handler on `TestcontainersSettings.OS`, before the first builder, and the .NET sample does. Testcontainers for .NET keeps one Docker client for each endpoint, so the handler given to a builder with `WithDockerEndpoint`, as 0.12.0 said, never reached it, and no request carried the test's trace.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

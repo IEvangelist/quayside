@@ -22,7 +22,7 @@ if (args is ["probe", .. var options])
     try
     {
         var endpoint = TestcontainersSettings.OS.DockerEndpointAuthConfig ?? throw new Exception("Testcontainers found no Docker endpoint");
-        if (options is ["handler"]) endpoint = new DockerEndpointAuthenticationConfiguration(endpoint.Endpoint, new TraceContext());
+        if (options is ["handler"]) endpoint = new DockerEndpointAuthenticationConfiguration(endpoint.Endpoint, new TraceContext(endpoint.AuthProvider));
         using var docker = endpoint.GetDockerClientBuilder(Guid.NewGuid()).Build();
         var version = await docker.System.GetVersionAsync();
         Console.WriteLine($"VERSION {version.Version}");
@@ -63,12 +63,19 @@ using var tests = Environment.GetEnvironmentVariable("QUAYSIDE_TRACEPARENT") is 
     ? new Activity("tests").SetParentId(traceparent).Start()
     : null;
 
+// TraceContext, below, puts the trace on every request Testcontainers sends. Testcontainers for .NET
+// keeps one Docker client for each endpoint, made the first time anything needs one, and the first
+// builder makes it from TestcontainersSettings.OS. So the handler goes there, before any builder: a
+// builder's own WithDockerEndpoint is ignored once a client for its endpoint exists.
+if (TestcontainersSettings.OS.DockerEndpointAuthConfig is { } found)
+{
+    var traced = new DockerEndpointAuthenticationConfiguration(found.Endpoint, new TraceContext(found.AuthProvider));
+    TestcontainersSettings.OS = OperatingSystem.IsWindows() ? new Windows(traced) : new Unix(traced);
+}
+
 await Check("generic container, random port, HTTP wait", async () =>
 {
-    // TraceContext puts the test's trace on this container's requests; see the class below.
-    var endpoint = TestcontainersSettings.OS.DockerEndpointAuthConfig ?? throw new Exception("Testcontainers found no Docker endpoint");
     await using var nginx = new ContainerBuilder("nginx:1.29-alpine")
-        .WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint.Endpoint, new TraceContext()))
         .WithPortBinding(80, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(80)))
         .Build();
@@ -191,15 +198,18 @@ return results.All(r => r.Ok) ? 0 : 1;
 
 /// <summary>
 /// Adds the current <see cref="Activity"/>'s W3C trace context to each request. Testcontainers for
-/// .NET's Docker client sends its requests over the pipe with a handler of its own, which .NET's own
-/// propagation never sees, so a test's trace reaches the engine only through a handler like this.
-/// Give it to a builder with <c>WithDockerEndpoint(new DockerEndpointAuthenticationConfiguration(endpoint, new TraceContext()))</c>.
+/// .NET's Docker client sends its requests over the pipe or socket with a handler of its own, which
+/// .NET's own propagation never sees, so a test's trace reaches the engine only through a handler
+/// like this. Set it on the endpoint every builder starts from, before the first builder:
+/// <c>TestcontainersSettings.OS = new Unix(new DockerEndpointAuthenticationConfiguration(found.Endpoint, new TraceContext(found.AuthProvider)))</c>,
+/// or <c>new Windows(…)</c> on Windows. It keeps what the endpoint had, such as TLS.
 /// </summary>
-sealed class TraceContext : Docker.DotNet.Handler.Abstractions.IAuthProvider
+sealed class TraceContext(Docker.DotNet.Handler.Abstractions.IAuthProvider? inner = null) : Docker.DotNet.Handler.Abstractions.IAuthProvider
 {
-    public bool TlsEnabled => false;
+    public bool TlsEnabled => inner?.TlsEnabled ?? false;
 
-    public HttpMessageHandler ConfigureHandler(HttpMessageHandler handler) => new Propagating { InnerHandler = handler };
+    public HttpMessageHandler ConfigureHandler(HttpMessageHandler handler) =>
+        new Propagating { InnerHandler = inner?.ConfigureHandler(handler) ?? handler };
 
     sealed class Propagating : DelegatingHandler
     {
