@@ -589,10 +589,10 @@ The [Language setting](../website/content/docs/settings.md#language) and its cat
 
 | Measure | Budget | Now |
 |---|---|---|
-| Startup JavaScript | 10 KB more ([the spec](specs/w3-i18n-infra.md)) | 8,038 bytes more than main's build, 880,164 to 888,202 (`scripts/check-bundle.mjs`): `t()`, `<T>`, the language list and the provider, and a slot for each Preview language in each of React Aria's string tables the app uses |
+| Startup JavaScript | 10 KB more ([the spec](specs/w3-i18n-infra.md)) | 8,096 bytes more than main's build, 881,639 to 889,735 (`scripts/check-bundle.mjs`): `t()`, `<T>`, the language list and the provider, and a slot for each Preview language in each of React Aria's string tables the app uses |
 | React Aria's strings for a Preview language | Not at startup | 5.9 to 7.3 KB, 2.2 to 2.5 KB gzipped, one chunk per language. `scripts/check-bundle.mjs` fails when one loads at startup or when any of React Aria's other 27 languages gets into the build |
-| A Preview language's catalog | Not at startup | As large as its share of the English catalog, which is 4.8 KB for 71 messages now; the files are empty until the translation workflow first runs |
-| The catalog and ratchet test | None | Reads all 330 source files once with Vite's parser, about 1.1 s of `pnpm test` |
+| A Preview language's catalog | Not at startup | As large as its share of the English catalog, which is 4.8 KB for 72 messages now; the files are empty until the translation workflow first runs |
+| The catalog and ratchet test | None | Reads all 342 source files once with Vite's parser, about 1.1 s of `pnpm test` |
 
 ## Benches
 
