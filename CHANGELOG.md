@@ -14,6 +14,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Each tool is **Off**, **Ask First** or **Allow**, set on the server's page. **Ask First** shows the server, the tool and the exact arguments before the call goes through. Calls pass the same consent and IT policy as Quayside's own tools, with the scope `mcp:<server>`.
 - A server's page lists its tools and how much of an agent's context they take, its calls with the agent that made each one and what you answered, and its settings: name, secrets, idle time and the hosts it can reach. Its sandbox is marked as the server's on the Sandboxes page.
 - Every call goes to the call log and to OpenTelemetry with the server's secrets masked. The gateway adds about 5 ms to a call, and an idle server's flight recorder runs nothing until the server is used again.
+### Other changes
+
+- The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.
 
 ## [0.12.0] - 2026-12-29
 

@@ -12,7 +12,7 @@ Quayside targets WCAG 2.2 AA in every palette, in both light and dark themes. It
 
 Each palette is chosen to pass WCAG AA text contrast in both themes, and each accent color to pass 4.5:1 as text on every palette's surfaces. The **High Contrast** palette draws stronger rules and full-strength text if you want more contrast without changing Windows itself.
 
-Quayside's accessibility checks run axe against the WCAG 2.2 A and AA rules. `pnpm a11y` checks a running copy of the app in the light and dark themes. `pnpm a11y:demo` checks the web demo instead: every page and tab, the dialogs, menus and popovers, the Ask Quayside dock, streamed AI answers and approval cards, in light, dark, high contrast, reduced motion, 200% text and the smallest window with compact density. Beyond axe it checks that every control shows a pointer and a visible focus ring that nothing covers, that nothing overlaps or runs off the window, and that tables keep chips and badges whole. Neither is part of the automated build, so they're run by hand.
+Quayside's accessibility checks run axe against the WCAG 2.2 A and AA rules. `pnpm a11y` checks a running copy of the app in the light and dark themes. `pnpm a11y:demo` checks the web demo instead: every page and tab, the dialogs, menus and popovers, the Ask Quayside dock, streamed AI answers and approval cards, in light, dark, high contrast, reduced motion, 200% text, the smallest window with compact density, and a pseudo-locale whose text runs a third longer. Beyond axe it checks that every control shows a pointer, that each of the first 30 stops Tab reaches on a page shows a focus ring that nothing covers, that nothing overlaps or runs off the window, and that tables keep chips and badges whole. CI runs `pnpm a11y:demo` on every change to the app's interface, and `pnpm a11y` is run by hand. The [accessibility conformance report](/docs/accessibility-conformance) answers each WCAG 2.2 Level A and AA criterion from these checks, and says where Quayside falls short.
 
 ## Windows high contrast
 
@@ -35,15 +35,15 @@ Status is always a lamp shape plus a word:
 
 ## Text size and density
 
-**Text size** goes from 90% to 200%, with 100% the default. It scales text, spacing and controls together, so layouts keep their proportions, and every page is checked at 200% without anything cut off or overlapping. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.
+**Text size** goes from 90% to 200%, with 100% the default. It scales text, spacing and controls together, so layouts keep their proportions, and every page is checked at 200% in a 1920 by 1080 window without anything cut off or overlapping. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.
 
 ## Motion
 
-**Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps and other animations stop, and changes happen at once.
+**Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps and other animations stop, and changes happen at once. A terminal's blinking cursor follows only your OS's setting.
 
 ## Keyboard
 
-Every page and action is meant to be reachable from the keyboard, and the [command palette](/docs/command-palette) (<kbd>Ctrl</kbd> <kbd>K</kbd>) reaches every page and the common actions. Focusable controls show a visible focus ring. Some keys that help when you don't use a mouse:
+Every page and action is meant to be reachable from the keyboard, and the [command palette](/docs/command-palette) (<kbd>Ctrl</kbd> <kbd>K</kbd>) reaches most pages and the common actions. Focusable controls show a visible focus ring. Some keys that help when you don't use a mouse:
 
 | Keys | Does |
 |---|---|
