@@ -3,12 +3,18 @@
 //! Testcontainers published. Connect a database tool to the fixed port once, and it reaches every
 //! run's container.
 
-use std::{net::Ipv4Addr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::Ipv4Addr,
+    sync::{Arc, LazyLock, Mutex},
+    time::Duration,
+};
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio_util::sync::CancellationToken;
 
 use super::recorder::{ForwardState, Recorder};
+use crate::locks::LockExt;
 
 const CONNECT: Duration = Duration::from_secs(3);
 /// Rules kept at most.
@@ -51,9 +57,22 @@ pub fn check(image: &str, container_port: u16, host_port: u16) -> Result<String,
     Ok(image.to_string())
 }
 
+/// Each stable port's turn: one forward listens on it at a time, and the next binds only once the
+/// last has closed its listener, so a container taking a port over from one that just went never
+/// finds Quayside's own listener still there.
+fn turn(stable: u16) -> Arc<tokio::sync::Mutex<()>> {
+    static TURNS: LazyLock<Mutex<HashMap<u16, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+    TURNS.lock_safe().entry(stable).or_default().clone()
+}
+
 /// Listens on 127.0.0.1:`stable` and forwards each connection to 127.0.0.1:`target` until `cancel`.
 pub(super) fn forward(rec: &'static Recorder, container: String, port: u16, stable: u16, target: u16, cancel: CancellationToken) {
     tauri::async_runtime::spawn(async move {
+        // Dropped after `listener`, which is declared later, so the port is free when the next goes.
+        let _turn = tokio::select! {
+            () = cancel.cancelled() => return,
+            turn = turn(stable).lock_owned() => turn,
+        };
         let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, stable)).await {
             Ok(listener) => listener,
             Err(e) => {

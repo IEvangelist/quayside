@@ -589,6 +589,36 @@ async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
     until("nothing listens", || rec.detail("db", 0).unwrap().bindings.is_empty()).await;
 }
 
+/// A stable port passes to the next container the moment the one holding it goes, every time:
+/// the next forward waits for the last to close its listener rather than find the port in use.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stable_port_passes_straight_to_the_next_container() {
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let stable = free.local_addr().unwrap().port();
+    drop(free);
+    let rec = Recorder::leaked(true);
+    rec.set_stable(vec![StablePort { image: "redis".into(), container_port: 6379, host_port: stable }]);
+    let f = from("java");
+    rec.touch("run", &f, &Activity::Neutral, 0);
+    let ids: Vec<String> = (0..10).map(|i| format!("redis-{i}")).collect();
+    for id in &ids {
+        rec.created(Some("run"), &f, id, Some(id.as_str()), 1);
+        rec.started(id, 2);
+        let ports = vec![PortMap { port: 6379, protocol: "tcp".into(), host_port: Some(40_000) }];
+        rec.inspected(
+            Some("run"),
+            &f,
+            &hook::Inspected { id: id.clone(), image: Some("redis:8-alpine".into()), running: true, ports, ..Default::default() },
+            3,
+        );
+    }
+    for (at, id) in (10..).zip(&ids) {
+        until(&format!("{id} listens"), || rec.detail("run", 0).unwrap().bindings.iter().any(|b| &b.container == id && b.state == "listening")).await;
+        rec.removed(id, None, at);
+    }
+    until("nothing listens", || rec.detail("run", 0).unwrap().bindings.is_empty()).await;
+}
+
 /// The hook's cost per request, on the path every Docker client takes: under 0.5 ms (spec).
 #[test]
 fn the_hook_adds_well_under_half_a_millisecond_per_request() {
