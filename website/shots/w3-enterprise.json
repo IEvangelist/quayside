@@ -17,7 +17,7 @@
   },
   {
     "id": "offline-bundle",
-    "alt": "The Install from an Offline Bundle dialog after choosing E:\\quayside-offline-2026-12-28.zip, 826 MB, made by Quayside 0.11.2. Quayside checks every file against its checksum before it writes anything, and writes only inside its own folder. A table lists each part with its size and where it goes, scrolling past the first five: the docker CLI, Docker Compose, Docker Buildx, Trivy and Grype, each to Quayside's tools folder. Under it: 12 parts, 826 MB in all. Images load into the engine in use. The buttons are Cancel and Install.",
+    "alt": "The Install from an Offline Bundle dialog after choosing E:\\quayside-offline-2026-12-28.zip, 826 MB, made by Quayside 0.11.2. Quayside checks every file against its checksum before it writes anything, and writes only inside its own folder. A Not signed lamp reads: The checksums show each file matches the manifest, but nothing shows who wrote the manifest. Install it only if it came from someone you trust. A table lists each part with its size and where it goes, scrolling past the first five: the docker CLI, Docker Compose, Docker Buildx, Trivy and Grype, each to Quayside's tools folder. Under it: 12 parts, 826 MB in all. Images load into the engine in use. The buttons are Cancel and Install.",
     "route": "#/settings?section=organization",
     "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Install from Offline Bundle…" } }, { "wait": 300 }, { "click": { "role": "button", "name": "Choose Bundle…" } }, { "wait": 900 }],
     "height": 800,

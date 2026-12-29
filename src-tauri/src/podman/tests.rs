@@ -284,6 +284,67 @@ fn a_kube_plan_says_what_playing_makes() {
     assert!(nothing.problems.iter().any(|p| p.contains("has no Pod, Deployment")));
     let unnamed = kube::plan(&kube::objects("kind: Pod\nspec: {}\n").unwrap(), false, &empty);
     assert!(unnamed.problems.iter().any(|p| p.contains("no metadata.name")));
+    // The shop publishes its ports on every address and mounts a host folder.
+    assert_eq!(plan.host.len(), 3, "{:?}", plan.host);
+    assert!(plan.host[0].starts_with("Pod shop mounts the host folder /srv/site as site (hostPath)"), "{:?}", plan.host);
+}
+
+#[test]
+fn yaml_that_reaches_past_its_containers_is_named_setting_by_setting() {
+    let yaml = r#"
+kind: Pod
+metadata: {name: probe}
+spec:
+  hostNetwork: true
+  hostPID: true
+  hostIPC: "true"
+  securityContext:
+    seccompProfile: {type: Unconfined}
+  volumes:
+    - name: engine
+      hostPath: {path: /var/run/docker.sock}
+  containers:
+    - name: tool
+      image: alpine:3.21
+      imagePullPolicy: Always
+      securityContext:
+        privileged: true
+        allowPrivilegeEscalation: true
+        capabilities: {add: [NET_ADMIN, SYS_ADMIN]}
+      ports:
+        - {containerPort: 80, hostPort: 8080}
+        - {containerPort: 81, hostPort: 8081, hostIP: 127.0.0.1}
+        - {containerPort: 82, hostPort: 8082, hostIP: 0.0.0.0}
+        - {containerPort: 83, hostPort: 8083, hostIP: 192.168.1.5}
+        - {containerPort: 84, hostPort: 8084, hostIP: "::1"}
+"#;
+    let (none, no_names) = (HashSet::new(), HashSet::new());
+    let images: HashSet<String> = ["alpine:3.21".to_string()].into();
+    let existing = Existing { pods: &[], volumes: &none, secrets: &no_names, containers: &[], images: &images, elsewhere: None };
+    let plan = kube::plan(&kube::objects(yaml).unwrap(), false, &existing);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    let said = plan.host.join("\n");
+    for expected in [
+        "Pod probe sets hostNetwork: true, which puts it on the host's network instead of its own.",
+        "Pod probe sets hostPID: true, which lets it see and signal the host's processes.",
+        "Pod probe sets hostIPC: true, which shares the host's shared memory with it.",
+        "Pod probe mounts the host folder /var/run/docker.sock as engine (hostPath).",
+        "Pod probe sets seccompProfile: Unconfined",
+        "Container tool in Pod probe sets privileged: true, which gives it the host's devices and every capability.",
+        "Container tool in Pod probe sets allowPrivilegeEscalation: true",
+        "Container tool in Pod probe adds the capabilities NET_ADMIN, SYS_ADMIN (capabilities.add).",
+        "Container tool in Pod probe publishes host port 8080 on every address",
+        "Container tool in Pod probe publishes host port 8082 on every address",
+        "Container tool in Pod probe publishes host port 8083 on 192.168.1.5",
+    ] {
+        assert!(said.contains(expected), "missing {expected:?} in:\n{said}");
+    }
+    assert_eq!(plan.host.len(), 11, "loopback ports and nothing else: {said}");
+    assert_eq!(plan.pulls, ["alpine:3.21"], "pulled every time, though the engine has it");
+    assert_eq!(kube::images(&kube::objects(yaml).unwrap()), [("alpine:3.21".to_string(), true)]);
+
+    let safe = "kind: Deployment\nmetadata: {name: web}\nspec:\n  template:\n    spec:\n      containers:\n        - name: web\n          image: nginx\n          securityContext: {privileged: false, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}\n          ports: [{containerPort: 80, hostPort: 8080, hostIP: 127.0.0.1}]\n";
+    assert!(kube::plan(&kube::objects(safe).unwrap(), false, &existing).host.is_empty());
 }
 
 #[test]

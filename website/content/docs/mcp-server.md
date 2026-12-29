@@ -67,7 +67,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `podman` | [Podman](/docs/podman)'s pods and starting or stopping them, Kubernetes YAML made from containers and playing it, and secrets by name, never their values |
 | `saver` | `get_resource_saver`: whether the engine in use rests when idle, when it rests next, and its last rest and wake. `rest_engine` rests it now, after asking you. Both are there while [Resource saver](/docs/engines#resource-saver) is on in [Labs](/docs/labs). A tool that needs a resting engine wakes it, so there's no tool to wake one |
 | `energy` | `get_energy`: about how many watts each engine's processes and the busiest containers use, and which engines keep a CPU busy with no container running, while [energy estimates](/docs/container-details#energy) are on in Labs |
-| `devcontainers` | [Dev containers](/docs/dev-containers#agents): `list_dev_containers`, with what each is built from, its features, ports and lifecycle commands, and any mistake in its devcontainer.json; and `rebuild_dev_container`, which always asks you first |
+| `devcontainers` | [Dev containers](/docs/dev-containers#agents): `list_dev_containers`, with what each is built from, its features, ports and lifecycle commands, and any mistake in its devcontainer.json; and `rebuild_dev_container`, which always asks you first and shows any `initializeCommand`, which runs on this computer |
 | `convert` | [Compose to Kubernetes](/docs/compose-to-kubernetes#for-agents): an app's compose file as Kubernetes objects, what changes meaning on the way, and deploying them |
 | `organization` | `check_image_allowed`: whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the active engine, why not, and whether its containers need a verified signature |
 | `models` | `list_models`: the [model servers](/docs/local-models) on this computer, each with its models and OpenAI-style address. `pull_model`: pulls a model into Ollama or Docker Model Runner, after asking you. While Local models is on in Labs |
@@ -193,14 +193,22 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, and `expose_port`, which opens a sandbox's port on 127.0.0.1 only and leaves what the sandbox can reach as it was. Each asks under the sandbox's own policy (see [Sandboxes](/docs/sandboxes#hand-a-sandbox-to-an-agent)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
 | `bake_targets`, which names every target the run builds and the tags it replaces. Each target joins the build history, as a run from the Bake page does | |
-| `pod_action`, and `play_kube`, which names the pods, host ports, volumes and image pulls the YAML makes. It refuses YAML with a Secret in it, since the values would reach the call log: make the secret in Quayside and refer to it by name | |
+| `pod_action`, and `play_kube`, which names the pods, host ports, volumes and image pulls the YAML makes. It refuses what `run_container` refuses, each with the setting and the object it's on: `hostPath` volumes, `privileged: true`, `allowPrivilegeEscalation: true`, `hostNetwork`, `hostPID` and `hostIPC`, added capabilities, an unconfined seccomp profile, and host ports without `hostIP: 127.0.0.1`. Every image the YAML names goes through your organization's [registry list](/docs/managed-settings#allowed-registries). It also refuses YAML with a Secret in it, since the values would reach the call log: make the secret in Quayside and refer to it by name | |
 | `rest_engine`, which names the engine in use and how it rests, while [Resource saver](/docs/engines#resource-saver) is on. It rests only while no container runs, and the next tool that needs the engine wakes it | |
 | `machine_action`, which names the machine and whether it starts, stops or takes a snapshot of it, while [Linux machines](/docs/machines) is on. A snapshot an agent takes says so on the machine's page | |
 | `attach_usb_device` and `detach_usb_device`, which name the device and say that Windows can't use it while it's attached, or that containers using it lose it, while [USB devices](/docs/usb-devices) is on | |
 
 Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 
-**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container, scaling a workload, changing a Helm release or deploying to Kubernetes never offers it.
+**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container, scaling a workload, changing a Helm release, deploying to Kubernetes or reaching this computer past the containers never offers it.
+
+### Starts that reach this computer
+
+An agent can write the compose file it asks `start_app` to start. When a service in the app runs privileged, uses the host's network, adds capabilities or devices, turns off the protections the engine gives containers, or mounts a folder or reads a file outside the app's folder, the request lists each one under **Reaches this computer**. Such a start asks every time, even under **Allow Changes**, as removing does. `rebuild_dev_container` does the same for an `initializeCommand`, which runs on this computer before the container is made, and shows the command.
+
+::shot mcp-reaching | An agent asking to start the monitor app, whose services run privileged, mount the .ssh folder and use the host's network
+
+The same settings started from Quayside's own window, with **Start** on the Apps page or **Play** in Play Kubernetes YAML, run as before: they're your choice, and Play Kubernetes YAML lists them first.
 
 ## Policies
 
@@ -209,7 +217,7 @@ Before `apply_app_changes` or `rebuild_service` recreates a container that uses 
 | Policy | What happens |
 |---|---|
 | **Ask First** (the default) | Every change asks, as above |
-| **Allow Changes** | Changes in the first column run without a dialog, and Recent activity shows "Allowed by your policy". Everything in the second column still asks |
+| **Allow Changes** | Changes in the first column run without a dialog, and Recent activity shows "Allowed by your policy". Everything in the second column still asks, and so does a start that [reaches this computer](#starts-that-reach-this-computer) |
 | **Read Only** | Changes and deletions are refused at once; the agent is told nothing happened and not to try again. This also overrides anything you allowed for the session |
 
 Your organization's [managed settings](/docs/managed-settings) can set the policy an engine, a Kubernetes context or a sandbox starts with. It applies until you choose another.

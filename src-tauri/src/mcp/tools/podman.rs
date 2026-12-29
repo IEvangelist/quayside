@@ -1,6 +1,9 @@
 //! The podman toolset: pods, Kubernetes YAML and secrets for agents, on the active engine when it's
 //! Podman (other engines refuse with their reason). `pod_action` and `play_kube` ask first, and
-//! `play_kube` shows the plan of what the YAML makes. No tool takes a secret's value: an agent's
+//! `play_kube` shows the plan of what the YAML makes. An agent can't play YAML that reaches past its
+//! containers (`KubePlan::host`), as `run_container` holds it to named volumes, its own network
+//! and ports on 127.0.0.1, and every image the YAML names goes through the organization's
+//! registry list. No tool takes a secret's value: an agent's
 //! arguments go to the call log, so secrets are made in Quayside's window, and YAML with a Secret
 //! in it is refused here for the same reason.
 
@@ -115,6 +118,17 @@ pub(super) fn holds_secret(yaml: &str) -> Result<bool, Stop> {
     Ok(objects.iter().any(|o| o.get("kind").and_then(Value::as_str) == Some("Secret")))
 }
 
+/// Why an agent can't play YAML whose settings reach past its containers (`KubePlan::host`): the
+/// same line run_container holds, so playing YAML is no way around it.
+pub(super) fn reaches_host(host: &[String]) -> Option<String> {
+    (!host.is_empty()).then(|| {
+        format!(
+            "Agents can't play YAML that reaches past its containers, just as run_container takes named volumes only, no host network and ports on 127.0.0.1. {} Take those settings out, or ask the user to play the YAML from Quayside's Pods page, which lists each one before it runs.",
+            host.join(" ")
+        )
+    })
+}
+
 pub(super) async fn play(ctx: &Ctx, spec: &Spec, a: PlayArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     if holds_secret(&a.yaml)? {
         return Err(Stop::Invalid(
@@ -125,6 +139,13 @@ pub(super) async fn play(ctx: &Ctx, spec: &Spec, a: PlayArgs, consent: &mut Opti
     let plan = backend.kube_plan(&a.yaml, a.replace).await?;
     if !plan.problems.is_empty() {
         return Err(Stop::Invalid(plan.problems.join(" ")));
+    }
+    if let Some(refusal) = reaches_host(&plan.host) {
+        return Err(Stop::Invalid(refusal));
+    }
+    // Every image it names, whether or not the engine has it, as an agent's pull would be.
+    for image in plan.pods.iter().flat_map(|p| &p.containers).map(|c| c.image.as_str()) {
+        crate::org::allow::enforce(backend.kind, image)?;
     }
     let (engine, on) = (backend.kind, backend.kind.display_name());
     ask(ctx, spec, engine, "Play this Kubernetes YAML?".into(), plan_text(&plan, on), consent).await?;

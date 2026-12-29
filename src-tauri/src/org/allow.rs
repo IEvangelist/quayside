@@ -537,6 +537,24 @@ pub fn check_build(engine: EngineKind, spec: &BuildSpec) -> EngineResult<()> {
     Ok(())
 }
 
+/// Refuses the Dockerfile at `path` when it pulls from a registry a list leaves out, as
+/// `check_build` does. While a list is in effect, a Dockerfile Quayside can't read is refused too,
+/// since what it pulls can't be checked.
+pub fn check_dockerfile_at(engine: EngineKind, path: &Path, build_args: &[(String, String)]) -> EngineResult<()> {
+    let list = current();
+    if list.is_empty() {
+        return Ok(());
+    }
+    let Ok(Some(text)) = crate::builds::read_dockerfile(path) else {
+        return Err(EngineError::Blocked(format!(
+            "Quayside checks a build's base images against your organization's registries ({KEY}), and it couldn't read {}.",
+            path.display()
+        )));
+    };
+    check_dockerfile(&list, engine, &text, build_args, &file_label(path))?;
+    Ok(())
+}
+
 /// Refuses a Bake target the same way: its Dockerfile, written inline or in a file, its named
 /// contexts that are images, and its caches.
 pub fn check_bake_target(engine: EngineKind, target: &crate::engine::bake::BakeTarget) -> EngineResult<()> {

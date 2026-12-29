@@ -11,6 +11,7 @@ import { recordExplanation } from "../../lib/aiHistory";
 import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
 import { formatCount, pluralize } from "../../lib/format";
 import { useUi } from "../../lib/ui";
+import { HostAccess } from "../McpConfirm";
 import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
 import { DiffView, FileDiffs } from "./DiffView";
@@ -128,6 +129,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
       </p>
       {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={prompt.diff} />}
       {prompt.files && prompt.files.length > 0 && <FileDiffs files={prompt.files} />}
+      {prompt.host && prompt.host.length > 0 && <HostAccess items={prompt.host} />}
       <p className="assist-disclaimer">Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.</p>
       <div className="assist-actions">
         <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>

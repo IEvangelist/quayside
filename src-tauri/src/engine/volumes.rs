@@ -12,7 +12,8 @@ use super::{
     parse::image_key,
 };
 
-const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
+/// Images a volume helper uses when the engine already has one, in order.
+pub(crate) const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
 pub const HELPER_PULL: &str = "busybox:1.37";
 pub const HELPER_PREFIX: &str = "quayside-helper-";
 

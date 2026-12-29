@@ -1,9 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Bot } from "lucide-react";
+import { Bot, ShieldExclamationPoint } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, engineNames, type McpDecision, type McpPrompt } from "../lib/api";
+import { useT } from "../lib/i18n";
 import { bindListener } from "../lib/listen";
 import { mcpPromptNotice } from "../lib/mcp";
 import { usePreferences } from "../lib/preferences";
@@ -16,12 +17,33 @@ const FileDiffs = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.F
 /** Allow stays off this long after a request appears, so a click or key meant for something else can't answer it. */
 const ARMING_MS = 800;
 
+/** Each setting in an agent's request that reaches this computer past its containers. */
+export function HostAccess({ items }: { items: string[] }) {
+  const t = useT();
+  const label = t("mcp.confirm.host.label", "Reaches this computer");
+  return (
+    <div className="mcp-host" role="group" aria-label={label}>
+      <p className="mcp-host-title">
+        <ShieldExclamationPoint size={14} aria-hidden="true" />
+        <span>{label}</span>
+      </p>
+      <ul className="mcp-host-list">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
  * Asks before an agent changes anything through Quayside's MCP server: who's asking, exactly what
- * will happen, and Allow or Deny. Deny has focus and Escape denies; destructive actions never offer
- * "Allow for This Session". Mounted once for the whole app.
+ * will happen, and Allow or Deny. Deny has focus and Escape denies; destructive actions, and those
+ * that reach this computer past the containers, never offer "Allow for This Session". Mounted once
+ * for the whole app.
  */
 export function McpConfirm() {
+  const t = useT();
   const { preferences } = usePreferences();
   const notifyRef = useRef(preferences.desktopNotifications);
   notifyRef.current = preferences.desktopNotifications;
@@ -29,6 +51,7 @@ export function McpConfirm() {
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = queue[0];
+  const reaching = !!current?.host?.length;
 
   useEffect(() => {
     const add = (prompt: McpPrompt) => setQueue((q) => (q.some((p) => p.id === prompt.id) ? q : [...q, prompt]));
@@ -111,10 +134,13 @@ export function McpConfirm() {
                     <FileDiffs files={current.files} />
                   </Suspense>
                 )}
+                {reaching && <HostAccess items={current.host!} />}
                 <p className="mcp-confirm-note">
                   {current.destructive
                     ? "Quayside asks every time an agent wants to delete or overwrite something."
-                    : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
+                    : reaching
+                      ? t("mcp.confirm.note.reaching", "Quayside asks every time an agent wants to reach this computer past its containers.")
+                      : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
                   Unanswered requests are denied after 2 minutes. Engine: {engineNames[current.engine]}.
                 </p>
                 {queue.length > 1 && <p className="mcp-confirm-note">{queue.length - 1} more waiting after this one.</p>}
@@ -123,7 +149,7 @@ export function McpConfirm() {
                 <Button autoFocus isDisabled={busy} onPress={() => void answer("deny")}>
                   Deny
                 </Button>
-                {!current.destructive && (
+                {!current.destructive && !reaching && (
                   <Button isDisabled={!armed || busy} onPress={() => void answer("allowSession")}>
                     Allow for This Session
                   </Button>

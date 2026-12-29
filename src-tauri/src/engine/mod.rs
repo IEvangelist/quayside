@@ -773,7 +773,8 @@ impl Backend {
 
     pub async fn container_action(&self, id: &str, action: ContainerAction) -> EngineResult<()> {
         let id = operand(id, "container")?;
-        if action == ContainerAction::Start {
+        // A restart starts the container too, stopped or running.
+        if matches!(action, ContainerAction::Start | ContainerAction::Restart) {
             crate::org::signed::before_start_container(self, &id).await?;
         }
         let verb = match action {

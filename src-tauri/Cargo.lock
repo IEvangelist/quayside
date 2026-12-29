@@ -4371,6 +4371,7 @@ dependencies = [
  "age",
  "apple-native-keyring-store",
  "async-trait",
+ "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
  "bzip2",

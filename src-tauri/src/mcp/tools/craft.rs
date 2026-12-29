@@ -131,7 +131,7 @@ pub(super) async fn write(ctx: &Ctx, spec: &Spec, a: WriteArgs, consent: &mut Op
     let replacing = Spec { name: spec.name, title: spec.title, description: spec.description, effect: Effect::Destroy, open_world: spec.open_world };
     let asked = if replaces { &replacing } else { spec };
     let title = format!("Write container files in {}?", p.name);
-    ask_files(ctx, asked, engine, &confirm::engine_scope(engine), title, detail, None, files, consent).await?;
+    ask_files(ctx, asked, engine, &confirm::engine_scope(engine), title, detail, None, files, Vec::new(), consent).await?;
     let names: Vec<String> = chosen.iter().map(|f| f.name.clone()).collect();
     // Each file goes in Recent file changes first, so Undo Change can put back what was there.
     let data = ctx.host.data_dir();

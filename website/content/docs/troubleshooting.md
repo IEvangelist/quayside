@@ -156,13 +156,33 @@ Hover the lamp in the Images page's **Updates** column, or open the image's [Upd
 
 The Trust panel on an image's Updates tab names the reason under its lamp. "Not signed by the expected signer" names who did sign; if you set the signer yourself with **Expect a Signer…**, check it with the publisher, or **Forget** it to go back to Quayside's list. "Couldn't read its signatures" means the registry refused cosign: sign in to it under **Settings** > **Registries**. For Docker Hardened Images, sign in to both `dhi.io` and `registry.scout.docker.com`, where Docker keeps their signatures. Keyless checks need Sigstore's public services (`tuf-repo-cdn.sigstore.dev` and `rekor.sigstore.dev`), so a network that blocks them fails the check.
 
+*Signed (signer not verified)* means cosign verified a signature, but none of the identities the image's signatures claim checked out by name, so Quayside names no signer. Choose **Expect a Signer…** with the identity and issuer the publisher gives.
+
 ## Your organization doesn't allow an image
 
 "Your organization doesn't allow images from docker.io (registries.allow)" means your organization's policy [limits the registries](/docs/managed-settings#allowed-registries) Quayside pulls from, and the image's registry isn't one of them. **Settings** > **Organization** lists the registries it allows, and **Check an image** there tries a name before you pull. Look for the same image on an allowed registry, such as a copy your organization keeps in its own, or ask IT to add the registry. An image already on the engine still runs. "Windows doesn't allow WSL Containers to use images from …" comes from Windows' own list for WSL Containers, which IT sets with Intune or Group Policy; other engines aren't limited by it.
 
 When the policy requires [signed images](/docs/managed-settings#signed-images), a container from an image cosign can't verify doesn't start, and the error says why. An image built on this computer or loaded from a file has no registry signature, so push it to a registry your organization signs from and pull it back.
 
+## The Docker API refuses a request
+
+When your organization's policy [limits registries](/docs/managed-settings#allowed-registries) or requires signed images, Quayside reads each [Docker API](/docs/docker-api) request the way the engine will, and refuses one that would read differently to each: a path that names something else once its encoded `/` is decoded, a `\` in a path, a parameter such as `fromImage` given twice, a `;` in the query, or parameters sent as a form. Send the path as it is and each parameter once, in the query.
+
+A classic build (`DOCKER_BUILDKIT=0`) whose Dockerfile Quayside can't read is refused with the reason: a link where the Dockerfile should be, a context compressed with xz, bzip2 or zstd, or a context from a URL. Send a plain or gzip tar with the Dockerfile in it, build with BuildKit, or build in Quayside.
+
+## An offline bundle won't install
+
 An [offline bundle](/docs/offline) that "doesn't match its checksum" was changed after Quayside made it, or didn't copy whole; Quayside installed nothing. Copy it again, or make a new one.
+
+"This bundle isn't signed, and your organization installs only bundles signed with its key (bundles.publicKey)" means your organization's policy names the key bundles are [signed with](/docs/managed-settings#signed-offline-bundles). Ask whoever made the bundle to make it again with **Sign with a Key…** and that key. "This bundle is signed with key …" names the key it was signed with and the one the policy names. "The bundle's signature doesn't match its manifest" means the manifest changed after it was signed.
+
+A tool or scanner that "isn't the build this Quayside uses" came from another version of Quayside, or was replaced: make the bundle with this version. So was an image that "isn't the image Quayside runs under that name", that "would load under the name …, which isn't its own", or that "isn't the image the bundle's manifest says it is". One under "a name Quayside runs images under" is an image Quayside takes only from its registry, such as `alpine:latest`. Each of these installs nothing.
+
+An image marked **Refused** after the bundle installed is one the engine loaded as something other than the bundle's image, so Quayside removed it. Load it again with **Load Images**, or make the bundle again.
+
+## An agent can't play Kubernetes YAML
+
+"Agents can't play YAML that reaches past its containers" names each setting, such as `hostNetwork: true` or a `hostPath` volume, and the object it's on. Agents can run what `run_container` allows them: named volumes, the pod's own network and ports on 127.0.0.1. Take those settings out of the YAML, or play it yourself with **Play Kubernetes YAML…** on the Pods page, which lists each one before it runs.
 
 ## The Flatpak doesn't find Docker Engine or Podman
 

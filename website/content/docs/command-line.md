@@ -82,7 +82,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside proxy` | The [proxy settings](/docs/network-settings), what each address Quayside reaches goes through, and whether the engine and new containers use them. `test` runs Settings' **Test** |
 | `quayside features` | Lists [Labs](/docs/labs) features. `on <feature>` and `off <feature>` turn one on or off |
 | `quayside policy check <image>` | Whether your organization's [allowed registries](/docs/managed-settings#allowed-registries) let Quayside pull an image on the engine in use, and why not. It exits with code 7 when they don't. `policy templates <folder>` writes the [templates for IT](/docs/managed-settings#templates-for-it) there, without Quayside running |
-| `quayside bundle` | [Offline bundles](/docs/offline). `show <file>` lists what one holds without Quayside running, `create <file>` makes one (`--include` chooses the parts, such as `cosign,helpers`), and `install <file>` checks every file, then installs it |
+| `quayside bundle` | [Offline bundles](/docs/offline). `show <file>` lists what one holds and whether it's signed without Quayside running, `create <file>` makes one (`--include` chooses the parts, such as `cosign,helpers`, and `--sign <key>` signs it), `install <file>` checks every file, then installs it, and `key <folder>` makes a key pair to sign with |
 | `quayside completions <shell>` | Prints the script that sets up Tab completion |
 | `quayside version` | This command's version and the version of the Quayside that's running |
 

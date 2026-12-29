@@ -133,6 +133,8 @@ export interface KubePlan {
   skipped: string[];
   problems: string[];
   warnings: string[];
+  /** Settings that reach past the containers into the computer Podman runs on, one sentence each. Agents can't play YAML with any. */
+  host: string[];
   replace: boolean;
 }
 
@@ -495,6 +497,7 @@ spec:
       ports:
         - containerPort: 80
           hostPort: 8088
+          hostIP: 127.0.0.1
 `;
 
 // ───────────── Queries ─────────────

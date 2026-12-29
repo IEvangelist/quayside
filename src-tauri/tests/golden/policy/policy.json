@@ -172,6 +172,9 @@
   "tools": {
     "mirror": "https://tools.contoso.com/quayside"
   },
+  "bundles": {
+    "publicKey": "/etc/quayside/bundle.pub"
+  },
   "reporting": {
     "endpoint": "https://collector.contoso.com/v1/metrics",
     "interval": 60,

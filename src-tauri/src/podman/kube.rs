@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use super::{NATIVE, kube_generate_support, kube_play_support, pods::Pod, require};
 use crate::{
     engine::{
-        Backend, QUERY_TIMEOUT,
+        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT,
         cli::operand,
         error::{EngineError, EngineResult},
         model::*,
@@ -98,7 +98,8 @@ pub struct KubePlan {
     pub volumes: Vec<KubeObject>,
     pub secrets: Vec<KubeObject>,
     pub config_maps: Vec<String>,
-    /// Images no copy of which is on the engine yet, which Podman pulls first.
+    /// Images Podman pulls first: those with no copy on the engine yet, and those the YAML sets to
+    /// `imagePullPolicy: Always`.
     pub pulls: Vec<String>,
     /// Objects Podman doesn't act on, and why.
     pub skipped: Vec<String>,
@@ -106,6 +107,9 @@ pub struct KubePlan {
     pub problems: Vec<String>,
     /// What plays differently than the YAML says.
     pub warnings: Vec<String>,
+    /// Settings that reach past the containers into the computer Podman runs on, one sentence each
+    /// naming the setting and the object. Agents can't play YAML with any; the window lists them.
+    pub host: Vec<String>,
     pub replace: bool,
 }
 
@@ -178,6 +182,76 @@ fn items<'a>(v: &'a Value, pointer: &str) -> impl Iterator<Item = &'a Value> {
     v.pointer(pointer).and_then(Value::as_array).into_iter().flatten()
 }
 
+/// `true`, as YAML writes it: a boolean, or a string some tools write.
+fn yes(v: &Value, pointer: &str) -> bool {
+    match v.pointer(pointer) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
+/// `securityContext.seccompProfile.type: Unconfined`.
+fn unconfined(security: Option<&Value>) -> bool {
+    security.and_then(|s| text(s, "/seccompProfile/type")).is_some_and(|t| t.eq_ignore_ascii_case("Unconfined"))
+}
+
+/// The settings of one pod spec that reach past its containers into the host, as `run_container`
+/// never lets an agent ask for: the host's namespaces and folders, privileges, added capabilities,
+/// and ports on every address. `object` names the pod (`Pod web`, `Deployment shop`).
+fn host_access(object: &str, spec: &Value, out: &mut Vec<String>) {
+    for (key, what) in [
+        ("hostNetwork", "which puts it on the host's network instead of its own"),
+        ("hostPID", "which lets it see and signal the host's processes"),
+        ("hostIPC", "which shares the host's shared memory with it"),
+    ] {
+        if yes(spec, &format!("/{key}")) {
+            out.push(format!("{object} sets {key}: true, {what}."));
+        }
+    }
+    for v in items(spec, "/volumes") {
+        if let Some(path) = v.pointer("/hostPath").map(|h| text(h, "/path").unwrap_or("")) {
+            let name = text(v, "/name").unwrap_or("a volume");
+            let shown = if path.is_empty() { "a host folder".to_string() } else { format!("the host folder {path}") };
+            out.push(format!("{object} mounts {shown} as {name} (hostPath)."));
+        }
+    }
+    if unconfined(spec.pointer("/securityContext")) {
+        out.push(format!("{object} sets seccompProfile: Unconfined, which lifts the limits on the system calls its containers make."));
+    }
+    for pointer in ["/initContainers", "/containers"] {
+        for c in items(spec, pointer) {
+            let container = format!("Container {} in {object}", text(c, "/name").unwrap_or("without a name"));
+            let security = c.pointer("/securityContext");
+            if security.is_some_and(|s| yes(s, "/privileged")) {
+                out.push(format!("{container} sets privileged: true, which gives it the host's devices and every capability."));
+            }
+            if security.is_some_and(|s| yes(s, "/allowPrivilegeEscalation")) {
+                out.push(format!("{container} sets allowPrivilegeEscalation: true, so its processes can gain privileges they didn't start with."));
+            }
+            let added: Vec<&str> = security.map(|s| items(s, "/capabilities/add").filter_map(Value::as_str).collect()).unwrap_or_default();
+            if !added.is_empty() {
+                out.push(format!("{container} adds the capabilities {} (capabilities.add).", added.join(", ")));
+            }
+            if unconfined(security) {
+                out.push(format!("{container} sets seccompProfile: Unconfined, which lifts the limits on the system calls it makes."));
+            }
+            for p in items(c, "/ports") {
+                let Some(port) = p.get("hostPort").and_then(Value::as_u64).filter(|h| *h > 0) else { continue };
+                let ip = text(p, "/hostIP");
+                if ip.and_then(|ip| ip.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback()) {
+                    continue;
+                }
+                let on = match ip {
+                    None | Some("0.0.0.0" | "::" | "[::]") => "on every address".to_string(),
+                    Some(ip) => format!("on {ip}"),
+                };
+                out.push(format!("{container} publishes host port {port} {on}, so other computers can reach it. hostIP: 127.0.0.1 keeps it to this one."));
+            }
+        }
+    }
+}
+
 /// The containers, ports and volumes of one pod spec.
 fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, elsewhere: Option<&str>, plan: &mut KubePlan) -> KubePod {
     let mut pod = KubePod { name: name.to_string(), kind: kind.to_string(), source: source.to_string(), ..KubePod::default() };
@@ -192,6 +266,10 @@ fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, elsewhere: Option<
                 continue;
             };
             pod.containers.push(KubeContainer { name: format!("{name}-{container}"), image: image.to_string(), init });
+            // Pulled even when the engine has it.
+            if text(c, "/imagePullPolicy") == Some("Always") && !plan.pulls.iter().any(|p| p == image) {
+                plan.pulls.push(image.to_string());
+            }
             for p in items(c, "/ports") {
                 let Some(host_port) = p.get("hostPort").and_then(Value::as_u64).and_then(|h| u16::try_from(h).ok()).filter(|h| *h > 0) else { continue };
                 let container_port = p.get("containerPort").and_then(Value::as_u64).and_then(|c| u16::try_from(c).ok()).unwrap_or(host_port);
@@ -223,6 +301,28 @@ fn pod_of(name: &str, kind: &str, source: &str, spec: &Value, elsewhere: Option<
     pod
 }
 
+/// Every image the pods in `objects` run, init containers' too, each once, with whether the YAML
+/// has it pulled every time (`imagePullPolicy: Always`).
+pub fn images(objects: &[Value]) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for o in objects {
+        let spec = match text(o, "/kind") {
+            Some("Pod") => o.get("spec"),
+            Some(kind) if WORKLOADS.contains(&kind) => o.pointer("/spec/template/spec"),
+            _ => None,
+        };
+        for c in spec.into_iter().flat_map(|spec| items(spec, "/initContainers").chain(items(spec, "/containers"))) {
+            let Some(image) = text(c, "/image") else { continue };
+            let always = text(c, "/imagePullPolicy") == Some("Always");
+            match out.iter_mut().find(|(seen, _)| seen == image) {
+                Some(seen) => seen.1 |= always,
+                None => out.push((image.to_string(), always)),
+            }
+        }
+    }
+    out
+}
+
 /// The plan for `objects`, given what the engine has. `replace` removes pods and secrets the YAML
 /// makes again, as `kube play --replace` does.
 pub fn plan(objects: &[Value], replace: bool, existing: &Existing) -> KubePlan {
@@ -236,11 +336,13 @@ pub fn plan(objects: &[Value], replace: bool, existing: &Existing) -> KubePlan {
             "Pod" => {
                 let spec = o.get("spec").cloned().unwrap_or_default();
                 let pod = pod_of(name, kind, name, &spec, existing.elsewhere, &mut plan);
+                host_access(&format!("{kind} {name}"), &spec, &mut plan.host);
                 plan.pods.push(pod);
             }
             _ if WORKLOADS.contains(&kind) => {
                 let spec = o.pointer("/spec/template/spec").cloned().unwrap_or_default();
                 let pod = pod_of(&format!("{name}-pod"), kind, name, &spec, existing.elsewhere, &mut plan);
+                host_access(&format!("{kind} {name}"), &spec, &mut plan.host);
                 plan.pods.push(pod);
                 if let Some(replicas) = o.pointer("/spec/replicas").and_then(Value::as_u64).filter(|r| *r > 1) {
                     plan.warnings.push(format!("{kind} {name} asks for {replicas} replicas. Podman runs one."));
@@ -477,6 +579,10 @@ impl Backend {
     /// Returns the pods it made, by name. The YAML goes to Podman in a file only this user can
     /// read, in `scratch`, removed once Podman has read it. Podman on another computer, which runs
     /// its commands there over SSH, reads it on stdin instead.
+    ///
+    /// Each image Podman would pull goes through the organization's registry list first. When the
+    /// policy requires signed images, the pods are made stopped, each container's image is checked,
+    /// and only then do they start; a pod whose image fails the check is removed again.
     pub async fn kube_play_as(
         &self,
         request: &PlayRequest,
@@ -489,6 +595,10 @@ impl Backend {
         if !plan.problems.is_empty() {
             return Err(EngineError::InvalidInput(plan.problems.join(" ")));
         }
+        for image in &plan.pulls {
+            crate::org::allow::enforce(self.kind, image)?;
+        }
+        let signed = request.start && crate::org::signed::required();
         let file = if remote::over_ssh(self) {
             None
         } else {
@@ -504,7 +614,7 @@ impl Backend {
             .flat_map(|p| p.containers.iter())
             .map(|c| timeline::acting(self.kind, Target::container("", Some(&c.name)), expect, actor.clone()))
             .collect();
-        let args = self.argv(args_play(file.as_deref().unwrap_or(Path::new("-")), request.replace, request.start));
+        let args = self.argv(args_play(file.as_deref().unwrap_or(Path::new("-")), request.replace, request.start && !signed));
         let input = file.is_none().then(|| request.yaml.as_bytes().to_vec());
         let result = stream_lines_fed(&self.exe, &args, input, token, |signal| {
             if let Signal::Line { text, .. } = signal {
@@ -518,9 +628,30 @@ impl Backend {
         if let Some(file) = &file {
             let _ = tokio::fs::remove_file(file).await;
         }
+        let result = match result {
+            Ok(()) if signed => self.start_checked(&plan).await,
+            other => other,
+        };
         drop(acting);
         result?;
         Ok(plan.pods.into_iter().map(|p| p.name).collect())
+    }
+
+    /// Starts the pods a play made stopped, once every container's image passes the signature check
+    /// (`org::signed`); when one doesn't, the pods it made are removed and nothing starts.
+    async fn start_checked(&self, plan: &KubePlan) -> EngineResult<()> {
+        for c in plan.pods.iter().flat_map(|p| &p.containers) {
+            if let Err(e) = crate::org::signed::before_start_container(self, &c.name).await {
+                for pod in &plan.pods {
+                    let _ = self.run(vec!["pod".into(), "rm".into(), "--force".into(), operand(&pod.name, "pod")?], ACTION_TIMEOUT).await;
+                }
+                return Err(e);
+            }
+        }
+        for pod in &plan.pods {
+            self.run(vec!["pod".into(), "start".into(), operand(&pod.name, "pod")?], ACTION_TIMEOUT).await?;
+        }
+        Ok(())
     }
 
     /// Kubernetes YAML for containers or pods.

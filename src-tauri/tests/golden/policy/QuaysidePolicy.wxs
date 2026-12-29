@@ -62,6 +62,7 @@
     <Property Id="QUAYSIDE_REGISTRIES_ALLOW" Secure="yes" />
     <Property Id="QUAYSIDE_REGISTRIES_REQUIRE_SIGNED" Secure="yes" />
     <Property Id="QUAYSIDE_TOOLS_MIRROR" Secure="yes" />
+    <Property Id="QUAYSIDE_BUNDLES_PUBLIC_KEY" Secure="yes" />
     <Property Id="QUAYSIDE_REPORTING_ENDPOINT" Secure="yes" />
     <Property Id="QUAYSIDE_REPORTING_INTERVAL" Secure="yes" />
     <Property Id="QUAYSIDE_REPORTING_INCLUDE_NAMES" Secure="yes" />
@@ -306,6 +307,10 @@
         <Condition>QUAYSIDE_TOOLS_MIRROR</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Tools" Name="Mirror" Type="string" Value="[QUAYSIDE_TOOLS_MIRROR]" KeyPath="yes" />
       </Component>
+      <Component Id="QuaysidePolicy_bundles_publicKey" Guid="*">
+        <Condition>QUAYSIDE_BUNDLES_PUBLIC_KEY</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Bundles" Name="PublicKey" Type="string" Value="[QUAYSIDE_BUNDLES_PUBLIC_KEY]" KeyPath="yes" />
+      </Component>
       <Component Id="QuaysidePolicy_reporting_endpoint" Guid="*">
         <Condition>QUAYSIDE_REPORTING_ENDPOINT</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Reporting" Name="Endpoint" Type="string" Value="[QUAYSIDE_REPORTING_ENDPOINT]" KeyPath="yes" />
@@ -380,6 +385,7 @@
       <ComponentRef Id="QuaysidePolicy_registries_allow" />
       <ComponentRef Id="QuaysidePolicy_registries_requireSigned" />
       <ComponentRef Id="QuaysidePolicy_tools_mirror" />
+      <ComponentRef Id="QuaysidePolicy_bundles_publicKey" />
       <ComponentRef Id="QuaysidePolicy_reporting_endpoint" />
       <ComponentRef Id="QuaysidePolicy_reporting_interval" />
       <ComponentRef Id="QuaysidePolicy_reporting_includeNames" />

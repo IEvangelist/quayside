@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{AppAction, AppOp, Consent, Ctx, Spec, Stop, app_plan, ask, preflight_note, run_app_op, spoofs};
+use super::{AppAction, AppOp, Consent, Ctx, Spec, Stop, app_plan, ask_reaching, preflight_note, run_app_op, spoofs};
 use crate::{
-    engine::compose::{self, Project},
+    engine::compose::{self, MountKind, Project},
     features::FeatureId,
     stacks::{self, Stack, apply::port_vars},
 };
@@ -55,6 +55,91 @@ fn ports_text(stack: &Stack) -> String {
     stack.ports.iter().map(|p| format!("{} on 127.0.0.1:{}", p.service, p.host)).collect::<Vec<_>>().join(", ")
 }
 
+/// Whether `path` is the folder `dir` or inside it, comparing without case on Windows, and with
+/// either slash.
+fn under(path: &str, dir: &str) -> bool {
+    let norm = |p: &str| {
+        let p = p.replace('\\', "/").trim_end_matches('/').to_string();
+        if cfg!(windows) { p.to_lowercase() } else { p }
+    };
+    let (path, dir) = (norm(path), norm(dir));
+    !dir.is_empty() && (path == dir || path.starts_with(&format!("{dir}/")))
+}
+
+/// Whether a bind's source stays in the app's folder: by its path, and when both are on this
+/// computer, after following links, since `./data` may point anywhere. A network path is never
+/// opened to find out (`mounts::may_touch`).
+fn in_folder(source: &str, dir: &str) -> bool {
+    if !under(source, dir) {
+        return false;
+    }
+    if !crate::mounts::may_touch(source) || !crate::mounts::may_touch(dir) {
+        return false;
+    }
+    match (std::fs::canonicalize(source), std::fs::canonicalize(dir)) {
+        (Ok(real), Ok(folder)) => real.starts_with(folder),
+        // A folder that isn't there yet is made where the file says.
+        _ => true,
+    }
+}
+
+/// What an app's services set that reaches past their containers into this computer, one sentence
+/// each naming the service and the setting: privileges, the host's network, added capabilities,
+/// devices, protections turned off, and folders and files outside the app's folder. Quayside's
+/// Compose doesn't apply `pid:` or `ipc:` (it warns and leaves them out), so those reach nothing.
+pub(super) fn host_access(project: &Project) -> Vec<String> {
+    let mut out = Vec::new();
+    for s in &project.services {
+        let name = &s.name;
+        let o = &s.options;
+        if o.privileged {
+            out.push(format!("{name} runs privileged (privileged: true), with the host's devices and every capability."));
+        }
+        if s.extras.network_mode.as_deref().is_some_and(|m| m.eq_ignore_ascii_case("host")) {
+            out.push(format!("{name} uses the host's network instead of its own (network_mode: host)."));
+        }
+        if !o.cap_add.is_empty() {
+            out.push(format!("{name} adds the capabilities {} (cap_add).", o.cap_add.join(", ")));
+        }
+        if !o.devices.is_empty() {
+            out.push(format!("{name} gets the host's devices {} (devices).", o.devices.join(", ")));
+        }
+        let lifted: Vec<&str> = o
+            .security_opt
+            .iter()
+            .map(String::as_str)
+            .filter(|opt| {
+                let opt = opt.to_ascii_lowercase().replace(':', "=");
+                opt.contains("unconfined") || opt == "label=disable"
+            })
+            .collect();
+        if !lifted.is_empty() {
+            out.push(format!("{name} turns off protections the engine gives containers (security_opt: {}).", lifted.join(", ")));
+        }
+        for m in s.mounts.iter().filter(|m| m.kind == MountKind::Bind) {
+            if let Some(source) = m.source.as_deref().filter(|source| !in_folder(source, &project.dir)) {
+                let how = if m.read_only { ", read-only" } else { "" };
+                out.push(format!("{name} mounts {source}, outside the app's folder{how}."));
+            }
+        }
+        for f in o.secrets.iter().chain(&o.configs) {
+            if let Some(file) = f.file.as_deref().filter(|file| !in_folder(file, &project.dir)) {
+                out.push(format!("{name} reads {file}, outside the app's folder, as {}.", f.name));
+            }
+        }
+        if o.post_start.iter().any(|h| h.privileged) {
+            out.push(format!("{name} runs a post_start command with privileged: true."));
+        }
+    }
+    out
+}
+
+/// What reaches this computer in the app at `file`, as `host_access` says; nothing when the file
+/// doesn't read, since starting it fails on that first.
+pub(super) fn reaching(ctx: &Ctx, file: &Path) -> Vec<String> {
+    load(ctx, file).map(|project| host_access(&project)).unwrap_or_default()
+}
+
 /// start_app with a path: the app in that folder, as its worktree's stack when Parallel stacks
 /// makes one. Opening it is part of starting it, so the user is asked once.
 pub(super) async fn start_at(ctx: &Ctx, spec: &Spec, path: &str, consent: &mut Option<Consent>) -> Result<String, Stop> {
@@ -76,7 +161,7 @@ pub(super) async fn start_at(ctx: &Ctx, spec: &Spec, path: &str, consent: &mut O
         None => {}
     }
     detail.push_str(&preflight_note(&backend, &project.file).await);
-    ask(ctx, spec, engine, title, detail, consent).await?;
+    ask_reaching(ctx, spec, engine, title, detail, host_access(&project), consent).await?;
     crate::apps::remember(&ctx.host.data_dir(), engine, &project);
     let op = AppOp { action, name: project.name.clone(), file: Some(project.file.clone()), remove_volumes: false };
     let mut reply = run_app_op(ctx, spec, engine, op, verb, done).await?;
@@ -124,4 +209,59 @@ pub(super) async fn get_stack(ctx: &Ctx, a: StackArgs) -> Result<Value, Stop> {
         "domains": stack.domains,
         "state": state,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_names_each_setting_that_reaches_this_computer() {
+        let dir = std::env::temp_dir().join(format!("quayside-reaching-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let app = dir.join("app");
+        std::fs::create_dir_all(app.join("data")).unwrap();
+        let file = app.join("compose.yaml");
+        std::fs::write(
+            &file,
+            r#"
+services:
+  web:
+    image: nginx
+    volumes:
+      - ./data:/data
+      - ../shared:/shared:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+  tool:
+    image: alpine
+    privileged: true
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/fuse:/dev/fuse"]
+    security_opt: ["seccomp=unconfined", "no-new-privileges:true"]
+  plain:
+    image: redis
+    network_mode: bridge
+"#,
+        )
+        .unwrap();
+        let project = compose::load_at(&file, None).unwrap();
+        let said = host_access(&project);
+        let shared = dir.join("shared").to_string_lossy().into_owned();
+        assert_eq!(
+            said,
+            [
+                format!("web mounts {shared}, outside the app's folder, read-only."),
+                "web mounts /var/run/docker.sock, outside the app's folder.".to_string(),
+                "tool runs privileged (privileged: true), with the host's devices and every capability.".into(),
+                "tool uses the host's network instead of its own (network_mode: host).".into(),
+                "tool adds the capabilities NET_ADMIN (cap_add).".into(),
+                "tool gets the host's devices /dev/fuse:/dev/fuse (devices).".into(),
+                "tool turns off protections the engine gives containers (security_opt: seccomp=unconfined).".into(),
+            ]
+        );
+        assert!(under(&app.join("data").to_string_lossy(), &app.to_string_lossy()) && !under(&shared, &app.to_string_lossy()));
+        assert!(!under(&format!("{}x", app.to_string_lossy()), &app.to_string_lossy()), "a sibling with a longer name isn't inside");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

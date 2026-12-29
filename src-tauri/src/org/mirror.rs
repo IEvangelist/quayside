@@ -7,7 +7,7 @@
 //! `https://tools.contoso.com/quayside/github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64`.
 //!
 //! A mirror can't change what's installed: each download is still checked against the SHA-256
-//! Quayside pins (or the release's checksum file, which comes through the mirror too).
+//! Quayside pins.
 
 pub const KEY: &str = "tools.mirror";
 

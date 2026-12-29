@@ -15,7 +15,7 @@ pub const COMMAND: Command = Command {
     name: "bundle",
     summary: "Make and install offline bundles of Quayside's tools, databases and images",
     order: 84,
-    subcommands: &[SHOW, CREATE, INSTALL],
+    subcommands: &[SHOW, CREATE, INSTALL, KEY],
     ..Command::EMPTY
 };
 
@@ -41,10 +41,14 @@ const CREATE: Command = Command {
             "groups",
             "What to put in, separated by commas: docker-cli, scanners, databases, kubernetes, cosign, helpers, templates. All but templates when left out",
         ),
+        Arg::value("sign", None, "key", "Sign it with this private key, a PEM file such as quayside bundle key writes"),
     ],
     run: Some(create_run),
     methods: &[Method { name: "bundle.create", handler: create }],
-    examples: &[("quayside bundle create offline.zip --include cosign,helpers", "cosign and the helper images")],
+    examples: &[
+        ("quayside bundle create offline.zip --include cosign,helpers", "cosign and the helper images"),
+        ("quayside bundle create offline.zip --sign quayside-bundle.key", "Everything but template images, signed"),
+    ],
     ..Command::EMPTY
 };
 
@@ -55,6 +59,15 @@ const INSTALL: Command = Command {
     run: Some(install_run),
     methods: &[Method { name: "bundle.install", handler: install }],
     examples: &[("quayside bundle install quayside-offline.zip", "Checks every file, then installs each item")],
+    ..Command::EMPTY
+};
+
+const KEY: Command = Command {
+    name: "key",
+    summary: "Make a key pair to sign bundles with",
+    args: &[Arg::positional("folder", "Where to write quayside-bundle.key and quayside-bundle.pub")],
+    run: Some(key_run),
+    examples: &[("quayside bundle key .", "The private key to sign with, and the public key a policy names")],
     ..Command::EMPTY
 };
 
@@ -85,6 +98,30 @@ fn show_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         })
         .collect();
     ctx.out.table(&["ITEM", "VERSION", "SIZE", "GOES TO"], &rows, Some(3));
+    ctx.out.say(match &view.signature {
+        bundle::SignatureState::Verified { fingerprint } => format!("Signed with your organization's key, SHA-256 {}", &fingerprint[..16]),
+        bundle::SignatureState::Signed { fingerprint } => format!("Signed with key SHA-256 {}, which no policy names", &fingerprint[..16]),
+        bundle::SignatureState::Unsigned => "Not signed".to_string(),
+    });
+    Ok(exit::OK)
+}
+
+fn key_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
+    let folder = absolute(parsed.required("folder"))?;
+    let (private, public, key) = bundle::signing::write_pair(Path::new(&folder)).map_err(Failure::failed)?;
+    if ctx.json {
+        ctx.out.json(&json!({ "privateKey": private, "publicKey": public, "fingerprint": key.fingerprint() }));
+        return Ok(exit::OK);
+    }
+    for path in [&private, &public] {
+        ctx.out.say(format!("{} {}", ctx.out.lamp(Tone::Ok, "Wrote"), path.display()));
+    }
+    ctx.out.say(format!(
+        "Sign bundles with {} and keep it private. Name {} in bundles.publicKey; its SHA-256 is {}.",
+        private.display(),
+        public.display(),
+        key.fingerprint()
+    ));
     Ok(exit::OK)
 }
 
@@ -116,7 +153,8 @@ fn create_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         None => ["docker-cli", "scanners", "databases", "kubernetes", "cosign", "helpers"].map(String::from).into(),
     };
     let json = ctx.json;
-    let answer = ctx.follow("bundle.create", json!({ "path": path, "groups": groups }), |out, note| {
+    let sign_key = parsed.value("sign").map(absolute).transpose()?;
+    let answer = ctx.follow("bundle.create", json!({ "path": path, "groups": groups, "signKey": sign_key }), |out, note| {
         if !json {
             progress_line(out, note);
         }
@@ -153,9 +191,12 @@ fn group_of(name: &str) -> Result<Group, Failure> {
 fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct Params {
             path: String,
             groups: Vec<String>,
+            #[serde(default)]
+            sign_key: Option<String>,
         }
         let params: Params = req.params()?;
         let groups = params.groups.iter().map(|g| group_of(g)).collect::<Result<Vec<_>, _>>()?;
@@ -165,7 +206,8 @@ fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
             let _ = notes.send(serde_json::to_value(p).unwrap_or_default());
         };
         let source = bundle::Online { data_dir: data_dir.clone() };
-        let created = bundle::create(&source, &data_dir, &Choices { groups, os: None, arch: None }, Path::new(&params.path), &req.cancel, &mut on).await?;
+        let choices = Choices { groups, os: None, arch: None, sign_key: params.sign_key };
+        let created = bundle::create(&source, &data_dir, &choices, Path::new(&params.path), &req.cancel, &mut on).await?;
         Ok(serde_json::to_value(created).unwrap_or_default())
     })
 }
@@ -188,7 +230,11 @@ fn install_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
         .flatten()
         .map(|i| {
             let outcome = i["outcome"].as_str().unwrap_or_default();
-            let tone = if outcome == "waiting" { Tone::Warn } else { Tone::Ok };
+            let tone = match outcome {
+                "waiting" => Tone::Warn,
+                "refused" => Tone::Bad,
+                _ => Tone::Ok,
+            };
             vec![Cell::from(i["name"].as_str().unwrap_or_default()), Cell::lamp(tone, outcome), Cell::from(i["note"].as_str().unwrap_or_default())]
         })
         .collect();

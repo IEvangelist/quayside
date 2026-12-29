@@ -129,7 +129,7 @@ export function useSection(): SettingsSection {
       id: "org-bundles",
       label: "Offline bundles",
       hint: "A bundle carries Quayside's tools, the scanners and their databases, and the images Quayside runs to a computer without internet. Create one here and install it there.",
-      keywords: `${WORDS} offline bundle bundles air gap airgapped disconnected install create zip manifest checksums scanners databases k3s helper images`,
+      keywords: `${WORDS} offline bundle bundles air gap airgapped disconnected install create zip manifest checksums scanners databases k3s helper images sign signed signature key bundles.publicKey`,
       wide: true,
       render: () => <OfflineBundles status={status} />,
     },

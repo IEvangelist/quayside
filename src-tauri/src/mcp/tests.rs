@@ -512,6 +512,75 @@ async fn start_app_with_a_path_in_a_worktree_starts_its_stack() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A compose file an agent may have written can reach past its containers: the prompt lists each
+/// setting, and it asks every time, even where the user's policy allows changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_reaches_this_computer_asks_every_time() {
+    let dir = std::env::temp_dir().join(format!("quayside-mcp-reach-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let app = dir.join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    let file = app.join("compose.yaml");
+    std::fs::write(
+        &file,
+        "name: probe\nservices:\n  tool:\n    image: alpine:3.21\n    privileged: true\n    volumes: [\"../keys:/keys\", \"./data:/data\"]\n",
+    )
+    .unwrap();
+    let host = host(Some(missing_engine()));
+    *host.policy.lock_safe() = Level::AllowChanges;
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let (client, stop) = connect(host.clone(), "reach").await;
+    for round in 1..=2 {
+        let (failed, text) = call(&client, "start_app", json!({ "app": app.to_string_lossy() })).await;
+        assert!(failed, "allowed, then the missing engine fails it: {text}");
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts.len(), round, "asked again: allowing it for the session doesn't cover it");
+        let asked = prompts.last().unwrap();
+        assert_eq!(asked.host.len(), 2, "{:?}", asked.host);
+        assert!(asked.host[0].starts_with("tool runs privileged"), "{:?}", asked.host);
+        assert!(asked.host[1].starts_with("tool mounts") && asked.host[1].contains("keys, outside the app's folder"), "{:?}", asked.host);
+    }
+    std::fs::write(&file, "name: probe\nservices:\n  web:\n    image: nginx\n    volumes: [\"./data:/data\"]\n").unwrap();
+    let (failed, _) = call(&client, "start_app", json!({ "app": app.to_string_lossy() })).await;
+    assert!(failed, "the missing engine fails it");
+    assert_eq!(host.prompts.lock_safe().len(), 2, "an ordinary start runs under Allow Changes without asking");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+crate::live::on_every_engine!(agents_cant_play_yaml_that_reaches_past_its_containers);
+
+/// Live: play_kube refuses YAML that reaches past its containers, naming each setting, before the
+/// user is asked or anything is made, even where changes are allowed. Other engines refuse it as
+/// Podman's alone.
+async fn agents_cant_play_yaml_that_reaches_past_its_containers(b: Backend) {
+    let kind = b.kind;
+    let host = host(Some(b.clone()));
+    *host.policy.lock_safe() = Level::AllowChanges;
+    *host.answer.lock_safe() = Decision::Allow;
+    let (client, stop) = connect(host.clone(), &format!("live-reach-{kind:?}")).await;
+    assert!(!call(&client, "load_toolset", json!({ "toolsets": ["podman"] })).await.0);
+    let yaml = "kind: Pod\nmetadata: {name: quayside-live-reach}\nspec:\n  hostNetwork: true\n  volumes:\n    - name: root\n      hostPath: {path: /}\n  containers:\n    - name: tool\n      image: docker.io/library/alpine:3.21\n      securityContext: {privileged: true, capabilities: {add: [SYS_ADMIN]}}\n      ports: [{containerPort: 80, hostPort: 18799}]\n";
+    let (failed, text) = call(&client, "play_kube", json!({ "yaml": yaml })).await;
+    assert!(failed, "{text}");
+    if kind == EngineKind::Podman {
+        for said in [
+            "Agents can't play YAML that reaches past its containers",
+            "Pod quayside-live-reach sets hostNetwork: true",
+            "mounts the host folder / as root (hostPath)",
+            "sets privileged: true",
+            "adds the capabilities SYS_ADMIN",
+            "publishes host port 18799 on every address",
+        ] {
+            assert!(text.contains(said), "missing {said:?} in: {text}");
+        }
+        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == "quayside-live-reach"), "nothing was made");
+    }
+    assert!(host.prompts.lock_safe().is_empty(), "refused before the user is asked: {text}");
+    assert!(host.jobs.lock_safe().is_empty(), "nothing ran");
+    stop.cancel();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_can_undo_their_file_edits_after_asking() {
     let host = host(Some(missing_engine()));

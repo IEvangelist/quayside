@@ -303,6 +303,11 @@
         <key>mirror</key>
         <string>https://tools.contoso.com/quayside</string>
       </dict>
+      <key>bundles</key>
+      <dict>
+        <key>publicKey</key>
+        <string>/etc/quayside/bundle.pub</string>
+      </dict>
       <key>reporting</key>
       <dict>
         <key>endpoint</key>

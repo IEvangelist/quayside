@@ -72,6 +72,8 @@ pub struct Status {
     pub reporting: report::Status,
     /// `tools.mirror`, masked as View Policy masks it.
     pub mirror: Option<String>,
+    /// `bundles.publicKey`: the key offline bundles must be signed with, by its fingerprint.
+    pub bundle_key: Option<String>,
     pub bundle: Option<bundle::Installed>,
     /// The scanners that scan with a bundle's databases instead of updating their own: Trivy, Grype.
     pub offline_databases: Vec<String>,
@@ -96,6 +98,7 @@ pub fn status(data_dir: &Path) -> Status {
         cosign: trust::status(data_dir),
         reporting: report::status(data_dir),
         mirror: view.entries.iter().find(|e| e.key == mirror::KEY).and_then(|e| e.value.as_str().map(str::to_string)),
+        bundle_key: view.entries.iter().find(|e| e.key == bundle::signing::KEY).and_then(|e| e.value.as_str().map(str::to_string)),
         bundle: bundle::installed(data_dir),
         offline_databases: {
             let db = bundle::databases_in(data_dir);

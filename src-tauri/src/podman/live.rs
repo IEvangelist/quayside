@@ -185,6 +185,63 @@ async fn kube_play_and_generate(b: Backend) {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
+/// Kubernetes YAML played in Quayside pulls only from registries the organization allows, and with
+/// signed images required its pods start only once each image checks out; one that doesn't leaves
+/// nothing behind. One thread, so the policy each part puts in effect holds where the play runs.
+mod kube_play_holds_to_the_policy {
+    #[tokio::test]
+    #[ignore = "live: needs Podman"]
+    async fn podman() {
+        if let Some(b) = crate::live::backend(crate::engine::model::EngineKind::Podman).await {
+            super::kube_play_holds_to_the_policy(b).await
+        }
+    }
+}
+
+async fn kube_play_holds_to_the_policy(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let scratch = temp_dir("kube-policy");
+    let play = |pod: &str, image: &str| PlayRequest {
+        yaml: format!(
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: {pod}\nspec:\n  containers:\n    - name: web\n      image: {image}\n      imagePullPolicy: Always\n      command: [\"sleep\", \"600\"]\n"
+        ),
+        replace: false,
+        start: true,
+    };
+
+    let pulled = "quayside-live-kube-pull";
+    let _ = b.pod_remove_as(pulled, true, Actor::You).await;
+    {
+        let _policy = crate::policy::testing::value(serde_json::json!({ "registries": { "allow": ["ghcr.io/quayside-nowhere"] } }));
+        let _windows = crate::org::allow::testing::set(None);
+        let err = b
+            .kube_play_as(&play(pulled, &format!("docker.io/library/{ALPINE}")), &scratch, CancellationToken::new(), &mut |_| {}, Actor::You)
+            .await
+            .unwrap_err();
+        assert!(matches!(&err, EngineError::Blocked(m) if m.contains("docker.io")), "{err:?}");
+    }
+    assert!(!b.pods().await.unwrap().iter().any(|p| p.name == pulled), "nothing was made");
+
+    // An image committed here has no registry signature, so its pod is made, checked and removed.
+    let (source, unsigned, pod) = ("quayside-live-kube-commit", "localhost/quayside-live-unsigned:1", "quayside-live-kube-signed");
+    clear(&b, &[source]).await;
+    let _ = b.pod_remove_as(pod, true, Actor::You).await;
+    b.run(args(&["create", "--name", source, ALPINE]), ACTION_TIMEOUT).await.unwrap();
+    b.run(args(&["commit", source, unsigned]), ACTION_TIMEOUT).await.unwrap();
+    {
+        let _policy = crate::policy::testing::value(serde_json::json!({ "registries": { "requireSigned": true } }));
+        let mut request = play(pod, unsigned);
+        request.yaml = request.yaml.replace("imagePullPolicy: Always", "imagePullPolicy: Never");
+        let err = b.kube_play_as(&request, &scratch, CancellationToken::new(), &mut |_| {}, Actor::You).await.unwrap_err();
+        assert!(matches!(&err, EngineError::Blocked(m) if m.contains("registries.requireSigned")), "{err:?}");
+    }
+    assert!(!b.pods().await.unwrap().iter().any(|p| p.name == pod), "the pod it made stopped is removed");
+    assert!(find(&b, &format!("{pod}-web")).await.is_none(), "and its container");
+    clear(&b, &[source]).await;
+    let _ = b.remove(ObjectType::Image, unsigned, true).await;
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// A secret's value reaches a container as a file and as a variable, and goes when it's removed.
 async fn secrets_reach_containers(b: Backend) {
     let mount = SecretMount { name: "quayside-live-secret".into(), ..Default::default() };

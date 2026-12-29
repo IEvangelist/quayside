@@ -15546,6 +15546,37 @@ a.btn {
   font-size: var(--text-sm);
 }
 
+/* What an agent's request would reach on this computer: one setting per line, in the warning tint. */
+.mcp-host {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+  font-size: var(--text-sm);
+}
+
+.mcp-host-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.mcp-host-title svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.mcp-host-list {
+  display: grid;
+  gap: var(--s0-5);
+  margin: 0;
+  padding-inline-start: var(--s4);
+  overflow-wrap: anywhere;
+}
+
 .mcp-status[data-tone="ok"] {
   color: var(--ok);
 }
@@ -23057,9 +23088,9 @@ button.flight-row-head[data-focus-visible] {
   list-style: none;
 }
 
-/* The parts scroll inside the dialog, so its buttons stay in view at the smallest window. */
+/* The parts scroll inside the dialog, so its buttons and the signature row stay in view at the smallest window. */
 .org-plan-groups {
-  max-height: min(24rem, max(8rem, calc(100vh - 21rem)));
+  max-height: min(24rem, max(8rem, calc(100vh - 30rem)));
   overflow: auto;
 }
 
@@ -23275,6 +23306,39 @@ button.flight-row-head[data-focus-visible] {
   margin: 0;
 }
 
+/* Signing a bundle: the key chosen, or the button to choose one, and what signing does. */
+.org-sign {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.org-sign-key {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.org-sign-key > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.org-sign-key > .truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* A bundle's signature in its review: the lamp, then what it does and doesn't show. */
+.org-signature {
+  display: grid;
+  gap: var(--s0-5);
+  font-size: var(--text-sm);
+}
+
 .org-bundle-pick {
   display: flex;
   flex-wrap: wrap;
@@ -23289,7 +23353,7 @@ button.flight-row-head[data-focus-visible] {
 
 /* The bundle's parts scroll inside the dialog; the title and buttons stay in view. */
 .org-bundle-table {
-  max-height: min(16rem, max(6rem, calc(100vh - 22rem)));
+  max-height: min(16rem, max(6rem, calc(100vh - 28rem)));
   overflow: auto;
   border-radius: var(--r2);
 }

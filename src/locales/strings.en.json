@@ -25,6 +25,16 @@
 		"fitNotRead": "Not read",
 		"runsHere": "Runs Here"
 	},
+	"mcp": {
+		"confirm": {
+			"host": {
+				"label": "Reaches this computer"
+			},
+			"note": {
+				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers."
+			}
+		}
+	},
 	"nav": {
 		"devices": "Devices"
 	},
@@ -153,6 +163,45 @@
 		"noResults": {
 			"clear": "Clear Search",
 			"hint": "Try a different word, like “theme”, “font” or “notifications”."
+		},
+		"organization": {
+			"bundles": {
+				"create": {
+					"done": "Created the offline bundle",
+					"doneSigned": "Created and signed the offline bundle",
+					"signature": {
+						"choose": "Sign with a Key…",
+						"clear": "Don't Sign",
+						"dialogTitle": "Choose the private key to sign with",
+						"filter": "Private key",
+						"hint": "Signing says who made the bundle. A computer whose policy names your public key installs only bundles you signed; {{command}} makes a key pair.",
+						"label": "Signature",
+						"required": "Your organization installs only bundles signed with the key its policy names ({{key}}). Choose its private key."
+					}
+				},
+				"keyRequired": "Installs only bundles signed with the key your organization names: {{key}}",
+				"placed": {
+					"installed": "Installed",
+					"kept": "Ready to use",
+					"loaded": "Loaded",
+					"refused": "Refused",
+					"waiting": "Waiting for an engine"
+				},
+				"signature": {
+					"signed": {
+						"label": "Signed",
+						"note": "With key {{key}}. No policy here names a key to expect, so compare it with the fingerprint whoever made the bundle gives you."
+					},
+					"unsigned": {
+						"label": "Not signed",
+						"note": "The checksums show each file matches the manifest, but nothing shows who wrote the manifest. Install it only if it came from someone you trust."
+					},
+					"verified": {
+						"label": "Signed with your organization's key",
+						"note": "With key {{key}}, the one your organization's policy names. Quayside checked it before reading anything else in the bundle."
+					}
+				}
+			}
 		},
 		"reset": "Reset {{section}}",
 		"search": {

@@ -18,6 +18,7 @@ import {
   Eye,
   FileArchive,
   FolderOutput,
+  KeyRound,
   LoaderCircle,
   PackageCheck,
   PackageOpen,
@@ -25,6 +26,8 @@ import {
   Send,
   ShieldBan,
   ShieldCheck,
+  ShieldExclamationPoint,
+  ShieldQuestionMark,
   TriangleExclamationPoint,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -33,6 +36,7 @@ import type { EngineErrorPayload, EngineKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import {
   checkReference,
   INTUNE_NAME,
@@ -44,6 +48,7 @@ import {
   type BundleGroup,
   type BundlePlaced,
   type BundleProgress,
+  type BundleSignature,
   type BundleView,
   type InstalledBundle,
   type OrgStatus,
@@ -356,12 +361,61 @@ export function ReportingPanel({ reporting }: { reporting: ReportingStatus }) {
 
 // ───────────── Offline bundles ─────────────
 
-const PLACED: Record<BundlePlaced["outcome"], LampSpec> = {
-  installed: { tone: "ok", label: "Installed", icon: CircleCheck },
-  loaded: { tone: "ok", label: "Loaded", icon: CircleCheck },
-  kept: { tone: "info", label: "Ready to use", icon: PackageCheck },
-  waiting: { tone: "warn", label: "Waiting for an engine", icon: CircleDashed },
-};
+/** What became of one of the bundle's parts; an outcome this window doesn't know reads as kept. */
+function placedLamp(t: Translate, outcome: BundlePlaced["outcome"]): LampSpec {
+  switch (outcome) {
+    case "installed":
+      return { tone: "ok", label: t("settings.organization.bundles.placed.installed", "Installed"), icon: CircleCheck };
+    case "loaded":
+      return { tone: "ok", label: t("settings.organization.bundles.placed.loaded", "Loaded"), icon: CircleCheck };
+    case "waiting":
+      return { tone: "warn", label: t("settings.organization.bundles.placed.waiting", "Waiting for an engine"), icon: CircleDashed };
+    case "refused":
+      return { tone: "danger", label: t("settings.organization.bundles.placed.refused", "Refused"), icon: CircleX };
+    default:
+      return { tone: "info", label: t("settings.organization.bundles.placed.kept", "Ready to use"), icon: PackageCheck };
+  }
+}
+
+function signedLamp(t: Translate, state: BundleSignature["state"]): LampSpec {
+  switch (state) {
+    case "verified":
+      return { tone: "ok", label: t("settings.organization.bundles.signature.verified.label", "Signed with your organization's key"), icon: ShieldCheck };
+    case "signed":
+      return { tone: "info", label: t("settings.organization.bundles.signature.signed.label", "Signed"), icon: ShieldQuestionMark };
+    case "unsigned":
+      return { tone: "warn", label: t("settings.organization.bundles.signature.unsigned.label", "Not signed"), icon: ShieldExclamationPoint };
+  }
+}
+
+/** A key's fingerprint as the window shows it: its first 16 hex digits. */
+const shortKey = (fingerprint: string) => `SHA-256 ${fingerprint.slice(0, 16)}…`;
+
+/** What a bundle's signature says, and what it can't. */
+function signatureNote(t: Translate, signature: BundleSignature): string {
+  switch (signature.state) {
+    case "verified":
+      return t(
+        "settings.organization.bundles.signature.verified.note",
+        "With key {{key}}, the one your organization's policy names. Quayside checked it before reading anything else in the bundle.",
+        { key: shortKey(signature.fingerprint) },
+      );
+    case "signed":
+      return t(
+        "settings.organization.bundles.signature.signed.note",
+        "With key {{key}}. No policy here names a key to expect, so compare it with the fingerprint whoever made the bundle gives you.",
+        { key: shortKey(signature.fingerprint) },
+      );
+    case "unsigned":
+      return t(
+        "settings.organization.bundles.signature.unsigned.note",
+        "The checksums show each file matches the manifest, but nothing shows who wrote the manifest. Install it only if it came from someone you trust.",
+      );
+  }
+}
+
+// i18n-ignore: a command, typed as it is.
+const KEY_COMMAND = "quayside bundle key";
 
 const phaseWords: Record<BundleProgress["phase"], string> = {
   fetching: "Downloading",
@@ -384,6 +438,7 @@ function bundleName(): string {
 
 /** The bundle installed last, and what each part became. */
 function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine: EngineKind | null }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [loading, setLoading] = useState(false);
@@ -420,7 +475,7 @@ function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine:
               <span className="truncate">{item.name}</span>
               <span className="subtle mono">{item.version}</span>
             </span>
-            <Lamp spec={PLACED[item.outcome] ?? PLACED.kept} size={12} />
+            <Lamp spec={placedLamp(t, item.outcome)} size={12} />
             {item.note && <span className="subtle org-placed-note">{item.note}</span>}
           </li>
         ))}
@@ -438,9 +493,21 @@ function InstalledSummary({ bundle, engine }: { bundle: InstalledBundle; engine:
 }
 
 /** Choose what goes in, then where the zip goes; the work runs as an Activity job. */
-function CreateBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean; onOpenChange: (open: boolean) => void; engine: EngineKind | null }) {
+function CreateBundleDialog({
+  isOpen,
+  onOpenChange,
+  engine,
+  bundleKey,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  engine: EngineKind | null;
+  bundleKey: string | null;
+}) {
   const plan = useQuery({ queryKey: [...ORG_KEY, "bundle-plan", engine], queryFn: () => orgApi.bundlePlan(engine), enabled: isOpen, staleTime: 5 * 60_000 });
+  const t = useT();
   const [picked, setPicked] = useState<Set<BundleGroup> | null>(null);
+  const [signKey, setSignKey] = useState<string | null>(null);
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
   const groups = plan.data?.groups ?? [];
@@ -452,12 +519,20 @@ function CreateBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean;
     else next.delete(id);
     setPicked(next);
   };
+  const chooseKey = async () => {
+    const path = await open({
+      title: t("settings.organization.bundles.create.signature.dialogTitle", "Choose the private key to sign with"),
+      filters: [{ name: t("settings.organization.bundles.create.signature.filter", "Private key"), extensions: ["key", "pem"] }],
+    });
+    if (typeof path === "string") setSignKey(path);
+  };
   const submit = async () => {
     const path = await save({ title: "Save the offline bundle", defaultPath: bundleName(), filters: [{ name: "Offline bundle", extensions: ["zip"] }] });
     if (!path) return false;
     const list = [...chosen];
-    runTask(engine ?? "wslc", "Create an offline bundle", (jobId, onOutput) => orgApi.createBundle(list, path, jobId, (p) => onOutput(progressLine(p))), {
-      title: "Created the offline bundle",
+    const key = signKey;
+    runTask(engine ?? "wslc", "Create an offline bundle", (jobId, onOutput) => orgApi.createBundle(list, path, key, jobId, (p) => onOutput(progressLine(p))), {
+      title: key ? t("settings.organization.bundles.create.doneSigned", "Created and signed the offline bundle") : t("settings.organization.bundles.create.done", "Created the offline bundle"),
       action: { label: "Show in Folder", run: () => void revealItemInDir(path) },
       invalidate: [],
     });
@@ -525,6 +600,33 @@ function CreateBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean;
               );
             })}
           </ul>
+          <div className="org-sign">
+            <span className="org-plan-title">{t("settings.organization.bundles.create.signature.label", "Signature")}</span>
+            {signKey ? (
+              <span className="org-sign-key">
+                <KeyRound size={14} aria-hidden="true" />
+                <span className="mono truncate" translate="no" title={signKey}>
+                  {signKey}
+                </span>
+                <Button size="sm" variant="quiet" onPress={() => setSignKey(null)}>
+                  {t("settings.organization.bundles.create.signature.clear", "Don't Sign")}
+                </Button>
+              </span>
+            ) : (
+              <span className="org-sign-key">
+                <Button size="sm" icon={KeyRound} onPress={() => void chooseKey()}>
+                  {t("settings.organization.bundles.create.signature.choose", "Sign with a Key…")}
+                </Button>
+              </span>
+            )}
+            <span className="subtle">
+              {bundleKey
+                ? t("settings.organization.bundles.create.signature.required", "Your organization installs only bundles signed with the key its policy names ({{key}}). Choose its private key.", { key: bundleKey })
+                : t("settings.organization.bundles.create.signature.hint", "Signing says who made the bundle. A computer whose policy names your public key installs only bundles you signed; {{command}} makes a key pair.", {
+                    command: KEY_COMMAND,
+                  })}
+            </span>
+          </div>
           <p className="subtle org-plan-foot">
             {count ? `${pluralize(count, "part")} chosen.` : "Choose at least one part."}
             {plan.data!.mirror && ` Downloads come from ${plan.data!.mirror}.`}
@@ -539,6 +641,7 @@ const KIND_WORDS: Record<string, string> = { tool: "Tool", binary: "Program", sc
 
 /** Choose a bundle, see what's in it and where each part goes, then install it as an Activity job. */
 function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean; onOpenChange: (open: boolean) => void; engine: EngineKind | null }) {
+  const t = useT();
   const client = useQueryClient();
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
@@ -605,6 +708,10 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
                 , {formatBytes(view.bytes)}. Made {formatDateTime(view.manifest.createdMs / 1000)} by Quayside {view.manifest.quayside}.
               </span>
             </p>
+            <div className="org-signature" data-state={view.signature.state}>
+              <Lamp spec={signedLamp(t, view.signature.state)} size={14} />
+              <span className="subtle">{signatureNote(t, view.signature)}</span>
+            </div>
             <div className="org-bundle-table" tabIndex={0} role="region" aria-label="What the bundle holds">
               <table className="policy-table org-items">
                 <thead>
@@ -680,7 +787,25 @@ export function OfflineBundles({ status }: { status: OrgStatus }) {
           Install from Offline Bundle…
         </Button>
       </div>
-      <CreateBundleDialog isOpen={creating} onOpenChange={setCreating} engine={engine} />
+      {status.bundleKey && (
+        <p className="org-line">
+          <KeyRound size={14} aria-hidden="true" />
+          <span>
+            <T
+              id="settings.organization.bundles.keyRequired"
+              message="Installs only bundles signed with the key your organization names: {{key}}"
+              values={{
+                key: (
+                  <span className="mono" translate="no">
+                    {status.bundleKey}
+                  </span>
+                ),
+              }}
+            />
+          </span>
+        </p>
+      )}
+      <CreateBundleDialog isOpen={creating} onOpenChange={setCreating} engine={engine} bundleKey={status.bundleKey} />
       <InstallBundleDialog isOpen={installing} onOpenChange={setInstalling} engine={engine} />
     </div>
   );

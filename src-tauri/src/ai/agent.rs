@@ -933,6 +933,7 @@ mod tests {
             expires_ms: u64::MAX,
             diff: None,
             files: Vec::new(),
+            host: Vec::new(),
         };
         let (_, answer) = runner.host.ask(1, prompt);
         assert_eq!(answer.await.ok(), Some(Decision::Deny), "a read that would ask is told no at once");

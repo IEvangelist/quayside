@@ -15,7 +15,7 @@
   },
   {
     "id": "podman-kube-play",
-    "alt": "Play Kubernetes YAML with storefront.yaml open, a Deployment. What it makes: 1 pod with 2 containers and 1 volume. The pod storefront-pod, from Deployment storefront, runs storefront-pod-web on nginx:1.29-alpine and storefront-pod-api on ghcr.io/contoso/storefront-api:2.1, and publishes 8090 to 80/tcp. It creates the volume storefront-data, gives the containers the ConfigMap storefront-config and pulls ghcr.io/contoso/storefront-api:2.1. A warning says Deployment storefront asks for 2 replicas and Podman runs one, and the Service is left out. Below are Replace pods that already exist, Start the pods once they're made, and Play.",
+    "alt": "Play Kubernetes YAML with storefront.yaml open, a Deployment. What it makes: 1 pod with 2 containers and 1 volume. The pod storefront-pod, from Deployment storefront, runs storefront-pod-web on nginx:1.29-alpine and storefront-pod-api on ghcr.io/contoso/storefront-api:2.1, and publishes 8090 to 80/tcp. It creates the volume storefront-data, gives the containers the ConfigMap storefront-config and pulls ghcr.io/contoso/storefront-api:2.1. A warning says Deployment storefront asks for 2 replicas and Podman runs one. Another, marked with a shield, says container web in Deployment storefront publishes host port 8090 on every address, so other computers can reach it, and hostIP: 127.0.0.1 keeps it to this one. The Service is left out. Below are Replace pods that already exist, Start the pods once they're made, and Play.",
     "route": "?engine=podman#/pods",
     "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Play Kubernetes YAML…" } }, { "click": { "role": "button", "name": "Open File…" } }, { "wait": 1500 }],
     "height": 900,

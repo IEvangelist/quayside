@@ -20,6 +20,7 @@ import {
   Plus,
   Save,
   ServerCog,
+  ShieldExclamationPoint,
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
@@ -381,6 +382,11 @@ function PlayPlan({ plan, pending, error, empty, replace }: { plan: KubePlan | u
         {plan.warnings.map((w) => (
           <Step key={w} icon={TriangleExclamationPoint} tone="warn">
             {w}
+          </Step>
+        ))}
+        {plan.host.map((h) => (
+          <Step key={`h-${h}`} icon={ShieldExclamationPoint} tone="warn">
+            {h}
           </Step>
         ))}
         {plan.skipped.map((s) => (

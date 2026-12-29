@@ -602,6 +602,13 @@
         <text id="Value" valueName="Mirror" required="true" />
       </elements>
     </policy>
+    <policy name="bundles_publicKey" class="Both" displayName="$(string.bundles_publicKey)" explainText="$(string.bundles_publicKey_Help)" presentation="$(presentation.bundles_publicKey)" key="Software\Policies\Quayside\Bundles">
+      <parentCategory ref="Tools" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <text id="Value" valueName="PublicKey" required="true" />
+      </elements>
+    </policy>
     <policy name="reporting_endpoint" class="Both" displayName="$(string.reporting_endpoint)" explainText="$(string.reporting_endpoint_Help)" presentation="$(presentation.reporting_endpoint)" key="Software\Policies\Quayside\Reporting">
       <parentCategory ref="Reporting" />
       <supportedOn ref="SUPPORTED_Quayside" />

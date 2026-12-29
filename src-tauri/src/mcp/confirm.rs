@@ -51,6 +51,19 @@ pub struct Prompt {
     /// For a change that writes several files, each one as it will be written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<PromptFile>,
+    /// Settings that reach this computer past the container (privileged, its network or processes,
+    /// devices, folders outside the app, commands run here), one sentence each. A prompt with any
+    /// asks every time, as deleting does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub host: Vec<String>,
+}
+
+impl Prompt {
+    /// Deleting, and anything that reaches this computer, asks every time: no policy and no
+    /// "Allow for this session" answers for it.
+    pub fn always_asks(&self) -> bool {
+        self.destructive || !self.host.is_empty()
+    }
 }
 
 /// One file a prompt's change writes: where, whether it's new, and the diff.
@@ -62,10 +75,10 @@ pub struct PromptFile {
     pub diff: Vec<crate::ai::fix::DiffLine>,
 }
 
-/// The answer that applies: "Allow for this session" on a destructive action allows it once.
-pub fn effective(decision: Decision, destructive: bool) -> Decision {
+/// The answer that applies: "Allow for this session" on an action that always asks allows it once.
+pub fn effective(decision: Decision, always_asks: bool) -> Decision {
     match decision {
-        Decision::AllowSession if destructive => Decision::Allow,
+        Decision::AllowSession if always_asks => Decision::Allow,
         other => other,
     }
 }
@@ -77,13 +90,15 @@ pub fn effective(decision: Decision, destructive: bool) -> Decision {
 pub struct Grants(HashSet<(String, String)>);
 
 impl Grants {
-    pub fn covers(&self, tool: &str, scope: &str, destructive: bool) -> bool {
-        !destructive && self.0.contains(&(tool.to_string(), scope.to_string()))
+    /// Whether this connection was allowed `tool` on `scope` for the session. Never for an action
+    /// that always asks (`Prompt::always_asks`).
+    pub fn covers(&self, tool: &str, scope: &str, always_asks: bool) -> bool {
+        !always_asks && self.0.contains(&(tool.to_string(), scope.to_string()))
     }
 
-    /// Remembers an answer; only a session-wide allow of a non-destructive tool sticks.
-    pub fn record(&mut self, tool: &str, scope: &str, decision: Decision, destructive: bool) {
-        if effective(decision, destructive) == Decision::AllowSession {
+    /// Remembers an answer; only a session-wide allow of an action that may be remembered sticks.
+    pub fn record(&mut self, tool: &str, scope: &str, decision: Decision, always_asks: bool) {
+        if effective(decision, always_asks) == Decision::AllowSession {
             self.0.insert((tool.to_string(), scope.to_string()));
         }
     }
@@ -194,7 +209,27 @@ mod tests {
             expires_ms: 0,
             diff: None,
             files: Vec::new(),
+            host: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_prompt_that_reaches_this_computer_always_asks() {
+        let mut reaching = prompt(false);
+        assert!(!reaching.always_asks());
+        reaching.host = vec!["web runs privileged.".into()];
+        assert!(reaching.always_asks(), "as deleting does");
+        assert!(prompt(true).always_asks());
+        assert_eq!(effective(Decision::AllowSession, reaching.always_asks()), Decision::Allow, "allowed once, not for the session");
+
+        let wslc = engine_scope(EngineKind::Wslc);
+        let mut grants = Grants::default();
+        grants.record("start_app", &wslc, Decision::AllowSession, false);
+        assert!(grants.covers("start_app", &wslc, false), "an ordinary start is remembered");
+        assert!(!grants.covers("start_app", &wslc, reaching.always_asks()), "a start that reaches this computer asks again");
+        let serialized = serde_json::to_value(&reaching).unwrap();
+        assert_eq!(serialized["host"], serde_json::json!(["web runs privileged."]));
+        assert!(serde_json::to_value(prompt(false)).unwrap().get("host").is_none(), "left out when there's nothing to say");
     }
 
     #[test]

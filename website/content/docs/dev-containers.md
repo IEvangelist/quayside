@@ -101,4 +101,4 @@ Rebuilt api.
 
 ## Agents
 
-The [MCP server](/docs/mcp-server)'s `devcontainers` toolset has `list_dev_containers`, which lists them with what each is built from, its features, ports, lifecycle commands and any mistake in its devcontainer.json, and `rebuild_dev_container`, which always asks you first.
+The [MCP server](/docs/mcp-server)'s `devcontainers` toolset has `list_dev_containers`, which lists them with what each is built from, its features, ports, lifecycle commands and any mistake in its devcontainer.json, and `rebuild_dev_container`, which always asks you first and shows any `initializeCommand`, since it runs on this computer.

@@ -456,6 +456,11 @@ pub(crate) struct Pinned {
     pub sha256: &'static str,
 }
 
+/// The scanner releases Quayside downloads, and their Windows archives' SHA-256 from each release's
+/// checksums. Offline bundles carry these and nothing else.
+pub(crate) const TRIVY: Pinned = Pinned { version: "0.77.0", sha256: "a9edb7f1fa8cc1617368dc9012a949448f37e0649f3995028bf15d0915115ceb" };
+pub(crate) const GRYPE: Pinned = Pinned { version: "0.124.0", sha256: "e9d699622f579ee1b0d59b2bac2a1acdde839a47f7fe38226310c694c278bcbb" };
+
 pub(crate) fn release_spec(kind: ScannerKind) -> ReleaseSpec {
     match kind {
         ScannerKind::Trivy => ReleaseSpec {
@@ -464,7 +469,7 @@ pub(crate) fn release_spec(kind: ScannerKind) -> ReleaseSpec {
             exe: "trivy",
             zip: |v| format!("trivy_{v}_windows-64bit.zip"),
             checksums: |v| format!("trivy_{v}_checksums.txt"),
-            pinned: None,
+            pinned: Some(TRIVY),
         },
         ScannerKind::Grype => ReleaseSpec {
             name: "Grype",
@@ -472,8 +477,16 @@ pub(crate) fn release_spec(kind: ScannerKind) -> ReleaseSpec {
             exe: "grype",
             zip: |v| format!("grype_{v}_windows_amd64.zip"),
             checksums: |v| format!("grype_{v}_checksums.txt"),
-            pinned: None,
+            pinned: Some(GRYPE),
         },
+    }
+}
+
+/// A scanner's pinned release.
+pub(crate) fn pinned_scanner(kind: ScannerKind) -> Pinned {
+    match kind {
+        ScannerKind::Trivy => TRIVY,
+        ScannerKind::Grype => GRYPE,
     }
 }
 
@@ -486,7 +499,7 @@ pub fn expected_sha256(checksums: &str, file: &str) -> Option<String> {
     })
 }
 
-/// Downloads a scanner's latest release into Quayside's tools folder, verified against its checksum.
+/// Downloads a scanner's pinned release into Quayside's tools folder, verified against its checksum.
 pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     install_release(data_dir, &release_spec(kind), token, log).await
 }
@@ -987,7 +1000,12 @@ mod tests {
         let pin = syft.pinned.unwrap();
         assert_eq!(pinned_url(syft, &pin), format!("https://github.com/anchore/syft/releases/download/v{0}/syft_{0}_windows_amd64.zip", crate::sbom::SYFT_VERSION));
         assert!(pin.sha256.len() == 64 && pin.sha256.chars().all(|c| c.is_ascii_hexdigit()));
-        assert!(release_spec(ScannerKind::Trivy).pinned.is_none(), "scanners follow their latest release");
+        let trivy = release_spec(ScannerKind::Trivy);
+        assert_eq!(
+            pinned_url(&trivy, &trivy.pinned.expect("scanners are pinned as the other tools are")),
+            format!("https://github.com/aquasecurity/trivy/releases/download/v{0}/trivy_{0}_windows-64bit.zip", TRIVY.version)
+        );
+        assert!([TRIVY, GRYPE].iter().all(|p| p.sha256.len() == 64 && p.sha256.chars().all(|c| c.is_ascii_hexdigit())));
     }
 
     #[test]

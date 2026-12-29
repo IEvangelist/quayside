@@ -1982,6 +1982,11 @@ export interface McpPrompt {
   diff?: import("./ai").DiffLine[] | null;
   /** For a change that writes several files, each one as it will be written. */
   files?: { path: string; created: boolean; diff: import("./ai").DiffLine[] }[];
+  /**
+   * Each setting that reaches this computer past the containers (privileged, host network, a bind
+   * mount outside the project, a command run here). Such a request is asked every time.
+   */
+  host?: string[];
 }
 
 /** An agent's action in the Activity panel. */

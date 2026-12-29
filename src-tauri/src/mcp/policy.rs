@@ -1,7 +1,8 @@
 //! Saved trust policies for MCP agents: per engine, Kubernetes context or sandbox, whether changes
-//! ask first (the default), run without asking, or are refused. Deleting always asks, and reads that
-//! ask (a registry no local image comes from) keep asking: a policy never waives those. Quayside's
-//! own assistant doesn't use policies; it asks as always.
+//! ask first (the default), run without asking, or are refused. Deleting always asks, and so do
+//! calls that reach this computer past their container and reads that ask (a registry no local
+//! image comes from): a policy never waives those. Quayside's own assistant doesn't use policies;
+//! it asks as always.
 
 use std::collections::BTreeMap;
 
@@ -34,6 +35,15 @@ pub fn decide(level: Level, effect: Effect) -> Verdict {
         (_, Effect::Read) | (Level::Ask, _) | (Level::AllowChanges, Effect::Destroy) => Verdict::Ask,
         (Level::AllowChanges, Effect::Change) => Verdict::Allow,
         (Level::ReadOnly, _) => Verdict::Refuse,
+    }
+}
+
+/// `decide` for one call. A call that reaches this computer past its container
+/// (`confirm::Prompt::host`) asks under Allow changes, as deleting does; read only still refuses it.
+pub fn decide_call(level: Level, effect: Effect, reaches_host: bool) -> Verdict {
+    match decide(level, effect) {
+        Verdict::Allow if reaches_host => Verdict::Ask,
+        verdict => verdict,
     }
 }
 
@@ -156,6 +166,15 @@ mod tests {
         for level in [Level::Ask, Level::AllowChanges, Level::ReadOnly] {
             assert_eq!(decide(level, Read), Verdict::Ask, "a read that asks (data leaving the PC) keeps asking");
         }
+    }
+
+    #[test]
+    fn a_call_that_reaches_this_computer_asks_even_when_changes_are_allowed() {
+        use Effect::*;
+        assert_eq!(decide_call(Level::AllowChanges, Change, true), Verdict::Ask);
+        assert_eq!(decide_call(Level::AllowChanges, Change, false), Verdict::Allow);
+        assert_eq!(decide_call(Level::ReadOnly, Change, true), Verdict::Refuse, "read only still refuses it");
+        assert_eq!(decide_call(Level::Ask, Change, true), Verdict::Ask);
     }
 
     #[test]

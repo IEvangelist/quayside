@@ -1,19 +1,20 @@
 //! The dev container tools: list them, with what each is built from and whether its
 //! devcontainer.json reads, and rebuild one with the Dev Container CLI. Rebuild always asks: it
-//! removes the container, with anything changed inside it outside the workspace folder.
+//! removes the container, with anything changed inside it outside the workspace folder, and its
+//! confirmation lists each `initializeCommand`, which runs on this computer rather than in it.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Consent, Ctx, Job, Spec, Stop, ask, still_active};
+use super::{Consent, Ctx, Job, Spec, Stop, ask_reaching, still_active};
 use crate::{
     devcontainers::{
         DevContainerApp,
         actions::{self, Action, Op, Who},
         commands::{list as list_all, rebuild_tools},
-        config::Source,
+        config::{DevConfig, Source},
         paths,
         tool::JobEvent,
     },
@@ -43,6 +44,21 @@ fn built_from(source: &Source) -> String {
         },
         Source::None => "nothing: its devcontainer.json names no image, Dockerfile or Compose file".into(),
     }
+}
+
+/// What a rebuild runs on this computer rather than in the container: each `initializeCommand`,
+/// one sentence apiece, for the confirmation.
+fn on_this_computer(config: Option<&DevConfig>) -> Vec<String> {
+    config
+        .into_iter()
+        .flat_map(|c| &c.lifecycle)
+        .filter(|l| l.on_host)
+        .flat_map(|l| &l.commands)
+        .map(|c| match &c.name {
+            Some(name) => format!("{name} in initializeCommand runs {} on this computer, before the container exists.", c.command),
+            None => format!("initializeCommand runs {} on this computer, before the container exists.", c.command),
+        })
+        .collect()
 }
 
 fn view(d: &DevContainerApp) -> Value {
@@ -118,11 +134,15 @@ pub(super) async fn rebuild(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mu
         "Creates it: Quayside".into()
     };
     let cache = if a.no_cache { " without the build cache" } else { "" };
+    let config = info.config.as_ref();
+    let here = config.map(|c| c.lifecycle.iter().any(|l| l.on_host)).unwrap_or(false);
     let detail = format!(
-        "{removes} runs the Dev Container CLI to build a new one from {}{cache} and run its lifecycle commands. The folder {} stays as it is.",
-        info.config_file, info.folder
+        "{removes} runs the Dev Container CLI to build a new one from {}{cache} and run its lifecycle commands{}. The folder {} stays as it is.",
+        info.config_file,
+        if here { ": initializeCommand on this computer, the rest in the container" } else { "" },
+        info.folder
     );
-    ask(ctx, spec, engine, format!("Rebuild {name}?"), detail, consent).await?;
+    ask_reaching(ctx, spec, engine, format!("Rebuild {name}?"), detail, on_this_computer(config), consent).await?;
     let backend = still_active(ctx, engine)?;
     // The old container goes before the new one comes: remembered, it stays listed meanwhile.
     crate::devcontainers::remember(&ctx.host.data_dir(), &info.folder, &info.config_file);
@@ -161,6 +181,32 @@ mod tests {
         assert_eq!(resolve(&all, r"c:\src\notes\.devcontainer\go\devcontainer.json", "Docker Engine").ok().map(|d| d.app.name.as_str()), Some("notes (go)"));
         let Err(Stop::Invalid(why)) = resolve(&all, "blog", "Docker Engine") else { panic!("blog isn't a dev container") };
         assert!(why.contains("list_dev_containers"), "{why}");
+    }
+
+    #[test]
+    fn a_rebuild_says_what_runs_on_this_computer() {
+        use crate::devcontainers::config::{Lifecycle, LifecycleCommand};
+        let hook = |hook: &str, on_host: bool, name: Option<&str>, command: &str| Lifecycle {
+            hook: hook.into(),
+            on_host,
+            commands: vec![LifecycleCommand { name: name.map(str::to_string), command: command.into() }],
+        };
+        let config = DevConfig {
+            lifecycle: vec![
+                hook("initializeCommand", true, None, "git config --global --get user.email"),
+                hook("initializeCommand", true, Some("certs"), "./copy-certs.sh"),
+                hook("postCreateCommand", false, None, "npm ci"),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            on_this_computer(Some(&config)),
+            [
+                "initializeCommand runs git config --global --get user.email on this computer, before the container exists.",
+                "certs in initializeCommand runs ./copy-certs.sh on this computer, before the container exists.",
+            ]
+        );
+        assert!(on_this_computer(None).is_empty());
     }
 
     #[test]

@@ -322,6 +322,40 @@ fn a_bundles_certificate_names_the_workflow_that_signed_it() {
     assert_eq!(bundle_signer("{}"), None);
 }
 
+/// Anyone who can push can attach a bundle whose certificate names someone else, so a signer read
+/// from one shows only once cosign confirms that identity by name.
+#[tokio::test(flavor = "current_thread")]
+async fn a_signer_shows_only_once_cosign_confirms_it_by_name() {
+    let github = bundle_signer(cosign!("bundle-github.json")).unwrap();
+    let google = bundle_signer(cosign!("bundle-google.json")).unwrap();
+    let asked = std::cell::RefCell::new(Vec::new());
+    let shown = trust::confirmed(vec![github.clone(), google.clone()], |by| {
+        let ok = matches!(&by, Expected::Keyless { identity, .. } if Some(identity) == google.identity.as_ref());
+        asked.borrow_mut().push(by);
+        async move { ok }
+    })
+    .await;
+    assert_eq!(shown.and_then(|s| s.identity), google.identity, "the claimed workflow isn't shown; the identity cosign confirmed is");
+    assert_eq!(asked.borrow().len(), 2, "each identity is checked by name, in turn");
+
+    assert_eq!(trust::confirmed(vec![github.clone()], |_| async { false }).await, None);
+    assert_eq!(trust::summary_of(&[], None), "Signed (signer not verified)");
+    let tries = std::cell::Cell::new(0);
+    let many =
+        (0..10).map(|i| trust::Signer { identity: Some(format!("https://github.com/x/{i}")), issuer: github.issuer.clone(), ..Default::default() }).collect();
+    let none = trust::confirmed(many, |_| {
+        tries.set(tries.get() + 1);
+        async { false }
+    })
+    .await;
+    assert_eq!((none, tries.get()), (None, trust::MAX_CONFIRMED), "a check asks cosign a few times at most");
+
+    // Bundles that name the same signer keep only the details they agree on.
+    let elsewhere = trust::Signer { run: Some("https://github.com/someone/else/actions/runs/1".into()), ..github.clone() };
+    let merged = trust::agreed(vec![github.clone(), elsewhere]).unwrap();
+    assert_eq!((merged.identity, merged.run), (github.identity.clone(), None));
+}
+
 #[test]
 fn provenance_names_the_builder_source_and_commit() {
     let slsa1 = attestation_statement(cosign!("attestation-slsa1.json")).and_then(|s| parse_provenance(&s, true)).unwrap();

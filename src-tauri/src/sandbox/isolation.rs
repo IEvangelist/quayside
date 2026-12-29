@@ -241,8 +241,10 @@ pub async fn boot_check(backend: &Backend, runtime: Option<&str>) -> EngineResul
         return Err(EngineError::InvalidInput("Choose a runtime to check.".into()));
     }
     if backend.inspect(ObjectType::Image, CHECK_IMAGE).await.is_err() {
+        crate::org::allow::enforce(backend.kind, CHECK_IMAGE)?;
         backend.run(vec!["pull".into(), CHECK_IMAGE.into()], PULL_TIMEOUT).await?;
     }
+    crate::org::signed::before_start(backend, CHECK_IMAGE).await?;
     let plain = if backend.kind == EngineKind::Apple { None } else { uname(backend, None).await.ok() };
     let isolated = uname(backend, runtime).await;
     let check = verdict(backend.kind, runtime, isolated, plain, super::now_ms());

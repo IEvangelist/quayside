@@ -56,6 +56,9 @@ async fn daemon(state: Arc<Daemon>, mut req: Request<Incoming>) -> Result<Respon
         ),
         // Built here, so no registry digest.
         (Method::GET, "/images/sha256:feed/json") => ok(StatusCode::OK, json!({"Id": "sha256:feed", "RepoTags": ["app:dev"], "RepoDigests": []})),
+        (Method::GET, "/libpod/pods/shop/json") => {
+            ok(StatusCode::OK, json!({"Name": "shop", "InfraContainerID": "infra", "Containers": [{"Id": "infra"}, {"Id": "abc"}]}))
+        }
         (Method::POST, "/build") => {
             let received = req.into_body().collect().await.map(|b| b.to_bytes().len()).unwrap_or_default();
             ok(StatusCode::OK, json!({"received": received}))
@@ -402,6 +405,110 @@ async fn a_container_from_an_unsigned_image_doesnt_start_when_signatures_are_req
     assert!(!daemon.seen.lock().unwrap().iter().any(|s| s.ends_with("/start")), "the start never reached the engine");
 }
 
+/// The ways around the screen a security review found, each refused before the engine sees it.
+#[tokio::test]
+async fn requests_that_read_one_way_to_quayside_and_another_to_the_engine_are_refused() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["mcr.microsoft.com"] } }));
+    let _windows = crate::org::allow::testing::set(None);
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let form = Request::builder()
+        .method(Method::POST)
+        .uri("/v1.44/images/create?fromImage=mcr.microsoft.com/dotnet/sdk&tag=9.0")
+        .header(header::HOST, "docker")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Full::new(Bytes::from_static(b"fromImage=redis")))
+        .unwrap();
+    let mut symlinked = tar::Header::new_gnu();
+    symlinked.set_entry_type(tar::EntryType::Symlink);
+    symlinked.set_size(0);
+    let mut link = tar::Builder::new(Vec::new());
+    link.append_link(&mut symlinked, "Dockerfile", "elsewhere/Dockerfile").unwrap();
+    let remote = Request::builder()
+        .method(Method::POST)
+        .uri("/v1.44/build?remote=https%3A%2F%2Fgithub.com%2Fa%2Fb.git")
+        .header(header::HOST, "docker")
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let refused = [
+        (request(Method::POST, "/v1.44/images%2Fcreate?fromImage=redis&tag=7", None), "encoded / or \\"),
+        (request(Method::POST, "/v1.44/images/create?fromImage=redis&tag=7&fromImage=mcr.microsoft.com/dotnet/sdk", None), "gives fromImage more than once"),
+        (request(Method::POST, "/v1.44/images/create?fromImage=redis&fromSrc=-", None), "docker.io"),
+        (form, "form"),
+        (request(Method::POST, "/v4.0.0/libpod/images/pull?reference=docker.io/library/redis:7", None), "docker.io"),
+        (request(Method::POST, "/v4.0.0/libpod/images/app/push?destination=ghcr.io/other/app", None), "ghcr.io"),
+        (build(link.into_inner().unwrap()), "Dockerfile in the build context is a link"),
+        (build(b"BZh91AY&SY\x00\x00\x00\x00".to_vec()), "compressed with bzip2"),
+        (build(tar(&[("app.js", b"1")])), "didn't find Dockerfile"),
+        (remote, "github.com"),
+    ];
+    for (req, said) in refused {
+        let path = req.uri().to_string();
+        client.ready().await.unwrap();
+        let response = client.send_request(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+        let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+        assert!(message.contains(said), "{path}: {message}");
+    }
+    assert!(daemon.seen.lock().unwrap().is_empty(), "nothing refused reached the engine");
+
+    // A second Dockerfile after the one checked ends the context there, so the engine never builds it.
+    let twice = tar(&[("Dockerfile", b"FROM mcr.microsoft.com/dotnet/sdk:9.0\n"), ("big.bin", &[7u8; 300_000]), ("Dockerfile", b"FROM redis:7\n")]);
+    let size = twice.len();
+    client.ready().await.unwrap();
+    if let Ok(response) = client.send_request(build(twice)).await {
+        let status = response.status();
+        let received = json_of(response).await["received"].as_u64();
+        assert!(status != StatusCode::OK || received != Some(size as u64), "the whole context reached the engine: {status} {received:?}");
+    }
+}
+
+/// A restart starts a container as a start does, and libpod's starts and pod starts are checked too.
+#[tokio::test]
+async fn restarts_and_podmans_own_starts_are_checked_for_a_signature() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "requireSigned": true } }));
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    for path in
+        ["/v1.44/containers/abc/restart", "/v4.0.0/libpod/containers/abc/start", "/v4.0.0/libpod/containers/abc/restart", "/v4.0.0/libpod/pods/shop/start"]
+    {
+        client.ready().await.unwrap();
+        let response = client.send_request(request(Method::POST, path, None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+        let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+        assert!(message.contains("registries.requireSigned") && message.contains("app:dev"), "{path}: {message}");
+    }
+    client.ready().await.unwrap();
+    let response = client.send_request(request(Method::POST, "/v1.44/containers/abc%2Fx/start", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN, "an encoded / in a start's path");
+    assert!(!daemon.seen.lock().unwrap().iter().any(|s| s.ends_with("/start") || s.ends_with("/restart")), "no start reached the engine");
+}
+
+/// libpod's Kubernetes play: an image it would pull is checked against the registry list.
+#[tokio::test]
+async fn kubernetes_yaml_played_through_the_api_pulls_only_from_allowed_registries() {
+    let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["mcr.microsoft.com"] } }));
+    let _windows = crate::org::allow::testing::set(None);
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let play = |image: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/v4.0.0/libpod/play/kube")
+            .header(header::HOST, "docker")
+            .header(header::CONTENT_TYPE, "application/yaml")
+            .body(Full::new(Bytes::from(format!("kind: Pod\nmetadata: {{name: p}}\nspec:\n  containers:\n    - name: c\n      image: {image}\n"))))
+            .unwrap()
+    };
+    let response = client.send_request(play("redis:7")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let message = json_of(response).await["message"].as_str().unwrap_or_default().to_string();
+    assert!(message.contains("doesn't allow images from docker.io"), "{message}");
+    client.ready().await.unwrap();
+    client.send_request(play("mcr.microsoft.com/dotnet/runtime:9.0")).await.unwrap();
+    assert!(daemon.seen.lock().unwrap().iter().any(|s| s == "POST /libpod/play/kube"), "an allowed one goes on: {:?}", daemon.seen.lock().unwrap());
+}
+
 #[test]
 fn contexts_live_where_docker_looks_for_them() {
     let path = super::context_meta_path(std::path::Path::new("/home/me/.docker"), "quayside");
@@ -468,4 +575,84 @@ async fn a_taken_pipe_is_read_from_windows_and_the_context_follows_what_quayside
     assert!(holder::follow_context(&meta, &docker_host(&address), &docker_host(&primary)).unwrap());
     assert_eq!(host(), docker_host(&primary));
     let _ = std::fs::remove_dir_all(&data);
+}
+
+crate::live::on_every_engine!(the_screen_reads_requests_as_the_engine_does);
+
+/// Live: Quayside's Docker API on each engine, under a registry list with signatures required.
+/// What the screen and the engine would read differently is refused before the engine sees it, a
+/// restart of a container whose image has no registry digest is refused, and other requests still
+/// reach the engine. The policy is per thread in tests, so the endpoint and its client run on a
+/// thread of their own.
+async fn the_screen_reads_requests_as_the_engine_does(b: crate::engine::Backend) {
+    use crate::{
+        engine::{ObjectType, RunSpec, ops::CommitSpec},
+        live::{ALPINE, args, ensure_image},
+    };
+    let kind = b.kind;
+    let (source, unsigned, user) = ("quayside-live-screen-source", "quayside-live-screen-unsigned:1", "quayside-live-screen");
+    let sleeper = |name: &str, image: &str| RunSpec { name: Some(name.into()), image: image.into(), args: Some(args(&["sleep", "600"])), ..Default::default() };
+    for name in [user, source] {
+        let _ = b.remove(ObjectType::Container, name, true).await;
+    }
+    ensure_image(&b, ALPINE).await;
+    b.run_container(&sleeper(source, ALPINE)).await.unwrap();
+    let commit = CommitSpec { reference: unsigned.into(), message: None, author: None, pause: true };
+    b.commit(source, &commit, tokio_util::sync::CancellationToken::new(), &mut |_| {}).await.unwrap();
+    b.run_container(&sleeper(user, unsigned)).await.unwrap();
+    let inspect = b.inspect_images(&[unsigned.to_string()]).await.unwrap();
+    let digested = !crate::org::signed::repo_digests(&inspect[0]).is_empty();
+    let backend = b.clone();
+    let outcome = std::thread::spawn(move || {
+        const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async move {
+            let _policy = crate::policy::testing::value(json!({ "registries": { "allow": ["ghcr.io/contoso"], "requireSigned": true } }));
+            let _windows = crate::org::allow::testing::set(None);
+            let (target, _pool) = Target::new(backend, 1).await.expect("the endpoint reaches the engine");
+            let mut client = client(Ok(target)).await;
+            let response = tokio::time::timeout(LIMIT, client.send_request(request(Method::GET, "/_ping", None))).await.expect("_ping answers").unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{kind:?}: a request the policy allows reaches the engine");
+            // Read to the end, so the connection is free for the next request.
+            tokio::time::timeout(LIMIT, response.into_body().collect()).await.expect("_ping's body ends").unwrap();
+            let mut refused = vec![
+                (request(Method::POST, "/v1.44/images%2Fcreate?fromImage=docker.io/library/alpine&tag=3.21", None), "encoded / or \\"),
+                (
+                    request(Method::POST, "/v1.44/images/create?fromImage=ghcr.io/contoso/app&tag=1&fromImage=docker.io/library/alpine", None),
+                    "gives fromImage more than once",
+                ),
+                (request(Method::POST, &format!("/v1.44/containers/{user}%2Frestart"), None), "encoded / or \\"),
+                (build(b"BZh91AY&SY\x00\x00\x00\x00".to_vec()), "compressed with bzip2"),
+            ];
+            if digested {
+                // Its digest would go to cosign, which this test doesn't download.
+                eprintln!("{kind:?} gives an image committed here a digest; the restart check is in the unit tests");
+            } else {
+                refused.push((request(Method::POST, &format!("/v1.44/containers/{user}/restart"), None), "registries.requireSigned"));
+            }
+            for (req, said) in refused {
+                let path = req.uri().to_string();
+                tokio::time::timeout(LIMIT, client.ready()).await.unwrap_or_else(|_| panic!("{kind:?} {path}: the connection stayed busy")).unwrap();
+                let response = tokio::time::timeout(LIMIT, client.send_request(req)).await.unwrap_or_else(|_| panic!("{kind:?} {path}: no answer")).unwrap();
+                assert_eq!(response.status(), StatusCode::FORBIDDEN, "{kind:?} {path}");
+                let message =
+                    tokio::time::timeout(LIMIT, json_of(response)).await.unwrap_or_else(|_| panic!("{kind:?} {path}: the answer didn't end"))["message"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                assert!(message.contains(said), "{kind:?} {path}: {message}");
+                eprintln!("{kind:?} {path}: refused");
+            }
+        });
+        // The endpoint's tasks hold the engine's connections; they go with the runtime, without waiting on them.
+        runtime.shutdown_timeout(std::time::Duration::from_secs(10));
+    })
+    .join();
+    for name in [user, source] {
+        let _ = b.remove(ObjectType::Container, name, true).await;
+    }
+    let _ = b.remove(ObjectType::Image, unsigned, true).await;
+    if let Err(panic) = outcome {
+        std::panic::resume_unwind(panic);
+    }
 }

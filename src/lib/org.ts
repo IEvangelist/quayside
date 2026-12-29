@@ -80,7 +80,8 @@ export interface BundlePlaced {
   name: string;
   version: string;
   kind: BundleKind;
-  outcome: "installed" | "kept" | "loaded" | "waiting";
+  /** `refused`: the engine loaded something other than the bundle's image, and Quayside removed it. */
+  outcome: "installed" | "kept" | "loaded" | "waiting" | "refused";
   note: string | null;
 }
 
@@ -101,6 +102,8 @@ export interface OrgStatus {
   reporting: ReportingStatus;
   /** `tools.mirror`, masked as View Policy masks it. */
   mirror: string | null;
+  /** `bundles.publicKey`, the key offline bundles must be signed with, by its fingerprint. */
+  bundleKey: string | null;
   bundle: InstalledBundle | null;
   /** The scanners that scan with a bundle's databases instead of updating their own. */
   offlineDatabases: string[];
@@ -152,6 +155,12 @@ export interface BundleItem {
   file: string;
   sha256: string;
   size: number;
+  /** An image's manifest digest, which installing checks what the engine loads against. */
+  digest?: string;
+  /** An image's config digest. */
+  config?: string;
+  /** The index an image's manifest was picked from. */
+  index?: string;
 }
 
 export interface BundleManifest {
@@ -163,11 +172,15 @@ export interface BundleManifest {
   items: BundleItem[];
 }
 
+/** Whether a bundle is signed: with the key the policy names (`verified`), with some other key (`signed`), or not. */
+export type BundleSignature = { state: "verified"; fingerprint: string } | { state: "signed"; fingerprint: string } | { state: "unsigned" };
+
 export interface BundleView {
   path: string;
   bytes: number;
   manifest: BundleManifest;
   destinations: string[];
+  signature: BundleSignature;
 }
 
 export interface BundleProgress {
@@ -184,6 +197,8 @@ export interface BundleCreated {
   bytes: number;
   manifest: BundleManifest;
   skipped: [string, string][];
+  /** The fingerprint of the key that signed it. */
+  signedWith: string | null;
 }
 
 /** Sent when a report goes, or fails to. */
@@ -204,8 +219,8 @@ export const orgApi = {
   previewReport: () => call<unknown>("org_report_preview"),
   exportTemplates: (folder: string) => call<string[]>("org_templates_export", { folder }),
   bundlePlan: (engine: EngineKind | null) => call<BundlePlan>("bundle_plan", { engine, os: null, arch: null }),
-  createBundle: (groups: BundleGroup[], path: string, jobId: string, onProgress: (p: BundleProgress) => void) =>
-    call<BundleCreated>("bundle_create", { choices: { groups, os: null, arch: null }, path, jobId, onProgress: progress(onProgress) }),
+  createBundle: (groups: BundleGroup[], path: string, signKey: string | null, jobId: string, onProgress: (p: BundleProgress) => void) =>
+    call<BundleCreated>("bundle_create", { choices: { groups, os: null, arch: null, signKey }, path, jobId, onProgress: progress(onProgress) }),
   inspectBundle: (path: string) => call<BundleView>("bundle_inspect", { path }),
   installBundle: (engine: EngineKind | null, path: string, jobId: string, onProgress: (p: BundleProgress) => void) =>
     call<InstalledBundle>("bundle_install", { engine, path, jobId, onProgress: progress(onProgress) }),

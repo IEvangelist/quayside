@@ -188,7 +188,7 @@ Reading the previews takes manifests, configs and SBOMs only, never the layers, 
 | Lamp | Means |
 |---|---|
 | *Verified* | The signature holds and comes from the signer expected for this image |
-| *Signed* | The signature holds, and nobody said whose to expect; the signer is shown |
+| *Signed* | The signature holds, and nobody said whose to expect. The signer is shown once cosign confirms it by name; otherwise the panel says *Signed (signer not verified)* |
 | *Didn't verify* | A signature is there but it's from someone else, or it doesn't hold. The reason names who did sign |
 | *Not signed* | No cosign or Sigstore signature |
 | *Notation* | Only Notation signatures, which Quayside lists but doesn't check |
@@ -199,6 +199,8 @@ Reading the previews takes manifests, configs and SBOMs only, never the layers, 
 Under the lamp are the signer's identity and issuer, when it was signed, its entry in Sigstore's transparency log (opening it on search.sigstore.dev), and for builds on GitHub Actions, the repository, commit and workflow run. Signed SLSA provenance adds the builder and build date, and the attestations attached to the image (SBOM, provenance, VEX) are listed with whether each is signed. Provenance Docker's builder attached without a signature is shown as such.
 
 Quayside knows whose signature to expect for Chainguard's images, Kubernetes' (`registry.k8s.io`) and Docker Hardened Images. For anything else, **Expect a Signer…** takes a keyless identity and issuer (such as a GitHub Actions workflow address and `https://token.actions.githubusercontent.com`) or a public key, and checks again against it. Quayside remembers it for the repository; **Forget** goes back to the list. Keyless checks contact Sigstore's public services (see [Privacy](/docs/privacy)).
+
+Without an expected signer, anyone who can push to the repository can attach a signature whose certificate names someone else. So Quayside shows a signer only after cosign verifies the signature for that identity and issuer exactly, trying up to 3 of the identities the attached signatures claim. When none checks out, the panel and `get_image_update` say *Signed (signer not verified)* and name no signer; **Expect a Signer…** checks for the one you trust.
 
 ### Update and recreate
 

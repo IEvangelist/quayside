@@ -395,9 +395,30 @@ function metaName(doc: string): string | undefined {
   return undefined;
 }
 
+/** Settings that reach past the containers into the computer, worded as kube.rs's `host_access` words them. */
+function hostAccess(doc: string, object: string, starts: { name: string; at: number }[]): string[] {
+  const out: string[] = [];
+  const owner = (at: number) => `Container ${[...starts].reverse().find((s) => s.at < at)?.name ?? "without a name"} in ${object}`;
+  const keys: [string, string][] = [
+    ["hostNetwork", "which puts it on the host's network instead of its own"],
+    ["hostPID", "which lets it see and signal the host's processes"],
+    ["hostIPC", "which shares the host's shared memory with it"],
+  ];
+  for (const [key, what] of keys) if (new RegExp(`^[ \\t]*${key}:[ \\t]*true\\b`, "m").test(doc)) out.push(`${object} sets ${key}: true, ${what}.`);
+  for (const m of doc.matchAll(/-[ \t]+name:[ \t]*(\S+)\s*\n[ \t]+hostPath:\s*\n[ \t]+path:[ \t]*(\S+)/g)) out.push(`${object} mounts the host folder ${m[2]} as ${m[1]} (hostPath).`);
+  for (const m of doc.matchAll(/privileged:[ \t]*true\b/g)) out.push(`${owner(m.index)} sets privileged: true, which gives it the host's devices and every capability.`);
+  for (const m of doc.matchAll(/hostPort:[ \t]*(\d+)(?:\s*\n[ \t]+hostIP:[ \t]*"?([^"\s]+)"?)?/g)) {
+    const ip = m[2];
+    if (ip === "127.0.0.1" || ip === "::1") continue;
+    const on = !ip || ip === "0.0.0.0" || ip === "::" ? "on every address" : `on ${ip}`;
+    out.push(`${owner(m.index)} publishes host port ${m[1]} ${on}, so other computers can reach it. hostIP: 127.0.0.1 keeps it to this one.`);
+  }
+  return out;
+}
+
 /** What the backend's plan (src-tauri/src/podman/kube.rs) makes of the YAML, read well enough for the demo's files. */
 function kubePlan(yaml: string, replace: boolean): KubePlan {
-  const plan: KubePlan = { documents: 0, pods: [], volumes: [], secrets: [], configMaps: [], pulls: [], skipped: [], problems: [], warnings: [], replace };
+  const plan: KubePlan = { documents: 0, pods: [], volumes: [], secrets: [], configMaps: [], pulls: [], skipped: [], problems: [], warnings: [], host: [], replace };
   const list = docs(yaml);
   plan.documents = list.length;
   list.forEach((doc, i) => {
@@ -419,12 +440,17 @@ function kubePlan(yaml: string, replace: boolean): KubePlan {
         const pod = kind === "Pod" ? name : `${name}-pod`;
         const containers: KubeContainer[] = [];
         const ports: KubePort[] = [];
-        for (const m of doc.matchAll(/-[ \t]+name:[ \t]*(\S+)\s*\n[ \t]+image:[ \t]*(\S+)/g)) containers.push({ name: `${pod}-${m[1]}`, image: m[2], init: false });
-        for (const m of doc.matchAll(/containerPort:[ \t]*(\d+)\s*\n[ \t]+hostPort:[ \t]*(\d+)/g)) {
+        const starts: { name: string; at: number }[] = [];
+        for (const m of doc.matchAll(/-[ \t]+name:[ \t]*(\S+)\s*\n[ \t]+image:[ \t]*(\S+)/g)) {
+          containers.push({ name: `${pod}-${m[1]}`, image: m[2], init: false });
+          starts.push({ name: m[1], at: m.index });
+        }
+        plan.host.push(...hostAccess(doc, `${kind} ${name}`, starts));
+        for (const m of doc.matchAll(/containerPort:[ \t]*(\d+)\s*\n[ \t]+hostPort:[ \t]*(\d+)(?:\s*\n[ \t]+hostIP:[ \t]*"?([^"\s]+)"?)?/g)) {
           const hostPort = Number(m[2]);
           const holder = containerList().find((c) => c.state === "running" && c.ports.some((p) => p.hostPort === hostPort));
           const own = holder && pods.find((p) => p.name === pod && (p.infra === holder.name || p.members.includes(holder.name)));
-          ports.push({ hostIp: null, hostPort, containerPort: Number(m[1]), protocol: "tcp", takenBy: holder && !(own && replace) ? holder.name : null });
+          ports.push({ hostIp: m[3] ?? null, hostPort, containerPort: Number(m[1]), protocol: "tcp", takenBy: holder && !(own && replace) ? holder.name : null });
         }
         if (containers.length === 0) plan.problems.push(`${kind} ${name} has no containers to run.`);
         const replicas = Number(/^[ \t]+replicas:[ \t]*(\d+)/m.exec(doc)?.[1] ?? 1);

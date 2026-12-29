@@ -524,6 +524,12 @@ impl Backend {
         let detail = self.pod(name).await?;
         let expect = Expect::of(action.container_action());
         let yours: Vec<&PodMember> = detail.pod.members.iter().filter(|m| !m.infra).collect();
+        // Starting a pod starts its containers, so each image is checked as a container's start is.
+        if matches!(action, PodAction::Start | PodAction::Restart) {
+            for m in &yours {
+                crate::org::signed::before_start_container(self, &m.id).await?;
+            }
+        }
         let acting: Vec<_> = yours.iter().map(|m| timeline::acting(self.kind, Target::container(&m.id, Some(&m.name)), expect, actor.clone())).collect();
         let result = self.run(args, ACTION_TIMEOUT).await.map(drop);
         if let Err(e) = &result {

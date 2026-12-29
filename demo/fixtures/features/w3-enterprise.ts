@@ -245,7 +245,7 @@ const planned = (id: string, kind: Planned["kind"], group: BundleGroup, name: st
   name,
   version,
   source,
-  pinned: kind === "tool" || kind === "binary" ? "pinned" : null,
+  pinned: kind === "tool" || kind === "binary" || kind === "scanner" ? "pinned" : null,
   blocked: kind === "image" ? (checkReference(allowlist(), engine, source)?.message ?? null) : null,
 });
 
@@ -281,8 +281,8 @@ function plan(engine: EngineKind | null): BundlePlan {
         "Scanners",
         "Trivy and Grype, which scan images for vulnerabilities",
         [
-          planned("scanner:trivy", "scanner", "scanners", "Trivy", "latest", "https://github.com/aquasecurity/trivy/releases/latest", engine),
-          planned("scanner:grype", "scanner", "scanners", "Grype", "latest", "https://github.com/anchore/grype/releases/latest", engine),
+          planned("scanner:trivy", "scanner", "scanners", "Trivy", "0.77.0", "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_windows-64bit.zip", engine),
+          planned("scanner:grype", "scanner", "scanners", "Grype", "0.124.0", "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_windows_amd64.zip", engine),
         ],
         windows,
         windows ? null : "Quayside installs Trivy and Grype on Windows. Elsewhere, install them with your package manager.",
@@ -384,11 +384,12 @@ function manifestOf(groups: BundleGroup[], engine: EngineKind | null, createdMs:
       kind: i.kind,
       group: i.group,
       name: i.name,
-      version: i.kind === "scanner" ? (i.id === "scanner:trivy" ? "0.67.2" : "0.102.0") : i.kind === "database" ? "2026-12-28" : i.version,
+      version: i.kind === "database" ? "2026-12-28" : i.version,
       source: i.source,
       file: fileOf(i),
       sha256: digestOf(i.id),
       size: SIZES[i.id] ?? 3_000_000 + (digestOf(i.id).charCodeAt(0) % 9) * 7_340_032,
+      ...(i.kind === "image" ? { digest: `sha256:${digestOf(`${i.id}:manifest`)}`, config: `sha256:${digestOf(`${i.id}:config`)}` } : {}),
     }));
   return { format: 1, createdMs, quayside: APP_VERSION, os: p.os, arch: p.arch, items };
 }
@@ -439,6 +440,8 @@ function status(): OrgStatus {
       : { path: null, managed: false, pinned: "3.1.7" },
     reporting: reportingStatus(),
     mirror: typeof mirror === "string" ? mirror : null,
+    // sec-review-3.ts lays the policy's bundles.publicKey over this.
+    bundleKey: null,
     bundle: installed,
     offlineDatabases,
   };
@@ -507,6 +510,7 @@ export const handlers: Record<string, Handler> = {
       bytes: manifest.items.reduce((n, i) => n + i.size, 0) + 4_096,
       manifest,
       skipped,
+      signedWith: null,
     }));
   },
   bundle_inspect: async (a) => {
@@ -518,7 +522,13 @@ export const handlers: Record<string, Handler> = {
         detail: null,
       } satisfies EngineErrorPayload);
     const manifest = manifestOf(BUNDLE_GROUPS, null, Date.now() - DAY);
-    const view: BundleView = { path: String(a.path), bytes: manifest.items.reduce((n, i) => n + i.size, 0) + 4_096, manifest, destinations: manifest.items.map(destination) };
+    const view: BundleView = {
+      path: String(a.path),
+      bytes: manifest.items.reduce((n, i) => n + i.size, 0) + 4_096,
+      manifest,
+      destinations: manifest.items.map(destination),
+      signature: { state: "unsigned" },
+    };
     return view;
   },
   bundle_install: (a) => {

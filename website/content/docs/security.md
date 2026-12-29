@@ -17,7 +17,7 @@ The Scanners panel at the top has a row for each scanner:
 | Trivy | Aqua Security | Each Linux distribution's own, so they're close to what the distribution will patch |
 | Grype | Anchore | CVSS, so it often rates more findings high |
 
-When a scanner is missing, **Get Trivy** or **Get Grype** downloads it after you confirm. Quayside fetches the official GitHub release into its own folder and checks it against the published checksum. Nothing is installed system-wide. The download runs in [Activity](/docs/activity). The row also shows the `winget install` command if you'd rather install it yourself.
+When a scanner is missing, **Get Trivy** or **Get Grype** downloads it after you confirm. Quayside fetches the release it pins from GitHub into its own folder and checks it against the checksum it ships with, as it does for [offline bundles](/docs/offline). Nothing is installed system-wide. The download runs in [Activity](/docs/activity). The row also shows the `winget install` command if you'd rather install it yourself.
 
 A scanner that's present shows its version and whether Quayside downloaded it or it was already installed on your PC. A copy Quayside downloaded has a remove button on its row; a scanner you installed yourself doesn't.
 

@@ -839,6 +839,7 @@ pub(crate) async fn ensure_network(backend: &Backend, name: &str, internal: bool
 
 pub(crate) async fn ensure_image(backend: &Backend, image: &str) -> EngineResult<()> {
     if backend.inspect(ObjectType::Image, image).await.is_err() {
+        crate::org::allow::enforce(backend.kind, image)?;
         backend.run(vec!["pull".into(), cli::operand(image, "image")?], PULL_TIMEOUT).await.map_err(|e| unpack_refusal(image, e))?;
     }
     Ok(())
@@ -1021,14 +1022,25 @@ async fn bring_up(backend: &Backend, s: &Sandbox, keys: &[(String, String)], pro
     let existing = containers.iter().find(|c| c.name == name).cloned();
     if existing.is_none() {
         let image = base_image(s);
+        // Pulls and builds go through the organization's registry list, as Quayside's own do.
         if let Some(dev) = s.devcontainer.as_ref().filter(|d| d.dockerfile.is_some() && s.restored.is_none()) {
             if backend.inspect(ObjectType::Image, &image).await.is_err() {
                 let args = build_args(backend, s, dev)?;
-                step(progress, StepKind::Build, streamed(backend, args, StepKind::Build, progress, cancel, BUILD_TIMEOUT)).await?;
+                let given: Vec<(String, String)> = dev.build_args.iter().map(|a| (a.key.clone(), a.value.clone())).collect();
+                let dockerfile = dev.dockerfile.clone().unwrap_or_default();
+                step(progress, StepKind::Build, async {
+                    crate::org::allow::check_dockerfile_at(backend.kind, Path::new(&dockerfile), &given)?;
+                    streamed(backend, args, StepKind::Build, progress, cancel, BUILD_TIMEOUT).await
+                })
+                .await?;
             }
         } else if backend.inspect(ObjectType::Image, &image).await.is_err() {
             let args = vec!["pull".to_string(), cli::operand(&image, "image")?];
-            step(progress, StepKind::Pull, streamed(backend, args, StepKind::Pull, progress, cancel, PULL_TIMEOUT)).await?;
+            step(progress, StepKind::Pull, async {
+                crate::org::allow::enforce(backend.kind, &image)?;
+                streamed(backend, args, StepKind::Pull, progress, cancel, PULL_TIMEOUT).await
+            })
+            .await?;
         }
     }
     let ip = if matches!(s.network, Network::Allow { .. }) {
@@ -1040,6 +1052,8 @@ async fn bring_up(backend: &Backend, s: &Sandbox, keys: &[(String, String)], pro
         match &existing {
             None => {
                 let spec = sandbox_spec(s, ip.as_deref(), &keys.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
+                // Its image's signature, when the organization requires one, as any start checks it.
+                crate::org::signed::before_start(backend, &spec.image).await?;
                 let args = backend.args_run(&spec)?;
                 keys::run_with(backend, args, keys, ACTION_TIMEOUT).await?;
                 crate::engine::hosts::write_soon(backend, &name);

@@ -59,6 +59,7 @@ The policy is schema version 1. Keys are written as JSON names; the registry and
 | `registries.allow` | A list of registries, such as `mcr.microsoft.com`, `*.azurecr.io` or `ghcr.io/contoso` | The only registries Quayside pulls, pushes, builds and runs images from. See [Allowed registries](#allowed-registries) |
 | `registries.requireSigned` | `true`, or a list of signers | Containers start only from images cosign verifies. See [Signed images](#signed-images) |
 | `tools.mirror` | An `https://` URL | Where Quayside downloads its own tools. See [Tool downloads from a mirror](#tool-downloads-from-a-mirror) |
+| `bundles.publicKey` | The full path of a `.pem` or `.pub` file, or an Ed25519 public key in PEM | The key [offline bundles](/docs/offline) must be signed with. See [Signed offline bundles](#signed-offline-bundles) |
 | `reporting.endpoint` | An `https://` URL of your organization's collector | Where [organization reporting](#organization-reporting) sends |
 | `reporting.headers` | Header names and values, such as an API key | Sent with each report. View Policy masks the values |
 | `reporting.interval` | Minutes between reports, from 5 to 1440 | 60 when it isn't set |
@@ -102,7 +103,7 @@ A boolean can be `true` and `false`, `1` and `0`, or a registry DWORD.
 
 Docker Hub is `docker.io`, and `index.docker.io` and `registry-1.docker.io` count as `docker.io`. `docker.io/library` allows Docker Hub's official images, such as `redis` and `nginx`. An empty list allows no registry.
 
-The list holds everywhere Quayside fetches or publishes an image: pulls and pushes, **Run** when the image isn't on the engine yet, builds (each image a Dockerfile's `FROM`, `COPY --from` and `RUN --mount=from=` lines name, with build arguments filled in, and caches in a registry), Bake, Compose apps (checked before anything starts), [templates](/docs/templates), the [Docker API](/docs/docker-api), agents through the [MCP server](/docs/mcp-server), and [Explore](/docs/explore). An image already on the engine still runs, and an image ID always names one.
+The list holds everywhere Quayside fetches or publishes an image: pulls and pushes, **Run** when the image isn't on the engine yet, builds (each image a Dockerfile's `FROM`, `COPY --from` and `RUN --mount=from=` lines name, with build arguments filled in, and caches in a registry), Bake, Compose apps (checked before anything starts), [templates](/docs/templates), every image Kubernetes YAML names in **Play Kubernetes YAML**, [sandboxes](/docs/sandboxes), the [Docker API](/docs/docker-api), agents through the [MCP server](/docs/mcp-server), and [Explore](/docs/explore). An image already on the engine still runs, and an image ID always names one.
 
 A refusal names the key and the registry, never the whole list: "Your organization doesn't allow images from docker.io (registries.allow)." **Settings** > **Organization** lists each registry, and **Check an image** there answers as you type. From a terminal, `quayside policy check <image>` answers the same, and agents ask with `check_image_allowed`.
 
@@ -111,6 +112,8 @@ A refusal names the key and the registry, never the whole list: "Your organizati
 Quayside's own helper images come from Docker Hub: BusyBox, Alpine, `nicolaka/netshoot` and `alpine/socat`. Allow `docker.io/library`, `docker.io/nicolaka/netshoot` and `docker.io/alpine/socat`, or carry them in an [offline bundle](/docs/offline), which loads them into the engine.
 
 Through the Docker API, Quayside reads the Dockerfile of a classic build (`DOCKER_BUILDKIT=0`) as its context streams in. A BuildKit build, the docker CLI's default, reads its Dockerfile through a session Quayside can't see, so its base images aren't checked there; builds in Quayside are. On Apple's engine, builds and starts through the Docker API aren't checked.
+
+Quayside reads each Docker API request the way the engine will. It refuses a request whose path reads one way before decoding and another after (an encoded `/`), a backslash in a path, a checked parameter given twice, and a classic build whose Dockerfile it can't read: a link where the Dockerfile should be, a context compressed with xz, bzip2 or zstd, or a context from a URL. Podman's own routes under `/libpod/` are checked as Docker's are, and so are restarts, pod starts and `kube play`.
 
 ### Windows' list for WSL Containers
 
@@ -123,7 +126,7 @@ Windows has a list of its own for WSL Containers, which WSL's Group Policy templ
 - `true` accepts any signature cosign can verify keyless, through Sigstore's public log.
 - A list names the signers. Each is an identity, such as `https://github.com/contoso/*`, where `*` matches any run of characters, or a public key: PEM text, an `https://` URL ending in `.pub` or `.pem`, or the full path of a key file. `*` alone accepts any signer, as `true` does.
 
-Quayside downloads cosign the first time the policy asks for it, through `tools.mirror` when the policy names one. It checks an image by its registry digest before the first container from it starts, from Quayside, from agents and through the Docker API, and remembers a verified digest for 7 days. An image built on this computer or loaded from a file has no registry digest, so containers from it don't start. **Settings** > **Organization** shows the signers and the images checked lately.
+Quayside downloads cosign the first time the policy asks for it, through `tools.mirror` when the policy names one. It checks an image by its registry digest before a container from it starts or restarts, from Quayside, Podman's pods and **Play Kubernetes YAML**, sandboxes, agents and the Docker API, and remembers a verified digest for 7 days. An image built on this computer or loaded from a file has no registry digest, so containers from it don't start. **Settings** > **Organization** shows the signers and the images checked lately.
 
 ## Organization reporting
 
@@ -148,7 +151,22 @@ The report's resource also carries Quayside's version, the OS and processor, the
 
 ## Tool downloads from a mirror
 
-`tools.mirror` sends the downloads Quayside makes for its own tools to an internal server: the docker CLI, Compose and Buildx, cosign, k3d, Helm, kubectl, k3s, Trivy and Grype. Quayside asks the mirror for the same path under the original host, so `https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe` comes from `https://tools.contoso.com/quayside/github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe`. Each download is still checked against the checksum Quayside ships with, or the release's published checksums for the scanners. Images still come from their registries; `registries.mirrors` covers those.
+`tools.mirror` sends the downloads Quayside makes for its own tools to an internal server: the docker CLI, Compose and Buildx, cosign, k3d, Helm, kubectl, k3s, Trivy and Grype. Quayside asks the mirror for the same path under the original host, so `https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe` comes from `https://tools.contoso.com/quayside/github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe`. Each download is still checked against the checksum Quayside ships with. Images still come from their registries; `registries.mirrors` covers those.
+
+## Signed offline bundles
+
+`bundles.publicKey` names the Ed25519 public key [offline bundles](/docs/offline) must be signed with: the full path of a `.pem` or `.pub` file, or the key itself in PEM. With it set, **Install from Offline Bundle…** and `quayside bundle install` check the signature over the bundle's manifest before they read anything else in the bundle. They refuse a bundle that isn't signed, is signed with another key, or changed after it was signed. The manifest holds every file's SHA-256, so the signature covers the whole bundle. **Settings** > **Organization** shows the key by its path or its fingerprint.
+
+Make a key pair with `quayside bundle key <folder>`, which writes `quayside-bundle.key` and `quayside-bundle.pub`, or with OpenSSL:
+
+```bash
+openssl genpkey -algorithm ed25519 -out quayside-bundle.key
+openssl pkey -in quayside-bundle.key -pubout -out quayside-bundle.pub
+```
+
+Deploy the `.pub` file with the policy, and keep the `.key` file on the computer that makes bundles. **Sign with a Key…** in **Create Offline Bundle…**, or `quayside bundle create <file> --sign quayside-bundle.key`, signs with it. Where the policy names a key, Quayside won't sign with any other, so a bundle made on one managed computer installs on the rest.
+
+::shot offline-bundle-sign | Create an Offline Bundle signing with quayside-bundle.key, under a policy that names the key bundles are signed with
 
 ## Templates for IT
 

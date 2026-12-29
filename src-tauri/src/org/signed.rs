@@ -368,6 +368,11 @@ fn data_dir() -> EngineResult<PathBuf> {
     crate::home::dir().ok_or_else(|| EngineError::Io("Quayside has no data folder to keep cosign in.".into()))
 }
 
+/// Whether the policy requires signed images, so a start checks the image's signature first.
+pub fn required() -> bool {
+    requirement(&crate::policy::current()).is_some()
+}
+
 /// Refuses to start a container from `image` on `backend` unless its signature checks out.
 pub async fn before_start(backend: &Backend, image: &str) -> EngineResult<()> {
     if requirement(&crate::policy::current()).is_none() {

@@ -47,6 +47,9 @@ reqwest = { version = "0.13", features = ["json", "query"] }
 # chain a network presents (HTTPS inspection), to trust added certificates alongside the system's,
 # and to tell public roots (Mozilla's list) from a company's own.
 rustls = { version = "0.23", default-features = false, features = ["std", "aws-lc-rs"] }
+# Ed25519 for signing offline bundles (src/org/bundle/signing.rs): the crypto rustls already builds
+# in, with the same features, so nothing new is compiled.
+aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 rustls-platform-verifier = "0.7"
 rustls-native-certs = "0.8"
 webpki-root-certs = "1"

@@ -678,19 +678,46 @@ pub async fn verify(data_dir: &Path, reference: &str, digest: &str, expected: Op
     if ran.ok {
         let mut signers = parse_verified(&ran.stdout);
         if signers.iter().all(|s| s.identity.is_none() && !s.key) {
+            // A Sigstore bundle's signer is in its certificate, which cosign's answer leaves out, and
+            // anyone who can push can attach a bundle naming someone else: only a signer cosign
+            // verified by name is shown.
             let read = bundle_signers(&image, &referrers).await;
             signers = match expected {
-                Some(Expected::Keyless { identity, .. }) => read.into_iter().filter(|s| s.identity.as_deref() == Some(identity.as_str())).collect(),
-                Some(Expected::Key { .. }) => read.into_iter().filter(|s| s.key).collect(),
-                None => read,
-            };
+                Some(Expected::Keyless { identity, issuer }) => {
+                    agreed(read.into_iter().filter(|s| s.identity.as_ref() == Some(identity) && s.issuer.as_ref() == Some(issuer)).collect())
+                }
+                Some(Expected::Key { .. }) => agreed(read.into_iter().filter(|s| s.key).collect()),
+                None => {
+                    let (exe, image, digest, data_dir, token) = (exe.clone(), image.clone(), digest.to_string(), data_dir.to_path_buf(), token.clone());
+                    confirmed(read, move |by: Expected| {
+                        let (exe, data_dir, token) = (exe.clone(), data_dir.clone(), token.clone());
+                        let args = verify_args(&["verify"], &image, &digest, Some(&by));
+                        async move { run_signed_in_if_needed(&exe, &args, &data_dir, None, &token).await.is_ok_and(|r| r.ok) }
+                    })
+                    .await
+                }
+            }
+            .into_iter()
+            .collect();
         }
+        // Provenance is checked as signed by the signer shown, when there's one.
+        let signer =
+            expected.cloned().or_else(|| signers.first().and_then(|s| Some(Expected::Keyless { identity: s.identity.clone()?, issuer: s.issuer.clone()? })));
         signatures = signatures.max(signers.len());
         report.signatures = signatures;
         report.verdict = if publisher.is_some() { Verdict::Verified } else { Verdict::Signed };
         report.summary = summary_of(&signers, publisher.as_ref());
+        if publisher.is_none() && signers.iter().all(|s| s.identity.is_none() && !s.key) {
+            report.reason =
+                Some("cosign verified the signature, but no signer it could confirm by name. Choose Expect a Signer… to check for the one you trust.".into());
+        }
         report.signers = signers;
-        report.provenance = verified_provenance(&exe, &image, digest, expected, data_dir, signatures_repo.as_deref(), &referrers, token).await;
+        report.provenance = verified_provenance(&exe, &image, digest, signer.as_ref(), data_dir, signatures_repo.as_deref(), &referrers, token).await;
+        if signer.is_none()
+            && let Some(p) = report.provenance.as_mut()
+        {
+            p.verified = false;
+        }
     } else {
         let failure = parse_failure(&ran.stderr);
         let key_only = referrers.iter().all(|r| r.category != Category::Signature || r.found == Found::CosignTag) && publisher.is_none();
@@ -751,15 +778,69 @@ fn expected_text(expected: &Expected) -> String {
 }
 
 /// One line saying who signed.
-fn summary_of(signers: &[Signer], publisher: Option<&Publisher>) -> String {
+pub(super) fn summary_of(signers: &[Signer], publisher: Option<&Publisher>) -> String {
     let who = signers.iter().find_map(|s| s.identity.clone());
     match (who, publisher) {
         (Some(identity), _) => format!("Signed by {identity}"),
         (None, Some(p)) if matches!(p.expected, Expected::Key { .. }) => format!("Signed with {}'s key", p.name),
         (None, Some(p)) => format!("Signed by {}", p.name),
         (None, None) if signers.iter().any(|s| s.key) => "Signed with a key".into(),
-        (None, None) => "Signed".into(),
+        (None, None) => "Signed (signer not verified)".into(),
     }
+}
+
+/// One signer from bundles that name the same one, with each detail they all agree on: cosign
+/// verified at least one of them, and the others may say anything.
+pub(super) fn agreed(candidates: Vec<Signer>) -> Option<Signer> {
+    let mut rest = candidates.into_iter();
+    let mut out = rest.next()?;
+    for other in rest {
+        fn keep<T: PartialEq>(mine: &mut Option<T>, theirs: Option<T>) {
+            if *mine != theirs {
+                *mine = None;
+            }
+        }
+        keep(&mut out.identity, other.identity);
+        keep(&mut out.issuer, other.issuer);
+        keep(&mut out.signed_at, other.signed_at);
+        keep(&mut out.log, other.log);
+        keep(&mut out.log_index, other.log_index);
+        keep(&mut out.log_url, other.log_url);
+        keep(&mut out.source_repository, other.source_repository);
+        keep(&mut out.source_commit, other.source_commit);
+        keep(&mut out.source_ref, other.source_ref);
+        keep(&mut out.run, other.run);
+        out.key &= other.key;
+    }
+    Some(out)
+}
+
+/// The most identities a check asks cosign to confirm one at a time.
+pub(super) const MAX_CONFIRMED: usize = 3;
+
+/// The signer cosign confirms by name, from bundles read without verifying them: each identity
+/// they claim (up to `MAX_CONFIRMED`) is checked with `check`, which runs cosign with that
+/// identity and issuer exactly, and the first that holds is the one shown.
+pub(super) async fn confirmed<F, Fut>(read: Vec<Signer>, mut check: F) -> Option<Signer>
+where
+    F: FnMut(Expected) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let mut tried: Vec<(String, String)> = Vec::new();
+    for s in &read {
+        let (Some(identity), Some(issuer)) = (s.identity.clone(), s.issuer.clone()) else { continue };
+        if tried.iter().any(|(i, o)| *i == identity && *o == issuer) {
+            continue;
+        }
+        if tried.len() == MAX_CONFIRMED {
+            break;
+        }
+        tried.push((identity.clone(), issuer.clone()));
+        if check(Expected::Keyless { identity: identity.clone(), issuer: issuer.clone() }).await {
+            return agreed(read.into_iter().filter(|c| c.identity.as_ref() == Some(&identity) && c.issuer.as_ref() == Some(&issuer)).collect());
+        }
+    }
+    None
 }
 
 /// SLSA provenance cosign verified as signed by the same signer, when the image carries some.

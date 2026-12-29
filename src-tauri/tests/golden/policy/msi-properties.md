@@ -60,6 +60,7 @@
 | `QUAYSIDE_REGISTRIES_ALLOW` | `registries.allow` | A list separated by commas |
 | `QUAYSIDE_REGISTRIES_REQUIRE_SIGNED` | `registries.requireSigned` | A list separated by commas |
 | `QUAYSIDE_TOOLS_MIRROR` | `tools.mirror` | Text |
+| `QUAYSIDE_BUNDLES_PUBLIC_KEY` | `bundles.publicKey` | Text |
 | `QUAYSIDE_REPORTING_ENDPOINT` | `reporting.endpoint` | Text |
 | `QUAYSIDE_REPORTING_INTERVAL` | `reporting.interval` | A number from 5 to 1440 |
 | `QUAYSIDE_REPORTING_INCLUDE_NAMES` | `reporting.includeNames` | `1` or `0` |

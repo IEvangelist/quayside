@@ -40,6 +40,10 @@ Quayside won't make the pod when a pod by that name exists, a container is alrea
 
 **Play Kubernetes YAML…** opens an editor. Paste YAML, **Open File…**, or **Use an Example**. As you type, Quayside reads the YAML and lists what Podman would make: each pod with its containers and images, the host ports it publishes, the volumes, Secrets and ConfigMaps, and the images Podman pulls. It also says what plays differently than the YAML asks, such as a Deployment's replicas, since Podman runs one of each, and what Podman leaves out, such as Services. **Play** stays off while something stands in the way: a pod or secret by the same name, which **Replace pods that already exist** removes first, or a host port another container publishes.
 
+Settings that reach past the pod into this computer are each listed with a shield, naming the setting and the object: `hostPath` volumes, `privileged: true`, `allowPrivilegeEscalation: true`, `hostNetwork`, `hostPID` and `hostIPC`, added capabilities, an unconfined seccomp profile, and a host port published on every address, which `hostIP: 127.0.0.1` keeps to this computer. They don't turn **Play** off, since playing the YAML is your choice. When your organization [limits registries](/docs/managed-settings#allowed-registries), every image the YAML names must come from one it allows, and when it requires [signed images](/docs/managed-settings#signed-images), the pods start only once each image checks out.
+
+::shot kube-play-reaching | Play Kubernetes YAML for a pod that uses the host's network, mounts the host's root folder and runs privileged, each listed before it plays
+
 Podman runs a Deployment, DaemonSet or Job as a pod named `<name>-pod`, and names each container `<pod>-<container>`. The play runs in Activity with Podman's output and **Cancel**.
 
 ::shot podman-kube-play | What a Deployment makes, read before it plays
@@ -94,6 +98,6 @@ Pods, Kubernetes YAML and secrets work the same with Podman on a [remote engine]
 
 ## Agents and the command line
 
-The `podman` toolset of the [MCP server](/docs/mcp-server) lists pods and secrets and writes Kubernetes YAML for a container or pod. Starting, stopping and restarting a pod, and playing YAML, wait for you to approve; for YAML you see what it makes first. Agents can't make a secret, and Quayside refuses YAML with a Secret in it from an agent, since the value would pass through its call log.
+The `podman` toolset of the [MCP server](/docs/mcp-server) lists pods and secrets and writes Kubernetes YAML for a container or pod. Starting, stopping and restarting a pod, and playing YAML, wait for you to approve; for YAML you see what it makes first. Agents can't play YAML that reaches past its pods into this computer, the settings listed above, and can't make a secret: Quayside refuses YAML with a Secret in it from an agent, since the value would pass through its call log.
 
 `quayside pods` lists the pods with their status, containers and ports, and `quayside pods <pod>` shows one ([command line](/docs/command-line)).

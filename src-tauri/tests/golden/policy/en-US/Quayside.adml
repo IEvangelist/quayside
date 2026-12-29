@@ -206,6 +206,8 @@
       <string id="registries_mirrors_Help">Each registry, such as docker.io, with its mirrors separated by commas, in the order to try them. JSON key: registries.mirrors.</string>
       <string id="tools_mirror">Tool download mirror</string>
       <string id="tools_mirror_Help">An https:// address with the tools Quayside downloads under their host and path, such as https://tools.contoso.com/quayside. JSON key: tools.mirror.</string>
+      <string id="bundles_publicKey">Offline bundle signing key</string>
+      <string id="bundles_publicKey_Help">The Ed25519 public key offline bundles must be signed with: the full path of a .pem or .pub file, or the key itself. Quayside installs no bundle without its signature. JSON key: bundles.publicKey.</string>
       <string id="reporting_endpoint">Organization reporting collector</string>
       <string id="reporting_endpoint_Help">The https:// address of your OpenTelemetry collector. People turn on Organization reporting in Labs, or the policy does. JSON key: reporting.endpoint.</string>
       <string id="reporting_interval">Minutes between reports</string>
@@ -272,6 +274,7 @@
       <presentation id="registries_requireSigned"><multiTextBox refId="Value">One per line</multiTextBox></presentation>
       <presentation id="registries_mirrors"><listBox refId="Value">Names and values</listBox></presentation>
       <presentation id="tools_mirror"><textBox refId="Value"><label>Value</label></textBox></presentation>
+      <presentation id="bundles_publicKey"><textBox refId="Value"><label>Value</label></textBox></presentation>
       <presentation id="reporting_endpoint"><textBox refId="Value"><label>Value</label></textBox></presentation>
       <presentation id="reporting_interval"><decimalTextBox refId="Value" defaultValue="60">Value</decimalTextBox></presentation>
       <presentation id="reporting_headers"><listBox refId="Value">Names and values</listBox></presentation>

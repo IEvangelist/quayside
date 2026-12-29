@@ -355,6 +355,7 @@ fn shown(key: &str, value: &Value) -> (Value, bool) {
         ("registries.requireSigned", Value::Array(items)) => {
             (Value::Array(items.iter().filter_map(Value::as_str).map(|item| Value::String(crate::org::signed::shown(item))).collect()), false)
         }
+        ("bundles.publicKey", Value::String(text)) => (Value::String(crate::org::bundle::signing::shown(text)), false),
         _ => (value.clone(), false),
     }
 }
@@ -495,6 +496,7 @@ fn check(policy: &Value) -> Checked {
                 None => out.problems.push(("mcp".into(), "Expected an object of keys.".into())),
             },
             "tools" => out.fields("tools", value, &[("mirror", https_url)]),
+            "bundles" => out.fields("bundles", value, &[("publicKey", bundle_key)]),
             "reporting" => out.fields("reporting", value, &[("endpoint", https_url), ("headers", headers), ("interval", minutes), ("includeNames", boolean)]),
             _ => out.unknown.push(name.clone()),
         }
@@ -795,6 +797,11 @@ fn https_url(value: &Value) -> Result<Value, String> {
                 && (url.scheme() == "https" || (url.scheme() == "http" && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
         });
     if ok { Ok(json!(text)) } else { Err("Expected an https:// URL.".into()) }
+}
+
+fn bundle_key(value: &Value) -> Result<Value, String> {
+    let text = value.as_str().map(str::trim).unwrap_or_default();
+    crate::org::bundle::signing::check_text(text).map(|()| json!(text))
 }
 
 fn headers(value: &Value) -> Result<Value, String> {

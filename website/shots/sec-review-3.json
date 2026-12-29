@@ -1,0 +1,60 @@
+[
+  {
+    "id": "mcp-reaching",
+    "alt": "An agent's request over the AI page. Start monitor? Visual Studio Code is asking through Quayside's MCP server. Reads C:\\Users\\dev\\src\\monitor\\compose.yaml and brings monitor up on WSL Containers: creates what's missing (2 services), recreates services whose configuration changed, and starts them. A tinted box headed Reaches this computer lists: agent runs privileged (privileged: true), with the host's devices and every capability; agent mounts C:\\Users\\dev\\.ssh, outside the app's folder, read-only; probe uses the host's network instead of its own (network_mode: host). Below: Quayside asks every time an agent wants to reach this computer past its containers. The buttons are Deny and Allow, with no Allow for This Session.",
+    "route": "?scenario=sec-review-3-agent-start#/ai?section=agents",
+    "steps": [{ "wait": 1000 }],
+    "height": 800,
+    "settle": 1500
+  },
+  {
+    "id": "kube-play-reaching",
+    "alt": "Play Kubernetes YAML on Podman with a Pod named probe in the editor. What it makes: 1 pod with 1 container, probe running probe-tools on docker.io/nicolaka/netshoot:v0.17, which it pulls. Under it, each marked with a shield: Pod probe sets hostNetwork: true, which puts it on the host's network instead of its own. Pod probe mounts the host folder / as root (hostPath). Container tools in Pod probe sets privileged: true, which gives it the host's devices and every capability. Play stays on.",
+    "route": "?engine=podman#/pods",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Play Kubernetes YAML…" } },
+      { "wait": 300 },
+      {
+        "fill": {
+          "role": "textbox",
+          "name": "YAML",
+          "exact": true,
+          "value": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: probe\nspec:\n  hostNetwork: true\n  containers:\n    - name: tools\n      image: docker.io/nicolaka/netshoot:v0.17\n      securityContext:\n        privileged: true\n      volumeMounts:\n        - name: root\n          mountPath: /host\n  volumes:\n    - name: root\n      hostPath:\n        path: /\n"
+        }
+      },
+      { "wait": 1200 }
+    ],
+    "height": 900,
+    "settle": 700
+  },
+  {
+    "id": "offline-bundle-verified",
+    "alt": "Install from an Offline Bundle under a policy that names the key bundles are signed with. After E:\\quayside-offline-2026-12-28.zip and its size and maker, a green shield reads Signed with your organization's key: With key SHA-256 4f1c2a9be07d3356…, the one your organization's policy names. Quayside checked it before reading anything else in the bundle. The table of parts follows, with each part's size and where it goes, then Cancel and Install.",
+    "route": "?scenario=sec-review-3-signed&policy=%7B%22version%22%3A1%2C%22bundles%22%3A%7B%22publicKey%22%3A%22C%3A%5C%5CProgramData%5C%5CContoso%5C%5Cquayside-bundle.pub%22%7D%7D#/settings?section=organization",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Install from Offline Bundle…" } },
+      { "wait": 300 },
+      { "click": { "role": "button", "name": "Choose Bundle…" } },
+      { "wait": 900 }
+    ],
+    "height": 800,
+    "settle": 700
+  },
+  {
+    "id": "offline-bundle-sign",
+    "alt": "Create an Offline Bundle under a policy that names the key bundles are signed with. Below the parts to choose, Signature shows the key C:\\Users\\dev\\keys\\quayside-bundle.key with Don't Sign, and reads: Your organization installs only bundles signed with the key its policy names (C:\\ProgramData\\Contoso\\quayside-bundle.pub). Choose its private key. Then the number of parts chosen, Cancel and Create Bundle.",
+    "route": "?policy=%7B%22version%22%3A1%2C%22bundles%22%3A%7B%22publicKey%22%3A%22C%3A%5C%5CProgramData%5C%5CContoso%5C%5Cquayside-bundle.pub%22%7D%7D#/settings?section=organization",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Create Offline Bundle…" } },
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "Sign with a Key…" } },
+      { "hover": { "role": "heading", "name": "Create an Offline Bundle" } },
+      { "wait": 600 }
+    ],
+    "height": 900,
+    "settle": 700
+  }
+]

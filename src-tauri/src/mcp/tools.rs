@@ -3003,6 +3003,20 @@ async fn ask(ctx: &Ctx, spec: &Spec, engine: EngineKind, title: String, detail: 
     ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, None, consent).await
 }
 
+/// `ask`, listing what reaches this computer past the container (`confirm::Prompt::host`). When
+/// anything does, it asks every time: no policy or earlier "Allow for this session" answers for it.
+async fn ask_reaching(
+    ctx: &Ctx,
+    spec: &Spec,
+    engine: EngineKind,
+    title: String,
+    detail: String,
+    host: Vec<String>,
+    consent: &mut Option<Consent>,
+) -> Result<(), Stop> {
+    ask_files(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, None, Vec::new(), host, consent).await
+}
+
 /// `ask`, with a grant scope of its own (a Kubernetes context), and showing a file change as a diff.
 #[allow(clippy::too_many_arguments)]
 async fn ask_with(
@@ -3015,10 +3029,11 @@ async fn ask_with(
     diff: Option<Vec<crate::ai::fix::DiffLine>>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
-    ask_files(ctx, spec, engine, scope, title, detail, diff, Vec::new(), consent).await
+    ask_files(ctx, spec, engine, scope, title, detail, diff, Vec::new(), Vec::new(), consent).await
 }
 
-/// `ask_with`, showing every file a change writes, each as its own diff.
+/// `ask_with`, showing every file a change writes, each as its own diff, and what reaches this
+/// computer past the container.
 #[allow(clippy::too_many_arguments)]
 async fn ask_files(
     ctx: &Ctx,
@@ -3029,11 +3044,13 @@ async fn ask_files(
     detail: String,
     diff: Option<Vec<crate::ai::fix::DiffLine>>,
     files: Vec<confirm::PromptFile>,
+    host: Vec<String>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
+    let always = destructive || !host.is_empty();
     // Read only wins over anything allowed earlier in the session.
-    match policy::decide(ctx.host.policy(scope), spec.effect) {
+    match policy::decide_call(ctx.host.policy(scope), spec.effect, !host.is_empty()) {
         Verdict::Refuse => {
             *consent = Some(Consent::ReadOnly);
             let target = if let Some(context) = scope.strip_prefix("k8s:") {
@@ -3051,7 +3068,7 @@ async fn ask_files(
         }
         Verdict::Ask => {}
     }
-    if ctx.grants.lock_safe().covers(spec.name, scope, destructive) {
+    if ctx.grants.lock_safe().covers(spec.name, scope, always) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
@@ -3078,12 +3095,13 @@ async fn ask_files(
         expires_ms: 0,
         diff,
         files,
+        host: host.iter().map(|h| visible(h)).collect(),
     };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;
     let decision = match tokio::time::timeout(CONFIRM_TIMEOUT, answer).await {
-        Ok(Ok(decision)) => confirm::effective(decision, destructive),
+        Ok(Ok(decision)) => confirm::effective(decision, always),
         // Withdrawn: the server was turned off while asking.
         Ok(Err(_)) => Decision::Deny,
         Err(_) => {
@@ -3092,7 +3110,7 @@ async fn ask_files(
         }
     };
     drop(pending);
-    ctx.grants.lock_safe().record(spec.name, scope, decision, destructive);
+    ctx.grants.lock_safe().record(spec.name, scope, decision, always);
     let given = match decision {
         Decision::Allow => Consent::Allowed,
         Decision::AllowSession => Consent::AllowedForSession,
@@ -3397,10 +3415,13 @@ async fn app_action(ctx: &Ctx, spec: &Spec, app: &str, remove_volumes: bool, con
     if action == AppAction::Stop && model.running == 0 {
         return Ok(format!("{} isn't running.", model.name));
     }
+    // The file may be one the agent wrote, so what it reaches on this computer is listed.
+    let mut host = Vec::new();
     if action == AppAction::Up && let Some(file) = known_file(&model) {
         detail.push_str(&preflight_note(&backend, &file).await);
+        host = stacks::reaching(ctx, Path::new(&file));
     }
-    ask(ctx, spec, engine, title, detail, consent).await?;
+    ask_reaching(ctx, spec, engine, title, detail, host, consent).await?;
     let op = AppOp { action, name: model.name.clone(), file: known_file(&model), remove_volumes };
     run_app_op(ctx, spec, engine, op, verb, done).await
 }

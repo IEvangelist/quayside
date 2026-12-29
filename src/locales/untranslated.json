@@ -78,7 +78,7 @@
   "src/components/NetworkSettings.tsx": 70,
   "src/components/NoResults.tsx": 14,
   "src/components/OpenInBrowser.tsx": 16,
-  "src/components/Organization.tsx": 145,
+  "src/components/Organization.tsx": 140,
   "src/components/OtelSection.tsx": 80,
   "src/components/Packages.tsx": 59,
   "src/components/PageHeading.tsx": 0,
