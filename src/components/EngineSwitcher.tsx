@@ -246,7 +246,6 @@ export function EngineSwitcher() {
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);
   const name = activeInfo?.displayName ?? "No engine";
-  const t = useT();
   // The plate's Remote chip is part of its name, as it reads on screen.
   const where = remote ? ` ${t("engines.plate.remote", "Remote")}, ${activeInfo?.kind === "podman" ? "Podman" : "Docker Engine"} on ${remote.host}` : "";
 
