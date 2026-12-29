@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
+import { jobs } from "../../demo/fixtures/plumbing";
 import { ActivityProvider } from "../lib/activity";
 import type { DeployPlan } from "../lib/convert";
 import { EngineProvider, useEngine } from "../lib/engine";
@@ -144,6 +145,8 @@ describe("Preview for Kubernetes", { timeout: 30_000 }, () => {
     await userEvent.click(go);
     await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ planId: shown.id })), slow);
     expect(screen.queryByRole("dialog")).toBeNull();
+    // The demo streams the deploy on a timer that would outlive this file's window; stop it as Stop does.
+    jobs.get((deploy.mock.calls[0][0] as { jobId: string }).jobId)?.();
   });
 
   it("asks before saving over files that differ, and Cancel writes nothing", async () => {
