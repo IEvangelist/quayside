@@ -64,6 +64,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Planned |
 | Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Planned |
 | Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Planned |
+| Gaps | [Docker clients: their trace context and every pipe address](specs/docker-clients.md) |  | Planned |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Planned |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
