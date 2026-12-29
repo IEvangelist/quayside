@@ -34,6 +34,12 @@ async fn glance_follows_a_container(b: Backend) {
     assert!(started.cpu_percent.is_some(), "{started:?}");
     let last = started.last.clone().unwrap();
     assert_eq!((last.name.as_str(), last.what, last.about), (name, Happened::Started, false), "{last:?}");
+    // A few more while it runs, as the page reads every 10 seconds: stats now come beside the list.
+    for _ in 0..5 {
+        let again = glance(Some(&b), &data, &target).await.unwrap();
+        assert!(again.cpu_percent.is_some() && again.memory_bytes.is_some_and(|m| m > 0), "{again:?}");
+        times.push(again.took_ms);
+    }
 
     b.container_action(name, ContainerAction::Stop).await.unwrap();
     let stopped = glance(Some(&b), &data, &target).await.unwrap();

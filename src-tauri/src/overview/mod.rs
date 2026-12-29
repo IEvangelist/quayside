@@ -3,7 +3,8 @@
 //! computer or another one, for the Engines page and agents, and finding containers and images by
 //! name on all of them.
 //!
-//! A glance is one list call (`ps --all`) and, while any container runs, one stats sample. The
+//! A glance is one list call (`ps --all`) and, while any container runs, one stats sample, read
+//! side by side once a glance has seen containers running. The
 //! window asks for one per running engine every 10 seconds, only while the Engines page shows. What
 //! an engine takes on the drive is measured in the background, at most every five minutes, and its
 //! last change comes from how a glance differs from the one before it, or from the containers' own
@@ -428,6 +429,11 @@ pub fn next_memory(before: Option<&Memory>, items: &[Item], created: &HashMap<St
 
 static MEMORY: Mutex<Option<HashMap<String, Memory>>> = Mutex::new(None);
 
+/// Whether the last glance at an engine saw a container running.
+fn ran_last(key: &str) -> bool {
+    MEMORY.lock_safe().as_ref().and_then(|m| m.get(key)).is_some_and(|m| m.seen.values().any(|(_, state)| *state == ContainerState::Running))
+}
+
 fn remember(key: &str, items: &[Item], created: &HashMap<String, i64>) -> Option<Change> {
     let mut guard = MEMORY.lock_safe();
     let memories = guard.get_or_insert_with(HashMap::new);
@@ -610,7 +616,17 @@ async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) 
         Reached::Resting(why) => return Ok(Glance::not_asked(Reach::Resting, why, started)),
         Reached::Backend { backend, local } => (backend, local),
     };
-    let list = match limited(target, backend.containers()).await {
+    let key = target.key();
+    // Stats is the slow call, since it samples CPU over about a second, so while containers run
+    // it's read beside the list rather than after it. An engine that ran nothing last time is
+    // listed first, and asked for stats only when something runs now.
+    let (list, early) = if ran_last(&key) {
+        let (list, stats) = tokio::join!(limited(target, backend.containers()), limited(target, backend.stats()));
+        (list, Some(stats))
+    } else {
+        (limited(target, backend.containers()).await, None)
+    };
+    let list = match list {
         Ok(list) => list,
         Err(e) => {
             if let Target::Here(kind) = target {
@@ -624,7 +640,11 @@ async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) 
     let (cpu_percent, memory_bytes, problem) = if running == 0 {
         (Some(0.0), Some(0), None)
     } else {
-        match limited(target, backend.stats()).await {
+        let stats = match early {
+            Some(stats) => stats,
+            None => limited(target, backend.stats()).await,
+        };
+        match stats {
             Ok(stats) => {
                 let (cpu, memory) = usage(&stats);
                 (cpu, Some(memory), None)
@@ -633,7 +653,6 @@ async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) 
         }
     };
     let created: HashMap<String, i64> = list.iter().filter_map(|c| c.created_at.map(|at| (c.id.clone(), at))).collect();
-    let key = target.key();
     let last = remember(&key, &all, &created);
     let (disk, measuring) = disk_of(&key, &backend, local);
     let total = all.len();

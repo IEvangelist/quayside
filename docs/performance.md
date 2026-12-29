@@ -452,6 +452,20 @@ A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH r
 | Engines not in use | Read at most once a minute | `remote_engines_check` reads each one when the switcher or **Settings > Remote engines** opens, unless it was read in the last minute; **Check Again** and **Check Now** read them all. The engine in use isn't asked |
 | Startup JavaScript | 900 KB, as for every page | 880 KB, 8 KB more than main's 872 KB (`scripts/check-bundle.mjs`): the switcher's cards, the status bar's chip and the Settings section. Add a Remote Engine, with its form checks and test report (20 KB), loads when it first opens |
 
+## Every engine at once
+
+The [Engines page](../website/content/docs/engines.md#every-engine-at-once) reads each running engine every 10 seconds while it shows, and nothing while it's hidden or closed. One read (`overview_glance`) is the container list and, while containers run, one `stats` sample; once a read has seen containers running, the next ones take both side by side, since `stats` samples CPU over about a second. The CPU and memory lines are drawn from those reads, so they cost no more calls. A search reads each running engine's images once and keeps them a minute.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Reads while the page shows | One per running engine every 10 s; none while hidden, and none from any other page | 6 a minute for each of the demo's two running engines, 0 while hidden and 0 on every other route (`polling.dom.test.tsx`, which counts them apart from the 16). The `overview-away` flow leaves the page, waits past the next read and sees none |
+| One read | Median under 5 s, well inside the 10 s between reads | 2.0 s on Docker Desktop 29.10.2 and 2.0 s on WSL Containers 3.1.0, median of 9 (slowest 2.5 and 3.3 s), with the PC's CPU near 100% from other builds (`overview::live`). Taking the list and stats one after the other, the medians were 3.4 and 3.0 s |
+| A remote engine's read | 25 s at most | Each call is cut off at 25 s (`REMOTE_LIMIT`). A remote engine that isn't in use is read over SSH as the switcher checks it, without opening its endpoint |
+| Disk | In the background, at most every 5 minutes | Measured after an engine's first read (`DISK_EVERY`): 150.7 GB on Docker Desktop from `system df`, and 7.0 GB of WSL Containers' session disks from the drive, each within 90 s (`overview::live`) |
+| Engines not in use | Found again at most once a minute | `DETECTED_FOR`. Docker Engine in a WSL distro is asked only while `wsl --list --running` names its distro, since `wsl -d` would start it (`docker_engine_in_a_stopped_distro_isnt_asked`) |
+| Search | One image list per running engine, kept 60 s | `overview_images` when a search starts (`IMAGES_STALE`); stopped and resting engines aren't asked |
+| Startup JavaScript | 900 KB, as for every page | 877 KB, 1 KB more than main's 876 KB (`scripts/check-bundle.mjs`): the route, its sidebar item, palette commands and the switcher's All Engines. The page (24 KB) loads when it first opens |
+
 ## Image update checks
 
 A check asks each tagged image's registry which digest its tag names now (`src-tauri/src/layers/updates`), at most four registry requests at a time and 30 seconds per tag, and streams results to the window in 100 ms batches. Answers stand for six hours, and a digest's date and platforms are read once. The engine is asked once for its images and once, batched, to inspect those it hasn't described before.

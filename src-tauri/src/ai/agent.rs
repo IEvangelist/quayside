@@ -524,6 +524,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let engine = arg("engine").unwrap_or_else(|| "a remote engine".into());
             verb("Testing", "Tested", &format!("the connection to {engine}"))
         }
+        "glance_engines" => verb("Reading", "Read", "every engine"),
+        "find_on_engines" => {
+            let text = arg("text").unwrap_or_else(|| "a name".into());
+            verb("Looking for", "Looked for", &format!("{text} on every engine"))
+        }
         "get_resource_saver" => verb("Checking", "Checked", "when the engine rests"),
         "rest_engine" => verb("Resting", "Rested", "the engine"),
         "list_machines" => verb("Listing", "Listed", "Linux machines"),
@@ -1049,6 +1054,7 @@ mod tests {
         assert_eq!(describe("pull_model", &json!({ "model": "llama3.2:1b", "server": "ollama" })).1, "Pulled llama3.2:1b into Ollama");
         assert_eq!(describe("expose_port", &json!({ "sandbox": "claude-shop", "port": 5173 })).1, "Opened port 5173 of claude-shop");
         assert_eq!(describe("get_flight_record", &json!({ "sandbox": "claude-shop" })).1, "Read what happened in claude-shop");
+        assert_eq!(describe("find_on_engines", &json!({ "text": "postgres" })).1, "Looked for postgres on every engine");
         assert_eq!(describe("start_app", &json!({ "app": "shop" })).1, "Started shop");
         assert_eq!(describe("start_app", &json!({ "app": "C:\\src\\shop-wt\\feature-cart\\compose.yaml" })).1, "Started the stack for feature-cart");
         assert_eq!(describe("get_stack", &json!({ "path": "/home/dev/shop-wt/feature-cart/" })).0, "Looking up the stack for feature-cart");
