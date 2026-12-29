@@ -61,7 +61,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Security | [Security review 4 fixes](specs/sec-review-4.md) |  | Planned |
 | Security | [Security review 5 fixes](specs/sec-review-5.md) |  | Planned |
 | Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Planned |
-| Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Planned |
+| Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Done |
 | Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Planned |
 | Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Planned |
 | Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Planned |
