@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Ban, Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
 import type { Container, EngineState, PortBinding } from "../lib/api";
 import { shortId } from "../lib/format";
+import { t, useT } from "../lib/i18n";
 import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "idle";
@@ -20,49 +21,49 @@ export function statusText(status: string): string {
 }
 
 export function containerLamp(c: Pick<Container, "state" | "health">): LampSpec {
-  if (c.state === "running" && c.health === "unhealthy") return { tone: "danger", label: "Unhealthy", icon: TriangleExclamationPoint };
-  if (c.state === "running" && c.health === "starting") return { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true };
+  if (c.state === "running" && c.health === "unhealthy") return { tone: "danger", label: t("status.container.unhealthy", "Unhealthy"), icon: TriangleExclamationPoint };
+  if (c.state === "running" && c.health === "starting") return { tone: "warn", label: t("status.container.starting", "Starting"), icon: LoaderCircle, spin: true };
   switch (c.state) {
     case "running":
-      return { tone: "ok", label: c.health === "healthy" ? "Healthy" : "Running", icon: c.health === "healthy" ? CircleCheck : Circle, filled: c.health !== "healthy" };
+      return { tone: "ok", label: c.health === "healthy" ? t("status.container.healthy", "Healthy") : t("status.container.running", "Running"), icon: c.health === "healthy" ? CircleCheck : Circle, filled: c.health !== "healthy" };
     case "paused":
-      return { tone: "warn", label: "Paused", icon: Pause };
+      return { tone: "warn", label: t("status.container.paused", "Paused"), icon: Pause };
     case "restarting":
-      return { tone: "warn", label: "Restarting", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("status.container.restarting", "Restarting"), icon: LoaderCircle, spin: true };
     case "removing":
-      return { tone: "warn", label: "Removing", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("status.container.removing", "Removing"), icon: LoaderCircle, spin: true };
     case "created":
-      return { tone: "idle", label: "Created", icon: CircleDashed };
+      return { tone: "idle", label: t("status.container.created", "Created"), icon: CircleDashed };
     case "dead":
-      return { tone: "danger", label: "Dead", icon: CircleX };
+      return { tone: "danger", label: t("status.container.dead", "Dead"), icon: CircleX };
     case "exited":
-      return { tone: "idle", label: "Exited", icon: Circle };
+      return { tone: "idle", label: t("status.container.exited", "Exited"), icon: Circle };
     default:
-      return { tone: "idle", label: "Unknown", icon: CircleDashed };
+      return { tone: "idle", label: t("status.container.unknown", "Unknown"), icon: CircleDashed };
   }
 }
 
 export function engineLamp(state: EngineState | undefined, connected = true): LampSpec {
-  if (!state) return { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true };
-  if (state.kind === "ready" && !connected) return { tone: "warn", label: "Reconnecting…", icon: Unplug };
+  if (!state) return { tone: "idle", label: t("status.engine.checking", "Checking…"), icon: LoaderCircle, spin: true };
+  if (state.kind === "ready" && !connected) return { tone: "warn", label: t("status.engine.reconnecting", "Reconnecting…"), icon: Unplug };
   switch (state.kind) {
     case "ready":
-      return { tone: "ok", label: "Ready", icon: Circle, filled: true };
+      return { tone: "ok", label: t("status.engine.ready", "Ready"), icon: Circle, filled: true };
     case "stopped":
-      return { tone: "idle", label: "Stopped", icon: Circle };
+      return { tone: "idle", label: t("status.engine.stopped", "Stopped"), icon: Circle };
     case "setupRequired":
-      return { tone: "warn", label: "Setup needed", icon: CircleDashed };
+      return { tone: "warn", label: t("status.engine.setupNeeded", "Setup needed"), icon: CircleDashed };
     case "outdated":
-      return { tone: "warn", label: "Update needed", icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("status.engine.updateNeeded", "Update needed"), icon: TriangleExclamationPoint };
     case "missing":
-      return { tone: "idle", label: "Not installed", icon: CircleDashed };
+      return { tone: "idle", label: t("status.engine.notInstalled", "Not installed"), icon: CircleDashed };
     case "unreachable":
-      return { tone: "danger", label: "Not responding", icon: CircleX };
+      return { tone: "danger", label: t("status.engine.notResponding", "Not responding"), icon: CircleX };
   }
 }
 
 /** An engine Quayside supports that this computer can't run. */
-export const elsewhereLamp: LampSpec = { tone: "idle", label: "Not available", icon: Ban };
+export const elsewhereLamp: LampSpec = { tone: "idle", get label() { return t("status.engine.elsewhere", "Not available"); }, icon: Ban };
 
 export function Lamp({ spec, hideLabel = false, size = 14 }: { spec: LampSpec; hideLabel?: boolean; size?: number }) {
   const Icon = spec.icon;
@@ -123,6 +124,7 @@ export function openPort(url: string) {
  * lists its ports as plain text because nothing is listening.
  */
 export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]; max?: number; running?: boolean }) {
+  const t = useT();
   useForwardedPorts();
   if (ports.length === 0) return <span className="subtle">—</span>;
   const shown = ports.slice(0, max);
@@ -133,7 +135,7 @@ export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]
         const key = `${p.hostPort}-${p.containerPort}-${p.protocol}`;
         if (p.hostPort == null) {
           return (
-            <span key={key} className="port port-unpublished" title={`Port ${p.containerPort}/${p.protocol} is exposed but not published to Windows`}>
+            <span key={key} className="port port-unpublished" title={t("status.ports.unpublished", "Port {{port}}/{{protocol}} is exposed but not published to Windows", { port: String(p.containerPort), protocol: p.protocol })}>
               {p.containerPort}/{p.protocol}
             </span>
           );
@@ -144,7 +146,7 @@ export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]
         if (!url || !running) {
           const elsewhere = portsAreRemote() && !hostFor(p);
           return (
-            <span key={key} className="port" title={elsewhere ? `Published on the remote host's loopback (${p.hostIp}), so only that computer reaches port ${p.hostPort}` : `Host port ${p.hostPort} → container port ${target}`}>
+            <span key={key} className="port" title={elsewhere ? t("status.ports.remoteLoopback", "Published on the remote host's loopback ({{address}}), so only that computer reaches port {{port}}", { address: p.hostIp ?? "", port: String(p.hostPort) }) : t("status.ports.published", "Host port {{port}} → container port {{target}}", { port: String(p.hostPort), target })}>
               {`${p.hostPort}:${p.containerPort}${p.protocol === "tcp" ? "" : `/${p.protocol}`}`}
             </span>
           );
@@ -158,8 +160,8 @@ export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]
               event.preventDefault();
               openPort(url);
             }}
-            aria-label={`Open ${url} in your browser (container port ${p.containerPort})`}
-            title={`Open ${url} (container port ${target})`}
+            aria-label={t("status.ports.openLabel", "Open {{url}} in your browser (container port {{port}})", { url, port: String(p.containerPort) })}
+            title={t("status.ports.openTitle", "Open {{url}} (container port {{target}})", { url, target })}
           >
             <span>{host}</span>
             <ExternalLink size={12} aria-hidden="true" />

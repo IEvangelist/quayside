@@ -7,11 +7,13 @@ import { useNavigate } from "react-router";
 import { api, engineNames, type EngineErrorPayload, type Registry } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
+import { T, t, useT, type Translate } from "../lib/i18n";
 import { useReducedMotion } from "../lib/preferences";
 import { requestSignIn } from "../lib/registry";
 import { GitHubMark } from "./art";
 import { Banner, Button, FormDialog } from "./ui";
 
+// i18n-ignore-start: provider names
 /** Registry families, for pickers. Fixed hosts fill the server in; the rest give an example to follow. */
 export const REGISTRY_PROVIDERS = [
   { id: "hub", label: "Docker Hub", server: "docker.io", example: "" },
@@ -20,8 +22,9 @@ export const REGISTRY_PROVIDERS = [
   { id: "aws", label: "AWS", server: "", example: "123456789012.dkr.ecr.us-east-1.amazonaws.com" },
   { id: "google", label: "Google Cloud", server: "", example: "us-docker.pkg.dev" },
   { id: "quay", label: "Quay", server: "quay.io", example: "" },
-  { id: "other", label: "Other", server: "", example: "registry.example.com or localhost:5000" },
+  { id: "other", get label() { return t("registries.provider.otherLabel", "Other"); }, server: "", get example() { return t("registries.provider.otherExample", "registry.example.com or localhost:5000"); } },
 ] as const;
+// i18n-ignore-end
 
 export type RegistryProviderId = (typeof REGISTRY_PROVIDERS)[number]["id"];
 
@@ -44,10 +47,11 @@ export function providerOf(server: string): RegistryProviderId {
 
 /** Buttons for each registry family; picking one fills in or suggests the server. */
 export function ProviderPicker({ value, onChange }: { value: RegistryProviderId; onChange: (provider: (typeof REGISTRY_PROVIDERS)[number]) => void }) {
+  const t = useT();
   return (
     <ToggleButtonGroup
       className="provider-picker"
-      aria-label="Registry provider"
+      aria-label={t("registries.provider.label", "Registry provider")}
       selectionMode="single"
       disallowEmptySelection
       selectedKeys={[value]}
@@ -67,10 +71,10 @@ export function ProviderPicker({ value, onChange }: { value: RegistryProviderId;
 
 /** How a sign-in was made, in a few words: "as ana with the GitHub CLI". */
 export function describeSignIn(r: Registry): string {
-  if (r.source === "docker-config") return "with the docker CLI";
+  if (r.source === "docker-config") return t("registries.how.dockerCli", "with the docker CLI");
   const cli = r.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[r.source as keyof typeof SIGN_IN_CLIS] : null;
-  if (cli) return `${r.source === "gh" && r.username ? `as ${r.username} ` : ""}with the ${cli.name}`;
-  return r.username ? `as ${r.username}` : "";
+  if (cli) return r.source === "gh" && r.username ? t("registries.how.cliAs", "as {{username}} with the {{cli}}", { username: r.username, cli: cli.name }) : t("registries.how.cli", "with the {{cli}}", { cli: cli.name });
+  return r.username ? t("registries.how.as", "as {{username}}", { username: r.username }) : "";
 }
 
 /** GitHub CLI tokens last until revoked; the cloud ones expire within hours. */
@@ -91,6 +95,7 @@ function AccountAvatar({ entry, size }: { entry: Registry; size: number }) {
 
 /** The active engine's sign-in to `server`: an avatar that opens the account's details and actions. */
 export function RegistryAccount({ server }: { server: string }) {
+  const t = useT();
   const { active } = useEngine();
   const registries = useRegistries();
   const signOut = useSignOut();
@@ -101,17 +106,18 @@ export function RegistryAccount({ server }: { server: string }) {
   if (!entry) {
     return (
       <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
-        Sign In…
+        {t("registries.account.signIn", "Sign In…")}
       </Button>
     );
   }
+  // i18n-ignore: a product name, shown without "the "
   const cli = entry.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[entry.source as keyof typeof SIGN_IN_CLIS].name : entry.source === "docker-config" ? "the docker CLI" : null;
   const human = entry.username && !/^(AWS|oauth2accesstoken|0{8}-)/.test(entry.username);
   const name = human ? entry.username : server;
   const busy = again.isPending || (signOut.isPending && signOut.variables === server);
   return (
     <MenuTrigger>
-      <AriaButton className="account-trigger" aria-label={`Signed in to ${server}${human ? ` as ${entry.username}` : ""}. Account`}>
+      <AriaButton className="account-trigger" aria-label={human ? t("registries.account.triggerAs", "Signed in to {{server}} as {{username}}. Account", { server, username: entry.username }) : t("registries.account.trigger", "Signed in to {{server}}. Account", { server })}>
         <AccountAvatar entry={entry} size={28} />
         {busy && <LoaderCircle className="account-busy lamp-spin" size={12} aria-hidden="true" />}
       </AriaButton>
@@ -121,31 +127,31 @@ export function RegistryAccount({ server }: { server: string }) {
           <div className="account-card-text">
             <p className="account-card-name truncate">{name}</p>
             <p className="account-card-meta">
-              <CircleCheck size={12} aria-hidden="true" /> Signed in to <span className="mono">{server}</span>
+              <CircleCheck size={12} aria-hidden="true" /> <T id="registries.signedIn" message="Signed in to {{server}}" values={{ server: <span className="mono">{server}</span> }} />
             </p>
           </div>
         </div>
         <dl className="account-facts">
           {cli && (
             <div>
-              <dt>Signed in with</dt>
+              <dt>{t("registries.account.signedInWith", "Signed in with")}</dt>
               <dd>{cli.replace(/^the /, "")}</dd>
             </div>
           )}
           <div>
-            <dt>Token kept by</dt>
+            <dt>{t("registries.account.tokenKeptBy", "Token kept by")}</dt>
             <dd>{engineNames[active.kind]}</dd>
           </div>
           {signInExpires(entry) && (
             <div>
-              <dt>Expires</dt>
-              <dd>After a few hours</dd>
+              <dt>{t("registries.account.expires", "Expires")}</dt>
+              <dd>{t("registries.account.expiresSoon", "After a few hours")}</dd>
             </div>
           )}
         </dl>
         <Menu
           className="menu account-menu"
-          aria-label={`${server} account`}
+          aria-label={t("registries.account.menu", "{{server}} account", { server })}
           onAction={(key: Key) => {
             if (key === "again") again.mutate();
             else if (key === "settings") navigate("/settings?section=registries");
@@ -153,19 +159,19 @@ export function RegistryAccount({ server }: { server: string }) {
           }}
         >
           {signInExpires(entry) && (
-            <MenuItem id="again" className="menu-item" textValue="Sign In Again">
+            <MenuItem id="again" className="menu-item" textValue={t("registries.signInAgain", "Sign In Again")}>
               <RefreshCw size={16} aria-hidden="true" />
-              <span className="menu-item-label">Sign In Again</span>
+              <span className="menu-item-label">{t("registries.signInAgain", "Sign In Again")}</span>
             </MenuItem>
           )}
-          <MenuItem id="settings" className="menu-item" textValue="Registry Settings">
+          <MenuItem id="settings" className="menu-item" textValue={t("registries.account.settings", "Registry Settings")}>
             <Settings size={16} aria-hidden="true" />
-            <span className="menu-item-label">Registry Settings</span>
+            <span className="menu-item-label">{t("registries.account.settings", "Registry Settings")}</span>
           </MenuItem>
           <Separator className="menu-separator" />
-          <MenuItem id="signout" className="menu-item" data-danger textValue="Sign Out">
+          <MenuItem id="signout" className="menu-item" data-danger textValue={t("registries.signOut", "Sign Out")}>
             <LogOut size={16} aria-hidden="true" />
-            <span className="menu-item-label">Sign Out</span>
+            <span className="menu-item-label">{t("registries.signOut", "Sign Out")}</span>
           </MenuItem>
         </Menu>
       </Popover>
@@ -179,6 +185,7 @@ export function useRegistries() {
 }
 
 export function useSignOut() {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
@@ -186,27 +193,30 @@ export function useSignOut() {
     mutationFn: (server: string) => api.registryLogout(engine, server),
     onSuccess: (_, server) => {
       void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
-      notify({ tone: "ok", title: `Signed out of ${server}` }, "success");
+      notify({ tone: "ok", title: t("registries.signedOut", "Signed out of {{server}}", { server }) }, "success");
     },
-    onError: (e: EngineErrorPayload, server) => notify({ tone: "danger", title: `Couldn't sign out of ${server}`, description: e.message }, "failure"),
+    onError: (e: EngineErrorPayload, server) => notify({ tone: "danger", title: t("registries.signOutFailed", "Couldn't sign out of {{server}}", { server }), description: e.message }, "failure"),
   });
 }
 
 export function SignOutButton({ server }: { server: string }) {
+  const t = useT();
   const signOut = useSignOut();
   return (
     <Button size="sm" variant="quiet" icon={LogOut} isPending={signOut.isPending && signOut.variables === server} onPress={() => signOut.mutate(server)}>
-      Sign Out
+      {t("registries.signOut", "Sign Out")}
     </Button>
   );
 }
 
+// i18n-ignore-start: CLI names and the commands they sign in with
 export const SIGN_IN_CLIS = {
   gh: { name: "GitHub CLI", command: "gh auth login -s write:packages" },
   az: { name: "Azure CLI", command: "az login" },
   aws: { name: "AWS CLI", command: "aws configure sso" },
   gcloud: { name: "Google Cloud CLI", command: "gcloud auth login" },
 } as const;
+// i18n-ignore-end
 
 /** Registries whose provider CLI can sign in for you, mirroring `sign_in_cli` in registry.rs. */
 export function signInCli(server: string): (typeof SIGN_IN_CLIS)[keyof typeof SIGN_IN_CLIS] | null {
@@ -219,6 +229,7 @@ export function signInCli(server: string): (typeof SIGN_IN_CLIS)[keyof typeof SI
 }
 
 function useSignInAgain(server: string) {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
@@ -227,36 +238,38 @@ function useSignInAgain(server: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
       void queryClient.invalidateQueries({ queryKey: ["explore"] });
-      notify({ tone: "ok", title: `Signed in to ${server} again` }, "success");
+      notify({ tone: "ok", title: t("registries.signedInAgain", "Signed in to {{server}} again", { server }) }, "success");
     },
-    onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't sign in to ${server}`, description: e.message }, "failure"),
+    onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: t("registries.signInAgainFailed", "Couldn't sign in to {{server}}", { server }), description: e.message }, "failure"),
   });
 }
 
 /** Cloud tokens from a CLI expire after hours; this gets a fresh one without opening the dialog. */
 export function SignInAgainButton({ server }: { server: string }) {
+  const t = useT();
   const again = useSignInAgain(server);
   return (
     <Button size="sm" variant="quiet" icon={RefreshCw} isPending={again.isPending} onPress={() => again.mutate()}>
-      Sign In Again
+      {t("registries.signInAgain", "Sign In Again")}
     </Button>
   );
 }
-const TOKEN_PAGES: Record<string, { label: string; url: string }> = {
-  "docker.io": { label: "Create a Docker Hub token", url: "https://app.docker.com/settings/personal-access-tokens" },
-  "ghcr.io": { label: "Create a GitHub token", url: "https://github.com/settings/tokens/new?scopes=write:packages&description=Quayside" },
-  "quay.io": { label: "Create a Quay robot account", url: "https://quay.io/organization/" },
-};
+const tokenPages = (t: Translate): Record<string, { label: string; url: string }> => ({
+  "docker.io": { label: t("registries.token.hubPage", "Create a Docker Hub token"), url: "https://app.docker.com/settings/personal-access-tokens" },
+  "ghcr.io": { label: t("registries.token.githubPage", "Create a GitHub token"), url: "https://github.com/settings/tokens/new?scopes=write:packages&description=Quayside" },
+  "quay.io": { label: t("registries.token.quayPage", "Create a Quay robot account"), url: "https://quay.io/organization/" },
+});
 
-const TOKEN_HINTS: Record<string, string> = {
-  "docker.io": "A Docker Hub personal access token, or your password.",
-  "ghcr.io": "A personal access token with the write:packages scope.",
-};
+const tokenHints = (t: Translate): Record<string, string> => ({
+  "docker.io": t("registries.token.hubHint", "A Docker Hub personal access token, or your password."),
+  "ghcr.io": t("registries.token.githubHint", "A personal access token with the write:packages scope."),
+});
 
 type GithubProgress = { stage: "starting" } | { stage: "code"; code: string; url: string } | { stage: "approved" };
 
 /** Registry sign-in. The token goes straight to the engine and is never kept by Quayside. */
 export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boolean; initialServer: string; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
@@ -289,7 +302,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
   const host = registryHost(server) || "docker.io";
   const cli = manual ? null : signInCli(host);
   const isGithub = cli === SIGN_IN_CLIS.gh;
-  const tokenPage = TOKEN_PAGES[host];
+  const tokenPage = tokenPages(t)[host];
 
   const close = () => {
     if (job.current) void api.cancelJob(job.current);
@@ -302,8 +315,8 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(open) => !open && close()}
-      title="Sign In to a Registry"
-      submitLabel={isGithub ? "Continue with GitHub" : cli ? `Sign In with ${cli.name}` : "Sign In"}
+      title={t("registries.dialog.title", "Sign In to a Registry")}
+      submitLabel={isGithub ? t("registries.dialog.continueGithub", "Continue with GitHub") : cli ? t("registries.dialog.signInWith", "Sign In with {{cli}}", { cli: cli.name }) : t("registries.dialog.signIn", "Sign In")}
       isPending={pending}
       hideSubmit={!!github && github.stage !== "starting"}
       onSubmit={async () => {
@@ -326,7 +339,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           setSecret("");
           void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
           void queryClient.invalidateQueries({ queryKey: ["explore"] });
-          notify({ tone: "ok", title: `Signed in to ${signedIn}` }, "success");
+          notify({ tone: "ok", title: t("registries.signedIn", "Signed in to {{server}}", { server: signedIn }) }, "success");
           job.current = null;
           onClose();
           return true;
@@ -345,7 +358,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
       }}
     >
       {error && (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Sign-in failed">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("registries.dialog.failed", "Sign-in failed")}>
           {error.message}
         </Banner>
       )}
@@ -365,9 +378,9 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           />
           {fixed?.server || provider === "hub" ? null : (
             <TextField className="field" value={server} onChange={setServer} name="registry" autoFocus isInvalid={submitted && needsServer}>
-              <Label className="field-label">Registry</Label>
+              <Label className="field-label">{t("registries.dialog.registry", "Registry")}</Label>
               <Input className="input mono" placeholder={example || "registry.example.com"} spellCheck={false} autoComplete="off" />
-              <FieldError className="field-error">Enter the registry's host.</FieldError>
+              <FieldError className="field-error">{t("registries.dialog.registryMissing", "Enter the registry's host.")}</FieldError>
             </TextField>
           )}
           {cli ? (
@@ -376,14 +389,12 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
                 {isGithub ? <GitHubMark size={20} /> : <Terminal size={20} />}
               </span>
               <div>
-                <p className="signin-method-title">{isGithub ? "Sign in with your GitHub account" : `Use your ${cli.name} sign-in`}</p>
+                <p className="signin-method-title">{isGithub ? t("registries.dialog.githubTitle", "Sign in with your GitHub account") : t("registries.dialog.cliTitle", "Use your {{cli}} sign-in", { cli: cli.name })}</p>
                 <p className="signin-method-body">
                   {isGithub ? (
-                    <>If the GitHub CLI isn't signed in, or can't use packages yet, you'll approve Quayside on github.com with a one-time code.</>
+                    t("registries.dialog.githubBody", "If the GitHub CLI isn't signed in, or can't use packages yet, you'll approve Quayside on github.com with a one-time code.")
                   ) : (
-                    <>
-                      Quayside gets a token from the account it's signed in to. Run <span className="mono">{cli.command}</span> first if it isn't.
-                    </>
+                    <T id="registries.dialog.cliBody" message="Quayside gets a token from the account it's signed in to. Run {{command}} first if it isn't." values={{ command: <span className="mono">{cli.command}</span> }} />
                   )}
                 </p>
               </div>
@@ -391,28 +402,28 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           ) : (
             <>
               <TextField className="field" value={username} onChange={setUsername} name="username" isInvalid={submitted && !username.trim()} autoFocus={!!initialServer} isRequired>
-                <Label className="field-label">Username</Label>
+                <Label className="field-label">{t("registries.dialog.username", "Username")}</Label>
                 <Input className="input" spellCheck={false} autoComplete="username" />
-                <FieldError className="field-error">Enter your username.</FieldError>
+                <FieldError className="field-error">{t("registries.dialog.usernameMissing", "Enter your username.")}</FieldError>
               </TextField>
               <TextField className="field" value={secret} onChange={setSecret} name="secret" type="password" isInvalid={submitted && !secret} isRequired>
-                <Label className="field-label">Password or access token</Label>
+                <Label className="field-label">{t("registries.dialog.secret", "Password or access token")}</Label>
                 <Input className="input" autoComplete="current-password" />
                 <Text slot="description" className="field-description">
-                  {TOKEN_HINTS[host] ?? "A password or access token from your registry."} {engineNames[engine]} keeps it; Quayside doesn't.{" "}
+                  {tokenHints(t)[host] ?? t("registries.dialog.secretHint", "A password or access token from your registry.")} {t("registries.dialog.secretKeptBy", "{{engine}} keeps it; Quayside doesn't.", { engine: engineNames[engine] })}{" "}
                   {tokenPage && (
                     <Link className="link" onPress={() => void openUrl(tokenPage.url)}>
                       {tokenPage.label}
                     </Link>
                   )}
                 </Text>
-                <FieldError className="field-error">Enter a password or access token.</FieldError>
+                <FieldError className="field-error">{t("registries.dialog.secretMissing", "Enter a password or access token.")}</FieldError>
               </TextField>
             </>
           )}
           {signInCli(host) && (
             <Link className="link signin-switch" onPress={() => (setManual(!manual), setError(null))}>
-              {manual ? `Use the ${signInCli(host)!.name} instead` : "Use an access token instead"}
+              {manual ? t("registries.dialog.useCli", "Use the {{cli}} instead", { cli: signInCli(host)!.name }) : t("registries.dialog.useToken", "Use an access token instead")}
             </Link>
           )}
         </>
@@ -423,11 +434,12 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
 
 /** The one-time code to enter on GitHub while the GitHub CLI waits for you to approve it. */
 function DeviceCode({ progress }: { progress: Exclude<GithubProgress, { stage: "starting" }> }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   if (progress.stage === "approved") {
     return (
       <p className="device-status">
-        <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> Approved. Signing in to ghcr.io…
+        <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {t("registries.device.approved", "Approved. Signing in to ghcr.io…")}
       </p>
     );
   }
@@ -437,8 +449,8 @@ function DeviceCode({ progress }: { progress: Exclude<GithubProgress, { stage: "
   };
   return (
     <div className="device-code">
-      <p className="device-code-label">Enter this code on GitHub</p>
-      <output className="device-code-value mono" aria-label={`One-time code ${progress.code.split("").join(" ")}`}>
+      <p className="device-code-label">{t("registries.device.label", "Enter this code on GitHub")}</p>
+      <output className="device-code-value mono" aria-label={t("registries.device.code", "One-time code {{code}}", { code: progress.code.split("").join(" ") })}>
         <ScrambledCode code={progress.code} />
       </output>
       <div className="device-code-actions">
@@ -450,14 +462,14 @@ function DeviceCode({ progress }: { progress: Exclude<GithubProgress, { stage: "
             void openUrl(progress.url);
           }}
         >
-          Copy Code and Open GitHub
+          {t("registries.device.copyAndOpen", "Copy Code and Open GitHub")}
         </Button>
         <Button variant="quiet" icon={copied ? Check : Copy} onPress={copy}>
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("registries.device.copied", "Copied") : t("registries.device.copy", "Copy")}
         </Button>
       </div>
       <p className="device-status" role="status">
-        <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> Waiting for you to approve Quayside in your browser…
+        <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {t("registries.device.waiting", "Waiting for you to approve Quayside in your browser…")}
       </p>
     </div>
   );

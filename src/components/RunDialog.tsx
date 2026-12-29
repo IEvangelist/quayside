@@ -16,7 +16,7 @@ import { podmanSupport, secretMountProblem, useSecrets } from "../lib/podman";
 import { useFeature } from "../lib/features";
 import { deviceParts, deviceProblem, deviceSpec } from "../lib/usbDevices";
 import { DevicesField, type DeviceRow } from "./DevicesField";
-import { useT } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { buildOf, fit as windowsFit, useWindowsHost, windowsContainerPath } from "../lib/windowsContainers";
 import { GpuField, type GpuMode } from "./Gpus";
 import { RefusalBanner } from "./RefusalBanner";
@@ -56,13 +56,13 @@ export interface EditTarget {
 
 const MB = 1024 * 1024;
 
-const phaseText: Record<RecreatePhase, string> = {
-  stopping: "Stopping the container. Apps that ignore the stop signal take about 10 seconds…",
-  removing: "Removing the old container…",
-  starting: "Starting the new container…",
-  creating: "Creating the new container…",
-  restoring: "The new settings failed. Putting the previous container back…",
-};
+const phaseText = (t: Translate): Record<RecreatePhase, string> => ({
+  stopping: t("run.phase.stopping", "Stopping the container. Apps that ignore the stop signal take about 10 seconds…"),
+  removing: t("run.phase.removing", "Removing the old container…"),
+  starting: t("run.phase.starting", "Starting the new container…"),
+  creating: t("run.phase.creating", "Creating the new container…"),
+  restoring: t("run.phase.restoring", "The new settings failed. Putting the previous container back…"),
+});
 
 /** Comparable form of a spec, so "nothing changed" and "only the restart policy changed" are exact. */
 function normalize(spec: RunSpec, withoutRestart = false) {
@@ -195,6 +195,7 @@ export function RunDialog({
     const timer = window.setTimeout(() => {
       const section = form.current?.querySelector<HTMLElement>(`[data-section="${edit.focus}"]`);
       section?.scrollIntoView({ block: "nearest" });
+      // i18n-ignore: CSS selector
       section?.querySelector<HTMLElement>("input, button")?.focus();
     }, 80);
     return () => window.clearTimeout(timer);
@@ -226,15 +227,15 @@ export function RunDialog({
   const ownPorts = useMemo(() => new Set((edit?.spec.ports ?? []).map((p) => p.hostPort)), [edit]);
 
   const portProblem = (row: PortRow): string | null => {
-    if (portNumber(row.container) == null) return "Enter a container port from 1 to 65535.";
-    if (row.host.trim() !== "" && portNumber(row.host) == null) return "Enter a host port from 1 to 65535, or leave it empty for a random one.";
+    if (portNumber(row.container) == null) return t("run.ports.containerInvalid", "Enter a container port from 1 to 65535.");
+    if (row.host.trim() !== "" && portNumber(row.host) == null) return t("run.ports.hostInvalid", "Enter a host port from 1 to 65535, or leave it empty for a random one.");
     const host = portNumber(row.host);
     if (host != null) {
       const owner = takenPorts.get(`${host}/${row.protocol}`);
-      if (owner) return `Port ${host} is already published by ${owner}.`;
-      if (ports.some((p) => p.id !== row.id && portNumber(p.host) === host && p.protocol === row.protocol)) return `Port ${host} is used twice.`;
+      if (owner) return t("run.ports.taken", "Port {{port}} is already published by {{owner}}.", { port: String(host), owner });
+      if (ports.some((p) => p.id !== row.id && portNumber(p.host) === host && p.protocol === row.protocol)) return t("run.ports.twice", "Port {{port}} is used twice.", { port: String(host) });
       const range = row.protocol === "tcp" && !ownPorts.has(host) ? blockingRange(reserved.data?.ranges, host) : null;
-      if (range) return `Windows reserved ports ${rangeText(range)}, so no program can use ${host}. Pick a port outside that range.`;
+      if (range) return t("run.ports.reserved", "Windows reserved ports {{range}}, so no program can use {{port}}. Pick a port outside that range.", { range: rangeText(range), port: String(host) });
     }
     return null;
   };
@@ -243,17 +244,17 @@ export function RunDialog({
     const host = portNumber(row.host);
     if (host == null || row.protocol !== "tcp" || ownPorts.has(host) || takenPorts.has(`${host}/tcp`)) return null;
     const holder = owners.data?.find((o) => o.port === host && o.protocol === "tcp");
-    return holder ? `${programName(holder)} is listening on port ${host}, so the container may not start.` : null;
+    return holder ? t("run.ports.listening", "{{program}} is listening on port {{port}}, so the container may not start.", { program: programName(holder), port: String(host) }) : null;
   };
-  const envProblem = (row: EnvRow) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.key.trim()) ? null : "Use letters, numbers and _, not starting with a number.");
+  const envProblem = (row: EnvRow) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.key.trim()) ? null : t("run.env.invalid", "Use letters, numbers and _, not starting with a number."));
   const mountsSupport = supportOf(activeInfo, "mounts.local");
   // An engine on another computer mounts named volumes and folders on its own host, never this PC's.
   const mountsElsewhere = mountsSupport?.support === "unsupported" ? mountsSupport.reason : null;
   const mountProblem = (row: VolumeRow) =>
     !row.source.trim()
       ? mountsElsewhere
-        ? "Choose a volume, or a folder on the engine's host."
-        : "Choose a volume or a folder on this PC."
+        ? t("run.volumes.sourceMissingRemote", "Choose a volume, or a folder on the engine's host.")
+        : t("run.volumes.sourceMissing", "Choose a volume or a folder on this PC.")
       : mountsElsewhere && !row.source.trim().startsWith("/") && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(row.source.trim())
         ? mountsElsewhere
         : onWindows
@@ -261,22 +262,22 @@ export function RunDialog({
             ? null
             : t("run.volumes.windowsPath", "Use an absolute path inside the container, like C:\\data.")
           : !row.target.trim().startsWith("/")
-            ? "Use an absolute path inside the container, like /data."
+            ? t("run.volumes.path", "Use an absolute path inside the container, like /data.")
             : null;
 
   const cpuValue = cpus.trim() === "" ? null : Number(cpus);
   const memoryValue = memory.trim() === "" ? null : Number(memory);
   const limitProblem =
     cpuValue != null && !(cpuValue > 0 && cpuValue <= 1024)
-      ? "Enter CPUs as a number above 0, like 0.5 or 2, or leave it empty for no limit."
+      ? t("run.limits.cpusInvalid", "Enter CPUs as a number above 0, like 0.5 or 2, or leave it empty for no limit.")
       : memoryValue != null && !(Number.isInteger(memoryValue) && memoryValue >= 6)
-        ? "Enter memory in whole megabytes, at least 6, or leave it empty for no limit."
+        ? t("run.limits.memoryInvalid", "Enter memory in whole megabytes, at least 6, or leave it empty for no limit.")
         : null;
   const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), ...(secretsOk ? secretRows.map((m) => secretMountProblem(m, secretNames)) : []), limitProblem].filter(Boolean);
   const gpuStatus = useEngineGpus(target !== null ? engine : null);
   // A count shows as All; an edited container keeps its count unless GPUs change.
   const gpus = gpuMode === "all" && typeof edit?.spec.gpus === "number" ? edit.spec.gpus : specGpus(gpuMode, gpuChosen);
-  const gpuProblem = gpuMode === "choose" && gpuChosen.length === 0 ? "Choose at least one GPU, or None." : null;
+  const gpuProblem = gpuMode === "choose" && gpuChosen.length === 0 ? t("run.gpus.noneChosen", "Choose at least one GPU, or None.") : null;
   if (gpuProblem) problems.push(gpuProblem);
   if (showDevices) problems.push(...deviceRows.map((r) => deviceProblem(r.host, r.inside)).filter(Boolean));
   // Windows containers reach the GPU through its device class, which Hyper-V's VM doesn't have.
@@ -320,17 +321,17 @@ export function RunDialog({
       if (edit && canUpdateInPlace && normalize(spec, true) === normalize(edit.spec, true)) {
         await api.updateRestart(engine, edit.containerId, restart);
         void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
-        notify({ tone: "ok", title: `Updated the restart policy for ${spec.name}` }, "success");
+        notify({ tone: "ok", title: t("run.done.restartUpdated", "Updated the restart policy for {{name}}", { name: spec.name ?? "" }) }, "success");
       } else if (edit) {
         const id = await api.recreateContainer(engine, edit.containerId, spec, edit.spec, edit.running, setPhase);
         void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
-        notify({ tone: "ok", title: `Recreated ${spec.name} with the new settings` }, "success");
+        notify({ tone: "ok", title: t("run.done.recreated", "Recreated {{name}} with the new settings", { name: spec.name ?? "" }) }, "success");
         if (id) onRecreated?.(id);
       } else {
         const id = await api.runContainer(engine, spec);
         void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
         notify(
-          { tone: "ok", title: `Started ${spec.name ?? target}`, action: id ? { label: "View Container", href: `/containers/${encodeURIComponent(id)}` } : undefined },
+          { tone: "ok", title: t("run.done.started", "Started {{name}}", { name: spec.name ?? target }), action: id ? { label: t("run.done.view", "View Container"), href: `/containers/${encodeURIComponent(id)}` } : undefined },
           "success",
         );
       }
@@ -357,7 +358,7 @@ export function RunDialog({
           >
             <div>
               <Heading slot="title" className="dialog-title">
-                {edit ? `Edit ${edit.spec.name}` : "Run a Container"}
+                {edit ? t("run.editTitle", "Edit {{name}}", { name: edit.spec.name ?? "" }) : t("run.title", "Run a Container")}
               </Heading>
               <p className="muted mono" translate="no">
                 {target}
@@ -365,31 +366,32 @@ export function RunDialog({
             </div>
 
             {error && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? "The changes weren't applied" : "The container didn't start"}>
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? t("run.failed.edit", "The changes weren't applied") : t("run.failed.run", "The container didn't start")}>
                 {error.message}
               </Banner>
             )}
 
-            {refusal && <RefusalBanner refusal={refusal}>The image isn't on this engine, and Quayside won't pull it from there.</RefusalBanner>}
+            {refusal && <RefusalBanner refusal={refusal}>{t("run.refused", "The image isn't on this engine, and Quayside won't pull it from there.")}</RefusalBanner>}
 
             {edit && (
-              <Banner tone="info" icon={Info} title={canUpdateInPlace ? "Restart policy changes apply right away" : "Applying recreates this container"}>
-                {canUpdateInPlace ? "Other changes recreate it with the same name. " : "It keeps its name. "}
-                Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Quayside restores the previous one.
+              <Banner tone="info" icon={Info} title={canUpdateInPlace ? t("run.edit.inPlace.title", "Restart policy changes apply right away") : t("run.edit.recreate.title", "Applying recreates this container")}>
+                {canUpdateInPlace
+                  ? t("run.edit.inPlace.body", "Other changes recreate it with the same name. Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Quayside restores the previous one.")
+                  : t("run.edit.recreate.body", "It keeps its name. Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Quayside restores the previous one.")}
               </Banner>
             )}
 
             {!edit && (
               <TextField className="field" value={name} onChange={setName} name="container-name">
-                <Label className="field-label">Name</Label>
-                <Input className="input mono" placeholder="Leave empty for a generated name…" spellCheck={false} autoComplete="off" />
+                <Label className="field-label">{t("run.name.label", "Name")}</Label>
+                <Input className="input mono" placeholder={t("run.name.placeholder", "Leave empty for a generated name…")} spellCheck={false} autoComplete="off" />
               </TextField>
             )}
 
             <fieldset className="run-section" data-section="ports">
-              <legend className="field-label">Ports</legend>
+              <legend className="field-label">{t("run.ports.label", "Ports")}</legend>
               <Text className="field-description">
-                Publish container ports to {platform === "windows" ? "Windows" : "this computer"}. Leave the host port empty to pick a free one.
+                {t("run.ports.hint", { windows: "Publish container ports to Windows. Leave the host port empty to pick a free one.", other: "Publish container ports to this computer. Leave the host port empty to pick a free one." }, { select: platform })}
               </Text>
               {ports.map((row) => {
                 const problem = submitted || row.host || row.container ? portProblem(row) : null;
@@ -400,9 +402,9 @@ export function RunDialog({
                     <div className="run-row run-row-port">
                       <Input
                         className="input mono"
-                        aria-label="Host port"
+                        aria-label={t("run.ports.host", "Host port")}
                         inputMode="numeric"
-                        placeholder="Host…"
+                        placeholder={t("run.ports.hostPlaceholder", "Host…")}
                         value={row.host}
                         onChange={(e) => update({ host: e.target.value })}
                         aria-invalid={!!problem || undefined}
@@ -412,14 +414,14 @@ export function RunDialog({
                       </span>
                       <Input
                         className="input mono"
-                        aria-label="Container port"
+                        aria-label={t("run.ports.container", "Container port")}
                         inputMode="numeric"
-                        placeholder="Container…"
+                        placeholder={t("run.ports.containerPlaceholder", "Container…")}
                         value={row.container}
                         onChange={(e) => update({ container: e.target.value })}
                       />
                       <Segmented
-                        label="Protocol"
+                        label={t("run.ports.protocol", "Protocol")}
                         value={row.protocol}
                         onChange={(protocol) => update({ protocol })}
                         options={[
@@ -427,7 +429,7 @@ export function RunDialog({
                           { id: "udp", label: "UDP" },
                         ]}
                       />
-                      <IconButton size="sm" label="Remove port" icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
+                      <IconButton size="sm" label={t("run.ports.remove", "Remove port")} icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
                     </div>
                     {problem && (
                       <p className="field-error" role="alert">
@@ -444,12 +446,12 @@ export function RunDialog({
                 );
               })}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setPorts((list) => [...list, { id: newId(), host: "", container: "", protocol: "tcp" }])}>
-                Add Port
+                {t("run.ports.add", "Add Port")}
               </Button>
             </fieldset>
 
             <fieldset className="run-section">
-              <legend className="field-label">Environment variables</legend>
+              <legend className="field-label">{t("run.env.label", "Environment variables")}</legend>
               {!edit && passed && (
                 <p className="run-passed" role="note">
                   <ShieldCheck className="run-passed-icon" size={14} aria-hidden="true" />
@@ -464,25 +466,25 @@ export function RunDialog({
                 return (
                   <div key={row.id} className="run-row-wrap">
                     <div className="run-row run-row-env">
-                      <Input className="input mono" aria-label="Variable name" placeholder="NAME…" value={row.key} onChange={(e) => update({ key: e.target.value })} spellCheck={false} />
+                      <Input className="input mono" aria-label={t("run.env.name", "Variable name")} placeholder={t("run.env.namePlaceholder", "NAME…")} value={row.key} onChange={(e) => update({ key: e.target.value })} spellCheck={false} />
                       <span className="subtle" aria-hidden="true">
                         =
                       </span>
-                      <Input className="input mono" aria-label="Value" placeholder="value…" value={row.value} onChange={(e) => update({ value: e.target.value })} spellCheck={false} autoComplete="off" />
-                      <IconButton size="sm" label="Remove variable" icon={X} onPress={() => setEnv((list) => list.filter((e) => e.id !== row.id))} />
+                      <Input className="input mono" aria-label={t("run.env.value", "Value")} placeholder={t("run.env.valuePlaceholder", "value…")} value={row.value} onChange={(e) => update({ value: e.target.value })} spellCheck={false} autoComplete="off" />
+                      <IconButton size="sm" label={t("run.env.remove", "Remove variable")} icon={X} onPress={() => setEnv((list) => list.filter((e) => e.id !== row.id))} />
                     </div>
                     {problem && <p className="field-error">{problem}</p>}
                   </div>
                 );
               })}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setEnv((list) => [...list, { id: newId(), key: "", value: "" }])}>
-                Add Variable
+                {t("run.env.add", "Add Variable")}
               </Button>
             </fieldset>
 
             <fieldset className="run-section">
-              <legend className="field-label">Volumes</legend>
-              <Text className="field-description">{mountsElsewhere ?? `Mount a named volume, or a folder like ${FOLDER_EXAMPLE}.`}</Text>
+              <legend className="field-label">{t("run.volumes.label", "Volumes")}</legend>
+              <Text className="field-description">{mountsElsewhere ?? t("run.volumes.hint", "Mount a named volume, or a folder like {{example}}.", { example: FOLDER_EXAMPLE })}</Text>
               <datalist id={volumeListId}>
                 {(volumes.data ?? []).map((v) => (
                   <option key={v.name} value={v.name} />
@@ -494,58 +496,56 @@ export function RunDialog({
                 return (
                   <div key={row.id} className="run-row-wrap">
                     <div className="run-row run-row-volume">
-                      <Input className="input mono" aria-label="Volume or folder" placeholder="Volume or folder…" list={volumeListId} value={row.source} onChange={(e) => update({ source: e.target.value })} spellCheck={false} />
+                      <Input className="input mono" aria-label={t("run.volumes.source", "Volume or folder")} placeholder={t("run.volumes.sourcePlaceholder", "Volume or folder…")} list={volumeListId} value={row.source} onChange={(e) => update({ source: e.target.value })} spellCheck={false} />
                       <span className="subtle" aria-hidden="true">
                         →
                       </span>
-                      <Input className="input mono" aria-label="Path in container" placeholder={onWindows ? String.raw`C:\data…` : "/data…"} value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
+                      <Input className="input mono" aria-label={t("run.volumes.target", "Path in container")} placeholder={onWindows ? String.raw`C:\data…` : "/data…"} value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
                       <Checkbox className="checkbox" isSelected={row.readOnly} onChange={(readOnly) => update({ readOnly })}>
                         {({ isSelected }) => (
                           <>
                             <span className="checkbox-box" aria-hidden="true">
                               {isSelected && <Check size={12} strokeWidth={3} />}
                             </span>
-                            Read-only
+                            {t("run.volumes.readOnly", "Read-only")}
                           </>
                         )}
                       </Checkbox>
-                      <IconButton size="sm" label="Remove volume" icon={X} onPress={() => setMounts((list) => list.filter((m) => m.id !== row.id))} />
+                      <IconButton size="sm" label={t("run.volumes.remove", "Remove volume")} icon={X} onPress={() => setMounts((list) => list.filter((m) => m.id !== row.id))} />
                     </div>
                     {problem && <p className="field-error">{problem}</p>}
                   </div>
                 );
               })}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setMounts((list) => [...list, { id: newId(), source: "", target: "", readOnly: false }])}>
-                Add Volume
+                {t("run.volumes.add", "Add Volume")}
               </Button>
             </fieldset>
 
             {secretsOk && <SecretsField rows={secretRows} names={secretNames} submitted={submitted} onChange={setSecretRows} newRow={() => ({ id: newId(), name: "", env: false, target: null })} />}
 
             <TextField className="field" value={command} onChange={setCommand} name="command">
-              <Label className="field-label">Command</Label>
-              <Input className="input mono" placeholder={config?.Cmd?.length ? `${config.Cmd.join(" ")}…` : "Arguments after the image…"} spellCheck={false} autoComplete="off" />
+              <Label className="field-label">{t("run.command.label", "Command")}</Label>
+              <Input className="input mono" placeholder={config?.Cmd?.length ? `${config.Cmd.join(" ")}…` : t("run.command.placeholder", "Arguments after the image…")} spellCheck={false} autoComplete="off" />
               <Text slot="description" className="field-description">
                 {defaultCommand ? (
-                  <>
-                    Leave empty to use the image's default: <span className="mono">{defaultCommand}</span>
-                  </>
+                  <T id="run.command.hintDefault" message="Leave empty to use the image's default: {{command}}" values={{ command: <span className="mono">{defaultCommand}</span> }} />
                 ) : (
-                  "Leave empty to use the image's default command."
+                  t("run.command.hint", "Leave empty to use the image's default command.")
                 )}
               </Text>
             </TextField>
 
             <fieldset className="run-section" data-section="limits">
-              <legend className="field-label">Limits</legend>
+              <legend className="field-label">{t("run.limits.label", "Limits")}</legend>
               <div className="run-row run-row-limits">
                 <TextField className="field" value={cpus} onChange={setCpus} name="cpus" isDisabled={!!limitsUnsupported && !cpus}>
-                  <Label className="field-label-sm">CPUs</Label>
-                  <Input className="input mono" inputMode="decimal" placeholder="No limit…" />
+                  <Label className="field-label-sm">{t("run.limits.cpus", "CPUs")}</Label>
+                  <Input className="input mono" inputMode="decimal" placeholder={t("run.limits.none", "No limit…")} />
                 </TextField>
                 <TextField className="field" value={memory} onChange={setMemory} name="memory" isDisabled={!!limitsUnsupported && !memory}>
-                  <Label className="field-label-sm">Memory (MB)</Label>
-                  <Input className="input mono" inputMode="numeric" placeholder="No limit…" />
+                  <Label className="field-label-sm">{t("run.limits.memory", "Memory (MB)")}</Label>
+                  <Input className="input mono" inputMode="numeric" placeholder={t("run.limits.none", "No limit…")} />
                 </TextField>
               </div>
               {limitsUnsupported && <p className="field-description">{limitsUnsupported}</p>}
@@ -599,43 +599,43 @@ export function RunDialog({
 
             {isolating.length > 0 && (
               <div className="field">
-                <span className="field-label">Kernel</span>
+                <span className="field-label">{t("run.kernel.label", "Kernel")}</span>
                 <Segmented
-                  label="Kernel"
+                  label={t("run.kernel.label", "Kernel")}
                   value={runtime}
                   onChange={setRuntime}
-                  options={[{ id: "", label: "Engine's Own" }, ...isolating.map((r) => ({ id: r.name!, label: runtimeLabel(r.kind, r.name) }))]}
+                  options={[{ id: "", label: t("run.kernel.engine", "Engine's Own") }, ...isolating.map((r) => ({ id: r.name!, label: runtimeLabel(r.kind, r.name) }))]}
                 />
-                <Text className="field-description">A runtime here gives the container its own kernel. Some images need features it doesn't have.</Text>
+                <Text className="field-description">{t("run.kernel.hint", "A runtime here gives the container its own kernel. Some images need features it doesn't have.")}</Text>
               </div>
             )}
 
             <div className="field" data-section="restart">
               <span className="field-label" id="restart-label">
-                Restart
+                {t("run.restart.label", "Restart")}
               </span>
               <Segmented<Restart>
-                label="Restart policy"
+                label={t("run.restart.policy", "Restart policy")}
                 value={restart}
                 onChange={setRestart}
                 options={[
-                  { id: "no", label: "Never" },
-                  { id: "on-failure", label: "On Failure" },
-                  { id: "unless-stopped", label: "Unless Stopped" },
-                  { id: "always", label: "Always" },
+                  { id: "no", label: t("run.restart.no", "Never") },
+                  { id: "on-failure", label: t("run.restart.onFailure", "On Failure") },
+                  { id: "unless-stopped", label: t("run.restart.unlessStopped", "Unless Stopped") },
+                  { id: "always", label: t("run.restart.always", "Always") },
                 ]}
               />
             </div>
 
             <div className="dialog-actions">
               <p className="dialog-progress" role="status" aria-live="polite">
-                {phase ? phaseText[phase] : ""}
+                {phase ? phaseText(t)[phase] : ""}
               </p>
               <Button onPress={onClose} isDisabled={pending}>
-                Cancel
+                {t("run.cancel", "Cancel")}
               </Button>
               <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending} isDisabled={!!refusal}>
-                {edit ? "Apply Changes" : "Run Container"}
+                {edit ? t("run.apply", "Apply Changes") : t("run.submit", "Run Container")}
               </Button>
             </div>
           </form>

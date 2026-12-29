@@ -1,3 +1,4 @@
+import { useT } from "../lib/i18n";
 import type { ManagedUpdate } from "../lib/updates";
 import { Snippet } from "./Snippet";
 
@@ -6,5 +7,6 @@ import { Snippet } from "./Snippet";
  * so it loads on first use rather than with the window: the snippet brings syntax highlighting.
  */
 export default function UpdateCommand({ managed }: { managed: ManagedUpdate }) {
-  return managed.command ? <Snippet text={managed.command} lang={managed.shell} label="Copy Command" ariaLabel={`Command that updates Quayside with ${managed.by}`} /> : null;
+  const t = useT();
+  return managed.command ? <Snippet text={managed.command} lang={managed.shell} label={t("updateCommand.copy", "Copy Command")} ariaLabel={t("updateCommand.label", "Command that updates Quayside with {{by}}", { by: managed.by })} /> : null;
 }

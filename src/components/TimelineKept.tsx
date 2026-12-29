@@ -6,11 +6,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useActivity } from "../lib/activity";
 import type { EngineErrorPayload } from "../lib/api";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { STATUS_KEY, timelineApi, useTimelineStatus } from "../lib/timeline";
 import { Button } from "./ui";
 
 export function TimelineKept({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const titleId = useId();
   const status = useTimelineStatus();
   const client = useQueryClient();
@@ -21,7 +23,7 @@ export function TimelineKept({ onDone }: { onDone: () => void }) {
   if (!kept) {
     return (
       <p className="labs-kept-none" role="status">
-        Recording stopped. The change timeline kept nothing, so there's nothing to delete.
+        {t("timelineKept.nothing", "Recording stopped. The change timeline kept nothing, so there's nothing to delete.")}
       </p>
     );
   }
@@ -30,10 +32,10 @@ export function TimelineKept({ onDone }: { onDone: () => void }) {
     try {
       client.setQueryData(STATUS_KEY, await timelineApi.clear());
       void client.invalidateQueries({ predicate: (q) => q.queryKey[1] === "timeline" });
-      notify({ tone: "ok", title: "Deleted the recorded changes" }, "info");
+      notify({ tone: "ok", title: t("timelineKept.deleted", "Deleted the recorded changes") }, "info");
       onDone();
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't delete the recorded changes", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("timelineKept.deleteFailed", "Couldn't delete the recorded changes"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setBusy(false);
     }
@@ -52,20 +54,26 @@ export function TimelineKept({ onDone }: { onDone: () => void }) {
       }}
     >
       <p className="labs-confirm-title" id={titleId}>
-        Delete what it recorded?
+        {t("timelineKept.title", "Delete what it recorded?")}
       </p>
       <div id={`${titleId}-detail`} className="labs-confirm-detail">
         <p>
-          Recording stopped. Quayside still keeps {formatBytes(kept.bytes)} it recorded for {pluralize(kept.files, "app or container", "apps and containers")}, and the Timeline tabs show it again if you
-          turn the change timeline back on. Otherwise it goes after 30 days.
+          {t(
+            "timelineKept.detail",
+            {
+              one: "Recording stopped. Quayside still keeps {{size}} it recorded for {{count}} app or container, and the Timeline tabs show it again if you turn the change timeline back on. Otherwise it goes after 30 days.",
+              other: "Recording stopped. Quayside still keeps {{size}} it recorded for {{count}} apps and containers, and the Timeline tabs show it again if you turn the change timeline back on. Otherwise it goes after 30 days.",
+            },
+            { count: kept.files, size: formatBytes(kept.bytes) },
+          )}
         </p>
       </div>
       <div className="labs-confirm-actions">
         <Button size="sm" autoFocus isDisabled={busy} onPress={onDone}>
-          Keep It
+          {t("timelineKept.keep", "Keep It")}
         </Button>
         <Button size="sm" variant="danger" isPending={busy} isDisabled={busy} onPress={() => void remove()}>
-          Delete Recorded Changes
+          {t("timelineKept.delete", "Delete Recorded Changes")}
         </Button>
       </div>
     </div>

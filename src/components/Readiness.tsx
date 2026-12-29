@@ -10,31 +10,31 @@ import { CopyButton } from "./DetailLayout";
 import { useActivity } from "../lib/activity";
 import { craftApi, verdictText, type ReadinessAction, type ReadinessItem, type ReadinessStatus } from "../lib/craft";
 import { useActiveKind } from "../lib/engine";
+import { t, useT } from "../lib/i18n";
 import { api } from "../lib/api";
 
 export const STATUS: Record<ReadinessStatus, LampSpec> = {
-  pass: { tone: "ok", label: "Passes", icon: CircleCheck },
-  warn: { tone: "warn", label: "Warning", icon: TriangleExclamationPoint },
-  fail: { tone: "danger", label: "Fix first", icon: CircleX },
-  info: { tone: "info", label: "Note", icon: Info },
-  unknown: { tone: "idle", label: "Not checked", icon: CircleHelp },
+  pass: { tone: "ok", get label() { return t("readiness.status.pass", "Passes"); }, icon: CircleCheck },
+  warn: { tone: "warn", get label() { return t("readiness.status.warn", "Warning"); }, icon: TriangleExclamationPoint },
+  fail: { tone: "danger", get label() { return t("readiness.status.fail", "Fix first"); }, icon: CircleX },
+  info: { tone: "info", get label() { return t("readiness.status.info", "Note"); }, icon: Info },
+  unknown: { tone: "idle", get label() { return t("readiness.status.unknown", "Not checked"); }, icon: CircleHelp },
 };
 
-const TABS: Record<string, string> = { config: "Config", layers: "Layers", efficiency: "Efficiency", security: "Security", packages: "Packages" };
-
 function ItemRow({ item, onAction, busy }: { item: ReadinessItem; onAction: (a: ReadinessAction) => void; busy: (a: ReadinessAction) => boolean }) {
+  const t = useT();
   const a = item.action;
   const label = !a
     ? null
     : a.kind === "readLayers"
       ? busy(a)
-        ? "Reading Layers…"
-        : "Read Layers"
+        ? t("readiness.action.readingLayers", "Reading Layers…")
+        : t("readiness.action.readLayers", "Read Layers")
       : a.kind === "scan"
-        ? "Scan Now"
+        ? t("readiness.action.scan", "Scan Now")
         : a.kind === "listPackages"
-          ? "List Packages"
-          : `Open ${TABS[a.tab] ?? a.tab}`;
+          ? t("readiness.action.listPackages", "List Packages")
+          : t("readiness.action.openTab", { config: "Open Config", layers: "Open Layers", efficiency: "Open Efficiency", security: "Open Security", packages: "Open Packages", other: "Open {{tab}}" }, { select: a.tab, tab: a.tab });
   return (
     <li className="ready-item" data-status={item.status}>
       <Lamp spec={STATUS[item.status]} hideLabel />
@@ -46,7 +46,7 @@ function ItemRow({ item, onAction, busy }: { item: ReadinessItem; onAction: (a: 
         <p className="ready-item-detail">{item.detail}</p>
         {item.fix && (
           <p className="ready-item-fix">
-            <strong>Fix: </strong>
+            <strong>{t("readiness.item.fix", "Fix:")} </strong>
             {item.fix}
           </p>
         )}
@@ -62,7 +62,7 @@ function ItemRow({ item, onAction, busy }: { item: ReadinessItem; onAction: (a: 
             <pre className="mono" translate="no">
               {item.snippet}
             </pre>
-            <CopyButton value={item.snippet} label="Copy the snippet" />
+            <CopyButton value={item.snippet} label={t("readiness.item.copySnippet", "Copy the snippet")} />
           </div>
         )}
       </div>
@@ -80,6 +80,7 @@ function ItemRow({ item, onAction, busy }: { item: ReadinessItem; onAction: (a: 
  * action that fixes or finds out. Reading layers, scanning and listing packages run as jobs.
  */
 export function ImageReadiness({ reference, imageId, openTab }: { reference: string; imageId: string; openTab: (tab: string) => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
@@ -106,7 +107,7 @@ export function ImageReadiness({ reference, imageId, openTab }: { reference: str
       queryClient.setQueryData(key, await craftApi.readiness(engine, reference, true, jobId));
     } catch (e) {
       const err = e as { code?: string; message: string };
-      if (err.code !== "cancelled") notify({ tone: "danger", title: "Couldn't read the image's layers", description: err.message }, "failure");
+      if (err.code !== "cancelled") notify({ tone: "danger", title: t("readiness.readLayersFailed", "Couldn't read the image's layers"), description: err.message }, "failure");
     } finally {
       setReading(null);
     }
@@ -119,10 +120,10 @@ export function ImageReadiness({ reference, imageId, openTab }: { reference: str
   };
   const busy = (a: ReadinessAction) => (a.kind === "readLayers" ? !!reading : a.kind === "scan" ? scanning : a.kind === "listPackages" ? packages.busy : false);
 
-  if (readiness.isPending) return <SkeletonRows rows={6} label="Checking whether the image is ready to publish" />;
+  if (readiness.isPending) return <SkeletonRows rows={6} label={t("readiness.checking", "Checking whether the image is ready to publish")} />;
   if (readiness.error) {
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't check this image" actions={<Button onPress={() => void readiness.refetch()}>Try Again</Button>}>
+      <Banner tone="danger" icon={TriangleExclamationPoint} title={t("readiness.checkFailed", "Couldn't check this image")} actions={<Button onPress={() => void readiness.refetch()}>{t("readiness.retry", "Try Again")}</Button>}>
         {readiness.error.message}
       </Banner>
     );
@@ -134,12 +135,12 @@ export function ImageReadiness({ reference, imageId, openTab }: { reference: str
         {r.ready ? <CircleCheck size={22} aria-hidden="true" /> : <CircleX size={22} aria-hidden="true" />}
         <div>
           <p className="ready-verdict-title">{verdictText(r)}</p>
-          <p className="subtle">Quayside's own checks of its configuration, history, files, scan and SBOM. Nothing leaves this computer.</p>
+          <p className="subtle">{t("readiness.verdict.note", "Quayside's own checks of its configuration, history, files, scan and SBOM. Nothing leaves this computer.")}</p>
         </div>
         {!r.layersRead && (
           // Not isPending: the button goes away once the layers are read, before a pending button could announce it's done.
           <Button icon={ScanSearch} isDisabled={!!reading} onPress={() => void readLayers()}>
-            {reading ? "Reading Layers…" : "Read Layers"}
+            {reading ? t("readiness.action.readingLayers", "Reading Layers…") : t("readiness.action.readLayers", "Read Layers")}
           </Button>
         )}
       </div>
@@ -159,7 +160,7 @@ export function ImageReadiness({ reference, imageId, openTab }: { reference: str
         {r.base && (
           <section className="ready-group" aria-labelledby="ready-base">
             <h3 id="ready-base" className="ready-group-title">
-              Base image
+              {t("readiness.base", "Base image")}
             </h3>
             <BaseAdvicePanel image={r.base} />
           </section>

@@ -13,6 +13,7 @@ import { useAiOn } from "../lib/ai";
 import { toggleAsk, useAsk } from "../lib/ask";
 import { bindListener } from "../lib/listen";
 import { docsUrl } from "../lib/docs";
+import { useT } from "../lib/i18n";
 import { ariaShortcut, isMac, platform, shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
 import { BrandMark, GitHubMark } from "./art";
@@ -23,13 +24,15 @@ export const REPO_URL = "https://github.com/IEvangelist/quayside";
 
 /** Opens a new issue with the environment already filled in, so reports arrive with context. */
 function ReportBug() {
+  const t = useT();
   const { activeInfo } = useEngine();
   return (
     <IconButton
-      label="Report a bug"
-      tooltip="Report a bug on GitHub"
+      label={t("titleBar.reportBug.label", "Report a bug")}
+      tooltip={t("titleBar.reportBug.tooltip", "Report a bug on GitHub")}
       icon={Bug}
       onPress={async () => {
+        // i18n-ignore-start: the issue is for the project's maintainers, in English
         const version = await getVersion().catch(() => "unknown");
         const engine = activeInfo ? `${activeInfo.displayName}${"version" in activeInfo.state && activeInfo.state.version ? ` ${activeInfo.state.version}` : ""}` : "no engine selected";
         const body = [
@@ -45,6 +48,7 @@ function ReportBug() {
           "---",
           `Quayside ${version} · ${engine} · ${navigator.platform || "unknown OS"}`,
         ].join("\n");
+        // i18n-ignore-end
         void openUrl(`${REPO_URL}/issues/new?${new URLSearchParams({ body })}`);
       }}
     />
@@ -53,22 +57,23 @@ function ReportBug() {
 
 /** Opens the docs page for the screen you're on. */
 function DocsButton() {
+  const t = useT();
   const { pathname } = useLocation();
-  return <IconButton label="Documentation" tooltip="Docs for this page" icon={BookOpen} onPress={() => void openUrl(docsUrl(pathname))} />;
+  return <IconButton label={t("titleBar.docs.label", "Documentation")} tooltip={t("titleBar.docs.tooltip", "Docs for this page")} icon={BookOpen} onPress={() => void openUrl(docsUrl(pathname))} />;
 }
 
-const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = {
-  system: { label: "System", icon: Monitor, next: "light" },
-  light: { label: "Light", icon: Sun, next: "dark" },
-  dark: { label: "Dark", icon: Moon, next: "system" },
+const THEMES: Record<Theme, { icon: LucideIcon; next: Theme }> = {
+  system: { icon: Monitor, next: "light" },
+  light: { icon: Sun, next: "dark" },
+  dark: { icon: Moon, next: "system" },
 };
 
 /** Cycles System, Light and Dark; the icon shows the current mode. Cross-fades unless motion is reduced. */
 function ThemeToggle() {
+  const t = useT();
   const { preferences, update, managed } = usePreferences();
   const reduced = useReducedMotion();
   const current = THEMES[preferences.theme];
-  const next = THEMES[current.next];
   const locked = "theme" in managed.locked;
   const apply = () => {
     flushSync(() => update({ theme: current.next }));
@@ -76,8 +81,8 @@ function ThemeToggle() {
   };
   return (
     <IconButton
-      label={locked ? `Theme: ${current.label}, set by your organization` : `Theme: ${current.label}. Switch to ${next.label}`}
-      tooltip={locked ? `${current.label} theme · set by your organization` : `${current.label} theme · switch to ${next.label}`}
+      label={locked ? t("titleBar.theme.lockedLabel", { light: "Theme: Light, set by your organization", dark: "Theme: Dark, set by your organization", other: "Theme: System, set by your organization" }, { select: preferences.theme }) : t("titleBar.theme.label", { light: "Theme: Light. Switch to Dark", dark: "Theme: Dark. Switch to System", other: "Theme: System. Switch to Light" }, { select: preferences.theme })}
+      tooltip={locked ? t("titleBar.theme.lockedTooltip", { light: "Light theme · set by your organization", dark: "Dark theme · set by your organization", other: "System theme · set by your organization" }, { select: preferences.theme }) : t("titleBar.theme.tooltip", { light: "Light theme · switch to Dark", dark: "Dark theme · switch to System", other: "System theme · switch to Light" }, { select: preferences.theme })}
       icon={current.icon}
       isDisabled={locked}
       onPress={() => {
@@ -97,6 +102,7 @@ export const canGoBack = () => historyIndex() > 0;
  * mouse's side buttons do the same.
  */
 function HistoryNav() {
+  const t = useT();
   const navigate = useNavigate();
   const location = useLocation();
   const type = useNavigationType();
@@ -121,9 +127,9 @@ function HistoryNav() {
   }, [navigate]);
 
   return (
-    <div className="history-nav" role="group" aria-label="History">
-      <IconButton size="sm" icon={ArrowLeft} label="Back" tooltip={`Back (${shortcutText("Alt+←")})`} isDisabled={!back} onPress={() => navigate(-1)} />
-      <IconButton size="sm" icon={ArrowRight} label="Forward" tooltip={`Forward (${shortcutText("Alt+→")})`} isDisabled={!forward} onPress={() => navigate(1)} />
+    <div className="history-nav" role="group" aria-label={t("titleBar.history.label", "History")}>
+      <IconButton size="sm" icon={ArrowLeft} label={t("titleBar.history.back", "Back")} tooltip={t("titleBar.history.backTooltip", "Back ({{keys}})", { keys: shortcutText("Alt+←") })} isDisabled={!back} onPress={() => navigate(-1)} />
+      <IconButton size="sm" icon={ArrowRight} label={t("titleBar.history.forward", "Forward")} tooltip={t("titleBar.history.forwardTooltip", "Forward ({{keys}})", { keys: shortcutText("Alt+→") })} isDisabled={!forward} onPress={() => navigate(1)} />
     </div>
   );
 }
@@ -150,6 +156,7 @@ function CaptionButtons({ native = false }: { native?: boolean }) {
 }
 
 function CaptionButtonRow() {
+  const t = useT();
   const appWindow = useMemo(getCurrentWindow, []);
   const [maximized, setMaximized] = useState(false);
   const snapTimer = useRef<number | undefined>(undefined);
@@ -158,6 +165,7 @@ function CaptionButtonRow() {
     let disposed = false;
     const sync = () => void appWindow.isMaximized().then((m) => !disposed && setMaximized(m), () => undefined);
     sync();
+    // i18n-ignore: the listener's name in the diagnostics log
     const resized = bindListener(appWindow.onResized(sync), "window resize");
     return () => {
       disposed = true;
@@ -169,12 +177,12 @@ function CaptionButtonRow() {
 
   return (
     <div className="caption-buttons">
-      <AriaButton className="caption-button" aria-label="Minimize" excludeFromTabOrder onPress={() => void appWindow.minimize()}>
+      <AriaButton className="caption-button" aria-label={t("titleBar.window.minimize", "Minimize")} excludeFromTabOrder onPress={() => void appWindow.minimize()}>
         <CaptionGlyph name="minimize" />
       </AriaButton>
       <AriaButton
         className="caption-button"
-        aria-label={maximized ? "Restore" : "Maximize"}
+        aria-label={maximized ? t("titleBar.window.restore", "Restore") : t("titleBar.window.maximize", "Maximize")}
         excludeFromTabOrder
         onPress={() => {
           cancelSnap();
@@ -191,7 +199,7 @@ function CaptionButtonRow() {
       >
         <CaptionGlyph name={maximized ? "restore" : "maximize"} />
       </AriaButton>
-      <AriaButton className="caption-button caption-close" aria-label="Close" excludeFromTabOrder onPress={() => void appWindow.close()}>
+      <AriaButton className="caption-button caption-close" aria-label={t("titleBar.window.close", "Close")} excludeFromTabOrder onPress={() => void appWindow.close()}>
         <CaptionGlyph name="close" />
       </AriaButton>
     </div>
@@ -203,12 +211,13 @@ function CaptionButtonRow() {
  * to set it up instead. Only with an engine, since the dock works on the active one.
  */
 function AskButton() {
+  const t = useT();
   const { active } = useEngine();
   const aiOn = useAiOn();
   const { open } = useAsk();
   const navigate = useNavigate();
   if (!active) return null;
-  const label = aiOn ? "Ask Quayside" : "Set up AI to ask Quayside";
+  const label = aiOn ? t("titleBar.ask.label", "Ask Quayside") : t("titleBar.ask.setUp", "Set up AI to ask Quayside");
   return (
     <TooltipTrigger delay={500}>
       <AriaButton
@@ -221,7 +230,7 @@ function AskButton() {
         <Sparkles size={16} aria-hidden="true" />
       </AriaButton>
       <Tooltip className="tooltip" offset={6}>
-        {aiOn ? `Ask Quayside (${shortcutText("Ctrl+J")})` : label}
+        {aiOn ? t("titleBar.ask.tooltip", "Ask Quayside ({{keys}})", { keys: shortcutText("Ctrl+J") }) : label}
       </Tooltip>
     </TooltipTrigger>
   );
@@ -234,6 +243,7 @@ export function BareTitleBar() {
       <div className="titlebar-brand" data-tauri-drag-region>
         <BrandMark size={18} />
         <span className="titlebar-name" data-tauri-drag-region>
+          {/* i18n-ignore: the product's name */}
           Quayside
         </span>
       </div>
@@ -250,12 +260,14 @@ export function BareTitleBar() {
  * dimmed when inactive, and the Snap Layouts flyout when hovering maximize.
  */
 export function TitleBar() {
+  const t = useT();
   const appWindow = useMemo(getCurrentWindow, []);
   const { setPaletteOpen } = useUi();
   const [focused, setFocused] = useState(true);
   const { preferences } = usePreferences();
   const native = platform === "linux" && preferences.nativeTitleBar;
 
+  // i18n-ignore: the listener's name in the diagnostics log
   useEffect(() => bindListener(appWindow.onFocusChanged(({ payload }) => setFocused(payload)), "window focus"), [appWindow]);
   useEffect(() => {
     if (platform === "linux") void appWindow.setDecorations(native).catch(() => undefined);
@@ -266,6 +278,7 @@ export function TitleBar() {
       <div className="titlebar-brand" data-tauri-drag-region>
         <BrandMark size={18} />
         <span className="titlebar-name" data-tauri-drag-region>
+          {/* i18n-ignore: the product's name */}
           Quayside
         </span>
         <HistoryNav />
@@ -273,8 +286,9 @@ export function TitleBar() {
       <div className="titlebar-center" data-tauri-drag-region>
         <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-keyshortcuts={ariaShortcut("Control+K")}>
           <Search size={14} aria-hidden="true" />
-          <span className="titlebar-search-text">Search or run a command…</span>
+          <span className="titlebar-search-text">{t("titleBar.search", "Search or run a command…")}</span>
           <span className="titlebar-search-kbd" aria-hidden="true">
+            {/* i18n-ignore: key names */}
             <Kbd keys={["Ctrl", "K"]} />
           </span>
         </AriaButton>
@@ -285,11 +299,11 @@ export function TitleBar() {
           <ReportBug />
           <DocsButton />
           <TooltipTrigger delay={500}>
-            <AriaButton className="btn btn-icon btn-quiet" aria-label="Quayside on GitHub" onPress={() => void openUrl(REPO_URL)}>
+            <AriaButton className="btn btn-icon btn-quiet" aria-label={t("titleBar.github", "Quayside on GitHub")} onPress={() => void openUrl(REPO_URL)}>
               <GitHubMark size={16} />
             </AriaButton>
             <Tooltip className="tooltip" offset={6}>
-              Quayside on GitHub
+              {t("titleBar.github", "Quayside on GitHub")}
             </Tooltip>
           </TooltipTrigger>
           <ThemeToggle />

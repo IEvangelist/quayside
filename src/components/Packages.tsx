@@ -8,20 +8,22 @@ import { Button as AriaButton, Link } from "react-aria-components";
 import { api, type ImagePackage, type SbomFormat } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatDateTime, formatRelative } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { countTypes, packageRows, packageType, type PackageRow } from "../lib/packages";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
 import { NoResults } from "./NoResults";
 import { ActionMenu, Button, EmptyState, IconButton, SearchFilter, SkeletonRows } from "./ui";
 
+// i18n-ignore-start: a tool and its maker's names, its WinGet id and its docs
 const SYFT = {
   name: "Syft",
   maker: "Anchore",
-  size: "about 30 MB",
   winget: "Anchore.Syft",
   docs: "https://github.com/anchore/syft#installation",
 };
+// i18n-ignore-end
 
 const EXPORTS: { id: Exclude<SbomFormat, "syft">; label: string; ext: string; filter: string }[] = [
   { id: "cyclonedx", label: "CycloneDX JSON", ext: "cdx.json", filter: "CycloneDX JSON" },
@@ -35,6 +37,8 @@ const HEAD = 32;
 
 /** Images whose packages are on screen; listing them finishes without a toast. */
 const watching = new Map<string, number>();
+const listJobs = new Map<string, string>();
+let syftJob: string | null = null;
 
 function useWatching(imageId: string) {
   useEffect(() => {
@@ -53,20 +57,21 @@ export function useSbomTool() {
 
 /** Getting Syft runs as an Activity job, like the scanners. */
 export function useSyftInstall() {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { runTask, jobs } = useActivity();
   const { confirm } = useUi();
-  const getting = jobs.some((j) => j.title === "Get Syft" && j.status === "running");
+  const getting = jobs.some((j) => j.id === syftJob && j.status === "running");
   const install = async () => {
     const ok = await confirm({
-      title: "Get Syft?",
-      body: `Quayside downloads Syft, ${SYFT.maker}'s open source SBOM tool (${SYFT.size}), from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it from the Security page at any time.`,
-      confirmLabel: "Download Syft",
+      title: t("imagePackages.syft.confirmTitle", "Get Syft?"),
+      body: t("imagePackages.syft.confirmBody", "Quayside downloads Syft, Anchore's open source SBOM tool (about 30 MB), from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it from the Security page at any time."),
+      confirmLabel: t("imagePackages.syft.download", "Download Syft"),
     });
     if (!ok) return;
-    runTask(engine, "Get Syft", (id, onOutput) => api.sbomInstall(id, onOutput), {
-      title: "Syft is ready",
+    runTask(engine, t("imagePackages.syft.get", "Get Syft"), (id, onOutput) => ((syftJob = id), api.sbomInstall(id, onOutput)), {
+      title: t("imagePackages.syft.ready", "Syft is ready"),
       invalidate: [],
       // The tool isn't engine-scoped, so it's refreshed by its own key once the job is done.
       after: () => void queryClient.invalidateQueries({ queryKey: ["sbom", "tool"] }),
@@ -77,9 +82,11 @@ export function useSyftInstall() {
 
 /** Syft on the Security page: what it is, whether it's here, and Quayside's copy to remove. */
 export function SyftCard() {
+  const t = useT();
   const tool = useSbomTool();
   const { install, getting } = useSyftInstall();
   const queryClient = useQueryClient();
+  // i18n-ignore: a user agent token
   const isWindows = navigator.userAgent.includes("Windows");
   if (tool.isPending) return null;
   const here = tool.data;
@@ -87,9 +94,9 @@ export function SyftCard() {
     <section className="scanners" aria-labelledby="sbom-tool-title">
       <div className="scanners-head">
         <h2 id="sbom-tool-title" className="scanners-title">
-          Packages and SBOMs
+          {t("imagePackages.card.title", "Packages and SBOMs")}
         </h2>
-        <span className="subtle">Lists what's installed in an image and writes its SBOM. Grype scans then read the SBOM instead of the image.</span>
+        <span className="subtle">{t("imagePackages.card.intro", "Lists what's installed in an image and writes its SBOM. Grype scans then read the SBOM instead of the image.")}</span>
       </div>
       <ul className="scanner-list">
         <li className="scanner-row">
@@ -98,20 +105,21 @@ export function SyftCard() {
             <span className="scanner-name">
               <strong>{SYFT.name}</strong>
               <span className="subtle">{SYFT.maker}</span>
-              {here && <span className="scanner-tag">Installed</span>}
+              {here && <span className="scanner-tag">{t("imagePackages.card.installed", "Installed")}</span>}
             </span>
-            <span className="muted">Finds OS packages (apk, dpkg, rpm) and language packages (npm, pip, NuGet, Go, Cargo, Maven and more), and writes CycloneDX and SPDX SBOMs.</span>
+            <span className="muted">{t("imagePackages.card.about", "Finds OS packages (apk, dpkg, rpm) and language packages (npm, pip, NuGet, Go, Cargo, Maven and more), and writes CycloneDX and SPDX SBOMs.")}</span>
             {here ? (
               <span className="subtle num">
-                {here.version ? `Version ${here.version} · ` : ""}
-                {here.managed ? "Downloaded by Quayside" : "Installed on this machine"}
+                {here.version ? `${t("imagePackages.card.version", "Version {{version}}", { version: here.version })} · ` : ""}
+                {here.managed ? t("imagePackages.card.managed", "Downloaded by Quayside") : t("imagePackages.card.local", "Installed on this machine")}
               </span>
             ) : (
               isWindows && (
                 <span className="scanner-alt">
-                  <span className="subtle">Or install it yourself:</span>
+                  <span className="subtle">{t("imagePackages.card.orInstall", "Or install it yourself:")}</span>
+                  {/* i18n-ignore: a command */}
                   <code className="mono">winget install {SYFT.winget}</code>
-                  <CopyButton value={`winget install ${SYFT.winget}`} label="Copy the WinGet command for Syft" />
+                  <CopyButton value={`winget install ${SYFT.winget}`} label={t("imagePackages.card.copyWinget", "Copy the WinGet command for Syft")} />
                 </span>
               )
             )}
@@ -122,18 +130,18 @@ export function SyftCard() {
               <IconButton
                 size="sm"
                 icon={Trash}
-                label="Remove Quayside's copy of Syft"
-                tooltip="Remove Quayside's copy of Syft"
+                label={t("imagePackages.card.remove", "Remove Quayside's copy of Syft")}
+                tooltip={t("imagePackages.card.remove", "Remove Quayside's copy of Syft")}
                 onPress={() => void api.sbomUninstall().then(() => queryClient.invalidateQueries({ queryKey: ["sbom", "tool"] }))}
               />
             )
           ) : isWindows ? (
             <Button icon={Download} isPending={getting} isDisabled={getting} onPress={() => void install()}>
-              Get Syft
+              {t("imagePackages.syft.get", "Get Syft")}
             </Button>
           ) : (
             <Button icon={ExternalLink} onPress={() => void openUrl(SYFT.docs)}>
-              How to Install
+              {t("imagePackages.howToInstall", "How to Install")}
             </Button>
           )}
         </li>
@@ -144,15 +152,16 @@ export function SyftCard() {
 
 /** Lists an image's packages with Syft as an Activity job: the same job from the Packages tab and Compare. */
 export function useListPackages(reference: string, imageId: string) {
+  const t = useT();
   const engine = useActiveKind();
   const { runTask, jobs } = useActivity();
-  const title = `List packages in ${reference}`;
-  const busy = jobs.some((j) => j.kind === "task" && j.status === "running" && j.title === title);
+  const title = t("imagePackages.list.job", "List packages in {{reference}}", { reference });
+  const busy = jobs.some((j) => j.kind === "task" && j.status === "running" && j.id === listJobs.get(reference));
   useWatching(imageId);
   const generate = () =>
-    runTask(engine, title, (id, onOutput) => api.imagePackagesGenerate(engine, reference, imageId, id, onOutput).then(() => undefined), {
-      title: `Listed packages in ${reference}`,
-      action: { label: "View Packages", href: `/images/${encodeURIComponent(reference)}?tab=packages` },
+    runTask(engine, title, (id, onOutput) => (listJobs.set(reference, id), api.imagePackagesGenerate(engine, reference, imageId, id, onOutput).then(() => undefined)), {
+      title: t("imagePackages.list.done", "Listed packages in {{reference}}", { reference }),
+      action: { label: t("imagePackages.list.view", "View Packages"), href: `/images/${encodeURIComponent(reference)}?tab=packages` },
       invalidate: ["packages"],
       quiet: () => (watching.get(imageId) ?? 0) > 0 && document.visibilityState === "visible",
     });
@@ -161,6 +170,7 @@ export function useListPackages(reference: string, imageId: string) {
 
 /** An image's packages: its OS release, then every package grouped by type, filterable, with SBOM export. */
 export function ImagePackages({ reference, imageId }: { reference: string; imageId: string }) {
+  const t = useT();
   const engine = useActiveKind();
   const tool = useSbomTool();
   const { install, getting } = useSyftInstall();
@@ -172,45 +182,46 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
   const r = report.data;
   const types = useMemo(() => countTypes(r?.packages ?? []), [r]);
   const rows = useMemo(() => packageRows(r?.packages ?? [], query, only), [r, query, only]);
+  // i18n-ignore: a user agent token
   const isWindows = navigator.userAgent.includes("Windows");
 
   const exportSbom = async (format: (typeof EXPORTS)[number]) => {
-    const path = await save({ title: `Save the SBOM for ${reference}`, defaultPath: `${fileSafe(reference)}.${format.ext}`, filters: [{ name: format.filter, extensions: ["json"] }] });
+    const path = await save({ title: t("imagePackages.export.dialogTitle", "Save the SBOM for {{reference}}", { reference }), defaultPath: `${fileSafe(reference)}.${format.ext}`, filters: [{ name: format.filter, extensions: ["json"] }] });
     if (!path) return;
     try {
       await api.sbomExport(engine, imageId, format.id, path);
-      notify({ tone: "ok", title: `Saved the ${format.label} SBOM`, action: { label: "Show in Folder", run: () => void revealItemInDir(path) } }, "success");
+      notify({ tone: "ok", title: t("imagePackages.export.saved", "Saved the {{format}} SBOM", { format: format.label }), action: { label: t("imagePackages.export.showInFolder", "Show in Folder"), run: () => void revealItemInDir(path) } }, "success");
     } catch (error) {
-      notify({ tone: "danger", title: "Couldn't save the SBOM", description: (error as { message?: string }).message }, "failure");
+      notify({ tone: "danger", title: t("imagePackages.export.failed", "Couldn't save the SBOM"), description: (error as { message?: string }).message }, "failure");
     }
   };
 
-  if (report.isPending || tool.isPending) return <SkeletonRows rows={4} label="Loading packages" />;
+  if (report.isPending || tool.isPending) return <SkeletonRows rows={4} label={t("imagePackages.loading", "Loading packages")} />;
   if (!r) {
     const hasTool = !!tool.data;
     return (
       <EmptyState
         art={<PackageSearch size={36} className="subtle" />}
-        title="Packages not listed yet"
+        title={t("imagePackages.notListed.title", "Packages not listed yet")}
         actions={
           hasTool ? (
             <Button variant="primary" icon={PackageSearch} isPending={busy} isDisabled={busy} onPress={generate}>
-              List Packages
+              {t("imagePackages.notListed.list", "List Packages")}
             </Button>
           ) : isWindows ? (
             <Button variant="primary" icon={Download} isPending={getting} isDisabled={getting} onPress={() => void install()}>
-              Get Syft
+              {t("imagePackages.syft.get", "Get Syft")}
             </Button>
           ) : (
             <Button icon={ExternalLink} onPress={() => void openUrl(SYFT.docs)}>
-              How to Install Syft
+              {t("imagePackages.howToInstallSyft", "How to Install Syft")}
             </Button>
           )
         }
       >
         {hasTool
-          ? "Syft reads the image on this PC and lists its OS release, OS packages and language packages, and saves an SBOM you can export. Grype scans of this image then read the SBOM instead."
-          : "Listing packages uses Syft, Anchore's free, open source SBOM tool. Quayside downloads it into its own folder and checks it against the published checksum."}
+          ? t("imagePackages.notListed.withTool", "Syft reads the image on this PC and lists its OS release, OS packages and language packages, and saves an SBOM you can export. Grype scans of this image then read the SBOM instead.")
+          : t("imagePackages.notListed.withoutTool", "Listing packages uses Syft, Anchore's free, open source SBOM tool. Quayside downloads it into its own folder and checks it against the published checksum.")}
       </EmptyState>
     );
   }
@@ -227,47 +238,47 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
               {[os.id, os.version, os.codename].filter(Boolean).join(" ")}
             </span>
             {os.homeUrl && /^https?:\/\//.test(os.homeUrl) && (
-              <Link className="link" onPress={() => void openUrl(os.homeUrl!)} aria-label={`Open ${os.name ?? os.id}'s website`}>
-                Website
+              <Link className="link" onPress={() => void openUrl(os.homeUrl!)} aria-label={t("imagePackages.os.website", "Open {{name}}'s website", { name: os.name ?? os.id })}>
+                {t("imagePackages.os.websiteLink", "Website")}
               </Link>
             )}
           </span>
         ) : (
-          <span className="subtle">No OS release found (a scratch or distroless image)</span>
+          <span className="subtle">{t("imagePackages.os.none", "No OS release found (a scratch or distroless image)")}</span>
         )}
         <span className="subtle num">
-          {pluralize(r.packages.length, "package")}
-          {osCount > 0 && osCount < r.packages.length ? ` · ${osCount} from the OS` : ""}
+          {t("imagePackages.count", { one: "{{count}} package", other: "{{count}} packages" }, { count: r.packages.length })}
+          {osCount > 0 && osCount < r.packages.length ? ` · ${t("imagePackages.fromOs", "{{number}} from the OS", { number: String(osCount) })}` : ""}
         </span>
         <span className="toolbar-spacer" />
         <span className="subtle num" title={formatDateTime(r.generatedMs / 1000)}>
-          Listed {formatRelative(r.generatedMs / 1000)} with Syft {r.syftVersion ?? ""}
+          {t("imagePackages.listed", "Listed {{when}} with Syft {{version}}", { when: formatRelative(r.generatedMs / 1000), version: r.syftVersion ?? "" })}
         </span>
         <Button size="sm" icon={RefreshCw} isPending={busy} isDisabled={busy || !tool.data} onPress={generate}>
-          List Again
+          {t("imagePackages.listAgain", "List Again")}
         </Button>
         <ActionMenu
-          label="Export SBOM"
+          label={t("imagePackages.export.label", "Export SBOM")}
           actions={EXPORTS.map((f) => ({ id: f.id, label: f.label, icon: FileDown }))}
           onAction={(id) => void exportSbom(EXPORTS.find((f) => f.id === id)!)}
           trigger={
-            <AriaButton className="btn btn-sm" aria-label="Export SBOM">
+            <AriaButton className="btn btn-sm" aria-label={t("imagePackages.export.label", "Export SBOM")}>
               <FileDown size={14} aria-hidden="true" />
-              <span className="btn-label">Export SBOM</span>
+              <span className="btn-label">{t("imagePackages.export.label", "Export SBOM")}</span>
             </AriaButton>
           }
         />
       </div>
       {r.packages.length === 0 ? (
-        <EmptyState art={<Package size={36} className="subtle" />} title="No packages found">
-          Syft found no OS or language packages in this image. Images built from scratch often have none.
+        <EmptyState art={<Package size={36} className="subtle" />} title={t("imagePackages.empty.title", "No packages found")}>
+          {t("imagePackages.empty.body", "Syft found no OS or language packages in this image. Images built from scratch often have none.")}
         </EmptyState>
       ) : (
         <>
           <div className="toolbar" role="search">
-            <SearchFilter label="Filter packages" value={query} onChange={setQuery} placeholder="Filter packages…" />
+            <SearchFilter label={t("imagePackages.filter.label", "Filter packages")} value={query} onChange={setQuery} placeholder={t("imagePackages.filter.placeholder", "Filter packages…")} />
             {types.length > 1 && (
-              <span className="suggest-row" role="group" aria-label="Show one type">
+              <span className="suggest-row" role="group" aria-label={t("imagePackages.filter.types", "Show one type")}>
                 {types.map((t) => (
                   <AriaButton key={t.type} className="suggest-chip" aria-pressed={only === t.type} onPress={() => setOnly(only === t.type ? null : t.type)}>
                     {packageType(t.type).label} · {t.count}
@@ -278,16 +289,16 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
           </div>
           {rows.length === 0 ? (
             <NoResults
-              what="packages"
+              what={t("imagePackages.noResults.what", "packages")}
               query={query}
               onClear={() => {
                 setQuery("");
                 setOnly(null);
               }}
-              clearLabel="Clear Filters"
+              clearLabel={t("imagePackages.filter.clear", "Clear Filters")}
             />
           ) : (
-            <PackageList rows={rows} label={`Packages in ${reference}`} layers={r.layers} />
+            <PackageList rows={rows} label={t("imagePackages.table.label", "Packages in {{reference}}", { reference })} layers={r.layers} />
           )}
         </>
       )}
@@ -296,21 +307,23 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
 }
 
 function FoundIn({ pkg, layers }: { pkg: ImagePackage; layers: number }) {
+  const t = useT();
   if (!pkg.path && !pkg.layer) return <span className="subtle">—</span>;
   return (
-    <span className="pkg-found" title={[pkg.path, pkg.layer ? `layer ${pkg.layer} of ${layers}` : null].filter(Boolean).join(", ")}>
+    <span className="pkg-found" title={[pkg.path, pkg.layer ? t("imagePackages.foundIn.layerOf", "layer {{layer}} of {{layers}}", { layer: pkg.layer, layers }) : null].filter(Boolean).join(", ")}>
       {pkg.path && (
         <span className="mono truncate" translate="no">
           {pkg.path}
         </span>
       )}
-      {pkg.layer ? <span className="pkg-layer num">Layer {pkg.layer}</span> : null}
+      {pkg.layer ? <span className="pkg-layer num">{t("imagePackages.foundIn.layer", "Layer {{layer}}", { layer: pkg.layer })}</span> : null}
     </span>
   );
 }
 
 /** Thousands of rows stay quick: only what's on screen is rendered. */
 function PackageList({ rows, label, layers }: { rows: PackageRow[]; label: string; layers: number }) {
+  const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   // Row heights are set for a 16px root; the text size setting (and zoom) scales them.
   const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
@@ -325,10 +338,10 @@ function PackageList({ rows, label, layers }: { rows: PackageRow[]; label: strin
   return (
     <div ref={scroller} className="pkg-list" role="table" aria-label={label} aria-rowcount={rows.length + 1} tabIndex={0}>
       <div className="pkg-row pkg-head" role="row" aria-rowindex={1}>
-        <span role="columnheader">Name</span>
-        <span role="columnheader">Version</span>
-        <span role="columnheader">License</span>
-        <span role="columnheader">Found In</span>
+        <span role="columnheader">{t("imagePackages.table.name", "Name")}</span>
+        <span role="columnheader">{t("imagePackages.table.version", "Version")}</span>
+        <span role="columnheader">{t("imagePackages.table.license", "License")}</span>
+        <span role="columnheader">{t("imagePackages.table.foundIn", "Found In")}</span>
       </div>
       <div className="pkg-canvas" role="rowgroup" style={{ blockSize: `${virtual.getTotalSize()}px` }}>
         {virtual.getVirtualItems().map((item) => {

@@ -7,6 +7,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { platform } from "../lib/platform";
 import { EGRESS_KEY, KEYS_KEY, PRESETS_KEY, egressSentence, sandboxApi, sandboxesKey, stepTitle, type EgressAnswer, type EgressRequest, type RunStep } from "../lib/sandboxes";
 import { StepRow } from "./NetDiag";
@@ -15,6 +16,7 @@ import { Button } from "./ui";
 
 /** The icon for one sentence of what a sandbox can reach, by what it's about. */
 function reachIcon(line: string) {
+  // i18n-ignore-start: matches the English lines Rust sends in sandbox.reach
   if (line.startsWith("Runs ")) return Cpu;
   if (line.startsWith("No network") || line.startsWith("Reaches only")) return Globe;
   if (line.startsWith("Reads and changes")) return FolderOpen;
@@ -25,6 +27,7 @@ function reachIcon(line: string) {
   if (line.startsWith("Programs on this computer")) return Plug;
   if (line.startsWith("It can ")) return Gauge;
   if (line.startsWith("One agent") || line.startsWith("No agent")) return Bot;
+  // i18n-ignore-end
   return Info;
 }
 
@@ -45,10 +48,11 @@ export function ReachList({ lines }: { lines: string[] }) {
   );
 }
 
-const clock = (ms: number | null) => (ms ? new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+const clock = (ms: number | null) => (ms ? new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" }) : "");
 
 /** One host a sandbox tried and couldn't reach: what happened, then Deny, Allow Once and Always. */
 function EgressCard({ request: r }: { request: EgressRequest }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -61,10 +65,10 @@ function EgressCard({ request: r }: { request: EgressRequest }) {
     try {
       client.setQueryData(EGRESS_KEY, await sandboxApi.egressAnswer(engine, r.sandbox, r.host, a));
       if (a === "always") void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
-      const title = a === "once" ? `Allowed ${r.host} once` : a === "always" ? `${r.sandboxName} can reach ${r.host}` : `Kept ${r.host} out of ${r.sandboxName}`;
+      const title = a === "once" ? t("sandboxParts.egress.toast.once", "Allowed {{host}} once", { host: r.host }) : a === "always" ? t("sandboxParts.egress.toast.always", "{{sandbox}} can reach {{host}}", { sandbox: r.sandboxName, host: r.host }) : t("sandboxParts.egress.toast.deny", "Kept {{host}} out of {{sandbox}}", { host: r.host, sandbox: r.sandboxName });
       notify({ tone: a === "deny" ? "info" : "ok", title }, "info");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't answer for ${r.host}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxParts.egress.answerFailed", "Couldn't answer for {{host}}", { host: r.host }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(null);
     }
@@ -80,22 +84,22 @@ function EgressCard({ request: r }: { request: EgressRequest }) {
         </p>
         <p className="egress-card-detail">
           {once
-            ? `Allowed once: its next request to ${r.host} goes through, until ${clock(r.untilMs)}. Run it again in the sandbox.`
-            : `${r.method} ${target} was refused ${r.count === 1 ? "once" : `${r.count} times`}, last ${formatRelative(r.lastMs / 1000)}. It isn't one of the hosts the sandbox reaches.`}
+            ? t("sandboxParts.egress.onceDetail", "Allowed once: its next request to {{host}} goes through, until {{time}}. Run it again in the sandbox.", { host: r.host, time: clock(r.untilMs) })
+            : t("sandboxParts.egress.refusedDetail", { "=1": "{{method}} {{target}} was refused once, last {{when}}. It isn't one of the hosts the sandbox reaches.", other: "{{method}} {{target}} was refused {{count}} times, last {{when}}. It isn't one of the hosts the sandbox reaches." }, { count: r.count, method: r.method, target, when: formatRelative(r.lastMs / 1000) })}
         </p>
-        {once && <Lamp spec={{ tone: "info", label: "Waiting for its next request", icon: Info }} />}
+        {once && <Lamp spec={{ tone: "info", label: t("sandboxParts.egress.waiting", "Waiting for its next request"), icon: Info }} />}
       </div>
       <div className="egress-card-actions">
         <Button size="sm" isPending={pending === "deny"} isDisabled={!!pending} onPress={() => void answer("deny")}>
-          Deny
+          {t("sandboxParts.egress.deny", "Deny")}
         </Button>
         {!once && (
           <Button size="sm" isPending={pending === "once"} isDisabled={!!pending} onPress={() => void answer("once")}>
-            Allow Once
+            {t("sandboxParts.egress.allowOnce", "Allow Once")}
           </Button>
         )}
         <Button size="sm" variant="primary" isPending={pending === "always"} isDisabled={!!pending} onPress={() => void answer("always")}>
-          Always for This Sandbox
+          {t("sandboxParts.egress.always", "Always for This Sandbox")}
         </Button>
       </div>
     </article>
@@ -104,10 +108,11 @@ function EgressCard({ request: r }: { request: EgressRequest }) {
 
 /** Hosts sandboxes asked for, newest first. Nothing when there are none. */
 export function EgressCards({ requests }: { requests: EgressRequest[] }) {
+  const t = useT();
   if (!requests.length) return null;
   const sorted = [...requests].sort((a, b) => b.lastMs - a.lastMs);
   return (
-    <section className="egress-requests" aria-label="Hosts sandboxes asked to reach">
+    <section className="egress-requests" aria-label={t("sandboxParts.egress.cards", "Hosts sandboxes asked to reach")}>
       {sorted.map((r) => (
         <EgressCard key={`${r.sandbox}:${r.host}`} request={r} />
       ))}
@@ -120,10 +125,10 @@ export function StartSteps({ steps, sandbox, agentName, running }: { steps: RunS
   const t = useT();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
-    <ol className="steps trace-steps sandbox-steps" aria-label={`Starting ${sandbox.name}`} aria-busy={running || undefined}>
+    <ol className="steps trace-steps sandbox-steps" aria-label={t("sandboxParts.steps.label", "Starting {{name}}", { name: sandbox.name })} aria-busy={running || undefined}>
       {steps.map((s, i) => {
         const status = s.status;
-        const summary = s.error ?? (status === "running" ? (s.lines.at(-1) ?? "Working…") : status === "pass" ? "Done" : "");
+        const summary = s.error ?? (status === "running" ? (s.lines.at(-1) ?? t("sandboxParts.steps.working", "Working…")) : status === "pass" ? t("sandboxParts.steps.done", "Done") : "");
         const evidence = s.lines.length > 1 ? [{ command: s.step === "install" ? (sandbox.install ?? "") : stepTitle(s.step, sandbox, agentName, t), output: s.lines.join("\n") }] : [];
         const elapsedMs = s.endedMs ? s.endedMs - s.startedMs : null;
         return (
@@ -140,10 +145,9 @@ export function StartSteps({ steps, sandbox, agentName, running }: { steps: RunS
   );
 }
 
-const STORE = { windows: "Windows Credential Manager", macos: "your Keychain", linux: "your keyring" }[platform];
-
 /** A key an agent reads: saved or not, with a field to save or replace it. The value never comes back. */
 export function KeyRow({ name, saved, usedBy }: { name: string; saved: boolean; usedBy?: string[] }) {
+  const t = useT();
   const client = useQueryClient();
   const engine = useActiveKind();
   const { notify } = useActivity();
@@ -161,10 +165,10 @@ export function KeyRow({ name, saved, usedBy }: { name: string; saved: boolean; 
       await sandboxApi.keySet(name, value);
       setValue("");
       setEditing(false);
-      notify({ tone: "ok", title: `Saved ${name} in ${STORE}` }, "success");
+      notify({ tone: "ok", title: t("sandboxParts.key.saved", { windows: "Saved {{name}} in Windows Credential Manager", macos: "Saved {{name}} in your Keychain", other: "Saved {{name}} in your keyring" }, { select: platform, name }) }, "success");
       refresh();
     } catch (e) {
-      notify({ tone: "danger", title: `${name} wasn't saved`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxParts.key.saveFailed", "{{name}} wasn't saved", { name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(false);
     }
@@ -172,10 +176,10 @@ export function KeyRow({ name, saved, usedBy }: { name: string; saved: boolean; 
   const remove = async () => {
     try {
       await sandboxApi.keyDelete(name);
-      notify({ tone: "ok", title: `Removed ${name} from ${STORE}` }, "success");
+      notify({ tone: "ok", title: t("sandboxParts.key.removed", { windows: "Removed {{name}} from Windows Credential Manager", macos: "Removed {{name}} from your Keychain", other: "Removed {{name}} from your keyring" }, { select: platform, name }) }, "success");
       refresh();
     } catch (e) {
-      notify({ tone: "danger", title: `${name} wasn't removed`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxParts.key.removeFailed", "{{name}} wasn't removed", { name }), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
   return (
@@ -183,16 +187,16 @@ export function KeyRow({ name, saved, usedBy }: { name: string; saved: boolean; 
       <span className="mono key-row-name" translate="no">
         {name}
       </span>
-      <Lamp spec={saved ? { tone: "ok", label: "Saved", icon: KeyRound } : { tone: "idle", label: "Not saved", icon: KeyRound }} />
+      <Lamp spec={saved ? { tone: "ok", label: t("sandboxParts.key.state.saved", "Saved"), icon: KeyRound } : { tone: "idle", label: t("sandboxParts.key.state.notSaved", "Not saved"), icon: KeyRound }} />
       {usedBy && usedBy.length > 0 && <span className="subtle key-row-users">{usedBy.join(", ")}</span>}
       {editing || !saved ? (
-        <div className="key-row-form" role="group" aria-label={`Save ${name}`}>
+        <div className="key-row-form" role="group" aria-label={t("sandboxParts.key.form", "Save {{name}}", { name })}>
           <TextField className="field" value={value} onChange={setValue}>
-            <Label className="visually-hidden">{`Value of ${name}`}</Label>
+            <Label className="visually-hidden">{t("sandboxParts.key.value", "Value of {{name}}", { name })}</Label>
             <Input
               className="input mono"
               type="password"
-              placeholder="Paste the key…"
+              placeholder={t("sandboxParts.key.placeholder", "Paste the key…")}
               autoComplete="off"
               spellCheck={false}
               onKeyDown={(event) => {
@@ -204,30 +208,27 @@ export function KeyRow({ name, saved, usedBy }: { name: string; saved: boolean; 
             />
           </TextField>
           <Button size="sm" isPending={pending} isDisabled={!value.trim()} onPress={() => void save()}>
-            Save
+            {t("sandboxParts.key.save", "Save")}
           </Button>
           {editing && (
             <Button size="sm" variant="quiet" onPress={() => (setEditing(false), setValue(""))}>
-              Cancel
+              {t("sandboxParts.key.cancel", "Cancel")}
             </Button>
           )}
         </div>
       ) : (
         <span className="key-row-actions">
           <Button size="sm" variant="quiet" onPress={() => setEditing(true)}>
-            Replace…
+            {t("sandboxParts.key.replace", "Replace…")}
           </Button>
           <Button size="sm" variant="quiet" onPress={() => void remove()}>
-            Remove
+            {t("sandboxParts.key.remove", "Remove")}
           </Button>
         </span>
       )}
     </li>
   );
 }
-
-/** Where keys are kept on this computer, for the sentences around them. */
-export const KEY_STORE = STORE;
 
 /** "Sandbox on Docker Engine" and the like, for the lines that name where it runs. */
 export function engineLine(s: Pick<Sandbox, "engine">) {

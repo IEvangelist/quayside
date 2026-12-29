@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
 import { api } from "../lib/api";
 import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
-import { formatCount, pluralize } from "../lib/format";
+import { useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { failed, KIND, outcomeLabel, slow } from "./calls";
 import { Button, Segmented } from "./ui";
 
@@ -23,11 +24,19 @@ export function countFailures(calls: Call[]) {
   }
   return count;
 }
-const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
-const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+let formats: { locale: string | undefined; ago: Intl.RelativeTimeFormat; stamp: Intl.DateTimeFormat } | null = null;
+/** The formatters for the window's language, rebuilt when it changes. */
+function fmt() {
+  const locale = formatLocale();
+  if (!formats || formats.locale !== locale) {
+    formats = { locale, ago: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }), stamp: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }) };
+  }
+  return formats;
+}
 
 /** "now", "42 sec. ago", "5 min. ago", "3 hr. ago", "2 days ago": how long ago a call ran. */
 export function formatAgo(at: number, now: number) {
+  const { ago } = fmt();
   const s = Math.max(0, Math.round((now - at) / 1000));
   if (s < 5) return ago.format(0, "second");
   if (s < 60) return ago.format(-s, "second");
@@ -41,7 +50,7 @@ function LedgerRow({ call: c, now, onOpen }: { call: Call; now: number; onOpen: 
   const KindIcon = kind.icon;
   const result = outcomeLabel(c);
   const ResultIcon = result.icon;
-  const when = stamp.format(c.at);
+  const when = fmt().stamp.format(c.at);
   return (
     <li>
       <Link className="ledger-row" data-outcome={c.outcome} href={`/diagnostics?call=${encodeURIComponent(String(c.id))}`} onPress={onOpen}>
@@ -70,6 +79,7 @@ function LedgerRow({ call: c, now, onOpen }: { call: Call; now: number; onOpen: 
 }
 
 function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void }) {
+  const t = useT();
   const [show, setShow] = useState<"all" | "failed">("all");
   const failures = useMemo(() => calls.filter(failed), [calls]);
   const source = show === "failed" ? failures : calls;
@@ -83,18 +93,18 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
   const at = Math.max(now, calls[calls.length - 1]?.at ?? 0);
 
   return (
-    <Dialog className="ledger" aria-label="Recent log">
+    <Dialog className="ledger" aria-label={t("recentLog.title", "Recent log")}>
       <div className="ledger-head">
         <Heading slot="title" className="ledger-title">
-          Recent log
+          {t("recentLog.title", "Recent log")}
         </Heading>
         <Segmented<"all" | "failed">
-          label="Show"
+          label={t("recentLog.show.label", "Show")}
           value={show}
           onChange={setShow}
           options={[
-            { id: "all", label: "Everything" },
-            { id: "failed", label: failures.length ? `Failed · ${formatCount(failures.length)}` : "Failed" },
+            { id: "all", label: t("recentLog.show.all", "Everything") },
+            { id: "failed", label: failures.length ? t("recentLog.show.failedCount", "Failed · {{count}}", { count: failures.length }) : t("recentLog.show.failed", "Failed") },
           ]}
         />
       </div>
@@ -103,28 +113,32 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
           <span className="ledger-empty-icon" data-tone={show === "failed" ? "ok" : undefined} aria-hidden="true">
             {show === "failed" ? <CircleCheck size={22} /> : <ScrollText size={22} />}
           </span>
-          <strong>{show === "failed" ? "Nothing has failed" : "Nothing logged yet"}</strong>
+          <strong>{show === "failed" ? t("recentLog.empty.failed.title", "Nothing has failed") : t("recentLog.empty.all.title", "Nothing logged yet")}</strong>
           <span>
             {show === "failed"
-              ? "Everything Quayside ran recently went through."
-              : "Every engine command, registry request and app call Quayside makes shows up here as it happens."}
+              ? t("recentLog.empty.failed.body", "Everything Quayside ran recently went through.")
+              : t("recentLog.empty.all.body", "Every engine command, registry request and app call Quayside makes shows up here as it happens.")}
           </span>
         </div>
       ) : (
-        <ol className="ledger-list" tabIndex={0} aria-label={show === "failed" ? "Recent failures, newest first" : "Recent calls, newest first"}>
+        <ol className="ledger-list" tabIndex={0} aria-label={show === "failed" ? t("recentLog.list.failed", "Recent failures, newest first") : t("recentLog.list.all", "Recent calls, newest first")}>
           {rows.map((c) => (
             <LedgerRow key={c.id} call={c} now={at} onOpen={onClose} />
           ))}
         </ol>
       )}
       <div className="ledger-foot">
-        <span className="subtle num">{source.length > SHOWN ? `Latest ${SHOWN} of ${formatCount(source.length)}` : pluralize(source.length, "entry", "entries")}</span>
+        <span className="subtle num">
+          {source.length > SHOWN
+            ? t("recentLog.foot.latest", "Latest {{shown}} of {{total}}", { shown: SHOWN, total: source.length })
+            : t("recentLog.foot.entries", { one: "{{count}} entry", other: "{{count}} entries" }, { count: source.length })}
+        </span>
         <span className="toolbar-spacer" />
         <Button size="sm" variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
-          Open Log Folder
+          {t("recentLog.foot.openFolder", "Open Log Folder")}
         </Button>
         <Link className="btn btn-sm" href="/diagnostics" onPress={onClose}>
-          Open Diagnostics
+          {t("recentLog.foot.diagnostics", "Open Diagnostics")}
         </Link>
       </div>
     </Dialog>
@@ -133,6 +147,7 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
 
 /** The status bar's ledger: Quayside's own recent calls, a click away, with a count of new failures. */
 export function RecentLog() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const { calls } = useCalls(api.diagnosticsCalls, false, open ? 1000 : 4000);
   const [seen, setSeen] = useState(() => Date.now());
@@ -145,7 +160,10 @@ export function RecentLog() {
   return (
     <DialogTrigger isOpen={open} onOpenChange={onOpenChange}>
       <TooltipTrigger delay={500}>
-        <AriaButton className="statusbar-button statusbar-icon" aria-label={unseen ? `Recent log, ${pluralize(unseen, "new failure")}` : "Recent log"}>
+        <AriaButton
+          className="statusbar-button statusbar-icon"
+          aria-label={unseen ? t("recentLog.button.unseen", { one: "Recent log, {{count}} new failure", other: "Recent log, {{count}} new failures" }, { count: unseen }) : t("recentLog.title", "Recent log")}
+        >
           <ScrollText size={14} aria-hidden="true" />
           {unseen > 0 && (
             <span className="statusbar-badge num" aria-hidden="true">
@@ -154,7 +172,7 @@ export function RecentLog() {
           )}
         </AriaButton>
         <Tooltip className="tooltip" offset={6}>
-          Recent log
+          {t("recentLog.title", "Recent log")}
         </Tooltip>
       </TooltipTrigger>
       <Popover className="popover popover-ledger" placement="top end" offset={6}>
