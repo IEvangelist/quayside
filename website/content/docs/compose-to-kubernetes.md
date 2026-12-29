@@ -120,7 +120,7 @@ Converting reads files only, so it works without Quayside running unless you nam
 
 ## For agents
 
-The `convert` toolset of the [MCP server](/docs/mcp-server) has `convert_to_kubernetes`, which returns the report with each item's options, the objects and the files, and `deploy_to_kubernetes`, which deploys with the agent's choices. Deploying shows you the dry run's diff, object by object, and asks every time; it never offers to allow it for the session.
+The `convert` toolset of the [MCP server](/docs/mcp-server) has `convert_to_kubernetes`, which returns the report with each item's options, the objects and the files. Given a context, it also returns a `deploy_id` for that conversion and its choices, and `deploy_to_kubernetes` deploys it, so the agent deploys what it was shown. A `deploy_id` lasts 15 minutes. Deploying shows you the dry run's diff, object by object, and asks every time; it never offers to allow it for the session.
 
 ## Limits
 

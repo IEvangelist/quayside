@@ -610,12 +610,12 @@ pub const SPECS: &[Spec] = &[
     reader(
         "convert_to_kubernetes",
         "Convert to Kubernetes",
-        "An app's compose file as Kubernetes objects, and what changes meaning on the way (start order, bind mounts, builds, ports, volumes…): each item with a lamp, why, and options to pick in choices by id.",
+        "An app's compose file as Kubernetes objects, and what changes meaning on the way, with options to pick in choices. With a context, a deploy_id.",
     ),
     Spec {
         name: "deploy_to_kubernetes",
         title: "Deploy to Kubernetes",
-        description: "Deploys an app to a Kubernetes context as convert_to_kubernetes converts it. Shows the user what a server-side dry run says changes, object by object, and asks first, every time.",
+        description: "Deploys a convert_to_kubernetes result by its deploy_id. Shows the user the dry run's diff and asks first, every time.",
         effect: Effect::Destroy,
         open_world: false,
     },
@@ -972,19 +972,18 @@ fn schema(name: &str) -> Value {
             json!({ "release": { "type": "string" }, "namespace": { "type": "string" }, "revision": { "type": "integer", "minimum": 1 } }),
             &["release", "namespace", "revision"],
         ),
-        "convert_to_kubernetes" | "deploy_to_kubernetes" => {
-            let mut properties = json!({
-                "app": { "type": "string", "description": "As list_apps shows it." },
-                "context": { "type": "string", "description": "A kubectl context, or quayside for Quayside's own cluster." },
-                "namespace": { "type": "string", "description": "Default: the app's name." },
+        "convert_to_kubernetes" => object(
+            json!({
+                "app": { "type": "string" },
+                "context": { "type": "string", "description": "A kubectl context, or quayside." },
+                "namespace": { "type": "string" },
                 "choices": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Item id to option id." },
-                "registry": { "type": "string", "description": "For builds: push, like ghcr.io/you." }
-            });
-            if name == "convert_to_kubernetes" {
-                properties["yaml"] = json!({ "type": "boolean", "description": "Each object's YAML too." });
-            }
-            object(properties, if name == "deploy_to_kubernetes" { &["app", "context"] } else { &["app"] })
-        }
+                "registry": { "type": "string" },
+                "yaml": { "type": "boolean" }
+            }),
+            &["app"],
+        ),
+        "deploy_to_kubernetes" => object(json!({ "deploy_id": { "type": "string" } }), &["deploy_id"]),
         "exec_in_sandbox" => object(
             json!({
                 "sandbox": sandbox(),

@@ -691,10 +691,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "get_image_update" => verb("Reading", "Read", &format!("what updating {image} changes")),
         "update_image" => verb("Updating", "Updated", &image),
         "convert_to_kubernetes" => verb("Converting", "Converted", &format!("{app} to Kubernetes objects")),
-        "deploy_to_kubernetes" => {
-            let to = arg("context").map(|c| format!(" to {c}")).unwrap_or_default();
-            verb("Deploying", "Deployed", &format!("{app}{to}"))
-        }
+        "deploy_to_kubernetes" => verb("Deploying", "Deployed", "an app to Kubernetes"),
         other => pair(format!("Running {other}"), format!("Ran {other}")),
     }
 }
@@ -985,7 +982,7 @@ mod tests {
         assert_eq!(describe("check_image_updates", &json!({ "images": ["postgres:17"] })).1, "Checked postgres:17 for an update");
         assert_eq!(describe("update_image", &json!({ "image": "postgres:17" })).0, "Updating postgres:17");
         assert_eq!(describe("get_portability", &json!({ "app": "shop", "engine": "wslc" })).1, "Checked how shop runs on WSL Containers");
-        assert_eq!(describe("deploy_to_kubernetes", &json!({ "app": "shop", "context": "quayside" })).0, "Deploying shop to quayside");
+        assert_eq!(describe("convert_to_kubernetes", &json!({ "app": "shop", "context": "quayside" })).1, "Converted shop to Kubernetes objects");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

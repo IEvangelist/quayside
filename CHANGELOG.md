@@ -20,7 +20,7 @@ With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the 
 - A report lists each Compose feature whose meaning changes on the way, such as start order, bind mounts, images built on your computer, published ports, volumes and credentials, with a lamp, what Kubernetes does instead, and a choice. Each service sits beside the objects it becomes.
 - **Deploy to ‹cluster›…** shows a server-side dry run's diff, object by object, and the steps it would take before it changes anything. Images built on your computer go straight into Quayside's cluster with no registry, or are pushed to one you name. Deploying again deletes what the app no longer has and leaves claims and their data alone.
 - **Save as Kustomize Folder…** writes the objects with a README of what changes, keeps `secrets.yaml` out of git, and asks before replacing a file you changed.
-- `quayside convert` prints the report, saves the folder with `--out` and deploys with `--deploy`, and agents get `convert_to_kubernetes` and `deploy_to_kubernetes` in the MCP server's `convert` toolset. Deploying asks you every time.
+- `quayside convert` prints the report, saves the folder with `--out` and deploys with `--deploy`. Agents get `convert_to_kubernetes` and `deploy_to_kubernetes` in the MCP server's `convert` toolset, and deploy only a conversion they were shown, by its `deploy_id`. Deploying asks you every time.
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

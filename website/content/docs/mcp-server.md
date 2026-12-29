@@ -116,7 +116,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_metrics` | CPU and memory each node and pod uses now, busiest pods first, or that the cluster has no metrics-server |
 | `list_bake_targets` | A Bake file's targets with their Dockerfiles, tags, platforms and what each builds on, its groups and the default group, and its variables as Bake reads them. Values of secret-looking variables and build arguments stay hidden |
 | `get_resource_saver` | Whether the engine in use rests when it sits idle and how, when it rests next, what keeps it awake now, and its last rest and wake, while [Resource saver](/docs/engines#resource-saver) is on |
-| `convert_to_kubernetes` | An app's compose file as Kubernetes objects: what changes meaning on the way, such as start order, bind mounts, built images and published ports, each with its options, and the files of the Kustomize folder. A Secret's values show as their size |
+| `convert_to_kubernetes` | An app's compose file as Kubernetes objects: what changes meaning on the way, such as start order, bind mounts, built images and published ports, each with its options, and the files of the Kustomize folder. A Secret's values show as their size. Given a context, it returns a `deploy_id` that `deploy_to_kubernetes` takes |
 | `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
 
 ## Following changes
