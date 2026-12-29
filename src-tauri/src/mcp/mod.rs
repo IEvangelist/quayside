@@ -12,8 +12,8 @@ pub(crate) mod pipe;
 pub(crate) mod policy;
 mod prompts;
 pub(crate) mod redact;
-mod relay;
-mod server;
+pub(crate) mod relay;
+pub(crate) mod server;
 pub(crate) mod skill;
 pub(crate) mod tools;
 pub(crate) mod undo;
@@ -313,10 +313,11 @@ async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerS
         }
         first.clear();
     }
-    let all_tools = bound.is_none() && relay::read_options(&first);
-    if all_tools {
+    let options = if bound.is_none() { relay::read_options(&first) } else { None };
+    if options.is_some() {
         first.clear();
     }
+    let options = options.unwrap_or_default();
     // The name stays empty until the agent's handshake says who it is.
     mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: String::new(), connected_ms: now_ms() });
     emit_status(&app);
@@ -335,8 +336,10 @@ async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerS
     };
     let handler = match bound {
         Some((bound, _)) => server::Session::bound_to(host, session, named, bound),
-        None if all_tools => server::Session::new(host, session, named).with_all_tools(),
-        None => server::Session::new(host, session, named),
+        None => {
+            let session = server::Session::new(host, session, named).with_gateway(options.gateway);
+            if options.all_tools { session.with_all_tools() } else { session }
+        }
     };
     let reader = std::io::Cursor::new(first).chain(read);
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, handler.serve_with_ct((reader, write), cancel)).await {
@@ -470,6 +473,10 @@ impl tools::Host for AppHost {
         call: tools::extensions::ToolCall,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<serde_json::Value, String>> + Send + '_>> {
         crate::extensions::quayside::run_tool(&self.app, call)
+    }
+
+    fn gateway(&self) -> Option<Arc<crate::gateway::Gateway>> {
+        self.app.try_state::<Arc<crate::gateway::Gateway>>().map(|g| g.inner().clone())
     }
 }
 

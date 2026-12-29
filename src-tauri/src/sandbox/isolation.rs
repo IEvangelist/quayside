@@ -34,6 +34,9 @@ pub enum IsolationKind {
     AppleVm,
     /// A microVM Quayside runs itself on Windows Hypervisor Platform, with no engine (`sandbox::microvm`).
     MicroVm,
+    /// An ordinary container on the engine's kernel. Only an MCP server's sandbox runs this way,
+    /// when the engine has nothing that gives a container a kernel of its own (`Serves::plain`).
+    Plain,
 }
 
 impl IsolationKind {
@@ -44,6 +47,7 @@ impl IsolationKind {
             IsolationKind::Krun => "libkrun microVM",
             IsolationKind::AppleVm => "Apple container VM",
             IsolationKind::MicroVm => "OpenVMM microVM",
+            IsolationKind::Plain => "Shared kernel",
         }
     }
 

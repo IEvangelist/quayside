@@ -71,6 +71,8 @@ In the [Flatpak](/docs/install#flatpak), **Start Quayside when you sign in** ask
 
 [Windows containers](/docs/engines#windows-containers) note how they were set up in `windows-engine.json` in the data folder: the engine's version and SHA-256, its folders, the Windows account allowed to start its service, and whether Windows still has to restart. The engine keeps its images, containers and volumes in `C:\ProgramData\Quayside Windows Engine`.
 
+The [MCP gateway](/docs/mcp-gateway), once you turn it on in Labs, lists the servers you added in `mcp-gateway.json` in the data folder: each one's registry entry, the values of its settings that aren't secret, its sandbox and each tool's level. The data folder's `mcp-gateway` folder keeps each server's tool list as it last read it and its call counts with its last error, and its flight record holds each call's tool, the agent and how you allowed it, never the arguments. A server's secrets and your sign-in to a remote server go to the credential store under that server's name, and only that server's sandbox or connection gets them. Removing a server deletes all of it.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
@@ -112,6 +114,8 @@ Quayside connects to these services only to do something you turned on or asked 
 | Your organization's tool mirror (`tools.mirror` in its policy) | Downloading the docker CLI, the scanners, cosign or Kubernetes' tools, in place of GitHub and the other hosts above | Standard HTTPS requests for the pinned files |
 | Model libraries: Ollama's at `ollama.com`, Docker Hub and Hugging Face | Pulling a model on the [Models](/docs/local-models) page, or starting an app whose compose file declares models, with **Local models** on in Labs | Nothing from Quayside: Ollama or Docker Model Runner downloads the model you named. For an app with models on an engine without Model Runner, your engine also pulls Ollama's image from Docker Hub |
 | The hosts a [Quayside extension](/docs/extension-api#permissions) may reach | Its page calls `net.fetch`, to a host its `network:fetch` permission names | What the extension's page puts in the request. Quayside refuses any other host, including one a redirect leads to |
+| The MCP Registry (`registry.modelcontextprotocol.io`) | Opening **Add Server…** or searching it, with the [MCP gateway](/docs/mcp-gateway) on in Labs | Your search terms. Answers are kept in memory for 5 minutes |
+| The MCP servers you add, and the hosts you let their sandboxes reach | An agent calls a server's tool you allowed, or you start a server. A remote server also gets your sign-in when you choose **Sign In** | A server in a sandbox downloads its package or image from where its entry says. A remote server gets the arguments of each call you allow, and the headers you set or your sign-in |
 
 ::diagram privacy-services | Each service Quayside contacts, when, and what it gets
 
@@ -129,7 +133,7 @@ Quayside finds your [GPUs](/docs/gpus) on your PC, from Windows' list of graphic
 
 [USB devices](/docs/usb-devices) are read on your PC, from usbipd-win on Windows and `/sys` on Linux, and Quayside sends nothing about them. Installing usbipd-win contacts winget's sources, or GitHub to download its installer when you choose it, only when you press **Install**. usbipd-win's firewall rule lets computers on your local network attach a device you shared, on TCP port 3240. Which devices attach automatically stays in `usb-devices.json` in the data folder.
 
-The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
+The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses, and that includes the results of the [MCP gateway](/docs/mcp-gateway)'s servers' tools, with their secrets masked.
 
 While the [Ports](/docs/ports) page is open, Quayside connects to the ports your containers and port-forwards publish, on your PC's loopback address only, to see what answers. Those connections don't leave your PC and don't go through a proxy.
 

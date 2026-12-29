@@ -569,6 +569,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "get_log_alerts" => verb("Reading", "Read", "the log alert rules"),
         "get_wsl_storage" => verb("Measuring", "Measured", "WSL's disks and memory"),
         "get_energy" => verb("Estimating", "Estimated", "the power engines and containers use"),
+        "list_mcp_servers" => verb("Listing", "Listed", "the MCP servers in Quayside's gateway"),
+        "search_mcp_registry" => match arg("query") {
+            Some(q) => verb("Searching", "Searched", &format!("the MCP Registry for {q}")),
+            None => verb("Searching", "Searched", "the MCP Registry"),
+        },
         "check_image_allowed" => verb("Checking", "Checked", &format!("whether your organization allows {image}")),
         "list_test_sessions" => match arg("session") {
             Some(s) => verb("Reading", "Read", &format!("the test run {s}")),
@@ -939,6 +944,7 @@ mod tests {
             diff: None,
             files: Vec::new(),
             host: Vec::new(),
+            server: None,
         };
         let (_, answer) = runner.host.ask(1, prompt);
         assert_eq!(answer.await.ok(), Some(Decision::Deny), "a read that would ask is told no at once");
@@ -1062,6 +1068,7 @@ mod tests {
             describe("attach_usb_device", &json!({ "bus_id": "2-1" })),
             ("Attaching the USB device at 2-1 to WSL".into(), "Attached the USB device at 2-1 to WSL".into())
         );
+        assert_eq!(describe("search_mcp_registry", &json!({ "query": "postgres" })).1, "Searched the MCP Registry for postgres");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

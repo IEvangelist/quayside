@@ -222,14 +222,18 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::McpGateway,
         title: "MCP gateway",
-        summary: "Runs third-party MCP servers in sandboxes and offers their tools to agents through Quayside.",
-        effects: &[fx(Downloads, "Pulls an image for each server you add"), fx(Background, "Runs servers in sandboxes while agents use them")],
+        summary: "Runs MCP servers from the MCP Registry in sandboxes and offers their tools to agents through Quayside, each tool off, asking first or allowed.",
+        effects: &[
+            fx(Downloads, "Pulls an image for each server you add, and its package the first time it starts"),
+            fx(Background, "Runs a server in its sandbox while agents use it, and stops it when it sits idle"),
+            fx(Sends, "Searches the MCP Registry when you look for a server"),
+        ],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "mcp-gateway",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::MicrovmSandboxes,

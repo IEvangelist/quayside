@@ -473,6 +473,21 @@ A server that asks for an API key shows that it needs one, and Quayside can't li
 | The _key_ model couldn't be pulled | The line under it is Ollama's or Model Runner's own message, such as a full disk |
 | Local models is off in Labs, so Quayside doesn't provide this app's models | Turn on **Local models** in **Settings** > **Labs**, then start the app again |
 
+## An MCP server won't start or sign in
+
+A server in the [MCP gateway](/docs/mcp-gateway) that didn't start shows **Didn't Start** with the last lines it wrote, on its row and its page. Agents get the same message.
+
+| You see | Do this |
+|---|---|
+| Your agent doesn't list the gateway's servers | Its configuration runs `quayside mcp` without `--gateway`. Use **Update** next to the agent in the Agents section, or add `--gateway` after `mcp` yourself, and start a new chat |
+| npm or pip fails with 403, or `ERR_SSL` | The server's sandbox reaches only the hosts on its list, and its package registry handed the download to another host. Allow the host it asks for on the card that appears, or add it under **Hosts it can reach** in the server's settings. A network that reaches npm only through a mirror needs the mirror's hosts too |
+| _name_ didn't answer within 600 seconds | The first start downloads its package through the sandbox's gateway, which can be slow. Start it again from its page: the download picks up where it was |
+| Unable to find image | The engine couldn't pull the server's image. Check that the engine reaches its registry, and see [Corporate networks and VPNs](#corporate-networks-and-vpns) |
+| _name_ needs _setting_ before it can start | Give the setting a value on the server's **Settings** tab |
+| The server's sign-in doesn't offer PKCE | Quayside signs in only with PKCE (S256). Give the server a token in its settings instead, if its entry takes one |
+| This server's sign-in doesn't let apps register themselves | The server wants a client registered by hand. Give it a token in its settings instead |
+| A tool asks you every time | It's at **Ask First**. Set it to **Allow** on the server's page, or choose **Allow for This Session** when it asks |
+
 ## The change timeline credits the engine for something you did
 
 The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.

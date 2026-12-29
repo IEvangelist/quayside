@@ -338,7 +338,7 @@ mod tests {
         let all = |_: &str| true;
         let names = |tools: Vec<Tool>| tools.into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>();
 
-        let fresh = listed_catalog_ext(&[], &ExtLoaded::default(), &all, &offers);
+        let fresh = listed_catalog_ext(&[], &ExtLoaded::default(), &all, &offers, &[]);
         let load = fresh.iter().find(|t| t.name == LOAD_TOOLSET).unwrap();
         let schema = serde_json::to_value(&load.input_schema).unwrap();
         assert!(schema["properties"]["toolsets"]["items"]["enum"].as_array().unwrap().contains(&json!("hello")));
@@ -348,7 +348,7 @@ mod tests {
         let (sets, ext) = toolset_args_ext(json!({ "toolsets": ["hello", "images"] }).as_object(), &all, &offers).unwrap();
         assert_eq!((sets.len(), ext[0].id.as_str()), (1, "hello"));
         let loaded = ExtLoaded { all: false, ids: vec!["hello".into()] };
-        assert!(names(listed_catalog_ext(&[], &loaded, &all, &offers)).contains(&"ext_hello_count_containers".to_string()));
+        assert!(names(listed_catalog_ext(&[], &loaded, &all, &offers, &[])).contains(&"ext_hello_count_containers".to_string()));
         let reply: Value = serde_json::from_str(&loaded_reply_with(&[], &ext)).unwrap();
         assert_eq!((reply["loaded"].clone(), reply["tools"][0]["name"].clone()), (json!(["hello"]), json!("ext_hello_count_containers")));
         let unknown = toolset_args_ext(json!({ "toolsets": ["nope"] }).as_object(), &all, &offers).map(|_| ()).unwrap_err();

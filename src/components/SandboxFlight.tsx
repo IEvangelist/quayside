@@ -203,7 +203,7 @@ function Events({ events, label }: { events: FlightEvent[]; label: string }) {
 const FILTERS: { id: "all" | Lane; label: string }[] = [{ id: "all", label: "All" }, ...LANES.map((l) => ({ id: l.id, label: l.id === "use" ? "Use" : l.label }))];
 
 /** A sandbox's flight record: what ran, what it reached, what changed and what it used, live while it runs. */
-export function FlightRecorder({ sandbox }: { sandbox: Sandbox }) {
+export function FlightRecorder({ sandbox }: { sandbox: Pick<Sandbox, "id" | "name" | "status"> }) {
   const flight = useSandboxFlight(sandbox.id);
   const { notify } = useActivity();
   const [filter, setFilter] = useState<"all" | Lane>("all");

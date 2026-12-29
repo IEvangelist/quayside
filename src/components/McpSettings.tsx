@@ -24,6 +24,7 @@ import {
 } from "../lib/mcp";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { useFeature } from "../lib/features";
 import { useKubeStatus } from "../lib/kube";
 import { sandboxesKey } from "../lib/sandboxes";
 import { Snippet } from "./Snippet";
@@ -92,14 +93,16 @@ export function McpStatusLine() {
 
 export function McpSetup() {
   const { data } = useMcpStatus();
+  const gateway = useFeature("mcp-gateway");
   const [agent, setAgent] = useState<McpAgent>("vscode");
   const command = data?.command ?? "quayside";
   const chosen = MCP_AGENTS.find((a) => a.id === agent) ?? MCP_AGENTS[0];
-  const text = mcpSnippet(agent, command);
+  const args = gateway ? ["mcp", "--gateway"] : ["mcp"];
+  const text = mcpSnippet(agent, command, args);
   return (
     <div className="mcp-setup">
       <Segmented<McpAgent> label="Agent" value={agent} options={MCP_AGENTS.map(({ id, label }) => ({ id, label }))} onChange={setAgent} />
-      {data?.command && <McpAddButton agent={agent} label={chosen.label} command={data.command} />}
+      {data?.command && <McpAddButton agent={agent} label={chosen.label} command={data.command} args={args} />}
       {(agent === "vscode" || agent === "cli") && <McpSkillButton agent={agent} label={chosen.label} />}
       <details className="ai-disclosure">
         <summary>Copy the configuration yourself</summary>
@@ -117,17 +120,20 @@ const AFTER_ADDING: Record<"cli" | "claude", string> = {
 };
 
 /** One click to put Quayside in the agent's configuration: VS Code through its install link, the others by editing their file. */
-function McpAddButton({ agent, label, command }: { agent: McpAgent; label: string; command: string }) {
+function McpAddButton({ agent, label, command, args }: { agent: McpAgent; label: string; command: string; args: string[] }) {
   const client = useQueryClient();
   const { notify } = useActivity();
   const { data } = useMcpAgentSetups();
   const [busy, setBusy] = useState(false);
   const setup = data?.find((s) => s.agent === agent);
   const added = setup?.added ?? "no";
+  const outdated = setup?.gateway
+    ? `${label} runs Quayside from a different place or without the MCP gateway. Update points it at this copy with mcp --gateway.`
+    : `${label} runs Quayside from a different place. Update points it at this copy.`;
 
   if (agent === "vscode") {
     const open = (insiders: boolean) =>
-      void openUrl(vscodeInstallLink(command, insiders)).catch((e: unknown) =>
+      void openUrl(vscodeInstallLink(command, insiders, args)).catch((e: unknown) =>
         notify({ tone: "danger", title: `Couldn't open VS Code${insiders ? " Insiders" : ""}`, description: String((e as { message?: string })?.message ?? e) }, "failure"),
       );
     return (
@@ -144,7 +150,7 @@ function McpAddButton({ agent, label, command }: { agent: McpAgent; label: strin
           {added === "yes"
             ? "Already in your VS Code user configuration."
             : added === "outdated"
-              ? "VS Code runs Quayside from a different place. Update points it at this copy."
+              ? outdated
               : "VS Code opens the server for you to review and install."}
         </span>
       </div>
@@ -179,7 +185,7 @@ function McpAddButton({ agent, label, command }: { agent: McpAgent; label: strin
         {added === "yes"
           ? `Quayside is in ${where}.`
           : added === "outdated"
-            ? `${label} runs Quayside from a different place. Update points it at this copy.`
+            ? outdated
             : added === "unreadable"
               ? `${where} isn't valid JSON, so Quayside won't change it. Fix the file, or copy the configuration below.`
               : setup && !setup.installed

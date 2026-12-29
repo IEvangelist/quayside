@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Box, Camera, CircleCheck, CircleDashed, CircleDot, Cpu, FolderOpen, Gauge, Globe, HardDrive, KeyRound, MoreHorizontal, Plug, Plus, RotateCcw, ShieldCheck, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { Bot, Box, Camera, CircleCheck, CircleDashed, CircleDot, Cpu, FolderOpen, Gauge, Globe, HardDrive, KeyRound, MoreHorizontal, Plug, Plus, RotateCcw, ServerCog, ShieldCheck, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
 import { useState } from "react";
 import { Breadcrumb, Breadcrumbs, Input, Label, Link, Tab, TabList, TabPanel, Tabs, Text, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -557,7 +557,13 @@ export function SandboxDetailPage() {
             </>
           }
           actions={
-            here && (
+            here &&
+            (sandbox.server ? (
+              <Link className="btn btn-primary" href={`/ai/mcp/${encodeURIComponent(sandbox.server)}`}>
+                <ServerCog size={16} aria-hidden="true" />
+                <span className="btn-label">{t("sandboxes.detail.openServer", "Open MCP Server")}</span>
+              </Link>
+            ) : (
               <>
                 <ActionMenu
                   label={`${sandbox.name} actions`}
@@ -601,9 +607,17 @@ export function SandboxDetailPage() {
                   </Button>
                 )}
               </>
-            )
+            ))
           }
         />
+        {sandbox.server && (
+          <Banner tone="info" icon={ServerCog} title={t("sandboxes.detail.server.title", "It runs an MCP server for Quayside's gateway")} quiet>
+            {t(
+              "sandboxes.detail.server.body",
+              "The gateway starts it when an agent first calls one of the server's tools, and stops it when it sits idle. Start, stop and remove it on its MCP server's page.",
+            )}
+          </Banner>
+        )}
         <EgressCards requests={requests} />
         <Facts label={`About ${sandbox.name}`}>
           <Fact icon={Box} label="Image">
@@ -675,12 +689,16 @@ export function SandboxDetailPage() {
             <Tab id="terminal" className="tab">
               Terminal
             </Tab>
-            <Tab id="settings" className="tab">
-              Ports and Limits
-            </Tab>
-            <Tab id="snapshots" className="tab">
-              Snapshots{sandbox.snapshots.length ? ` (${sandbox.snapshots.length})` : ""}
-            </Tab>
+            {!sandbox.server && (
+              <Tab id="settings" className="tab">
+                Ports and Limits
+              </Tab>
+            )}
+            {!sandbox.server && (
+              <Tab id="snapshots" className="tab">
+                Snapshots{sandbox.snapshots.length ? ` (${sandbox.snapshots.length})` : ""}
+              </Tab>
+            )}
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
@@ -691,20 +709,22 @@ export function SandboxDetailPage() {
           {here ? <TerminalTab sandbox={sandbox} visible={tab === "terminal"} agentName={agentName} mode={termMode} onModeChange={setTermMode} /> : <p className="setting-hint">Switch to {engineNames[sandbox.engine]} to open its terminal.</p>}
         </TabPanel>
         <TabPanel id="settings" className="tab-panel">
-          <div className="sandbox-settings">
-            <PortsSection sandbox={sandbox} />
-            {isMicrovm(sandbox) ? <MachineSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} /> : <LimitsSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} />}
-            <KeysSection sandbox={sandbox} />
-            {sandbox.devcontainer && (
-              <p className="setting-hint">
-                Made from <span className="mono">{sandbox.devcontainer.file}</span>
-                {sandbox.devcontainer.dockerfile ? `, built from ${sandbox.devcontainer.dockerfile}` : ""}.
-              </p>
-            )}
-          </div>
+          {!sandbox.server && (
+            <div className="sandbox-settings">
+              <PortsSection sandbox={sandbox} />
+              {isMicrovm(sandbox) ? <MachineSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} /> : <LimitsSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} />}
+              <KeysSection sandbox={sandbox} />
+              {sandbox.devcontainer && (
+                <p className="setting-hint">
+                  Made from <span className="mono">{sandbox.devcontainer.file}</span>
+                  {sandbox.devcontainer.dockerfile ? `, built from ${sandbox.devcontainer.dockerfile}` : ""}.
+                </p>
+              )}
+            </div>
+          )}
         </TabPanel>
         <TabPanel id="snapshots" className="tab-panel">
-          <SnapshotsTab sandbox={sandbox} />
+          {!sandbox.server && <SnapshotsTab sandbox={sandbox} />}
         </TabPanel>
       </Tabs>
       {reviewing && <ReviewDialog sandbox={sandbox} onClose={() => setReviewing(false)} />}

@@ -115,6 +115,18 @@ impl Masker {
         }
         out.lines().map(redact::line).collect::<Vec<_>>().join("\n")
     }
+
+    /// Masks the values it was given and nothing else, for text that has to stay as it is otherwise,
+    /// such as what an MCP server's tool returns.
+    pub fn values_only(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for value in &self.values {
+            if out.contains(value.as_str()) {
+                out = out.replace(value.as_str(), redact::MASK);
+            }
+        }
+        out
+    }
 }
 
 /// A command's output as it's kept: its end, masked.

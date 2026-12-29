@@ -1,13 +1,17 @@
 //! The flight recorder at work, and live egress requests.
 //!
 //! While a sandbox runs, Quayside follows three things for its record (`flight`): its egress
+//! While a sandbox runs, Quayside follows three things for its record (`flight`): its egress
 //! gateway's access log, handled in 250 ms batches; its writable folders (the OS's own change
 //! notifications); and its CPU, memory, processes and network every 15 seconds. The log and the
 //! readings come through the engine's own Docker API (`api`), on two connections the recording
 //! keeps, so no process starts for a sample; where the API can't be reached, the engine's
-//! `logs --follow` and `stats` stand in until the sandbox next starts. Which sandboxes to follow is
-//! worked out from the engine's event stream Quayside already reads, as alert rules do, so nothing
-//! runs while no sandbox does.
+//! `logs --follow` and `stats` stand in until the sandbox next starts. An MCP server's sandbox has
+//! no follower: the gateway records its calls itself and says when the server was used, and the
+//! recorder reads the access log then, sampling at most every 2 minutes, through the API where a
+//! connection to it starts no process and through the engine's commands elsewhere. Which sandboxes
+//! to follow is worked out from the engine's event stream Quayside already reads, as alert rules
+//! do, so nothing runs while no sandbox does.
 //!
 //! When the gateway refuses a host that isn't on the sandbox's list, Quayside asks you: the window
 //! shows a card and a notification. Allow Once puts the host on the gateway's running list until a
@@ -41,6 +45,7 @@ use super::{
     gateway_name, load, microvm, note, now_ms, reload_gateway, reload_on,
 };
 use crate::{
+    dockerapi::upstream::Route,
     engine::{
         Backend,
         error::{EngineError, EngineResult},
@@ -63,6 +68,13 @@ const SAMPLE_EVERY: Duration = Duration::from_secs(15);
 const SECOND_READING: Duration = Duration::from_secs(1);
 /// How long a follow of the gateway's log waits before following it again once it ends.
 const FOLLOW_AGAIN: Duration = Duration::from_secs(2);
+/// An MCP server's sandbox is sampled only while it's used, and at most this often.
+const SERVER_SAMPLE_EVERY: Duration = Duration::from_secs(120);
+/// How long after a call an MCP server's recorder reads its gateway's log: time for the call's
+/// requests to be logged, and for a burst of calls to make one read.
+const USED_SETTLE: Duration = Duration::from_secs(2);
+/// The most one read of a gateway's log may take.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long an Allow Once lasts when the sandbox doesn't try again.
 pub const ONCE_FOR_MS: u64 = 120_000;
 /// Events come in bursts (a sandbox starting); what to follow is worked out once they settle.
@@ -532,16 +544,196 @@ async fn sample(backend: Backend, s: Sandbox, way: Option<api::Way>, tx: Unbound
                 continue;
             }
         }
-        if let Ok(Some(stats)) = backend.stats_of(&name).await {
-            let _ = tx.send(Heard::Sample(Event::Sample {
-                at_ms: now_ms(),
-                cpu_pct: stats.cpu_percent.unwrap_or_default(),
-                memory_bytes: stats.memory_used_bytes,
-                memory_limit_bytes: Some(stats.memory_limit_bytes).filter(|l| *l > 0),
-                pids: Some(stats.pids).filter(|p| *p > 0),
-                net_in_bytes: stats.net_rx_bytes,
-                net_out_bytes: stats.net_tx_bytes,
-            }));
+        sample_once(&backend, &s, &tx).await;
+    }
+}
+
+/// One reading of the sandbox's use through the engine's `stats`.
+async fn sample_once(backend: &Backend, s: &Sandbox, tx: &UnboundedSender<Heard>) {
+    if let Ok(Some(stats)) = backend.stats_of(&container_name(&s.id)).await {
+        let _ = tx.send(Heard::Sample(Event::Sample {
+            at_ms: now_ms(),
+            cpu_pct: stats.cpu_percent.unwrap_or_default(),
+            memory_bytes: stats.memory_used_bytes,
+            memory_limit_bytes: Some(stats.memory_limit_bytes).filter(|l| *l > 0),
+            pids: Some(stats.pids).filter(|p| *p > 0),
+            net_in_bytes: stats.net_rx_bytes,
+            net_out_bytes: stats.net_tx_bytes,
+        }));
+    }
+}
+
+// ───────────── MCP servers' sandboxes ─────────────
+
+/// Wakes the recorder of an MCP server's sandbox, by sandbox.
+static USED: LazyLock<Mutex<HashMap<String, std::sync::Arc<tokio::sync::Notify>>>> = LazyLock::new(Default::default);
+
+fn used_signal(id: &str) -> std::sync::Arc<tokio::sync::Notify> {
+    USED.lock_safe().entry(id.to_string()).or_default().clone()
+}
+
+/// The MCP server in this sandbox started or answered a call: its recorder reads what the egress
+/// gateway logged since it last looked, and takes a sample when one is due. One that isn't
+/// recording yet reads as soon as it starts.
+pub fn used(id: &str) {
+    used_signal(id).notify_one();
+}
+
+/// The way to the engine's API an MCP server's reads take: one where a connection starts no
+/// process, Docker Engine's own pipe or socket and Podman's socket. Elsewhere (WSL Containers, a
+/// Docker CLI in a WSL distro) each connection is a process, as each command is, so the engine's
+/// commands read, as they do for Apple's containers.
+fn without_a_process(backend: &Backend, way: Option<api::Way>) -> Option<api::Way> {
+    match way? {
+        _ if backend.kind == EngineKind::Apple => None,
+        way @ (api::Way::Direct(_) | api::Way::Upstream(Route::Socket(_))) => Some(way),
+        api::Way::Upstream(Route::Process { .. }) => None,
+    }
+}
+
+/// `logs` for the gateway, once, from just after the last request recorded.
+fn read_args(backend: &Backend, s: &Sandbox, since_ms: u64) -> Vec<String> {
+    let mut args = vec!["logs".to_string()];
+    if let Some(since) = read_since(backend, since_ms) {
+        args.extend(["--since".into(), since.to_string()]);
+    }
+    args.push(gateway_name(&s.id));
+    backend.argv(args)
+}
+
+/// Where a read of the gateway's log starts: the second of the last request recorded, or the log's
+/// start when there's none yet, so a server's first download is recorded too.
+fn read_since(backend: &Backend, since_ms: u64) -> Option<u64> {
+    (backend.kind != EngineKind::Apple && since_ms > 0).then_some(since_ms / 1000)
+}
+
+/// How an MCP server's recorder reads its sandbox: through the engine's API while it answers, or
+/// its commands.
+struct Reader {
+    conn: Option<api::Conn>,
+    /// Whether the API has answered in this recording; until it has, an error sends it to the commands.
+    answered: bool,
+    /// The last reading of the sandbox's use, which the next one's CPU is measured against.
+    before: Option<api::Counters>,
+}
+
+impl Reader {
+    fn new(way: Option<api::Way>) -> Self {
+        Reader { conn: way.map(api::Conn::new), answered: false, before: None }
+    }
+
+    /// An error before the API has answered sends this recording to the engine's commands.
+    fn failed(&mut self, backend: &Backend, s: &Sandbox, e: &api::ApiError) {
+        if !self.answered && !e.missing() {
+            fall_back(backend, s, &e.to_string());
+            self.conn = None;
+        }
+    }
+
+    /// Reads the gateway's log once and returns the newest request's time.
+    async fn read_gateway(&mut self, backend: &Backend, s: &Sandbox, since: u64, tx: &UnboundedSender<Heard>) -> u64 {
+        let mut newest = since;
+        let mut on_line = |text: &str| {
+            if let Some(a) = egress::parse_access(text)
+                && a.at_ms > since
+            {
+                newest = newest.max(a.at_ms);
+                let _ = tx.send(Heard::Access(a));
+            }
+        };
+        let gateway = gateway_name(&s.id);
+        if let Some(c) = self.conn.as_mut() {
+            let never = CancellationToken::new();
+            let reading = api::read(c, &gateway, read_since(backend, since), &never, &mut on_line);
+            match tokio::time::timeout(READ_TIMEOUT, reading).await {
+                Ok(Ok(())) => self.answered = true,
+                Ok(Err(e)) => self.failed(backend, s, &e),
+                Err(_) => {}
+            }
+        }
+        if self.conn.is_none() {
+            let args = read_args(backend, s, since);
+            let reading = stream_lines(&backend.exe, &args, CancellationToken::new(), |signal| {
+                if let Signal::Line { text, .. } = signal {
+                    on_line(&text);
+                }
+            });
+            // Dropping the read on its timeout ends the command.
+            let _ = tokio::time::timeout(READ_TIMEOUT, reading).await;
+        }
+        newest
+    }
+
+    /// One reading of the sandbox's use: through the API, measured against the reading before (a
+    /// first one is read again a moment later), or through the engine's `stats`.
+    async fn sample(&mut self, backend: &Backend, s: &Sandbox, tx: &UnboundedSender<Heard>) {
+        let name = container_name(&s.id);
+        for _ in 0..2 {
+            let Some(c) = self.conn.as_mut() else { break };
+            match api::stats(c, &name).await {
+                Ok(stats) if stats.is_empty() => return,
+                Ok(stats) => {
+                    self.answered = true;
+                    let at_ms = now_ms();
+                    let (used, counters) = stats.read(at_ms, self.before.as_ref());
+                    self.before = Some(counters);
+                    let Some(cpu_pct) = used.cpu_pct else {
+                        tokio::time::sleep(SECOND_READING).await;
+                        continue;
+                    };
+                    let _ = tx.send(Heard::Sample(Event::Sample {
+                        at_ms,
+                        cpu_pct,
+                        memory_bytes: used.memory_bytes,
+                        memory_limit_bytes: used.memory_limit_bytes,
+                        pids: used.pids,
+                        net_in_bytes: used.net_in_bytes,
+                        net_out_bytes: used.net_out_bytes,
+                    }));
+                    return;
+                }
+                Err(e) => self.failed(backend, s, &e),
+            }
+            if self.conn.is_some() {
+                return;
+            }
+        }
+        if self.conn.is_none() {
+            sample_once(backend, s, tx).await;
+        }
+    }
+}
+
+/// An MCP server's sandbox, recorded without a follower: the gateway sees each call and tells the
+/// recorder (`used`), which reads what the egress gateway logged a moment later, once for a burst
+/// of calls, and samples at most every 2 minutes. When the server stops, it reads once more. An
+/// idle server costs nothing, where a follower and samples would cost a connection or a process
+/// each, the whole time it runs.
+async fn record_when_used(backend: Backend, s: Sandbox, since_ms: u64, way: Option<api::Way>, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let signal = used_signal(&s.id);
+    let mut reader = Reader::new(way);
+    let mut since = since_ms;
+    let mut sampled: Option<Instant> = None;
+    loop {
+        let last = tokio::select! {
+            _ = token.cancelled() => true,
+            _ = signal.notified() => false,
+        };
+        if !last {
+            tokio::select! {
+                _ = token.cancelled() => {}
+                _ = tokio::time::sleep(USED_SETTLE) => {}
+            }
+        }
+        if matches!(s.network, Network::Allow { .. }) {
+            since = reader.read_gateway(&backend, &s, since, &tx).await;
+        }
+        if token.is_cancelled() {
+            return;
+        }
+        if sampled.is_none_or(|at| at.elapsed() >= SERVER_SAMPLE_EVERY) {
+            sampled = Some(Instant::now());
+            reader.sample(&backend, &s, &tx).await;
         }
     }
 }
@@ -679,10 +871,15 @@ pub async fn record_on(follow: Follow, s: Sandbox, since_ms: u64, mut sink: impl
                 way = api::way(backend) => way,
             };
             let way = way.map_err(|e| fall_back(backend, &s, &e.to_string())).ok();
-            if matches!(s.network, Network::Allow { .. }) {
-                tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, way.clone(), tx.clone(), token.clone())));
+            if s.serves.is_some() {
+                let way = without_a_process(backend, way);
+                tasks.push(tokio::spawn(record_when_used(backend.clone(), s.clone(), since_ms, way, tx.clone(), token.clone())));
+            } else {
+                if matches!(s.network, Network::Allow { .. }) {
+                    tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, way.clone(), tx.clone(), token.clone())));
+                }
+                tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), way, tx.clone(), token.clone())));
             }
-            tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), way, tx.clone(), token.clone())));
             backend.remote().is_none()
         }
         Follow::MicroVm => {
@@ -730,14 +927,23 @@ pub async fn record_on(follow: Follow, s: Sandbox, since_ms: u64, mut sink: impl
             }
         }
     }
-    if !accesses.is_empty() || !files.is_empty() || !samples.is_empty() {
-        handle(&s, accesses, &mut files, samples, &mut sink);
-    }
-    // The followers see the same token: a moment lets them end and reap their processes.
+    // The followers see the same token: a moment lets them end and reap their processes, and an
+    // MCP server's reader take what its gateway logged last, which can take a read's time.
+    let grace = if s.serves.is_some() { READ_TIMEOUT + Duration::from_secs(5) } else { Duration::from_secs(5) };
     for mut task in tasks {
-        if tokio::time::timeout(Duration::from_secs(5), &mut task).await.is_err() {
+        if tokio::time::timeout(grace, &mut task).await.is_err() {
             task.abort();
         }
+    }
+    while let Ok(heard) = rx.try_recv() {
+        match heard {
+            Heard::Access(a) => accesses.push(a),
+            Heard::File { folder, path, kind } => files.entry(folder).or_default().add(path, kind),
+            Heard::Sample(e) => samples.push(e),
+        }
+    }
+    if !accesses.is_empty() || !files.is_empty() || !samples.is_empty() {
+        handle(&s, accesses, &mut files, samples, &mut sink);
     }
 }
 
@@ -781,6 +987,7 @@ pub fn on_connected() {
 /// The sandbox was deleted: its requests and allowances go with it.
 pub fn forget(id: &str) {
     THROUGH_COMMANDS.lock_safe().remove(id);
+    USED.lock_safe().remove(id);
     let mut rt = RUNTIME.lock_safe();
     if let Some(r) = rt.recordings.remove(id) {
         r.token.cancel();
@@ -1006,5 +1213,68 @@ mod tests {
         assert_eq!(follow_args(&backend, &s, 1_798_491_581_784), ["logs", "--follow", "--since", "1798491581", &gateway_name(&s.id)]);
         let apple = Backend { kind: EngineKind::Apple, exe: "docker".into(), prefix: Vec::new() };
         assert!(!follow_args(&apple, &s, 5).contains(&"--since".to_string()));
+    }
+
+    /// An engine that logs each command it's given to `calls.txt` in `dir`, and answers `logs`
+    /// with one request through the gateway.
+    fn engine_that_counts(dir: &Path) -> Backend {
+        const LINE: &str = "1798491579.062    334 172.20.0.3 TCP_TUNNEL/200 5415 CONNECT registry.npmjs.org:443 - HIER_DIRECT/1.2.3.4 -";
+        let calls = dir.join("calls.txt");
+        if cfg!(windows) {
+            let script = dir.join("engine.cmd");
+            std::fs::write(&script, format!("@echo off\r\necho %*>> \"{}\"\r\nif \"%1\"==\"logs\" echo {LINE}\r\n", calls.display())).unwrap();
+            Backend { kind: EngineKind::Docker, exe: "cmd".into(), prefix: vec!["/c".into(), script.display().to_string()] }
+        } else {
+            let script = dir.join("engine.sh");
+            std::fs::write(&script, format!("echo \"$*\" >> '{}'\nif [ \"$1\" = logs ]; then echo '{LINE}'; fi\n", calls.display())).unwrap();
+            Backend { kind: EngineKind::Docker, exe: "sh".into(), prefix: vec![script.display().to_string()] }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_mcp_servers_sandbox_is_read_after_it_was_used_and_never_followed() {
+        let dir = std::env::temp_dir().join(format!("quayside-recorder-used-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let backend = engine_that_counts(&dir);
+        let s = Sandbox {
+            id: "srvused1".into(),
+            shares: Vec::new(),
+            serves: Some(super::super::Serves { server: "5c1d9e02".into(), entrypoint: None, args: Vec::new(), plain: None }),
+            ..open()
+        };
+        let calls = || std::fs::read_to_string(dir.join("calls.txt")).unwrap_or_default();
+        let (tx, mut rx) = unbounded_channel();
+        let token = CancellationToken::new();
+        // No way to the engine's API, as on WSL Containers: the engine's commands read.
+        let recording = tokio::spawn(record_when_used(backend, s.clone(), 0, None, tx, token.clone()));
+
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(calls(), "", "nothing runs while the server is idle");
+
+        used(&s.id);
+        let mut heard = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !heard.iter().any(|h| matches!(h, Heard::Access(a) if a.host == "registry.npmjs.org")) || !calls().contains("stats") {
+            assert!(Instant::now() < deadline, "the request reaches the record after a call, with a sample; the engine was asked: {}", calls());
+            if let Ok(Some(h)) = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await {
+                heard.push(h);
+            }
+        }
+        let asked = calls();
+        assert_eq!(asked.lines().filter(|l| l.starts_with("logs")).count(), 1, "{asked}");
+        assert!(!asked.contains("--follow"), "{asked}");
+        assert_eq!(asked.lines().filter(|l| l.starts_with("stats")).count(), 1, "one sample with the read: {asked}");
+
+        token.cancel();
+        recording.await.unwrap();
+        while let Ok(h) = rx.try_recv() {
+            heard.push(h);
+        }
+        let asked = calls();
+        assert_eq!(asked.lines().filter(|l| l.starts_with("logs")).count(), 2, "it reads once more as the server stops: {asked}");
+        assert_eq!(heard.iter().filter(|h| matches!(h, Heard::Access(_))).count(), 1, "and hears each request once");
+        forget(&s.id);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

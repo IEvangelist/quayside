@@ -47,6 +47,35 @@ pub fn decide_call(level: Level, effect: Effect, reaches_host: bool) -> Verdict 
     }
 }
 
+/// What you set for one of an MCP server's tools in the gateway (scope `mcp:<server>`): left out of
+/// agents' lists and refused, asked about on every call, or run without asking. A tool you haven't
+/// set asks first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolLevel {
+    Off,
+    #[default]
+    Ask,
+    Allow,
+}
+
+/// What a gateway tool's level does to a call. Another publisher's tool can't be trusted to say
+/// what it does, so its own hints (read-only, destructive) never change this.
+pub fn decide_tool(level: ToolLevel) -> Verdict {
+    match level {
+        ToolLevel::Off => Verdict::Refuse,
+        ToolLevel::Ask => Verdict::Ask,
+        ToolLevel::Allow => Verdict::Allow,
+    }
+}
+
+/// What the agent reads when it calls a gateway tool that's off.
+pub fn tool_refusal(tool: &str) -> String {
+    format!(
+        "The user turned {tool} off in Quayside, so it wasn't run and nothing was sent to its server. Don't try again or look for another way to do this; tell the user, who can turn it on in MCP servers on Quayside's AI page."
+    )
+}
+
 /// What a policy is for, as the AI page names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -175,6 +204,16 @@ mod tests {
         assert_eq!(decide_call(Level::AllowChanges, Change, false), Verdict::Allow);
         assert_eq!(decide_call(Level::ReadOnly, Change, true), Verdict::Refuse, "read only still refuses it");
         assert_eq!(decide_call(Level::Ask, Change, true), Verdict::Ask);
+    }
+
+    #[test]
+    fn a_gateway_tool_is_off_asks_or_runs() {
+        assert_eq!(decide_tool(ToolLevel::Off), Verdict::Refuse);
+        assert_eq!(decide_tool(ToolLevel::Ask), Verdict::Ask);
+        assert_eq!(decide_tool(ToolLevel::Allow), Verdict::Allow);
+        assert_eq!(ToolLevel::default(), ToolLevel::Ask, "a tool you haven't set asks first");
+        assert_eq!(serde_json::to_value([ToolLevel::Off, ToolLevel::Ask, ToolLevel::Allow]).unwrap(), serde_json::json!(["off", "ask", "allow"]));
+        assert!(tool_refusal("github.delete_repo").contains("turned github.delete_repo off"));
     }
 
     #[test]
