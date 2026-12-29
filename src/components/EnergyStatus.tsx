@@ -9,64 +9,76 @@ import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover } from "react-aria-components";
 import { engineNames } from "../lib/api";
 import { batteryShare, busyOnBattery, formatCpus, formatWatts, idleMinutes, sharedNote, sourceSentence, useEnergyStatus, type EngineEnergy, type EnergyView } from "../lib/energy";
-import { pluralize } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import { insightHref, requestInsights, useInsights } from "../lib/insights";
 import { Sparkline } from "./Sparkline";
 import { Lamp, type LampSpec } from "./status";
 
-function lampOf(e: EngineEnergy): LampSpec {
-  if (e.idleBusy) return { tone: "warn", label: "Busy while idle", icon: TriangleExclamationPoint };
-  if (e.idle === true) return { tone: "ok", label: "Idle", icon: CircleCheck };
-  if (e.idle === false) return { tone: "ok", label: "Running containers", icon: Circle, filled: true };
-  return { tone: "idle", label: "Not in use", icon: Circle };
+function lampOf(t: Translate, e: EngineEnergy): LampSpec {
+  if (e.idleBusy) return { tone: "warn", label: t("energyStatus.lamp.idleBusy", "Busy while idle"), icon: TriangleExclamationPoint };
+  if (e.idle === true) return { tone: "ok", label: t("energyStatus.lamp.idle", "Idle"), icon: CircleCheck };
+  if (e.idle === false) return { tone: "ok", label: t("energyStatus.lamp.running", "Running containers"), icon: Circle, filled: true };
+  return { tone: "idle", label: t("energyStatus.lamp.unused", "Not in use"), icon: Circle };
 }
 
 function EngineRow({ engine: e, view }: { engine: EngineEnergy; view: EnergyView }) {
+  const t = useT();
   const busy = e.idleBusy;
   const watts = busy?.watts ?? e.watts;
   const share = batteryShare(watts, view.power);
   const shared = sharedNote(e);
-  const doing = busy ? `${formatCpus(busy.cpu)} with no container running, for ${pluralize(idleMinutes(busy), "minute")}` : `${formatCpus(e.cpu)} now`;
+  const doing = busy
+    ? t(
+        "energyStatus.engine.idleBusy",
+        { one: "{{cpus}} with no container running, for {{count}} minute", other: "{{cpus}} with no container running, for {{count}} minutes" },
+        { cpus: formatCpus(busy.cpu), count: idleMinutes(busy) },
+      )
+    : t("energyStatus.engine.now", "{{cpus}} now", { cpus: formatCpus(e.cpu) });
   return (
     <li className="energy-engine">
       <div className="energy-engine-head">
         <span className="energy-engine-name">{engineNames[e.engine]}</span>
-        <Lamp spec={lampOf(e)} size={12} />
+        <Lamp spec={lampOf(t, e)} size={12} />
       </div>
-      <span className="energy-engine-line">{`${e.label}${shared ? `, ${shared}` : ""}: ${doing}`}</span>
+      <span className="energy-engine-line">
+        {shared ? t("energyStatus.engine.lineShared", "{{label}}, {{shared}}: {{doing}}", { label: e.label, shared, doing }) : t("energyStatus.engine.line", "{{label}}: {{doing}}", { label: e.label, doing })}
+      </span>
       <span className="energy-engine-figures num">
-        {e.measured ? `${formatWatts(watts)}, measured` : `About ${formatWatts(watts)}`}
+        {e.measured ? t("energyStatus.engine.measured", "{{watts}}, measured", { watts: formatWatts(watts) }) : t("energyStatus.engine.about", "About {{watts}}", { watts: formatWatts(watts) })}
         {share ? ` · ${share}` : ""}
       </span>
-      <Sparkline values={e.history.map((h) => h.watts)} label={`${e.label}, power`} format={formatWatts} />
+      <Sparkline values={e.history.map((h) => h.watts)} label={t("energyStatus.engine.power", "{{label}}, power", { label: e.label })} format={formatWatts} />
     </li>
   );
 }
 
 function EnergyPanel({ view, busy, onClose }: { view: EnergyView; busy: EngineEnergy[]; onClose: () => void }) {
+  const t = useT();
   const { all } = useInsights();
   const insight = busy.map((e) => all.find((i) => i.id === `engineIdleCpu:${e.engine}`)).find(Boolean);
   const power = view.power.kind === "battery" ? view.power : null;
-  const left = power?.percent != null ? `${power.percent}% left` : null;
-  const drawing = power?.drawW != null ? `Drawing ${formatWatts(power.drawW)}` : null;
+  const left = power?.percent != null ? t("energyStatus.battery.left", "{{percent}}% left", { percent: String(power.percent) }) : null;
+  const drawing = power?.drawW != null ? t("energyStatus.battery.drawing", "Drawing {{watts}}", { watts: formatWatts(power.drawW) }) : null;
   return (
-    <Dialog className="energy-pop" aria-label="Energy on battery">
+    <Dialog className="energy-pop" aria-label={t("energyStatus.panel.title", "Energy on battery")}>
       <div className="energy-pop-head">
         <Heading slot="title" className="energy-pop-title">
-          Energy on battery
+          {t("energyStatus.panel.title", "Energy on battery")}
         </Heading>
         {(drawing || left) && <span className="energy-pop-draw num">{[drawing, left].filter(Boolean).join(" · ")}</span>}
       </div>
-      <ul className="energy-engines" aria-label="Engines on this computer">
+      <ul className="energy-engines" aria-label={t("energyStatus.panel.engines", "Engines on this computer")}>
         {view.engines.map((e) => (
           <EngineRow key={e.engine} engine={e} view={view} />
         ))}
       </ul>
-      <p className="energy-pop-source">{sourceSentence(view)} Every figure here is an estimate unless it says measured.</p>
+      <p className="energy-pop-source">
+        {sourceSentence(view)} {t("energyStatus.panel.estimates", "Every figure here is an estimate unless it says measured.")}
+      </p>
       {insight && (
         <div className="energy-pop-foot">
           <Link className="btn btn-sm" href={insightHref(insight)} onPress={onClose}>
-            Open Insight
+            {t("energyStatus.panel.openInsight", "Open Insight")}
           </Link>
         </div>
       )}
@@ -76,11 +88,15 @@ function EnergyPanel({ view, busy, onClose }: { view: EnergyView; busy: EngineEn
 
 /** The note itself: a battery glyph and the busy engine's name, or how many there are. */
 function EnergyNote({ view, busy }: { view: EnergyView; busy: EngineEnergy[] }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
-  const text = busy.length === 1 ? `${engineNames[busy[0].engine]} busy while idle` : `${busy.length} engines busy while idle`;
+  const text =
+    busy.length === 1
+      ? t("energyStatus.note.engine", "{{engine}} busy while idle", { engine: engineNames[busy[0].engine] })
+      : t("energyStatus.note.engines", { one: "{{count}} engine busy while idle", other: "{{count}} engines busy while idle" }, { count: busy.length });
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <AriaButton className="statusbar-button statusbar-energy" aria-label={`${text}, on battery`}>
+      <AriaButton className="statusbar-button statusbar-energy" aria-label={t("energyStatus.note.label", "{{note}}, on battery", { note: text })}>
         <BatteryExclamationPoint size={13} aria-hidden="true" />
         <span className="truncate">{text}</span>
       </AriaButton>

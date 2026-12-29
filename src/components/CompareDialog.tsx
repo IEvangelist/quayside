@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button as AriaButton, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text, TextField } from "react-aria-components";
 import { imageReference, matchesImage, type CompareRef } from "../lib/compare";
 import { formatBytes, shortId } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { useImages } from "../lib/queries";
 import { FormDialog, Segmented } from "./ui";
 
@@ -31,6 +32,7 @@ export function CompareDialog({
   onClose: () => void;
   onPick: (ref: CompareRef) => void;
 }) {
+  const t = useT();
   const images = useImages();
   const [where, setWhere] = useState<Where>("local");
   const [local, setLocal] = useState("");
@@ -58,7 +60,7 @@ export function CompareDialog({
       const key = local.trim();
       const found = key && (images.data ?? []).find((i) => matchesImage(i, key));
       if (!found) {
-        setError(key ? `${key} isn't on this engine. Pick an image from the list, or choose A Registry to read it from there.` : "Pick an image.");
+        setError(key ? t("compareDialog.local.missing", "{{image}} isn't on this engine. Pick an image from the list, or choose A Registry to read it from there.", { image: key }) : t("compareDialog.local.empty", "Pick an image."));
         return false;
       }
       onPick({ kind: "local", ref: imageReference(found) ?? found.id });
@@ -66,7 +68,7 @@ export function CompareDialog({
     }
     const ref = remote.trim();
     if (!ref || /\s/.test(ref)) {
-      setError(ref ? "A reference has no spaces, like node:22-slim or ghcr.io/owner/app:1.0." : "Enter a reference, like node:22-slim.");
+      setError(ref ? t("compareDialog.remote.spaces", "A reference has no spaces, like node:22-slim or ghcr.io/owner/app:1.0.") : t("compareDialog.remote.empty", "Enter a reference, like node:22-slim."));
       return false;
     }
     onPick({ kind: "remote", ref, platform: null });
@@ -76,15 +78,15 @@ export function CompareDialog({
     <FormDialog isOpen={isOpen} onOpenChange={(o) => !o && onClose()} title={title} submitLabel={submitLabel} onSubmit={submit}>
       <div className="compare-where">
         <span className="field-label" id="compare-where-label">
-          Image from
+          {t("compareDialog.where.label", "Image from")}
         </span>
         <Segmented<Where>
-          label="Image from"
+          label={t("compareDialog.where.label", "Image from")}
           value={where}
           onChange={(w) => (setWhere(w), setError(null))}
           options={[
-            { id: "local", label: "This Engine" },
-            { id: "remote", label: "A Registry" },
+            { id: "local", label: t("compareDialog.where.local", "This Engine") },
+            { id: "remote", label: t("compareDialog.where.remote", "A Registry") },
           ]}
         />
       </div>
@@ -103,10 +105,10 @@ export function CompareDialog({
           isInvalid={!!error}
           autoFocus
         >
-          <Label className="field-label">Image</Label>
+          <Label className="field-label">{t("compareDialog.image.label", "Image")}</Label>
           <div className="combo">
-            <Input className="input mono" placeholder="node:22-alpine or an image ID" spellCheck={false} autoComplete="off" />
-            <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label="Show images">
+            <Input className="input mono" placeholder={t("compareDialog.image.placeholder", "node:22-alpine or an image ID")} spellCheck={false} autoComplete="off" />
+            <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label={t("compareDialog.image.show", "Show images")}>
               <ChevronDown size={14} aria-hidden="true" />
             </AriaButton>
           </div>
@@ -116,7 +118,7 @@ export function CompareDialog({
               {(o: (typeof options)[number]) => (
                 <ListBoxItem id={o.id} className="menu-item" textValue={o.value}>
                   <span className="menu-item-label mono">{o.value}</span>
-                  <span className="menu-item-hint">{imageReference(o.image) ? formatBytes(o.image.sizeBytes) : `Untagged · ${formatBytes(o.image.sizeBytes)}`}</span>
+                  <span className="menu-item-hint">{imageReference(o.image) ? formatBytes(o.image.sizeBytes) : t("compareDialog.image.untagged", "Untagged · {{size}}", { size: formatBytes(o.image.sizeBytes) })}</span>
                 </ListBoxItem>
               )}
             </ListBox>
@@ -124,10 +126,11 @@ export function CompareDialog({
         </ComboBox>
       ) : (
         <TextField className="field" value={remote} onChange={(v) => (setRemote(v), setError(null))} isInvalid={!!error} autoFocus name="compare-reference">
-          <Label className="field-label">Reference</Label>
+          <Label className="field-label">{t("compareDialog.reference.label", "Reference")}</Label>
+          {/* i18n-ignore: an example image reference, typed as it is. */}
           <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="node:22-slim…" />
           <Text slot="description" className="field-description">
-            {"Quayside reads its layers from the registry without pulling it, for Linux on this PC's architecture when it lists several."}
+            {t("compareDialog.reference.description", "Quayside reads its layers from the registry without pulling it, for Linux on this PC's architecture when it lists several.")}
           </Text>
           <FieldError className="field-error">{error}</FieldError>
         </TextField>

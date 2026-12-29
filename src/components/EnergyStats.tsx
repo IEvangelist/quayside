@@ -19,12 +19,14 @@ import {
   useEnergySample,
   wattsPerCpuFor,
 } from "../lib/energy";
+import { useT } from "../lib/i18n";
 import type { StatsSample } from "../lib/queries";
 import { Chart } from "./Inspect";
 
 function Note({ icon: Icon, children }: { icon: typeof Ban; children: string }) {
+  const t = useT();
   return (
-    <section className="energy-stats" aria-label="Energy (estimated)">
+    <section className="energy-stats" aria-label={t("energyStats.label", "Energy (estimated)")}>
       <p className="energy-stats-note">
         <Icon size={14} aria-hidden="true" />
         <span>{children}</span>
@@ -34,6 +36,7 @@ function Note({ icon: Icon, children }: { icon: typeof Ban; children: string }) 
 }
 
 export default function EnergyStats({ engine, history, cpuPercent }: { engine: EngineKind; history: StatsSample[]; cpuPercent: number | null }) {
+  const t = useT();
   const { activeInfo } = useEngine();
   const support = supportOf(activeInfo, "stats.energy");
   const unsupported = support?.support === "unsupported" ? support.reason : null;
@@ -50,29 +53,37 @@ export default function EnergyStats({ engine, history, cpuPercent }: { engine: E
   const share = batteryShare(now, view?.power);
   const ofEngine = itsEngine && now != null && itsEngine.watts > 0 ? Math.round((now / itsEngine.watts) * 100) : null;
   const engineFacts = itsEngine
-    ? [formatCpus(itsEngine.cpu), itsEngine.measured ? "measured" : null, sharedNote(itsEngine), ofEngine != null ? `this container is ${ofEngine < 1 ? "under 1" : ofEngine}% of it` : null]
+    ? [
+        formatCpus(itsEngine.cpu),
+        itsEngine.measured ? t("energyStats.engine.measured", "measured") : null,
+        sharedNote(itsEngine),
+        ofEngine == null ? null : ofEngine < 1 ? t("energyStats.engine.shareUnder", "this container is under 1% of it") : t("energyStats.engine.share", "this container is {{percent}}% of it", { percent: String(ofEngine) }),
+      ]
         .filter(Boolean)
         .join(" · ")
     : undefined;
-  const missing = view?.sampledAt && !itsEngine ? ` Quayside didn't find ${possessive(engineNames[engine])} processes on this computer, so only the container is estimated.` : "";
+  const missing =
+    view?.sampledAt && !itsEngine
+      ? ` ${t("energyStats.missing", "Quayside didn't find {{engine}} processes on this computer, so only the container is estimated.", { engine: possessive(engineNames[engine]) })}`
+      : "";
   // Why a measured source isn't in use yet, such as no battery to measure with.
   const unmeasured = (view?.measured ?? [])
     .filter((m) => m.state !== "used")
     .map((m) => ` ${m.note}`)
     .join("");
   return (
-    <section className="energy-stats" aria-label="Energy (estimated)">
+    <section className="energy-stats" aria-label={t("energyStats.label", "Energy (estimated)")}>
       <div className="charts">
         <Chart
-          label="Energy (estimated)"
+          label={t("energyStats.label", "Energy (estimated)")}
           value={formatWatts(now)}
           samples={samples}
-          note={[`Peak ${formatWatts(peak)}`, share && `at this rate, ${share}`].filter(Boolean).join(" · ")}
+          note={[t("energyStats.peak", "Peak {{watts}}", { watts: formatWatts(peak) }), share && t("energyStats.atRate", "at this rate, {{share}}", { share })].filter(Boolean).join(" · ")}
           formatScale={formatWatts}
         />
         {itsEngine && (
           <Chart
-            label={itsEngine.measured ? itsEngine.label : `${itsEngine.label} (estimated)`}
+            label={itsEngine.measured ? itsEngine.label : t("energyStats.engine.estimated", "{{label}} (estimated)", { label: itsEngine.label })}
             value={formatWatts(itsEngine.watts)}
             samples={itsEngine.history.map((h) => h.watts)}
             note={engineFacts}
@@ -81,9 +92,14 @@ export default function EnergyStats({ engine, history, cpuPercent }: { engine: E
         )}
       </div>
       <p className="subtle energy-stats-caption">
-        {view ? sourceSentence(view) : "Reading this computer's counters."}
+        {view ? sourceSentence(view) : t("energyStats.reading", "Reading this computer's counters.")}
         {unmeasured}
-        {missing} Energy is sampled every {ENERGY_SAMPLE_INTERVAL / 1000} seconds while this tab is open.
+        {missing}{" "}
+        {t(
+          "energyStats.sampled",
+          { one: "Energy is sampled every {{count}} second while this tab is open.", other: "Energy is sampled every {{count}} seconds while this tab is open." },
+          { count: ENERGY_SAMPLE_INTERVAL / 1000 },
+        )}
       </p>
     </section>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { useT } from "../lib/i18n";
 import { useUi, useUiFlags } from "../lib/ui";
 
 type Body = ComponentType<{ close: () => void }>;
@@ -13,6 +14,7 @@ function loadBody() {
 }
 
 export function CommandPalette() {
+  const t = useT();
   const { setPaletteOpen } = useUi();
   const { paletteOpen } = useUiFlags();
   const [Body, setBody] = useState<Body | null>(() => loaded);
@@ -31,7 +33,7 @@ export function CommandPalette() {
   return (
     <ModalOverlay className="modal-overlay" isOpen={paletteOpen} onOpenChange={setPaletteOpen} isDismissable>
       <Modal className="modal palette">
-        <Dialog aria-label="Command palette" style={{ outline: "none" }}>
+        <Dialog aria-label={t("commandPalette.label", "Command palette")} style={{ outline: "none" }}>
           {({ close }) => (Body ? <Body close={close} /> : null)}
         </Dialog>
       </Modal>

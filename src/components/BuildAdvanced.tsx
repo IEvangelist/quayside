@@ -5,6 +5,7 @@ import { useId } from "react";
 import { Button as AriaButton, Checkbox, Input, ListBox, ListBoxItem, Popover, Select, SelectValue, ToggleButton, ToggleButtonGroup, type Key } from "react-aria-components";
 import { api, type BuildSpec, type CacheOption, type EngineInfo } from "../lib/api";
 import { cacheProblem, unsupportedReason } from "../lib/buildkit";
+import { T, t, useT } from "../lib/i18n";
 import { Button, IconButton } from "./ui";
 
 type Stored = "local" | "registry";
@@ -41,16 +42,25 @@ export function advancedOf(spec: BuildSpec | undefined): Advanced {
 export const advancedUsed = (a: Advanced) => !!a.builder || a.from.length > 0 || a.to.kind !== "none";
 
 /** What a cache kind is called in the dialog. */
-const KIND_LABEL: Record<Saved, string> = { none: "Don't save", local: "Folder", registry: "Registry", inline: "Inside the image" };
-
-const words = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+function kindLabel(kind: Saved): string {
+  switch (kind) {
+    case "none":
+      return t("buildAdvanced.kind.none", "Don't save");
+    case "local":
+      return t("buildAdvanced.kind.local", "Folder");
+    case "registry":
+      return t("buildAdvanced.kind.registry", "Registry");
+    case "inline":
+      return t("buildAdvanced.kind.inline", "Inside the image");
+  }
+}
 
 /** Why each cache kind isn't here on this engine, grouped when kinds share a reason. */
 function unavailable(info: EngineInfo | undefined, kinds: (Stored | "inline")[]) {
   const why = new Map<string, string[]>();
   for (const k of kinds) {
     const reason = unsupportedReason(info, `builds.cache.${k}`);
-    if (reason) why.set(reason, [...(why.get(reason) ?? []), KIND_LABEL[k]]);
+    if (reason) why.set(reason, [...(why.get(reason) ?? []), kindLabel(k)]);
   }
   return why;
 }
@@ -72,7 +82,7 @@ function podmanProblem(info: EngineInfo | undefined, kind: Stored | "inline", lo
   if (info?.kind !== "podman" || kind !== "registry") return null;
   const r = location.trim();
   const last = r.split("/").pop() ?? r;
-  return r.includes("@") || (r.includes("/") && last.includes(":")) ? "Podman takes a repository without a tag, such as quay.io/you/app-cache." : null;
+  return r.includes("@") || (r.includes("/") && last.includes(":")) ? t("buildAdvanced.podmanTagged", "Podman takes a repository without a tag, such as quay.io/you/app-cache.") : null;
 }
 
 /** The spec's builder and cache fields for Advanced's choices. */
@@ -88,16 +98,52 @@ export function advancedSpec(a: Advanced, info: EngineInfo | undefined): Pick<Bu
 
 /** "builder multiarch, a cache from 1 place, saving to a folder", for the folded summary. */
 export function advancedSummary(a: Advanced): string {
-  const parts = [
-    a.builder && `builder ${a.builder}`,
-    a.from.length > 0 && `reads a cache from ${a.from.length === 1 ? "1 place" : `${a.from.length} places`}`,
-    a.to.kind !== "none" && (a.to.kind === "inline" ? "saves its cache inside the image" : `saves its cache to ${a.to.kind === "local" ? "a folder" : "a registry"}`),
-  ].filter(Boolean) as string[];
-  const said = words(parts);
-  return said ? said[0].toUpperCase() + said.slice(1) : "Builder and build cache";
+  const builder = a.builder;
+  const count = a.from.length;
+  const to = a.to.kind;
+  if (to === "none") {
+    if (count === 0) return builder ? t("buildAdvanced.summary.builder", "Builder {{builder}}", { builder }) : t("buildAdvanced.summary.empty", "Builder and build cache");
+    return builder
+      ? t("buildAdvanced.summary.builderReads", { one: "Builder {{builder}} and reads a cache from {{count}} place", other: "Builder {{builder}} and reads a cache from {{count}} places" }, { builder, count })
+      : t("buildAdvanced.summary.reads", { one: "Reads a cache from {{count}} place", other: "Reads a cache from {{count}} places" }, { count });
+  }
+  if (count === 0) {
+    return builder
+      ? t(
+          "buildAdvanced.summary.builderSaves",
+          { inline: "Builder {{builder}} and saves its cache inside the image", local: "Builder {{builder}} and saves its cache to a folder", other: "Builder {{builder}} and saves its cache to a registry" },
+          { builder, select: to },
+        )
+      : t("buildAdvanced.summary.saves", { inline: "Saves its cache inside the image", local: "Saves its cache to a folder", other: "Saves its cache to a registry" }, { select: to });
+  }
+  if (builder) {
+    if (to === "inline")
+      return t(
+        "buildAdvanced.summary.builderReadsSaves.inline",
+        { one: "Builder {{builder}}, reads a cache from {{count}} place and saves its cache inside the image", other: "Builder {{builder}}, reads a cache from {{count}} places and saves its cache inside the image" },
+        { builder, count },
+      );
+    if (to === "local")
+      return t(
+        "buildAdvanced.summary.builderReadsSaves.local",
+        { one: "Builder {{builder}}, reads a cache from {{count}} place and saves its cache to a folder", other: "Builder {{builder}}, reads a cache from {{count}} places and saves its cache to a folder" },
+        { builder, count },
+      );
+    return t(
+      "buildAdvanced.summary.builderReadsSaves.registry",
+      { one: "Builder {{builder}}, reads a cache from {{count}} place and saves its cache to a registry", other: "Builder {{builder}}, reads a cache from {{count}} places and saves its cache to a registry" },
+      { builder, count },
+    );
+  }
+  if (to === "inline")
+    return t("buildAdvanced.summary.readsSaves.inline", { one: "Reads a cache from {{count}} place and saves its cache inside the image", other: "Reads a cache from {{count}} places and saves its cache inside the image" }, { count });
+  if (to === "local")
+    return t("buildAdvanced.summary.readsSaves.local", { one: "Reads a cache from {{count}} place and saves its cache to a folder", other: "Reads a cache from {{count}} places and saves its cache to a folder" }, { count });
+  return t("buildAdvanced.summary.readsSaves.registry", { one: "Reads a cache from {{count}} place and saves its cache to a registry", other: "Reads a cache from {{count}} places and saves its cache to a registry" }, { count });
 }
 
 function Why({ why }: { why: Map<string, string[]> }) {
+  const t = useT();
   if (why.size === 0) return null;
   return (
     <div className="netc-whys">
@@ -105,7 +151,9 @@ function Why({ why }: { why: Map<string, string[]> }) {
         <p key={reason} className="netc-why">
           <Ban size={14} aria-hidden="true" />
           <span>
-            {words(labels)}: {reason}
+            {labels.length < 2
+              ? t("buildAdvanced.why.single", "{{kind}}: {{reason}}", { kind: labels[0] ?? "", reason })
+              : t("buildAdvanced.why.several", "{{kinds}} and {{last}}: {{reason}}", { kinds: labels.slice(0, -1).join(", "), last: labels[labels.length - 1], reason })}
           </span>
         </p>
       ))}
@@ -136,6 +184,7 @@ export function BuildAdvanced({
   onOpenChange: (open: boolean) => void;
 }) {
   const panelId = useId();
+  const t = useT();
   const engine = info?.kind;
   const buildersWhy = unsupportedReason(info, "builds.builders");
   const builders = useQuery({ queryKey: [engine, "builders"], queryFn: () => api.buildxBuilders(engine!), enabled: isOpen && !!engine && !buildersWhy, staleTime: 30_000, retry: false });
@@ -153,21 +202,24 @@ export function BuildAdvanced({
     const picked = await open({ directory: true, title });
     return typeof picked === "string" ? picked : null;
   };
-  const builderItems = [{ id: "", label: current ? `The one in use (${current.name})` : "The one in use" }, ...(builders.data ?? []).filter((b) => !b.current).map((b) => ({ id: b.name, label: b.name }))];
+  const builderItems = [
+    { id: "", label: current ? t("buildAdvanced.builder.inUseNamed", "The one in use ({{name}})", { name: current.name }) : t("buildAdvanced.builder.inUse", "The one in use") },
+    ...(builders.data ?? []).filter((b) => !b.current).map((b) => ({ id: b.name, label: b.name })),
+  ];
   if (value.builder && !builderItems.some((i) => i.id === value.builder)) builderItems.push({ id: value.builder, label: value.builder });
 
   return (
     <div className="build-advanced">
       <AriaButton className="netc-disclosure build-advanced-toggle" aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onPress={() => onOpenChange(!isOpen)}>
         <ChevronRight size={14} className="netc-chevron" aria-hidden="true" />
-        <span className="build-advanced-label">Advanced</span>
+        <span className="build-advanced-label">{t("buildAdvanced.toggle", "Advanced")}</span>
         <span className="subtle truncate">{advancedSummary(value)}</span>
       </AriaButton>
       {isOpen && (
         <div id={panelId} className="build-advanced-panel">
           <div className="field">
             <span className="field-label" id={`${panelId}-builder`}>
-              Builder
+              {t("buildAdvanced.builder.label", "Builder")}
             </span>
             <Select
               className="build-builder"
@@ -193,19 +245,19 @@ export function BuildAdvanced({
             <p className="field-description">
               {buildersWhy ??
                 (builders.error
-                  ? `Couldn't list builders: ${builders.error.message}`
-                  : "A builder other than the engine's own keeps what it builds to itself; Quayside loads the image into the engine afterwards.")}
+                  ? t("buildAdvanced.builder.listFailed", "Couldn't list builders: {{message}}", { message: builders.error.message })
+                  : t("buildAdvanced.builder.hint", "A builder other than the engine's own keeps what it builds to itself; Quayside loads the image into the engine afterwards."))}
             </p>
           </div>
 
           <fieldset className="run-section">
-            <legend className="field-label">Read a cache from</legend>
+            <legend className="field-label">{t("buildAdvanced.from.legend", "Read a cache from")}</legend>
             {value.from.map((row) => (
               <div key={row.id} className="run-row-wrap">
                 <div className="run-row build-cache-row">
                   <ToggleButtonGroup
                     className="segmented"
-                    aria-label="Where the cache is"
+                    aria-label={t("buildAdvanced.from.kind", "Where the cache is")}
                     selectionMode="single"
                     disallowEmptySelection
                     selectedKeys={[row.kind]}
@@ -216,13 +268,13 @@ export function BuildAdvanced({
                   >
                     {stored.map((k) => (
                       <ToggleButton key={k} id={k} className="segment" isDisabled={!readable.includes(k)}>
-                        {KIND_LABEL[k]}
+                        {kindLabel(k)}
                       </ToggleButton>
                     ))}
                   </ToggleButtonGroup>
                   <Input
                     className="input mono"
-                    aria-label={row.kind === "local" ? "Cache folder" : "Cache image reference"}
+                    aria-label={row.kind === "local" ? t("buildAdvanced.from.folder", "Cache folder") : t("buildAdvanced.from.reference", "Cache image reference")}
                     placeholder={placeholder(row.kind, podman)}
                     value={row.location}
                     onChange={(e) => setRow(row.id, { location: e.target.value })}
@@ -231,11 +283,11 @@ export function BuildAdvanced({
                     aria-invalid={(submitted && !!problems.from[row.id]) || undefined}
                   />
                   {row.kind === "local" && (
-                    <Button size="sm" icon={Folder} onPress={() => void browse("Choose the cache folder").then((p) => p && setRow(row.id, { location: p }))}>
-                      Browse…
+                    <Button size="sm" icon={Folder} onPress={() => void browse(t("buildAdvanced.from.browseTitle", "Choose the cache folder")).then((p) => p && setRow(row.id, { location: p }))}>
+                      {t("buildAdvanced.browse", "Browse…")}
                     </Button>
                   )}
-                  <IconButton size="sm" label="Remove cache source" icon={X} onPress={() => set({ from: value.from.filter((r) => r.id !== row.id) })} />
+                  <IconButton size="sm" label={t("buildAdvanced.from.remove", "Remove cache source")} icon={X} onPress={() => set({ from: value.from.filter((r) => r.id !== row.id) })} />
                 </div>
                 {submitted && problems.from[row.id] && <p className="field-error">{problems.from[row.id]}</p>}
               </div>
@@ -248,18 +300,18 @@ export function BuildAdvanced({
                 isDisabled={readable.length === 0}
                 onPress={() => set({ from: [...value.from, { id: nextRow++, kind: readable[0] ?? "local", location: value.to.kind === readable[0] ? value.to.location : "" }] })}
               >
-                Add Cache Source
+                {t("buildAdvanced.from.add", "Add Cache Source")}
               </Button>
-              {readable.length > 0 && <span className="subtle">Steps found there are reused instead of run again; a missing cache only means a slower build.</span>}
+              {readable.length > 0 && <span className="subtle">{t("buildAdvanced.from.hint", "Steps found there are reused instead of run again; a missing cache only means a slower build.")}</span>}
             </div>
             <Why why={fromWhy} />
           </fieldset>
 
           <fieldset className="run-section">
-            <legend className="field-label">Save the cache to</legend>
+            <legend className="field-label">{t("buildAdvanced.to.legend", "Save the cache to")}</legend>
             <ToggleButtonGroup
               className="segmented"
-              aria-label="Save the cache to"
+              aria-label={t("buildAdvanced.to.legend", "Save the cache to")}
               selectionMode="single"
               disallowEmptySelection
               selectedKeys={[value.to.kind]}
@@ -270,7 +322,7 @@ export function BuildAdvanced({
             >
               {(["none", "local", "registry", "inline"] as Saved[]).map((k) => (
                 <ToggleButton key={k} id={k} className="segment" isDisabled={k !== "none" && !!unsupportedReason(info, `builds.cache.${k}`)}>
-                  {KIND_LABEL[k]}
+                  {kindLabel(k)}
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
@@ -279,7 +331,7 @@ export function BuildAdvanced({
                 <div className="run-row run-row-picker">
                   <Input
                     className="input mono"
-                    aria-label={value.to.kind === "local" ? "Folder to save the cache in" : "Image reference to push the cache to"}
+                    aria-label={value.to.kind === "local" ? t("buildAdvanced.to.folder", "Folder to save the cache in") : t("buildAdvanced.to.reference", "Image reference to push the cache to")}
                     placeholder={placeholder(value.to.kind, podman)}
                     value={value.to.location}
                     onChange={(e) => setTo({ location: e.target.value })}
@@ -288,14 +340,14 @@ export function BuildAdvanced({
                     aria-invalid={(submitted && !!problems.to) || undefined}
                   />
                   {value.to.kind === "local" && (
-                    <Button icon={Folder} onPress={() => void browse("Choose a folder for the cache").then((p) => p && setTo({ location: p }))}>
-                      Browse…
+                    <Button icon={Folder} onPress={() => void browse(t("buildAdvanced.to.browseTitle", "Choose a folder for the cache")).then((p) => p && setTo({ location: p }))}>
+                      {t("buildAdvanced.browse", "Browse…")}
                     </Button>
                   )}
                 </div>
                 {submitted && problems.to && <p className="field-error">{problems.to}</p>}
                 {podman ? (
-                  <p className="field-description">Podman pushes each cached step to this repository, so give it one without a tag.</p>
+                  <p className="field-description">{t("buildAdvanced.to.podman", "Podman pushes each cached step to this repository, so give it one without a tag.")}</p>
                 ) : (
                   <Checkbox className="checkbox" name="build-cache-all-stages" isSelected={value.to.allStages} onChange={(allStages) => setTo({ allStages })}>
                     {({ isSelected: on }) => (
@@ -304,7 +356,11 @@ export function BuildAdvanced({
                           {on && <Check size={12} strokeWidth={3} />}
                         </span>
                         <span>
-                          Every stage <span className="subtle">· caches the steps of earlier stages too (mode=max), so more is reused and the cache is bigger</span>
+                          <T
+                            id="buildAdvanced.to.allStages"
+                            message="Every stage {{#detail}}· caches the steps of earlier stages too (mode=max), so more is reused and the cache is bigger{{/detail}}"
+                            values={{ detail: (text) => <span className="subtle">{text}</span> }}
+                          />
                         </span>
                       </>
                     )}
@@ -314,12 +370,12 @@ export function BuildAdvanced({
             )}
             <p className="field-description">
               {value.to.kind === "inline"
-                ? "The cache travels with the image when you push it; later builds read it by adding the image as a registry cache source."
+                ? t("buildAdvanced.to.hint.inline", "The cache travels with the image when you push it; later builds read it by adding the image as a registry cache source.")
                 : value.to.kind === "none"
-                  ? "Builds keep their usual cache on the builder. Save one elsewhere to share it with CI or another PC."
+                  ? t("buildAdvanced.to.hint.none", "Builds keep their usual cache on the builder. Save one elsewhere to share it with CI or another PC.")
                   : engine === "docker"
-                    ? "The engine's own builder saves a cache only with the containerd image store; another builder always can."
-                    : "Saved once the image is built."}
+                    ? t("buildAdvanced.to.hint.docker", "The engine's own builder saves a cache only with the containerd image store; another builder always can.")
+                    : t("buildAdvanced.to.hint.saved", "Saved once the image is built.")}
             </p>
             <Why why={toWhy} />
           </fieldset>

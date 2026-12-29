@@ -4,6 +4,7 @@ import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { useT } from "../lib/i18n";
 import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 import { openPort, portUrl } from "./status";
 import { IconButton } from "./ui";
@@ -86,7 +87,20 @@ export function Fact({ icon: Icon, label, children, wide = false, action }: { ic
   );
 }
 
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({
+  value,
+  label,
+  copied: toast,
+}: {
+  value: string;
+  label: string;
+  /**
+   * The toast once it's copied, as a whole sentence ("Copied the image ID"). Without it, an English
+   * label's "Copy" turns into "Copied", and a label in another language gets "Copied to the clipboard".
+   */
+  copied?: string;
+}) {
+  const t = useT();
   const { notify } = useActivity();
   const [copied, setCopied] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -94,7 +108,9 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     await navigator.clipboard.writeText(value);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
-    notify({ tone: "ok", title: label.replace(/^Copy/, "Copied") }, "info");
+    // i18n-ignore: rewrites an English label's first word; a label in any other language gets the message below.
+    const named = /^Copy\b/.test(label) ? label.replace(/^Copy/, "Copied") : null;
+    notify({ tone: "ok", title: toast ?? named ?? t("detailLayout.copy.toast", "Copied to the clipboard") }, "info");
   };
   // Right-clicking the row or tile this button belongs to offers the same copy, unless the row
   // already has its own actions menu.
@@ -110,23 +126,24 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 function LiveEndpoint({ url, children }: { url: string; children: ReactNode }) {
+  const t = useT();
   const { notify } = useActivity();
   const scope = useMenuScope({
     label: url,
     actions: [
-      { id: "open", label: "Open in Browser", icon: ExternalLink },
-      { id: "copy", label: "Copy Address", icon: Copy, separatorBefore: true },
+      { id: "open", label: t("detailLayout.endpoint.open", "Open in Browser"), icon: ExternalLink },
+      { id: "copy", label: t("detailLayout.endpoint.copy", "Copy Address"), icon: Copy, separatorBefore: true },
     ],
     onAction: (id) => {
       if (id === "open") openPort(url);
-      else void navigator.clipboard.writeText(url).then(() => notify({ tone: "ok", title: "Copied address" }, "info"));
+      else void navigator.clipboard.writeText(url).then(() => notify({ tone: "ok", title: t("detailLayout.endpoint.copied", "Copied address") }, "info"));
     },
   });
   return (
     <li ref={scope}>
       <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)}>
         {children}
-        <span className="visually-hidden">, open in your browser</span>
+        <span className="visually-hidden">{t("detailLayout.endpoint.openHint", ", open in your browser")}</span>
         <ExternalLink size={14} className="endpoint-go" aria-hidden="true" />
       </AriaButton>
     </li>
@@ -147,7 +164,8 @@ function hostLabel(p: PortBinding) {
  */
 export function Endpoints({ ports, running }: { ports: PortBinding[]; running: boolean }) {
   useForwardedPorts();
-  if (ports.length === 0) return <span className="subtle">No ports published</span>;
+  const t = useT();
+  if (ports.length === 0) return <span className="subtle">{t("detailLayout.endpoints.none", "No ports published")}</span>;
   const unique = ports.filter((p, i) => ports.findIndex((q) => q.hostPort === p.hostPort && q.containerPort === p.containerPort && q.protocol === p.protocol) === i);
   return (
     <ul className="endpoints">
@@ -157,9 +175,9 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
         const url = portUrl(p);
         if (p.hostPort == null) {
           return (
-            <li key={key} className="endpoint" data-state="unpublished" title="Exposed by the image but not published to this computer">
+            <li key={key} className="endpoint" data-state="unpublished" title={t("detailLayout.endpoints.exposed", "Exposed by the image but not published to this computer")}>
               <span className="endpoint-host mono">{target}</span>
-              <span className="endpoint-target">not published</span>
+              <span className="endpoint-target">{t("detailLayout.endpoints.notPublished", "not published")}</span>
             </li>
           );
         }
@@ -169,7 +187,7 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
             <span className="endpoint-host mono">{hostLabel(p)}</span>
             <span className="endpoint-target mono">
               <span aria-hidden="true">→ </span>
-              <span className="visually-hidden"> to container port </span>
+              <span className="visually-hidden"> {t("detailLayout.endpoints.toPort", "to container port")} </span>
               {target}
             </span>
           </>
@@ -181,7 +199,13 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
               key={key}
               className="endpoint"
               data-state="idle"
-              title={elsewhere ? "Published on the remote host's loopback, so only that computer reaches it" : running ? `${p.protocol.toUpperCase()} port, not a web address` : "Start the container to open this port"}
+              title={
+                elsewhere
+                  ? t("detailLayout.endpoints.remoteLoopback", "Published on the remote host's loopback, so only that computer reaches it")
+                  : running
+                    ? t("detailLayout.endpoints.notWeb", "{{protocol}} port, not a web address", { protocol: p.protocol.toUpperCase() })
+                    : t("detailLayout.endpoints.stopped", "Start the container to open this port")
+              }
             >
               {body}
             </li>

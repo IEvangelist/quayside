@@ -20,6 +20,7 @@ import {
   type EngineChange,
   type EngineTopic,
 } from "../lib/engineNetwork";
+import { T, t, useT } from "../lib/i18n";
 import { DiffView } from "./ai/DiffView";
 import { CopyButton } from "./DetailLayout";
 import { LockNote } from "./NetworkSettings";
@@ -28,7 +29,7 @@ import { Button, ConfirmDialog, IconButton, SwitchControl } from "./ui";
 
 /** An engine's lamp, per the Lamp Rule: a shape and a word. */
 export function engineLamp(row: ApplyRow | undefined, checking: boolean): LampSpec {
-  if (!row) return { tone: "info", label: "Checking", icon: LoaderCircle, spin: true };
+  if (!row) return { tone: "info", label: t("engineNetwork.lamp.checking", "Checking"), icon: LoaderCircle, spin: true };
   const label = stateWord(row);
   if (checking) return { tone: "info", label, icon: LoaderCircle, spin: true };
   switch (row.state) {
@@ -49,21 +50,38 @@ export function engineLamp(row: ApplyRow | undefined, checking: boolean): LampSp
   }
 }
 
-const changeLook: Record<ChangeKind, { icon: LucideIcon; word: string }> = {
-  write: { icon: FilePen, word: "Writes" },
-  remove: { icon: FileX2, word: "Removes" },
-  run: { icon: SquareTerminal, word: "Runs" },
-  restart: { icon: RotateCw, word: "Restarts" },
+const changeIcon: Record<ChangeKind, LucideIcon> = {
+  write: FilePen,
+  remove: FileX2,
+  run: SquareTerminal,
+  restart: RotateCw,
 };
 
-function Change({ change, word }: { change: EngineChange; word?: string }) {
-  const look = changeLook[change.kind];
+function Change({ change, verb = change.kind }: { change: EngineChange; verb?: ChangeKind }) {
+  const Icon = changeIcon[change.kind];
   return (
     <li className="engine-change" data-kind={change.kind}>
-      <look.icon className="engine-change-icon" size={16} aria-hidden="true" />
+      <Icon className="engine-change-icon" size={16} aria-hidden="true" />
       <span className="engine-change-text">
         <span className="engine-change-what">
-          <span className="engine-change-word">{word ?? look.word}</span> <span className="mono" translate="no">{change.target}</span>
+          <T
+            id="engineNetwork.change.what"
+            message={{
+              write: "{{#word}}Writes{{/word}} {{target}}",
+              remove: "{{#word}}Removes{{/word}} {{target}}",
+              run: "{{#word}}Runs{{/word}} {{target}}",
+              other: "{{#word}}Restarts{{/word}} {{target}}",
+            }}
+            values={{
+              select: verb,
+              word: (text) => <span className="engine-change-word">{text}</span>,
+              target: (
+                <span className="mono" translate="no">
+                  {change.target}
+                </span>
+              ),
+            }}
+          />
         </span>
         <span className="subtle">{change.detail}</span>
       </span>
@@ -103,6 +121,7 @@ export function EngineApplyDialog({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT();
   const setRow = useSetRow(topic);
   const { notify } = useActivity();
   const [busy, setBusy] = useState<"keep" | "restart" | null>(null);
@@ -117,7 +136,7 @@ export function EngineApplyDialog({
       const fresh = await topic.apply(row.engine, andRestart);
       setRow(fresh);
       close();
-      notify({ tone: "ok", title: `Applied to ${fresh.name}`, description: fresh.summary }, "success");
+      notify({ tone: "ok", title: t("engineNetwork.applyDialog.applied", "Applied to {{name}}", { name: fresh.name }), description: fresh.summary }, "success");
     } catch (e) {
       setError(toEngineError(e).message);
     } finally {
@@ -132,11 +151,15 @@ export function EngineApplyDialog({
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
-                Apply to {row.name}?
+                {t("engineNetwork.applyDialog.title", "Apply to {{name}}?", { name: row.name })}
               </Heading>
               <div className="dialog-body">
-                <p className="muted">{asRoot ? "Quayside makes these changes as root." : "Quayside makes these changes."} Nothing changes until you apply.</p>
-                <ol className="engine-changes" aria-label="What will change">
+                <p className="muted">
+                  {asRoot
+                    ? t("engineNetwork.applyDialog.intro.asRoot", "Quayside makes these changes as root. Nothing changes until you apply.")
+                    : t("engineNetwork.applyDialog.intro.plain", "Quayside makes these changes. Nothing changes until you apply.")}
+                </p>
+                <ol className="engine-changes" aria-label={t("engineNetwork.applyDialog.changes", "What will change")}>
                   {changes.map((c) => (
                     <Change key={`${c.kind}:${c.target}`} change={c} />
                   ))}
@@ -146,15 +169,15 @@ export function EngineApplyDialog({
                   <div className="engine-restart" role="note">
                     <RotateCw className="engine-restart-icon" size={16} aria-hidden="true" />
                     <span className="engine-restart-text">
-                      <span className="engine-restart-title">{shortName(row)} restarts to read them</span>
-                      <span className="subtle">{running ? stoppingSentence(running) : "Its running containers stop; ones with a restart policy start again."}</span>
+                      <span className="engine-restart-title">{t("engineNetwork.applyDialog.restart", "{{name}} restarts to read them", { name: shortName(row) })}</span>
+                      <span className="subtle">{running ? stoppingSentence(running) : t("engineNetwork.restartEffect", "Its running containers stop; ones with a restart policy start again.")}</span>
                     </span>
                   </div>
                 )}
                 {restart && !row.restart && (
-                  <ol className="engine-changes" aria-label="Then">
+                  <ol className="engine-changes" aria-label={t("engineNetwork.applyDialog.then", "Then")}>
                     {/* Its target is the command that has the engine read its settings again. */}
-                    <Change change={restart} word="Runs" />
+                    <Change change={restart} verb="run" />
                   </ol>
                 )}
                 {error && (
@@ -165,20 +188,20 @@ export function EngineApplyDialog({
               </div>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={!!busy}>
-                  Cancel
+                  {t("engineNetwork.applyDialog.cancel", "Cancel")}
                 </Button>
                 {row.restart ? (
                   <>
                     <Button isPending={busy === "keep"} isDisabled={!!busy} onPress={() => void apply(false, close)}>
-                      Apply Only
+                      {t("engineNetwork.applyDialog.applyOnly", "Apply Only")}
                     </Button>
                     <Button variant="primary" icon={Wrench} isPending={busy === "restart"} isDisabled={!!busy} onPress={() => void apply(true, close)}>
-                      Apply and Restart
+                      {t("engineNetwork.applyDialog.applyAndRestart", "Apply and Restart")}
                     </Button>
                   </>
                 ) : (
                   <Button variant="primary" icon={Wrench} isPending={busy === "keep"} isDisabled={!!busy} onPress={() => void apply(false, close)}>
-                    Apply
+                    {t("engineNetwork.applyDialog.apply", "Apply")}
                   </Button>
                 )}
               </div>
@@ -191,6 +214,7 @@ export function EngineApplyDialog({
 }
 
 function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
+  const t = useT();
   const query = useQuery({ queryKey: topic.key(info.kind), queryFn: () => topic.status(info.kind, false), staleTime: 60_000, refetchOnWindowFocus: false });
   const setRow = useSetRow(topic);
   const { notify } = useActivity();
@@ -206,7 +230,7 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
     try {
       setRow(await topic.status(info.kind, true));
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't check ${info.displayName}`, description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("engineNetwork.engineRow.checkFailed", "Couldn't check {{name}}", { name: info.displayName }), description: toEngineError(e).message }, "failure");
     } finally {
       setChecking(false);
     }
@@ -218,15 +242,37 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
     try {
       const fresh = await topic.apply(row.engine, true);
       setRow(fresh);
-      notify({ tone: "ok", title: row.restart ? `Restarted ${shortName(row)}` : `${shortName(row)} read its settings again`, description: fresh.summary }, "success");
+      notify(
+        {
+          tone: "ok",
+          title: row.restart
+            ? t("engineNetwork.engineRow.restarted", "Restarted {{name}}", { name: shortName(row) })
+            : t("engineNetwork.engineRow.reloaded", "{{name}} read its settings again", { name: shortName(row) }),
+          description: fresh.summary,
+        },
+        "success",
+      );
     } catch (e) {
-      notify({ tone: "danger", title: row.restart ? `Couldn't restart ${shortName(row)}` : `Couldn't update ${shortName(row)}`, description: toEngineError(e).message }, "failure");
+      notify(
+        {
+          tone: "danger",
+          title: row.restart
+            ? t("engineNetwork.engineRow.restartFailed", "Couldn't restart {{name}}", { name: shortName(row) })
+            : t("engineNetwork.engineRow.reloadFailed", "Couldn't update {{name}}", { name: shortName(row) }),
+          description: toEngineError(e).message,
+        },
+        "failure",
+      );
     } finally {
       setRestarting(false);
     }
   };
   const name = row?.name ?? info.displayName;
-  const summary = row?.summary ?? (query.error ? `Quayside couldn't read its settings: ${toEngineError(query.error).message}` : "Reading its settings…");
+  const summary =
+    row?.summary ??
+    (query.error
+      ? t("engineNetwork.engineRow.readFailed", "Quayside couldn't read its settings: {{error}}", { error: toEngineError(query.error).message })
+      : t("engineNetwork.engineRow.reading", "Reading its settings…"));
   return (
     <li className="network-cert engine-network" data-state={row?.state ?? "checking"}>
       <span className="network-cert-text">
@@ -235,13 +281,17 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
           <Lamp spec={engineLamp(row, checking || restarting)} />
         </span>
         <span className="subtle engine-network-summary">{summary}</span>
-        {row?.elsewhere && <span className="subtle">Change it in {row.elsewhere}.</span>}
+        {row?.elsewhere && <span className="subtle">{t("engineNetwork.engineRow.elsewhere", "Change it in {{place}}.", { place: row.elsewhere })}</span>}
         {row?.snippet && (
           <span className="engine-snippet">
-            <pre className="engine-snippet-code mono" translate="no" tabIndex={0} aria-label={`The setting to add for ${name}`}>
+            <pre className="engine-snippet-code mono" translate="no" tabIndex={0} aria-label={t("engineNetwork.engineRow.snippet.label", "The setting to add for {{name}}", { name })}>
               {row.snippet}
             </pre>
-            <CopyButton value={row.snippet} label={`Copy the setting for ${name}`} />
+            <CopyButton
+              value={row.snippet}
+              label={t("engineNetwork.engineRow.snippet.copy", "Copy the setting for {{name}}", { name })}
+              copied={t("engineNetwork.engineRow.snippet.copied", "Copied the setting for {{name}}", { name })}
+            />
           </span>
         )}
         {row?.notes.map((note) => (
@@ -253,12 +303,12 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
       <span className="network-cert-actions">
         {action === "apply" && row && (
           <Button size="sm" icon={Wrench} onPress={() => setApplying(true)}>
-            Apply…
+            {t("engineNetwork.engineRow.apply", "Apply…")}
           </Button>
         )}
         {action === "restart" && row && row.restart && (
           <Button size="sm" icon={RotateCw} isPending={restarting} onPress={() => setConfirmRestart(true)}>
-            Restart {shortName(row)}…
+            {t("engineNetwork.engineRow.restart", "Restart {{name}}…", { name: shortName(row) })}
           </Button>
         )}
         {action === "restart" && row && !row.restart && (
@@ -274,9 +324,13 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
           isOpen={confirmRestart}
           onOpenChange={setConfirmRestart}
           options={{
-            title: `Restart ${shortName(row)}?`,
-            body: `${row.name} reads ${topic.reads} when it starts. ${running ? stoppingSentence(running) : "Its running containers stop; ones with a restart policy start again."}`,
-            confirmLabel: "Restart",
+            title: t("engineNetwork.engineRow.confirmRestart.title", "Restart {{name}}?", { name: shortName(row) }),
+            body: t("engineNetwork.engineRow.confirmRestart.body", "{{name}} reads {{reads}} when it starts. {{stopping}}", {
+              name: row.name,
+              reads: topic.reads,
+              stopping: running ? stoppingSentence(running) : t("engineNetwork.restartEffect", "Its running containers stop; ones with a restart policy start again."),
+            }),
+            confirmLabel: t("engineNetwork.engineRow.confirmRestart.confirm", "Restart"),
           }}
           onConfirm={() => void restart()}
         />
@@ -287,6 +341,7 @@ function EngineRow({ info, topic }: { info: EngineInfo; topic: EngineTopic }) {
 
 /** A row per engine on this computer: its lamp, what it uses, and Apply where Quayside can. */
 export function EngineRows({ engines, topic = proxyTopic }: { engines: EngineInfo[]; topic?: EngineTopic }) {
+  useT();
   const installed = engines.filter((e) => e.state.kind !== "missing");
   if (!installed.length) return <p className="setting-hint">{topic.empty}</p>;
   return (
@@ -300,6 +355,7 @@ export function EngineRows({ engines, topic = proxyTopic }: { engines: EngineInf
 
 /** Saves a container switch and shows the result everywhere that reads it. */
 function useSaveSwitch() {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
@@ -308,7 +364,7 @@ function useSaveSwitch() {
     try {
       client.setQueryData(CONTAINERS_NETWORK_KEY, await engineNetworkApi.saveContainers(change));
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't change the setting", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("engineNetwork.saveSwitch.failed", "Couldn't change the setting"), description: toEngineError(e).message }, "failure");
     } finally {
       setBusy(false);
     }
@@ -317,9 +373,13 @@ function useSaveSwitch() {
 }
 
 export function ContainerSwitch({ view, which }: { view: ContainersNetwork; which: "proxy" | "certificates" }) {
+  const t = useT();
   const { save, busy } = useSaveSwitch();
   const locked = view.locks[which];
-  const label = which === "proxy" ? "Pass the proxy to new containers" : "Trust added certificates in new containers";
+  const label =
+    which === "proxy"
+      ? t("engineNetwork.containerSwitch.proxy", "Pass the proxy to new containers")
+      : t("engineNetwork.containerSwitch.certificates", "Trust added certificates in new containers");
   return (
     <div className="network-actions">
       {locked && <LockNote />}
@@ -330,10 +390,11 @@ export function ContainerSwitch({ view, which }: { view: ContainersNetwork; whic
 
 /** What new containers get, as a manifest of variables and the mount, with Copy. */
 export function ContainerManifest({ view }: { view: ContainersNetwork }) {
+  const t = useT();
   const shown = shownVariables(view);
   const lines = [...view.variables.map((v) => `${v.name}=${v.value}`)];
   return (
-    <div className="container-manifest-frame" role="group" aria-label="What new containers get">
+    <div className="container-manifest-frame" role="group" aria-label={t("engineNetwork.manifest.label", "What new containers get")}>
       <dl className="container-manifest">
         {shown.map((v) => (
           <div key={v.name} className="container-manifest-row">
@@ -347,18 +408,27 @@ export function ContainerManifest({ view }: { view: ContainersNetwork }) {
         ))}
         {view.bundle && (
           <div className="container-manifest-row">
-            <dt>Mount</dt>
+            <dt>{t("engineNetwork.manifest.mount", "Mount")}</dt>
             <dd>
-              <span className="mono" translate="no" title={view.bundle}>
-                {view.bundle}
-              </span>{" "}
-              at <span className="mono">/etc/ssl/quayside</span>, read-only
+              <T
+                id="engineNetwork.manifest.bundle"
+                message="{{bundle}} at {{path}}, read-only"
+                values={{
+                  bundle: (
+                    <span className="mono" translate="no" title={view.bundle}>
+                      {view.bundle}
+                    </span>
+                  ),
+                  // i18n-ignore: the folder inside each container, a path.
+                  path: <span className="mono">/etc/ssl/quayside</span>,
+                }}
+              />
             </dd>
           </div>
         )}
       </dl>
       <div className="network-actions">
-        <CopyButton value={lines.join("\n")} label="Copy the variables" />
+        <CopyButton value={lines.join("\n")} label={t("engineNetwork.manifest.copy", "Copy the variables")} copied={t("engineNetwork.manifest.copied", "Copied the variables")} />
       </div>
     </div>
   );

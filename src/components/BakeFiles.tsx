@@ -4,11 +4,12 @@ import { Link } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { bakeHref, baseName, chooseBake, forgetBake, recentBakes, unsupportedReason } from "../lib/buildkit";
 import { useEngine } from "../lib/engine";
-import { pluralize } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { Button, IconButton } from "./ui";
 
 /** The Builds page's Bake section: Bake files opened before, and opening another. */
 export function BakeFiles() {
+  const t = useT();
   const navigate = useNavigate();
   const { activeInfo } = useEngine();
   const unsupported = unsupportedReason(activeInfo, "builds.bake");
@@ -17,15 +18,15 @@ export function BakeFiles() {
     <section className="df-recent bake-files" aria-labelledby="bake-files-title">
       <div className="df-recent-head">
         <h2 id="bake-files-title" className="df-recent-title">
-          Bake
+          {t("bakeFiles.title", "Bake")}
         </h2>
-        <span className="subtle">Build every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run.</span>
+        <span className="subtle">{t("bakeFiles.lede", "Build every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run.")}</span>
         <span className="toolbar-spacer" />
         <Button size="sm" icon={FileCode} isDisabled={!!unsupported} onPress={() => void chooseBake(false, navigate)}>
-          Open Bake File…
+          {t("bakeFiles.open", "Open Bake File…")}
         </Button>
         <Button size="sm" icon={FolderOpen} isDisabled={!!unsupported} onPress={() => void chooseBake(true, navigate)}>
-          Bake a Folder…
+          {t("bakeFiles.folder", "Bake a Folder…")}
         </Button>
       </div>
       {unsupported ? (
@@ -49,14 +50,14 @@ export function BakeFiles() {
                     </span>
                   </span>
                   <span className="df-recent-counts subtle">
-                    {pluralize(r.targets, "target")} · {pluralize(r.groups, "group")}
+                    {t("bakeFiles.targets", { one: "{{count}} target", other: "{{count}} targets" }, { count: r.targets })} · {t("bakeFiles.groups", { one: "{{count}} group", other: "{{count}} groups" }, { count: r.groups })}
                   </span>
                 </Link>
                 <IconButton
                   size="sm"
                   icon={Eraser}
-                  label={`Remove ${baseName(r.folder)} from the Bake list`}
-                  tooltip="Remove from list"
+                  label={t("bakeFiles.remove.label", "Remove {{name}} from the Bake list", { name: baseName(r.folder) })}
+                  tooltip={t("bakeFiles.remove.tooltip", "Remove from list")}
                   onPress={() => {
                     forgetBake(r);
                     setList(recentBakes());

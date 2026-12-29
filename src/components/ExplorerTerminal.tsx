@@ -7,16 +7,19 @@ import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, type ExplorerKind, type ExploreTarget } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { useT } from "../lib/i18n";
 import { ProgressBar } from "./LayerBrowser";
 import { terminalType, themeFrom } from "./Terminal";
 import { Button, IconButton } from "./ui";
 
+// i18n-ignore: product names.
 export const EXPLORER_NAME: Record<ExplorerKind, string> = { dive: "Dive", dredge: "Dredge" };
 
 type State = { kind: "preparing" } | { kind: "starting" } | { kind: "open" } | { kind: "closed"; code: number | null } | { kind: "error"; message: string };
 
 /** Dive or Dredge running in Quayside's own terminal, over the page, until it quits or is closed. */
 export default function ExplorerTerminal({ explorer, target, onClose }: { explorer: ExplorerKind; target: ExploreTarget; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const { notify } = useActivity();
   const name = EXPLORER_NAME[explorer];
@@ -32,22 +35,22 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const t = new XTerm({ fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"), ...terminalType(el), scrollback: 1000, theme: themeFrom(el) });
+    const xterm = new XTerm({ fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"), ...terminalType(el), scrollback: 1000, theme: themeFrom(el) });
     const f = new FitAddon();
-    t.loadAddon(f);
-    t.open(el);
+    xterm.loadAddon(f);
+    xterm.open(el);
     // Escape belongs to the tool; F6 is the way out to the dialog's buttons.
-    t.attachCustomKeyEventHandler((e) => {
+    xterm.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.key === "F6") {
         actions.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
         return false;
       }
       return true;
     });
-    const input = t.onData((data) => {
+    const input = xterm.onData((data) => {
       if (session.current) void api.terminalWrite(session.current, data).catch(() => undefined);
     });
-    term.current = t;
+    term.current = xterm;
     fit.current = f;
     f.fit();
 
@@ -56,10 +59,10 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
     job.current = jobId;
     let disposed = false;
     api
-      .explorerOpen(engine, explorer, target, jobId, sessionId, t.cols, t.rows, (event) => {
+      .explorerOpen(engine, explorer, target, jobId, sessionId, xterm.cols, xterm.rows, (event) => {
         if (disposed) return;
         if (event.kind === "data") {
-          t.write(event.data);
+          xterm.write(event.data);
           setState((s) => (s.kind === "starting" || s.kind === "preparing" ? { kind: "open" } : s));
         } else if (event.kind === "exit") {
           session.current = null;
@@ -70,15 +73,22 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
         job.current = null;
         if (disposed) return;
         if (opened.external) {
-          notify({ tone: "ok", title: `Opened ${target.reference} in ${name}`, description: "It's running in Windows Terminal." }, "success");
+          notify(
+            {
+              tone: "ok",
+              title: t("explorerTerminal.external.title", "Opened {{reference}} in {{name}}", { reference: target.reference, name }),
+              description: t("explorerTerminal.external.description", "It's running in Windows Terminal."),
+            },
+            "success",
+          );
           onClose();
           return;
         }
         session.current = sessionId;
         setState((s) => (s.kind === "preparing" ? { kind: "starting" } : s));
         f.fit();
-        void api.terminalResize(sessionId, t.cols, t.rows).catch(() => undefined);
-        t.focus();
+        void api.terminalResize(sessionId, xterm.cols, xterm.rows).catch(() => undefined);
+        xterm.focus();
       })
       .catch((e: { message: string; code?: string }) => {
         job.current = null;
@@ -90,7 +100,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === 0 || el.clientHeight === 0) return;
       f.fit();
-      if (session.current) void api.terminalResize(session.current, t.cols, t.rows).catch(() => undefined);
+      if (session.current) void api.terminalResize(session.current, xterm.cols, xterm.rows).catch(() => undefined);
     });
     ro.observe(el);
     return () => {
@@ -100,7 +110,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
       if (job.current) void api.cancelJob(job.current);
       // Closing ends the tool; its saved archive is removed when it exits.
       void api.terminalClose(sessionId);
-      t.dispose();
+      xterm.dispose();
       term.current = null;
     };
     // The dialog is opened once per tool and image.
@@ -109,19 +119,21 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
 
   const status =
     state.kind === "preparing"
-      ? `Saving ${target.reference} for ${name}…`
+      ? t("explorerTerminal.status.preparing", "Saving {{reference}} for {{name}}…", { reference: target.reference, name })
       : state.kind === "starting"
-        ? `Starting ${name}…`
+        ? t("explorerTerminal.status.starting", "Starting {{name}}…", { name })
         : state.kind === "open"
-          ? `${name} is running. Quit it the way you usually do, or close this window.`
+          ? t("explorerTerminal.status.open", "{{name}} is running. Quit it the way you usually do, or close this window.", { name })
           : state.kind === "closed"
-            ? `${name} closed${state.code ? ` (exit code ${state.code})` : ""}`
-            : `Couldn't open ${name}: ${state.message}`;
+            ? state.code
+              ? t("explorerTerminal.status.exited", "{{name}} closed (exit code {{code}})", { name, code: String(state.code) })
+              : t("explorerTerminal.status.closed", "{{name}} closed", { name })
+            : t("explorerTerminal.status.failed", "Couldn't open {{name}}: {{message}}", { name, message: state.message });
 
   return (
     <ModalOverlay className="modal-overlay" isOpen isDismissable={false} isKeyboardDismissDisabled onOpenChange={(open) => !open && onClose()}>
       <Modal className="modal explorer-modal">
-        <Dialog className="explorer-dialog" aria-label={`${name}: ${target.reference}`}>
+        <Dialog className="explorer-dialog" aria-label={t("explorerTerminal.label", "{{name}}: {{reference}}", { name, reference: target.reference })}>
           <header className="explorer-head">
             <span className="terminal-dot" data-tone={state.kind === "open" ? "ok" : state.kind === "preparing" || state.kind === "starting" ? "busy" : "idle"} aria-hidden="true" />
             <Heading slot="title" className="explorer-title">
@@ -131,14 +143,14 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
             <div ref={actions} className="explorer-actions">
               {state.kind === "preparing" && (
                 <Button size="sm" onPress={() => job.current && void api.cancelJob(job.current)}>
-                  Cancel
+                  {t("explorerTerminal.cancel", "Cancel")}
                 </Button>
               )}
-              <IconButton icon={X} label={`Close ${name}`} tooltip="Close (ends it)" onPress={onClose} />
+              <IconButton icon={X} label={t("explorerTerminal.close.label", "Close {{name}}", { name })} tooltip={t("explorerTerminal.close.tooltip", "Close (ends it)")} onPress={onClose} />
             </div>
           </header>
           <div className="explorer-body">
-            <div ref={host} className="terminal-host explorer-host" aria-label={`${name} terminal`} />
+            <div ref={host} className="terminal-host explorer-host" aria-label={t("explorerTerminal.terminal", "{{name}} terminal", { name })} />
             {state.kind === "preparing" && (
               <div className="explorer-preparing">
                 <ProgressBar progress={null} />
@@ -148,7 +160,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
           <footer className="explorer-foot" role="status">
             <span>{status}</span>
             <span className="toolbar-spacer" />
-            <span className="terminal-hint">F6 to leave the terminal</span>
+            <span className="terminal-hint">{t("explorerTerminal.leave", "{{key}} to leave the terminal", { key: "F6" })}</span>
           </footer>
         </Dialog>
       </Modal>

@@ -1,11 +1,12 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, FileCode, Folder, Hammer, Plus, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { useQuery } from "@tanstack/react-query";
 import { api, engineCli, supportOf, type BuildSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
+import { T, useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 import { validateNewReference } from "./ImageActions";
 import { useNavigate } from "react-router";
@@ -65,6 +66,7 @@ export function BuildDialog({
   onStarted?: (id: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
   const { build } = useActivity();
@@ -120,34 +122,45 @@ export function BuildDialog({
   });
   const counts = checked.data ? findingCounts(checked.data.findings) : null;
   const navigate = useNavigate();
+  const review = (text: ReactNode) => (
+    <AriaButton
+      className="link"
+      onPress={() => {
+        onClose();
+        navigate(workbenchHref(checked.data!.path, checked.data!.context));
+      }}
+    >
+      {text}
+    </AriaButton>
+  );
   const missingArgs = (hints.data?.info.args ?? []).filter((a) => !args.some((r) => r.key.trim() === a.key));
 
-  const contextProblem = context.trim() ? null : "Choose the folder that holds your Dockerfile.";
+  const contextProblem = context.trim() ? null : t("buildDialog.context.problem", "Choose the folder that holds your Dockerfile.");
   const tagProblem = tag.trim() ? validateNewReference(tag) : null;
-  const argProblem = args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(a.key.trim())) ? "Build argument names use letters, numbers and _." : null;
+  const argProblem = args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(a.key.trim())) ? t("buildDialog.args.problem", "Build argument names use letters, numbers and _.") : null;
   const secretProblem = secretsUnsupported
     ? null
     : secrets.some((s) => !/^[A-Za-z0-9_.-]+$/.test(s.name.trim()))
-      ? "Secret ids use letters, numbers, dots, dashes and _."
+      ? t("buildDialog.secrets.idProblem", "Secret ids use letters, numbers, dots, dashes and _.")
       : secrets.some((s) => !s.file.trim() || s.file.includes(","))
-        ? "Choose a file for each secret, with no commas in its path."
+        ? t("buildDialog.secrets.fileProblem", "Choose a file for each secret, with no commas in its path.")
         : null;
-  const platformProblem = !platformUnsupported && platform.trim() && !/^[a-z0-9_]+\/[a-z0-9_]+(\/[a-z0-9_]+)?$/.test(platform.trim()) ? "Use the form linux/arm64." : null;
+  const platformProblem = !platformUnsupported && platform.trim() && !/^[a-z0-9_]+\/[a-z0-9_]+(\/[a-z0-9_]+)?$/.test(platform.trim()) ? t("buildDialog.platform.problem", "Use the form linux/arm64.") : null;
 
   const chooseFolder = async () => {
-    const picked = await open({ directory: true, title: "Choose the build context folder" });
+    const picked = await open({ directory: true, title: t("buildDialog.context.choose", "Choose the build context folder") });
     if (typeof picked !== "string") return;
     setContext(picked);
     if (!tag.trim()) setTag(suggestTag(picked));
   };
 
   const chooseDockerfile = async () => {
-    const picked = await open({ title: "Choose a Dockerfile", defaultPath: context || undefined });
+    const picked = await open({ title: t("buildDialog.file.choose", "Choose a Dockerfile"), defaultPath: context || undefined });
     if (typeof picked === "string") setDockerfile(picked);
   };
 
   const chooseSecretFile = async (row: number) => {
-    const picked = await open({ title: "Choose the file that holds the secret", defaultPath: context || undefined });
+    const picked = await open({ title: t("buildDialog.secrets.choose", "Choose the file that holds the secret"), defaultPath: context || undefined });
     if (typeof picked === "string") setSecrets((list) => list.map((s) => (s.id === row ? { ...s, file: picked } : s)));
   };
 
@@ -186,22 +199,33 @@ export function BuildDialog({
           >
             <div>
               <Heading slot="title" className="dialog-title">
-                Build an Image
+                {t("buildDialog.title", "Build an Image")}
               </Heading>
               <p className="muted">
-                Same as <span className="mono">{engineCli[engine]} build</span>. Progress shows in Activity, step by step.
+                <T
+                  id="buildDialog.lede"
+                  message="Same as {{command}}. Progress shows in Activity, step by step."
+                  values={{
+                    // i18n-ignore: a command, typed as it is.
+                    command: <span className="mono">{engineCli[engine]} build</span>,
+                  }}
+                />
               </p>
             </div>
 
             {contextUnsupported && (
-              <Banner tone="warn" icon={TriangleExclamationPoint} title={`${activeInfo?.displayName ?? "This engine"} can't build from this computer`}>
+              <Banner
+                tone="warn"
+                icon={TriangleExclamationPoint}
+                title={activeInfo ? t("buildDialog.context.unsupported", "{{engine}} can't build from this computer", { engine: activeInfo.displayName }) : t("buildDialog.context.unsupportedThisEngine", "This engine can't build from this computer")}
+              >
                 {contextUnsupported}
               </Banner>
             )}
 
             <div className="field">
               <span className="field-label" id="build-context-label">
-                Folder
+                {t("buildDialog.context.label", "Folder")}
               </span>
               <div className="run-row run-row-picker">
                 <Input
@@ -209,21 +233,23 @@ export function BuildDialog({
                   aria-labelledby="build-context-label"
                   value={context}
                   onChange={(e) => setContext(e.target.value)}
+                  // i18n-ignore: an example path.
                   placeholder="C:\projects\app…"
                   spellCheck={false}
                   aria-invalid={(submitted && !!contextProblem) || undefined}
                   autoFocus
                 />
                 <Button icon={Folder} onPress={() => void chooseFolder()}>
-                  Browse…
+                  {t("buildDialog.browse", "Browse…")}
                 </Button>
               </div>
-              <Text className="field-description">The build context: everything in it is sent to the builder, so keep a .dockerignore up to date.</Text>
+              <Text className="field-description">{t("buildDialog.context.hint", "The build context: everything in it is sent to the builder, so keep a .dockerignore up to date.")}</Text>
               {submitted && contextProblem && <p className="field-error">{contextProblem}</p>}
             </div>
 
             <div className="field">
               <span className="field-label" id="build-file-label">
+                {/* i18n-ignore: a file name, the same in every language. */}
                 Dockerfile
               </span>
               <div className="run-row run-row-picker">
@@ -232,66 +258,85 @@ export function BuildDialog({
                   aria-labelledby="build-file-label"
                   value={dockerfile}
                   onChange={(e) => setDockerfile(e.target.value)}
-                  placeholder="Dockerfile in the folder…"
+                  placeholder={t("buildDialog.file.placeholder", "Dockerfile in the folder…")}
                   spellCheck={false}
                 />
                 <Button icon={FileCode} onPress={() => void chooseDockerfile()}>
-                  Browse…
+                  {t("buildDialog.browse", "Browse…")}
                 </Button>
               </div>
               {counts && counts.problems + counts.warnings > 0 && (
                 <p className="field-description build-checks">
-                  Quayside's checks found {[counts.problems && `${counts.problems} ${counts.problems === 1 ? "problem" : "problems"}`, counts.warnings && `${counts.warnings} ${counts.warnings === 1 ? "warning" : "warnings"}`].filter(Boolean).join(" and ")} in this Dockerfile. You can still build.{" "}
-                  <AriaButton
-                    className="link"
-                    onPress={() => {
-                      onClose();
-                      navigate(workbenchHref(checked.data!.path, checked.data!.context));
-                    }}
-                  >
-                    Review in the workbench
-                  </AriaButton>
+                  {counts.problems && counts.warnings ? (
+                    <T
+                      id="buildDialog.checks.both"
+                      message={{
+                        one: "Quayside's checks found {{count}} problem and {{warnings}} in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                        other: "Quayside's checks found {{count}} problems and {{warnings}} in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                      }}
+                      values={{ count: counts.problems, warnings: t("buildDialog.checks.warningCount", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }), review }}
+                    />
+                  ) : counts.problems ? (
+                    <T
+                      id="buildDialog.checks.problems"
+                      message={{
+                        one: "Quayside's checks found {{count}} problem in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                        other: "Quayside's checks found {{count}} problems in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                      }}
+                      values={{ count: counts.problems, review }}
+                    />
+                  ) : (
+                    <T
+                      id="buildDialog.checks.warnings"
+                      message={{
+                        one: "Quayside's checks found {{count}} warning in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                        other: "Quayside's checks found {{count}} warnings in this Dockerfile. You can still build. {{#review}}Review in the workbench{{/review}}",
+                      }}
+                      values={{ count: counts.warnings, review }}
+                    />
+                  )}
                 </p>
               )}
             </div>
 
             <TextField className="field" value={tag} onChange={setTag} isInvalid={submitted && !!tagProblem} name="build-tag">
-              <Label className="field-label">Name and tag</Label>
+              <Label className="field-label">{t("buildDialog.tag.label", "Name and tag")}</Label>
+              {/* i18n-ignore: an example image reference, typed as it is. */}
               <Input className="input mono" placeholder="app:dev…" spellCheck={false} autoComplete="off" />
               <Text slot="description" className="field-description">
-                Leave empty to build an untagged image.
+                {t("buildDialog.tag.hint", "Leave empty to build an untagged image.")}
               </Text>
               {submitted && tagProblem && <p className="field-error">{tagProblem}</p>}
             </TextField>
 
             <fieldset className="run-section">
-              <legend className="field-label">Build arguments</legend>
+              <legend className="field-label">{t("buildDialog.args.label", "Build arguments")}</legend>
               {args.map((row) => {
                 const update = (patch: Partial<ArgRow>) => setArgs((list) => list.map((a) => (a.id === row.id ? { ...a, ...patch } : a)));
                 return (
                   <div key={row.id} className="run-row run-row-env">
-                    <Input className="input mono" aria-label="Argument name" placeholder="NAME…" value={row.key} onChange={(e) => update({ key: e.target.value })} spellCheck={false} />
+                    <Input className="input mono" aria-label={t("buildDialog.args.name", "Argument name")} placeholder={t("buildDialog.args.namePlaceholder", "NAME…")} value={row.key} onChange={(e) => update({ key: e.target.value })} spellCheck={false} />
                     <span className="subtle" aria-hidden="true">
                       =
                     </span>
-                    <Input className="input mono" aria-label="Value" placeholder="value…" value={row.value} onChange={(e) => update({ value: e.target.value })} spellCheck={false} />
-                    <IconButton size="sm" label="Remove argument" icon={X} onPress={() => setArgs((list) => list.filter((a) => a.id !== row.id))} />
+                    <Input className="input mono" aria-label={t("buildDialog.args.value", "Value")} placeholder={t("buildDialog.args.valuePlaceholder", "value…")} value={row.value} onChange={(e) => update({ value: e.target.value })} spellCheck={false} />
+                    <IconButton size="sm" label={t("buildDialog.args.remove", "Remove argument")} icon={X} onPress={() => setArgs((list) => list.filter((a) => a.id !== row.id))} />
                   </div>
                 );
               })}
               {submitted && argProblem && <p className="field-error">{argProblem}</p>}
               <div className="suggest-row">
                 <Button size="sm" variant="quiet" icon={Plus} onPress={() => setArgs((list) => [...list, { id: nextId++, key: "", value: "" }])}>
-                  Add Argument
+                  {t("buildDialog.args.add", "Add Argument")}
                 </Button>
                 {missingArgs.length > 0 && (
                   <>
-                    <span className="subtle">From the Dockerfile:</span>
+                    <span className="subtle">{t("buildDialog.args.fromDockerfile", "From the Dockerfile:")}</span>
                     {missingArgs.map((a) => (
                       <AriaButton
                         key={a.key}
                         className="suggest-chip mono"
-                        aria-label={`Add build argument ${a.key}${a.value != null ? `=${a.value}` : ""}`}
+                        aria-label={t("buildDialog.args.addSuggested", "Add build argument {{argument}}", { argument: a.value != null ? `${a.key}=${a.value}` : a.key })}
                         onPress={() => setArgs((list) => [...list, { id: nextId++, key: a.key, value: a.value ?? "" }])}
                       >
                         <Plus size={12} aria-hidden="true" />
@@ -307,10 +352,10 @@ export function BuildDialog({
             </fieldset>
 
             <TextField className="field" value={target} onChange={setTarget} name="build-target">
-              <Label className="field-label">Target stage</Label>
-              <Input className="input mono" placeholder="Last stage…" spellCheck={false} autoComplete="off" />
+              <Label className="field-label">{t("buildDialog.target.label", "Target stage")}</Label>
+              <Input className="input mono" placeholder={t("buildDialog.target.placeholder", "Last stage…")} spellCheck={false} autoComplete="off" />
               {stages.length > 0 && (
-                <div className="suggest-row" role="group" aria-label="Stages in the Dockerfile">
+                <div className="suggest-row" role="group" aria-label={t("buildDialog.target.stages", "Stages in the Dockerfile")}>
                   {stages.map((s) => (
                     <AriaButton key={s} className="suggest-chip mono" aria-pressed={target.trim() === s} onPress={() => setTarget(target.trim() === s ? "" : s)}>
                       {s}
@@ -321,7 +366,7 @@ export function BuildDialog({
             </TextField>
 
             <fieldset className="run-section" disabled={!!secretsUnsupported}>
-              <legend className="field-label">Secrets</legend>
+              <legend className="field-label">{t("buildDialog.secrets.label", "Secrets")}</legend>
               {secretsUnsupported ? (
                 <p className="field-description">{secretsUnsupported}</p>
               ) : (
@@ -330,22 +375,29 @@ export function BuildDialog({
                     const update = (patch: Partial<SecretRow>) => setSecrets((list) => list.map((s) => (s.id === row.id ? { ...s, ...patch } : s)));
                     return (
                       <div key={row.id} className="run-row run-row-secret">
-                        <Input className="input mono" aria-label="Secret id" placeholder="id…" value={row.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} />
-                        <Input className="input mono" aria-label="Secret file" placeholder="File holding the secret…" value={row.file} onChange={(e) => update({ file: e.target.value })} spellCheck={false} />
+                        <Input className="input mono" aria-label={t("buildDialog.secrets.id", "Secret id")} placeholder={t("buildDialog.secrets.idPlaceholder", "id…")} value={row.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} />
+                        <Input className="input mono" aria-label={t("buildDialog.secrets.file", "Secret file")} placeholder={t("buildDialog.secrets.filePlaceholder", "File holding the secret…")} value={row.file} onChange={(e) => update({ file: e.target.value })} spellCheck={false} />
                         <Button size="sm" icon={FileCode} onPress={() => void chooseSecretFile(row.id)}>
-                          Browse…
+                          {t("buildDialog.browse", "Browse…")}
                         </Button>
-                        <IconButton size="sm" label="Remove secret" icon={X} onPress={() => setSecrets((list) => list.filter((s) => s.id !== row.id))} />
+                        <IconButton size="sm" label={t("buildDialog.secrets.remove", "Remove secret")} icon={X} onPress={() => setSecrets((list) => list.filter((s) => s.id !== row.id))} />
                       </div>
                     );
                   })}
                   {submitted && secretProblem && <p className="field-error">{secretProblem}</p>}
                   <div className="suggest-row">
                     <Button size="sm" variant="quiet" icon={Plus} onPress={() => setSecrets((list) => [...list, { id: nextId++, name: "", file: "" }])}>
-                      Add Secret
+                      {t("buildDialog.secrets.add", "Add Secret")}
                     </Button>
                     <span className="subtle">
-                      For <span className="mono">RUN --mount=type=secret,id=…</span>. Quayside keeps the file's path, never what's in it.
+                      <T
+                        id="buildDialog.secrets.hint"
+                        message="For {{syntax}}. Quayside keeps the file's path, never what's in it."
+                        values={{
+                          // i18n-ignore: Dockerfile syntax, typed as it is.
+                          syntax: <span className="mono">RUN --mount=type=secret,id=…</span>,
+                        }}
+                      />
                     </span>
                   </div>
                 </>
@@ -353,15 +405,15 @@ export function BuildDialog({
             </fieldset>
 
             <TextField className="field" value={platform} onChange={setPlatform} isDisabled={!!platformUnsupported} isInvalid={submitted && !!platformProblem} name="build-platform">
-              <Label className="field-label">Platform</Label>
-              <Input className="input mono" placeholder="This PC's platform…" spellCheck={false} autoComplete="off" />
+              <Label className="field-label">{t("buildDialog.platform.label", "Platform")}</Label>
+              <Input className="input mono" placeholder={t("buildDialog.platform.placeholder", "This PC's platform…")} spellCheck={false} autoComplete="off" />
               {platformUnsupported ? (
                 <Text slot="description" className="field-description">
                   {platformUnsupported}
                 </Text>
               ) : (
                 <>
-                  <div className="suggest-row" role="group" aria-label="Common platforms">
+                  <div className="suggest-row" role="group" aria-label={t("buildDialog.platform.common", "Common platforms")}>
                     {PLATFORMS.map((p) => (
                       <AriaButton key={p} className="suggest-chip mono" aria-pressed={platform.trim() === p} onPress={() => setPlatform(platform.trim() === p ? "" : p)}>
                         {p}
@@ -369,7 +421,7 @@ export function BuildDialog({
                     ))}
                   </div>
                   <Text slot="description" className="field-description">
-                    RUN steps for another processor need emulation (QEMU) in the engine.
+                    {t("buildDialog.platform.hint", "RUN steps for another processor need emulation (QEMU) in the engine.")}
                   </Text>
                 </>
               )}
@@ -377,16 +429,16 @@ export function BuildDialog({
             </TextField>
 
             <div className="field build-toggles">
-              <Toggle label="Don't use the cache" hint="slower, but rebuilds every step" isSelected={noCache} onChange={setNoCache} />
-              <Toggle label="Pull newer base images" hint="checks the registry for updated FROM images" isSelected={pull} onChange={setPull} />
+              <Toggle label={t("buildDialog.noCache.label", "Don't use the cache")} hint={t("buildDialog.noCache.hint", "slower, but rebuilds every step")} isSelected={noCache} onChange={setNoCache} />
+              <Toggle label={t("buildDialog.pull.label", "Pull newer base images")} hint={t("buildDialog.pull.hint", "checks the registry for updated FROM images")} isSelected={pull} onChange={setPull} />
             </div>
 
             <BuildAdvanced value={advanced} onChange={setAdvanced} info={activeInfo} submitted={submitted} isOpen={advancedOpen} onOpenChange={setAdvancedOpen} />
 
             <div className="dialog-actions">
-              <Button onPress={onClose}>Cancel</Button>
+              <Button onPress={onClose}>{t("buildDialog.cancel", "Cancel")}</Button>
               <Button type="submit" variant="primary" icon={Hammer} isDisabled={!!contextUnsupported}>
-                Build
+                {t("buildDialog.build", "Build")}
               </Button>
             </div>
           </form>
