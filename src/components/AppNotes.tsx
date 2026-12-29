@@ -5,12 +5,15 @@ import { Label, TextArea, TextField } from "react-aria-components";
 import { api, toEngineError, type AppNote } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatAge } from "../lib/format";
+import { useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { Button, IconButton } from "./ui";
 
 const MAX_TEXT = 500;
 
 /** Short facts about an app that Quayside hands to AI assistants and agents with everything else it reads. */
 export function AppNotesPanel({ app }: { app: string }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const key = useNotesKey(app);
@@ -54,16 +57,16 @@ export function AppNotesPanel({ app }: { app: string }) {
     <div className="app-notes">
       <form className="app-notes-form" onSubmit={(e) => void add(e)}>
         <TextField className="field" value={draft} onChange={setDraft} isInvalid={length > MAX_TEXT}>
-          <Label className="field-label">Add a note</Label>
-          <TextArea className="input" rows={2} placeholder="db takes 40 s to start on this PC" onKeyDown={onKeyDown} />
+          <Label className="field-label">{t("appNotes.add.label", "Add a note")}</Label>
+          <TextArea className="input" rows={2} placeholder={t("appNotes.add.placeholder", "db takes 40 s to start on this PC")} onKeyDown={onKeyDown} />
         </TextField>
         <div className="app-notes-bar">
-          <span className="subtle">Quayside gives these notes to AI assistants and agents that look at this app. Secrets are hidden when you save.</span>
+          <span className="subtle">{t("appNotes.add.hint", "Quayside gives these notes to AI assistants and agents that look at this app. Secrets are hidden when you save.")}</span>
           <span className={length > MAX_TEXT ? "field-error num" : "subtle num"}>
             {length}/{MAX_TEXT}
           </span>
           <Button type="submit" size="sm" icon={Plus} isDisabled={!length || length > MAX_TEXT} isPending={saving}>
-            Add Note
+            {t("appNotes.add.button", "Add Note")}
           </Button>
         </div>
         {error && (
@@ -73,18 +76,18 @@ export function AppNotesPanel({ app }: { app: string }) {
         )}
       </form>
       {notes.isSuccess && list.length === 0 ? (
-        <p className="subtle app-notes-empty">No notes yet. Add what an assistant should know before it starts, like a service that needs the VPN.</p>
+        <p className="subtle app-notes-empty">{t("appNotes.empty", "No notes yet. Add what an assistant should know before it starts, like a service that needs the VPN.")}</p>
       ) : (
-        <ul className="app-notes-list" aria-label="Notes">
+        <ul className="app-notes-list" aria-label={t("appNotes.list.label", "Notes")}>
           {list.map((n) => (
             <li key={n.id} className="app-notes-item">
               <div className="app-notes-body">
                 <p className="app-notes-text">{n.text}</p>
-                <span className="subtle app-notes-meta" title={new Date(n.createdMs).toLocaleString()}>
-                  {n.agent ?? "You"} · {formatAge(n.createdMs / 1000)}
+                <span className="subtle app-notes-meta" title={new Date(n.createdMs).toLocaleString(formatLocale())}>
+                  {n.agent ?? t("appNotes.list.you", "You")} · {formatAge(n.createdMs / 1000)}
                 </span>
               </div>
-              <IconButton icon={Trash} size="sm" label="Delete note" tooltip="Delete" onPress={() => void remove(n)} />
+              <IconButton icon={Trash} size="sm" label={t("appNotes.list.delete.label", "Delete note")} tooltip={t("appNotes.list.delete.tooltip", "Delete")} onPress={() => void remove(n)} />
             </li>
           ))}
         </ul>

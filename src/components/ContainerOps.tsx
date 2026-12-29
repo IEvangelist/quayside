@@ -5,6 +5,7 @@ import type { Container, EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { closeContainerOp, CONTAINER_OPS, exportFileName, OP_LABELS, opSupport, opsApi, openContainerOp, useOpenContainerOp, type ContainerOp } from "../lib/containerOps";
 import { useEngine } from "../lib/engine";
+import { t, useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 import type { IconType, MenuAction } from "./ui";
 
@@ -22,7 +23,7 @@ export function containerOpsMenu(info: EngineInfo | undefined, separatorBefore =
       icon: OP_ICONS[op],
       separatorBefore: separatorBefore && i === 0,
       disabled: !support.ok,
-      hint: support.ok ? undefined : `Not on ${info?.displayName ?? "this engine"}`,
+      hint: support.ok ? undefined : info?.displayName != null ? t("containerOps.opsMenu.notOn", "Not on {{engine}}", { engine: info.displayName }) : t("containerOps.opsMenu.notOnThisEngine", "Not on this engine"),
     };
   });
 }
@@ -64,6 +65,7 @@ export function ContainerOpsHost() {
 
 /** Asks where to save, then streams the container's files there as an Activity job with byte progress and Cancel. */
 function useExportFiles() {
+  const t = useT();
   const engine = useEngine().active?.kind;
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
@@ -71,16 +73,16 @@ function useExportFiles() {
     async (c: Container) => {
       if (!engine) return;
       const { save } = await import("@tauri-apps/plugin-dialog");
-      const chosen = await save({ title: `Export ${c.name}'s Files`, defaultPath: exportFileName(c), filters: [{ name: "Tar archive", extensions: ["tar"] }] });
+      const chosen = await save({ title: t("containerOps.exportFiles.dialogTitle", "Export {{name}}'s Files", { name: c.name }), defaultPath: exportFileName(c), filters: [{ name: t("containerOps.exportFiles.filter", "Tar archive"), extensions: ["tar"] }] });
       if (!chosen) return;
       const path = /\.tar$/i.test(chosen) ? chosen : `${chosen}.tar`;
-      runTask(engine, `Export ${c.name}`, (jobId, _onOutput, onTransfer) => opsApi.exportFiles(engine, c.id, path, jobId, onTransfer), {
-        title: `Exported ${c.name}`,
-        action: { label: "Show in Folder", run: () => void revealItemInDir(path) },
+      runTask(engine, t("containerOps.exportFiles.task", "Export {{name}}", { name: c.name }), (jobId, _onOutput, onTransfer) => opsApi.exportFiles(engine, c.id, path, jobId, onTransfer), {
+        title: t("containerOps.exportFiles.done", "Exported {{name}}", { name: c.name }),
+        action: { label: t("containerOps.exportFiles.showInFolder", "Show in Folder"), run: () => void revealItemInDir(path) },
         invalidate: [],
       });
       setActivityOpen(true);
     },
-    [engine, runTask, setActivityOpen],
+    [engine, runTask, setActivityOpen, t],
   );
 }

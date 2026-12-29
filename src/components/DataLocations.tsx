@@ -5,6 +5,7 @@ import { api, type DataPlace } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes } from "../lib/format";
+import { T, useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 import { Button, SkeletonRows } from "./ui";
 
@@ -12,6 +13,7 @@ const KEY = ["storage-locations"];
 
 /** Where Quayside and each installed engine keep their data on this PC, and moving it. */
 export function DataLocations() {
+  const t = useT();
   const overview = useQuery({ queryKey: KEY, queryFn: api.storageOverview, staleTime: 60_000 });
   const queryClient = useQueryClient();
   const { activeInfo, refresh } = useEngine();
@@ -19,14 +21,14 @@ export function DataLocations() {
   const { confirm } = useUi();
 
   const move = async (place: DataPlace, to: string | null) => {
-    const stops = place.engine ? ` ${place.label} stops while it moves and starts again after.` : "";
+    const stops = place.engine ? ` ${t("dataLocations.move.stops", "{{name}} stops while it moves and starts again after.", { name: place.label })}` : "";
     const body = to
-      ? `Everything in ${place.path ?? "its folder"} is moved to ${to}.${stops}`
-      : "Quayside's data goes back to .quayside in your user folder, and the image layer cache to its cache folder.";
-    if (!(await confirm({ title: `Move ${place.label}'s data?`, body, confirmLabel: "Move" }))) return;
+      ? `${place.path != null ? t("dataLocations.move.body", "Everything in {{path}} is moved to {{to}}.", { path: place.path, to }) : t("dataLocations.move.bodyNoPath", "Everything in its folder is moved to {{to}}.", { to })}${stops}`
+      : t("dataLocations.move.reset", "Quayside's data goes back to .quayside in your user folder, and the image layer cache to its cache folder.");
+    if (!(await confirm({ title: t("dataLocations.move.question", "Move {{name}}'s data?", { name: place.label }), body, confirmLabel: t("dataLocations.move.confirm", "Move") }))) return;
     runTask(
       place.engine ?? activeInfo?.kind ?? "docker",
-      `Move ${place.label}'s data`,
+      t("dataLocations.move.task", "Move {{name}}'s data", { name: place.label }),
       async (jobId, onOutput) => {
         try {
           await api.storageMove(place.engine, to, jobId, onOutput);
@@ -35,24 +37,24 @@ export function DataLocations() {
           if (place.engine) void refresh();
         }
       },
-      { title: `${place.label}'s data moved`, invalidate: [] },
+      { title: t("dataLocations.move.done", "{{name}}'s data moved", { name: place.label }), invalidate: [] },
     );
   };
 
   const choose = async (place: DataPlace) => {
-    const to = await open({ directory: true, multiple: false, title: `Choose where ${place.label} keeps its data` });
+    const to = await open({ directory: true, multiple: false, title: t("dataLocations.choose", "Choose where {{name}} keeps its data", { name: place.label }) });
     if (typeof to === "string") await move(place, to);
   };
 
   return (
     <section className="data-locations" aria-labelledby="data-locations-title">
       <h2 id="data-locations-title">
-        Where data lives
+        {t("dataLocations.title", "Where data lives")}
       </h2>
       {overview.isPending ? (
-        <SkeletonRows rows={3} label="Finding where data lives" />
+        <SkeletonRows rows={3} label={t("dataLocations.finding", "Finding where data lives")} />
       ) : overview.error ? (
-        <p className="subtle">Couldn't find where data lives: {overview.error.message}</p>
+        <p className="subtle">{t("dataLocations.failed", "Couldn't find where data lives: {{message}}", { message: overview.error.message })}</p>
       ) : (
         <>
           <ul className="storage-rows">
@@ -71,21 +73,21 @@ export function DataLocations() {
                 <span className="data-location-actions">
                   {!place.engine && place.custom && (
                     <Button size="sm" variant="quiet" icon={FolderOutput} onPress={() => void move(place, null)}>
-                      Use Default Folder
+                      {t("dataLocations.useDefault", "Use Default Folder")}
                     </Button>
                   )}
                   <Button size="sm" variant="quiet" icon={FolderInput} isDisabled={place.support !== "available"} onPress={() => void choose(place)}>
-                    Move…
+                    {t("dataLocations.moveButton", "Move…")}
                   </Button>
                 </span>
               </li>
             ))}
           </ul>
           {overview.data.drives.length > 0 && (
-            <ul className="storage-legend" aria-label="Drive space">
+            <ul className="storage-legend" aria-label={t("dataLocations.drives.label", "Drive space")}>
               {overview.data.drives.map((d) => (
                 <li key={d.root}>
-                  <span className="mono">{d.root}</span> <span className="num">{formatBytes(d.freeBytes)}</span> free of <span className="num">{formatBytes(d.totalBytes)}</span>
+                  <span className="mono">{d.root}</span> <T id="dataLocations.drives.free" message="{{free}} free of {{total}}" values={{ free: <span className="num">{formatBytes(d.freeBytes)}</span>, total: <span className="num">{formatBytes(d.totalBytes)}</span> }} />
                 </li>
               ))}
             </ul>

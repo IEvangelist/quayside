@@ -5,16 +5,18 @@ import { Dialog, DialogTrigger, Heading, Popover, Radio, RadioGroup } from "reac
 import { engineNames, type EngineKind } from "../lib/api";
 import { debugApi, enginesText, initialWay, STRATEGY_NAMES, TOOLBOXES, toolsOf, type DebugRequest, type DebugSession, type DebugStrategy, type DebugToolbox, type DebugWay } from "../lib/debugShell";
 import { formatBytes } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { Banner, Button, Segmented, SkeletonRows } from "./ui";
 
 /** The engines that run Linux containers, which a debug shell's Linux tools can reach. */
 const LINUX_ENGINES = (Object.keys(engineNames) as EngineKind[]).filter((k) => k !== "windows").length;
 
 /** What a way does, in one sentence about this container. */
-function wayText(way: DebugWay, name: string, toolbox: DebugToolbox, copyBytes: number | null, copyDir: string | null) {
-  if (way.strategy === "toolbox") return `Runs ${TOOLBOXES[toolbox].name} beside ${name}, sharing its processes and network. Leaves the container untouched; its files are at /target.`;
-  const size = copyBytes ? formatBytes(copyBytes) : "about 1 MB";
-  return `Copies BusyBox (${size}) into ${name} at ${copyDir ?? "/.quayside-debug"} while the shell is open, and removes it after.`;
+function wayText(t: Translate, way: DebugWay, name: string, toolbox: DebugToolbox, copyBytes: number | null, copyDir: string | null) {
+  if (way.strategy === "toolbox")
+    return t("debugShell.way.toolbox", "Runs {{toolbox}} beside {{name}}, sharing its processes and network. Leaves the container untouched; its files are at /target.", { toolbox: TOOLBOXES[toolbox].name, name });
+  const size = copyBytes ? formatBytes(copyBytes) : t("debugShell.way.copySize", "about 1 MB");
+  return t("debugShell.way.copy", "Copies BusyBox ({{size}}) into {{name}} at {{folder}} while the shell is open, and removes it after.", { size, name, folder: copyDir ?? "/.quayside-debug" });
 }
 
 /**
@@ -41,6 +43,7 @@ export function DebugChooser({
   /** Back to the container's own shell, when it has one. */
   onUseShell?: () => void;
 }) {
+  const t = useT();
   const options = useQuery({
     queryKey: [engine, "debug-options", containerId],
     queryFn: () => debugApi.options(engine, containerId),
@@ -71,34 +74,43 @@ export function DebugChooser({
         </span>
         <div className="debug-choose-intro">
           <h2 id="debug-choose-title" className="debug-choose-title" ref={heading} tabIndex={-1}>
-            {noShell ? "This image has no shell" : `Open a debug shell in ${containerName}`}
+            {noShell ? t("debugShell.chooser.noShell.title", "This image has no shell") : t("debugShell.chooser.title", "Open a debug shell in {{name}}", { name: containerName })}
           </h2>
           <p>
             {noShell
-              ? "Distroless and hardened images ship without one. A debug shell brings BusyBox's tools so you can look around inside."
-              : "A debug shell brings BusyBox's tools to a container that's missing them, without changing its image."}
+              ? t("debugShell.chooser.noShell.intro", "Distroless and hardened images ship without one. A debug shell brings BusyBox's tools so you can look around inside.")
+              : t("debugShell.chooser.intro", "A debug shell brings BusyBox's tools to a container that's missing them, without changing its image.")}
           </p>
         </div>
       </div>
       {options.isPending ? (
-        <SkeletonRows rows={2} label="Checking what works for this container" />
+        <SkeletonRows rows={2} label={t("debugShell.chooser.checking", "Checking what works for this container")} />
       ) : options.isError ? (
-        <Banner tone="danger" icon={Ban} title="Couldn't check this container" actions={<Button size="sm" onPress={() => void options.refetch()}>Try Again</Button>}>
+        <Banner
+          tone="danger"
+          icon={Ban}
+          title={t("debugShell.chooser.failed", "Couldn't check this container")}
+          actions={
+            <Button size="sm" onPress={() => void options.refetch()}>
+              {t("debugShell.chooser.retry", "Try Again")}
+            </Button>
+          }
+        >
           {options.error.message}
         </Banner>
       ) : (
         <>
-          <RadioGroup className="debug-ways" aria-label="How to open the debug shell" value={way} onChange={(v) => setPicked(v as DebugStrategy)}>
+          <RadioGroup className="debug-ways" aria-label={t("debugShell.ways.label", "How to open the debug shell")} value={way} onChange={(v) => setPicked(v as DebugStrategy)}>
             {options.data.ways.map((w) => (
               <Radio key={w.strategy} value={w.strategy} isDisabled={w.support !== "available"} className="debug-way">
                 <span className="debug-way-mark" aria-hidden="true" />
                 <span className="debug-way-body">
                   <span className="debug-way-name">
                     {STRATEGY_NAMES[w.strategy]}
-                    {options.data.recommended === w.strategy && w.support === "available" && <span className="tag debug-way-tag">Recommended</span>}
+                    {options.data.recommended === w.strategy && w.support === "available" && <span className="tag debug-way-tag">{t("debugShell.way.recommended", "Recommended")}</span>}
                   </span>
-                  <span className="debug-way-what">{wayText(w, containerName, toolbox, options.data.copyBytes, options.data.copyDir)}</span>
-                  <span className="debug-way-engines">Works on {enginesText(w.engines, engineNames, LINUX_ENGINES)}.</span>
+                  <span className="debug-way-what">{wayText(t, w, containerName, toolbox, options.data.copyBytes, options.data.copyDir)}</span>
+                  <span className="debug-way-engines">{t("debugShell.way.engines", "Works on {{engines}}.", { engines: enginesText(w.engines, engineNames, LINUX_ENGINES) })}</span>
                   {w.support === "unsupported" && (
                     <span className="debug-way-why">
                       <Ban size={14} aria-hidden="true" />
@@ -112,27 +124,27 @@ export function DebugChooser({
           {way === "toolbox" && (
             <div className="debug-toolbox">
               <span className="debug-toolbox-label" id="debug-toolbox-label">
-                Toolbox image
+                {t("debugShell.toolbox.label", "Toolbox image")}
               </span>
               <Segmented
-                label="Toolbox image"
+                label={t("debugShell.toolbox.label", "Toolbox image")}
                 value={toolbox}
                 onChange={setToolbox}
                 options={[
-                  { id: "busybox", label: `BusyBox, ${TOOLBOXES.busybox.size}` },
-                  { id: "netshoot", label: `netshoot, ${TOOLBOXES.netshoot.size}` },
+                  { id: "busybox", label: t("debugShell.toolbox.busybox", "BusyBox, {{size}}", { size: TOOLBOXES.busybox.size }) },
+                  { id: "netshoot", label: t("debugShell.toolbox.netshoot", "netshoot, {{size}}", { size: TOOLBOXES.netshoot.size }) },
                 ]}
               />
-              <span className="debug-toolbox-hint">{TOOLBOXES[toolbox].summary}. Pulled the first time, pinned by digest.</span>
+              <span className="debug-toolbox-hint">{t("debugShell.toolbox.hint", "{{summary}}. Pulled the first time, pinned by digest.", { summary: TOOLBOXES[toolbox].summary })}</span>
             </div>
           )}
           <div className="debug-choose-actions">
             <Button variant="primary" icon={Bug} isDisabled={!way} onPress={() => way && onOpen({ strategy: way, toolbox })}>
-              Open Debug Shell
+              {t("debugShell.open", "Open Debug Shell")}
             </Button>
             {onUseShell && (
               <Button variant="quiet" onPress={onUseShell}>
-                Use the Container's Shell
+                {t("debugShell.useShell", "Use the Container's Shell")}
               </Button>
             )}
           </div>
@@ -144,48 +156,50 @@ export function DebugChooser({
 
 /** The DEBUG stencil chip a debug shell's toolbar carries, so it's never taken for the container's own. */
 export function DebugChip() {
-  return <span className="debug-chip stencil">Debug</span>;
+  const t = useT();
+  return <span className="debug-chip stencil">{t("debugShell.chip", "Debug")}</span>;
 }
 
 /** Where things are in an open debug shell, for its toolbar. */
 export function DebugWhere({ session }: { session: DebugSession }) {
   return session.strategy === "toolbox" ? (
     <span className="debug-where">
-      The container's files are at <code translate="no">{session.filesAt === "/" ? "/" : session.filesAt}</code>
+      <T id="debugShell.where.files" message="The container's files are at {{path}}" values={{ path: <code translate="no">{session.filesAt === "/" ? "/" : session.filesAt}</code> }} />
     </span>
   ) : (
     <span className="debug-where">
-      BusyBox is in <code translate="no">{session.toolsAt}</code> until you close this shell
+      <T id="debugShell.where.tools" message="BusyBox is in {{path}} until you close this shell" values={{ path: <code translate="no">{session.toolsAt}</code> }} />
     </span>
   );
 }
 
 /** What the debug shell's tools are, grouped, in a popover from the toolbar. */
 export function DebugTools({ session }: { session: DebugSession }) {
+  const t = useT();
   const groups = toolsOf(session);
   return (
     <DialogTrigger>
       <Button size="sm" variant="quiet" icon={Wrench}>
-        Tools
+        {t("debugShell.tools.button", "Tools")}
       </Button>
       <Popover className="popover debug-tools-popover" placement="bottom end" offset={4}>
-        <Dialog className="debug-tools" aria-label={`Tools in ${session.tools}`}>
+        <Dialog className="debug-tools" aria-label={t("debugShell.tools.label", "Tools in {{tools}}", { tools: session.tools })}>
           <Heading slot="title" className="debug-tools-title">
             {session.tools}
           </Heading>
           <p>
             {session.strategy === "toolbox"
-              ? "The container's processes show in ps, and the network is its own."
-              : "They're on PATH after the container's own programs."}
+              ? t("debugShell.tools.toolbox", "The container's processes show in ps, and the network is its own.")
+              : t("debugShell.tools.copy", "They're on PATH after the container's own programs.")}
           </p>
           <dl className="debug-tools-groups">
             {groups.map((g) => (
               <div key={g.name} className="debug-tools-group">
                 <dt>{g.name}</dt>
                 <dd>
-                  {g.tools.map((t) => (
-                    <code key={t} translate="no">
-                      {t}
+                  {g.tools.map((tool) => (
+                    <code key={tool} translate="no">
+                      {tool}
                     </code>
                   ))}
                 </dd>
@@ -194,13 +208,23 @@ export function DebugTools({ session }: { session: DebugSession }) {
           </dl>
           <p className="debug-tools-more">
             {session.toolbox === "netshoot" ? (
-              <>
-                And more: type <code translate="no">ls /usr/bin</code>.
-              </>
+              <T
+                id="debugShell.tools.more.netshoot"
+                message="And more: type {{command}}."
+                values={{
+                  // i18n-ignore: a command, typed as it is.
+                  command: <code translate="no">ls /usr/bin</code>,
+                }}
+              />
             ) : (
-              <>
-                About 400 in all: type <code translate="no">busybox --list</code>.
-              </>
+              <T
+                id="debugShell.tools.more.busybox"
+                message="About 400 in all: type {{command}}."
+                values={{
+                  // i18n-ignore: a command, typed as it is.
+                  command: <code translate="no">busybox --list</code>,
+                }}
+              />
             )}
           </p>
         </Dialog>

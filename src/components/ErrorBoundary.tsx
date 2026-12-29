@@ -1,6 +1,7 @@
 import { Check, Copy, RotateCw, TriangleExclamationPoint } from "lucide-react";
 import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { recordUiError } from "../lib/diagnostics";
+import { useT } from "../lib/i18n";
 import { useAppVersion } from "./Splash";
 import { BareTitleBar } from "./TitleBar";
 import { Banner, Button, EmptyState } from "./ui";
@@ -63,10 +64,12 @@ export class ErrorBoundary extends Component<Props, State> {
 /** What "Copy Details" puts on the clipboard: enough to file a useful bug report. */
 export function crashReport(error: Error, componentStack: string | null, version: string | null, route: string) {
   const stack = error.stack?.includes(error.message) ? error.stack : [`${error.name}: ${error.message}`, error.stack].filter(Boolean).join("\n");
+  // i18n-ignore: the report people paste into a bug report stays English, for the maintainers who read it.
   return [`Quayside ${version || "(unknown version)"}`, `Route: ${route}`, "", stack, ...(componentStack ? ["", `Component stack:${componentStack}`] : [])].join("\n");
 }
 
 function CopyDetails({ text, size }: { text: string; size?: "sm" }) {
+  const t = useT();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <>
@@ -80,19 +83,20 @@ function CopyDetails({ text, size }: { text: string; size?: "sm" }) {
           )
         }
       >
-        {state === "copied" ? "Copied" : state === "failed" ? "Couldn't Copy" : "Copy Details"}
+        {state === "copied" ? t("errorBoundary.copy.copied", "Copied") : state === "failed" ? t("errorBoundary.copy.failed", "Couldn't Copy") : t("errorBoundary.copy.button", "Copy Details")}
       </Button>
       <span className="visually-hidden" role="status">
-        {state === "copied" ? "Copied the details" : state === "failed" ? "Couldn't copy the details" : ""}
+        {state === "copied" ? t("errorBoundary.copy.status.copied", "Copied the details") : state === "failed" ? t("errorBoundary.copy.status.failed", "Couldn't copy the details") : ""}
       </span>
     </>
   );
 }
 
 function ErrorDetails({ error }: { error: Error }) {
+  const t = useT();
   return (
     <details className="crash-details">
-      <summary>Error details</summary>
+      <summary>{t("errorBoundary.details", "Error details")}</summary>
       <pre className="detail-block" translate="no">
         {error.message || error.name}
       </pre>
@@ -102,6 +106,7 @@ function ErrorDetails({ error }: { error: Error }) {
 
 /** Shown in place of a page that crashed; the title bar, sidebar and status bar keep working. */
 export function ViewCrash({ error, componentStack, reset }: FallbackProps) {
+  const t = useT();
   const version = useAppVersion();
   const box = useRef<HTMLDivElement>(null);
 
@@ -115,7 +120,7 @@ export function ViewCrash({ error, componentStack, reset }: FallbackProps) {
       <Banner
         tone="danger"
         icon={TriangleExclamationPoint}
-        title="This view hit a problem"
+        title={t("errorBoundary.view.title", "This view hit a problem")}
         actions={
           <>
             <Button
@@ -127,13 +132,13 @@ export function ViewCrash({ error, componentStack, reset }: FallbackProps) {
                 requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
               }}
             >
-              Reload View
+              {t("errorBoundary.view.reload", "Reload View")}
             </Button>
             <CopyDetails size="sm" text={crashReport(error, componentStack, version, currentRoute())} />
           </>
         }
       >
-        <p>The rest of Quayside still works. Reload the view to try again, or copy the details for a bug report.</p>
+        <p>{t("errorBoundary.view.body", "The rest of Quayside still works. Reload the view to try again, or copy the details for a bug report.")}</p>
         <ErrorDetails error={error} />
       </Banner>
     </div>
@@ -142,6 +147,7 @@ export function ViewCrash({ error, componentStack, reset }: FallbackProps) {
 
 /** Shown when the app itself can't render: a window you can still move and close, and a way back. */
 export function AppCrash({ error, componentStack }: FallbackProps) {
+  const t = useT();
   const version = useAppVersion();
   return (
     <div className="window">
@@ -150,17 +156,17 @@ export function AppCrash({ error, componentStack }: FallbackProps) {
         <main className="page">
           <div role="alert">
             <EmptyState
-              title="Quayside hit a problem"
+              title={t("errorBoundary.app.title", "Quayside hit a problem")}
               actions={
                 <>
                   <Button variant="primary" icon={RotateCw} autoFocus onPress={() => window.location.reload()}>
-                    Reload Quayside
+                    {t("errorBoundary.app.reload", "Reload Quayside")}
                   </Button>
                   <CopyDetails text={crashReport(error, componentStack, version, currentRoute())} />
                 </>
               }
             >
-              <p>Reloading usually gets things going again. If it keeps happening, copy the details into a bug report.</p>
+              <p>{t("errorBoundary.app.body", "Reloading usually gets things going again. If it keeps happening, copy the details into a bug report.")}</p>
               <ErrorDetails error={error} />
             </EmptyState>
           </div>

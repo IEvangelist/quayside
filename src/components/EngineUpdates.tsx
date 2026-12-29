@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { api, type EngineInfo, type EngineKind, type EngineVersions, type InstallAction } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { t, useT } from "../lib/i18n";
 import { Button } from "./ui";
 
 const HOUR = 60 * 60 * 1000;
@@ -18,20 +19,42 @@ export function versionsOf(all: EngineVersions[] | undefined, kind: EngineKind) 
   return all?.find((v) => v.kind === kind);
 }
 
-const serverName: Record<EngineKind, string> = { wslc: "", docker: "engine", podman: "machine", apple: "services", windows: "engine" };
-
 /** "CLI 5.8.10, machine 5.8.11. Version 6.2.1 is out." Facts only; the button says what to do. */
 export function versionSentence(v: EngineVersions): string {
   const parts: string[] = [];
-  if (v.client && v.server && v.client !== v.server) parts.push(`CLI ${v.client}, ${serverName[v.kind]} ${v.server}.`);
+  // Podman's other half is its machine and Apple's its services; the rest call it the engine.
+  if (v.client && v.server && v.client !== v.server)
+    parts.push(
+      t(
+        "engineUpdates.versions.differ",
+        { podman: "CLI {{client}}, machine {{server}}.", apple: "CLI {{client}}, services {{server}}.", other: "CLI {{client}}, engine {{server}}." },
+        { select: v.kind, client: v.client, server: v.server },
+      ),
+    );
   const advice = (kind: string) => v.advice.find((a) => a.kind === kind);
   const update = advice("updateAvailable");
   const major = advice("majorAvailable");
-  if (update) parts.push(`${update.to} is available.`);
-  if (major) parts.push(`Version ${major.to} is out${update ? " too" : ""}.`);
-  if (!update && !major && (v.client || v.server) && v.latest) parts.push("Up to date.");
-  if (advice("clientServerSkew") && !update) parts.push(`Keep the CLI and the ${serverName[v.kind]} on the same version.`);
-  if (v.checkError) parts.push("Couldn't check for updates.");
+  if (update) parts.push(t("engineUpdates.versions.update", "{{version}} is available.", { version: update.to }));
+  if (major)
+    parts.push(
+      update
+        ? t("engineUpdates.versions.majorToo", "Version {{version}} is out too.", { version: major.to })
+        : t("engineUpdates.versions.major", "Version {{version}} is out.", { version: major.to }),
+    );
+  if (!update && !major && (v.client || v.server) && v.latest) parts.push(t("engineUpdates.versions.upToDate", "Up to date."));
+  if (advice("clientServerSkew") && !update)
+    parts.push(
+      t(
+        "engineUpdates.versions.skew",
+        {
+          podman: "Keep the CLI and the machine on the same version.",
+          apple: "Keep the CLI and the services on the same version.",
+          other: "Keep the CLI and the engine on the same version.",
+        },
+        { select: v.kind },
+      ),
+    );
+  if (v.checkError) parts.push(t("engineUpdates.versions.checkFailed", "Couldn't check for updates."));
   return parts.join(" ");
 }
 
@@ -51,18 +74,19 @@ export interface EngineUpdateStep {
 /** The one install or update Quayside suggests, if any. */
 export function updateStep(v: EngineVersions | undefined, info: EngineInfo): EngineUpdateStep | null {
   if (!v) return null;
-  if (info.state.kind === "missing") return v.actions.includes("install") ? { label: `Install ${info.displayName}`, action: "install", version: null, primary: false } : null;
+  if (info.state.kind === "missing") return v.actions.includes("install") ? { label: t("engineUpdates.step.install", "Install {{engine}}", { engine: info.displayName }), action: "install", version: null, primary: false } : null;
   if (!v.actions.includes("update")) return null;
   const inMajor = v.advice.find((a) => a.kind === "updateAvailable");
-  if (inMajor) return { label: `Update to ${inMajor.to}`, action: "update", version: inMajor.to, primary: true };
+  if (inMajor) return { label: t("engineUpdates.step.update", "Update to {{version}}", { version: inMajor.to }), action: "update", version: inMajor.to, primary: true };
   const major = v.advice.find((a) => a.kind === "majorAvailable");
-  if (major) return { label: `Get ${major.to}`, action: "update", version: major.to, primary: false };
-  if (v.advice.some((a) => a.kind === "belowMinimum")) return { label: "Update", action: "update", version: null, primary: true };
+  if (major) return { label: t("engineUpdates.step.major", "Get {{version}}", { version: major.to }), action: "update", version: major.to, primary: false };
+  if (v.advice.some((a) => a.kind === "belowMinimum")) return { label: t("engineUpdates.step.belowMinimum", "Update"), action: "update", version: null, primary: true };
   return null;
 }
 
 /** Install or update an engine, with its release notes one click away. */
 export function EngineUpdateButton({ info }: { info: EngineInfo }) {
+  const t = useT();
   const versions = useEngineVersions();
   const { installEngine } = useActivity();
   const { refresh } = useEngine();
@@ -70,12 +94,17 @@ export function EngineUpdateButton({ info }: { info: EngineInfo }) {
   // A missing or outdated engine gets its install or update from its next-step button instead.
   const step = info.state.kind === "missing" || info.state.kind === "outdated" ? null : updateStep(v, info);
   if (!step || !v) return null;
-  const title = step.action === "install" ? `Install ${info.displayName}` : `Update ${info.displayName}${step.version ? ` to ${step.version}` : ""}`;
+  const title =
+    step.action === "install"
+      ? t("engineUpdates.job.install", "Install {{engine}}", { engine: info.displayName })
+      : step.version
+        ? t("engineUpdates.job.updateTo", "Update {{engine}} to {{version}}", { engine: info.displayName, version: step.version })
+        : t("engineUpdates.job.update", "Update {{engine}}", { engine: info.displayName });
   return (
     <>
       {step.action === "update" && (
         <Button size="sm" variant="quiet" onPress={() => void openUrl(v.notesUrl)}>
-          Release Notes
+          {t("engineUpdates.releaseNotes", "Release Notes")}
         </Button>
       )}
       <Button
@@ -104,7 +133,14 @@ export function useEngineUpdateNotices(engines: EngineInfo[]) {
       const key = SEEN_KEY + v.kind;
       if (localStorage.getItem(key) === update.to) continue;
       localStorage.setItem(key, update.to);
-      notify({ tone: "info", title: `${info.displayName} ${update.to} is available`, description: "Update it from Settings, under Engines." }, "info");
+      notify(
+        {
+          tone: "info",
+          title: t("engineUpdates.notice.title", "{{engine}} {{version}} is available", { engine: info.displayName, version: update.to }),
+          description: t("engineUpdates.notice.detail", "Update it from Settings, under Engines."),
+        },
+        "info",
+      );
     }
   }, [versions.data, engines, notify]);
 }

@@ -30,22 +30,25 @@ export function engineSentence(info: EngineInfo): string {
   const s = info.state;
   switch (s.kind) {
     case "ready":
-      return `Version ${s.version}.`;
+      return t("engineSwitcher.sentence.ready", "Version {{version}}.", { version: s.version });
     case "stopped":
-      if (info.kind === "apple") return `Version ${s.version}. Apple's container services are stopped.`;
+      if (info.kind === "apple") return t("engineSwitcher.sentence.appleStopped", "Version {{version}}. Apple's container services are stopped.", { version: s.version });
       if (info.kind === "windows") return t("engines.windows.stopped", "Version {{version}}. Its service is stopped until Quayside needs it.", { version: s.version });
       return info.kind === "docker"
-        ? `Version ${s.version}. Its WSL distro, ${s.machine}, is stopped.`
-        : `Version ${s.version}. The ${s.machine} machine is stopped.`;
+        ? t("engineSwitcher.sentence.distroStopped", "Version {{version}}. Its WSL distro, {{distro}}, is stopped.", { version: s.version, distro: s.machine })
+        : t("engineSwitcher.sentence.machineStopped", "Version {{version}}. The {{machine}} machine is stopped.", { version: s.version, machine: s.machine });
     case "setupRequired":
-      return info.kind === "windows" ? s.reason : `Version ${s.version}. ${s.reason}`;
+      return info.kind === "windows" ? s.reason : t("engineSwitcher.sentence.setupRequired", "Version {{version}}. {{reason}}", { version: s.version, reason: s.reason });
     case "outdated":
-      return `Version ${s.version} is installed. Quayside needs ${s.minimum} or later.`;
+      return t("engineSwitcher.sentence.outdated", "Version {{version}} is installed. Quayside needs {{minimum}} or later.", { version: s.version, minimum: s.minimum });
     case "missing":
-      if (platform !== "windows") return info.kind === "docker" ? "Not found. Install it, or put the docker CLI on your PATH, then check again." : "Not installed on this computer.";
+      if (platform !== "windows")
+        return info.kind === "docker"
+          ? t("engineSwitcher.sentence.dockerMissing", "Not found. Install it, or put the docker CLI on your PATH, then check again.")
+          : t("engineSwitcher.sentence.missingComputer", "Not installed on this computer.");
       return info.kind === "docker"
-        ? "Not found. If Docker Engine is installed in a WSL distro, start that distro, then check again."
-        : "Not installed on this PC.";
+        ? t("engineSwitcher.sentence.dockerMissingWsl", "Not found. If Docker Engine is installed in a WSL distro, start that distro, then check again.")
+        : t("engineSwitcher.sentence.missingPc", "Not installed on this PC.");
     case "unreachable":
       return s.reason;
   }
@@ -82,7 +85,7 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
       onDone?.();
     } catch (e) {
       const error = e as EngineErrorPayload;
-      if (error.code !== "cancelled") notify({ tone: "danger", title: `Couldn't check ${info.displayName}`, description: error.detail ?? error.message }, "failure");
+      if (error.code !== "cancelled") notify({ tone: "danger", title: t("engineSwitcher.action.checkFailed", "Couldn't check {{engine}}", { engine: info.displayName }), description: error.detail ?? error.message }, "failure");
     } finally {
       setPending(false);
     }
@@ -94,36 +97,41 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
       if (e.code !== "cancelled") notify({ tone: "danger", title, description: e.detail ?? e.message }, "failure");
     };
     if (blocker.kind === "hostName" && blocker.pending) {
+      const next = blocker.pending;
       return {
-        label: "Restart Windows",
+        label: t("engineSwitcher.blocker.restart", "Restart Windows"),
         primary: true,
         pending,
         run: run(async () => {
           onDone?.();
           const ok = await confirm({
-            title: "Restart Windows now?",
-            body: `This PC becomes ${blocker.pending} when Windows starts again. Save your work in other apps first.`,
-            confirmLabel: "Restart",
+            title: t("engineSwitcher.blocker.restartConfirm", "Restart Windows now?"),
+            body: t("engineSwitcher.blocker.restartBody", "This PC becomes {{name}} when Windows starts again. Save your work in other apps first.", { name: next }),
+            confirmLabel: t("engineSwitcher.blocker.restartAction", "Restart"),
           });
-          if (ok) await api.hostRestart().catch(failed("Couldn't restart Windows"));
+          if (ok) await api.hostRestart().catch(failed(t("engineSwitcher.blocker.restartFailed", "Couldn't restart Windows")));
         }),
       };
     }
     if (blocker.kind === "hostName" && blocker.suggested) {
       const name = blocker.suggested;
       return {
-        label: "Rename This PC…",
+        label: t("engineSwitcher.blocker.rename", "Rename This PC…"),
         primary: true,
         pending,
         run: run(async () => {
           onDone?.();
           const ok = await confirm({
-            title: `Rename this PC to ${name}?`,
-            body: `Windows asks for permission, and the new name applies after Windows restarts. Network shares and tools that use the old name, ${blocker.hostname}, need the new one.`,
-            confirmLabel: "Rename",
+            title: t("engineSwitcher.blocker.renameConfirm", "Rename this PC to {{name}}?", { name }),
+            body: t(
+              "engineSwitcher.blocker.renameBody",
+              "Windows asks for permission, and the new name applies after Windows restarts. Network shares and tools that use the old name, {{old}}, need the new one.",
+              { old: blocker.hostname },
+            ),
+            confirmLabel: t("engineSwitcher.blocker.renameAction", "Rename"),
           });
           if (!ok) return;
-          await api.hostRename(name).catch(failed("Couldn't rename this PC"));
+          await api.hostRename(name).catch(failed(t("engineSwitcher.blocker.renameFailed", "Couldn't rename this PC")));
           await refresh();
         }),
       };
@@ -131,18 +139,18 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
     if (blocker.kind === "plugin" && blocker.product) {
       const { code, name } = blocker.product;
       return {
-        label: "Repair Plug-in",
+        label: t("engineSwitcher.blocker.repair", "Repair Plug-in"),
         primary: true,
         pending,
         run: run(async () => {
-          runTask(info.kind, `Repair ${name}`, (jobId, onOutput) => api.wslPluginRepair(code, jobId, onOutput).finally(() => void refresh()), {
-            title: `${name} repaired. Check WSL Containers again.`,
+          runTask(info.kind, t("engineSwitcher.blocker.repairTask", "Repair {{name}}", { name }), (jobId, onOutput) => api.wslPluginRepair(code, jobId, onOutput).finally(() => void refresh()), {
+            title: t("engineSwitcher.blocker.repaired", "{{name}} repaired. Check WSL Containers again.", { name }),
             invalidate: [],
           });
         }),
       };
     }
-    return { label: "Check Again", primary: false, pending, run: run(refresh) };
+    return { label: t("engineSwitcher.checkAgain", "Check Again"), primary: false, pending, run: run(refresh) };
   };
 
   if (isCurrent) return null;
@@ -150,7 +158,7 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
   switch (s.kind) {
     case "ready":
       return {
-        label: `Use ${info.displayName}`,
+        label: t("engineSwitcher.action.use", "Use {{engine}}", { engine: info.displayName }),
         primary: true,
         pending,
         run: run(async () => {
@@ -158,7 +166,7 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
           // otherwise this switches at once, as it always has.
           if (!(await askBeforeSwitch(info.kind, onDone))) return;
           await select(info.kind).catch((e: { message: string; detail?: string | null }) =>
-            notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.detail ?? e.message }, "failure"),
+            notify({ tone: "danger", title: t("engineSwitcher.action.switchFailed", "Couldn't switch to {{engine}}", { engine: info.displayName }), description: e.detail ?? e.message }, "failure"),
           );
         }),
       };
@@ -177,9 +185,10 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
           },
         };
       }
-      const title = s.kind === "stopped" ? `Start ${info.displayName}` : `Set Up ${info.displayName}`;
+      const title =
+        s.kind === "stopped" ? t("engineSwitcher.action.startTask", "Start {{engine}}", { engine: info.displayName }) : t("engineSwitcher.action.setUpTask", "Set Up {{engine}}", { engine: info.displayName });
       return {
-        label: s.kind === "stopped" ? "Start" : "Set Up",
+        label: s.kind === "stopped" ? t("engineSwitcher.action.start", "Start") : t("engineSwitcher.action.setUp", "Set Up"),
         primary: false,
         pending,
         run: run(async () => {
@@ -192,10 +201,14 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
     case "missing":
     case "outdated": {
       // Quayside installs or updates the engine itself where it can; otherwise the engine's own page.
+      const label = s.kind === "missing" ? t("engineSwitcher.action.get", "Get {{engine}}", { engine: info.displayName }) : t("engineSwitcher.action.update", "Update");
       if (step) {
-        const title = step.action === "install" ? `Install ${info.displayName}` : `Update ${info.displayName}`;
+        const title =
+          step.action === "install"
+            ? t("engineSwitcher.action.installTask", "Install {{engine}}", { engine: info.displayName })
+            : t("engineSwitcher.action.updateTask", "Update {{engine}}", { engine: info.displayName });
         return {
-          label: s.kind === "missing" ? `Get ${info.displayName}` : "Update",
+          label,
           primary: false,
           pending,
           run: run(async () => {
@@ -206,18 +219,19 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
         };
       }
       const url = s.kind === "missing" ? s.installUrl : updateUrls[info.kind];
-      return { label: s.kind === "missing" ? `Get ${info.displayName}` : "Update", primary: false, pending: false, run: () => void openUrl(url) };
+      return { label, primary: false, pending: false, run: () => void openUrl(url) };
     }
     case "unreachable":
       if (info.blocker) return blockerStep(info.blocker, pending, run);
-      return { label: "Check Again", primary: false, pending, run: run(refresh) };
+      return { label: t("engineSwitcher.checkAgain", "Check Again"), primary: false, pending, run: run(refresh) };
   }
 }
 
 /** The engine's next step as a button, for Settings and the welcome page. */
 export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; isCurrent: boolean; onDone?: () => void }) {
+  const t = useT();
   const step = useEngineAction(info, isCurrent, onDone);
-  if (!step) return <span className="subtle">In use</span>;
+  if (!step) return <span className="subtle">{t("engineSwitcher.inUse", "In use")}</span>;
   return (
     <Button size="sm" variant={step.primary ? "primary" : "default"} isPending={step.pending} onPress={step.run}>
       {step.label}
@@ -245,17 +259,28 @@ export function EngineSwitcher() {
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);
-  const name = activeInfo?.displayName ?? "No engine";
-  // The plate's Remote chip is part of its name, as it reads on screen.
-  const where = remote ? ` ${t("engines.plate.remote", "Remote")}, ${activeInfo?.kind === "podman" ? "Podman" : "Docker Engine"} on ${remote.host}` : "";
+  const name = activeInfo?.displayName ?? t("engineSwitcher.plate.noEngine", "No engine");
+  const shown = activeInfo?.displayName ?? t("engineSwitcher.plate.none", "None selected");
+  // i18n-ignore: product names.
+  const product = activeInfo?.kind === "podman" ? "Podman" : "Docker Engine";
+  // The plate's visible words, and its Remote chip, are part of its name, as they read on screen.
+  const engineWord = t("engineSwitcher.plate.engine", "Engine");
+  const plateName = remote
+    ? t("engineSwitcher.plate.labelRemote", "{{engine}} {{name}} {{remote}}, {{product}} on {{host}} ({{state}}). Change engine", {
+        engine: engineWord,
+        name: shown,
+        remote: t("engines.plate.remote", "Remote"),
+        product,
+        host: remote.host,
+        state: lamp.label,
+      })
+    : t("engineSwitcher.plate.label", "{{engine}} {{name}} ({{state}}). Change engine", { engine: engineWord, name: shown, state: lamp.label });
+  // What the collapsed sidebar shows beside the plate.
+  const plateHint = remote ? t("engineSwitcher.plate.hintRemote", "{{name}} (remote) · {{state}}", { name, state: lamp.label }) : `${name} · ${lamp.label}`;
 
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <AriaButton
-        className="engine-plate"
-        data-label={`${name}${remote ? " (remote)" : ""} · ${lamp.label}`}
-        aria-label={`Engine ${activeInfo?.displayName ?? "None selected"}${where} (${lamp.label}). Change engine`}
-      >
+      <AriaButton className="engine-plate" data-label={plateHint} aria-label={plateName}>
         {activeInfo ? (
           <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={18} />
         ) : (
@@ -264,19 +289,19 @@ export function EngineSwitcher() {
           </span>
         )}
         <span className="engine-plate-text">
-          <span className="engine-plate-label">Engine</span>{" "}
+          <span className="engine-plate-label">{engineWord}</span>{" "}
           <span className="engine-plate-name">
-            <span className="truncate">{activeInfo?.displayName ?? "None selected"}</span>
+            <span className="truncate">{shown}</span>
             {remote && <>{" "}<RemoteChip /></>}
           </span>
         </span>
         <ChevronDown size={14} className="subtle" aria-hidden="true" />
       </AriaButton>
       <Popover className="popover engine-popover" placement="bottom start" offset={6}>
-        <Dialog className="engine-list" aria-label="Container engines">
+        <Dialog className="engine-list" aria-label={t("engineSwitcher.list.title", "Container engines")}>
           <div className="engine-list-head">
             <Heading slot="title" className="engine-list-title">
-              Container engines
+              {t("engineSwitcher.list.title", "Container engines")}
             </Heading>
             <Button
               size="sm"
@@ -309,7 +334,7 @@ export function EngineSwitcher() {
           </ul>
           <RemoteEngineCards onDone={() => setOpen(false)} />
           <div className="engine-list-foot">
-            <span className="subtle">Each engine keeps its own containers and images.</span>
+            <span className="subtle">{t("engineSwitcher.list.foot", "Each engine keeps its own containers and images.")}</span>
             <span className="engine-list-foot-actions">
               <AddRemoteButton onPress={() => setOpen(false)} />
               <Button
@@ -322,13 +347,13 @@ export function EngineSwitcher() {
                   try {
                     await Promise.all([refresh(), remotes.length ? remoteApi.check(true).then((o) => client.setQueryData(REMOTE_KEY, o)) : null]);
                   } catch (e) {
-                    notify({ tone: "danger", title: "Couldn't check the engines", description: (e as EngineErrorPayload).message }, "failure");
+                    notify({ tone: "danger", title: t("engineSwitcher.list.checkFailed", "Couldn't check the engines"), description: (e as EngineErrorPayload).message }, "failure");
                   } finally {
                     setChecking(false);
                   }
                 }}
               >
-                Check Again
+                {t("engineSwitcher.checkAgain", "Check Again")}
               </Button>
             </span>
           </div>
@@ -343,6 +368,7 @@ export function EngineSwitcher() {
  * ready stay muted until you point at them.
  */
 function EngineCard({ info, isCurrent, connected, onDone }: { info: EngineInfo; isCurrent: boolean; connected: boolean; onDone: () => void }) {
+  const t = useT();
   const lamp = engineLamp(info.state, isCurrent ? connected : true);
   const step = useEngineAction(info, isCurrent, onDone);
   const ready = info.state.kind === "ready";
@@ -364,7 +390,7 @@ function EngineCard({ info, isCurrent, connected, onDone }: { info: EngineInfo; 
       <li className="engine-card2" data-current="" data-ready="">
         {body}
         <span className="engine-card2-action engine-card2-inuse">
-          <Check size={14} aria-hidden="true" /> In use
+          <Check size={14} aria-hidden="true" /> {t("engineSwitcher.inUse", "In use")}
         </span>
       </li>
     );

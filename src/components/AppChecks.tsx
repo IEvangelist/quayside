@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, RotateCw, TriangleExclamationPoint } from "lucide-react";
 import { api, type Preflight } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
-import { pluralize } from "../lib/format";
+import { t, T, useT } from "../lib/i18n";
 import { countFindings, type NetFinding } from "../lib/netdiag";
 import { FindingsList } from "./NetDiag";
 import { Section } from "./Section";
@@ -10,8 +10,12 @@ import { Banner, Button, EmptyState, SkeletonRows } from "./ui";
 import { useAssist } from "./ai/Assist";
 
 /** What preflight looks at, in the words the empty state uses. */
-const CHECKED =
-  "required variables and env files, bind-mounted folders and files, host ports and the ports images listen on, start order behind health checks, image platforms, secrets and configs, networks and volumes, settings that point at localhost or at services they can't reach, and Traefik labels";
+const nothingFound = (name: string) =>
+  t(
+    "appChecks.clean",
+    "Nothing in {{name}}'s compose file should stop it from starting. Quayside checked required variables and env files, bind-mounted folders and files, host ports and the ports images listen on, start order behind health checks, image platforms, secrets and configs, networks and volumes, settings that point at localhost or at services they can't reach, and Traefik labels.",
+    { name },
+  );
 
 export const preflightKey = (engine: string, file: string | null | undefined) => [engine, "preflight", file] as const;
 
@@ -26,18 +30,24 @@ export function problemsIn(findings: NetFinding[] | undefined) {
 }
 
 function Counts({ findings }: { findings: NetFinding[] }) {
+  const t = useT();
   const c = countFindings(findings);
-  const parts = [c.problem && pluralize(c.problem, "problem"), c.warning && pluralize(c.warning, "warning"), c.note && pluralize(c.note, "note")].filter(Boolean);
+  const parts = [
+    c.problem && t("appChecks.counts.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: c.problem }),
+    c.warning && t("appChecks.counts.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: c.warning }),
+    c.note && t("appChecks.counts.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: c.note }),
+  ].filter(Boolean);
   return <>{parts.join(" · ")}</>;
 }
 
 /** The app's Checks tab. */
 export function ChecksPanel({ name, file }: { name: string; file: string | null }) {
+  const t = useT();
   const query = usePreflight(file);
   if (!file) {
     return (
-      <EmptyState title="Nothing to check yet">
-        Quayside checks an app from its compose file. Open the file to see what might stop {name} from starting.
+      <EmptyState title={t("appChecks.noFile.title", "Nothing to check yet")}>
+        {t("appChecks.noFile.body", "Quayside checks an app from its compose file. Open the file to see what might stop {{name}} from starting.", { name })}
       </EmptyState>
     );
   }
@@ -46,10 +56,10 @@ export function ChecksPanel({ name, file }: { name: string; file: string | null 
       <Banner
         tone="danger"
         icon={TriangleExclamationPoint}
-        title={`Couldn't check ${name}`}
+        title={t("appChecks.error.title", "Couldn't check {{name}}", { name })}
         actions={
           <Button size="sm" onPress={() => void query.refetch()}>
-            Try Again
+            {t("appChecks.error.retry", "Try Again")}
           </Button>
         }
       >
@@ -57,29 +67,33 @@ export function ChecksPanel({ name, file }: { name: string; file: string | null 
       </Banner>
     );
   }
-  if (!query.data) return <SkeletonRows rows={3} label={`Checking ${name}`} />;
+  if (!query.data) return <SkeletonRows rows={3} label={t("appChecks.checking", "Checking {{name}}", { name })} />;
   const findings = query.data.findings;
   return (
     <div className="summary">
       <Section
         id="app-checks"
-        title="Checks"
+        title={t("appChecks.title", "Checks")}
         count={findings.length || undefined}
         actions={
           <Button size="sm" variant="quiet" icon={RotateCw} isPending={query.isRefetching} onPress={() => void query.refetch()}>
-            Check Again
+            {t("appChecks.again", "Check Again")}
           </Button>
         }
       >
         <div className="net-stack">
           {findings.length === 0 ? (
             <p className="summary-empty" role="status">
-              <CircleCheck size={14} aria-hidden="true" className="net-ok-icon" /> Nothing in {name}'s compose file should stop it from starting. Quayside checked {CHECKED}.
+              <CircleCheck size={14} aria-hidden="true" className="net-ok-icon" /> {nothingFound(name)}
             </p>
           ) : (
             <>
               <p className="summary-empty" role="status">
-                <Counts findings={findings} />. Problems stop the app from starting as written; warnings and notes don't. Quayside runs these checks again each time you start the app.
+                <T
+                  id="appChecks.found"
+                  message="{{counts}}. Problems stop the app from starting as written; warnings and notes don't. Quayside runs these checks again each time you start the app."
+                  values={{ counts: <Counts findings={findings} /> }}
+                />
               </p>
               <FindingsList findings={findings} extra={(f) => f.severity !== "note" && <SuggestFix file={file} finding={f} />} />
             </>
@@ -92,8 +106,9 @@ export function ChecksPanel({ name, file }: { name: string; file: string | null 
 
 /** Fix with AI on a finding: the assistant changes the compose file once the diff is approved, then checks again. */
 function SuggestFix({ file, finding }: { file: string; finding: NetFinding }) {
+  const t = useT();
   const engine = useActiveKind();
-  const fix = useAssist({ label: "Fix with AI", subject: finding.title, input: () => ({ assist: "fix", engine, file, finding }) });
+  const fix = useAssist({ label: t("appChecks.fix", "Fix with AI"), subject: finding.title, input: () => ({ assist: "fix", engine, file, finding }) });
   if (!fix.button) return null;
   return (
     <>
@@ -105,13 +120,21 @@ function SuggestFix({ file, finding }: { file: string; finding: NetFinding }) {
 
 /** The body of the confirmation Start shows when preflight found problems. */
 export function PreflightProblems({ name, findings }: { name: string; findings: NetFinding[] }) {
+  const t = useT();
   const problems = problemsIn(findings);
   const others = findings.length - problems.length;
   return (
     <div className="preflight-confirm">
       <p>
-        These will likely stop {name} from starting. Fix them and start again, or start anyway to see what happens.
-        {others > 0 && ` The app's Checks tab also lists ${pluralize(others, "warning or note", "warnings and notes")}.`}
+        {t(
+          "appChecks.preflight.body",
+          {
+            "=0": "These will likely stop {{name}} from starting. Fix them and start again, or start anyway to see what happens.",
+            one: "These will likely stop {{name}} from starting. Fix them and start again, or start anyway to see what happens. The app's Checks tab also lists {{count}} warning or note.",
+            other: "These will likely stop {{name}} from starting. Fix them and start again, or start anyway to see what happens. The app's Checks tab also lists {{count}} warnings and notes.",
+          },
+          { name, count: others },
+        )}
       </p>
       <div className="preflight-confirm-list">
         <FindingsList findings={problems} />

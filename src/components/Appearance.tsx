@@ -2,6 +2,7 @@ import { useContext, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Radio, RadioGroup, Select, SelectValue } from "react-aria-components";
 import { fontChoices, fontStack, type FontRole } from "../lib/fonts";
+import { t, useT } from "../lib/i18n";
 import { SettingLocked } from "../lib/policy";
 import { palettes, type Palette } from "../lib/preferences";
 
@@ -52,11 +53,12 @@ function MiniWindow() {
 
 /** Palettes as live thumbnails, drawn in whichever theme (light or dark) is showing now. */
 export function PalettePicker({ value, onChange }: { value: Palette; onChange: (p: Palette) => void }) {
+  const t = useT();
   const locked = useContext(SettingLocked);
   return (
-    <RadioGroup className="palette-grid" aria-label="Palette" value={value} onChange={(v) => onChange(v as Palette)} orientation="horizontal" isDisabled={locked}>
+    <RadioGroup className="palette-grid" aria-label={t("appearance.palette.label", "Palette")} value={value} onChange={(v) => onChange(v as Palette)} orientation="horizontal" isDisabled={locked}>
       {palettes.map((p) => (
-        <Radio key={p.id} value={p.id} className="palette-card" aria-label={`${p.label}: ${p.hint}`}>
+        <Radio key={p.id} value={p.id} className="palette-card" aria-label={t("appearance.palette.option", "{{name}}: {{hint}}", { name: p.label, hint: p.hint })}>
           <span className="palette-thumb" data-palette-preview={p.id}>
             <MiniWindow />
           </span>
@@ -70,14 +72,15 @@ export function PalettePicker({ value, onChange }: { value: Palette; onChange: (
   );
 }
 
-const SAMPLES: Record<FontRole, string> = {
-  ui: "Containers, images and volumes · 0123456789",
+const samples = (): Record<FontRole, string> => ({
+  ui: t("appearance.sample.ui", "Containers, images and volumes · 0123456789"),
+  // i18n-ignore: a command and glyphs that show a monospace font.
   mono: "docker run -p 8080:80 nginx:1.27  => != 0O 1lI",
-  prose: "Redis is an in-memory data store, used as a cache and message broker.",
-};
+  prose: t("appearance.sample.prose", "Redis is an in-memory data store, used as a cache and message broker."),
+});
 
 /** A few telling glyphs shown beside each option in the list. */
-const SPECIMEN: Record<FontRole, string> = { ui: "Aa Gg 123", mono: "0O 1lI {}", prose: "Aa Gg 123" };
+const SPECIMEN: Record<FontRole, string> = { ui: "Aa Gg 123", mono: "0O 1lI {}", prose: "Aa Gg 123" }; // i18n-ignore: letters and digits that show a typeface, not words.
 
 const fontStyle = (role: FontRole, family: string) => (family ? { fontFamily: fontStack(role, family) } : { fontFamily: role === "mono" ? "var(--font-mono)" : "var(--font-ui)" });
 
@@ -86,11 +89,12 @@ const fontStyle = (role: FontRole, family: string) => (family ? { fontFamily: fo
  * marked as a preview, so they see it before choosing.
  */
 export function FontSample({ role, value, preview }: { role: FontRole; value: string; preview?: string | null }) {
+  const t = useT();
   const previewing = preview != null && preview !== value;
   return (
     <span className="font-sample" data-role={role} data-previewing={previewing || undefined} aria-hidden="true">
-      {previewing && <span className="font-sample-tag">Preview</span>}
-      <span style={fontStyle(role, previewing ? preview : value)}>{SAMPLES[role]}</span>
+      {previewing && <span className="font-sample-tag">{t("appearance.sample.preview", "Preview")}</span>}
+      <span style={fontStyle(role, previewing ? preview : value)}>{samples()[role]}</span>
     </span>
   );
 }
@@ -129,6 +133,7 @@ export function FontPicker({
 }) {
   const choices = fontChoices(role, value);
   const locked = useContext(SettingLocked);
+  useT();
   return (
     <div className="font-picker">
       <Select
