@@ -16,6 +16,7 @@ import {
   Info,
   LoaderCircle,
   Lock,
+  MonitorDown,
   Pause,
   RotateCw,
   Route,
@@ -39,6 +40,7 @@ import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, openPort, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows, type MenuAction } from "../components/ui";
+import { RemoteAddress, RemoteHolder, remoteStatus, useForwarding } from "../components/RemotePorts";
 import { useActivity } from "../lib/activity";
 import { engineCli, engineNames } from "../lib/api";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -69,8 +71,11 @@ import {
   type Reserved,
 } from "../lib/endpoints";
 import { kubeApi } from "../lib/kube";
+import { useT } from "../lib/i18n";
 import { routesOfEndpoint, useListening, useRoutes, type DomainRoute } from "../lib/localDomains";
 import { looksInfra, podOfEndpoint, useNothingInside, usePods, type Pod } from "../lib/podman";
+import { isOpenHere } from "../lib/remotePorts";
+import { portHost } from "../lib/remoteEngines";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import { formatCount, pluralize } from "../lib/format";
 
@@ -170,10 +175,35 @@ function containerNameOf(e: Endpoint): string | null {
 }
 
 function engineText(e: Endpoint): string {
+  if (e.remote) return e.remote.engine;
   return e.engine ? engineNames[e.engine] : e.target.kind === "domains" ? "Quayside" : "Kubernetes";
 }
 
+/** Whether a port is on this computer: every port but a remote engine's that isn't forwarded here. */
+function onThisComputer(e: Endpoint): boolean {
+  return !e.remote || (!!e.remote.forward && isOpenHere(e.remote.forward));
+}
+
+/** Whether Open in Browser can open a port: a live TCP one here, a remote engine's once its forward listens, or one its host publishes where this computer reaches it. */
+function openableOf(e: Endpoint): boolean {
+  if (e.protocol !== "tcp" || e.phase !== "live") return false;
+  const side = e.remote;
+  if (!side) return true;
+  return side.forward && isOpenHere(side.forward) ? side.forward.state.kind === "listening" : portHost(side.hostIp) != null;
+}
+
+/** The container behind a remote engine's port, for Forward to This Computer. */
+function remoteContainer(e: Endpoint): { id: string; name: string } | null {
+  const t = e.target;
+  if (t.kind === "container") return { id: t.id, name: t.name };
+  if (t.kind === "service") return { id: t.containerId, name: t.container };
+  if (t.kind === "sandbox") return { id: t.containerId, name: t.name };
+  return null;
+}
+
 function needsLook(e: Endpoint, probe: Probe | undefined, owners: Owner[] | undefined, emptyInside = false): boolean {
+  const forward = e.remote?.forward;
+  if (forward && (forward.state.kind === "failed" || forward.state.kind === "reconnecting" || forward.problem)) return true;
   const kind = probe?.answer.kind;
   return (e.phase === "live" && (kind === "noReply" || kind === "closed" || (kind === "tcp" && emptyInside))) || holdersOf(e, owners).others.length > 0;
 }
@@ -264,6 +294,7 @@ function NameCell({ e, names, openable }: { e: Endpoint; names: DomainRoute[]; o
 }
 
 function Holder({ e, owners, isError }: { e: Endpoint; owners: Owner[] | undefined; isError: boolean }) {
+  if (e.remote) return <RemoteHolder e={e} owners={owners} isError={isError} />;
   if (!owners) return <span className="subtle">{isError ? "Unknown" : "…"}</span>;
   const { shown, others } = holdersOf(e, owners);
   if (!shown) {
@@ -315,11 +346,16 @@ export function PortsPage() {
   const saved = useBrowserPorts();
   const { endpoints, isPending, containers } = useEndpoints();
   const probes = useProbes(endpoints);
-  const ports = useMemo(() => (endpoints ?? []).map((e) => e.hostPort), [endpoints]);
+  // A remote engine's port that isn't forwarded is on its host: nothing here holds it.
+  const ports = useMemo(() => (endpoints ?? []).filter(onThisComputer).map((e) => e.hostPort), [endpoints]);
   const owners = useOwners(ports);
   const reserved = useReserved();
   const [checking, setChecking] = useState(false);
   const all = useMemo(() => endpoints ?? [], [endpoints]);
+  const here = useMemo(() => all.filter(onThisComputer), [all]);
+  const forwarded = all.filter((e) => e.remote?.forward && isOpenHere(e.remote.forward)).length;
+  const t = useT();
+  const forwarding = useForwarding();
   const show = (list.filter as Show) ?? "all";
   // Local domains, while they're on: each container port's names.
   const routes = useRoutes();
@@ -402,7 +438,7 @@ export function PortsPage() {
 
   const menuFor = (e: Endpoint): MenuAction[] => {
     const probe = probeOf(e);
-    const openable = e.protocol === "tcp" && e.phase === "live";
+    const openable = openableOf(e);
     const name = containerNameOf(e);
     const container = name ? containers.data?.find((c) => c.name === name) : undefined;
     const several = container ? webPorts(container.ports).length > 1 : false;
@@ -412,9 +448,27 @@ export function PortsPage() {
     const named = namedUrl(e);
     const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
     const gotoIcon = pod ? Group : e.target.kind === "service" ? Blocks : e.target.kind === "forward" ? ShipWheel : e.target.kind === "domains" ? Globe : Box;
+    const side = e.remote;
+    const remoteHere = !!side?.forward && isOpenHere(side.forward);
+    const remoteItems: MenuAction[] = !side
+      ? []
+      : remoteHere
+        ? [{ id: "unforward", label: t("remotePorts.action.stop", "Stop Forwarding"), icon: Unplug, separatorBefore: true }]
+        : [
+            {
+              id: "forward",
+              label: side.forward ? t("remotePorts.action.tryAgain", "Try Again") : t("remotePorts.action.forward", "Forward to This Computer"),
+              icon: side.forward ? RotateCw : MonitorDown,
+              disabled: e.protocol !== "tcp" || e.phase !== "live",
+              separatorBefore: true,
+            },
+          ];
     return [
       { id: "open", label: "Open in Browser", icon: ExternalLink, disabled: !openable, hint: named ? bare(named) : undefined },
       ...(named ? [{ id: "open-address", label: `Open ${e.address}`, icon: ExternalLink, disabled: !openable }] : []),
+      ...(side && remoteHere && portHost(side.hostIp)
+        ? [{ id: "open-remote", label: t("remotePorts.action.openRemote", "Open {{address}}", { address: side.address }), icon: ExternalLink, disabled: !openable }]
+        : []),
       { id: "copy", label: "Copy Address", icon: Copy, separatorBefore: true },
       { id: "copy-url", label: "Copy URL", icon: Copy, hint: (named ?? urlOf(e, probe?.answer)).replace(/\/$/, "") },
       ...(targetHref(e, pod) ? [{ id: "goto", label: pod ? "Open Pod" : (goto[e.target.kind] ?? "Open"), icon: gotoIcon, separatorBefore: true }] : []),
@@ -423,6 +477,7 @@ export function PortsPage() {
         ? [isDefault ? { id: "undefault", label: "Stop Opening This Port First", icon: StarOff } : { id: "default", label: "Open This Port First", icon: Star, hint: name ?? undefined }]
         : []),
       ...(e.target.kind === "forward" ? [{ id: "stop-forward", label: "Stop Forwarding", icon: Unplug, separatorBefore: true }] : []),
+      ...remoteItems,
     ];
   };
 
@@ -468,6 +523,17 @@ export function PortsPage() {
       case "stop-forward":
         if (e.target.kind === "forward") void stopForward(e.target.id, `${e.address} to ${e.target.resource}`);
         break;
+      case "forward": {
+        const container = remoteContainer(e);
+        if (container && e.remote) void forwarding.forward(container, e.target.port, e.remote.address);
+        break;
+      }
+      case "unforward":
+        if (e.remote?.forward) void forwarding.unforward(e.remote.forward);
+        break;
+      case "open-remote":
+        if (e.remote) openPort(`http://${e.remote.address}/`);
+        break;
     }
   };
 
@@ -482,6 +548,7 @@ export function PortsPage() {
           {endpoints && (
             <span className="page-meta">
               {pluralize(all.length, "port")}
+              {forwarded > 0 ? ` · ${t("remotePorts.page.forwarded", "{{count}} forwarded here", { count: forwarded })}` : ""}
               {problems > 0 ? ` · ${formatCount(problems)} ${problems === 1 ? "needs" : "need"} a look` : ""}
             </span>
           )}
@@ -574,8 +641,8 @@ export function PortsPage() {
               <TableBody items={visible} dependencies={[columns, probes.byCheck, owners.data, owners.isError, saved, emptyInside, pods, routes]}>
                 {(e) => {
                   const probe = probeOf(e);
-                  const status = statusOf(e, probe, emptyInside.has(e.id));
-                  const openable = e.protocol === "tcp" && e.phase === "live";
+                  const status = remoteStatus(e, t) ?? statusOf(e, probe, emptyInside.has(e.id));
+                  const openable = openableOf(e);
                   const url = urlOf(e, probe?.answer);
                   const names = namesOf(e);
                   const named = names.find((r) => r.url);
@@ -590,7 +657,11 @@ export function PortsPage() {
                               </Cell>
                             );
                           case "address":
-                            return (
+                            return e.remote ? (
+                              <Cell textValue={e.address}>
+                                <RemoteAddress e={e} openable={openable} onOpen={() => openPort(url)} />
+                              </Cell>
+                            ) : (
                               <Cell textValue={e.address}>
                                 <span className="cell-primary">
                                   {openable ? (
@@ -653,14 +724,25 @@ export function PortsPage() {
                             return (
                               <Cell>
                                 <span className="cell-actions">
-                                  <IconButton
-                                    size="sm"
-                                    icon={ExternalLink}
-                                    label={`Open ${named?.name ?? e.address} in your browser`}
-                                    tooltip="Open in Browser"
-                                    isDisabled={!openable}
-                                    onPress={() => openPort(named?.url ?? url)}
-                                  />
+                                  {e.remote && !onThisComputer(e) ? (
+                                    <IconButton
+                                      size="sm"
+                                      icon={e.remote.forward ? RotateCw : MonitorDown}
+                                      label={t("remotePorts.action.forwardLabel", "Forward {{address}} to this computer", { address: e.remote.address })}
+                                      tooltip={e.remote.forward ? t("remotePorts.action.tryAgain", "Try Again") : t("remotePorts.action.forward", "Forward to This Computer")}
+                                      isDisabled={e.protocol !== "tcp" || e.phase !== "live" || e.remote.forward?.state.kind === "starting"}
+                                      onPress={() => run(e, "forward")}
+                                    />
+                                  ) : (
+                                    <IconButton
+                                      size="sm"
+                                      icon={ExternalLink}
+                                      label={`Open ${named?.name ?? e.address} in your browser`}
+                                      tooltip="Open in Browser"
+                                      isDisabled={!openable}
+                                      onPress={() => openPort(named?.url ?? url)}
+                                    />
+                                  )}
                                   <IconButton size="sm" icon={Copy} label={`Copy ${e.address}`} tooltip="Copy Address" onPress={() => copy(e.address, "address")} />
                                   <ActionMenu
                                     label={`Actions for ${e.address}`}
@@ -697,7 +779,7 @@ export function PortsPage() {
       <CheckPortDialog
         open={params.has("check")}
         initial={parsePort(params.get("check") ?? "")}
-        endpoints={all}
+        endpoints={here}
         onClose={() => setParams((p) => (p.delete("check"), p), { replace: true })}
       />
     </div>

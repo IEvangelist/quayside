@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Ban, Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
 import type { Container, EngineState, PortBinding } from "../lib/api";
 import { shortId } from "../lib/format";
-import { portHost, portsAreRemote } from "../lib/remoteEngines";
+import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "idle";
 
@@ -97,15 +97,21 @@ export function IdCode({ id, length = 12 }: { id: string; length?: number }) {
 }
 
 function hostFor(p: PortBinding): string | null {
-  if (portsAreRemote()) return portHost(p.hostIp);
+  if (portsAreRemote()) return forwardedPort(p.hostIp, p.hostPort) != null ? "localhost" : portHost(p.hostIp);
   if (!p.hostIp || p.hostIp === "0.0.0.0" || p.hostIp === "::" || p.hostIp === "127.0.0.1") return "localhost";
   return p.hostIp.includes(":") ? `[${p.hostIp}]` : p.hostIp;
+}
+
+/** The port a link opens: a remote engine's port forwarded here opens at its port on this computer. */
+function linkPort(p: PortBinding): number | null {
+  return forwardedPort(p.hostIp, p.hostPort) ?? p.hostPort;
 }
 
 /** The browser URL for a published TCP port, or null when the port can't be opened in a browser. */
 export function portUrl(p: PortBinding): string | null {
   const host = hostFor(p);
-  return host && p.hostPort != null && p.protocol === "tcp" ? `http://${host}:${p.hostPort}` : null;
+  const port = linkPort(p);
+  return host && port != null && p.protocol === "tcp" ? `http://${host}:${port}` : null;
 }
 
 export function openPort(url: string) {
@@ -117,6 +123,7 @@ export function openPort(url: string) {
  * lists its ports as plain text because nothing is listening.
  */
 export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]; max?: number; running?: boolean }) {
+  useForwardedPorts();
   if (ports.length === 0) return <span className="subtle">—</span>;
   const shown = ports.slice(0, max);
   const rest = ports.length - shown.length;
@@ -132,7 +139,7 @@ export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]
           );
         }
         const url = portUrl(p);
-        const host = `${hostFor(p)}:${p.hostPort}`;
+        const host = `${hostFor(p)}:${linkPort(p)}`;
         const target = `${p.containerPort}/${p.protocol}`;
         if (!url || !running) {
           const elsewhere = portsAreRemote() && !hostFor(p);

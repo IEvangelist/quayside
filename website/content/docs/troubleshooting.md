@@ -349,6 +349,18 @@ The [Windows containers](/docs/engines#windows-containers) page names the step t
 
 A Windows container that won't start with "The container operating system does not match the host operating system" has an image built for another Windows build. The image's **Runs Here** on [Images](/docs/images) says whether it needs Hyper-V isolation: tick **Also turn on Hyper-V** on the setup page, then choose **Hyper-V** under **Isolation** in the Run dialog, or use the image's tag for this PC's Windows release.
 
+## A forwarded port doesn't open
+
+A port [forwarded from a remote engine](/docs/engines#forward-ports-to-this-computer) shows why on its row on the Ports page and beside it on its container's page.
+
+| It says | Do this |
+|---|---|
+| _host_ refused the forward: AllowTcpForwarding is off there | Set `AllowTcpForwarding yes` in `/etc/ssh/sshd_config` on the host and restart sshd (`sudo systemctl restart sshd`). If it's on already, remove `no-port-forwarding` or `restrict` from your key's line in `~/.ssh/authorized_keys`, or add the port to its `PermitOpen`. Then select **Try Again** |
+| Your SSH config opens forwards of its own for _host_ | Move the host's `LocalForward`, `RemoteForward` and `DynamicForward` lines to a `Host` entry of their own, such as `Host build-box-tunnels` |
+| Nothing answers on _host_:_port_ yet | The program in the container listens only on its own loopback, or hasn't started. Have it listen on `0.0.0.0` |
+| No port from _port_ up is free on this computer | Stop a program that listens on one of them, then try again |
+| Reconnecting | The connection to the host dropped. ssh starts again by itself, a second later at first and up to 30 seconds later after that |
+
 ## Docker Hub limits pulls
 
 Docker Hub limits how many images an address or an account can pull in a given time, and a pull over the limit fails with `toomanyrequests`. Signing in to Docker Hub in **Settings** > **Registries** raises the limit. A [mirror](/docs/settings#mirrors), such as `mirror.gcr.io` or a pull-through project in your company's Harbor, takes those pulls instead: add it under **Mirrors** in **Settings** > **Registries**, then use **Apply…** on the engine's row under **Mirrors in engines**, so `docker pull` goes through it too. Quayside's own reads, such as Explore's, use the mirror as soon as you add it.

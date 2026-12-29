@@ -311,7 +311,7 @@ The engine switcher lists remote engines under this computer's, each with a REMO
 
 ::shot engine-switcher-remote | The engine switcher with build-box in use 2 ms away, and gpu-lab, Podman on another host, ready to use
 
-Published ports link to the remote host instead of `localhost`. A port the engine publishes only on its own loopback address, `127.0.0.1`, can't be reached from here, so it has no link.
+Published ports link to the remote host instead of `localhost`, and a port the engine publishes only on its own loopback address, `127.0.0.1`, has no link. [Forward a port](#forward-ports-to-this-computer) to open it at `localhost` here.
 
 What needs this computer's files, or reaches into the engine's host, is turned off with the reason:
 
@@ -321,11 +321,33 @@ What needs this computer's files, or reaches into the engine's host, is turned o
 
 Builds work on Docker Engine, which receives the build context over the connection. Watch copies changed files to apps on either engine; its rebuild actions build an image, so they need Docker Engine.
 
+### Forward ports to this computer
+
+**Forward to This Computer** carries a remote engine's published port to `localhost` on this computer, over SSH. It's on each of the engine's rows on the [Ports](/docs/ports) page, beside each port under **Endpoints** on a container's page, and beside each port under **On this computer** on an app's page. A forwarded row reads `localhost:8080 -> build-box:8080`, and **Open in Browser** opens the address here. A port the engine publishes only on the host's loopback address forwards too, because SSH connects to it from the host's side.
+
+::shot remote-ports-forwarded | The Ports page on build-box: shop-web-1's port 8080 at localhost:8081, since 8080 is taken here, aspire-dashboard's 18888 at localhost:18888, and two ports still on build-box
+
+The port here has the host's number when it's free, and otherwise the next free one above it. The row says why, as in "localhost:8081, since 8080 is taken here". A port below 1024, which this computer keeps from programs, moves up by 8000, so port 80 listens on 8080. Quayside listens on `127.0.0.1` and `[::1]` only, so other computers can't reach a forward.
+
+**Forward This App's Ports** on an app's page forwards every port its running containers publish, and the ports of its containers that start later, until you turn it off. Quayside keeps the choice for each remote engine and app, and forwards the app's ports again each time you use that engine.
+
+::shot remote-app-forward | shop on build-box with Forward This App's Ports on: web at localhost:8081 and api at localhost:3000
+
+A forward stops when you select **Stop Forwarding**, when its container stops, when you switch to another engine, and when Quayside quits. When the connection drops, ssh starts again after a second, then after twice as long each time, up to 30 seconds. With [local domains](/docs/local-domains) on, a remote container's names open its forwarded ports.
+
+The host has to let SSH forward ports, which OpenSSH does unless its configuration says otherwise. A forward the host refuses says so, with what to change:
+
+- `AllowTcpForwarding` in `/etc/ssh/sshd_config` is `yes`, the default.
+- Your key's line in `~/.ssh/authorized_keys` has no `no-port-forwarding` or `restrict`, and no `PermitOpen` leaves the port out.
+
+Quayside doesn't forward through a host whose entry in your SSH config opens forwards of its own with `LocalForward`, `RemoteForward` or `DynamicForward`, because each forward's connection would open them again. Move those lines to a `Host` entry of their own, such as `Host build-box-tunnels`.
+
 ### The connection
 
 - For Docker Engine, Quayside runs `docker system dial-stdio` on the host over SSH and serves the engine's API on a private pipe on this computer (a socket on macOS and Linux) that only you can open. Its own docker CLI calls, the event stream and the [Docker API](/docs/docker-api) all go through it. Idle connections stay open for 4 minutes, so refreshing a list doesn't sign in again.
 - For Podman, Quayside runs `podman` on the host over SSH, and reaches its API with `podman system dial-stdio` when the host's Podman socket is on.
 - Every `ssh` command runs with `BatchMode=yes`, so a missing key, or a key that needs its passphrase, fails with a message instead of waiting for input. On macOS and Linux, commands to one host share a connection, which closes 2 minutes after the last one.
+- Each forwarded port gets an `ssh` of its own, with `-L 127.0.0.1:<port>` and `-L [::1]:<port>` and the engine's user, port and key. It also runs `cat` on the host, which ends with the forward: over a connection with nothing else open, Windows' OpenSSH 9.5 holds back each small packet, adding about 30 ms to every request. An account that can't run commands gets its forwards without it.
 - For your terminal, Quayside makes a Docker context, or a Podman connection when this computer has Podman, named after the engine, so `docker --context quayside-build-box ps` works. Removing the engine removes it.
 
 ### SSH on Windows
@@ -361,6 +383,17 @@ Added build-box (dev@build-box.lan).
 ```
 
 `--podman` adds Podman, `--key <file>` signs in with a key file rather than the agent, and `--use` switches to the engine once it's added. A script can't answer the host key question, so it gives the fingerprint it expects with `--host-key`; Quayside trusts that key and no other. `quayside remote remove <name>` forgets an engine and its context after asking.
+
+`quayside ports forward <container>[:<port>]` forwards a port of the remote engine in use, after saying what will listen here and asking, and `--app <name>` keeps an app's ports forwarded. `quayside ports unforward` stops either:
+
+```text
+> quayside ports forward shop-web-1:80
+Quayside listens on 127.0.0.1 and ::1 on this computer and carries each connection to build-box over SSH:
+  build-box.lan:8080 (shop-web-1, port 80)
+Forward build-box.lan:8080 to this computer? [y/N] y
+✓ Forwarding localhost:8081 -> build-box.lan:8080 (shop-web-1, port 80)
+  On 8081 here, since 8080 is taken on this computer.
+```
 
 ## Verified on every engine
 

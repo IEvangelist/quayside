@@ -79,7 +79,7 @@ Quayside makes names from lowercase letters, digits and hyphens, so `My_App` bec
 
 With replicas, the service's name opens the first, such as `shop-web-1`, and each replica keeps its own container name. When two containers want the same name, an app's name wins over a container's, and both win over a label's. **Names** in **Settings** > **Local domains** says which container didn't get a name, and why.
 
-Names route only for the engines on your computer. With a [remote engine](/docs/engines#remote-engines) active, its containers' ports aren't on your computer, so the checklist says names wait for an engine on this one.
+With a [remote engine](/docs/engines#remote-engines) in use, its containers get names as this computer's do, and a name opens its container's port once that port is [forwarded to this computer](/docs/engines#forward-ports-to-this-computer). Until then, **Names** lists it with *Forward its port to use this name* and the **Forward to This Computer** button.
 
 ### Name a container yourself
 

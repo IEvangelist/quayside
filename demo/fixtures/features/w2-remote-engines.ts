@@ -22,7 +22,8 @@ export const scenarios = {
   [`${id}-no-docker`]: "This computer has no docker CLI, so Add Remote Engine warns when Docker Engine is chosen.",
 };
 const is = (name: string) => scenario === `${id}-${name}`;
-const added = is("added") || is("unreachable");
+// remote-ports.ts's scenarios forward build-box's ports, so they add the engines too.
+const added = is("added") || is("unreachable") || scenario.startsWith("remote-ports-");
 
 const HOME = onMac ? "/Users/you" : onLinux ? "/home/you" : "C:\\Users\\you";
 const SEP = onMac || onLinux ? "/" : "\\";

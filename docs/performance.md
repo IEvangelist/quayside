@@ -466,6 +466,18 @@ The [Engines page](../website/content/docs/engines.md#every-engine-at-once) read
 | Search | One image list per running engine, kept 60 s | `overview_images` when a search starts (`IMAGES_STALE`); stopped and resting engines aren't asked |
 | Startup JavaScript | 900 KB, as for every page | 877 KB, 1 KB more than main's 876 KB (`scripts/check-bundle.mjs`): the route, its sidebar item, palette commands and the switcher's All Engines. The page (24 KB) loads when it first opens |
 
+## A remote engine's ports
+
+[Forwarding a remote engine's port](../website/content/docs/engines.md#forward-ports-to-this-computer) runs one `ssh` per port, started when the port is forwarded and kept while it is. The live tests (`engine::remote::live::*_forwards_*`) time it against an sshd container on this PC's Docker Desktop that runs the engine, with `tc netem` putting the host 50 ms away for the second row. Times are from the test PC with its CPU near 100% from parallel Rust builds; the Docker host's sshd is OpenSSH 10.6 on Alpine, the Podman host's is Fedora's.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Forwarding a port | Listening within 2 s on a host 50 ms away | ssh listens after 277 ms (Docker host) and 656 ms (Podman host) here; Forward to This Computer answers after 575 ms and 1.04 s, once a first connection through the forward shows whether the host refuses it. With the host 52 and 53 ms away: 887 ms and 1.58 s |
+| Added to a request through a forward | Under 1 ms over the SSH round trip, at the median | Docker host: 2,503 µs a request against a 2,270 µs echo, 233 µs added (median of 21 each). Podman host: 16.1 ms against a 19.1 ms echo, nothing added |
+| Windows' OpenSSH without a session | | 31.6 ms an exchange through `ssh -N -L` with OpenSSH for Windows 9.5, against 1.3 ms with a `cat` session open beside the forward: without a session, the client never sets `TCP_NODELAY`, so each small packet waits for the last one's ACK. Every forward runs `cat` on the host for this, and falls back to `-N` when the account can't run commands |
+| With no forwards | No process, no timer, no SSH connection | Nothing runs. The task that follows container events to drop a stopped container's forwards runs only while there are forwards or apps kept forwarded, and the window reads `remote_ports` once when a remote engine comes into use; changes arrive as `remote-ports://changed`, so nothing polls |
+| Startup JavaScript | Unchanged; the controls load with the pages that show ports | 887 bytes more than main's 892,064 (`scripts/check-bundle.mjs`): the forwarded-port lookup the Containers list's port links read, the import of the listener that loads only while a remote engine is in use, and the engine plate's label. The Ports page's remote rows, a container's and an app's forwards, and Local domains' waiting names load with their pages |
+
 ## Image update checks
 
 A check asks each tagged image's registry which digest its tag names now (`src-tauri/src/layers/updates`), at most four registry requests at a time and 30 seconds per tag, and streams results to the window in 100 ms batches. Answers stand for six hours, and a digest's date and platforms are read once. The engine is asked once for its images and once, batched, to inspect those it hasn't described before.

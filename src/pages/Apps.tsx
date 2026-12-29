@@ -22,6 +22,7 @@ import { Rocket,
   Hammer,
   HardDrive,
   Layers,
+  MonitorDown,
   Network as NetworkIcon,
   PackageOpen,
   RefreshCw,
@@ -54,7 +55,9 @@ import { api, type AppAction, type AppContainer, type AppModel, type ComposeProj
 import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
-import { useActiveKind } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
+import { useT } from "../lib/i18n";
+import { AppForward, type AppPorts } from "../components/RemotePorts";
 import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
@@ -939,6 +942,13 @@ export function AppDetailPage() {
   const live = useMemo(() => services.flatMap((s) => (s.containerId && s.containerName ? [{ name: s.containerName, id: s.containerId }] : [])), [services]);
   const [saving, setSaving] = useState(false);
   const appVolumes = useMemo(() => [...new Set(services.flatMap((s) => s.mounts.flatMap((m) => (m.kind === "volume" && m.volume ? [m.volume] : []))))].sort(), [services]);
+  const t = useT();
+  // On a remote engine, the app's ports can be forwarded to this computer (Forward This App's Ports).
+  const remote = useEngine().active?.remote ?? null;
+  const forwardable = useMemo<AppPorts[]>(
+    () => services.flatMap((s) => (s.containerId && s.containerName ? [{ id: s.containerId, name: s.containerName, service: s.name, running: s.state === "running", ports: s.ports }] : [])),
+    [services],
+  );
 
   if (missing === "checking") {
     return (
@@ -1098,6 +1108,11 @@ export function AppDetailPage() {
             {app.workloads.map((w) => w.name).join(", ")}
           </Fact>
           {app.stack && stackPortsFact(app, app.stack, app.running > 0)}
+          {remote && forwardable.length > 0 && (
+            <Fact icon={MonitorDown} label={t("remotePorts.app.label", "On this computer")} wide>
+              <AppForward app={name} containers={forwardable} />
+            </Fact>
+          )}
           {p && (
             <Fact icon={NetworkIcon} label="Networks">
               <span className="mono truncate fact-line" translate="no">

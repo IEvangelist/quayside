@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { call, type Container, type EngineKind, type PortBinding } from "./api";
 import { useActiveKind } from "./engine";
 import { useContainers } from "./queries";
-import { portHost, portsAreRemote } from "./remoteEngines";
+import { forwardedPort, portHost, portsAreRemote } from "./remoteEngines";
+import type { RemoteSide } from "./remotePorts";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
@@ -41,6 +42,8 @@ export interface Endpoint {
   engine: EngineKind | null;
   /** The loopback address Quayside asks (`127.0.0.1:8080`), or null when it doesn't: UDP, one other address, or nothing can answer now. */
   check: string | null;
+  /** A remote engine's port: where it is on that host, and its forward to this computer, if any. */
+  remote?: RemoteSide;
 }
 
 export type Answer =
@@ -377,6 +380,13 @@ export function webPorts(ports: PortBinding[]): WebPort[] {
   const remote = portsAreRemote();
   for (const p of ports) {
     if (p.hostPort == null || p.protocol !== "tcp" || out.some((w) => w.containerPort === p.containerPort)) continue;
+    // A remote engine's port forwarded here opens on this computer.
+    const local = forwardedPort(p.hostIp, p.hostPort);
+    if (local != null) {
+      const address = `localhost:${local}`;
+      out.push({ containerPort: p.containerPort, hostPort: local, url: `http://${address}`, address, check: `127.0.0.1:${local}` });
+      continue;
+    }
     // A port on a remote engine's loopback isn't reachable from here.
     if (remote && portHost(p.hostIp) == null) continue;
     const address = `${hostOf(p.hostIp)}:${p.hostPort}`;

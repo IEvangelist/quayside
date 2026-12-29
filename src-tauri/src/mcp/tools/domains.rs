@@ -30,7 +30,7 @@ pub(super) async fn list(_ctx: &Ctx, _: NoArgs) -> Result<Value, Stop> {
         "http": at(status.http.port),
         "https": at(status.https.port),
         "httpsTrusted": status.trusted,
-        "unsupported": status.unsupported,
+        "waiting": status.waiting,
         "conflicts": status.conflicts,
         "problems": status.problems,
     }))

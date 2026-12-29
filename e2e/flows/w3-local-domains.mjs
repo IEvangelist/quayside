@@ -35,7 +35,6 @@ export const a11y = [
   },
   { id: "local-domains-linux", route: `?os=linux&flags=local-domains${SETTINGS}` },
   { id: "local-domains-error", route: at("error") },
-  { id: "local-domains-remote", route: at("remote") },
   { id: "local-domains-off", route: SETTINGS },
   { id: "local-domains-kept", route: `?scenario=w3-local-domains-kept${SETTINGS}` },
   {
@@ -271,17 +270,6 @@ export const flows = [
       { click: button("Check", true) },
       { expectIpc: { cmd: "local_domains_status", args: { check: true } } },
       { expectIpc: { cmd: "local_domains_check", count: 0 } },
-    ],
-  },
-  {
-    id: "local-domains-remote",
-    title: "With an engine on another computer, names wait for one on this computer and the checklist says why",
-    route: at("remote"),
-    steps: [
-      { waitFor: { text: "Names wait for an engine on this computer" } },
-      { expect: step("Open a name"), text: "Docker Engine runs on build-box" },
-      { expect: { text: "Local domains open containers on this computer's engines." } },
-      { shot: "remote" },
     ],
   },
   {

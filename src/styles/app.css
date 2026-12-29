@@ -25667,6 +25667,98 @@ button.flight-row-head[data-focus-visible] {
   font-size: var(--text-xs);
 }
 
+/* ───────────── A remote engine's ports on this computer ───────────── */
+
+/* Ports: a remote port's status, such as Not forwarded, wraps in a narrow column rather than run past it. */
+.ports-table .cell-primary > .lamp {
+  white-space: normal;
+}
+
+/* Ports: where a forwarded port comes from, under its address here. */
+.remote-ports-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A container's or an app's ports: each pill with its button, and a note under it when it has one. */
+.remote-endpoints {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.remote-endpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.remote-endpoint > .endpoint {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.remote-endpoint :is(.endpoint-host, .endpoint-target) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remote-endpoint-note {
+  display: inline-flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.remote-endpoint-problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.remote-endpoint-fix {
+  color: var(--ink-2);
+}
+
+/* Forward This App's Ports: the switch with its words, then what it does. */
+.remote-app {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.remote-app-switch {
+  justify-content: flex-start;
+  gap: var(--s3);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.remote-app-switch[data-disabled] {
+  cursor: default;
+}
+
+.remote-app-switch-text {
+  min-width: 0;
+}
+
+.remote-app-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* Local domains: a name waiting for its container's port to be forwarded here. */
+.remote-waiting-name > .btn {
+  flex: none;
+}
+
 /* ───────────── Image updates ───────────── */
 
 /* The Updates column: a lamp and its word, with how long ago the update was published under it. */

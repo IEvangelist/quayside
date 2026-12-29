@@ -143,6 +143,8 @@ const LogAlertsListener = lazy(() => import("./components/logs/LogAlertsListener
 const SandboxEgressListener = lazy(() => import("./components/SandboxEgressListener"));
 /** Extensions' tools and palette commands run in hidden frames, loaded only while `quayside-extensions` is on. */
 const ExtensionServices = lazy(() => import("./components/extensions/Services"));
+/** Keeps a remote engine's forwarded ports current while one is in use (docs/specs/remote-ports.md). */
+const RemotePortsRunner = lazy(() => import("./lib/remotePorts"));
 /** Automatic image update checks load only while Settings > Images turns them on, so Off costs nothing. */
 const UpdatesRunner = lazy(() => import("./lib/updatesRunner"));
 
@@ -395,6 +397,7 @@ function Workspace() {
         {alertsOn && <LogAlertsListener />}
         <SandboxEgressListener />
         {extensionsOn && <ExtensionServices />}
+        {active?.remote && <RemotePortsRunner />}
         <UpdatesSchedule />
         <WslCompactWatcher />
       </Suspense>

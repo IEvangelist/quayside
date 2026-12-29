@@ -29,7 +29,6 @@ const status = (more: Partial<DomainsStatus> = {}): DomainsStatus => ({
   untrust: { action: "untrust", steps: [], runs: true, asks: null },
   redirects: true,
   engine: "docker",
-  unsupported: null,
   routes: [route("web.shop.localhost", { source: "service" }), route("shop-web-1.localhost")],
   conflicts: [],
   problems: [],
@@ -146,10 +145,10 @@ describe("the setup checklist", () => {
     expect(byId(s, null, true).open).toMatchObject({ status: "running", summary: "Opening web.shop.localhost…" });
   });
 
-  it("explains an engine on another computer and a world with no names", () => {
-    const remote = status({ routes: [], unsupported: "Docker Engine runs on build-box, so its containers' ports aren't on this computer." });
-    expect(byId(remote).open).toMatchObject({ status: "skipped", summary: remote.unsupported });
-    expect(setupVerdict(remote).title).toBe("Names wait for an engine on this computer");
+  it("explains names waiting for a remote engine's ports to be forwarded, and a world with no names", () => {
+    const waiting = status({ routes: [], waiting: [{ name: "web.shop.localhost", containerId: "abc", container: "shop-web-1", app: "shop", service: "web", containerPort: 80 }] });
+    expect(byId(waiting).open).toMatchObject({ status: "skipped", summary: "Names wait for their container's port to be forwarded to this computer." });
+    expect(setupVerdict(waiting).title).toBe("Names open over HTTPS without a warning");
     expect(byId(status({ routes: [] })).open.summary).toBe("No container has a name yet. One that publishes a web port gets one.");
   });
 });

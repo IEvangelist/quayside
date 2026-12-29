@@ -8,6 +8,7 @@ import { toEngineError } from "../lib/api";
 import { pluralize } from "../lib/format";
 import { DOMAINS_KEY, domainsApi, setupSteps, setupVerdict, type DomainCheck, type DomainHosts, type DomainRoute, type DomainsStatus, type TrustPlan, type TrustStep } from "../lib/localDomains";
 import { StepRow } from "./NetDiag";
+import { WaitingNames } from "./RemotePorts";
 import { Snippet } from "./Snippet";
 import { openPort } from "./status";
 import { Banner, Button } from "./ui";
@@ -370,10 +371,10 @@ function inOrder(routes: DomainRoute[]): DomainRoute[] {
 /** Every name, each opening its container in the browser, and what got in the way of others. */
 export function NamesList({ status }: { status: DomainsStatus }) {
   const navigate = useNavigate();
-  if (status.unsupported) return <p className="subtle">{status.unsupported}</p>;
+  const waiting = status.waiting ?? [];
   return (
     <div className="domains-names">
-      {status.routes.length === 0 ? (
+      {status.routes.length === 0 && waiting.length > 0 ? null : status.routes.length === 0 ? (
         <p className="subtle">
           No container has a name yet. A running container that publishes a web port gets one: <span className="mono">&lt;service&gt;.&lt;app&gt;.localhost</span> for a service in an
           app, <span className="mono">&lt;container&gt;.localhost</span> for any container, and the names in a <span className="mono">dev.quayside.domain</span> label.
@@ -399,6 +400,7 @@ export function NamesList({ status }: { status: DomainsStatus }) {
           ))}
         </ul>
       )}
+      <WaitingNames waiting={waiting} />
       {(status.conflicts.length > 0 || status.problems.length > 0) && (
         <ul className="domains-problems">
           {status.conflicts.map((c) => (

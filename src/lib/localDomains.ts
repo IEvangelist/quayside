@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { call, type EngineKind } from "./api";
 import type { Endpoint } from "./endpoints";
 import { useFeature } from "./features";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 import type { StepStatus } from "./netdiag";
 
@@ -76,6 +77,16 @@ export interface DomainRoute {
   url: string | null;
 }
 
+/** A remote engine's container's name, waiting for its port to be forwarded here. */
+export interface DomainWaiting {
+  name: string;
+  containerId: string;
+  container: string;
+  app?: string;
+  service?: string;
+  containerPort: number;
+}
+
 export interface DomainsStatus {
   on: boolean;
   starting: boolean;
@@ -91,9 +102,10 @@ export interface DomainsStatus {
   /** Plain HTTP redirects to HTTPS. */
   redirects: boolean;
   engine: EngineKind | null;
-  /** Why names can't open the active engine's containers: an engine on another computer. */
-  unsupported: string | null;
+
   routes: DomainRoute[];
+  /** On a remote engine: names that open once their container's port is forwarded to this computer. */
+  waiting?: DomainWaiting[];
   conflicts: { name: string; container: string; keptFor: string }[];
   problems: { container: string; text: string }[];
   forwarded: number;
@@ -293,7 +305,7 @@ function openStep(s: DomainsStatus, check: DomainCheck | null | undefined, check
   const base = { id: "open" as const, title: "Open a name", evidence: [] as SetupStep["evidence"], explanation: null as string | null };
   const first = s.routes.find((r) => r.url);
   if (checking) return { ...base, status: "running", summary: `Opening ${check?.name ?? first?.name ?? "a name"}…`, elapsedMs: null };
-  if (s.unsupported) return { ...base, status: "skipped", summary: s.unsupported, elapsedMs: null };
+  if (!first && s.waiting?.length) return { ...base, status: "skipped", summary: t("remotePorts.names.step", "Names wait for their container's port to be forwarded to this computer."), elapsedMs: null };
   if (!first) return { ...base, status: "skipped", summary: "No container has a name yet. One that publishes a web port gets one.", elapsedMs: null };
   if (!check) return { ...base, status: "pending", summary: `Check opens ${first.name} through Quayside`, elapsedMs: null };
   if (check.error || check.status == null) {
@@ -317,7 +329,7 @@ export type Verdict = { tone: "ok" | "warn" | "danger"; title: string; body: str
 export function setupVerdict(s: DomainsStatus): Verdict {
   if (s.starting) return { tone: "warn", title: "Local domains are starting", body: null };
   if (s.http.port == null && s.https.port == null) return { tone: "danger", title: "Local domains aren't listening", body: "Free one of the ports in step 1, then turn Local domains off and on again." };
-  if (s.unsupported) return { tone: "warn", title: "Names wait for an engine on this computer", body: s.unsupported };
+
   if (!s.authority || s.https.port == null) return { tone: "warn", title: "Names open over HTTP", body: "HTTPS needs a certificate authority and port 443 or 8443." };
   if (!s.trusted) {
     return s.http.port != null

@@ -14,6 +14,7 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { containerLamp, IdCode, Lamp, statusText } from "../components/status";
 import { OpenInBrowser } from "../components/OpenInBrowser";
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
+import { RemoteEndpoints } from "../components/RemotePorts";
 import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { GpuFact, GpuStats } from "../components/GpuStats";
@@ -343,7 +344,7 @@ export function ContainerDetailPage() {
           </span>
         </Fact>
         <Fact icon={Plug} label="Endpoints" wide action={editButton("Edit ports", "ports")}>
-          <Endpoints ports={container.ports} running={container.state === "running"} />
+          {activeEngine?.remote ? <RemoteEndpoints container={container} /> : <Endpoints ports={container.ports} running={container.state === "running"} />}
         </Fact>
         <Fact icon={SquareTerminal} label="Command" wide={(container.command?.length ?? 0) > 48}>
           {container.command ? (

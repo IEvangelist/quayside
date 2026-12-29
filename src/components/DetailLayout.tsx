@@ -4,7 +4,7 @@ import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { portHost, portsAreRemote } from "../lib/remoteEngines";
+import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 import { openPort, portUrl } from "./status";
 import { IconButton } from "./ui";
 
@@ -134,6 +134,8 @@ function LiveEndpoint({ url, children }: { url: string; children: ReactNode }) {
 }
 
 function hostLabel(p: PortBinding) {
+  const local = forwardedPort(p.hostIp, p.hostPort);
+  if (local != null) return `localhost:${local}`;
   const ip = p.hostIp;
   const host = portsAreRemote() ? (portHost(ip) ?? ip) : !ip || ip === "0.0.0.0" || ip === "::" || ip === "127.0.0.1" ? "localhost" : ip.includes(":") ? `[${ip}]` : ip;
   return `${host}:${p.hostPort}`;
@@ -144,6 +146,7 @@ function hostLabel(p: PortBinding) {
  * else explains why it can't.
  */
 export function Endpoints({ ports, running }: { ports: PortBinding[]; running: boolean }) {
+  useForwardedPorts();
   if (ports.length === 0) return <span className="subtle">No ports published</span>;
   const unique = ports.filter((p, i) => ports.findIndex((q) => q.hostPort === p.hostPort && q.containerPort === p.containerPort && q.protocol === p.protocol) === i);
   return (

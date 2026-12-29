@@ -246,7 +246,9 @@ export function EngineSwitcher() {
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);
   const name = activeInfo?.displayName ?? "No engine";
-  const where = remote ? `, ${activeInfo?.kind === "podman" ? "Podman" : "Docker Engine"} on ${remote.host}` : "";
+  const t = useT();
+  // The plate's Remote chip is part of its name, as it reads on screen.
+  const where = remote ? ` ${t("engines.plate.remote", "Remote")}, ${activeInfo?.kind === "podman" ? "Podman" : "Docker Engine"} on ${remote.host}` : "";
 
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
@@ -266,7 +268,7 @@ export function EngineSwitcher() {
           <span className="engine-plate-label">Engine</span>{" "}
           <span className="engine-plate-name">
             <span className="truncate">{activeInfo?.displayName ?? "None selected"}</span>
-            {remote && <RemoteChip />}
+            {remote && <>{" "}<RemoteChip /></>}
           </span>
         </span>
         <ChevronDown size={14} className="subtle" aria-hidden="true" />

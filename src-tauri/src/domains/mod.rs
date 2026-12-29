@@ -163,8 +163,6 @@ pub struct Status {
     /// Plain HTTP answers with a redirect to HTTPS.
     pub redirects: bool,
     pub engine: Option<EngineKind>,
-    /// Why names can't open the active engine's containers, when they can't.
-    pub unsupported: Option<String>,
     pub routes: Vec<RouteView>,
     /// On a remote engine: names whose container's port isn't forwarded here yet.
     pub waiting: Vec<remote::Waiting>,
@@ -193,7 +191,6 @@ struct Inner {
     authority_problem: Option<String>,
     trusted: bool,
     starting: bool,
-    unsupported: Option<String>,
     /// A remote engine's names whose ports aren't forwarded here.
     waiting: Vec<remote::Waiting>,
     /// A fingerprint of the container list the routes were last built from.
@@ -487,7 +484,7 @@ pub fn forwards_changed() {
 async fn refresh() {
     let Some(state) = APP.get().and_then(|app| app.try_state::<AppState>()) else { return };
     let Some(active) = state.active() else {
-        publish(DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1, names::Table::default(), None, Vec::new());
+        publish(DOMAINS.builds.fetch_add(1, Ordering::SeqCst) + 1, names::Table::default(), Vec::new());
         return;
     };
     let Ok(backend) = state.backend_for(active.kind) else { return };
@@ -614,18 +611,18 @@ async fn apply(backend: Option<&Backend>, engine: EngineKind, remote: Option<&cr
         Some(remote) => {
             let known = names::Known { labels, stacks: HashMap::new() };
             let (table, waiting) = remote::table(engine, list, &known, &crate::engine::remote::ports::forwards_of(&remote.id));
-            publish(build, table, None, waiting);
+            publish(build, table, waiting);
         }
         None => {
             let stacks = if labels.values().any(|l| l.compose) { stack_spaces(engine).await } else { HashMap::new() };
-            publish(build, names::build(Some(engine), list, &names::Known { labels, stacks }), None, Vec::new());
+            publish(build, names::build(Some(engine), list, &names::Known { labels, stacks }), Vec::new());
         }
     }
 }
 
 /// Keeps `table` unless a newer build has started since `build` did, and tells the window when
 /// the names changed.
-fn publish(build: u64, table: names::Table, unsupported: Option<String>, waiting: Vec<remote::Waiting>) {
+fn publish(build: u64, table: names::Table, waiting: Vec<remote::Waiting>) {
     if DOMAINS.builds.load(Ordering::SeqCst) != build || !running() {
         return;
     }
@@ -637,13 +634,9 @@ fn publish(build: u64, table: names::Table, unsupported: Option<String>, waiting
         }
         hasher.finish()
     };
-    let signature = table.signature() ^ unsupported.as_ref().map_or(0, |u| u.len() as u64) ^ waits.rotate_left(1);
+    let signature = table.signature() ^ waits.rotate_left(1);
     DOMAINS.shared.set_table(table);
-    {
-        let mut inner = DOMAINS.inner.lock_safe();
-        inner.unsupported = unsupported;
-        inner.waiting = waiting;
-    }
+    DOMAINS.inner.lock_safe().waiting = waiting;
     if DOMAINS.sent.swap(signature, Ordering::SeqCst) != signature {
         emit();
     }
@@ -729,7 +722,7 @@ pub fn status() -> Status {
         untrust: plans.map(|p| p.1),
         redirects: shared.redirects(),
         engine: table.engine,
-        unsupported: inner.unsupported.clone(),
+
         routes: table.routes.iter().map(|r| RouteView { route: r.clone(), url: shared.url(&r.name).filter(|_| !r.name.starts_with("*.")) }).collect(),
         waiting: inner.waiting.clone(),
         conflicts: table.conflicts.clone(),

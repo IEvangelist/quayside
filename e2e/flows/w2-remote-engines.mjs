@@ -90,7 +90,7 @@ export const flows = [
       { expectIpc: { command: "remote_engine_select" } },
       { expect: { css: ".statusbar .remote-status", text: "staging" } },
       { expect: { css: ".engine-plate .remote-chip" } },
-      { expect: { role: "button", name: /^Engine staging, Docker Engine on staging/ } },
+      { expect: { role: "button", name: /^Engine staging Remote, Docker Engine on staging/ } },
       { expect: { css: DIALOG }, count: 0 },
     ],
   },

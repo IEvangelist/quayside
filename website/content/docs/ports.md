@@ -68,6 +68,21 @@ Every answer except *free* comes with the next free port, which skips Windows' r
 
 The [Run a Container](/docs/containers#run-a-container) dialog checks host ports the same way as you type: it refuses a port Windows reserved, naming the range, and warns about one another program holds. An app's [checks](/docs/app-details#checks) report both as problems before the app starts.
 
+## A remote engine's ports
+
+With a [remote engine](/docs/engines#remote-engines) in use, its containers publish their ports on its host. Each row's address is on the host, such as `build-box:3000`, with *Not forwarded* for its status, the host for **Held by** and the engine's name in the **Engine** column. Its first button, **Forward to This Computer**, carries the port to `localhost` here, and the page header counts the ports forwarded here.
+
+A forwarded row reads `localhost:3000`, with `-> build-box:3000` under it, and Quayside checks what answers there as it does for any port on this computer. **Held by** names `ssh`, marked *SSH forward*. When the port here isn't the host's number, the row says why, as in "since 8080 is taken here". **Stop Forwarding** in the row's **More actions** menu ends the forward.
+
+| Status | Means |
+|---|---|
+| *Forwarding…* | ssh is signing in to the host and opening the port here |
+| *Reconnecting* | The connection dropped, and ssh starts again after the pause the line under it gives |
+| *Can't forward* | The forward stopped for good, with the reason, such as the host refusing to forward ports. **Try Again** starts it again |
+| *No reply* | ssh forwards the port, but nothing on the host answers at it |
+
+[Remote engines](/docs/engines#forward-ports-to-this-computer) describes forwarding in full. Check a Port answers only for ports on this computer, so a remote port that isn't forwarded doesn't count as published.
+
 ## Ports Windows reserves
 
 Windows NAT, the network Hyper-V, WSL and Docker share, sets blocks of ports aside. No program can listen on a port in one of those blocks, so publishing it fails with an error such as `An attempt was made to access a socket in a way forbidden by its access permissions`, even though nothing shows as using the port. The blocks change each time Windows starts.
@@ -104,4 +119,4 @@ A running container with one published port opens it from **Open in Browser** on
 
 `list_endpoints`, in the `network` toolset of the [MCP server](/docs/mcp-server), gives an agent the same list, with what answers at each port and the programs holding it. Given a port, it says whether the port is free, what publishes it, which programs listen on it and the Windows range that reserves it.
 
-[`quayside ports`](/docs/command-line) prints the same list in a terminal, and `quayside ports 8080` the same about one port. Both take `--json` and give what `list_endpoints` gives.
+[`quayside ports`](/docs/command-line) prints the same list in a terminal, and `quayside ports 8080` the same about one port. Both take `--json` and give what `list_endpoints` gives. On a remote engine, `quayside ports forward` and `quayside ports unforward` forward a port to this computer and stop it.

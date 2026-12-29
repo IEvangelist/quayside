@@ -1,0 +1,33 @@
+[
+  {
+    "id": "remote-ports-forwarded",
+    "alt": "The Ports page with build-box, a remote engine, in use: 4 ports, 2 forwarded here. build-box.lan:3000, shop's api, and build-box.lan:4317, aspire-dashboard's 18889, read Not forwarded, are held by build-box as the remote host, and each has Forward to This Computer as its first button. localhost:8081 answers HTTP 200 with Shop · Handmade ceramics, carries build-box.lan:8080 since 8080 is taken here, and is held by ssh.exe as an SSH forward; localhost:18888 answers HTTP 200 with Aspire Dashboard from build-box.lan:18888.",
+    "route": "?scenario=remote-ports-forwarded#/containers",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^build-box/" } },
+      { "wait": 1400 },
+      { "go": "#/ports" },
+      { "wait": 1200 }
+    ],
+    "settle": 800
+  },
+  {
+    "id": "remote-app-forward",
+    "alt": "The shop app on build-box, a remote engine, with Forward This App's Ports switched on under On this computer: 2 of its ports open at localhost here, and containers that start later join them. web's port opens at localhost:8081 from build-box.lan:8080, since 8080 is taken here, and api's at localhost:3000 from build-box.lan:3000, each with a button that stops forwarding it. The Services tab below links web and api to their ports on localhost.",
+    "route": "?scenario=remote-ports-app#/containers",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "/^Engine/" } },
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^build-box/" } },
+      { "wait": 1400 },
+      { "go": "#/apps/shop?tab=services" },
+      { "wait": 1200 }
+    ],
+    "height": 1000,
+    "settle": 800
+  }
+]

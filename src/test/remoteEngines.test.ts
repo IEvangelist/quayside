@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { latencyLamp, latencySentence, portHost, remoteSentence, setPortHost, type RemoteView } from "../lib/remoteEngines";
+import { portUrl } from "../components/status";
+import { webPorts } from "../lib/endpoints";
+import { forwardedPort, latencyLamp, latencySentence, portHost, remoteSentence, setForwardedPorts, setPortHost, type RemoteView } from "../lib/remoteEngines";
 import {
   connectionOf,
   defaultName,
@@ -174,5 +176,22 @@ describe("port links", () => {
     expect(portHost("0.0.0.0")).toBe("localhost");
     expect(portHost("127.0.0.1")).toBe("localhost");
     expect(portHost("192.168.1.20")).toBe("192.168.1.20");
+  });
+
+  it("open a remote engine's forwarded port at localhost, by the address it's published on", () => {
+    setPortHost("build-box.lan");
+    setForwardedPorts([
+      { hostIp: "0.0.0.0", hostPort: 8080, localPort: 8081 },
+      { hostIp: "127.0.0.1", hostPort: 5000, localPort: 5000 },
+    ]);
+    const web = (hostIp: string | null, hostPort = 8080) => ({ hostIp, hostPort, containerPort: 80, protocol: "tcp" });
+    // Docker lists 0.0.0.0 and :: for one port; Podman leaves the address empty.
+    expect([portUrl(web("0.0.0.0")), portUrl(web("::")), portUrl(web(null))]).toEqual(["http://localhost:8081", "http://localhost:8081", "http://localhost:8081"]);
+    expect(portUrl(web("127.0.0.1", 5000)), "the host's loopback, which only a forward reaches").toBe("http://localhost:5000");
+    expect(portUrl(web("10.0.0.42")), "one address of the host isn't the forwarded one").toBe("http://10.0.0.42:8080");
+    expect(webPorts([web("0.0.0.0")])[0]).toMatchObject({ address: "localhost:8081", check: "127.0.0.1:8081" });
+    setPortHost(null);
+    expect(forwardedPort("0.0.0.0", 8080), "an engine here has no forwards").toBeNull();
+    setForwardedPorts([]);
   });
 });

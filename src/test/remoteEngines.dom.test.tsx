@@ -225,7 +225,7 @@ describe("The engine switcher", () => {
     expect(within(popover).getByText("Not checked")).toBeTruthy();
     await user.click(within(popover).getByRole("button", { name: /^build-box/ }));
     await waitFor(() => expect(select).toHaveBeenCalledWith(expect.objectContaining({ id: "3f9a0c1e" })));
-    const plate = await screen.findByRole("button", { name: /^Engine build-box, Docker Engine on build-box\.lan/ });
+    const plate = await screen.findByRole("button", { name: /^Engine build-box Remote, Docker Engine on build-box\.lan/ });
     expect(plate.querySelector(".remote-chip")).toBeTruthy();
   }, 20_000);
 });

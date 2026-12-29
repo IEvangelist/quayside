@@ -24,7 +24,6 @@ export const scenarios = {
   [`${ID}-fallback`]: "vmware-hostd.exe holds port 443, so HTTPS listens on port 8443",
   [`${ID}-error`]: "The credential store won't keep the certificate authority's key, so HTTPS is off",
   [`${ID}-empty`]: "No running container publishes a web port, so nothing has a name",
-  [`${ID}-remote`]: "The engine in use runs on another computer, so its containers' ports aren't on this one",
   [`${ID}-kept`]: "Local domains are off, and the certificate authority made before is still kept",
 };
 
@@ -172,7 +171,7 @@ type Names = Pick<DomainsStatus, "routes" | "conflicts" | "problems">;
  * or its own container's. A label its image set counts for nothing.
  */
 function names(): Names {
-  if (is("empty") || is("remote")) return { routes: [], conflicts: [], problems: [] };
+  if (is("empty")) return { routes: [], conflicts: [], problems: [] };
   type Claim = Omit<DomainRoute, "url"> & { spaces: string[] };
   const claims: Claim[] = [];
   const problems: Names["problems"] = [];
@@ -313,7 +312,6 @@ function status(): DomainsStatus {
     untrust: kept ? untrust : null,
     redirects: live && !!authority && trusted && http.port != null && https.port != null,
     engine: live ? (onMac ? "apple" : onLinux ? "docker" : "wslc") : null,
-    unsupported: live && is("remote") ? "Docker Engine runs on build-box, so its containers' ports aren't on this computer. Local domains open containers on this computer's engines." : null,
     ...(live ? names() : { routes: [], conflicts: [], problems: [] }),
     forwarded: live ? 128 : 0,
     capability,

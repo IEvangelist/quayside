@@ -12,6 +12,9 @@
 		}
 	},
 	"engines": {
+		"plate": {
+			"remote": "Remote"
+		},
 		"windows": {
 			"setUp": "Set Up…",
 			"stopped": "Version {{version}}. Its service is stopped until Quayside needs it."
@@ -212,6 +215,84 @@
 		"label": "Refresh",
 		"tooltip": "Refresh ({{key}})",
 		"updated": "Updated {{ago}}"
+	},
+	"remotePorts": {
+		"action": {
+			"forward": "Forward to This Computer",
+			"forwardLabel": "Forward {{address}} to this computer",
+			"openRemote": "Open {{address}}",
+			"stop": "Stop Forwarding",
+			"tryAgain": "Try Again"
+		},
+		"address": {
+			"from": "from",
+			"loopback": "{{engine}}'s loopback only",
+			"onHost": "Every interface on {{engine}}",
+			"oneAddress": "One address on {{engine}}",
+			"open": "Open {{address}} in your browser"
+		},
+		"app": {
+			"label": "On this computer",
+			"listLabel": "Published ports of {{app}}",
+			"off": "Its ports open on {{engine}}. Forward them all to open them at localhost here, as long as {{engine}} is in use.",
+			"on": {
+				"=0": "Each port {{app}} publishes opens at localhost here, including containers that start later.",
+				"other": "{{count}} of its ports open at localhost here, and containers that start later join them."
+			},
+			"switch": "Forward This App's Ports",
+			"theHost": "the remote host"
+		},
+		"endpoint": {
+			"listLabel": "Ports of {{container}}",
+			"none": "No ports published",
+			"open": ", open in your browser",
+			"remoteTitle": "Published on {{remote}}. Forward it to open it at localhost here.",
+			"stopLabel": "Stop forwarding {{remote}} to {{local}}",
+			"to": "to",
+			"unpublished": "not published",
+			"unpublishedTitle": "Exposed by the image but not published"
+		},
+		"holder": {
+			"remote": "Remote host",
+			"remoteTitle": "{{engine}}'s engine listens on {{address}}",
+			"ssh": "SSH forward",
+			"sshPid": "SSH forward · PID {{pid}}",
+			"sshTitle": "ssh carries {{local}} to {{remote}}",
+			"unknown": "Unknown"
+		},
+		"lamp": {
+			"failed": "Can't forward",
+			"noReply": "No reply",
+			"notForwarded": "Not forwarded",
+			"notForwardedDetail": "Forward it to open it here",
+			"reconnecting": "Reconnecting",
+			"reconnectingDetail": "Trying again in {{seconds}} s",
+			"starting": "Forwarding…",
+			"startingDetail": "Signing in to {{engine}}"
+		},
+		"moved": {
+			"forwarded": "since another forward has {{port}}",
+			"reserved": "since this computer keeps {{port}} from programs",
+			"taken": "since {{port}} is taken here"
+		},
+		"names": {
+			"forwardLabel": "Forward to This Computer, for {{name}}",
+			"label": "Names waiting for a forward",
+			"step": "Names wait for their container's port to be forwarded to this computer.",
+			"waiting": "Forward its port to use this name"
+		},
+		"page": {
+			"forwarded": "{{count}} forwarded here"
+		},
+		"toast": {
+			"appFailed": "Couldn't change forwarding for {{app}}",
+			"failed": "Couldn't forward {{address}}",
+			"forwarded": "{{remote}} opens at {{local}}",
+			"moved": "On port {{port}} here, {{why}}.",
+			"open": "Open in Browser",
+			"stopFailed": "Couldn't stop the forward",
+			"stopped": "Stopped forwarding {{address}}"
+		}
 	},
 	"run": {
 		"isolation": {

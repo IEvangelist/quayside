@@ -48,6 +48,8 @@ export interface RemoteEngine {
   /** The Docker context or Podman connection Quayside made for your terminal. */
   terminal: string | null;
   addedMs: number;
+  /** Apps whose ports Quayside keeps forwarded to this computer (Forward This App's Ports). */
+  forwardApps?: string[];
 }
 
 export interface RemoteView extends RemoteEngine {
@@ -227,6 +229,39 @@ let portHostValue: string | null = null;
 /** Called when the engine in use changes: port links go to its host while it's on another computer. */
 export function setPortHost(host: string | null) {
   portHostValue = host;
+}
+
+/** Which address a port is published on, for matching it to its forward: every address, the loopback, or one. */
+function addressClass(hostIp: string | null): string {
+  const ip = (hostIp ?? "").trim().replace(/^\[|\]$/g, "");
+  if (!ip || ip === "0.0.0.0" || ip === "::" || ip === "*") return "*";
+  return /^127\./.test(ip) || ip === "::1" ? "lo" : ip;
+}
+
+let forwarded = new Map<string, number>();
+let forwardedVersion = 0;
+const forwardedListeners = new Set<() => void>();
+
+/** The remote engine's ports forwarded to this computer now (src/lib/remotePorts.ts keeps this current). */
+export function setForwardedPorts(ports: { hostIp: string | null; hostPort: number; localPort: number }[]) {
+  forwarded = new Map(ports.map((p) => [`${addressClass(p.hostIp)}:${p.hostPort}`, p.localPort]));
+  forwardedVersion++;
+  forwardedListeners.forEach((l) => l());
+}
+
+/** The port on this computer that a remote engine's published port is forwarded to, while it is. */
+export function forwardedPort(hostIp: string | null, hostPort: number | null): number | null {
+  if (!portHostValue || hostPort == null) return null;
+  return forwarded.get(`${addressClass(hostIp)}:${hostPort}`) ?? null;
+}
+
+/** Renders a list of port links again when a forward starts or stops. */
+export function useForwardedPorts(): number {
+  return useSyncExternalStore(
+    (l) => (forwardedListeners.add(l), () => void forwardedListeners.delete(l)),
+    () => forwardedVersion,
+    () => forwardedVersion,
+  );
 }
 
 /** The host a published port is reached at from this computer: the remote engine's host, else localhost. */

@@ -17,6 +17,14 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - **Move Here** on an app, container or image from another engine on this computer opens Move with it ticked and how it will run on the engine in use. Dragging a row onto the engine in use does the same.
 - **Find on every engine** searches the containers and images of every running engine, names the engines that have an image, such as "postgres:17-alpine is on WSL Containers and build-box", and says which engines it didn't search and why. Typing in the command palette offers **Find on Every Engine**.
 - The page reads each running engine every 10 seconds while it's open, and none while it's closed. Agents get `glance_engines` and `find_on_engines` in the MCP server's new `overview` toolset.
+### A remote engine's ports on this computer
+
+- **Forward to This Computer** brings a remote engine's published port to `localhost` here, over SSH with the engine's own sign-in. It's on each of the engine's rows on the Ports page, beside each port on a container's page, and on an app's page. A forwarded row reads `localhost:8080 -> build-box:8080`, and **Open in Browser** opens it here. A port the engine publishes only on its host's `127.0.0.1` forwards too.
+- When the port is taken here, the forward listens on the next free one and the row says so: "localhost:8081, since 8080 is taken here". Forwards listen on 127.0.0.1 and ::1 only.
+- **Forward This App's Ports** on an app's page keeps all of an app's ports forwarded, and those of its containers that start later. Quayside remembers the choice for each remote engine and app.
+- A forward reconnects by itself when the connection drops, and stops with its container, when you switch engines and when Quayside quits. When the host refuses one, the row says why, such as "build-box refused the forward: AllowTcpForwarding is off there.", and what to change on the host.
+- With local domains on, names such as `web.shop.localhost` open a remote engine's containers through their forwards. A name whose port isn't forwarded yet waits in the list, with the button that forwards it.
+- `quayside ports forward` and `quayside ports unforward` do the same in a terminal, after saying what will listen here.
 
 ### Languages (Labs)
 
