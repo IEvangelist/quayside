@@ -523,6 +523,10 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
 
     let name = format!("quayside-live-web-{}", std::process::id());
     let _ = backend.remove(ObjectType::Container, &name, true).await;
+    // The remote engine pulls nginx afresh each run: on a busy runner that alone can outlast a run's timeout.
+    if let Err(e) = backend.run(crate::engine::strings(&["pull", NGINX]), Duration::from_secs(600)).await {
+        panic!("pulling {NGINX} on the remote engine: {e:?}");
+    }
     // The Podman image's containers.conf puts containers on the host's network, which drops --publish.
     run(&backend, &["run", "--detach", "--name", &name, "--network", "bridge", "--publish", "127.0.0.1::80", NGINX]).await;
     let web_spec = |list: &[crate::engine::model::Container]| {
