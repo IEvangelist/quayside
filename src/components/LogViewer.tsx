@@ -19,7 +19,7 @@ import {
   WrapText,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Button as AriaButton, Switch, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { api, type ContainerState, type LogLevel, type LogLine, type LogStyle } from "../lib/api";
@@ -511,6 +511,8 @@ export function Logs({
   const maxLines = preferences.logMaxLines;
   const wrap = preferences.logWrap;
   const showTime = preferences.logTimestamps;
+  // The level column fits this language's longest level, so every row's text starts in line.
+  const levelChars = useMemo(() => Math.max(...Object.values(LEVEL_LAMPS).map((l) => [...l.label].length)), [t]);
   const signature = sources.map((s) => s.id).join("\n");
   // A view per set of sources: changing them starts fresh lines in a fresh view.
   const viewId = useMemo(() => crypto.randomUUID(), [signature, initialTail]);
@@ -826,7 +828,7 @@ export function Logs({
   const errorPosition = currentIndex >= 0 ? errorIndexes.indexOf(currentIndex) : -1;
 
   return (
-    <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown}>
+    <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown} style={{ "--log-level-chars": levelChars } as CSSProperties}>
       <div className="logs-querybar">
         <QueryField label={t("logViewer.query.label", "Query logs for {{name}}", { name: label })} value={query} onChange={setQuery} error={queryError} errorId={queryErrorId} view={viewId} inputRef={queryInput} />
         <span className="logs-querybar-actions">
