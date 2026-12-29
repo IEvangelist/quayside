@@ -62,7 +62,12 @@ userland_packages="$release/$(pin userlandPackages)"
 echo "Building the Linux $kernel source archive"
 (cd "$nvx" && python3 scripts/nvx.py create-linux-source-archive --config "$config" --output "$out/release/$linux")
 echo "Collecting the Alpine sources"
-(cd "$nvx" && python3 scripts/nvx.py collect-alpine-sources "$initramfs_packages" --output "$work/alpine")
+# Alpine's GitLab refuses clones from CI runners (HTTP 418), so the recipes come from its mirror on
+# GitHub: the collector fetches from the origin of the clone it's given.
+branch="$(jq -er .alpine_branch "$initramfs_packages")"
+git clone --quiet --filter=blob:none --no-checkout --single-branch --branch "${branch#v}-stable" \
+  https://github.com/alpinelinux/aports.git "$work/aports"
+(cd "$nvx" && python3 scripts/nvx.py collect-alpine-sources "$initramfs_packages" --output "$work/alpine" --cache "$work/aports")
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - alpine | gzip -9 -n > "$out/release/$alpine"
 cp "$initramfs_packages" "$userland_packages" "$out/release/"
 
