@@ -1,10 +1,10 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, runs Windows containers beside them, picks the one to open with, starts, sets up, installs and updates them, switches between them, and reaches engines on other computers over SSH.
+description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, runs Windows containers beside them, picks the one to open with, starts, sets up, installs and updates them, switches between them, shows them all on one page, and reaches engines on other computers over SSH.
 share: One app over WSL Containers, Docker Engine, Podman and Apple's containers
 ---
 
-Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. On Windows it can also set up Docker's Windows engine, so [Windows containers](#windows-containers) run beside them. It can also use Docker Engine or Podman on another computer, over SSH. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
+Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. On Windows it can also set up Docker's Windows engine, so [Windows containers](#windows-containers) run beside them. It can also use Docker Engine or Podman on another computer, over SSH. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, **Settings** > **Engines** lists all of them, and the [Engines page](#every-engine-at-once) shows what each one runs.
 
 ::shot welcome | The welcome screen, with a card for each engine and whether it's ready
 
@@ -206,6 +206,36 @@ Each engine keeps its own containers, images and volumes, so after a switch ever
 Switching to another engine on this computer asks first when an app on the engine in use has something the new engine refuses, such as `init: true` on WSL Containers, and lists each blocker with its fix. Quayside reads the apps it already listed and their compose files for this, so the check asks no engine anything. **Switch Anyway** switches; the app's [Portability tab](/docs/app-details#portability) shows what to change.
 
 ::shot switch-ask | Switching back to WSL Containers, which refuses the shop worker's init: true
+
+## Every engine at once
+
+**Engines** in the sidebar opens a page with a tile for each engine Quayside found: the ones on this computer, Windows containers once they're set up, and your [remote engines](#remote-engines). **All Engines** at the top of the engine switcher and **Go to Engines** in the [command palette](/docs/command-palette) open it too.
+
+::shot engines-overview | The Engines page: WSL Containers in use, Docker Engine ready beside it, Podman's machine stopped, and build-box and gpu-lab on other computers
+
+The tile of a running engine shows:
+
+- how many of its containers run;
+- the room its images, containers and volumes take on disk;
+- the CPU and memory its running containers use, added up, with a line of each since you opened the page (100% CPU is one CPU);
+- its last change, such as a container that stopped with exit code 137;
+- its apps and the containers outside apps, running ones first, with **Open** on the engine in use and **Move Here** on the others.
+
+The tile of an engine that isn't running says why, and Quayside doesn't start it. Each tile's button is the engine switcher's: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine, **Wake Now** on an engine [Resource saver](#resource-saver) rests. Switching asks first when an app has something the new engine refuses, as the switcher does. Windows containers' tile says it runs Windows images only.
+
+**Move Here** opens [Move](#move-to-another-engine) from that engine to the one in use, with the app, container or image ticked and how it will run there. Dragging a row by its grip onto the engine in use does the same, and <kbd>Esc</kbd> cancels the drag. Move works between engines on this computer, so a remote engine's rows don't offer it, and neither do Windows containers and the Linux engines, since an image built for one doesn't run on the other.
+
+### Find on every engine
+
+Type in **Engines** > **Find on every engine**, or type in the command palette and pick **Find on Every Engine**, to search the containers and images of every running engine at once. Containers match by name, image or app, grouped by engine. Each image is listed once with the engines that have it, such as "postgres:17-alpine is on WSL Containers, Docker Engine, and build-box", with **Open** when the engine in use has it, **Move Here** when another engine on this computer does, and **Pull Here** otherwise. **Not searched** names each engine the search left out and why: stopped, resting or not answering. A search never starts an engine.
+
+::shot engines-search | Finding postgres on every engine: a container on WSL Containers, Docker Engine and build-box each, the image on all three, and Podman not searched because its machine is stopped
+
+### Reading every 10 seconds
+
+While the page is open, Quayside reads each running engine every 10 seconds, with one container list and, when containers run, one `stats` reading. The trend lines come from those reads, so they cost nothing more. A remote engine is read over SSH, as the engine switcher checks it. The disk an engine takes is measured in the background at most every 5 minutes, so a new tile says **Measuring…** at first. Leaving the page stops the reads, a resting engine isn't read until it wakes, and the foot of the page says how long the slowest read took.
+
+Agents get the same view with `glance_engines` and `find_on_engines` in the [MCP server](/docs/mcp-server)'s `overview` toolset.
 
 ## Resource saver
 

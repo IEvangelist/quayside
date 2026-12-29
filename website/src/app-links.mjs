@@ -18,6 +18,7 @@ export const APP_LINKS = {
   "Settings > Engines > GPUs": "/settings?section=engines",
   "Settings > Engine resources": "/settings?section=resources",
   "Settings > Engines > Move…": "/move",
+  "Engines > Find on every engine": "/engines",
   "Settings > Remote engines": "/settings?section=remote-engines",
   "Settings > WSL memory": "/settings?section=wsl-memory",
   "Settings > Docker API": "/settings?section=docker-api",

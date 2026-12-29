@@ -47,7 +47,7 @@ import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/
 import { useT, type Translate } from "../lib/i18n";
 import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
-import { REMOTE_KEY, remoteApi, remoteSentence } from "../lib/remoteEngines";
+import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
 import { useUi } from "../lib/ui";
 
@@ -329,15 +329,31 @@ function where(t: Translate, row: EngineRow): string {
   return version ? t("engines.overview.here", "This computer · {{version}}", { version }) : t("engines.overview.hereOnly", "This computer");
 }
 
+/** Why an engine isn't running, without the version and place the line above it shows. */
+function whyNot(t: Translate, row: EngineRow): string {
+  const info = row.info;
+  const s = info.state;
+  if (row.remote && row.remote.checkedMs == null) return t("engines.overview.remoteUnchecked", "Not checked yet.");
+  switch (s.kind) {
+    case "stopped":
+      if (info.kind === "docker") return t("engines.overview.stopped.distro", "Its WSL distro, {{machine}}, is stopped.", { machine: s.machine });
+      if (info.kind === "apple") return t("engines.overview.stopped.apple", "Apple's container services are stopped.");
+      if (info.kind === "windows") return t("engines.overview.stopped.service", "Its service is stopped until Quayside needs it.");
+      return t("engines.overview.stopped.machine", "The {{machine}} machine is stopped.", { machine: s.machine });
+    case "setupRequired":
+    case "unreachable":
+      return s.reason;
+    default:
+      return engineSentence(info);
+  }
+}
+
 function TileBody({ row, glance, since, move }: { row: EngineRow; glance: GlanceState | undefined; since: number; move: MoveContext }) {
   const t = useT();
   const saver = useResourceSaver().data;
   const queryClient = useQueryClient();
   if (row.resting) return <p className="engine-tile-why">{t("engines.overview.resting", "{{rest}} It wakes when you start something on it.", { rest: restText(saver?.lastRest ?? null) })}</p>;
-  if (!row.running) {
-    if (row.remote) return <p className="engine-tile-why">{row.remote.checkedMs == null ? t("engines.overview.remoteUnchecked", "Not checked yet.") : remoteSentence(row.remote)}</p>;
-    return <p className="engine-tile-why">{engineSentence(row.info)}</p>;
-  }
+  if (!row.running) return <p className="engine-tile-why">{whyNot(t, row)}</p>;
   if (glance?.error) {
     return (
       <div className="engine-tile-why" data-tone="danger">
@@ -410,7 +426,7 @@ function EngineTile({ row, glance, since, move, drag }: { row: EngineRow; glance
 // ───────────── Finding things ─────────────
 
 function skipText(t: Translate, row: EngineRow, skip: Skip): string {
-  const state = row.remote ? remoteSentence(row.remote) : engineSentence(row.info);
+  const state = whyNot(t, row);
   switch (skip.kind) {
     case "stopped":
       return t("engines.search.skip.stopped", "{{why}} Quayside doesn't start an engine to search it.", { why: skip.why ?? state });
@@ -680,7 +696,7 @@ export function EnginesPage() {
           label={t("engines.search.label", "Find on every engine")}
           value={query}
           onChange={setQuery}
-          placeholder={t("engines.search.placeholder", "Find containers and images on every running engine…")}
+          placeholder={t("engines.search.placeholder", "Find containers and images…")}
         />
       </div>
       {search.trim() ? (
