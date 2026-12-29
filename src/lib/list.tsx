@@ -160,7 +160,8 @@ function ResizerSlot({ columnKey, sortable, children }: { columnKey: Key | undef
 
 /** The bordered frame around a table; resizable so its columns can be dragged. */
 export const TableFrame = forwardRef<HTMLDivElement, ResizableTableContainerProps & { className?: string }>(function TableFrame({ className, ...props }, ref) {
-  return <ResizableTableContainer ref={ref} {...props} className={`table-frame ${className ?? ""}`} />;
+  // A className replaces React Aria's own class, which app.css needs for sideways scrolling.
+  return <ResizableTableContainer ref={ref} {...props} className={`table-frame react-aria-ResizableTableContainer ${className ?? ""}`} />;
 });
 
 /**

@@ -323,6 +323,7 @@ Dev containers from VS Code and the Dev Container CLI now show on the Apps page 
 - On Podman, an image with more than one tag lists each of its tags on the Images page, as it does on Docker. It used to show its first tag once for every tag it had.
 - A link to a Settings section, such as **Settings > Registries** from another page, lands on that section when the sections above it finish loading after the page scrolled. On a busy computer it used to stop short, partway through **About**.
 - **Trust and Test Again** in **Add a Remote Engine** always tests again. Pressed while the first test was still finishing, it trusted the host key and then did nothing more.
+- A table column dragged wider than its table scrolls the table sideways. The table used to grow past the window's edge, out of reach.
 
 ### Other changes
 
