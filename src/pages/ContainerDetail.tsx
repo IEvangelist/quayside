@@ -15,7 +15,6 @@ import { containerLamp, IdCode, Lamp, statusText } from "../components/status";
 import { OpenInBrowser } from "../components/OpenInBrowser";
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { RemoteEndpoints } from "../components/RemotePorts";
-import { useT } from "../lib/i18n";
 import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { GpuFact, GpuStats } from "../components/GpuStats";
@@ -54,33 +53,32 @@ function rates(samples: StatsSample[], key: "rx" | "tx") {
 }
 
 function StatsPanel({ container }: { container: Container }) {
-  const t = useT();
   const running = container.state === "running";
   const stats = useStats(running);
   const history = useStatsHistory(container.id);
   const engine = useEngine().active?.kind;
   const energy = useFeature("energy");
   const slow = useAssist({
-    label: t("containerDetail.statsPanel.whySlow", "Why Is It Slow?"),
+    label: "Why Is It Slow?",
     subject: container.name,
     enabled: running && !!engine,
     input: () => ({ assist: "performance", engine: engine!, id: container.id }),
   });
   if (!running) {
     return (
-      <EmptyState title={t("containerDetail.statsPanel.notRunning", "Not running")} actions={null}>
-        {t("containerDetail.statsPanel.startContainerSeeLive", "Start the container to see live CPU, memory and network usage.")}
+      <EmptyState title="Not running" actions={null}>
+        Start the container to see live CPU, memory and network usage.
       </EmptyState>
     );
   }
   const current = stats.find(container.id);
   if (!current) {
     return stats.isError ? (
-      <Banner tone="warn" icon={TriangleExclamationPoint} title={t("containerDetail.statsPanel.liveUsageUnavailable", "Live usage is unavailable")}>
+      <Banner tone="warn" icon={TriangleExclamationPoint} title="Live usage is unavailable">
         {stats.error?.message}
       </Banner>
     ) : (
-      <SkeletonRows rows={2} label={t("containerDetail.statsPanel.loadingUsage", "Loading usage")} />
+      <SkeletonRows rows={2} label="Loading usage" />
     );
   }
   const rx = rates(history, "rx");
@@ -88,16 +86,16 @@ function StatsPanel({ container }: { container: Container }) {
   const memoryPeak = Math.max(...history.map((s) => s.memory), current.memoryUsedBytes);
   const memoryNote =
     current.memoryLimitBytes > 0
-      ? t("containerDetail.statsPanel.memoryPeakOfLimit", "Peak {{peak}} of {{limit}} available", { peak: formatBytes(memoryPeak), limit: formatBytes(current.memoryLimitBytes) })
-      : t("containerDetail.statsPanel.memoryPeak", "Peak {{peak}}", { peak: formatBytes(memoryPeak) });
+      ? `Peak ${formatBytes(memoryPeak)} of ${formatBytes(current.memoryLimitBytes)} available`
+      : `Peak ${formatBytes(memoryPeak)}`;
   const cpuPeak = Math.max(...history.map((s) => s.cpu), current.cpuPercent ?? 0);
   return (
     <div style={{ display: "grid", gap: "var(--s3)" }}>
       <div className="charts">
-        <Chart label={t("containerDetail.statsPanel.cpu", "CPU")} value={formatPercent(current.cpuPercent)} samples={history.map((s) => s.cpu)} max={1} note={t("containerDetail.statsPanel.cpuPeak", "Peak {{peak}}", { peak: formatPercent(cpuPeak) })} formatScale={formatPercent} />
-        <Chart label={t("containerDetail.statsPanel.memory", "Memory")} value={formatBytes(current.memoryUsedBytes)} samples={history.map((s) => s.memory)} note={memoryNote} formatScale={formatBytes} />
-        <Chart label={t("containerDetail.statsPanel.networkIn", "Network in")} value={`${formatBytes(rx.at(-1) ?? 0)}/s`} samples={rx} note={t("containerDetail.statsPanel.networkTotal", "{{size}} total", { size: formatBytes(current.netRxBytes) })} formatScale={(v) => `${formatBytes(v)}/s`} />
-        <Chart label={t("containerDetail.statsPanel.networkOut", "Network out")} value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={t("containerDetail.statsPanel.networkTotal", "{{size}} total", { size: formatBytes(current.netTxBytes) })} formatScale={(v) => `${formatBytes(v)}/s`} />
+        <Chart label="CPU" value={formatPercent(current.cpuPercent)} samples={history.map((s) => s.cpu)} max={1} note={`Peak ${formatPercent(cpuPeak)}`} formatScale={formatPercent} />
+        <Chart label="Memory" value={formatBytes(current.memoryUsedBytes)} samples={history.map((s) => s.memory)} note={memoryNote} formatScale={formatBytes} />
+        <Chart label="Network in" value={`${formatBytes(rx.at(-1) ?? 0)}/s`} samples={rx} note={`${formatBytes(current.netRxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
+        <Chart label="Network out" value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={`${formatBytes(current.netTxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
       </div>
       <GpuStats container={container} />
       {energy && engine && (
@@ -106,8 +104,7 @@ function StatsPanel({ container }: { container: Container }) {
         </Suspense>
       )}
       <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
-        {t("containerDetail.statsPanel.sampled", "Sampled every {{seconds}} seconds while Quayside is visible.", { seconds: STATS_INTERVAL / 1000 })}{" "}
-        {t("containerDetail.statsPanel.processes", { one: "{{count}} process running.", other: "{{count}} processes running." }, { count: current.pids })}
+        Sampled every {STATS_INTERVAL / 1000} seconds while Quayside is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
       </p>
       {slow.button && <div className="stats-assist">{slow.button}</div>}
       {slow.panel}
@@ -116,14 +113,13 @@ function StatsPanel({ container }: { container: Container }) {
 }
 
 function InspectPanel({ id, name }: { id: string; name: string }) {
-  const t = useT();
   const inspect = useInspect("container", id);
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "json" ? "json" : "summary";
-  if (inspect.isPending) return <SkeletonRows rows={8} label={t("containerDetail.inspectPanel.loadingDetails", "Loading details")} />;
+  if (inspect.isPending) return <SkeletonRows rows={8} label="Loading details" />;
   if (inspect.error)
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={t("containerDetail.inspectPanel.couldntLoadDetails", "Couldn't load details")} actions={<Button size="sm" onPress={() => void inspect.refetch()}>{t("containerDetail.inspectPanel.tryAgain", "Try Again")}</Button>}>
+      <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load details" actions={<Button size="sm" onPress={() => void inspect.refetch()}>Try Again</Button>}>
         {inspect.error.message}
       </Banner>
     );
@@ -131,22 +127,21 @@ function InspectPanel({ id, name }: { id: string; name: string }) {
     <div className="inspect">
       <div className="inspect-bar">
         <Segmented
-          label={t("containerDetail.inspectPanel.showDetails", "Show details as")}
+          label="Show details as"
           value={view}
           onChange={(v) => setParams((p) => (p.set("view", v), p), { replace: true })}
           options={[
-            { id: "summary", label: t("containerDetail.inspectPanel.summary", "Summary") },
+            { id: "summary", label: "Summary" },
             { id: "json", label: "JSON" },
           ]}
         />
       </div>
-      {view === "summary" ? <ContainerSummary inspect={inspect.data} /> : <JsonView value={inspect.data} label={t("containerDetail.inspectPanel.detailsJson", "Details for {{name}} as JSON", { name })} />}
+      {view === "summary" ? <ContainerSummary inspect={inspect.data} /> : <JsonView value={inspect.data} label={`Details for ${name} as JSON`} />}
     </div>
   );
 }
 
 export function ContainerDetailPage() {
-  const t = useT();
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -204,7 +199,7 @@ export function ContainerDetailPage() {
   if (isPending) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label={t("containerDetail.loadingContainer", "Loading container")} />
+        <SkeletonRows rows={3} label="Loading container" />
       </div>
     );
   }
@@ -214,14 +209,14 @@ export function ContainerDetailPage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title={t("containerDetail.containerNoLongerExists", "This container no longer exists")}
+          title="This container no longer exists"
           actions={
             <Button variant="primary" onPress={() => navigate("/containers")}>
-              {t("containerDetail.backContainers", "Back to Containers")}
+              Back to Containers
             </Button>
           }
         >
-          {t("containerDetail.mayHaveBeenRemoved", "It may have been removed from another window or the terminal.")}
+          It may have been removed from another window or the terminal.
         </EmptyState>
       </div>
     );
@@ -235,7 +230,7 @@ export function ContainerDetailPage() {
       <div className="detail-crumbs">
       <Breadcrumbs className="breadcrumbs">
         <Breadcrumb>
-          <Link href="/containers">{t("containerDetail.containers", "Containers")}</Link>
+          <Link href="/containers">Containers</Link>
         </Breadcrumb>
         <Breadcrumb>
           <Link aria-current="page">{container.name}</Link>
@@ -247,7 +242,7 @@ export function ContainerDetailPage() {
             <IconButton
               size="sm"
               icon={active ? StopIcon : PlayIcon}
-              label={active ? t("containerDetail.toggle.stop", "Stop {{name}}", { name: container.name }) : t("containerDetail.toggle.start", "Start {{name}}", { name: container.name })}
+              label={active ? `Stop ${container.name}` : `Start ${container.name}`}
               isDisabled={pending}
               onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
             />
@@ -263,7 +258,7 @@ export function ContainerDetailPage() {
           <>
             <Lamp spec={containerLamp(container)} />
             {statusText(container.status) && <MetaItem>{statusText(container.status)}</MetaItem>}
-            <MetaItem title={formatDateTime(container.createdAt)}>{t("containerDetail.created", "Created {{when}}", { when: formatRelative(container.createdAt) })}</MetaItem>
+            <MetaItem title={formatDateTime(container.createdAt)}>Created {formatRelative(container.createdAt)}</MetaItem>
             {explain.button}
           </>
         }
@@ -271,52 +266,52 @@ export function ContainerDetailPage() {
           <>
             <IconButton
               icon={Trash}
-              label={t("containerDetail.remove", "Remove {{name}}", { name: container.name })}
-              tooltip={t("containerDetail.removeContainerTooltip", "Remove container")}
+              label={`Remove ${container.name}`}
+              tooltip="Remove container"
               onPress={async () => {
                 const ok = await confirm({
-                  title: t("containerDetail.removeTitle", "Remove {{name}}?", { name: container.name }),
+                  title: `Remove ${container.name}?`,
                   body: active
-                    ? t("containerDetail.runningQuaysideStopsDeletes", "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept.")
-                    : t("containerDetail.containerWritableLayerDeleted", "The container and its writable layer are deleted. Named volumes and the image are kept."),
-                  confirmLabel: active ? t("containerDetail.stopRemove", "Stop and Remove") : t("containerDetail.removeContainer", "Remove Container"),
+                    ? "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
+                    : "The container and its writable layer are deleted. Named volumes and the image are kept.",
+                  confirmLabel: active ? "Stop and Remove" : "Remove Container",
                 });
                 if (ok) {
                   remove.mutate({ id: container.id, name: container.name, force: active }, { onSuccess: () => navigate("/containers") });
                 }
               }}
             />
-            <ButtonGroup label={t("containerDetail.containerActions", "Container actions")}>
+            <ButtonGroup label="Container actions">
               <Button icon={Pencil} isDisabled={!canEdit} onPress={() => openEditor()}>
-                {t("containerDetail.edit", "Edit…")}
+                Edit…
               </Button>
               <ActionMenu
-                label={t("containerDetail.moreActions", "More actions for {{name}}", { name: container.name })}
+                label={`More actions for ${container.name}`}
                 actions={[...containerOpsMenu(activeInfo, false), ...podmanMenu(activeInfo, container, quadlet)]}
                 onAction={(id) => runContainerOp(container, id) || runPodmanAction(container, id)}
                 trigger={
-                  <AriaButton className="btn" aria-label={t("containerDetail.moreActions", "More actions for {{name}}", { name: container.name })}>
+                  <AriaButton className="btn" aria-label={`More actions for ${container.name}`}>
                     <Ellipsis size={16} aria-hidden="true" />
-                    <span className="btn-label">{t("containerDetail.more", "More")}</span>
+                    <span className="btn-label">More</span>
                   </AriaButton>
                 }
               />
             </ButtonGroup>
             {active ? (
-              <ButtonGroup label={t("containerDetail.lifecycle", "Lifecycle")}>
+              <ButtonGroup label="Lifecycle">
                 <Button
                   icon={StopIcon}
                   isPending={pending && action.variables?.action === "stop"}
                   onPress={() => action.mutate({ id: container.id, name: container.name, action: "stop" })}
                 >
-                  {t("containerDetail.stop", "Stop")}
+                  Stop
                 </Button>
                 <Button
                   icon={RotateCw}
                   isPending={pending && action.variables?.action === "restart"}
                   onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
                 >
-                  {t("containerDetail.restart", "Restart")}
+                  Restart
                 </Button>
               </ButtonGroup>
             ) : (
@@ -326,7 +321,7 @@ export function ContainerDetailPage() {
                 isPending={pending && action.variables?.action === "start"}
                 onPress={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
               >
-                {t("containerDetail.start", "Start")}
+                Start
               </Button>
             )}
             {active && container.state === "running" && <OpenInBrowser name={container.name} ports={container.ports} />}
@@ -335,57 +330,57 @@ export function ContainerDetailPage() {
       />
       {explain.panel}
 
-      <Facts label={t("containerDetail.about", "About {{name}}", { name: container.name })}>
-        <Fact icon={Layers} label={t("containerDetail.image", "Image")}>
+      <Facts label={`About ${container.name}`}>
+        <Fact icon={Layers} label="Image">
           <span className="image-cell">
             <Link className="link mono truncate" href={`/images/${encodeURIComponent(container.image)}`}>
               {container.image}
             </Link>
             {imageUpdate && (
-              <Link className="update-chip stencil" href={`/images/${encodeURIComponent(imageUpdate.reference)}?tab=updates`} aria-label={t("containerDetail.updateAvailableReview", "Update available for {{reference}}, review it", { reference: imageUpdate.reference })}>
-                {t("containerDetail.update", "Update")}
+              <Link className="update-chip stencil" href={`/images/${encodeURIComponent(imageUpdate.reference)}?tab=updates`} aria-label={`Update available for ${imageUpdate.reference}, review it`}>
+                Update
               </Link>
             )}
           </span>
         </Fact>
-        <Fact icon={Plug} label={t("containerDetail.endpoints", "Endpoints")} wide action={editButton(t("containerDetail.editPorts", "Edit ports"), "ports")}>
+        <Fact icon={Plug} label="Endpoints" wide action={editButton("Edit ports", "ports")}>
           {activeEngine?.remote ? <RemoteEndpoints container={container} /> : <Endpoints ports={container.ports} running={container.state === "running"} />}
         </Fact>
-        <Fact icon={SquareTerminal} label={t("containerDetail.command", "Command")} wide={(container.command?.length ?? 0) > 48}>
+        <Fact icon={SquareTerminal} label="Command" wide={(container.command?.length ?? 0) > 48}>
           {container.command ? (
             <code className="mono clamp-2" translate="no" title={container.command}>
               {container.command}
             </code>
           ) : (
-            <span className="subtle">{t("containerDetail.imageDefault", "Image default")}</span>
+            <span className="subtle">Image default</span>
           )}
         </Fact>
-        <Fact icon={Hash} label={t("containerDetail.containerId", "Container ID")} action={<CopyButton value={container.id} label={t("containerDetail.copyContainerId", "Copy container ID")} />}>
+        <Fact icon={Hash} label="Container ID" action={<CopyButton value={container.id} label="Copy container ID" />}>
           <IdCode id={container.id} />
         </Fact>
-        <Fact icon={RefreshCcw} label={t("containerDetail.restartPolicy", "Restart policy")} action={editButton(t("containerDetail.editRestartPolicy", "Edit restart policy"), "restart")}>
+        <Fact icon={RefreshCcw} label="Restart policy" action={editButton("Edit restart policy", "restart")}>
           {summary ? (restartPolicyLabel[summary.restartPolicy] ?? summary.restartPolicy) : <span className="skeleton" style={{ width: "8rem" }} />}
         </Fact>
-        <Fact icon={Gauge} label={t("containerDetail.limits", "Limits")} action={editButton(t("containerDetail.editLimits", "Edit limits"), "limits")}>
+        <Fact icon={Gauge} label="Limits" action={editButton("Edit limits", "limits")}>
           {summary ? (
             summary.cpus || summary.memoryBytes ? (
               [summary.cpus ? `${Number(summary.cpus.toFixed(2))} ${summary.cpus === 1 ? "CPU" : "CPUs"}` : null, summary.memoryBytes ? formatBytes(summary.memoryBytes) : null]
                 .filter(Boolean)
                 .join(" · ")
             ) : (
-              <span className="subtle">{t("containerDetail.noLimits", "No limits")}</span>
+              <span className="subtle">No limits</span>
             )
           ) : (
             <span className="skeleton" style={{ width: "6rem" }} />
           )}
         </Fact>
         {gpus?.gpus != null && (
-          <Fact icon={GpuIcon} label={t("containerDetail.gpus", "GPUs")} action={editButton(t("containerDetail.editGpus", "Edit GPUs"), "gpus")}>
+          <Fact icon={GpuIcon} label="GPUs" action={editButton("Edit GPUs", "gpus")}>
             <GpuFact gpus={gpus} engine={activeKind} />
           </Fact>
         )}
         {container.composeProject && (
-          <Fact icon={Boxes} label={t("containerDetail.compose", "Compose")}>
+          <Fact icon={Boxes} label="Compose">
             <span translate="no">
               {container.composeProject}
               {container.composeService ? <span className="subtle"> / {container.composeService}</span> : null}
@@ -393,11 +388,11 @@ export function ContainerDetailPage() {
           </Fact>
         )}
         {pod && (
-          <Fact icon={Group} label={t("containerDetail.pod", "Pod")}>
+          <Fact icon={Group} label="Pod">
             <Link className="link mono" href={`/pods/${encodeURIComponent(pod.name)}`}>
               {pod.name}
             </Link>
-            <span className="subtle">{pod.members.some((m) => m.infra) ? <> · {t("containerDetail.sharesNetwork", "shares its network")}</> : ""}</span>
+            <span className="subtle">{pod.members.some((m) => m.infra) ? " · shares its network" : ""}</span>
           </Fact>
         )}
       </Facts>
@@ -405,32 +400,32 @@ export function ContainerDetailPage() {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams((p) => (p.set("tab", String(key)), p), { replace: true })}>
         <div className="tabs-bar">
-        <TabList className="tab-list" aria-label={t("containerDetail.containerViews", "Container views")}>
+        <TabList className="tab-list" aria-label="Container views">
           <Tab id="logs" className="tab">
-            {t("containerDetail.logs", "Logs")}
+            Logs
           </Tab>
           {timeline && (
             <Tab id="timeline" className="tab">
-              {t("containerDetail.timeline", "Timeline")}
+              Timeline
             </Tab>
           )}
           <Tab id="terminal" className="tab">
-            {t("containerDetail.terminal", "Terminal")}
+            Terminal
           </Tab>
           <Tab id="files" className="tab">
-            {t("containerDetail.files", "Files")}
+            Files
           </Tab>
           <Tab id="network" className="tab">
-            {t("containerDetail.network", "Network")}
+            Network
           </Tab>
           <Tab id="storage" className="tab">
-            {t("containerDetail.storage", "Storage")}
+            Storage
           </Tab>
           <Tab id="stats" className="tab">
-            {t("containerDetail.stats", "Stats")}
+            Stats
           </Tab>
           <Tab id="inspect" className="tab">
-            {t("containerDetail.inspect", "Inspect")}
+            Inspect
           </Tab>
           {extensionTabs.map((entry) => (
             <Tab key={entry.key} id={entry.key} className="tab" aria-label={extensionTabName(entry)}>
@@ -445,7 +440,7 @@ export function ContainerDetailPage() {
         </TabPanel>
         {timeline && (
           <TabPanel id="timeline" className="tab-panel">
-            <Suspense fallback={<SkeletonRows rows={4} label={t("containerDetail.loadingTimeline", "Loading the timeline")} />}>
+            <Suspense fallback={<SkeletonRows rows={4} label="Loading the timeline" />}>
               <TimelinePanel
                 subject={{ kind: "container", name: container.name }}
                 live={[{ name: container.name, id: container.id }]}
