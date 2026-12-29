@@ -1,6 +1,6 @@
 // More ways to install (docs/specs/w4-packaging.md): Quayside installed as a Flatpak bundle, from
-// Flathub or with Scoop tells you about new versions and says how to install them, and leaves
-// starting at sign-in to the desktop inside a Flatpak. The packages themselves are checked end to
+// Flathub or with Scoop tells you about new versions and says how to install them. Starting at
+// sign-in inside a Flatpak is in linux-desktop.mjs. The packages themselves are checked end to
 // end on real runners: .github/workflows/flatpak.yml and .github/workflows/package-managers.yml.
 import { readFileSync } from "node:fs";
 
@@ -18,7 +18,6 @@ export const a11y = [
   { id: "w4-packaging-updates", route: `${flatpak}#/settings?section=updates` },
   { id: "w4-packaging-update-dialog", route: `${flatpak}#/settings?section=updates`, steps: openUpdate },
   { id: "w4-packaging-flathub-dialog", route: `${flathub}#/settings?section=updates`, steps: openUpdate },
-  { id: "w4-packaging-startup", route: `${flatpak}#/settings?section=startup` },
   // Scoop's copy: the command, and a note in place of the Channel choice.
   { id: "w4-packaging-scoop-updates", route: "?scenario=w4-packaging-scoop#/settings?section=updates" },
 ];
@@ -68,13 +67,5 @@ export const flows = [
       { click: { role: "button", name: "Update Now" } },
       { expectIpc: { command: "update_download" } },
     ],
-  },
-  {
-    id: "w4-packaging-startup",
-    title: "Starting at sign-in is off inside a Flatpak, with what to do instead",
-    route: "#/settings?section=startup",
-    scenario: "w4-packaging-flatpak",
-    os: "linux",
-    steps: [{ expect: { role: "switch", name: "Start Quayside when you sign in", state: "disabled" } }, { expect: { text: "Not available in the Flatpak" } }],
   },
 ];

@@ -458,6 +458,8 @@ pub fn run() {
             updates::update_download,
             updates::update_install,
             updates::update_source,
+            flatpak::startup::flatpak_startup,
+            flatpak::startup::flatpak_startup_set,
             commands::security_scanners,
             commands::security_install,
             commands::security_uninstall,

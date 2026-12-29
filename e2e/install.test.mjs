@@ -86,14 +86,18 @@ describe("install checks", () => {
     expect(release.filter((k) => !build.includes(k))).toHaveLength(6);
   });
 
-  it("finds a removal command for every OS in install.md's Uninstall section", () => {
+  it("finds a removal command for every OS in install.md's Uninstall section, and the AppImage's", () => {
     const blocks = removalCommands(readFileSync(new URL("../website/content/docs/install.md", import.meta.url), "utf8"));
-    expect(Object.keys(blocks).sort()).toEqual(["darwin", "linux", "win32"]);
+    expect(Object.keys(blocks).sort()).toEqual(["appimage", "darwin", "linux", "win32"]);
     expect(blocks.win32.lang).toBe("powershell");
-    for (const { code } of Object.values(blocks)) expect(code).toContain(".quayside");
+    for (const os of ["darwin", "linux", "win32"]) expect(blocks[os].code).toContain(".quayside");
+    // The packages register links in the desktop file they install; only the AppImage writes a handler of its own.
+    expect(blocks.linux.code).not.toContain("quayside-handler.desktop");
+    expect(blocks.appimage.code).toContain("quayside-handler.desktop");
+    expect(blocks.appimage.code).toContain("mimeapps.list");
   });
 
-  it("takes only a code block right after an On <OS> line, inside the Uninstall section", () => {
+  it("takes only a code block right after an On <OS> or For the AppImage line, inside the Uninstall section", () => {
     const md = [
       "## Install",
       "On Linux:",
@@ -112,13 +116,20 @@ describe("install checks", () => {
       "rm -rf ~/.quayside",
       "  ~/Library/Logs/dev.quayside.app",
       "```",
+      "For the AppImage, also run:",
+      "```sh",
+      "rm -f ~/.local/share/applications/quayside-handler.desktop",
+      "```",
       "## Next",
       "On Windows:",
       "```powershell",
       "outside the section",
       "```",
     ].join("\n");
-    expect(removalCommands(md)).toEqual({ darwin: { lang: "sh", code: "rm -rf ~/.quayside\n  ~/Library/Logs/dev.quayside.app" } });
+    expect(removalCommands(md)).toEqual({
+      darwin: { lang: "sh", code: "rm -rf ~/.quayside\n  ~/Library/Logs/dev.quayside.app" },
+      appimage: { lang: "sh", code: "rm -f ~/.local/share/applications/quayside-handler.desktop" },
+    });
     expect(() => removalCommands("# Install\n")).toThrow(/Uninstall/);
   });
 

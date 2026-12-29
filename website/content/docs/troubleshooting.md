@@ -174,6 +174,16 @@ If it still finds nothing, the Flatpak may have lost its permission to start pro
 
 The Flatpak sees your home folder, but not other folders such as `/srv` or `/opt`, so Quayside can't read a Compose file there or check a folder you mount from one. Move the project into your home folder, or give the Flatpak that folder too, such as `flatpak override --user --filesystem=/srv/myapp io.github.ievangelist.Quayside`.
 
+## Start at sign-in stays off in the Flatpak
+
+In the [Flatpak](/docs/install#flatpak), **Start Quayside when you sign in** asks your desktop's Background portal. When the switch is off with "Not available in the Flatpak", your desktop doesn't have that portal, which comes with `xdg-desktop-portal` and your desktop's portal backend, such as `xdg-desktop-portal-gnome` or `xdg-desktop-portal-kde`. Install them and sign in again, or add Quayside to your desktop's startup applications yourself with the command `flatpak run io.github.ievangelist.Quayside --minimized`.
+
+When the switch says your desktop didn't allow it, your desktop keeps that answer and refuses again without asking. Allow Quayside to run in the background in your desktop's app settings, or run `flatpak permission-reset io.github.ievangelist.Quayside`, which makes your desktop forget every answer you gave Quayside so it asks again. Then turn the switch on.
+
+## A quayside:// link opens nothing on Linux
+
+Links from the docs open Quayside through the program your desktop registered for `quayside://`. `xdg-mime query default x-scheme-handler/quayside` names it: `Quayside.desktop` for the `.deb` or `.rpm`, and `quayside-handler.desktop` for the AppImage. When it names `quayside-handler.desktop` but you deleted the AppImage, or uninstalled a package up to 0.11.2 before a later version started, run the AppImage's command under [Remove your settings and data](/docs/install#remove-your-settings-and-data). A package version after 0.11.2 removes an old handler itself the next time it starts.
+
 ## Behind a corporate proxy
 
 When pulls, Explore, update checks or downloads fail on a company network, open **Settings** > **Network** and press **Test**. It finds the proxy for Docker Hub, GitHub Container Registry and Quayside's updates, connects to each, and says what's wrong:

@@ -11,6 +11,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::locks::LockExt;
 
+/// Which program opens quayside:// links on Linux desktops.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod xdg;
+
 /// A link arrived; the UI asks [`link_take`] for its page.
 pub const EVENT_LINK: &str = "quayside://link";
 const PREFIX: &str = "quayside://open/";
@@ -91,22 +95,55 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, route: String) {
 pub fn setup(app: &tauri::App) {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.manage(Links::default());
-    // The installer registers the scheme, but a development build, a copy installed before links
-    // existed and an AppImage have none, so the browser has nothing to open. Each start makes this
-    // copy the handler when it isn't (on Windows, under HKCU: no administrator rights needed). A
-    // Flatpak's desktop file registers it on the host; from inside the sandbox there's nothing to do.
-    #[cfg(any(windows, target_os = "linux"))]
-    if !crate::flatpak::active()
-        && !app.deep_link().is_registered("quayside").unwrap_or(false)
+    // The installer registers the scheme, but a development build and a copy installed before links
+    // existed have none, so the browser has nothing to open. Each start makes this copy the handler
+    // when it isn't, under HKCU: no administrator rights needed.
+    #[cfg(windows)]
+    if !app.deep_link().is_registered("quayside").unwrap_or(false)
         && !handled_here("quayside")
         && let Err(e) = app.deep_link().register_all()
     {
         crate::telemetry::warn("register links", "quayside://", &e.to_string());
     }
+    // On Linux a package's desktop file declares the scheme and a Flatpak's is exported to the
+    // host, so only an AppImage or a development build registers itself, and a package clears away
+    // what earlier versions registered. Both run xdg tools or rewrite files, so they wait on a
+    // thread of their own rather than hold up the first window.
+    #[cfg(target_os = "linux")]
+    if !crate::flatpak::active() {
+        let handle = app.handle().clone();
+        std::thread::spawn(move || linux_links(&handle));
+    }
     let handle = app.handle().clone();
     app.deep_link().on_open_url(move |event| open(&handle, &event.urls().iter().map(|u| u.to_string()).collect::<Vec<_>>()));
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         open(app.handle(), &urls.iter().map(|u| u.to_string()).collect::<Vec<_>>());
+    }
+}
+
+/// A .deb or .rpm removes the handler earlier versions registered for it (xdg.rs); an AppImage or a
+/// development build makes itself the handler when nothing is.
+#[cfg(target_os = "linux")]
+fn linux_links<R: Runtime>(app: &AppHandle<R>) {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    let Ok(exe) = std::env::current_exe() else { return };
+    if xdg::packaged(&exe, std::env::var_os("APPIMAGE").as_deref()) {
+        let Some((applications, lists)) = xdg::places(std::env::var_os("HOME"), std::env::var_os("XDG_DATA_HOME"), std::env::var_os("XDG_CONFIG_HOME")) else {
+            return;
+        };
+        match xdg::remove_old_handler(&applications, &lists, &exe) {
+            Ok(removed) if !removed.is_empty() => {
+                let changed: Vec<String> = removed.handler.iter().chain(&removed.lists).map(|p| p.display().to_string()).collect();
+                let message = format!("Removed the quayside:// handler an earlier version registered: {}", changed.join(", "));
+                crate::telemetry::event(crate::telemetry::Level::Info, "links.handler_removed", message, &[]);
+            }
+            Ok(_) => {}
+            Err(e) => crate::telemetry::warn("remove the old link handler", applications.display(), &e.to_string()),
+        }
+    } else if !app.deep_link().is_registered("quayside").unwrap_or(false)
+        && let Err(e) = app.deep_link().register_all()
+    {
+        crate::telemetry::warn("register links", "quayside://", &e.to_string());
     }
 }
 
@@ -121,12 +158,6 @@ fn handled_here(scheme: &str) -> bool {
         (Ok(command), Ok(exe)) => starts(&command, &exe),
         _ => false,
     }
-}
-
-/// On Linux the plugin's check is the only one: it asks xdg-mime which desktop file opens links.
-#[cfg(target_os = "linux")]
-fn handled_here(_scheme: &str) -> bool {
-    false
 }
 
 /// Whether `command`, an open command such as `"C:\Program Files\Quayside\quayside.exe" "%1"`,

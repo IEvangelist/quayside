@@ -58,7 +58,7 @@ A bundle can't update itself. When a new version is out, the update dialog has *
 
 ::shot update-dialog-flatpak | The update dialog in the Flatpak, with Download Bundle and the command that installs the new bundle
 
-**Start Quayside when you sign in** isn't available in the Flatpak. Add Quayside to your desktop's startup applications instead, such as **Autostart** in KDE's System Settings or **Startup Applications** in GNOME Tweaks.
+**Start Quayside when you sign in**, in **Settings** > **Startup**, works in the Flatpak too. A Flatpak can't add itself to your desktop's startup applications, so Quayside asks your desktop's Background portal to add it, and your desktop may ask you first. If it refuses, the switch goes back off and says your desktop didn't allow it: let Quayside run in the background in your desktop's app settings, then turn the switch on again. On a desktop without the Background portal the switch stays off. Add Quayside to your desktop's startup applications yourself instead, such as **Autostart** in KDE's System Settings or **Startup Applications** in GNOME Tweaks.
 
 Quayside keeps its data in `~/.quayside` in the Flatpak too, so it shares its settings with a `.deb`, `.rpm` or AppImage copy, and only one of them runs at a time. Its own logs are in `~/.var/app/io.github.ievangelist.Quayside/data/dev.quayside.app/logs`.
 
@@ -118,6 +118,16 @@ rm -rf ~/.quayside ~/Library/Logs/dev.quayside.app ~/Library/Caches/dev.quayside
 On Linux:
 
 ```sh
-rm -rf ~/.quayside ~/.local/share/dev.quayside.app ~/.config/dev.quayside.app ~/.cache/dev.quayside.app \
-  ~/.local/share/applications/quayside-handler.desktop
+rm -rf ~/.quayside ~/.local/share/dev.quayside.app ~/.config/dev.quayside.app ~/.cache/dev.quayside.app
+```
+
+The `.deb` and `.rpm` packages register Quayside for `quayside://` links in the desktop file they install, so uninstalling the package takes its links with it. The AppImage has no installer to do that, so each time it starts it registers itself in your account: it writes `~/.local/share/applications/quayside-handler.desktop` and names that file in `~/.config/mimeapps.list` and in `mimeinfo.cache` beside it. Packages up to 0.11.2 did the same, and later versions remove those files when they start.
+
+For the AppImage, or a package up to 0.11.2 that you uninstalled before a later version started, also run:
+
+```sh
+rm -f ~/.local/share/applications/quayside-handler.desktop
+for list in ~/.config/mimeapps.list ~/.local/share/applications/mimeinfo.cache; do
+  [ -f "$list" ] && sed -i -E 's/quayside-handler\.desktop;?//; /^x-scheme-handler\/quayside=$/d' "$list"
+done
 ```

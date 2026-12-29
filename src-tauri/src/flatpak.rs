@@ -19,6 +19,12 @@ use std::{
 
 use crate::locks::LockExt;
 
+/// The desktop's Background portal, which starts the Flatpak when you sign in.
+#[cfg(target_os = "linux")]
+pub mod portal;
+/// Settings > Startup in the Flatpak, through the portal.
+pub mod startup;
+
 /// Flatpak describes the sandbox in this file, in every sandbox.
 const INFO: &str = "/.flatpak-info";
 /// Runs a program on the host (packaging/flatpak/host-run.sh).

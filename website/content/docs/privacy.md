@@ -62,6 +62,8 @@ The folders you open as [dev containers](/docs/dev-containers), and the ones you
 
 [Linux machines](/docs/machines), with **Linux machines** on in Labs, lists your machines by reading WSL's registry entries and asking `wsl`, `limactl`, `podman machine` and `container machine` for theirs, and reads a running distro's `/etc/os-release`. It keeps in `machines.json` in the data folder what it made (each machine's image, user and when), the snapshots it took with their notes, and how many each machine keeps. Root file systems it downloads stay in the data folder's `machines\downloads` folder, the disks of distros it made in `machines\wsl`, and snapshots, which hold every file in the distro, in `snapshots`. Deleting a snapshot or a machine deletes its files; turning the flag off leaves them.
 
+In the [Flatpak](/docs/install#flatpak), **Start Quayside when you sign in** asks your desktop's Background portal over the desktop's own message bus, which stays on your PC. Quayside keeps the portal's last answer in `flatpak-startup.json` in the data folder: on, off or refused, and nothing else.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.

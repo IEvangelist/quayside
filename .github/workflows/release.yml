@@ -171,6 +171,11 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
+      # For scripts/sbom-relay.mjs, which reads the musl version the build links.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Build
         shell: bash
         run: |
@@ -180,11 +185,22 @@ jobs:
           file "$relay"
           file "$relay" | grep -Eq 'statically linked|static-pie linked' || { echo "::error::The relay isn't statically linked."; exit 1; }
           "$relay" version
-          echo "quayside-wsl-relay for $TARGET: $(stat -c %s "$relay") bytes" >> "$GITHUB_STEP_SUMMARY"
+          # The musl the relay links is the toolchain's own build of it, in the target's
+          # self-contained libraries. The sbom job lists its version under the relay.
+          musl=$(node scripts/sbom-relay.mjs musl "$(rustc --print sysroot)/lib/rustlib/$TARGET/lib/self-contained/libc.a")
+          echo "$musl" > "src-tauri/target/$TARGET/relay/musl-version"
+          echo "quayside-wsl-relay for $TARGET: $(stat -c %s "$relay") bytes, with musl $musl" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-relay-${{ matrix.target }}
           path: src-tauri/target/${{ matrix.target }}/relay/quayside-wsl-relay
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wsl-relay-musl-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/relay/musl-version
           retention-days: 7
           if-no-files-found: error
           overwrite: true
@@ -422,9 +438,10 @@ jobs:
           if-no-files-found: error
 
   # A CycloneDX SBOM per architecture: the Rust crates that build compiles in (build-dependencies
-  # excluded) plus the npm packages the frontend ships (devDependencies excluded).
+  # excluded) plus the npm packages the frontend ships (devDependencies excluded), and under the
+  # WSL relay what its Linux build links: crates only Linux uses and musl (scripts/sbom-relay.mjs).
   sbom:
-    needs: check
+    needs: [check, wsl-relay]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -445,6 +462,11 @@ jobs:
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-cyclonedx@0.5.10,cyclonedx@0.33.1
+      # The musl version each relay build linked, from the wsl-relay job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wsl-relay-musl-*
+          path: relay-musl
       - name: Generate the SBOMs
         shell: bash
         run: |
@@ -453,12 +475,16 @@ jobs:
           pnpm sbom --sbom-format cyclonedx --sbom-spec-version 1.6 --prod --lockfile-only --out sbom/web.json
           for arch in x64 arm64; do
             case "$arch" in
-              x64) target=x86_64-pc-windows-msvc ;;
-              arm64) target=aarch64-pc-windows-msvc ;;
+              x64) target=x86_64-pc-windows-msvc relay=x86_64-unknown-linux-musl ;;
+              arm64) target=aarch64-pc-windows-msvc relay=aarch64-unknown-linux-musl ;;
             esac
             (cd src-tauri && cargo cyclonedx --format json --spec-version 1.6 --no-build-deps \
               --target "$target" --override-filename "rust-$arch")
             mv "src-tauri/rust-$arch.json" sbom/
+            # The relay's own SBOM for the Linux target it ships for, which has the crates only Linux uses.
+            (cd src-tauri && cargo cyclonedx --format json --spec-version 1.6 --no-build-deps \
+              --target "$relay" --override-filename "relay-$arch")
+            mv "src-tauri/wsl-relay/relay-$arch.json" sbom/
             cyclonedx merge --input-files "sbom/rust-$arch.json" sbom/web.json --output-file sbom/merged.json \
               --output-format json --output-version v1_6 --name Quayside --version "$VERSION"
             # The merge names the app but doesn't link it to the two halves; give it a ref and edges.
@@ -468,6 +494,8 @@ jobs:
               .metadata.component += {"bom-ref": $ref, purl: $ref}
               | .dependencies += [{ref: $ref, dependsOn: [$rust[0].metadata.component["bom-ref"], $web[0].metadata.component["bom-ref"]]}]
             ' sbom/merged.json > "$out"
+            node scripts/sbom-relay.mjs add "$out" --crates "sbom/relay-$arch.json" \
+              --musl "$(cat "relay-musl/wsl-relay-musl-$relay/musl-version")" --target "$relay"
             cyclonedx validate --input-file "$out" --input-version v1_6 --fail-on-errors
             jq -r '"\(input_filename): \(.components | length) components"' "$out"
           done

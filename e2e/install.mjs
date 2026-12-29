@@ -113,7 +113,8 @@ const DOC_OS = { Windows: "win32", macOS: "darwin", Linux: "linux" };
 
 /**
  * The commands the Uninstall section of install.md gives for removing what Quayside leaves on each
- * OS: the code block right after a line that starts "On Windows", "On macOS" or "On Linux".
+ * OS: the code block right after a line that starts "On Windows", "On macOS" or "On Linux", and
+ * the one after a line that starts "For the AppImage", which the AppImage needs as well.
  */
 export function removalCommands(markdown) {
   const lines = markdown.split(/\r?\n/);
@@ -130,7 +131,9 @@ export function removalCommands(markdown) {
     const body = [];
     for (i++; i < lines.length && !/^```\s*$/.test(lines[i]); i++) body.push(lines[i]);
     const os = /^On (Windows|macOS|Linux)\b/.exec(lead)?.[1];
-    if (os) found[DOC_OS[os]] = { lang: fence[1], code: body.join("\n") };
+    const block = { lang: fence[1], code: body.join("\n") };
+    if (os) found[DOC_OS[os]] = block;
+    else if (/^For the AppImage\b/.test(lead)) found.appimage = block;
     lead = "";
   }
   return found;
@@ -293,6 +296,10 @@ const LOG_DIR =
     : process.platform === "darwin"
       ? join(home, "Library", "Logs", IDENTIFIER)
       : join(env.XDG_DATA_HOME || join(home, ".local", "share"), IDENTIFIER, "logs");
+// Where a Linux desktop keeps an account's own desktop files, and the link handler the deep-link
+// plugin writes there for a copy that registers itself: the AppImage, and packages up to 0.11.2.
+const APPLICATIONS = join(env.XDG_DATA_HOME || join(home, ".local", "share"), "applications");
+const HANDLER = join(APPLICATIONS, `${BINARY}-handler.desktop`);
 
 // Releases up to 0.11.2 kept their settings and data in the config folder. Later ones keep them in
 // ~/.quayside, and their first launch moves everything there except what src-tauri/src/home.rs
@@ -796,26 +803,76 @@ function leftovers(skip) {
   return found;
 }
 
-/** What `mimeapps.list` still says about Quayside's links, which no file name shows. */
-function linkDefaults() {
-  const list = join(env.XDG_CONFIG_HOME || join(home, ".config"), "mimeapps.list");
-  if (process.platform !== "linux" || !existsSync(list)) return [];
-  return readFileSync(list, "utf8")
-    .split(/\r?\n/)
-    .filter((l) => SCHEMES.some((s) => l.startsWith(`x-scheme-handler/${s}=`)));
+/** What `mimeapps.list` and `mimeinfo.cache` still say about Quayside's links, which no file name shows. */
+function linkLines() {
+  if (process.platform !== "linux") return [];
+  const lists = [join(env.XDG_CONFIG_HOME || join(home, ".config"), "mimeapps.list"), join(APPLICATIONS, "mimeapps.list"), join(APPLICATIONS, "mimeinfo.cache")];
+  return lists
+    .filter((list) => existsSync(list))
+    .flatMap((list) =>
+      readFileSync(list, "utf8")
+        .split(/\r?\n/)
+        .filter((l) => SCHEMES.some((s) => l.startsWith(`x-scheme-handler/${s}=`)) || l.includes(basename(HANDLER)))
+        .map((l) => `${list.replace(home, "~")}: ${l}`),
+    );
+}
+
+/** The desktop file xdg-mime opens `scheme` links with, as a browser finds it, or "" for none. */
+function linkHandler(scheme) {
+  const r = spawnSync("xdg-mime", ["query", "default", `x-scheme-handler/${scheme}`], { encoding: "utf8" });
+  return r.status === 0 ? (r.stdout.split(/\r?\n/)[0] ?? "").trim() : "";
 }
 
 /**
- * Runs the Uninstall section's command for this OS. Its exit code doesn't decide anything: Remove-Item
- * reports the folders that were never there, and what's left afterwards is what counts.
+ * A package's links: its desktop file in /usr/share/applications declares every scheme and opens
+ * them, and no handler of Quayside's is in the user's folders, where releases up to 0.11.2 put
+ * one at their first start. Returns what it found.
  */
-function runRemoval() {
+function packageLinks(info) {
+  const desktop = info.files.filter((f) => f.startsWith("/usr/share/applications/") && f.endsWith(".desktop"));
+  if (desktop.length !== 1) throw new Error(`The package installs ${desktop.length} desktop files: ${desktop.join(", ") || "none"}`);
+  const own = basename(desktop[0]);
+  const missing = SCHEMES.filter((s) => !new RegExp(`^MimeType=(.*;)?x-scheme-handler/${s}(;|$)`, "m").test(readFileSync(desktop[0], "utf8")));
+  if (missing.length) throw new Error(`${desktop[0]} doesn't declare ${missing.map((s) => `x-scheme-handler/${s}`).join(", ")}`);
+  if (existsSync(HANDLER)) throw new Error(`${HANDLER.replace(home, "~")} is still there`);
+  const named = linkLines().filter((l) => l.includes(basename(HANDLER)));
+  if (named.length) throw new Error(`Still naming the old handler: ${named.join("; ")}`);
+  const wrong = SCHEMES.map((s) => [s, linkHandler(s)]).filter(([, file]) => file !== own);
+  if (wrong.length) throw new Error(wrong.map(([s, file]) => `xdg-mime opens ${s}:// links with ${file || "nothing"}, not ${own}`).join("; "));
+  return `xdg-mime opens ${SCHEMES.map((s) => `${s}://`).join(" and ")} links with ${own}, and nothing of Quayside's is in ${APPLICATIONS.replace(home, "~")}`;
+}
+
+/** The AppImage registers itself for links, since nothing installs a desktop file for it. */
+function appImageLinks() {
+  if (!existsSync(HANDLER)) throw new Error(`The AppImage didn't register itself for links: ${HANDLER.replace(home, "~")} isn't there`);
+  const wrong = SCHEMES.map((s) => [s, linkHandler(s)]).filter(([, file]) => file !== basename(HANDLER));
+  if (wrong.length) throw new Error(wrong.map(([s, file]) => `xdg-mime opens ${s}:// links with ${file || "nothing"}, not ${basename(HANDLER)}`).join("; "));
+  return `xdg-mime opens ${SCHEMES.map((s) => `${s}://`).join(" and ")} links with ${basename(HANDLER)}`;
+}
+
+/** Fails when uninstalling a package left a handler or a line about Quayside's links in the user's folders. */
+function packageLeftNoLinks(found) {
+  const handlers = found.filter((f) => f.startsWith(APPLICATIONS));
+  const lines = linkLines();
+  if (handlers.length || lines.length) throw new Error(`Uninstalling the package left ${[...handlers, ...lines].join(", ")}`);
+}
+
+/**
+ * Runs the Uninstall section's command for this OS, and the AppImage's after it for an AppImage.
+ * Their exit codes don't decide anything: Remove-Item reports the folders that were never there,
+ * and what's left afterwards is what counts.
+ */
+function runRemoval(kind) {
   const blocks = removalCommands(readFileSync(INSTALL_DOC, "utf8"));
   const block = blocks[process.platform];
   if (!block) throw new Error(`install.md's Uninstall section has no command for ${process.platform}: write it after a line starting "On ${Object.keys(DOC_OS).find((k) => DOC_OS[k] === process.platform)}"`);
-  if (process.platform === "win32") exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", block.code], { ok: [0, 1] });
-  else exec("sh", ["-c", block.code], { ok: [0, 1] });
-  return block.code;
+  if (kind === "appimage" && !blocks.appimage) throw new Error('install.md\'s Uninstall section has no command for the AppImage: write it after a line starting "For the AppImage"');
+  const code = [block, kind === "appimage" ? blocks.appimage : null].filter(Boolean).map((b) => b.code);
+  for (const c of code) {
+    if (process.platform === "win32") exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", c], { ok: [0, 1] });
+    else exec("sh", ["-c", c], { ok: [0, 1] });
+  }
+  return code.join("\n");
 }
 
 // --- The check --------------------------------------------------------------------------------------
@@ -941,11 +998,19 @@ async function check() {
     return how;
   });
   let kept;
+  // Releases up to 0.11.2 registered every Linux copy for links at its first start (src-tauri/src/links/xdg.rs).
+  let registered = false;
   await step(`${oldVersion} starts and keeps running`, async () => {
     turnOnMcp(oldVersion);
     const { ready } = await launch(info.exe, oldVersion, "from");
     kept = snapshot(oldVersion);
-    return `answered as ${oldVersion} after ${seconds(ready)}; it keeps ${Object.keys(kept.data).length} files in ${kept.dir.replace(home, "~")}`;
+    registered = process.platform === "linux" && existsSync(HANDLER);
+    return [
+      `answered as ${oldVersion} after ${seconds(ready)}; it keeps ${Object.keys(kept.data).length} files in ${kept.dir.replace(home, "~")}`,
+      registered ? `it registered ${HANDLER.replace(home, "~")} for links` : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
   });
 
   // 2. The upgrade.
@@ -966,6 +1031,12 @@ async function check() {
     sizes.ready = ready;
     return [`answered as ${newVersion} after ${seconds(ready)}`, keptBy(kept, newVersion), said].filter(Boolean).join("; ");
   });
+  const packaged = kind === "deb" || kind === "rpm";
+  const links = SCHEMES.map((s) => `${s}://`).join(" and ");
+  if (packaged) {
+    await step(`The package opens ${links} links after the upgrade`, () => [registered ? `${newVersion} removed the handler ${oldVersion} registered` : "", packageLinks(info)].filter(Boolean).join("; "));
+  }
+  if (kind === "appimage") await step(`The AppImage registers itself for ${links} links`, () => appImageLinks());
 
   // 3. Uninstalling, and what stays.
   let removedWith;
@@ -973,14 +1044,16 @@ async function check() {
     const how = await impl.uninstall(info, { fresh: false }, newFile);
     gone();
     const found = leftovers(skip);
+    if (packaged) packageLeftNoLinks(found);
     return `${how}; left ${left(found)}`;
   });
   await step("install.md's command removes what's left", () => {
-    removedWith = runRemoval();
+    removedWith = runRemoval(kind);
     const found = leftovers(skip);
     if (found.length) throw new Error(`Uninstalling left ${found.join(", ")}, and install.md's Uninstall section doesn't remove it`);
-    const links = linkDefaults();
-    return links.length ? `mimeapps.list still has \`${links.join("`, `")}\`` : "";
+    const lines = linkLines();
+    if (lines.length) throw new Error(`Uninstalling left ${lines.join("; ")}, and install.md's Uninstall section doesn't remove it`);
+    return "";
   });
 
   // 4. A first install of the new version.
@@ -999,15 +1072,17 @@ async function check() {
     const { ready, said } = await launch(info.exe, newVersion, "fresh", quayside);
     return [`answered after ${seconds(ready)}`, said].filter(Boolean).join("; ");
   });
+  if (packaged) await step(`The package opens ${links} links on a clean machine`, () => packageLinks(info));
   await step(kind === "nsis" ? "Uninstall with Delete the application data" : "Uninstall again", async () => {
     const how = await impl.uninstall(info, { fresh: true }, newFile);
     gone();
     const found = leftovers(skip);
+    if (packaged) packageLeftNoLinks(found);
     // The setup.exe's option deletes the app's own folders, which never include ~/.quayside.
     const expected = usesConfigDir(newVersion) ? [] : [DATA_DIR];
     if (kind === "nsis" && found.join("\n") !== expected.join("\n")) throw new Error(`Expected ${expected.join(", ") || "nothing"} to stay, found ${found.join(", ") || "nothing"}`);
-    runRemoval();
-    const after = leftovers(skip);
+    runRemoval(kind);
+    const after = [...leftovers(skip), ...linkLines()];
     if (after.length) throw new Error(`install.md's command left ${after.join(", ")}`);
     return `${how}; left ${left(found)}${found.length ? ", which install.md's command removed" : ""}`;
   });

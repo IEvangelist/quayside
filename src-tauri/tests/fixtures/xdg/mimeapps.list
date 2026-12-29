@@ -1,0 +1,18 @@
+# mimeapps.list as GNOME Settings and xdg-mime leave it, after Quayside 0.11.2 registered
+# quayside-handler.desktop with xdg-mime and someone also chose the package's Quayside.desktop.
+[Default Applications]
+text/html=firefox.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+x-scheme-handler/quayside=quayside-handler.desktop
+x-scheme-handler/mailto=org.gnome.Evolution.desktop
+
+# Kept by hand.
+[Added Associations]
+x-scheme-handler/quayside=quayside-handler.desktop;Quayside.desktop;
+image/png=org.gnome.Loupe.desktop;gimp.desktop;
+application/pdf=org.gnome.Evince.desktop;
+
+[Removed Associations]
+x-scheme-handler/quayside=quayside-handler.desktop;
+text/plain=libreoffice-writer.desktop;

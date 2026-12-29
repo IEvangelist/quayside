@@ -322,6 +322,13 @@ jobs:
         id: tests
         shell: bash
         run: cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
+      # The Background portal client and the Flatpak's Start at sign-in switch, against a stand-in
+      # portal on a private dbus-daemon the tests start (src-tauri/src/flatpak/portal.rs). Nothing
+      # reaches a desktop session: dbus-run-session gives the run a bus of its own as well.
+      - name: Background portal stand-in
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "flatpak::" --test-threads=1
       # Setup errors only show when the app opens: 0.3 and 0.4.0 quit at once on macOS, because a
       # platform config made a window Quayside makes itself.
       - name: Open the app for 20 seconds
