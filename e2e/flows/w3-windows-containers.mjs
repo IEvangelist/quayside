@@ -15,7 +15,8 @@ const TIMELINE = { role: "list", name: "Setting up Windows containers" };
 const step = (title) => ({ role: "listitem", hasText: title, within: TIMELINE });
 const ASPNET = "mcr.microsoft.com/dotnet/framework/aspnet:4.8.1-windowsservercore-ltsc2019";
 const NANO = "mcr.microsoft.com/windows/nanoserver:ltsc2025";
-const imageRow = (name) => ({ role: "row", name: new RegExp(name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")) });
+/** A row by its image reference; a string name matches as a substring. */
+const imageRow = (name) => ({ role: "row", name });
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only windows` runs them all. */
 export const a11y = [
