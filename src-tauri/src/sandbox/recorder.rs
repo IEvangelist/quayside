@@ -1,16 +1,23 @@
 //! The flight recorder at work, and live egress requests.
 //!
 //! While a sandbox runs, Quayside follows three things for its record (`flight`): its egress
-//! gateway's access log (`logs --follow`, handled in 250 ms batches), its writable folders (the
-//! OS's own change notifications), and its CPU and memory every 30 seconds. Which sandboxes to
-//! follow is worked out from the engine's event stream Quayside already reads, as alert rules do,
-//! so nothing runs while no sandbox does.
+//! gateway's access log, handled in 250 ms batches; its writable folders (the OS's own change
+//! notifications); and its CPU, memory, processes and network every 15 seconds. The log and the
+//! readings come through the engine's own Docker API (`api`), on two connections the recording
+//! keeps, so no process starts for a sample; where the API can't be reached, the engine's
+//! `logs --follow` and `stats` stand in until the sandbox next starts. Which sandboxes to follow is
+//! worked out from the engine's event stream Quayside already reads, as alert rules do, so nothing
+//! runs while no sandbox does.
 //!
 //! When the gateway refuses a host that isn't on the sandbox's list, Quayside asks you: the window
 //! shows a card and a notification. Allow Once puts the host on the gateway's running list until a
 //! request to it finishes, or 2 minutes pass. Always for This Sandbox adds it to the sandbox's own
 //! list. Deny keeps it out without asking again until the sandbox stops. Unanswered, it stays
 //! refused. The gateway takes each new list without restarting (`egress::reload_args`).
+
+pub(crate) mod api;
+#[cfg(test)]
+mod through_api;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -50,8 +57,12 @@ pub const EVENT_FLIGHT: &str = "sandbox://flight";
 pub const EVENT_EGRESS: &str = "sandbox://egress";
 /// How often what's been read is handled and written.
 pub const BATCH: Duration = Duration::from_millis(250);
-/// Each sample is a `stats` command, which on Windows costs about a tenth of a second of CPU.
-const SAMPLE_EVERY: Duration = Duration::from_secs(30);
+/// How often the sandbox's use is read: one request on a connection the recording keeps.
+const SAMPLE_EVERY: Duration = Duration::from_secs(15);
+/// A first reading has nothing to measure the CPU against, so the next comes this soon after it.
+const SECOND_READING: Duration = Duration::from_secs(1);
+/// How long a follow of the gateway's log waits before following it again once it ends.
+const FOLLOW_AGAIN: Duration = Duration::from_secs(2);
 /// How long an Allow Once lasts when the sandbox doesn't try again.
 pub const ONCE_FOR_MS: u64 = 120_000;
 /// Events come in bursts (a sandbox starting); what to follow is worked out once they settle.
@@ -129,6 +140,8 @@ static RUNTIME: LazyLock<Mutex<Runtime>> = LazyLock::new(Default::default);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static PENDING: AtomicU64 = AtomicU64::new(0);
 static SERIAL: AtomicU64 = AtomicU64::new(0);
+/// Why a sandbox's latest recording read it through the engine's commands, by sandbox.
+static THROUGH_COMMANDS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
 
 pub fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
@@ -383,41 +396,99 @@ fn watch_folders(s: &Sandbox, tx: &UnboundedSender<Heard>) -> Vec<notify::Recomm
     watchers
 }
 
+/// Where a follow of the gateway's log starts: the second of the last request recorded, or now.
+/// Apple's containers replay the whole log, and what's at or before that request is dropped as
+/// it arrives.
+fn since_secs(backend: &Backend, since_ms: u64) -> Option<u64> {
+    (backend.kind != EngineKind::Apple).then(|| if since_ms == 0 { now_ms() / 1000 } else { since_ms / 1000 })
+}
+
 /// `logs --follow` for the gateway, from just after the last request recorded.
 fn follow_args(backend: &Backend, s: &Sandbox, since_ms: u64) -> Vec<String> {
     let mut args = vec!["logs".to_string(), "--follow".to_string()];
-    if backend.kind != EngineKind::Apple {
-        let since = if since_ms == 0 { now_ms() / 1000 } else { since_ms / 1000 };
+    if let Some(since) = since_secs(backend, since_ms) {
         args.extend(["--since".into(), since.to_string()]);
     }
     args.push(gateway_name(&s.id));
     backend.argv(args)
 }
 
-async fn follow_gateway(backend: Backend, s: Sandbox, since_ms: u64, tx: UnboundedSender<Heard>, token: CancellationToken) {
+/// Why the sandbox's latest recording read it through the engine's commands rather than its API,
+/// if it did.
+#[cfg(test)]
+pub fn read_through_commands(id: &str) -> Option<String> {
+    THROUGH_COMMANDS.lock_safe().get(id).cloned()
+}
+
+/// From now until the sandbox next starts, its recording reads through the engine's commands: said
+/// once in the log, with why.
+fn fall_back(backend: &Backend, s: &Sandbox, why: &str) {
+    if THROUGH_COMMANDS.lock_safe().insert(s.id.clone(), why.to_string()).is_none() {
+        let engine = backend.kind.display_name();
+        let line =
+            format!("Quayside reads {}'s gateway log and use with {engine}'s commands until it next starts, since it can't read {engine}'s API: {why}", s.name);
+        crate::telemetry::warn("Flight recorder", &s.name, &line);
+    }
+}
+
+/// Follows the gateway's log from just after the last request recorded: through the engine's API,
+/// or its `logs --follow` when the API can't be reached. When the log ends, as it does when the
+/// gateway or the engine restarts, it's followed again from the last request read, so none is lost
+/// or read twice.
+async fn follow_gateway(backend: Backend, s: Sandbox, since_ms: u64, way: Option<api::Way>, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let gateway = gateway_name(&s.id);
+    let mut conn = way.map(api::Conn::new);
+    // Whether the API has answered in this recording; until it has, an error sends it to the commands.
+    let mut answered = false;
     let mut since = since_ms;
     while !token.is_cancelled() {
         let mut newest = since;
-        let _ = stream_lines(&backend.exe, &follow_args(&backend, &s, since), token.child_token(), |signal| {
-            if let Signal::Line { text, .. } = signal
-                && let Some(a) = egress::parse_access(&text)
+        let mut on_line = |text: &str| {
+            if let Some(a) = egress::parse_access(text)
                 && a.at_ms > since
             {
                 newest = newest.max(a.at_ms);
                 let _ = tx.send(Heard::Access(a));
             }
-        })
-        .await;
+        };
+        let failed = match conn.as_mut() {
+            Some(c) => match api::follow(c, &gateway, since_secs(&backend, since), &token, &mut on_line).await {
+                Ok(()) | Err(api::ApiError::Broken(_)) => {
+                    answered = true;
+                    None
+                }
+                Err(e) => (!answered && !e.missing()).then_some(e),
+            },
+            None => {
+                let _ = stream_lines(&backend.exe, &follow_args(&backend, &s, since), token.child_token(), |signal| {
+                    if let Signal::Line { text, .. } = signal {
+                        on_line(&text);
+                    }
+                })
+                .await;
+                None
+            }
+        };
         since = newest;
-        // The gateway stopped or restarted; follow it again while the sandbox is recorded.
+        if let Some(e) = failed {
+            fall_back(&backend, &s, &e.to_string());
+            conn = None;
+            continue;
+        }
         tokio::select! {
             _ = token.cancelled() => return,
-            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+            _ = tokio::time::sleep(FOLLOW_AGAIN) => {}
         }
     }
 }
 
-async fn sample(backend: Backend, s: Sandbox, tx: UnboundedSender<Heard>, token: CancellationToken) {
+/// Reads the sandbox's use every `SAMPLE_EVERY`: through the engine's API, or its `stats` when the
+/// API can't be reached.
+async fn sample(backend: Backend, s: Sandbox, way: Option<api::Way>, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let name = container_name(&s.id);
+    let mut conn = way.map(api::Conn::new);
+    let mut answered = false;
+    let mut before: Option<api::Counters> = None;
     let mut every = tokio::time::interval(SAMPLE_EVERY);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -425,7 +496,40 @@ async fn sample(backend: Backend, s: Sandbox, tx: UnboundedSender<Heard>, token:
             _ = token.cancelled() => return,
             _ = every.tick() => {}
         }
-        if let Ok(Some(stats)) = backend.stats_of(&container_name(&s.id)).await {
+        if let Some(c) = conn.as_mut() {
+            match api::stats(c, &name).await {
+                Ok(stats) if stats.is_empty() => {}
+                Ok(stats) => {
+                    answered = true;
+                    let at_ms = now_ms();
+                    let (used, counters) = stats.read(at_ms, before.as_ref());
+                    before = Some(counters);
+                    match used.cpu_pct {
+                        Some(cpu_pct) => {
+                            let _ = tx.send(Heard::Sample(Event::Sample {
+                                at_ms,
+                                cpu_pct,
+                                memory_bytes: used.memory_bytes,
+                                memory_limit_bytes: used.memory_limit_bytes,
+                                pids: used.pids,
+                                net_in_bytes: used.net_in_bytes,
+                                net_out_bytes: used.net_out_bytes,
+                            }));
+                        }
+                        None => every.reset_after(SECOND_READING),
+                    }
+                }
+                Err(e) if !answered && !e.missing() => {
+                    fall_back(&backend, &s, &e.to_string());
+                    conn = None;
+                }
+                Err(_) => {}
+            }
+            if conn.is_some() {
+                continue;
+            }
+        }
+        if let Ok(Some(stats)) = backend.stats_of(&name).await {
             let _ = tx.send(Heard::Sample(Event::Sample {
                 at_ms: now_ms(),
                 cpu_pct: stats.cpu_percent.unwrap_or_default(),
@@ -510,12 +614,18 @@ fn handle(s: &Sandbox, accesses: Vec<Access>, files: &mut HashMap<String, FileBa
 
 /// Records a running sandbox until `token` is cancelled: its gateway's log, its folders and its use.
 pub async fn record(backend: Backend, s: Sandbox, since_ms: u64, mut sink: impl Sink, token: CancellationToken) {
+    THROUGH_COMMANDS.lock_safe().remove(&s.id);
+    let way = tokio::select! {
+        _ = token.cancelled() => return,
+        way = api::way(&backend) => way,
+    };
+    let way = way.map_err(|e| fall_back(&backend, &s, &e.to_string())).ok();
     let (tx, mut rx): (UnboundedSender<Heard>, UnboundedReceiver<Heard>) = unbounded_channel();
     let mut tasks = Vec::new();
     if matches!(s.network, Network::Allow { .. }) {
-        tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, tx.clone(), token.clone())));
+        tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, way.clone(), tx.clone(), token.clone())));
     }
-    tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), tx.clone(), token.clone())));
+    tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), way, tx.clone(), token.clone())));
     let _watchers = if backend.remote().is_none() { watch_folders(&s, &tx) } else { Vec::new() };
     drop(tx);
     let (mut accesses, mut files, mut samples): (Vec<Access>, HashMap<String, FileBatch>, Vec<Event>) = (Vec::new(), HashMap::new(), Vec::new());
@@ -603,6 +713,7 @@ pub fn on_connected() {
 
 /// The sandbox was deleted: its requests and allowances go with it.
 pub fn forget(id: &str) {
+    THROUGH_COMMANDS.lock_safe().remove(id);
     let mut rt = RUNTIME.lock_safe();
     if let Some(r) = rt.recordings.remove(id) {
         r.token.cancel();

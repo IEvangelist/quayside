@@ -144,6 +144,22 @@ pub fn sandbox_access_batch(lines: &[String]) -> std::time::Duration {
     crate::sandbox::recorder::handle_lines(&s, lines, &mut Discard)
 }
 
+/// A sandbox's flight recorder reading its gateway's log through the engine's API: `body` is the
+/// log as Docker sends it, a frame for each line, read in pieces of `read` bytes as a pipe hands
+/// them over, every line taken out whole. Returns how many lines it took out.
+pub fn sandbox_demux(body: &[u8], read: usize) -> usize {
+    use crate::sandbox::recorder::api::{Demux, Layout};
+    let mut demux = Demux::new(Layout::Multiplexed);
+    let mut lines = 0;
+    for piece in body.chunks(read.max(1)) {
+        let _ = demux.push(piece, &mut |_, text| {
+            std::hint::black_box(text);
+            lines += 1;
+        });
+    }
+    lines
+}
+
 /// Reads the newest `limit` entries of a timeline file, as the Timeline tab's first page does,
 /// and returns how many it read.
 pub fn timeline_read(path: &Path, limit: usize, now: i64) -> io::Result<usize> {

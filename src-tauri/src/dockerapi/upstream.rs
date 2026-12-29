@@ -198,23 +198,39 @@ impl AsyncWrite for ProcessIo {
     }
 }
 
+/// A named pipe's client end, waiting up to 5 seconds while the pipe is busy.
 #[cfg(windows)]
-async fn open_socket(path: &str) -> io::Result<Stream> {
+pub async fn open_pipe(path: &str) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     use tokio::net::windows::named_pipe::ClientOptions;
     const ERROR_PIPE_BUSY: i32 = 231;
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         match ClientOptions::new().open(path) {
-            Ok(pipe) => return Ok(Box::new(pipe)),
+            Ok(pipe) => return Ok(pipe),
             Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(50)).await,
             Err(e) => return Err(e),
         }
     }
 }
 
+#[cfg(windows)]
+async fn open_socket(path: &str) -> io::Result<Stream> {
+    Ok(Box::new(open_pipe(path).await?))
+}
+
 #[cfg(unix)]
 async fn open_socket(path: &str) -> io::Result<Stream> {
     Ok(Box::new(tokio::net::UnixStream::connect(path).await?))
+}
+
+/// One connection on `route` that its caller keeps, rather than one from a pool: each of the
+/// flight recorder's streams (`sandbox::recorder::api`). On a process route it's a process of its
+/// own for as long as it's kept.
+pub async fn connect(route: &Route) -> io::Result<Stream> {
+    match route {
+        Route::Socket(path) => open_socket(path).await,
+        Route::Process { exe, args } => Ok(Box::new(ProcessIo::spawn(exe, args)?)),
+    }
 }
 
 /// Connections to one engine's daemon, a few kept ready when each costs a process.

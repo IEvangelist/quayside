@@ -6,7 +6,7 @@
 //! `agent_sandbox` runs what a sandbox for a coding agent adds on every engine that can run one:
 //! on its checked isolating runtime when it has one, and on its own runtime otherwise, so Docker
 //! Desktop and rootless Podman run it too. `recorder_cpu` measures the flight recorder against its
-//! budget.
+//! budget, on WSL Containers too.
 //!
 //! ```text
 //! cargo test --lib -- --ignored sandbox::live --test-threads=1
@@ -315,6 +315,7 @@ async fn agent_sandbox(b: Backend) {
         })
         .await;
         until("a CPU and memory sample is recorded", 30, || sink.any(|e| matches!(e, Event::Sample { .. }))).await;
+        assert_eq!(recorder::read_through_commands(&s.id), None, "the recorder reads through the engine's API");
 
         // The install step runs inside it with its key, and the record never holds the key.
         run_install(&b, &dir, &s, s.install.as_deref().unwrap(), &keys, &|_| {}, &cancel).await.unwrap();
@@ -392,7 +393,7 @@ impl CpuMeter {
         }
     }
 
-    fn used(&self) -> Duration {
+    fn accounting(&self) -> windows_sys::Win32::System::JobObjects::JOBOBJECT_BASIC_ACCOUNTING_INFORMATION {
         use windows_sys::Win32::System::JobObjects::*;
         // SAFETY: the buffer is the size the call is told it is.
         unsafe {
@@ -407,8 +408,18 @@ impl CpuMeter {
                     std::ptr::null_mut()
                 ) != 0
             );
-            Duration::from_nanos((info.TotalUserTime + info.TotalKernelTime) as u64 * 100)
+            info
         }
+    }
+
+    fn used(&self) -> Duration {
+        let info = self.accounting();
+        Duration::from_nanos((info.TotalUserTime + info.TotalKernelTime) as u64 * 100)
+    }
+
+    /// How many processes have run so far: this one, and every one it started since.
+    fn processes(&self) -> Option<u32> {
+        Some(self.accounting().TotalProcesses)
     }
 
     /// CPU time used so far by this process alone.
@@ -441,6 +452,11 @@ impl CpuMeter {
         Self::of(libc::RUSAGE_SELF)
     }
 
+    /// Not kept here.
+    fn processes(&self) -> Option<u32> {
+        None
+    }
+
     fn of(who: libc::c_int) -> Duration {
         // SAFETY: getrusage fills the struct it's given.
         let usage = unsafe {
@@ -454,12 +470,14 @@ impl CpuMeter {
 }
 
 /// The flight recorder's budget (docs/performance.md): following a busy sandbox for a minute costs
-/// Quayside under 2% of one core, its `logs --follow` and `stats` processes included. A busy PC or
-/// runner skews the share, so it's held only with `QUAYSIDE_LIVE_BUDGETS` set, as the other live
-/// budgets are; otherwise it's printed, and on CI it goes in the run's summary.
+/// Quayside under 2% of one core, any process it starts included, and starts no process for a
+/// sample. A busy PC or runner skews the share, so it's held only with `QUAYSIDE_LIVE_BUDGETS` set,
+/// as the other live budgets are; otherwise it's printed, and on CI it goes in the run's summary.
+/// WSL Containers can't run a sandbox, but it runs this one on its own runtime, so the recorder's
+/// way to its daemon is measured too.
 async fn recorder_cpu(b: Backend) {
-    if let Some(reason) = ports::refusal(b.kind) {
-        eprintln!("skipped: {reason}");
+    if b.kind == EngineKind::Apple {
+        eprintln!("skipped: {}", ports::refusal(b.kind).unwrap_or_default());
         return;
     }
     ensure_image(&b, CURL).await;
@@ -474,6 +492,10 @@ async fn recorder_cpu(b: Backend) {
     s.name = "quayside-live-busy".into();
     s.ports.clear();
     s.keys.clear();
+    if b.kind == EngineKind::Wslc {
+        // `wslc run` takes no swap or process limit.
+        (s.limits.swap_mb, s.limits.pids) = (None, None);
+    }
     s.approved = Some(fingerprint(&s));
     let cancel = CancellationToken::new();
     if let Err(e) = bring_up(&b, &s, &[], &|_| {}, &cancel).await {
@@ -487,8 +509,9 @@ async fn recorder_cpu(b: Backend) {
     let busy = "for n in 1 2 3 4; do (while true; do curl -s -o /dev/null -m 10 https://example.com; curl -s -o /dev/null -m 10 https://pypi.org; echo $n > /workspace/busy-$n; done) & done";
     sh(&b, &s, &format!("nohup sh -c '{busy}' > /dev/null 2>&1 &")).await;
 
+    let way = recorder::api::way(&b).await.map(|w| w.to_string()).unwrap_or_else(|e| e.to_string());
     let meter = CpuMeter::new();
-    let (before, own_before) = (meter.used(), meter.own());
+    let (before, own_before, processes_before) = (meter.used(), meter.own(), meter.processes());
     let started = Instant::now();
     let sink = Collect { events: Arc::default(), dir: dir.clone() };
     let token = CancellationToken::new();
@@ -497,16 +520,23 @@ async fn recorder_cpu(b: Backend) {
     token.cancel();
     let _ = recording.await;
     let (used, own) = (meter.used() - before, meter.own() - own_before);
+    let processes = meter.processes().zip(processes_before).map(|(after, before)| after - before);
     let wall = started.elapsed();
     let pct = |d: Duration| d.as_secs_f64() / wall.as_secs_f64() * 100.0;
     let share = pct(used);
-    let requests = sink.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Egress { .. })).count();
+    let (requests, samples) = {
+        let events = sink.events.lock().unwrap();
+        (events.iter().filter(|e| matches!(e, Event::Egress { .. })).count(), events.iter().filter(|e| matches!(e, Event::Sample { .. })).count())
+    };
+    let through = recorder::read_through_commands(&s.id);
     let line = format!(
-        "The flight recorder on {:?} followed {requests} requests in {:.0} s with {share:.2}% of one core: {:.2}% in this process and {:.2}% in the engine commands it ran.",
+        "The flight recorder on {:?} followed {requests} requests and took {samples} samples in {:.0} s with {share:.2}% of one core: {:.2}% in this process and {:.2}% in the {} it started. It read through {}.",
         b.kind,
         wall.as_secs_f64(),
         pct(own),
-        pct(used.saturating_sub(own))
+        pct(used.saturating_sub(own)),
+        processes.map_or("processes".to_string(), |n| format!("{n} processes")),
+        through.as_ref().map_or_else(|| format!("the engine's API, at {way}"), |why| format!("the engine's commands, since {why}")),
     );
     // Straight to stderr, past the test harness's capture, so a passing run's log has it, and into
     // the run's summary on CI.
@@ -523,9 +553,60 @@ async fn recorder_cpu(b: Backend) {
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(requests >= 60, "the sandbox kept its gateway busy: {requests} requests");
+    assert!(samples >= 3, "a sample every 15 seconds: {samples}");
+    assert_eq!(through, None, "the recorder reads through the engine's API");
     if std::env::var_os("QUAYSIDE_LIVE_BUDGETS").is_some() {
         assert!(share < 2.0, "the recorder used {share:.2}% of one core; its budget is 2%");
+        // One for each stream on a route that's a process, and none for a sample. On Windows, each
+        // console program comes with the console host Windows starts for it.
+        let per_program = if cfg!(windows) { 2 } else { 1 };
+        assert!(processes.is_none_or(|n| n <= 2 * per_program), "the recorder started {processes:?} processes");
     }
 }
 
-on_every_engine!(end_to_end, agent_sandbox, recorder_cpu);
+/// A container keeping one core busy reads as about one core through the engine's API, measured
+/// from one reading to the next as the recorder measures it, whatever CPU count and host time the
+/// engine reports. The engine's own documents are printed, to refresh the recorded ones the
+/// recorder's readings are checked against (`tests/fixtures/sandbox-recorder`).
+async fn busy_core(b: Backend) {
+    if b.kind == EngineKind::Apple {
+        eprintln!("skipped: Quayside answers Apple's stats itself, from Apple's CLI");
+        return;
+    }
+    ensure_image(&b, CURL).await;
+    let name = "quayside-live-busy-core";
+    let _ = b.remove(ObjectType::Container, name, true).await;
+    let run = ["run", "-d", "--name", name, "--cpus", "1", "--entrypoint", "/bin/sh", CURL, "-c", "while :; do :; done"];
+    b.run(run.map(String::from).to_vec(), ACTION_TIMEOUT).await.unwrap();
+    let result = async {
+        let way = recorder::api::way(&b).await.unwrap();
+        let mut conn = recorder::api::Conn::new(way.clone());
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let one_shot = || {
+            let way = way.clone();
+            async move { (recorder::api::stats_text(&mut recorder::api::Conn::new(way), name, false).await.unwrap().remove(0), now_ms()) }
+        };
+        let (first, first_ms) = one_shot().await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let (second, second_ms) = one_shot().await;
+        let streamed = recorder::api::stats_text(&mut conn, name, true).await.unwrap();
+        for (kind, doc) in
+            [("one-shot-1", &first), ("one-shot-2", &second)].into_iter().chain(streamed.iter().enumerate().map(|(n, d)| (["stream-1", "stream-2"][n], d)))
+        {
+            eprintln!("{:?} stats-{kind}: {doc}", b.kind);
+        }
+        let read = |doc: &str| serde_json::from_str::<recorder::api::Stats>(doc).unwrap();
+        let (_, before) = read(&first).read(first_ms, None);
+        let (used, _) = read(&second).read(second_ms, Some(&before));
+        let cpu = used.cpu_pct.expect("a reading measured against the one before has its CPU");
+        eprintln!("A container keeping one core busy read as {cpu:.1}% of one core on {:?}, through {way}.", b.kind);
+        assert!((30.0..150.0).contains(&cpu), "a busy core read as {cpu:.1}%: {used:?}");
+        assert!(used.memory_bytes > 0 && used.pids.is_some(), "{used:?}");
+        assert_eq!(streamed.len(), 2);
+    }
+    .await;
+    let _ = b.remove(ObjectType::Container, name, true).await;
+    result
+}
+
+on_every_engine!(end_to_end, agent_sandbox, recorder_cpu, busy_core);

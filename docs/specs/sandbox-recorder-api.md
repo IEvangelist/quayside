@@ -25,7 +25,7 @@ Read the gateway's log and the samples over the engine's own Docker API, so foll
 
 - Unit: the demultiplexer, with frames split at every byte offset, stderr frames, a TTY stream with no headers, and a partial line held until the rest arrives. The sample parser, from recorded responses of Docker 29 and Podman 6 (one-shot and streaming), with the numbers `docker stats` showed for the same sample. Reconnection, against a stand-in API on 127.0.0.1 (a named pipe on Windows if that's the path under test) that ends the follow mid-line and then serves the rest: every line arrives once, in order. The fallback, with the stand-in refusing connections.
 - The recorder's tests pass unchanged.
-- Live: `sandbox::live::recorder_cpu`, `end_to_end` and `agent_sandbox` on Docker Desktop and WSL Containers on the test PC (release build for `recorder_cpu`), and on CI with `live.yml` for Docker with gVisor and for rootless Podman.
+- Live: `sandbox::live::recorder_cpu`, `end_to_end` and `agent_sandbox` on Docker Desktop and WSL Containers on the test PC (release build for `recorder_cpu`), and on CI with `live.yml` for Docker with gVisor and for rootless Podman. WSL Containers can't run a sandbox, so `end_to_end` and `agent_sandbox` skip there; `recorder_cpu` runs its busy sandbox on WSL Containers' own runtime, which measures the recorder's way to that engine. `busy_core` checks on every engine that a container keeping one core busy reads as about one core, and prints the engine's own stats documents for the fixtures.
 - Bench: `sandbox_recorder/demux_10k_frames` beside `handle_10k_access_lines`.
 
 ## Performance

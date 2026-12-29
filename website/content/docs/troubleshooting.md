@@ -372,6 +372,7 @@ A [template](/docs/templates) that fails removes what it made and keeps the imag
 | _Dockerfile_ changed since you approved _name_ | Choose **What It Can Reach** in the sandbox's menu, read what it builds and approve it again |
 | The agent asks you to sign in | Its key isn't saved, or the engine is Apple's containers or a remote engine, which get no keys. Save the key on the **Ports and Limits** tab and open the terminal again, or sign in inside the sandbox |
 | Podman can't unpack the gateway's image, past the user IDs your account maps | Rootless Podman maps 65,536 user IDs unless told more. Map more in `/etc/subuid` and `/etc/subgid`, such as `yourname:100000:1000000`, run `podman system migrate`, then start the sandbox again |
+| The call log warns that the flight recorder reads a sandbox through the engine's commands | Quayside couldn't reach the engine's API, as on Linux with Podman's API socket off. The record is the same and costs more CPU. Run `systemctl --user enable --now podman.socket`, then stop the sandbox and start it again |
 
 ## A container with a GPU won't start
 

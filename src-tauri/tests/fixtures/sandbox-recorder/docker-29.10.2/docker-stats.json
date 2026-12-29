@@ -1,0 +1,72 @@
+{
+  "engine": "29.10.2",
+  "api": "1.57",
+  "shown": {
+    "no-stream": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "5.32%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.97%",
+      "MemUsage": "2.477MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 589kB",
+      "PIDs": "2"
+    },
+    "one-shot-1": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.02%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.97%",
+      "MemUsage": "2.477MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 589kB",
+      "PIDs": "2"
+    },
+    "one-shot-2": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.02%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.75%",
+      "MemUsage": "1.93MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 590kB",
+      "PIDs": "2"
+    },
+    "stream-1": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.02%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.75%",
+      "MemUsage": "1.93MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 590kB",
+      "PIDs": "2"
+    },
+    "stream-2": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "5.44%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.89%",
+      "MemUsage": "2.27MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 590kB",
+      "PIDs": "2"
+    },
+    "one-shot-pair": {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.41%",
+      "Container": "quayside-rec-stats",
+      "ID": "1a913ac0eb6d29062560c667e3c6537d067ae13ab568574353fa6590f3d69479",
+      "MemPerc": "0.75%",
+      "MemUsage": "1.93MiB / 256MiB",
+      "Name": "quayside-rec-stats",
+      "NetIO": "1.39MB / 590kB",
+      "PIDs": "2"
+    }
+  }
+}

@@ -341,7 +341,7 @@ pub fn folders_reach(backend: &Backend) -> bool {
 
 /// The address the Docker CLI reaches with `prefix`: its `--host`, its `--context`'s, `DOCKER_HOST`,
 /// or the current context's. `None` is the CLI's default, on this computer.
-fn docker_endpoint(prefix: &[String]) -> Option<String> {
+pub(crate) fn docker_endpoint(prefix: &[String]) -> Option<String> {
     let flag = |names: &[&str]| prefix.windows(2).find(|w| names.contains(&w[0].as_str())).map(|w| w[1].clone());
     if let Some(host) = flag(&["--host", "-H"]) {
         return Some(host);

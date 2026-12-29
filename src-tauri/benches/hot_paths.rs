@@ -459,7 +459,9 @@ fn devcontainers(c: &mut Criterion) {
 
 /// A sandbox's flight recorder handling its egress gateway's access log: 10,000 requests, about what
 /// a large `npm install` makes, mixed with refused hosts and the gateway's own log, in one batch.
-/// The recorder handles a batch every 250 ms, so this is far more than one batch ever holds.
+/// The recorder handles a batch every 250 ms, so this is far more than one batch ever holds. The
+/// same lines come first through the engine's API, a frame each, read 4 KB at a time: taking them
+/// out should cost less than handling them.
 fn sandbox_recorder(c: &mut Criterion) {
     let hosts = ["registry.npmjs.org", "github.com", "api.anthropic.com", "pypi.org", "objects.githubusercontent.com"];
     let lines: Vec<String> = (0..10_000u64)
@@ -473,9 +475,21 @@ fn sandbox_recorder(c: &mut Criterion) {
             }
         })
         .collect();
+    // The gateway writes requests to stdout and its own log to stderr.
+    let body: Vec<u8> = lines
+        .iter()
+        .enumerate()
+        .flat_map(|(n, line)| {
+            let stream: u8 = if n % 10 == 9 { 2 } else { 1 };
+            let len = (line.len() as u32 + 1).to_be_bytes();
+            [stream, 0, 0, 0].into_iter().chain(len).chain(line.bytes()).chain(*b"\n")
+        })
+        .collect();
+    assert_eq!(bench::sandbox_demux(&body, 4096), lines.len());
     let mut group = c.benchmark_group("sandbox_recorder");
     group.sample_size(30).throughput(Throughput::Elements(lines.len() as u64));
     group.bench_function("handle_10k_access_lines", |b| b.iter(|| bench::sandbox_access_batch(black_box(&lines))));
+    group.bench_function("demux_10k_frames", |b| b.iter(|| bench::sandbox_demux(black_box(&body), 4096)));
     group.finish();
 }
 
