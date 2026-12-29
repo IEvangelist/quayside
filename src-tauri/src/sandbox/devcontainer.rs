@@ -143,11 +143,18 @@ fn text(value: Option<&Value>) -> Option<String> {
 
 /// A path the devcontainer.json names, relative to its own folder, kept inside the project.
 fn inside(project: &Path, base: &Path, relative: &str, what: &str) -> EngineResult<PathBuf> {
-    let joined = base.join(relative);
+    let outside = || EngineError::InvalidInput(format!("The {what} {relative} is outside the project folder, so Quayside won't use it."));
+    // Settled on the text first: canonicalize opens the path, and opening `//host/share/…` makes
+    // Windows sign in to that host. The repository chooses this text.
+    let rooted = Path::new(relative).components().any(|c| matches!(c, std::path::Component::Prefix(_) | std::path::Component::RootDir));
+    let joined = crate::stacks::git::lexical(&base.join(relative));
+    if rooted || !crate::mounts::may_touch(relative) || !joined.starts_with(crate::stacks::git::lexical(project)) {
+        return Err(outside());
+    }
     let resolved = joined.canonicalize().map_err(|_| EngineError::InvalidInput(format!("The {what} {relative} isn't there.")))?;
     let root = project.canonicalize().map_err(|e| EngineError::Io(e.to_string()))?;
     if !resolved.starts_with(&root) {
-        return Err(EngineError::InvalidInput(format!("The {what} {relative} is outside the project folder, so Quayside won't use it.")));
+        return Err(outside());
     }
     Ok(resolved)
 }
@@ -374,6 +381,11 @@ mod tests {
 
         std::fs::write(&file, r#"{ "build": { "dockerfile": "Dockerfile", "context": "../.." } }"#).unwrap();
         assert!(read(&file).unwrap_err().to_string().contains("outside the project folder"));
+        // A network path is refused from its text, before anything opens it.
+        for far in ["//attacker.invalid/s/Dockerfile", r"\\\\attacker.invalid\\s\\Dockerfile", "/etc/Dockerfile"] {
+            std::fs::write(&file, format!(r#"{{ "dockerFile": "{far}" }}"#)).unwrap();
+            assert!(read(&file).unwrap_err().to_string().contains("outside the project folder"), "{far}");
+        }
         std::fs::write(&file, r#"{ "build": { "dockerfile": "Missing.Dockerfile" } }"#).unwrap();
         assert!(read(&file).unwrap_err().to_string().contains("isn't there"));
         std::fs::write(&file, r#"{ "dockerComposeFile": "compose.yaml", "service": "app" }"#).unwrap();

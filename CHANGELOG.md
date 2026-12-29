@@ -359,6 +359,7 @@ Dev containers from VS Code and the Dev Container CLI now show on the Apps page 
 - **Trust and Test Again** in **Add a Remote Engine** always tests again. Pressed while the first test was still finishing, it trusted the host key and then did nothing more.
 - A table column dragged wider than its table scrolls the table sideways. The table used to grow past the window's edge, out of reach.
 - A sandbox's network allowlist lets a connection through only by a listed name, or by an address written in a listed range. Its gateway used to accept a bare address whose reverse DNS name was on the list, and a host name with any of its addresses in a listed range, which whoever controls that name or address can arrange.
+- On Windows, Quayside no longer opens a network share named in a project's `.git` file or in a devcontainer.json path. Opening one makes Windows sign in to that host with your account.
 
 ### Other changes
 

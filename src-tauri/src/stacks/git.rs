@@ -62,14 +62,24 @@ fn main_checkout(root: &Path, git_dir: &Path) -> Checkout {
 fn linked(root: &Path, dot_git: &Path) -> Option<Checkout> {
     let text = read_small(dot_git)?;
     let pointer = text.lines().find_map(|l| l.trim().strip_prefix("gitdir:")).map(str::trim).filter(|p| !p.is_empty())?;
+    // The pointer is the project's text: `gitdir: //host/share/…` would make Windows sign in to that
+    // host as soon as anything here looked at it. Check the text before joining tidies it away.
+    if !crate::mounts::may_touch(pointer) {
+        return None;
+    }
     let git_dir = lexical(&root.join(pointer));
+    if !crate::mounts::may_touch(&git_dir.to_string_lossy()) {
+        return None;
+    }
     let (parent, name) = (git_dir.parent()?, git_dir.file_name()?.to_string_lossy().into_owned());
     if !parent.file_name().is_some_and(|n| n == "worktrees") || !git_dir.is_dir() {
         return None;
     }
-    let common = read_small(&git_dir.join("commondir"))
-        .map(|t| lexical(&git_dir.join(t.trim())))
-        .unwrap_or_else(|| parent.parent().map(Path::to_path_buf).unwrap_or_default());
+    let common = match read_small(&git_dir.join("commondir")).map(|t| t.trim().to_string()) {
+        Some(text) if !crate::mounts::may_touch(&text) => return None,
+        Some(text) => lexical(&git_dir.join(text)),
+        None => parent.parent().map(Path::to_path_buf).unwrap_or_default(),
+    };
     let repo = match common.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()) {
         Some(n) if n == ".git" || n == ".bare" => common.parent().map(Path::to_path_buf).unwrap_or(common),
         _ => common,
@@ -199,6 +209,26 @@ mod tests {
         fs::create_dir_all(root.join("orphan")).unwrap();
         fs::write(root.join("orphan").join(".git"), "gitdir: /nowhere/repo/.git/worktrees/orphan\n").unwrap();
         assert_eq!(find(&root.join("orphan")), None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_git_file_pointing_at_a_network_share_is_not_followed() {
+        let root = temp("share");
+        fake_repo(&root, &[("feature-x", "ref: refs/heads/feature/cart")]);
+        // On Windows, `//host/share/…` opens a network share and signs in to that host. On Linux and
+        // macOS the same text is a local path, so following it there would find the worktree.
+        let meta = root.join("shop").join(".git").join("worktrees").join("feature-x");
+        let local = meta.to_string_lossy().replace('\\', "/");
+        let tree = root.join("wt").join("feature-x");
+        fs::write(tree.join(".git"), format!("gitdir: //{}\n", local.trim_start_matches('/'))).unwrap();
+        assert_eq!(find(&tree), None);
+
+        // A local worktree whose `commondir` names a share isn't followed either.
+        fs::write(tree.join(".git"), format!("gitdir: {local}\n")).unwrap();
+        assert!(find(&tree).is_some());
+        fs::write(meta.join("commondir"), "//attacker.invalid/share/.git\n").unwrap();
+        assert_eq!(find(&tree), None);
         let _ = fs::remove_dir_all(&root);
     }
 
