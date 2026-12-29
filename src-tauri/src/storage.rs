@@ -108,7 +108,7 @@ async fn quayside_place(config_dir: &Path) -> Place {
     Place {
         engine: None,
         label: "Quayside".into(),
-        detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs".into(),
+        detail: "Build history, scanners, the AI runtime, downloads, the image layer cache, SBOMs and microVM sandboxes".into(),
         path: Some(places::folder().unwrap_or_else(|| config_dir.to_path_buf()).display().to_string()),
         size_bytes: Some(size),
         support: Support::Available,
@@ -166,6 +166,9 @@ impl Drop for Copies {
 }
 
 async fn move_quayside(to: Option<PathBuf>, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    if !crate::sandbox::microvm::running_ids().is_empty() {
+        return Err(EngineError::InvalidInput("Stop your microVM sandboxes first: their disks move with the data folder.".into()));
+    }
     let from = places::current(places::folder().as_deref());
     let next = places::current(to.as_deref());
     let moving: Vec<(&str, PathBuf, PathBuf)> = from.iter().zip(next.iter()).filter(|((_, old), (_, new))| old != new && old.exists()).map(|((name, old), (_, new))| (*name, old.clone(), new.clone())).collect();

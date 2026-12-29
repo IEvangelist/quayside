@@ -35,6 +35,15 @@ With **USB devices** on in **Settings** > **Labs**, containers can have this com
 - Resource saver doesn't rest a WSL distro or Podman machine with a device attached, since resting would detach it, and says so.
 - The page reads usbipd-win every 3 seconds only while it shows, and looks inside WSL only when what's attached changes. Agents list, attach and detach devices with the MCP server's new `devices` toolset, `run_container` takes `devices`, and `quayside devices` does the same in a terminal.
 
+### microVM sandboxes on Windows (Labs)
+
+With **microVM sandboxes** on in **Settings** > **Labs**, a sandbox on Windows can run in a small virtual machine of its own instead of a container, so WSL Containers and Docker Desktop get sandboxes too.
+
+- **New Sandbox** offers **OpenVMM microVM** as the kernel, with its CPUs, memory and disk. It runs Microsoft's OpenVMM on Windows Hypervisor Platform with NVX's Linux kernel and Ubuntu userland, keeps its files on a disk of its own that takes only what's written to it, and boots in a second or two.
+- The Sandboxes page shows what microVMs need: Windows Hypervisor Platform, which **Turn On…** turns on after saying it takes administrator rights and a restart, and a one-time download of about 69 MB from GitHub, each file checked against the SHA-256 Quayside pins.
+- The review, presets, keys, ports, the flight recorder, requests for unlisted hosts, snapshots, **Hand to Agent**, the MCP tools and `quayside sandbox new --microvm` all work with a microVM. Its listed hosts go through a proxy in Quayside on 127.0.0.1, and with the network off it has no network device at all.
+- Each release attaches the source of the Linux kernel and Alpine initramfs the runtime runs, with the runtime's notices.
+
 ### Local models
 
 - A **Models** page lists the model servers on this computer: Ollama, Docker Model Runner, LM Studio, Foundry Local, Podman AI Lab and llama.cpp's server. Each one shows its version, address and OpenAI-style API, and each model its size, context and a GPU lamp with a meter of the memory it needs against your GPU's. Quayside asks only servers on this computer, at 127.0.0.1 and ::1, and only while the page or AI setup is open.

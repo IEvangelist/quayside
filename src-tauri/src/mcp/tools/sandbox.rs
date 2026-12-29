@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Consent, Ctx, Job, MAX_EXEC_OUTPUT, Spec, Stop, ask_with, command_args, confirm, exec_output, operand, render, shell_word, still_active};
 use crate::{
     engine::{Backend, error::EngineError},
+    features::{self, FeatureId},
     sandbox::{
         self as sbx, Sandbox, Status,
         flight::{self, Event},
@@ -73,8 +74,15 @@ fn target(ctx: &Ctx, named: Option<&str>) -> Result<Sandbox, Stop> {
     }
 }
 
-/// The active engine's backend, when it's the one the sandbox lives on.
-fn on_engine(ctx: &Ctx, s: &Sandbox) -> Result<Backend, Stop> {
+/// The active engine's backend, when it's the one the sandbox lives on. A microVM sandbox runs
+/// without one, while its flag is on.
+fn on_engine(ctx: &Ctx, s: &Sandbox) -> Result<Option<Backend>, Stop> {
+    if s.is_microvm() {
+        if !features::enabled(FeatureId::MicrovmSandboxes) {
+            return Err(Stop::Invalid(features::refusal(FeatureId::MicrovmSandboxes)));
+        }
+        return Ok(None);
+    }
     let backend = ctx.host.backend()?;
     if backend.kind != s.engine {
         return Err(Stop::Invalid(format!(
@@ -84,14 +92,24 @@ fn on_engine(ctx: &Ctx, s: &Sandbox) -> Result<Backend, Stop> {
             backend.kind.display_name()
         )));
     }
-    Ok(backend)
+    Ok(Some(backend))
+}
+
+/// The backend after asking, as `still_active`; a microVM sandbox needs none.
+fn still_on(ctx: &Ctx, s: &Sandbox) -> Result<Option<Backend>, Stop> {
+    if s.is_microvm() { Ok(None) } else { still_active(ctx, s.engine).map(Some) }
+}
+
+/// Where a sandbox runs, as the user is asked about it.
+fn runs_on(s: &Sandbox) -> String {
+    if s.is_microvm() { "in its own microVM".into() } else { format!("on {}", s.engine.display_name()) }
 }
 
 fn described(s: &Sandbox, status: Status) -> Value {
     json!({
         "name": s.name,
         "id": s.id,
-        "engine": s.engine,
+        "engine": (!s.is_microvm()).then_some(s.engine),
         "image": s.image,
         "kernel": s.isolation.label(),
         "runtime": s.runtime,
@@ -102,6 +120,9 @@ fn described(s: &Sandbox, status: Status) -> Value {
 }
 
 async fn status(ctx: &Ctx, s: &Sandbox) -> Status {
+    if s.is_microvm() {
+        return sbx::microvm::status(&ctx.host.data_dir(), s);
+    }
     let Some(active) = ctx.host.active() else { return Status::OtherEngine };
     let containers = match ctx.host.backend() {
         Ok(backend) => backend.containers().await.unwrap_or_default(),
@@ -135,17 +156,17 @@ pub(super) async fn lifecycle(ctx: &Ctx, spec: &Spec, a: SandboxArgs, start: boo
         )));
     }
     let (title, detail) = if start {
-        (format!("Start the sandbox {}?", s.name), format!("Starts {} on {}.\n\n{}", s.name, s.engine.display_name(), sbx::reach(&s).join("\n")))
+        (format!("Start the sandbox {}?", s.name), format!("Starts {} {}.\n\n{}", s.name, runs_on(&s), sbx::reach(&s).join("\n")))
     } else {
         (format!("Stop the sandbox {}?", s.name), format!("Stops {}. Its files stay on its disk.", s.name))
     };
     ask_with(ctx, spec, s.engine, &confirm::sandbox_scope(&s.id), title, detail, None, consent).await?;
-    let backend = still_active(ctx, s.engine)?;
     // The key may have been revoked while the user was asked.
     let s = target(ctx, a.sandbox.as_deref())?;
+    let backend = still_on(ctx, &s)?;
     let dir = ctx.host.data_dir();
     if start {
-        let started = sbx::start_with(&backend, &dir, &s, &ctx.client, &|_| {}, &CancellationToken::new()).await;
+        let started = sbx::start_on(backend.as_ref(), &dir, &s, &ctx.client, &|_| {}, &CancellationToken::new()).await;
         record_tool(ctx, &s, "start_sandbox", started.is_ok(), consent);
         let started = started?;
         Ok(match started.install_error {
@@ -153,7 +174,7 @@ pub(super) async fn lifecycle(ctx: &Ctx, spec: &Spec, a: SandboxArgs, start: boo
             None => format!("Started the sandbox {}.", s.name),
         })
     } else {
-        let stopped = sbx::stop(&backend, &s).await;
+        let stopped = sbx::stop_on(backend.as_ref(), &s).await;
         record_tool(ctx, &s, "stop_sandbox", stopped.is_ok(), consent);
         stopped?;
         sbx::note(&dir, &s.id, &ctx.client, "Stopped it");
@@ -183,11 +204,11 @@ pub(super) async fn exec(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Opti
     }
     detail.push_str(&format!(":\n\n{shown}\n\n{}", sbx::reach(&s).join("\n")));
     ask_with(ctx, spec, s.engine, &confirm::sandbox_scope(&s.id), format!("Run a command in the sandbox {}?", s.name), detail, None, consent).await?;
-    let backend = still_active(ctx, s.engine)?;
     let s = target(ctx, a.sandbox.as_deref())?;
+    let backend = still_on(ctx, &s)?;
     let job = Job::start(ctx, s.engine, "task", format!("Run a command in the sandbox {}", s.name), format!("Ran a command in the sandbox {}", s.name))?;
     let began = Instant::now();
-    let result = sbx::exec(&backend, &s, &command, workdir.as_deref(), timeout).await;
+    let result = sbx::exec_on(backend.as_ref(), &s, &command, workdir.as_deref(), timeout).await;
     job.finish(&result);
     let failure = result.as_ref().err().map(ToString::to_string).unwrap_or_default();
     let (code, stdout, stderr) = match &result {
@@ -221,9 +242,9 @@ pub(super) async fn expose(ctx: &Ctx, spec: &Spec, a: ExposeArgs, consent: &mut 
         a.port, s.name
     );
     ask_with(ctx, spec, s.engine, &confirm::sandbox_scope(&s.id), format!("Open port {} of the sandbox {}?", a.port, s.name), detail, None, consent).await?;
-    let backend = still_active(ctx, s.engine)?;
     let s = target(ctx, a.sandbox.as_deref())?;
-    let opened = sbx::expose(&backend, &ctx.host.data_dir(), &s, asked, &ctx.client).await;
+    let backend = still_on(ctx, &s)?;
+    let opened = sbx::expose_on(backend.as_ref(), &ctx.host.data_dir(), &s, asked, &ctx.client).await;
     record_tool(ctx, &s, "expose_port", opened.is_ok(), consent);
     let port = opened?;
     let running = status(ctx, &s).await == Status::Running;

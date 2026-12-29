@@ -1,0 +1,92 @@
+{
+  "sandboxes": [
+    {
+      "id": "9b1f0c7e",
+      "name": "pr-review",
+      "engine": "docker",
+      "image": "nvx/ubuntu:26.04.1@v0.1.0-dev.e5d6ef54c000",
+      "runtime": null,
+      "isolation": "microVm",
+      "network": {
+        "mode": "off"
+      },
+      "shares": [
+        {
+          "host": "C:\\src\\shop",
+          "target": "/work",
+          "writable": false
+        }
+      ],
+      "createdMs": 1798500000000,
+      "approved": "563d180993abf60da3faa14ffb045b26",
+      "handoff": null,
+      "limits": {
+        "cpus": 4.0,
+        "memoryMb": 4096
+      },
+      "vm": {
+        "diskGb": 32
+      }
+    },
+    {
+      "id": "4e2d77aa",
+      "name": "claude-vm",
+      "engine": "docker",
+      "image": "nvx/ubuntu:26.04.1@v0.1.0-dev.e5d6ef54c000",
+      "runtime": null,
+      "isolation": "microVm",
+      "network": {
+        "mode": "allow",
+        "hosts": [
+          "api.anthropic.com",
+          "registry.npmjs.org",
+          "github.com",
+          "nodejs.org"
+        ]
+      },
+      "shares": [
+        {
+          "host": "C:\\src\\shop",
+          "target": "/workspace",
+          "writable": true
+        }
+      ],
+      "createdMs": 1798500100000,
+      "approved": "1e293283f6eba6ac1d8b61ae3756eee8",
+      "handoff": {
+        "keySha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+        "agent": "vscode",
+        "sinceMs": 1798500900000
+      },
+      "preset": "claude-code",
+      "keys": [
+        "ANTHROPIC_API_KEY"
+      ],
+      "install": "set -e; mkdir -p \"$HOME/.local\"; cd \"$HOME\"; busybox wget -q -O node-v22.24.0-linux-x64.tar.xz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz; echo 'd97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2  node-v22.24.0-linux-x64.tar.xz' | sha256sum -c -; busybox xz -dc node-v22.24.0-linux-x64.tar.xz | tar -x -C \"$HOME/.local\" --strip-components=1; rm node-v22.24.0-linux-x64.tar.xz; npm install -g @anthropic-ai/claude-code",
+      "installedMs": 1798500300000,
+      "workdir": "/workspace",
+      "ports": [
+        {
+          "port": 5173,
+          "hostPort": 5173
+        }
+      ],
+      "limits": {
+        "memoryMb": 4096
+      },
+      "limitsPending": true,
+      "snapshots": [
+        {
+          "id": "1",
+          "image": "snapshot-1.ext4",
+          "note": "Before the agent ran",
+          "createdMs": 1798500400000,
+          "sizeBytes": 734003200
+        }
+      ],
+      "vm": {
+        "diskGb": 16
+      }
+    }
+  ]
+}

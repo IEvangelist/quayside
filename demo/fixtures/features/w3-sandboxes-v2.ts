@@ -315,16 +315,18 @@ function sandboxShell(s: Saved, agent: boolean, send: (event: TerminalEvent) => 
   const out = (data: string) => send({ kind: "data", data });
   const cwd = s.workdir ?? "/";
   const preset = PRESETS.find((p) => p.id === s.preset);
-  const prompt = () => out(`${ESC}1;32mroot@${s.name}${ESC}0m:${ESC}1;34m${cwd}${ESC}0m# `);
+  // A microVM's commands run as its guest's own account, with /tmp as home.
+  const [user, home, mark] = s.isolation === "microVm" ? ["nvx", "/tmp", "$"] : ["root", "/root", "#"];
+  const prompt = () => out(`${ESC}1;32m${user}@${s.name}${ESC}0m:${ESC}1;34m${cwd}${ESC}0m${mark} `);
   let line = "";
-  const proxy = `http://quayside-sbx-${s.id}-gw:3128`;
+  const proxy = s.isolation === "microVm" ? "http://10.0.0.1:52417" : `http://quayside-sbx-${s.id}-gw:3128`;
 
   const run = (command: string): string => {
     const [cmd, ...args] = command.trim().split(/\s+/);
     if (!cmd) return "";
     if (cmd === "ls") return "README.md  node_modules  package.json  src  tests  vite.config.ts\r\n";
     if (cmd === "pwd") return `${cwd}\r\n`;
-    if (cmd === "env" || cmd === "printenv") return s.network.mode === "allow" ? `HTTP_PROXY=${proxy}\r\nHTTPS_PROXY=${proxy}\r\nNO_PROXY=localhost,127.0.0.1\r\nHOME=/root\r\n` : "HOME=/root\r\n";
+    if (cmd === "env" || cmd === "printenv") return s.network.mode === "allow" ? `HTTP_PROXY=${proxy}\r\nHTTPS_PROXY=${proxy}\r\nNO_PROXY=localhost,127.0.0.1\r\nHOME=${home}\r\n` : `HOME=${home}\r\n`;
     if (cmd === "node") return "v22.21.1\r\n";
     if (cmd === "npm" && args[0] === "test") return " Tests  42 passed (42)\r\n";
     if (cmd === "curl" || cmd === "wget") {

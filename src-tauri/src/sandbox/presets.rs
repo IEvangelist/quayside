@@ -108,10 +108,44 @@ pub fn preset(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id)
 }
 
+/// The Node.js a microVM sandbox's preset installs, as NVX's Ubuntu userland has none and its
+/// commands can't use a package manager: the official build, pinned by its SHA-256.
+pub const MICROVM_NODE: (&str, &str) = ("22.24.0", "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2");
+/// The host a microVM sandbox's preset downloads Node.js from, besides the preset's own hosts.
+pub const MICROVM_HOSTS: &[&str] = &["nodejs.org"];
+
+/// How a preset installs in a microVM sandbox: Node.js into the home folder, checked against its
+/// SHA-256, then the preset's own command. None for a preset that needs what the userland lacks
+/// (Aider needs Python).
+pub fn microvm_install(p: &Preset) -> Option<String> {
+    if p.image != NODE {
+        return None;
+    }
+    let (version, sha256) = MICROVM_NODE;
+    let file = format!("node-v{version}-linux-x64.tar.xz");
+    Some(format!(
+        "set -e; mkdir -p \"$HOME/.local\"; cd \"$HOME\"; busybox wget -q -O {file} https://nodejs.org/dist/v{version}/{file}; echo '{sha256}  {file}' | sha256sum -c -; busybox xz -dc {file} | tar -x -C \"$HOME/.local\" --strip-components=1; rm {file}; {}",
+        p.install
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sandbox::egress;
+
+    #[test]
+    fn a_microvm_installs_node_checked_against_its_pin_then_the_agent() {
+        let claude = preset("claude-code").unwrap();
+        let install = microvm_install(claude).unwrap();
+        assert!(install.starts_with("set -e;"), "a step that fails stops the install");
+        assert!(install.contains(&format!("https://nodejs.org/dist/v{}/node-v{}-linux-x64.tar.xz", MICROVM_NODE.0, MICROVM_NODE.0)));
+        assert!(install.contains(&format!("echo '{}  node-v", MICROVM_NODE.1)) && install.contains("sha256sum -c -"), "{install}");
+        assert!(install.ends_with(claude.install), "{install}");
+        assert!(install.len() < 2_000, "within an install command's limit");
+        assert_eq!(microvm_install(preset("aider").unwrap()), None, "no Python in the userland");
+        assert!(MICROVM_HOSTS.iter().all(|h| egress::parse_host(h).is_ok()));
+    }
 
     #[test]
     fn every_preset_is_a_sandbox_quayside_would_accept() {

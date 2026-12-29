@@ -2,15 +2,19 @@
 <!--
   SignPath artifact configuration for Quayside's Windows installers (docs/releasing.md, "Windows").
   Set it as the SignPath project's default artifact configuration. release.yml submits one GitHub
-  artifact, a ZIP of the four installers, and passes the app version as the `version` parameter.
+  artifact, a ZIP of the four installers and NVX's openvmm.exe, and passes the app version as the
+  `version` parameter and OpenVMM's product version as `openvmmVersion`.
 
   SignPath signs quayside.exe inside each MSI, then the MSI itself. The NSIS installer is signed on
-  the outside only, since SignPath can't sign the app inside it. SignPath Foundation requires the
-  product name and version restrictions on every signed file.
+  the outside only, since SignPath can't sign the app inside it. openvmm.exe is the virtual machine
+  monitor microVM sandboxes run, from the NVX release Quayside pins; the app downloads the signed
+  copy from the release. SignPath Foundation requires the product name and version restrictions on
+  every signed file.
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
     <parameter name="version" required="true" />
+    <parameter name="openvmmVersion" required="true" />
   </parameters>
   <zip-file>
     <msi-file path="Quayside_${version}_*_en-US.msi" min-matches="2" max-matches="2" subject="Quayside">
@@ -21,6 +25,9 @@
     </msi-file>
     <pe-file path="Quayside_${version}_*-setup.exe" min-matches="2" max-matches="2" product-name="Quayside" product-version="${version}">
       <authenticode-sign description="Quayside" description-url="https://ievangelist.github.io/quayside/" />
+    </pe-file>
+    <pe-file path="openvmm.exe" product-name="OpenVMM" product-version="${openvmmVersion}">
+      <authenticode-sign description="OpenVMM for Quayside's microVM sandboxes" description-url="https://ievangelist.github.io/quayside/docs/sandboxes#microvms-on-windows" />
     </pe-file>
   </zip-file>
 </artifact-configuration>

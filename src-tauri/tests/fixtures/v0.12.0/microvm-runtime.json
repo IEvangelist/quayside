@@ -1,0 +1,17 @@
+{
+  "tag": "v0.1.0-dev.e5d6ef54c000",
+  "installedMs": 1798499000000,
+  "files": [
+    ["bin/openvmm.exe", "cede26d84cde014771e90d413012133b008d4422363e6898960c248cd89be29d"],
+    ["guest/vmlinux", "5d55fb5a494015d80bafe3981d2502c10c05b4ab5338d25d29bbdc9ee513d287"],
+    ["guest/initramfs.cpio.gz", "2f2f127c7938c198a7cb75b439acc0977f79f74941fc72b8ec4b3cd6532b1fa5"],
+    ["guest/ubuntu-distro.erofs", "2d1f0b70b594ed1132d010c4af19cecc0aaff31c5ad2c169ba2f65154b9b10e2"],
+    ["LICENSE", "02f1fa1f007abde79c6ca74520d3605929c19c35f25338310487e5e4c1de3bb6"],
+    ["licenses/COPYING-LINUX", "0c2f05d6a98920563d5ddc332107b212ae530f422c0a4b598a4e53f259f526c8"],
+    ["licenses/LICENSE-OPENVMM", "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"],
+    ["THIRD_PARTY_NOTICES.md", "375051b06aa0f360bdf5ef00300b797413a3a941d19c8ca5063a0594a87ee4aa"],
+    ["SOURCE-MANIFEST.json", "95caeba329c3a9f7b3f339bf29f1d6edd274bdbcfa728957fd098c2857dd155a"],
+    ["guest/initramfs.cpio.gz.packages.json", "9d89c8dd5432fdb1b9e2e3c03741d6228b9449587173c43eb9c1f4483276b372"],
+    ["guest/ubuntu-distro.erofs.manifest.json", "5d0c6b47abed00ac6fa3fc6f03f6df793219e3d2d22f9c64333cde533ebe92b8"]
+  ]
+}

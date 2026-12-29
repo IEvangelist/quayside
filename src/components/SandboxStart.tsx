@@ -83,7 +83,7 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
             {phase.kind === "review" ? (
               <>
                 <p className="muted">
-                  <span className="mono">{sandbox.image}</span> on {engineNames[sandbox.engine]}. This is everything it can reach and change:
+                  <span className="mono">{sandbox.image}</span> {sandbox.isolation === "microVm" ? "in its own microVM" : `on ${engineNames[sandbox.engine]}`}. This is everything it can reach and change:
                 </p>
                 <ReachList lines={sandbox.reach} />
                 {sandbox.devcontainer?.features?.length ? (

@@ -39,6 +39,9 @@ jobs:
       flows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flows == 'true' }}
       perf: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.perf) || steps.filter.outputs.perf == 'true' }}
       wsl_relay: ${{ github.event_name != 'pull_request' || steps.filter.outputs.wsl_relay == 'true' }}
+      # A pull request that changes it, or a manual run; not every push to main, as it downloads
+      # NVX's release and the kernel's source.
+      microvm: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.microvm == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
@@ -46,6 +49,7 @@ jobs:
       a11y_count: ${{ steps.filter.outputs.a11y_count }}
       flows_count: ${{ steps.filter.outputs.flows_count }}
       wsl_relay_count: ${{ steps.filter.outputs.wsl_relay_count }}
+      microvm_count: ${{ steps.filter.outputs.microvm_count }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -174,6 +178,12 @@ jobs:
               - "src-tauri/Cargo.toml"
               - "src-tauri/Cargo.lock"
               - ".github/workflows/ci.yml"
+            # The microVM runtime's release files, built the way release.yml builds them.
+            microvm:
+              - "src-tauri/src/sandbox/microvm/nvx-release.json"
+              - "scripts/microvm-runtime.sh"
+              - "scripts/pe-digest.py"
+              - ".github/workflows/release.yml"
 
   web:
     needs: changes
@@ -623,9 +633,48 @@ jobs:
           # Every Windows installer carries it, and each distro turned on gets a copy.
           if [ "$size" -gt 1048576 ]; then echo "::error::The relay is $size bytes, over its 1 MiB budget."; exit 1; fi
 
+  # What a release carries for microVM sandboxes (scripts/microvm-runtime.sh): NVX's pinned release
+  # checked, its openvmm.exe for signing, and the corresponding source of its Linux kernel and
+  # Alpine initramfs built with NVX's tools. Release tags build the same; this proves a branch's
+  # pin and script before a tag needs them. Nothing is published.
+  microvm:
+    needs: changes
+    if: needs.changes.outputs.microvm == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: The pinned NVX commit
+        run: echo "commit=$(jq -er .commit src-tauri/src/sandbox/microvm/nvx-release.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/nvx
+          ref: ${{ steps.pins.outputs.commit }}
+          path: .nvx
+          persist-credentials: false
+      - name: Build the microVM runtime's release files
+        run: bash scripts/microvm-runtime.sh .nvx microvm-runtime
+      - name: Summary
+        run: |
+          {
+            echo "### The microVM runtime's release files"
+            echo
+            echo "| File | Size |"
+            echo "|---|---|"
+            find microvm-runtime -type f -printf '| %P | %s bytes |\n' | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microvm-runtime-notices
+          path: microvm-runtime/release/microvm-runtime-NOTICES.md
+          retention-days: 7
+          if-no-files-found: error
+
   ci:
     name: CI passed
-    needs: [changes, web, site, native, smoke, a11y, flows, wsl-relay]
+    needs: [changes, web, site, native, smoke, a11y, flows, wsl-relay, microvm]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -639,6 +688,7 @@ jobs:
           A11Y: ${{ needs.a11y.result }}
           FLOWS: ${{ needs.flows.result }}
           WSL_RELAY: ${{ needs.wsl-relay.result }}
+          MICROVM: ${{ needs.microvm.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
@@ -646,6 +696,7 @@ jobs:
           A11Y_COUNT: ${{ needs.changes.outputs.a11y_count }}
           FLOWS_COUNT: ${{ needs.changes.outputs.flows_count }}
           WSL_RELAY_COUNT: ${{ needs.changes.outputs.wsl_relay_count }}
+          MICROVM_COUNT: ${{ needs.changes.outputs.microvm_count }}
         run: |
           icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
           why() {
@@ -654,6 +705,9 @@ jobs:
             elif [ "${1:-0}" -gt 0 ]; then echo "$1 changed $( [ "$1" = 1 ] && echo file || echo files ) $2"
             else echo "Nothing $2 changed"; fi
           }
+          # Pushes to main skip it: it downloads NVX's release and the kernel's source.
+          microvm_why="$(why "$MICROVM_COUNT" "in the NVX pin or its scripts")"
+          if [ "$EVENT" = push ]; then microvm_why="Pull requests that change them and manual runs build them"; fi
           {
             echo "## CI"
             echo
@@ -666,6 +720,7 @@ jobs:
             echo "| Accessibility (demo app, six modes) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
             echo "| Flows (demo app, two shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
             echo "| WSL relay (Linux x64 and Arm64) | $(icon "$WSL_RELAY") | $(why "$WSL_RELAY_COUNT" "in the relay") |"
+            echo "| microVM runtime's release files | $(icon "$MICROVM") | $microvm_why |"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:

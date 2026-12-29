@@ -1,0 +1,18 @@
+{
+  "tag": "v0.1.0-dev.e5d6ef54c000",
+  "commit": "e5d6ef54c000fa886be9e696bc1ded9e38bea1f7",
+  "url": "https://github.com/microsoft/nvx/releases/download/v0.1.0-dev.e5d6ef54c000/nvx-0.1.0-windows-whp.zip",
+  "sha256": "0366404743612e6b3e03282302e1cfdc6894c44fddde1e7fa6836a9a3ea2c0d8",
+  "size": 152099095,
+  "root": "nvx-0.1.0-windows-whp",
+  "openvmm": "bin/openvmm.exe",
+  "openvmmSha256": "76ded77c7f34ef71443a4b60ec7919a2ed25906d88e5cd8a0c7fc26fba0f4af6",
+  "openvmmPeSha256": "cede26d84cde014771e90d413012133b008d4422363e6898960c248cd89be29d",
+  "signedAsset": "openvmm-v0.1.0-dev.e5d6ef54c000.exe.gz",
+  "kernel": "7.3.7",
+  "initramfs": "Alpine 3.24.1",
+  "userland": "Ubuntu 26.04.1",
+  "kernelConfig": "guest/vmlinux.config",
+  "initramfsPackages": "guest/initramfs.cpio.gz.packages.json",
+  "userlandPackages": "guest/ubuntu-distro.erofs.manifest.json"
+}

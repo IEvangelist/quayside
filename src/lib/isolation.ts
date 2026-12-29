@@ -1,6 +1,6 @@
 import type { EngineKind, IsolationKind } from "./api";
 
-export const isolationLabels: Record<IsolationKind, string> = { gvisor: "gVisor", kata: "Kata Containers", krun: "libkrun microVM", appleVm: "Apple container VM" };
+export const isolationLabels: Record<IsolationKind, string> = { gvisor: "gVisor", kata: "Kata Containers", krun: "libkrun microVM", appleVm: "Apple container VM", microVm: "OpenVMM microVM" };
 
 /** A runtime as the pickers show it: what it is, and the name the engine knows it by. */
 export function runtimeLabel(kind: IsolationKind, name: string | null): string {

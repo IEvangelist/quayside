@@ -115,7 +115,7 @@ export function EgressCards({ requests }: { requests: EgressRequest[] }) {
 }
 
 /** A start's stages as Trace a Request's step timeline: each lamp, title and its latest line. */
-export function StartSteps({ steps, sandbox, agentName, running }: { steps: RunStep[]; sandbox: Pick<Sandbox, "name" | "image" | "preset" | "install">; agentName: string | null; running: boolean }) {
+export function StartSteps({ steps, sandbox, agentName, running }: { steps: RunStep[]; sandbox: Pick<Sandbox, "name" | "image" | "preset" | "install" | "isolation">; agentName: string | null; running: boolean }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <ol className="steps trace-steps sandbox-steps" aria-label={`Starting ${sandbox.name}`} aria-busy={running || undefined}>

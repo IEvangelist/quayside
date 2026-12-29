@@ -211,6 +211,7 @@ fn agent(b: &Backend, runtime: Option<String>, folder: &Path, host_port: u16) ->
         devcontainer: None,
         snapshots: Vec::new(),
         restored: None,
+        vm: None,
     };
     s.approved = Some(fingerprint(&s));
     s
@@ -294,13 +295,13 @@ async fn agent_sandbox(b: Backend) {
         assert!(recorder::requests().iter().any(|r| r.sandbox == s.id && r.host == "pypi.org"), "pypi.org waits for an answer");
 
         // Allow Once lets the next request through, then the host is refused again.
-        recorder::answer(&b, &dir, &s, "pypi.org", Answer::Once, BY_YOU).await.unwrap();
+        recorder::answer(Some(&b), &dir, &s, "pypi.org", Answer::Once, BY_YOU).await.unwrap();
         answers(&b, &s, "https://pypi.org", "200", "allowed once, without a restart").await;
         until("the allowance is used up", 30, || recorder::allowed_once(&s.id).is_empty()).await;
         answers(&b, &s, "https://pypi.org", "000", "an allowance lasts for one request").await;
 
         // Always adds it to what the sandbox reaches, and keeps its approval.
-        recorder::answer(&b, &dir, &s, "pypi.org", Answer::Always, BY_YOU).await.unwrap();
+        recorder::answer(Some(&b), &dir, &s, "pypi.org", Answer::Always, BY_YOU).await.unwrap();
         let saved = load(&dir).into_iter().find(|x| x.id == s.id).unwrap();
         assert!(matches!(&saved.network, Network::Allow { hosts } if hosts.contains(&"pypi.org".to_string())));
         assert!(!needs_review(&saved), "a host you allowed doesn't need another review");
@@ -318,7 +319,7 @@ async fn agent_sandbox(b: Backend) {
         assert_eq!(recorder::read_through_commands(&s.id), None, "the recorder reads through the engine's API");
 
         // The install step runs inside it with its key, and the record never holds the key.
-        run_install(&b, &dir, &s, s.install.as_deref().unwrap(), &keys, &|_| {}, &cancel).await.unwrap();
+        run_install(Some(&b), &dir, &s, s.install.as_deref().unwrap(), &keys, &|_| {}, &cancel).await.unwrap();
         let record = flight::read(&dir, &s.id);
         let install = record.iter().find_map(|e| match e {
             Event::Command { by, exit_code, output, .. } if by == BY_INSTALL => Some((*exit_code, output.clone().unwrap_or_default())),

@@ -60,14 +60,19 @@ pub fn location_support(kind: EngineKind, prefix: &[String]) -> Support {
     }
 }
 
-/// The bytes in a folder and everything under it.
+/// The bytes in a folder and everything under it. A sparse file counts what it holds on the drive,
+/// as copying keeps its holes.
 pub fn dir_size(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else { return 0 };
     entries
         .flatten()
         .map(|e| match e.file_type() {
             Ok(t) if t.is_dir() => dir_size(&e.path()),
-            Ok(_) => e.metadata().map(|m| m.len()).unwrap_or(0),
+            Ok(_) => match e.metadata() {
+                Ok(m) if crate::sparse::is_sparse(&m) => crate::sparse::used_bytes(&e.path()).unwrap_or(m.len()),
+                Ok(m) => m.len(),
+                Err(_) => 0,
+            },
             Err(_) => 0,
         })
         .sum()
@@ -109,9 +114,15 @@ fn cancelled() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled")
 }
 
-/// Copies one file a chunk at a time, stopping when `stop` is set.
+/// Copies one file a chunk at a time, stopping when `stop` is set. A sparse file (a microVM's disk)
+/// stays sparse.
 fn copy_file(from: &Path, to: &Path, stop: &AtomicBool, copied: &mut u64, log: &mut dyn FnMut(u64)) -> std::io::Result<()> {
     use std::io::{Read, Write};
+    if std::fs::metadata(from).is_ok_and(|m| crate::sparse::is_sparse(&m)) {
+        let base = *copied;
+        *copied = base + crate::sparse::copy(from, to, &|| stop.load(Ordering::Relaxed), &mut |n| log(base + n))?;
+        return Ok(());
+    }
     let mut source = std::fs::File::open(from)?;
     let mut target = std::fs::File::create(to)?;
     let mut buf = vec![0u8; 8 << 20];

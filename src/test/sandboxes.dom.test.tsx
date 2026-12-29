@@ -93,6 +93,7 @@ const sandbox = (more: Partial<Sandbox> = {}): Sandbox => ({
   restored: null,
   recording: false,
   unsupported: { ports: null, snapshots: null, keys: null },
+  vm: null,
   ...more,
 });
 

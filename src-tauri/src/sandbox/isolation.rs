@@ -32,6 +32,8 @@ pub enum IsolationKind {
     Krun,
     /// Apple's `container`, which runs every container in its own VM.
     AppleVm,
+    /// A microVM Quayside runs itself on Windows Hypervisor Platform, with no engine (`sandbox::microvm`).
+    MicroVm,
 }
 
 impl IsolationKind {
@@ -41,6 +43,7 @@ impl IsolationKind {
             IsolationKind::Kata => "Kata Containers",
             IsolationKind::Krun => "libkrun microVM",
             IsolationKind::AppleVm => "Apple container VM",
+            IsolationKind::MicroVm => "OpenVMM microVM",
         }
     }
 

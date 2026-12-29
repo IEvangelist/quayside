@@ -1996,7 +1996,7 @@ export type McpJobEvent =
   | { phase: "progress"; jobId: string; progress: PullProgress }
   | { phase: "finished"; jobId: string; engine: EngineKind; status: "succeeded" | "failed" | "cancelled"; title: string; client: string; error: EngineErrorPayload | null };
 
-export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm";
+export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm" | "microVm";
 
 export interface IsolationCheck {
   ok: boolean;
@@ -2039,6 +2039,8 @@ export interface NewSandbox {
   ports?: { port: number; hostPort?: number | null }[];
   limits?: SandboxLimits;
   devcontainer?: { file: string } | null;
+  /** Run it in a microVM Quayside starts itself, instead of on the engine (`src/lib/microvm.ts`). */
+  microvm?: { diskGb?: number | null } | null;
 }
 
 export type SandboxAgent = "vscode" | "cli" | "claude";
@@ -2096,6 +2098,23 @@ export interface Sandbox {
   recording: boolean;
   /** What this engine can't do for it, with the reason. */
   unsupported: { ports: string | null; snapshots: string | null; keys: string | null };
+  /** Its microVM, for a sandbox that runs in one rather than on an engine. */
+  vm: SandboxVm | null;
+}
+
+/** A microVM sandbox's machine (`src-tauri/src/sandbox/microvm`). */
+export interface SandboxVm {
+  processors: number;
+  memoryMb: number;
+  diskGb: number;
+  /** What its disk file takes on this computer. */
+  diskBytes: number | null;
+  /** How long its last boot took, to its guest agent answering. */
+  bootMs: number | null;
+  startedMs: number | null;
+  kernel: string;
+  userland: string;
+  runtime: string;
 }
 
 export interface SandboxStarted {

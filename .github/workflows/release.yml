@@ -505,14 +505,53 @@ jobs:
           path: sbom/Quayside_*.cdx.json
           if-no-files-found: error
 
+  # The microVM runtime's part of a release (docs/releasing.md, "The microVM runtime"): NVX's
+  # openvmm.exe for sign-windows to sign, the corresponding source of the Linux kernel and Alpine
+  # initramfs NVX's release ships, built with NVX's own tools at the commit it was built from, and
+  # the runtime's notices. A dry run builds them too and publishes nothing; so does CI on a branch
+  # that changes them (ci.yml, microvm).
+  microvm-runtime:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: The pinned NVX commit
+        run: echo "commit=$(jq -er .commit src-tauri/src/sandbox/microvm/nvx-release.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/nvx
+          ref: ${{ steps.pins.outputs.commit }}
+          path: .nvx
+          persist-credentials: false
+      - name: Build the microVM runtime's release files
+        run: bash scripts/microvm-runtime.sh .nvx microvm-runtime
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microvm-openvmm
+          path: microvm-runtime/sign/openvmm.exe
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microvm-release
+          path: microvm-runtime/release/
+          retention-days: 7
+          if-no-files-found: error
+
   # SignPath signs the Windows installers once it's set up (docs/releasing.md, "Windows"): the MSI
-  # and the app inside it, and the NSIS installer on the outside. The run waits here until you
-  # approve the signing request in SignPath, then checks every signature; publish makes the
-  # updater signatures for the signed files and adds them to the release. Another signing service
-  # can take the SignPath step's place: it gets the four installers in unsigned/ and leaves them
+  # and the app inside it, and the NSIS installer on the outside, and NVX's openvmm.exe, which
+  # microVM sandboxes run (the app takes the signed copy from the release). The run waits here
+  # until you approve the signing request in SignPath, then checks every signature; publish makes
+  # the updater signatures for the signed installers and adds them to the release. Another signing
+  # service can take the SignPath step's place: it gets the five files in unsigned/ and leaves them
   # signed in signed/.
   sign-windows:
-    needs: [check, build]
+    needs: [check, build, microvm-runtime]
     if: needs.check.outputs.sign_windows == 'true'
     runs-on: windows-latest
     # Time to approve the request; GitHub ends any job after six hours.
@@ -533,16 +572,24 @@ jobs:
           pattern: installers-*-pc-windows-msvc
           path: unsigned
           merge-multiple: true
-      # One signing request, and one approval, covers both architectures.
-      - name: Installers to sign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: microvm-openvmm
+          path: unsigned
+      # One signing request, and one approval, covers both architectures and OpenVMM.
+      - id: files
+        name: Files to sign
         run: |
           $files = @(Get-ChildItem unsigned -File | Sort-Object Name)
           $files | Format-Table Name, Length -AutoSize | Out-String | Write-Host
-          $want = 'x64', 'arm64' | ForEach-Object { "Quayside_${env:VERSION}_${_}-setup.exe", "Quayside_${env:VERSION}_${_}_en-US.msi" }
+          $want = @('x64', 'arm64' | ForEach-Object { "Quayside_${env:VERSION}_${_}-setup.exe", "Quayside_${env:VERSION}_${_}_en-US.msi" }) + 'openvmm.exe'
           if (($want | Where-Object { $_ -notin $files.Name }) -or $files.Count -ne $want.Count) {
             Write-Host "::error title=Windows signing::Expected $($want -join ', '), found $($files.Name -join ', ')."
             exit 1
           }
+          # SignPath checks OpenVMM's product version against the one NVX's release was built with.
+          $openvmm = (Get-Item unsigned/openvmm.exe).VersionInfo.ProductVersion
+          "openvmm-version=$openvmm" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
           Write-Host "::notice title=Windows signing::Approve the signing request for Quayside $env:VERSION in SignPath (https://app.signpath.io). This job waits up to four hours for it."
       - id: unsigned
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -563,14 +610,26 @@ jobs:
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           # The project's default artifact configuration, packaging/signpath/artifact-configuration.xml,
-          # checks every file's name, product name and version against this.
+          # checks every file's name, product name and version against these.
           parameters: |
             version: ${{ toJSON(needs.check.outputs.version) }}
+            openvmmVersion: ${{ toJSON(steps.files.outputs.openvmm-version) }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 14400
           output-artifact-directory: signed
       - name: Check the signatures
-        run: ./scripts/verify-windows-signatures.ps1 -Path signed -Expect 4
+        run: ./scripts/verify-windows-signatures.ps1 -Path signed -Expect 4 -Programs openvmm.exe
+      # Signing adds a signature and changes nothing it covers, so the signed OpenVMM has the PE
+      # digest the app pins: the app checks it the same way before it runs it.
+      - name: Check that the signed OpenVMM is NVX's program
+        run: |
+          $want = (Get-Content -Raw src-tauri/src/sandbox/microvm/nvx-release.json | ConvertFrom-Json).openvmmPeSha256
+          $got = python scripts/pe-digest.py signed/openvmm.exe
+          if ($LASTEXITCODE -ne 0 -or $got -ne $want) {
+            Write-Host "::error title=Windows signing::The signed openvmm.exe's PE digest is $got, not the pinned $want."
+            exit 1
+          }
+          Write-Host "The signed openvmm.exe has the pinned PE digest $want."
       - name: Signing request
         if: always() && steps.signpath.outputs.signing-request-web-url != ''
         env:
@@ -586,11 +645,12 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [check, build, sbom, flatpak, sign-windows]
+    needs: [check, build, sbom, flatpak, microvm-runtime, sign-windows]
     # sign-windows runs only when SignPath signs the Windows installers, and then it has to pass.
     if: >-
       !cancelled() && needs.check.outputs.dry_run == 'false' &&
       needs.build.result == 'success' && needs.sbom.result == 'success' && needs.flatpak.result == 'success' &&
+      needs.microvm-runtime.result == 'success' &&
       (needs.sign-windows.result == 'success' || (needs.sign-windows.result == 'skipped' && needs.check.outputs.sign_windows == 'false'))
     runs-on: ubuntu-latest
     permissions:
@@ -659,8 +719,19 @@ jobs:
           pattern: flatpak-*
           path: flatpak
           merge-multiple: true
-      - name: Attach the SBOMs and Flatpak bundles
-        run: gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json flatpak/*.flatpak --clobber
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: microvm-release
+          path: microvm
+      # The app downloads it by this name from its own release (src-tauri/src/sandbox/microvm/release.rs).
+      - name: The signed OpenVMM, as microVM sandboxes download it
+        if: needs.check.outputs.sign_windows == 'true'
+        run: |
+          set -euo pipefail
+          asset="$(jq -er .signedAsset src-tauri/src/sandbox/microvm/nvx-release.json)"
+          gzip -9 -n -c windows/openvmm.exe > "microvm/$asset"
+      - name: Attach the SBOMs, Flatpak bundles and the microVM runtime's sources and notices
+        run: gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json flatpak/*.flatpak microvm/* --clobber
       - name: Publish the release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
       # Stable users read releases/latest, which skips prereleases. Preview users read a fixed
@@ -693,6 +764,7 @@ jobs:
             echo "| Channel | $( [ "$PRERELEASE" = true ] && echo Preview || echo "Stable (and Preview)" ) |"
             echo "| Updater manifest | Signed \`latest.json\` |"
             echo "| Windows installers | $( [ "$SIGN_WINDOWS" = true ] && echo "Signed through SignPath (the NSIS installer on the outside only)" || echo "Not code signed" ) |"
+            echo "| OpenVMM for microVM sandboxes | $( [ "$SIGN_WINDOWS" = true ] && echo "Signed through SignPath and attached; the app downloads it" || echo "Not signed; the app downloads NVX's copy" ) |"
             echo "| macOS app | $( [ "$SIGN_MACOS" = true ] && echo "Signed with the Developer ID certificate, notarized and stapled" || echo "Not code signed or notarized" ) |"
             echo "| Release page | $(jq -r .html_url release.json) |"
             echo

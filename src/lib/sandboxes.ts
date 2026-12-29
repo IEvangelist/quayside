@@ -38,7 +38,7 @@ export function useSandboxIsolation(engine: EngineKind | null) {
 
 // ───────────── Shapes from src-tauri/src/sandbox ─────────────
 
-export type SandboxStepKind = "build" | "pull" | "gateway" | "container" | "ports" | "install";
+export type SandboxStepKind = "build" | "pull" | "disk" | "gateway" | "container" | "ports" | "install";
 export interface SandboxStep {
   step: SandboxStepKind;
   state: "running" | "done" | "failed";
@@ -57,6 +57,10 @@ export interface SandboxPreset {
   command: string;
   limits: SandboxLimits;
   saved: { name: string; saved: boolean }[];
+  /** How it installs in a microVM, with Node.js first; null when it can't (Aider needs Python). */
+  microvmInstall: string | null;
+  /** Hosts that install downloads from, besides the preset's own. */
+  microvmHosts: string[];
 }
 
 export interface DevcontainerPlan {
@@ -267,9 +271,9 @@ export function freeName(base: string, taken: string[]): string {
   return root;
 }
 
-/** A new sandbox from an agent preset, with a project folder shared read-write at /workspace. */
-export function presetSandbox(preset: SandboxPreset, name: string, runtime: string | null, folder: string): NewSandbox {
-  return {
+/** A new sandbox from an agent preset, with a project folder shared read-write at /workspace. In a microVM it installs Node.js before the agent, and takes only memory of the preset's limits. */
+export function presetSandbox(preset: SandboxPreset, name: string, runtime: string | null, folder: string, microvm?: { diskGb: number | null }): NewSandbox {
+  const base: NewSandbox = {
     name,
     image: preset.image,
     runtime,
@@ -280,6 +284,16 @@ export function presetSandbox(preset: SandboxPreset, name: string, runtime: stri
     install: preset.install,
     workdir: WORKSPACE,
     limits: { ...preset.limits },
+  };
+  if (!microvm) return base;
+  return {
+    ...base,
+    image: "",
+    runtime: null,
+    network: { mode: "allow", hosts: [...new Set([...preset.hosts, ...preset.microvmHosts])] },
+    install: preset.microvmInstall,
+    limits: preset.limits.memoryMb != null ? { memoryMb: preset.limits.memoryMb } : {},
+    microvm: { diskGb: microvm.diskGb },
   };
 }
 
@@ -353,6 +367,17 @@ export function limitsProblem(limits: SandboxLimits): string | null {
   if (limits.memoryMb != null && !(limits.memoryMb >= 64 && limits.memoryMb <= 1 << 20)) return "Memory runs from 64 MB to 1 TB.";
   if (limits.swapMb != null && limits.memoryMb == null) return "Set memory before swap: swap is counted on top of it.";
   if (limits.pids != null && !(limits.pids >= 16 && limits.pids <= 4_194_304)) return "Allow from 16 to 4,194,304 processes.";
+  return null;
+}
+
+/** A microVM's CPU counts, as OpenVMM's microVM machine takes them. */
+export const MICROVM_CPUS = [1, 2, 4, 8] as const;
+
+/** What's wrong with a microVM's CPUs, memory and disk as typed, matching `microvm::check_limits` and `microvm::settings`. */
+export function microvmProblem(limits: SandboxLimits, diskGb: number | null): string | null {
+  if (limits.cpus != null && !(MICROVM_CPUS as readonly number[]).includes(limits.cpus)) return "A microVM takes 1, 2, 4 or 8 CPUs.";
+  if (limits.memoryMb != null && !(Number.isInteger(limits.memoryMb) && limits.memoryMb >= 256 && limits.memoryMb <= 65_536)) return "A microVM's memory runs from 256 MB to 64 GB.";
+  if (diskGb != null && !(Number.isInteger(diskGb) && diskGb >= 1 && diskGb <= 256)) return "A microVM's disk runs from 1 to 256 GB.";
   return null;
 }
 
@@ -465,17 +490,20 @@ export function applyStep(steps: RunStep[], s: SandboxStep, now: number): RunSte
   return at >= 0 ? steps.map((r, i) => (i === at ? next : r)) : [...steps, next];
 }
 
-/** What each start stage says in the step timeline. */
-export function stepTitle(step: SandboxStepKind, sandbox: Pick<Sandbox, "image" | "preset" | "install">, agentName: string | null): string {
+/** What each start stage says in the step timeline. A microVM boots and has a proxy instead of a gateway. */
+export function stepTitle(step: SandboxStepKind, sandbox: Pick<Sandbox, "image" | "preset" | "install"> & { isolation?: Sandbox["isolation"] }, agentName: string | null): string {
+  const vm = sandbox.isolation === "microVm";
   switch (step) {
     case "build":
       return "Build the devcontainer's Dockerfile";
     case "pull":
       return `Pull ${sandbox.image}`;
+    case "disk":
+      return "Make its disk";
     case "gateway":
-      return "Start the egress gateway";
+      return vm ? "Start its egress proxy" : "Start the egress gateway";
     case "container":
-      return "Start the sandbox on its own kernel";
+      return vm ? "Boot its microVM" : "Start the sandbox on its own kernel";
     case "ports":
       return "Open its ports on 127.0.0.1";
     case "install":

@@ -19,6 +19,7 @@ pub mod isolation;
 pub mod keys;
 #[cfg(test)]
 mod live;
+pub mod microvm;
 pub mod ports;
 pub mod presets;
 pub mod recorder;
@@ -286,6 +287,16 @@ pub struct Sandbox {
     /// The snapshot its container was last made from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored: Option<String>,
+    /// A microVM's disk, for a sandbox that runs in one Quayside starts itself (`microvm`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vm: Option<microvm::VmSettings>,
+}
+
+impl Sandbox {
+    /// It runs in a microVM Quayside starts itself, rather than on an engine.
+    pub fn is_microvm(&self) -> bool {
+        self.isolation == IsolationKind::MicroVm
+    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -359,14 +370,25 @@ pub fn needs_review(s: &Sandbox) -> bool {
 /// What the sandbox can reach and change, in sentences, for the review screen and for agents.
 pub fn reach(s: &Sandbox) -> Vec<String> {
     let engine = s.engine.display_name();
+    let vm = s.is_microvm();
     let mut lines = vec![match (s.isolation, s.runtime.as_deref()) {
+        (IsolationKind::MicroVm, _) => format!(
+            "Runs in a microVM of its own on Windows Hypervisor Platform, with NVX's {} kernel and {}, apart from every container engine.",
+            microvm::release::KERNEL,
+            microvm::release::USERLAND
+        ),
         (IsolationKind::AppleVm, _) => "Runs in its own VM with its own kernel, like every Apple container.".to_string(),
         (kind, Some(runtime)) => format!("Runs on its own kernel through {} ({runtime}), not on {engine}'s.", kind.label()),
         (kind, None) => format!("Runs on its own kernel through {}.", kind.label()),
     }];
     lines.push(match &s.network {
+        Network::Off if vm => "No network: its VM has no network device, so it can't reach the internet, this computer or anything else.".to_string(),
         Network::Off if s.engine == EngineKind::Apple => "No network: it's alone on a network of its own with no way out.".to_string(),
         Network::Off => "No network: it can't reach the internet, this computer or other containers.".to_string(),
+        Network::Allow { hosts } if vm => format!(
+            "Reaches only {} on ports 80 and 443, through Quayside's proxy on this computer. Programs have to use the HTTP_PROXY and HTTPS_PROXY settings Quayside gives them; the VM has no other way out.",
+            hosts.join(", ")
+        ),
         Network::Allow { hosts } => format!(
             "Reaches only {} on ports 80 and 443, through Quayside's egress gateway. Programs have to use the HTTP_PROXY and HTTPS_PROXY settings Quayside gives them; everything else is blocked.",
             hosts.join(", ")
@@ -406,7 +428,12 @@ pub fn reach(s: &Sandbox) -> Vec<String> {
     for p in &s.ports {
         lines.push(format!("Programs on this computer reach its port {} at 127.0.0.1:{}.", p.port, p.host_port));
     }
-    if let Some(limits) = s.limits.sentence() {
+    if vm {
+        let memory = microvm::memory_mb(&s.limits);
+        let cpus = microvm::processors(&s.limits);
+        let disk = s.vm.map_or(microvm::DEFAULT_DISK_GB, |v| v.disk_gb);
+        lines.push(format!("It has {cpus} CPU{}, {} of memory and a {disk} GB disk of its own.", if cpus == 1 { "" } else { "s" }, megabytes(memory)));
+    } else if let Some(limits) = s.limits.sentence() {
         lines.push(limits);
     }
     lines.push(match &s.handoff {
@@ -452,6 +479,9 @@ pub struct NewSandbox {
     pub limits: Limits,
     #[serde(default)]
     pub devcontainer: Option<NewDevSource>,
+    /// Run it in a microVM Quayside starts itself, instead of on the engine.
+    #[serde(default)]
+    pub microvm: Option<microvm::NewVm>,
     /// The devcontainer.json as Quayside read it, filled in before checking (never from the window).
     #[serde(skip)]
     pub plan: Option<devcontainer::Plan>,
@@ -474,6 +504,7 @@ impl NewSandbox {
             ports: Vec::new(),
             limits: Limits::default(),
             devcontainer: None,
+            microvm: None,
             plan: None,
         }
     }
@@ -518,14 +549,28 @@ pub fn validate(
         return Err(EngineError::InvalidInput(format!("Quayside keeps at most {MAX_SANDBOXES} sandboxes. Delete one first.")));
     }
     let id = new_id()?;
+    let vm = match new.microvm {
+        Some(asked) => {
+            if new.plan.is_some() || new.devcontainer.is_some() {
+                return Err(EngineError::Unsupported(
+                    "A microVM sandbox starts from NVX's Ubuntu image, so it can't use a devcontainer.json's image or Dockerfile. Make it on an engine instead.".into(),
+                ));
+            }
+            Some(microvm::settings(asked)?)
+        }
+        None => None,
+    };
     let built = new.plan.as_ref().and_then(|p| p.dockerfile.clone());
-    let image = if built.is_some() {
+    let image = if vm.is_some() {
+        microvm::image()
+    } else if built.is_some() {
         format!("quayside-sbx-{id}:devcontainer")
     } else {
         crate::mcp::tools::image_reference(new.image.trim()).map_err(EngineError::InvalidInput)?
     };
-    let runtime = new.runtime.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let runtime = new.runtime.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).filter(|_| vm.is_none());
     let isolation = match (engine, runtime.as_deref()) {
+        _ if vm.is_some() => IsolationKind::MicroVm,
         (EngineKind::Wslc, _) => return Err(EngineError::Unsupported(isolation::offer(engine, &[], &Default::default()).reason.unwrap_or_default())),
         (EngineKind::Apple, None) => IsolationKind::AppleVm,
         (EngineKind::Apple, Some(_)) => return Err(EngineError::InvalidInput("Apple containers are VMs already; there's no runtime to choose.".into())),
@@ -537,7 +582,7 @@ pub fn validate(
             kind
         }
     };
-    if !verified(runtime.as_deref()) {
+    if vm.is_none() && !verified(runtime.as_deref()) {
         return Err(EngineError::InvalidInput(format!(
             "Check {} on {} first, so Quayside knows it starts a container with its own kernel here.",
             runtime.as_deref().unwrap_or("isolation"),
@@ -564,10 +609,20 @@ pub fn validate(
                 "“{target}” isn't a path the sandbox can use: give a full path like /work, outside /proc, /sys and /dev."
             )));
         }
+        if vm.is_some()
+            && let Some(problem) = microvm::target_problem(&target)
+        {
+            return Err(EngineError::InvalidInput(problem));
+        }
         if shares.iter().any(|s| s.target == target) {
             return Err(EngineError::InvalidInput(format!("Two folders are shared at {target}.")));
         }
         shares.push(Share { host, target, writable: share.writable });
+    }
+    if vm.is_some()
+        && let Some(problem) = microvm::overlap(&shares)
+    {
+        return Err(EngineError::InvalidInput(problem));
     }
     let preset = match new.preset.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         Some(id) => Some(presets::preset(id).ok_or_else(|| EngineError::InvalidInput(format!("Quayside has no agent preset named {id}.")))?.id.to_string()),
@@ -588,7 +643,7 @@ pub fn validate(
     if keys.len() > keys::MAX_KEYS {
         return Err(EngineError::InvalidInput(format!("A sandbox can get at most {} keys.", keys::MAX_KEYS)));
     }
-    if !keys.is_empty() && engine == EngineKind::Apple {
+    if !keys.is_empty() && engine == EngineKind::Apple && vm.is_none() {
         return Err(EngineError::Unsupported(keys::refusal(&Backend { kind: engine, exe: Default::default(), prefix: Vec::new() }).unwrap_or_default()));
     }
     if new.env.len() > MAX_ENV {
@@ -618,11 +673,16 @@ pub fn validate(
     }
     let ports = ports::checked(&new.ports)?;
     if !ports.is_empty()
+        && vm.is_none()
         && let Some(reason) = ports::refusal(engine)
     {
         return Err(EngineError::Unsupported(reason));
     }
-    new.limits.validate(engine)?;
+    if vm.is_some() {
+        microvm::check_limits(&new.limits)?;
+    } else {
+        new.limits.validate(engine)?;
+    }
     let devcontainer = new.plan.as_ref().map(|plan| DevSource {
         file: plan.file.clone(),
         dockerfile: plan.dockerfile.clone(),
@@ -655,6 +715,7 @@ pub fn validate(
         devcontainer,
         snapshots: Vec::new(),
         restored: None,
+        vm,
     })
 }
 
@@ -917,6 +978,8 @@ async fn start_gateway(backend: &Backend, s: &Sandbox, containers: &[Container])
 pub enum StepKind {
     Build,
     Pull,
+    /// A microVM sandbox's disk, made the first time it starts.
+    Disk,
     Gateway,
     Container,
     Ports,
@@ -946,15 +1009,15 @@ impl Step {
         Step { step, state, text: None }
     }
 
-    fn line(step: StepKind, text: String) -> Step {
+    pub(crate) fn line(step: StepKind, text: String) -> Step {
         Step { step, state: StepState::Running, text: Some(text) }
     }
 }
 
-type Progress<'a> = &'a (dyn Fn(Step) + Send + Sync);
+pub(crate) type Progress<'a> = &'a (dyn Fn(Step) + Send + Sync);
 
 /// Runs `work` as one step, telling `progress` it started and how it ended.
-async fn step<T>(progress: Progress<'_>, kind: StepKind, work: impl std::future::Future<Output = EngineResult<T>>) -> EngineResult<T> {
+pub(crate) async fn step<T>(progress: Progress<'_>, kind: StepKind, work: impl std::future::Future<Output = EngineResult<T>>) -> EngineResult<T> {
     progress(Step::new(kind, StepState::Running));
     let result = work.await;
     progress(match &result {
@@ -1152,7 +1215,7 @@ pub async fn start_with(backend: &Backend, dir: &Path, s: &Sandbox, by: &str, pr
     recorder::changed();
     let mut started = Started::default();
     if let Some(install) = s.install.as_deref().filter(|_| s.installed_ms.is_none())
-        && let Err(e) = run_install(backend, dir, s, install, &values, progress, cancel).await
+        && let Err(e) = run_install(Some(backend), dir, s, install, &values, progress, cancel).await
     {
         started.install_error = Some(e.to_string());
     }
@@ -1161,7 +1224,7 @@ pub async fn start_with(backend: &Backend, dir: &Path, s: &Sandbox, by: &str, pr
 
 /// Runs the sandbox's install command inside it, records it, and marks it installed when it works.
 pub async fn run_install(
-    backend: &Backend,
+    backend: Option<&Backend>,
     dir: &Path,
     s: &Sandbox,
     install: &str,
@@ -1172,7 +1235,12 @@ pub async fn run_install(
     let command = vec!["sh".to_string(), "-c".to_string(), install.to_string()];
     let began = Instant::now();
     let at_ms = now_ms();
-    let result = step(progress, StepKind::Install, streamed(backend, exec_args(s, &command, None), StepKind::Install, progress, cancel, INSTALL_TIMEOUT)).await;
+    let result = if s.is_microvm() {
+        step(progress, StepKind::Install, microvm::streamed(s, keys, install, StepKind::Install, progress, cancel, INSTALL_TIMEOUT)).await
+    } else {
+        let backend = needs(backend)?;
+        step(progress, StepKind::Install, streamed(backend, exec_args(s, &command, None), StepKind::Install, progress, cancel, INSTALL_TIMEOUT)).await
+    };
     let masker = Masker::new(keys.iter().map(|(_, v)| v.clone()));
     let (exit_code, output) = match &result {
         Ok(tail) => (Some(0), flight::output_tail(&masker, &tail.join("\n"), "")),
@@ -1244,6 +1312,125 @@ pub fn exec_args(s: &Sandbox, command: &[String], workdir: Option<&str>) -> Vec<
 pub async fn exec(backend: &Backend, s: &Sandbox, command: &[String], workdir: Option<&str>, timeout: Duration) -> EngineResult<(cli::Captured, Option<i32>)> {
     engine_of(backend, s)?;
     cli::capture_with_code(&backend.exe, &backend.argv(exec_args(s, command, workdir)), timeout).await
+}
+
+// ───────────── On the engine or in a microVM ─────────────
+
+/// The engine's backend, for a sandbox on an engine; a microVM sandbox runs without one.
+fn needs(backend: Option<&Backend>) -> EngineResult<&Backend> {
+    backend.ok_or(EngineError::NoEngine)
+}
+
+/// Starts a reviewed sandbox all the way, on its engine or in its microVM: as `start_with`, with
+/// its disk made, its proxy started and its VM booted for a microVM.
+pub async fn start_on(
+    backend: Option<&Backend>,
+    dir: &Path,
+    s: &Sandbox,
+    by: &str,
+    progress: Progress<'_>,
+    cancel: &CancellationToken,
+) -> EngineResult<Started> {
+    if !s.is_microvm() {
+        return start_with(needs(backend)?, dir, s, by, progress, cancel).await;
+    }
+    if needs_review(s) {
+        return Err(EngineError::InvalidInput(format!("{} hasn't been reviewed. Review it on Quayside's Sandboxes page first.", s.name)));
+    }
+    microvm::start(dir, s, progress, cancel).await?;
+    if s.limits_pending {
+        change_one(dir, &s.id, |saved| {
+            saved.limits_pending = false;
+            Ok(())
+        })?;
+    }
+    note(dir, &s.id, by, "Started it");
+    let mut started = Started::default();
+    if let Some(install) = s.install.as_deref().filter(|_| s.installed_ms.is_none()) {
+        let names = s.keys.clone();
+        let values = tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default();
+        if let Err(e) = run_install(backend, dir, s, install, &values, progress, cancel).await {
+            started.install_error = Some(e.to_string());
+        }
+    }
+    Ok(started)
+}
+
+pub async fn stop_on(backend: Option<&Backend>, s: &Sandbox) -> EngineResult<()> {
+    if s.is_microvm() { microvm::stop(s).await } else { stop(needs(backend)?, s).await }
+}
+
+pub async fn remove_on(backend: Option<&Backend>, dir: &Path, s: &Sandbox) -> EngineResult<()> {
+    if s.is_microvm() { microvm::remove(dir, s).await } else { remove(needs(backend)?, s).await }
+}
+
+/// Runs one command in a running sandbox. A microVM's command gets the sandbox's keys in its
+/// environment, as a container got them when it was made.
+pub async fn exec_on(
+    backend: Option<&Backend>,
+    s: &Sandbox,
+    command: &[String],
+    workdir: Option<&str>,
+    timeout: Duration,
+) -> EngineResult<(cli::Captured, Option<i32>)> {
+    if !s.is_microvm() {
+        return exec(needs(backend)?, s, command, workdir, timeout).await;
+    }
+    let names = s.keys.clone();
+    let values = tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default();
+    microvm::exec(s, &values, command, workdir, timeout).await
+}
+
+/// Where a sandbox stands, from the engine's containers or its microVM.
+pub fn status_on(dir: &Path, s: &Sandbox, active: Option<EngineKind>, containers: &[Container]) -> Status {
+    match (s.is_microvm(), active) {
+        (true, _) => microvm::status(dir, s),
+        (false, Some(active)) => status_of(s, active, containers),
+        (false, None) => Status::OtherEngine,
+    }
+}
+
+/// Gives the egress gateway, or a microVM's proxy, the sandbox's hosts and those allowed once.
+pub async fn reload_on(backend: Option<&Backend>, s: &Sandbox, extra: &[String]) -> EngineResult<()> {
+    if s.is_microvm() {
+        microvm::reload(s, extra);
+        Ok(())
+    } else {
+        reload_gateway(needs(backend)?, s, extra).await
+    }
+}
+
+/// Opens a port of a sandbox on 127.0.0.1, at once if it's running, on its engine or in its microVM.
+pub async fn expose_on(backend: Option<&Backend>, dir: &Path, s: &Sandbox, asked: ports::NewPort, by: &str) -> EngineResult<Port> {
+    if !s.is_microvm() {
+        return expose(needs(backend)?, dir, s, asked, by).await;
+    }
+    let mut wanted: Vec<ports::NewPort> =
+        s.ports.iter().filter(|p| p.port != asked.port).map(|p| ports::NewPort { port: p.port, host_port: Some(p.host_port) }).collect();
+    wanted.push(asked);
+    let port = *ports::checked(&wanted)?.last().ok_or_else(|| EngineError::InvalidInput("Give a port.".into()))?;
+    microvm::expose(s, port).await?;
+    change_one(dir, &s.id, |saved| {
+        saved.ports.retain(|p| p.port != port.port);
+        saved.ports.push(port);
+        saved.ports.sort_by_key(|p| p.port);
+        Ok(())
+    })?;
+    note(dir, &s.id, by, &format!("Opened port {} at 127.0.0.1:{}", port.port, port.host_port));
+    Ok(port)
+}
+
+pub async fn unexpose_on(backend: Option<&Backend>, dir: &Path, s: &Sandbox, port: u16, by: &str) -> EngineResult<()> {
+    if !s.is_microvm() {
+        return unexpose(needs(backend)?, dir, s, port, by).await;
+    }
+    microvm::close_port(s, port);
+    change_one(dir, &s.id, |saved| {
+        saved.ports.retain(|p| p.port != port);
+        Ok(())
+    })?;
+    note(dir, &s.id, by, &format!("Closed port {port}"));
+    Ok(())
 }
 
 /// One word of a command as it's shown, quoted when it has to be.
@@ -1358,11 +1545,25 @@ pub struct View {
     /// Its flight recorder is following it now.
     pub recording: bool,
     pub unsupported: Unsupported,
+    /// Its microVM: CPUs, memory, disk and last boot, for a sandbox that runs in one.
+    pub vm: Option<microvm::VmView>,
 }
 
-pub fn view(s: &Sandbox, status: Status, containers: &[Container], backend: Option<&Backend>) -> View {
-    let open = |p: &Port| containers.iter().any(|c| c.name == ports::forwarder_name(&s.id, p.port) && c.state == ContainerState::Running);
+pub fn view(dir: &Path, s: &Sandbox, status: Status, containers: &[Container], backend: Option<&Backend>) -> View {
+    let vm = s.is_microvm();
+    let open = |p: &Port| {
+        if vm {
+            microvm::port_open(&s.id, p.port)
+        } else {
+            containers.iter().any(|c| c.name == ports::forwarder_name(&s.id, p.port) && c.state == ContainerState::Running)
+        }
+    };
     let own = Backend { kind: s.engine, exe: Default::default(), prefix: Vec::new() };
+    let unsupported = if vm {
+        Unsupported::default()
+    } else {
+        Unsupported { ports: ports::refusal(s.engine), snapshots: snapshots::refusal(s.engine), keys: keys::refusal(backend.unwrap_or(&own)) }
+    };
     View {
         id: s.id.clone(),
         name: s.name.clone(),
@@ -1393,24 +1594,50 @@ pub fn view(s: &Sandbox, status: Status, containers: &[Container], backend: Opti
         snapshots: s.snapshots.clone(),
         restored: s.restored.clone(),
         recording: recorder::recording(&s.id),
-        unsupported: Unsupported { ports: ports::refusal(s.engine), snapshots: snapshots::refusal(s.engine), keys: keys::refusal(backend.unwrap_or(&own)) },
+        unsupported,
+        vm: vm.then(|| microvm::view(dir, s)),
     }
 }
 
-async fn views(backend: &Backend, list: &[Sandbox]) -> EngineResult<Vec<View>> {
-    let containers = backend.containers().await?;
-    Ok(list.iter().map(|s| view(s, status_of(s, backend.kind, &containers), &containers, Some(backend))).collect())
+/// Views of every sandbox: an engine's statuses come from its containers, read only when one of
+/// its sandboxes is on it, and a microVM's from Quayside's own. A list of microVM sandboxes alone
+/// needs no engine.
+async fn views(state: &AppState, engine: EngineKind, dir: &Path, list: &[Sandbox]) -> EngineResult<Vec<View>> {
+    let backend = if list.iter().any(|s| !s.is_microvm()) { Some(state.backend_for(engine)?) } else { state.backend_for(engine).ok() };
+    let containers = match &backend {
+        Some(b) if list.iter().any(|s| !s.is_microvm() && s.engine == b.kind) => b.containers().await?,
+        _ => Vec::new(),
+    };
+    let active = backend.as_ref().map(|b| b.kind);
+    Ok(list.iter().map(|s| view(dir, s, status_on(dir, s, active, &containers), &containers, backend.as_ref())).collect())
 }
 
-async fn one(backend: &Backend, dir: &Path, id: &str) -> EngineResult<View> {
+async fn one(state: &AppState, engine: EngineKind, dir: &Path, id: &str) -> EngineResult<View> {
     let s = find(&load(dir), id)?.clone();
+    if s.is_microvm() {
+        let backend = state.backend_for(engine).ok();
+        return Ok(view(dir, &s, microvm::status(dir, &s), &[], backend.as_ref()));
+    }
+    let backend = state.backend_for(engine)?;
     let containers = backend.containers().await?;
-    Ok(view(&s, status_of(&s, backend.kind, &containers), &containers, Some(backend)))
+    Ok(view(dir, &s, status_of(&s, backend.kind, &containers), &containers, Some(&backend)))
 }
 
-/// One sandbox as the Sandboxes page shows it, for callers outside the window.
-pub async fn view_of(backend: &Backend, dir: &Path, id: &str) -> EngineResult<View> {
-    one(backend, dir, id).await
+/// One sandbox as the Sandboxes page shows it, for callers outside the window. A microVM sandbox
+/// needs no backend.
+pub async fn view_of(backend: Option<&Backend>, dir: &Path, id: &str) -> EngineResult<View> {
+    let s = find(&load(dir), id)?.clone();
+    if s.is_microvm() {
+        return Ok(view(dir, &s, microvm::status(dir, &s), &[], backend));
+    }
+    let backend = needs(backend)?;
+    let containers = backend.containers().await?;
+    Ok(view(dir, &s, status_of(&s, backend.kind, &containers), &containers, Some(backend)))
+}
+
+/// The engine's backend for a sandbox on an engine; a microVM sandbox needs none.
+fn backend_for(state: &AppState, engine: EngineKind, s: &Sandbox) -> EngineResult<Option<Backend>> {
+    if s.is_microvm() { Ok(None) } else { state.backend_for(engine).map(Some) }
 }
 
 #[crate::telemetry::command]
@@ -1428,8 +1655,8 @@ pub async fn sandbox_check(state: State<'_, AppState>, engine: EngineKind, runti
 
 #[crate::telemetry::command]
 pub async fn sandboxes_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<View>> {
-    let backend = state.backend_for(engine)?;
-    views(&backend, &load(&state.data_dir())).await
+    let dir = state.data_dir();
+    views(&state, engine, &dir, &load(&dir)).await
 }
 
 /// Reads a devcontainer.json into a new sandbox, when one is given.
@@ -1443,8 +1670,20 @@ fn with_plan(mut sandbox: NewSandbox) -> EngineResult<NewSandbox> {
 /// Saves a new sandbox. Nothing runs until the user approves its review.
 #[crate::telemetry::command]
 pub async fn sandbox_create(state: State<'_, AppState>, engine: EngineKind, sandbox: NewSandbox) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
+    if sandbox.microvm.is_some() {
+        if let Some(reason) = microvm_refusal(&dir).await {
+            return Err(EngineError::Unsupported(reason));
+        }
+        let made = change(&dir, |list| {
+            let s = validate(engine, sandbox, list, |_| false, |path| Path::new(path).is_dir())?;
+            list.push(s.clone());
+            Ok(s)
+        })?;
+        note(&dir, &made.id, BY_YOU, "Made it");
+        return one(&state, engine, &dir, &made.id).await;
+    }
+    let backend = state.backend_for(engine)?;
     let sandbox = tokio::task::spawn_blocking(move || with_plan(sandbox)).await.map_err(|e| EngineError::Io(e.to_string()))??;
     if !sandbox.keys.is_empty()
         && let Some(reason) = keys::refusal(&backend)
@@ -1458,7 +1697,13 @@ pub async fn sandbox_create(state: State<'_, AppState>, engine: EngineKind, sand
     })?;
     note(&dir, &made.id, BY_YOU, "Made it");
     let containers = backend.containers().await?;
-    Ok(view(&made, status_of(&made, engine, &containers), &containers, Some(&backend)))
+    Ok(view(&dir, &made, status_of(&made, engine, &containers), &containers, Some(&backend)))
+}
+
+/// Why a microVM sandbox can't be made or started here: the flag, the OS, the hypervisor or the runtime.
+async fn microvm_refusal(dir: &Path) -> Option<String> {
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || microvm::refusal(&dir)).await.unwrap_or_else(|e| Some(e.to_string()))
 }
 
 /// Records the approval of a review, but only if that's still the sandbox's policy.
@@ -1491,8 +1736,9 @@ pub async fn sandbox_start(
     job_id: String,
     on_progress: Channel<Step>,
 ) -> EngineResult<StartedView> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
+    let s = find(&load(&dir), &id)?.clone();
+    let backend = backend_for(&state, engine, &s)?;
     if let Some(reviewed) = approve {
         self::approve(&dir, &id, &reviewed)?;
     }
@@ -1501,50 +1747,58 @@ pub async fn sandbox_start(
     let progress = move |s: Step| {
         let _ = on_progress.send(s);
     };
-    let result = start_with(&backend, &dir, &s, BY_YOU, &progress, &cancel).await;
+    let result = start_on(backend.as_ref(), &dir, &s, BY_YOU, &progress, &cancel).await;
     state.finish_job(&job_id);
     let started = result?;
-    Ok(StartedView { sandbox: one(&backend, &dir, &id).await?, install_error: started.install_error })
+    Ok(StartedView { sandbox: one(&state, engine, &dir, &id).await?, install_error: started.install_error })
 }
 
 /// Runs a sandbox's install command again, after it failed.
 #[crate::telemetry::command]
 pub async fn sandbox_install(state: State<'_, AppState>, engine: EngineKind, id: String, job_id: String, on_progress: Channel<Step>) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
+    let backend = backend_for(&state, engine, &s)?;
+    if let Some(b) = &backend {
+        engine_of(b, &s)?;
+    }
     let install = s.install.clone().ok_or_else(|| EngineError::InvalidInput(format!("{} has no install command.", s.name)))?;
-    if status_of(&s, engine, &backend.containers().await?) != Status::Running {
+    let running = match &backend {
+        Some(b) => status_of(&s, engine, &b.containers().await?) == Status::Running,
+        None => microvm::running(&s.id),
+    };
+    if !running {
         return Err(EngineError::InvalidInput(format!("Start {} first.", s.name)));
     }
     let cancel = state.start_job(&job_id)?;
     let progress = move |s: Step| {
         let _ = on_progress.send(s);
     };
-    let result = run_install(&backend, &dir, &s, &install, &keys::values(&s.keys), &progress, &cancel).await;
+    let names = s.keys.clone();
+    let values = tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default();
+    let result = run_install(backend.as_ref(), &dir, &s, &install, &values, &progress, &cancel).await;
     state.finish_job(&job_id);
     result?;
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
 #[crate::telemetry::command]
 pub async fn sandbox_stop(state: State<'_, AppState>, engine: EngineKind, id: String) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    stop(&backend, &s).await?;
+    let backend = backend_for(&state, engine, &s)?;
+    stop_on(backend.as_ref(), &s).await?;
     note(&dir, &s.id, BY_YOU, "Stopped it");
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
 /// Deletes the sandbox, its disk, its gateway and any agent's access to it.
 #[crate::telemetry::command]
 pub async fn sandbox_remove(app: AppHandle, state: State<'_, AppState>, engine: EngineKind, id: String) -> EngineResult<()> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    remove(&backend, &s).await?;
+    let backend = backend_for(&state, engine, &s)?;
+    remove_on(backend.as_ref(), &dir, &s).await?;
     change(&dir, |list| {
         list.retain(|x| x.id != s.id);
         Ok(())
@@ -1566,25 +1820,24 @@ pub struct HandOff {
 /// without asking unless the user already chose a policy for it.
 #[crate::telemetry::command]
 pub async fn sandbox_hand_off(app: AppHandle, state: State<'_, AppState>, engine: EngineKind, id: String, agent: String) -> EngineResult<HandOff> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
+    backend_for(&state, engine, find(&load(&dir), &id)?)?;
     let key = change(&dir, |list| hand_off(list, &id, &agent))?;
     crate::mcp::allow_changes_unless_set(&app, &crate::mcp::confirm::sandbox_scope(&id))?;
     note(&dir, &id, BY_YOU, "Handed it to an agent");
-    Ok(HandOff { key, sandbox: one(&backend, &dir, &id).await? })
+    Ok(HandOff { key, sandbox: one(&state, engine, &dir, &id).await? })
 }
 
 /// Ends the agent's access: its next call is refused.
 #[crate::telemetry::command]
 pub async fn sandbox_revoke(state: State<'_, AppState>, engine: EngineKind, id: String) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     change_one(&dir, &id, |s| {
         s.handoff = None;
         Ok(())
     })?;
     note(&dir, &id, BY_YOU, "Revoked the agent's key");
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
 // ───────────── Presets, devcontainers and keys ─────────────
@@ -1596,6 +1849,9 @@ pub struct PresetView {
     pub preset: presets::Preset,
     /// Each key it reads, and whether it's saved.
     pub saved: Vec<KeyView>,
+    /// How it installs in a microVM sandbox, and the hosts that needs; none when it can't.
+    pub microvm_install: Option<String>,
+    pub microvm_hosts: &'static [&'static str],
 }
 
 /// The agent presets, with which of their keys are saved.
@@ -1604,7 +1860,12 @@ pub async fn sandbox_presets() -> EngineResult<Vec<PresetView>> {
     tokio::task::spawn_blocking(|| {
         presets::PRESETS
             .iter()
-            .map(|p| PresetView { preset: *p, saved: p.keys.iter().map(|k| KeyView { name: (*k).to_string(), saved: keys::saved_cached(k) }).collect() })
+            .map(|p| PresetView {
+                preset: *p,
+                saved: p.keys.iter().map(|k| KeyView { name: (*k).to_string(), saved: keys::saved_cached(k) }).collect(),
+                microvm_install: presets::microvm_install(p),
+                microvm_hosts: presets::MICROVM_HOSTS,
+            })
             .collect()
     })
     .await
@@ -1702,29 +1963,48 @@ pub async fn unexpose(backend: &Backend, dir: &Path, s: &Sandbox, port: u16, by:
 
 #[crate::telemetry::command]
 pub async fn sandbox_expose(state: State<'_, AppState>, engine: EngineKind, id: String, port: u16, host_port: Option<u16>) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    expose(&backend, &dir, &s, ports::NewPort { port, host_port }, BY_YOU).await?;
-    one(&backend, &dir, &id).await
+    let backend = backend_for(&state, engine, &s)?;
+    expose_on(backend.as_ref(), &dir, &s, ports::NewPort { port, host_port }, BY_YOU).await?;
+    one(&state, engine, &dir, &id).await
 }
 
 #[crate::telemetry::command]
 pub async fn sandbox_unexpose(state: State<'_, AppState>, engine: EngineKind, id: String, port: u16) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    unexpose(&backend, &dir, &s, port, BY_YOU).await?;
-    one(&backend, &dir, &id).await
+    let backend = backend_for(&state, engine, &s)?;
+    unexpose_on(backend.as_ref(), &dir, &s, port, BY_YOU).await?;
+    one(&state, engine, &dir, &id).await
+}
+
+/// Changes a microVM sandbox's CPUs and memory, which its VM takes when it next starts.
+fn vm_limits_set(dir: &Path, s: &Sandbox, limits: Limits) -> EngineResult<()> {
+    microvm::check_limits(&limits)?;
+    let pending = microvm::running(&s.id);
+    change_one(dir, &s.id, |saved| {
+        saved.limits = limits;
+        saved.limits_pending = pending;
+        Ok(())
+    })?;
+    let (cpus, memory) = (microvm::processors(&limits), megabytes(microvm::memory_mb(&limits)));
+    let sentence = format!("Gave it {cpus} CPU{} and {memory} of memory.", if cpus == 1 { "" } else { "s" });
+    note(dir, &s.id, BY_YOU, &if pending { format!("{sentence} It takes them when it next starts.") } else { sentence });
+    Ok(())
 }
 
 /// Changes a sandbox's limits. An existing container takes them through `update`; a running one
 /// whose runtime can't change them live gets them before it next starts.
 #[crate::telemetry::command]
 pub async fn sandbox_limits_set(state: State<'_, AppState>, engine: EngineKind, id: String, limits: Limits) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
+    if s.is_microvm() {
+        vm_limits_set(&dir, &s, limits)?;
+        return one(&state, engine, &dir, &id).await;
+    }
+    let backend = state.backend_for(engine)?;
     engine_of(&backend, &s)?;
     limits.validate(engine)?;
     if engine == EngineKind::Apple {
@@ -1749,10 +2029,10 @@ pub async fn sandbox_limits_set(state: State<'_, AppState>, engine: EngineKind, 
     })?;
     let sentence = limits.sentence().unwrap_or_else(|| "Cleared its limits".into());
     note(&dir, &id, BY_YOU, &if pending { format!("{sentence} It takes them when it next starts.") } else { sentence });
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
-/// Takes a snapshot of a running sandbox's disk.
+/// Takes a snapshot of a running sandbox's disk, or a stopped microVM's.
 #[crate::telemetry::command]
 pub async fn sandbox_snapshot_take(
     state: State<'_, AppState>,
@@ -1762,18 +2042,37 @@ pub async fn sandbox_snapshot_take(
     job_id: String,
     on_progress: Channel<u64>,
 ) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
     let note_text = snapshots::note_ok(&note)?;
     if s.snapshots.len() >= snapshots::MAX_SNAPSHOTS {
         return Err(EngineError::InvalidInput(format!("{} has {} snapshots already. Delete one first.", s.name, snapshots::MAX_SNAPSHOTS)));
     }
+    let number = snapshots::next_number(&s);
+    if s.is_microvm() {
+        let cancel = state.start_job(&job_id)?;
+        let result = microvm::snapshot_take(&dir, &s, number, &cancel).await;
+        state.finish_job(&job_id);
+        let (file, size) = result?;
+        let _ = on_progress.send(size);
+        change_one(&dir, &id, |saved| {
+            saved.snapshots.push(Snapshot {
+                id: number.to_string(),
+                image: file.clone(),
+                note: note_text.clone(),
+                created_ms: now_ms(),
+                size_bytes: Some(size),
+            });
+            Ok(())
+        })?;
+        self::note(&dir, &id, BY_YOU, &format!("Took snapshot {number}"));
+        return one(&state, engine, &dir, &id).await;
+    }
+    let backend = state.backend_for(engine)?;
+    engine_of(&backend, &s)?;
     if status_of(&s, engine, &backend.containers().await?) != Status::Running {
         return Err(EngineError::InvalidInput(format!("Start {} first: a snapshot is read from inside it.", s.name)));
     }
-    let number = snapshots::next_number(&s);
     let reference = snapshots::image_ref(&s.id, number);
     let cancel = state.start_job(&job_id)?;
     let result = snapshots::take(&backend, &s, &base_image(&s), &reference, &cancel, |bytes| {
@@ -1788,10 +2087,11 @@ pub async fn sandbox_snapshot_take(
         Ok(())
     })?;
     self::note(&dir, &id, BY_YOU, &format!("Took snapshot {number}"));
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
-/// Makes the sandbox's container again from a snapshot. What changed on its disk since is lost.
+/// Makes the sandbox's container again from a snapshot, or puts a microVM's disk back as it was,
+/// and starts it. What changed on its disk since is lost.
 #[crate::telemetry::command]
 pub async fn sandbox_snapshot_restore(
     state: State<'_, AppState>,
@@ -1801,17 +2101,21 @@ pub async fn sandbox_snapshot_restore(
     job_id: String,
     on_progress: Channel<Step>,
 ) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
-    if let Some(reason) = snapshots::refusal(engine) {
-        return Err(EngineError::Unsupported(reason));
-    }
     let snap = s.snapshots.iter().find(|x| x.id == snapshot).cloned().ok_or_else(|| EngineError::InvalidInput("That snapshot was deleted.".into()))?;
-    let containers = backend.containers().await?;
-    if containers.iter().any(|c| c.name == container_name(&s.id)) {
-        backend.remove(ObjectType::Container, &container_name(&s.id), true).await?;
+    let backend = backend_for(&state, engine, &s)?;
+    if let Some(backend) = &backend {
+        engine_of(backend, &s)?;
+        if let Some(reason) = snapshots::refusal(engine) {
+            return Err(EngineError::Unsupported(reason));
+        }
+        let containers = backend.containers().await?;
+        if containers.iter().any(|c| c.name == container_name(&s.id)) {
+            backend.remove(ObjectType::Container, &container_name(&s.id), true).await?;
+        }
+    } else {
+        microvm::snapshot_restore(&dir, &s, &snap.image).await?;
     }
     let restored = change_one(&dir, &id, |saved| {
         saved.restored = Some(snap.id.clone());
@@ -1822,23 +2126,27 @@ pub async fn sandbox_snapshot_restore(
     let progress = move |s: Step| {
         let _ = on_progress.send(s);
     };
-    let result = start_with(&backend, &dir, &restored, BY_YOU, &progress, &cancel).await;
+    let result = start_on(backend.as_ref(), &dir, &restored, BY_YOU, &progress, &cancel).await;
     state.finish_job(&job_id);
     result?;
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
 #[crate::telemetry::command]
 pub async fn sandbox_snapshot_delete(state: State<'_, AppState>, engine: EngineKind, id: String, snapshot: String) -> EngineResult<View> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
     let snap = s.snapshots.iter().find(|x| x.id == snapshot).cloned().ok_or_else(|| EngineError::InvalidInput("That snapshot was deleted.".into()))?;
-    if s.restored.as_deref() == Some(snap.id.as_str()) && backend.containers().await?.iter().any(|c| c.name == container_name(&s.id)) {
-        return Err(EngineError::InvalidInput(format!("{} runs from this snapshot. Restore another one first, or delete the sandbox.", s.name)));
+    if s.is_microvm() {
+        microvm::snapshot_delete(&dir, &s, &snap.image);
+    } else {
+        let backend = state.backend_for(engine)?;
+        engine_of(&backend, &s)?;
+        if s.restored.as_deref() == Some(snap.id.as_str()) && backend.containers().await?.iter().any(|c| c.name == container_name(&s.id)) {
+            return Err(EngineError::InvalidInput(format!("{} runs from this snapshot. Restore another one first, or delete the sandbox.", s.name)));
+        }
+        let _ = backend.untag(&snap.image).await;
     }
-    let _ = backend.untag(&snap.image).await;
     change_one(&dir, &id, |saved| {
         saved.snapshots.retain(|x| x.id != snap.id);
         if saved.restored.as_deref() == Some(snap.id.as_str()) {
@@ -1847,7 +2155,7 @@ pub async fn sandbox_snapshot_delete(state: State<'_, AppState>, engine: EngineK
         Ok(())
     })?;
     note(&dir, &id, BY_YOU, &format!("Deleted snapshot {}", snap.id));
-    one(&backend, &dir, &id).await
+    one(&state, engine, &dir, &id).await
 }
 
 // ───────────── The flight record ─────────────
@@ -1936,11 +2244,13 @@ pub async fn sandbox_egress_answer(
     host: String,
     answer: recorder::Answer,
 ) -> EngineResult<Vec<recorder::EgressRequest>> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
-    recorder::answer(&backend, &dir, &s, &host, answer, BY_YOU).await?;
+    let backend = backend_for(&state, engine, &s)?;
+    if let Some(b) = &backend {
+        engine_of(b, &s)?;
+    }
+    recorder::answer(backend.as_ref(), &dir, &s, &host, answer, BY_YOU).await?;
     Ok(recorder::requests())
 }
 
@@ -1961,10 +2271,12 @@ pub async fn sandbox_terminal_open(
     agent: bool,
     on_event: Channel<crate::terminal::TerminalEvent>,
 ) -> EngineResult<()> {
-    let backend = state.backend_for(engine)?;
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
-    engine_of(&backend, &s)?;
+    let backend = backend_for(&state, engine, &s)?;
+    if let Some(b) = &backend {
+        engine_of(b, &s)?;
+    }
     let command = agent.then(|| s.preset.as_deref().and_then(presets::preset).map(|p| p.command)).flatten();
     if agent && command.is_none() {
         return Err(EngineError::InvalidInput(format!("{} has no agent to run.", s.name)));
@@ -1975,11 +2287,21 @@ pub async fn sandbox_terminal_open(
         None => crate::terminal::SHELL_PICKER.to_string(),
     };
     // The keys saved now: a key saved or replaced since the container was made reaches the agent this way.
-    let values = if keys::refusal(&backend).is_none() {
+    let values = if backend.as_ref().is_none_or(|b| keys::refusal(b).is_none()) {
         let names = s.keys.clone();
         tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default()
     } else {
         Vec::new()
+    };
+    let what = command.map_or_else(|| "Opened a terminal".to_string(), |c| format!("Opened a terminal running {c}"));
+    let (closed_dir, closed_id) = (dir.clone(), s.id.clone());
+    let closed = move || {
+        note(&closed_dir, &closed_id, BY_YOU, "Closed the terminal");
+    };
+    let Some(backend) = backend else {
+        microvm::terminal(app, &terminals, &s, &values, &script, session_id, cols, rows, on_event, closed)?;
+        note(&dir, &s.id, BY_YOU, &what);
+        return Ok(());
     };
     let mut args = vec!["exec".to_string(), "-it".to_string()];
     for (name, _) in &values {
@@ -1990,12 +2312,8 @@ pub async fn sandbox_terminal_open(
     }
     args.extend([container_name(&s.id), "sh".into(), "-c".into(), script]);
     let argv = backend.argv(args);
-    let what = command.map_or_else(|| "Opened a terminal".to_string(), |c| format!("Opened a terminal running {c}"));
     note(&dir, &s.id, BY_YOU, &what);
-    let (closed_dir, closed_id) = (dir.clone(), s.id.clone());
-    crate::terminal::open_session_with(app, &terminals, &backend.exe, &argv, &keys::child_env(&backend, &values), session_id, cols, rows, on_event, move || {
-        note(&closed_dir, &closed_id, BY_YOU, "Closed the terminal");
-    })
+    crate::terminal::open_session_with(app, &terminals, &backend.exe, &argv, &keys::child_env(&backend, &values), session_id, cols, rows, on_event, closed)
 }
 
 #[cfg(test)]
@@ -2317,7 +2635,7 @@ pub(crate) mod tests {
         forwarder.name = ports::forwarder_name(&s.id, 3000);
         let mut with_port = s.clone();
         with_port.ports = vec![Port { port: 3000, host_port: 3000 }, Port { port: 4000, host_port: 4000 }];
-        let shown = view(&with_port, Status::Running, &[forwarder], None);
+        let shown = view(&std::env::temp_dir(), &with_port, Status::Running, &[forwarder], None);
         assert_eq!(shown.ports.iter().map(|p| (p.port, p.open)).collect::<Vec<_>>(), [(3000, true), (4000, false)]);
     }
 
@@ -2350,6 +2668,92 @@ pub(crate) mod tests {
         assert_eq!((source.dockerfile.as_deref(), source.features.len()), (Some("C:\\src\\api\\.devcontainer\\Dockerfile"), 1));
         assert_eq!(dev.approved.as_deref(), Some(fingerprint(dev).as_str()));
         assert_eq!(dev.env, vec![EnvPair { key: "NODE_ENV".into(), value: "development".into() }]);
+    }
+
+    #[test]
+    fn reads_microvm_sandboxes_saved_by_0_12_0() {
+        let saved: Saved = persist::fixtures::load("v0.12.0/sandboxes-microvm.json");
+        let review = find(&saved.sandboxes, "pr-review").unwrap();
+        assert!(review.is_microvm() && review.runtime.is_none());
+        assert_eq!((review.vm, review.limits.cpus, review.limits.memory_mb), (Some(microvm::VmSettings { disk_gb: 32 }), Some(4.0), Some(4096)));
+        assert_eq!(review.approved.as_deref(), Some(fingerprint(review).as_str()), "a reviewed microVM's fingerprint never changes");
+        let claude = find(&saved.sandboxes, "claude-vm").unwrap();
+        assert_eq!((claude.preset.as_deref(), claude.vm, claude.limits_pending), (Some("claude-code"), Some(microvm::VmSettings { disk_gb: 16 }), true));
+        assert_eq!(claude.snapshots[0].image, "snapshot-1.ext4", "a microVM's snapshot is a copy of its disk");
+        assert_eq!(claude.approved.as_deref(), Some(fingerprint(claude).as_str()));
+        assert!(claude.handoff.is_some() && claude.install.as_deref().is_some_and(|i| i.contains("nodejs.org")));
+    }
+
+    fn vm(name: &str) -> NewSandbox {
+        NewSandbox { microvm: Some(microvm::NewVm::default()), ..NewSandbox::plain(name, "", Some("runsc"), Network::Off, Vec::new()) }
+    }
+
+    #[test]
+    fn a_microvm_sandbox_runs_nvxs_ubuntu_with_whole_cpus_and_a_disk_of_its_own() {
+        // A microVM needs no verified runtime: it brings its own kernel.
+        let s = validate(EngineKind::Wslc, vm("pr"), &[], |_| false, |p| Path::new(p).is_dir()).unwrap();
+        assert!(s.is_microvm() && s.runtime.is_none() && s.image.starts_with("nvx/ubuntu:26.04.1@"), "{s:?}");
+        assert_eq!(s.vm, Some(microvm::VmSettings { disk_gb: microvm::DEFAULT_DISK_GB }));
+        assert!(needs_review(&s), "nothing runs before the review");
+
+        let make = |n: NewSandbox| validate(EngineKind::Docker, n, &[], |_| false, |p| Path::new(p).is_dir());
+        assert!(make(NewSandbox { image: "--privileged".into(), ..vm("a") }).is_ok(), "the image isn't asked for, so nothing typed there runs");
+        assert!(make(NewSandbox { limits: Limits { cpus: Some(3.0), ..Limits::default() }, ..vm("a") }).unwrap_err().to_string().contains("1, 2, 4 or 8"));
+        assert!(matches!(make(NewSandbox { limits: Limits { pids: Some(64), ..Limits::default() }, ..vm("a") }), Err(EngineError::Unsupported(_))));
+        assert!(make(NewSandbox { microvm: Some(microvm::NewVm { disk_gb: Some(1000) }), ..vm("a") }).is_err());
+        let dev = NewSandbox { devcontainer: Some(NewDevSource { file: folder() }), ..vm("a") };
+        assert!(matches!(make(dev), Err(EngineError::Unsupported(r)) if r.contains("devcontainer.json")));
+
+        let share = |target: &str| NewSandbox { shares: vec![Share { host: folder(), target: target.into(), writable: false }], ..vm("a") };
+        assert!(make(share("/work")).is_ok());
+        assert!(make(share("/etc")).unwrap_err().to_string().contains("microVM's own system"));
+        let nested = NewSandbox {
+            shares: vec![
+                Share { host: folder(), target: "/a".into(), writable: false },
+                Share { host: std::env::temp_dir().join(".").display().to_string(), target: "/b".into(), writable: false },
+            ],
+            ..vm("a")
+        };
+        assert!(make(nested).is_err(), "one VM can't share a folder twice");
+
+        // Keys and ports work in a microVM on any engine, Apple's included.
+        let apple = validate(
+            EngineKind::Apple,
+            NewSandbox { keys: vec!["GH_TOKEN".into()], ports: vec![ports::NewPort { port: 3000, host_port: None }], ..vm("b") },
+            &[],
+            |_| false,
+            |_| true,
+        );
+        assert!(apple.is_ok(), "{apple:?}");
+    }
+
+    #[test]
+    fn a_microvms_review_names_its_kernel_proxy_and_machine() {
+        let mut s = validate(EngineKind::Docker, vm("pr"), &[], |_| false, |_| true).unwrap();
+        let off = reach(&s);
+        assert!(
+            off[0].contains("microVM of its own") && off[0].contains(microvm::release::KERNEL) && off[0].contains("apart from every container engine"),
+            "{off:?}"
+        );
+        assert!(off[1].contains("no network device"), "{off:?}");
+        assert!(off.iter().any(|l| l == "It has 2 CPUs, 2 GB of memory and a 16 GB disk of its own."), "{off:?}");
+        s.network = Network::Allow { hosts: vec!["github.com".into()] };
+        s.limits = Limits { cpus: Some(1.0), memory_mb: Some(512), ..Limits::default() };
+        s.vm = Some(microvm::VmSettings { disk_gb: 4 });
+        let open = reach(&s);
+        assert!(open[1].contains("github.com") && open[1].contains("Quayside's proxy on this computer"), "{open:?}");
+        assert!(open.iter().any(|l| l == "It has 1 CPU, 512 MB of memory and a 4 GB disk of its own."), "{open:?}");
+
+        // Its disk size, CPUs and memory don't widen what it reaches; its network does.
+        let mut approved = s.clone();
+        approved.approved = Some(fingerprint(&approved));
+        let mut bigger = approved.clone();
+        bigger.vm = Some(microvm::VmSettings { disk_gb: 64 });
+        bigger.limits = Limits { cpus: Some(8.0), memory_mb: Some(16384), ..Limits::default() };
+        assert!(!needs_review(&bigger));
+        let mut wider = approved.clone();
+        wider.network = Network::Allow { hosts: vec!["github.com".into(), "pypi.org".into()] };
+        assert!(needs_review(&wider));
     }
 
     #[test]

@@ -62,14 +62,27 @@ export function sandboxCheck(engine: EngineKind, runtime: string | null): Sandbo
 const NODE = "docker.io/library/node:22-bookworm";
 const PYTHON = "docker.io/library/python:3.12-bookworm";
 const AGENT_LIMITS: SandboxLimits = { memoryMb: 4096, swapMb: 0, pids: 2048 };
+/** The Node.js a preset installs in a microVM first, as `presets::microvm_install` pins it. */
+const MICROVM_NODE = ["22.24.0", "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"] as const;
+const microvmInstall = (install: string) => {
+  const [version, sha256] = MICROVM_NODE;
+  const file = `node-v${version}-linux-x64.tar.xz`;
+  return `set -e; mkdir -p "$HOME/.local"; cd "$HOME"; busybox wget -q -O ${file} https://nodejs.org/dist/v${version}/${file}; echo '${sha256}  ${file}' | sha256sum -c -; busybox xz -dc ${file} | tar -x -C "$HOME/.local" --strip-components=1; rm ${file}; ${install}`;
+};
+/** A preset as `sandbox_presets` answers it, with how it installs in a microVM (none for Python's). */
+const preset = (p: { id: string; name: string; vendor: string; image: string; hosts: string[]; keys: string[]; install: string; command: string; limits: SandboxLimits }) => ({
+  ...p,
+  microvmInstall: p.image === NODE ? microvmInstall(p.install) : null,
+  microvmHosts: ["nodejs.org"],
+});
 
 export const PRESETS = [
-  { id: "claude-code", name: "Claude Code", vendor: "Anthropic", image: NODE, hosts: ["api.anthropic.com", "registry.npmjs.org", "github.com"], keys: ["ANTHROPIC_API_KEY"], install: "npm install -g @anthropic-ai/claude-code", command: "claude", limits: AGENT_LIMITS },
-  { id: "codex", name: "Codex CLI", vendor: "OpenAI", image: NODE, hosts: ["api.openai.com", "registry.npmjs.org", "github.com"], keys: ["OPENAI_API_KEY"], install: "npm install -g @openai/codex", command: "codex", limits: AGENT_LIMITS },
-  { id: "copilot", name: "GitHub Copilot CLI", vendor: "GitHub", image: NODE, hosts: ["*.githubcopilot.com", "api.github.com", "github.com", "registry.npmjs.org"], keys: ["GH_TOKEN"], install: "npm install -g @github/copilot", command: "copilot", limits: AGENT_LIMITS },
-  { id: "opencode", name: "OpenCode", vendor: "SST", image: NODE, hosts: ["api.anthropic.com", "api.openai.com", "models.dev", "registry.npmjs.org", "github.com"], keys: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"], install: "npm install -g opencode-ai", command: "opencode", limits: AGENT_LIMITS },
-  { id: "gemini", name: "Gemini CLI", vendor: "Google", image: NODE, hosts: ["generativelanguage.googleapis.com", "registry.npmjs.org", "github.com"], keys: ["GEMINI_API_KEY"], install: "npm install -g @google/gemini-cli", command: "gemini", limits: AGENT_LIMITS },
-  { id: "aider", name: "Aider", vendor: "Aider", image: PYTHON, hosts: ["api.openai.com", "api.anthropic.com", "pypi.org", "files.pythonhosted.org", "github.com"], keys: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], install: "pip install --no-cache-dir aider-chat", command: "aider", limits: AGENT_LIMITS },
+  preset({ id: "claude-code", name: "Claude Code", vendor: "Anthropic", image: NODE, hosts: ["api.anthropic.com", "registry.npmjs.org", "github.com"], keys: ["ANTHROPIC_API_KEY"], install: "npm install -g @anthropic-ai/claude-code", command: "claude", limits: AGENT_LIMITS }),
+  preset({ id: "codex", name: "Codex CLI", vendor: "OpenAI", image: NODE, hosts: ["api.openai.com", "registry.npmjs.org", "github.com"], keys: ["OPENAI_API_KEY"], install: "npm install -g @openai/codex", command: "codex", limits: AGENT_LIMITS }),
+  preset({ id: "copilot", name: "GitHub Copilot CLI", vendor: "GitHub", image: NODE, hosts: ["*.githubcopilot.com", "api.github.com", "github.com", "registry.npmjs.org"], keys: ["GH_TOKEN"], install: "npm install -g @github/copilot", command: "copilot", limits: AGENT_LIMITS }),
+  preset({ id: "opencode", name: "OpenCode", vendor: "SST", image: NODE, hosts: ["api.anthropic.com", "api.openai.com", "models.dev", "registry.npmjs.org", "github.com"], keys: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"], install: "npm install -g opencode-ai", command: "opencode", limits: AGENT_LIMITS }),
+  preset({ id: "gemini", name: "Gemini CLI", vendor: "Google", image: NODE, hosts: ["generativelanguage.googleapis.com", "registry.npmjs.org", "github.com"], keys: ["GEMINI_API_KEY"], install: "npm install -g @google/gemini-cli", command: "gemini", limits: AGENT_LIMITS }),
+  preset({ id: "aider", name: "Aider", vendor: "Aider", image: PYTHON, hosts: ["api.openai.com", "api.anthropic.com", "pypi.org", "files.pythonhosted.org", "github.com"], keys: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], install: "pip install --no-cache-dir aider-chat", command: "aider", limits: AGENT_LIMITS }),
 ];
 
 /** Names of the keys saved in the credential store. Their values never come back to the window. */
@@ -102,7 +115,14 @@ export interface Saved {
   devcontainer?: Sandbox["devcontainer"];
   snapshots?: SandboxSnapshot[];
   restored?: string | null;
+  /** Its running container couldn't take its limits, so it gets them before it next starts. */
+  limitsPending?: boolean;
+  /** A microVM sandbox's disk, with what it holds and how long its last boot took. */
+  vm?: { diskGb: number; diskBytes?: number | null; bootMs?: number | null; startedMs?: number | null };
 }
+
+/** NVX's release that runs microVM sandboxes, as `sandbox/microvm/release.rs` pins it. */
+export const MICROVM = { tag: "v0.1.0-dev.e5d6ef54c000", kernel: "Linux 7.3.7", userland: "Ubuntu 26.04.1", image: "nvx/ubuntu:26.04.1@v0.1.0-dev.e5d6ef54c000" } as const;
 
 const ENGINE_NAMES: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 const KEY_STORE = demoOs === "mac" ? "your Keychain" : demoOs === "linux" ? "your keyring" : "Windows Credential Manager";
@@ -122,13 +142,24 @@ function limitsSentence(l: SandboxLimits): string | null {
 /** Everything a sandbox can reach and change, as `reach` in src-tauri/src/sandbox/mod.rs says it. */
 function reach(s: Saved): string[] {
   const engine = ENGINE_NAMES[s.engine];
-  const lines = [s.isolation === "appleVm" ? "Runs in its own VM with its own kernel, like every Apple container." : `Runs on its own kernel through ${isolationLabels[s.isolation]} (${s.runtime}), not on ${engine}'s.`];
+  const vm = s.isolation === "microVm";
+  const lines = [
+    vm
+      ? `Runs in a microVM of its own on Windows Hypervisor Platform, with NVX's ${MICROVM.kernel} kernel and ${MICROVM.userland}, apart from every container engine.`
+      : s.isolation === "appleVm"
+        ? "Runs in its own VM with its own kernel, like every Apple container."
+        : `Runs on its own kernel through ${isolationLabels[s.isolation]} (${s.runtime}), not on ${engine}'s.`,
+  ];
   lines.push(
     s.network.mode === "off"
-      ? s.engine === "apple"
-        ? "No network: it's alone on a network of its own with no way out."
-        : "No network: it can't reach the internet, this computer or other containers."
-      : `Reaches only ${s.network.hosts.join(", ")} on ports 80 and 443, through Quayside's egress gateway. Programs have to use the HTTP_PROXY and HTTPS_PROXY settings Quayside gives them; everything else is blocked.`,
+      ? vm
+        ? "No network: its VM has no network device, so it can't reach the internet, this computer or anything else."
+        : s.engine === "apple"
+          ? "No network: it's alone on a network of its own with no way out."
+          : "No network: it can't reach the internet, this computer or other containers."
+      : vm
+        ? `Reaches only ${s.network.hosts.join(", ")} on ports 80 and 443, through Quayside's proxy on this computer. Programs have to use the HTTP_PROXY and HTTPS_PROXY settings Quayside gives them; the VM has no other way out.`
+        : `Reaches only ${s.network.hosts.join(", ")} on ports 80 and 443, through Quayside's egress gateway. Programs have to use the HTTP_PROXY and HTTPS_PROXY settings Quayside gives them; everything else is blocked.`,
   );
   if (!s.shares.length) lines.push("No folders from this computer.");
   for (const share of s.shares) lines.push(share.writable ? `Reads and changes ${share.host} as ${share.target}.` : `Reads ${share.host} as ${share.target} (read-only).`);
@@ -136,8 +167,13 @@ function reach(s: Saved): string[] {
   if (s.devcontainer?.dockerfile) lines.push(`Before it first starts, ${engine}'s builder builds ${s.devcontainer.dockerfile} outside the sandbox, with the network open.`);
   if (s.install && !s.installed) lines.push(`The first time it starts, runs ${s.install} inside it.`);
   for (const p of s.ports ?? []) lines.push(`Programs on this computer reach its port ${p.port} at 127.0.0.1:${p.hostPort}.`);
-  const limits = limitsSentence(s.limits ?? {});
-  if (limits) lines.push(limits);
+  if (vm) {
+    const cpus = s.limits?.cpus ?? 2;
+    lines.push(`It has ${cpus} CPU${cpus === 1 ? "" : "s"}, ${megabytes(s.limits?.memoryMb ?? 2048)} of memory and a ${s.vm?.diskGb ?? 16} GB disk of its own.`);
+  } else {
+    const limits = limitsSentence(s.limits ?? {});
+    if (limits) lines.push(limits);
+  }
   lines.push(
     s.agent
       ? "One agent holds a key to it: it can start and stop it, run commands in it, open its ports and read its flight record, and nothing else in Quayside."
@@ -158,9 +194,10 @@ export function refusals(engine: EngineKind): Sandbox["unsupported"] {
   return { ports: null, snapshots: null, keys: null };
 }
 
-/** A sandbox as the window reads it, on the engine in use. */
+/** A sandbox as the window reads it, on the engine in use. A microVM runs whichever engine is. */
 export function view(s: Saved, engine: EngineKind = s.engine): Sandbox {
-  const status = s.engine === engine ? s.status : "otherEngine";
+  const vm = s.isolation === "microVm";
+  const status = s.engine === engine || vm ? s.status : "otherEngine";
   const policy = [s.image, s.network.mode === "allow" ? s.network.hosts.join(",") : "off", s.shares.map((x) => `${x.host}=${x.target}:${x.writable}`).join(","), (s.keys ?? []).join(","), (s.ports ?? []).map((p) => `${p.port}:${p.hostPort}`).join(",")].join("|");
   return {
     id: s.id,
@@ -187,12 +224,26 @@ export function view(s: Saved, engine: EngineKind = s.engine): Sandbox {
     workdir: s.workdir ?? null,
     ports: (s.ports ?? []).map((p) => ({ ...p, open: status === "running" })),
     limits: s.limits ?? {},
-    limitsPending: false,
+    limitsPending: s.limitsPending ?? false,
     devcontainer: s.devcontainer ?? null,
     snapshots: s.snapshots ?? [],
     restored: s.restored ?? null,
     recording: status === "running",
-    unsupported: refusals(s.engine),
+    unsupported: vm ? { ports: null, snapshots: null, keys: null } : refusals(s.engine),
+    vm:
+      vm && s.vm
+        ? {
+            processors: s.limits?.cpus ?? 2,
+            memoryMb: s.limits?.memoryMb ?? 2048,
+            diskGb: s.vm.diskGb,
+            diskBytes: status === "notCreated" ? null : (s.vm.diskBytes ?? null),
+            bootMs: status === "running" ? (s.vm.bootMs ?? null) : null,
+            startedMs: status === "running" ? (s.vm.startedMs ?? null) : null,
+            kernel: MICROVM.kernel,
+            userland: MICROVM.userland,
+            runtime: MICROVM.tag,
+          }
+        : null,
   };
 }
 

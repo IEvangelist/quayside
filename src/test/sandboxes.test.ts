@@ -7,8 +7,10 @@ import {
   installHosts,
   laneMarks,
   limitsProblem,
+  microvmProblem,
   portProblem,
   presetSandbox,
+  stepTitle,
   type DevcontainerPlan,
   type FlightEvent,
   type FlightRecord,
@@ -26,6 +28,8 @@ const claude: SandboxPreset = {
   command: "claude",
   limits: { memoryMb: 4096, swapMb: 0, pids: 2048 },
   saved: [{ name: "ANTHROPIC_API_KEY", saved: true }],
+  microvmInstall: "set -e; busybox wget -q https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz; npm install -g @anthropic-ai/claude-code",
+  microvmHosts: ["nodejs.org"],
 };
 
 const empty: FlightRecord = {
@@ -158,5 +162,31 @@ describe("new sandboxes", () => {
     expect(portProblem(70_000, 70_000, [])).toBe("Port numbers run from 1 to 65535.");
     expect(portProblem(3000, 8080, [{ port: 8080, hostPort: 8080 }])).toBe("Another port already answers at 127.0.0.1:8080.");
     expect(portProblem(8080, 8080, [{ port: 8080, hostPort: 8080 }])).toBeNull();
+  });
+
+  it("puts a preset in a microVM with Node.js installed first, nodejs.org allowed and only its memory", () => {
+    const made = presetSandbox(claude, "claude-vm", "runsc", "C:\\src\\shop", { diskGb: 32 });
+    expect(made).toMatchObject({ image: "", runtime: null, install: claude.microvmInstall, limits: { memoryMb: 4096 }, microvm: { diskGb: 32 } });
+    expect(made.network).toEqual({ mode: "allow", hosts: [...claude.hosts, "nodejs.org"] });
+    expect(presetSandbox({ ...claude, microvmHosts: ["github.com"] }, "x", null, "", { diskGb: null }).network).toEqual({ mode: "allow", hosts: claude.hosts });
+    expect(presetSandbox(claude, "engine", "runsc", "").microvm).toBeUndefined();
+  });
+
+  it("checks a microVM's CPUs, memory and disk as Quayside does", () => {
+    expect(microvmProblem({ cpus: 4, memoryMb: 4096 }, 32)).toBeNull();
+    expect(microvmProblem({}, null)).toBeNull();
+    expect(microvmProblem({ cpus: 3 }, null)).toBe("A microVM takes 1, 2, 4 or 8 CPUs.");
+    expect(microvmProblem({ cpus: 0.5 }, null)).toBe("A microVM takes 1, 2, 4 or 8 CPUs.");
+    expect(microvmProblem({ memoryMb: 128 }, null)).toBe("A microVM's memory runs from 256 MB to 64 GB.");
+    expect(microvmProblem({}, 0)).toBe("A microVM's disk runs from 1 to 256 GB.");
+    expect(microvmProblem({}, 12.5)).toBe("A microVM's disk runs from 1 to 256 GB.");
+  });
+
+  it("names a microVM's start stages for what they do", () => {
+    const vm = { image: "nvx/ubuntu:26.04.1@v0.1.0-dev.e5d6ef54c000", preset: null, install: null, isolation: "microVm" as const };
+    expect(stepTitle("disk", vm, null)).toBe("Make its disk");
+    expect(stepTitle("gateway", vm, null)).toBe("Start its egress proxy");
+    expect(stepTitle("container", vm, null)).toBe("Boot its microVM");
+    expect(stepTitle("container", { ...vm, isolation: "gvisor" }, null)).toBe("Start the sandbox on its own kernel");
   });
 });

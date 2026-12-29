@@ -1,10 +1,10 @@
 ---
 title: Sandboxes
-description: Run a coding agent, or code you don't trust, in a container on its own kernel with only the hosts and folders you name, and keep a record of everything it does.
+description: Run a coding agent, or code you don't trust, on its own kernel, in a container or in a microVM on Windows, with only the hosts and folders you name, and keep a record of everything it does.
 share: Give an agent one isolated Linux box and nothing else
 ---
 
-A sandbox is a container that runs on its own kernel, reaches only the hosts you list and sees only the folders you share. You approve all of that before it first starts. Make one for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a project's `devcontainer.json`, or empty. Its flight recorder keeps the commands, requests and file changes in it, and a host it tries that isn't on its list asks you while it runs. Open it from **Sandboxes** in the sidebar.
+A sandbox is a container that runs on its own kernel, or on Windows a small VM of its own, and reaches only the hosts you list and sees only the folders you share. You approve all of that before it first starts. Make one for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a project's `devcontainer.json`, or empty. Its flight recorder keeps the commands, requests and file changes in it, and a host it tries that isn't on its list asks you while it runs. Open it from **Sandboxes** in the sidebar.
 
 ::shot sandboxes | Sandboxes page with gVisor checked, a running sandbox handed to an agent and one waiting for review
 
@@ -19,9 +19,62 @@ A sandbox gets its own kernel from a runtime the active engine already has:
 | Apple containers | Every container already runs in its own VM |
 | WSL Containers, Docker Desktop | None. The page says so and lists the runtimes the engine reported |
 
+On Windows, a sandbox can also skip the engine and run in a [microVM](#microvms-on-windows) Quayside starts itself, whatever the active engine is.
+
 **Isolation** lists the runtimes the engine reports. **Check** starts a small container with the runtime and one without and compares their kernels; a runtime that fails, or that reports the engine's own kernel, is marked "Didn't isolate". You can only make a sandbox with a runtime that passed.
 
 The [Run dialog](/docs/containers) offers the same checked runtimes under **Kernel**, and a container's details say whose kernel it runs on.
+
+## microVMs on Windows
+
+On Windows, Quayside can run a sandbox in a small virtual machine of its own, with no container engine involved: [OpenVMM](https://github.com/microsoft/openvmm) on Windows Hypervisor Platform, running the Linux 7.3.7 kernel and Ubuntu 26.04.1 userland of Microsoft's [NVX](https://github.com/microsoft/nvx). The review, presets, keys, ports, flight recorder, host requests, snapshots and **Hand to Agent** work as they do for a sandbox on an engine. It's in Labs: turn on **microVM sandboxes on Windows** in **Settings** > **Labs**.
+
+::shot sandbox-microvm | New Sandbox on WSL Containers making a Claude Code sandbox in an OpenVMM microVM, with 2 CPUs, 4 GB of memory and a 16 GB disk
+
+**Sandboxes** shows what a microVM needs under **microVMs**:
+
+| Needs | What Quayside does |
+|---|---|
+| Windows Hypervisor Platform | Checks that it's on and a hypervisor runs. **Turn On…** says first that it takes administrator rights and a restart, then runs `dism /Online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart` through Windows' permission prompt. Quayside doesn't restart Windows unless you choose **Restart Windows…**. If it still isn't ready after a restart, turn on virtualization in the PC's firmware settings |
+| The NVX runtime | **Download** fetches about 69 MB from GitHub once, through your [network settings](/docs/network-settings): OpenVMM, NVX's kernel and initramfs, and its Ubuntu image, about 118 MB once installed in Quayside's data folder. Each file is checked against the SHA-256 Quayside pins, and a file that doesn't match stops the download and keeps nothing, with both hashes shown. **Remove Runtime** deletes it; sandboxes keep their disks |
+
+In **New Sandbox**, choose **OpenVMM microVM** under **Kernel**. On WSL Containers and Docker Desktop, which have no isolating runtime, it's the only choice. Its image is NVX's Ubuntu, and it asks for a machine:
+
+| Setting | Starts at | Takes |
+|---|---|---|
+| CPUs | 2 | 1, 2, 4 or 8 |
+| Memory | 2 GB, or 4 GB for an agent | 256 MB to 64 GB |
+| Disk | 16 GB | 1 to 256 GB |
+
+The disk is a sparse file in Quayside's data folder, so it takes only what the sandbox writes. A microVM has no swap and no cap on processes. CPUs and memory change on **Ports and Limits**, and a running microVM takes them when it next starts. The first start makes the disk, and every start after that boots in a second or two. Stopping one shuts its Linux down and keeps the disk. Quitting Quayside stops every microVM, and none outlives it. Quayside's data folder can't move while one runs.
+
+What's different from a sandbox on an engine:
+
+| | On an engine | In a microVM |
+|---|---|---|
+| Kernel | The runtime's: gVisor, Kata Containers or libkrun | NVX's Linux, in a VM of its own |
+| Network off | No network | No network device at all |
+| Listed hosts | An egress gateway container | A proxy in Quayside on 127.0.0.1, which the VM reaches at 10.0.0.1. The VM has no other route out and no DNS |
+| Folders | Bind mounts | Shared with virtio-fs, read-only unless **Writable**. A folder can't be shared along with one inside it, or at `/etc`, `/run` or NVX's own paths |
+| Ports | A BusyBox container for each | Quayside listens on 127.0.0.1 and makes each connection to the port inside the VM, so a server listening on 127.0.0.1 there is reached too |
+| Agent presets | The preset's image | Node.js 22.24.0 from `nodejs.org`, checked against its SHA-256, then the agent with npm. Aider needs Python, which the image doesn't have |
+| Snapshots | An image, taken while it runs | A copy of its disk, taken while it's stopped |
+| Commands and terminals | Through the engine | Through NVX's guest agent, as the user `nvx`, with `/tmp` on the disk as home |
+| Flight recorder | Reads the gateway's log and `docker stats` through the engine | Reads the proxy's requests and the VM's process inside Quayside, so it runs no other program |
+
+From a terminal, `quayside sandbox new pr-review --microvm --folder .` makes one; `--disk-gb` sets its disk.
+
+### Licenses
+
+| Component | License | Source |
+|---|---|---|
+| OpenVMM | MIT | [microsoft/openvmm](https://github.com/microsoft/openvmm) |
+| NVX and its guest programs | MIT | [microsoft/nvx](https://github.com/microsoft/nvx) |
+| Linux 7.3.7 with NVX's patches | GPL-2.0-only | `microvm-linux-source-7.3.7.tar.gz`, attached to each Quayside release |
+| Alpine 3.24.1 initramfs, 56 packages | Each package's own: GPL-1.0 to GPL-3.0, LGPL, MIT, BSD, Apache-2.0, MPL-2.0, ISC, Zlib and public domain | `microvm-alpine-source-<NVX release>.tar.gz`, attached to each Quayside release |
+| Ubuntu 26.04.1 userland | Each package's own | Canonical's archive at [launchpad.net/ubuntu](https://launchpad.net/ubuntu) |
+
+Each Quayside release also attaches `microvm-runtime-NOTICES.md`, with the license texts and the lists of packages. NVX publishes OpenVMM unsigned. A Quayside release whose installers are signed signs OpenVMM too, and Quayside downloads that copy from its own release, after checking that it's the same program as NVX's.
 
 ## Make a sandbox
 
@@ -158,5 +211,6 @@ quayside sandbox record claude-shop --markdown > record.md
 - Only HTTP and HTTPS leave a sandbox with listed hosts.
 - On Apple containers, Off puts the sandbox alone on a network of its own, and its ports aren't opened on 127.0.0.1: reach it at its own address.
 - If the gateway comes back on a new address after the engine restarts, the sandbox says so and has to be made again.
-- Windows has no sandboxes on WSL Containers or Docker Desktop yet. Docker Engine in a WSL distro with gVisor installed works.
+- Windows has no sandboxes in containers on WSL Containers or Docker Desktop yet. Docker Engine in a WSL distro with gVisor installed works, and so do [microVMs](#microvms-on-windows).
+- A microVM runs on x64 Windows only, as NVX publishes no Arm64 package for Windows, and only reaches the internet through programs that use its proxy settings.
 - Rootless Podman maps 65,536 user IDs to your account unless told more, and the egress gateway's image has files owned by user 584792, so a sandbox with listed hosts doesn't start there. Map more in `/etc/subuid` and `/etc/subgid`, such as `yourname:100000:1000000`, then run `podman system migrate`.

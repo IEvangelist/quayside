@@ -366,13 +366,18 @@ A [template](/docs/templates) that fails removes what it made and keeps the imag
 
 | You see | Do this |
 |---|---|
-| An install command or a download in a [sandbox](/docs/sandboxes) fails with 403 | The sandbox's list doesn't have the host, so its gateway refused the request and Quayside [asks you](/docs/sandboxes#hosts-a-sandbox-asks-for) about it on a card. For a registry, which gets many requests, choose **Always for This Sandbox**. Then use **Run Install** on the sandbox's page, or run the command again |
-| A server in the sandbox doesn't answer at its port on 127.0.0.1 | The server listens on 127.0.0.1 inside the sandbox, where the port's forwarder can't reach it. Start it on `0.0.0.0`, such as `npm run dev -- --host 0.0.0.0` |
+| An install command or a download in a [sandbox](/docs/sandboxes) fails with 403 | The sandbox's list doesn't have the host, so its gateway, or a microVM's proxy, refused the request and Quayside [asks you](/docs/sandboxes#hosts-a-sandbox-asks-for) about it on a card. For a registry, which gets many requests, choose **Always for This Sandbox**. Then use **Run Install** on the sandbox's page, or run the command again. A registry can send downloads to another host, such as a CDN, which the list needs too |
+| A server in the sandbox doesn't answer at its port on 127.0.0.1 | The server listens on 127.0.0.1 inside the sandbox, where the port's forwarder can't reach it. Start it on `0.0.0.0`, such as `npm run dev -- --host 0.0.0.0`. A [microVM](/docs/sandboxes#microvms-on-windows) reaches either |
 | It takes these limits when it next starts | Its runtime can't change them while it runs. Stop the sandbox and start it again |
 | _Dockerfile_ changed since you approved _name_ | Choose **What It Can Reach** in the sandbox's menu, read what it builds and approve it again |
 | The agent asks you to sign in | Its key isn't saved, or the engine is Apple's containers or a remote engine, which get no keys. Save the key on the **Ports and Limits** tab and open the terminal again, or sign in inside the sandbox |
 | Podman can't unpack the gateway's image, past the user IDs your account maps | Rootless Podman maps 65,536 user IDs unless told more. Map more in `/etc/subuid` and `/etc/subgid`, such as `yourname:100000:1000000`, run `podman system migrate`, then start the sandbox again |
 | The call log warns that the flight recorder reads a sandbox through the engine's commands | Quayside couldn't reach the engine's API, as on Linux with Podman's API socket off. The record is the same and costs more CPU. Run `systemctl --user enable --now podman.socket`, then stop the sandbox and start it again |
+| Windows Hypervisor Platform is off | **Turn On…** under **microVMs** on the Sandboxes page asks Windows for administrator rights and turns it on. Restart Windows to finish. Turning Windows features on is up to your administrator on a managed PC |
+| Windows Hypervisor Platform needs a restart, or no hypervisor runs after one | Restart Windows. If it still says so, turn on virtualization (Intel VT-x or AMD-V) in the PC's firmware settings, then **Check again** |
+| The microVM runtime didn't download, and a file didn't match its pinned SHA-256 | Something between this PC and GitHub changed the file, such as a proxy that rewrites downloads. The card shows both hashes. Check the proxy with **Settings** > **Network** > **Test**, then **Try Again**. Quayside never keeps a file that doesn't match |
+| A program in a microVM can't reach a host on its list | The VM has no route out and no DNS: only programs that use its `HTTP_PROXY` and `HTTPS_PROXY` settings get out, on ports 80 and 443. Node needs `NODE_USE_ENV_PROXY=1`, which Quayside sets |
+| _folder_ and _folder_ overlap | A microVM shares a folder once. Share the outer folder, and reach the inner one through it |
 
 ## A container with a GPU won't start
 

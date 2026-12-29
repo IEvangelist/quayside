@@ -1,0 +1,18 @@
+[
+  {
+    "id": "sandbox-microvm",
+    "alt": "New Sandbox on WSL Containers, making a Claude Code sandbox: OpenVMM microVM is the only kernel, in a microVM on this PC, the image NVX's Ubuntu 26.04.1 and read-only, the install command fetching Node.js 22.24.0 from nodejs.org and checking its SHA-256 before installing Claude Code, nodejs.org among the allowed hosts, and under More the machine: 2 CPUs of 1, 2, 4 or 8, 4096 MB of memory and a 16 GB disk.",
+    "route": "?scenario=w3-microvm-windows&flags=microvm-sandboxes#/sandboxes",
+    "height": 1400,
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "New Sandbox" } },
+      { "wait": 300 },
+      { "click": ".sandbox-starts .choice:has-text('Claude Code')" },
+      { "click": { "role": "button", "name": "Next" } },
+      { "wait": 400 },
+      { "click": { "role": "button", "name": "/^More: ports/" } },
+      { "wait": 500 }
+    ]
+  }
+]

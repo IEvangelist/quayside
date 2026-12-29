@@ -3362,6 +3362,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.2.2",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -3536,6 +3537,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "nvx"
+version = "0.2.0-alpha.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdb39e41c89e9702fb40e9b19d64bdb87494cefd663d03b9bf53e1c0f7592e18"
+dependencies = [
+ "getrandom 0.4.4",
+ "nix 0.31.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4390,6 +4405,7 @@ dependencies = [
  "libc",
  "libloading",
  "notify",
+ "nvx",
  "oneyaml",
  "plist",
  "portable-pty",

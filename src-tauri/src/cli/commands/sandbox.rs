@@ -7,7 +7,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::{
     cli::{Arg, BoxFuture, Cell, Command, Complete, Ctx, Failure, Method, Parsed, Request, Tone, exit},
-    engine::{error::EngineError, model::EngineKind},
+    engine::{Backend, error::EngineError, model::EngineKind},
     sandbox::{self, Sandbox, Status, flight, isolation, presets},
     telemetry::{self, CallKind, Caller},
 };
@@ -91,12 +91,15 @@ const NEW: Command = Command {
         Arg::value("folder", Some('f'), "<path>", "A project folder to share: read-write at /workspace with a preset, read-only at /work without")
             .complete(Complete::Files),
         Arg::value("image", Some('i'), "<image>", "The image, if not the preset's (ubuntu:24.04 without one)"),
+        Arg::flag("microvm", None, "Run it in a microVM of its own on Windows, instead of on the engine"),
+        Arg::value("disk-gb", None, "<GB>", "The size of a microVM's disk (16 unless you say)"),
     ],
     run: Some(new_run),
     methods: &[Method { name: "sandbox.new", handler: create }],
     examples: &[
         ("quayside sandbox new claude-shop --preset claude-code --folder .", "A Claude Code sandbox for the project here"),
         ("quayside sandbox new scratch", "An Ubuntu sandbox with no network and no folders"),
+        ("quayside sandbox new pr-review --microvm --folder .", "A microVM on Windows Hypervisor Platform, reading the project here"),
     ],
     ..Command::EMPTY
 };
@@ -227,6 +230,7 @@ fn step_text(step: &str, state: &str) -> Option<&'static str> {
     match (step, state) {
         ("build", "running") => Some("Building the devcontainer's Dockerfile…"),
         ("pull", "running") => Some("Pulling the image…"),
+        ("disk", "running") => Some("Making its disk…"),
         ("gateway", "running") => Some("Starting the egress gateway…"),
         ("container", "running") => Some("Starting the sandbox…"),
         ("ports", "running") => Some("Opening its ports…"),
@@ -304,9 +308,24 @@ fn on_engine(active: EngineKind, s: &Sandbox) -> Result<(), Failure> {
         .with_hint(format!("Switch with quayside engine use {}.", crate::cli::names::engine_id(s.engine))))
 }
 
+/// The engine a sandbox runs on, checked. A microVM sandbox runs without one.
+async fn engine_for(req: &Request, s: &Sandbox) -> Result<Option<(EngineKind, Backend)>, Failure> {
+    if s.is_microvm() {
+        return Ok(None);
+    }
+    let (kind, backend) = req.engine().await?;
+    on_engine(kind, s)?;
+    Ok(Some((kind, backend)))
+}
+
 fn list(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
-        let (kind, _) = req.engine().await?;
+        let kind = match req.engine().await {
+            Ok((kind, _)) => kind,
+            // microVM sandboxes are listed without an engine.
+            Err(_) if sandbox::load(&req.state().data_dir()).iter().all(Sandbox::is_microvm) => req.state().saved_engine().unwrap_or(EngineKind::Docker),
+            Err(e) => return Err(e),
+        };
         let views = sandbox::sandboxes_list(req.state(), kind, Caller::current()).await?;
         Ok(views
             .iter()
@@ -326,9 +345,8 @@ fn names(req: Request) -> BoxFuture<Result<Value, Failure>> {
 fn start(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         let params: Named = req.params()?;
-        let (kind, backend) = req.engine().await?;
         let s = find(&req, &params.sandbox)?;
-        on_engine(kind, &s)?;
+        let backend = engine_for(&req, &s).await?.map(|(_, b)| b);
         let fingerprint = sandbox::fingerprint(&s);
         if sandbox::needs_review(&s) && params.approve.as_deref() != Some(fingerprint.as_str()) {
             if params.approve.is_some() {
@@ -348,8 +366,8 @@ fn start(req: Request) -> BoxFuture<Result<Value, Failure>> {
         let progress = move |step: sandbox::Step| {
             notes.send(serde_json::to_value(&step).unwrap_or_default());
         };
-        let started = sandbox::start_with(&backend, &dir, &s, sandbox::BY_CLI, &progress, &req.cancel).await?;
-        let view = sandbox::view_of(&backend, &dir, &s.id).await?;
+        let started = sandbox::start_on(backend.as_ref(), &dir, &s, sandbox::BY_CLI, &progress, &req.cancel).await?;
+        let view = sandbox::view_of(backend.as_ref(), &dir, &s.id).await?;
         Ok(json!({ "started": true, "sandbox": view, "installError": started.install_error }))
     })
 }
@@ -357,13 +375,12 @@ fn start(req: Request) -> BoxFuture<Result<Value, Failure>> {
 fn stop(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         let params: Named = req.params()?;
-        let (kind, backend) = req.engine().await?;
         let s = find(&req, &params.sandbox)?;
-        on_engine(kind, &s)?;
+        let backend = engine_for(&req, &s).await?.map(|(_, b)| b);
         let dir = req.state().data_dir();
-        sandbox::stop(&backend, &s).await?;
+        sandbox::stop_on(backend.as_ref(), &s).await?;
         sandbox::note(&dir, &s.id, sandbox::BY_CLI, "Stopped it");
-        let view = sandbox::view_of(&backend, &dir, &s.id).await?;
+        let view = sandbox::view_of(backend.as_ref(), &dir, &s.id).await?;
         Ok(json!({ "stopped": true, "sandbox": view }))
     })
 }
@@ -416,24 +433,8 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
         {
             return Err(Failure::usage("--workdir is a full path inside the sandbox, like /work."));
         }
-        let (kind, backend) = req.engine().await?;
         let s = find(&req, &params.sandbox)?;
-        on_engine(kind, &s)?;
-        if sandbox::status_of(&s, kind, &backend.containers().await?) != Status::Running {
-            return Err(Failure::failed(format!("{} isn't running.", s.name)).with_hint(format!("Start it with quayside sandbox start {}.", s.name)));
-        }
-        let args = backend.argv(sandbox::exec_args(&s, &params.command, params.workdir.as_deref()));
-        let started = telemetry::start();
-        let began = std::time::Instant::now();
-        let mut child = crate::engine::cli::command(&backend.exe, &args).spawn().map_err(|e| Failure::failed(format!("Couldn't run the command: {e}")))?;
-        crate::engine::cli::contain(&child);
-        let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
-            let _ = child.kill().await;
-            return Err(Failure::failed("Quayside couldn't read the command's output."));
-        };
-        let (mut out_buf, mut err_buf) = (vec![0u8; 8192], vec![0u8; 8192]);
-        let mut carry = [Vec::new(), Vec::new()];
-        let (mut out_done, mut err_done) = (false, false);
+        let not_running = || Failure::failed(format!("{} isn't running.", s.name)).with_hint(format!("Start it with quayside sandbox start {}.", s.name));
         // The end of the output, for the flight record.
         let mut tail = String::new();
         let send = |stream: usize, carry: &mut Vec<u8>, tail: &mut String| {
@@ -448,6 +449,53 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
             }
             text.is_empty() || req.notes.send(json!({ "stream": (if stream == 0 { "stdout" } else { "stderr" }), "text": text }))
         };
+        let flush = |carry: &mut [Vec<u8>; 2]| {
+            for (stream, rest) in carry.iter_mut().enumerate() {
+                if !rest.is_empty() {
+                    let text = String::from_utf8_lossy(&std::mem::take(rest)).into_owned();
+                    req.notes.send(json!({ "stream": (if stream == 0 { "stdout" } else { "stderr" }), "text": text }));
+                }
+            }
+        };
+        let mut carry = [Vec::new(), Vec::new()];
+        let began = std::time::Instant::now();
+        if s.is_microvm() {
+            if !sandbox::microvm::running(&s.id) {
+                return Err(not_running());
+            }
+            let names = s.keys.clone();
+            let keys = tokio::task::spawn_blocking(move || sandbox::keys::values(&names)).await.unwrap_or_default();
+            let ran = sandbox::microvm::exec_following(&s, &keys, &params.command, params.workdir.as_deref(), &req.cancel, |stderr, bytes| {
+                let stream = usize::from(stderr);
+                carry[stream].extend_from_slice(bytes);
+                send(stream, &mut carry[stream], &mut tail)
+            })
+            .await;
+            flush(&mut carry);
+            let code = match ran {
+                Ok(code) => code,
+                Err(EngineError::Cancelled) => return Err(Failure::interrupted()),
+                Err(e) => return Err(e.into()),
+            };
+            let ran = sandbox::Ran { by: sandbox::BY_CLI, command: &params.command, exit_code: Some(code), began, stdout: &tail, stderr: "" };
+            sandbox::record_command(&req.state().data_dir(), &s, ran);
+            return Ok(json!({ "sandbox": s.name, "exitCode": code }));
+        }
+        let (kind, backend) = req.engine().await?;
+        on_engine(kind, &s)?;
+        if sandbox::status_of(&s, kind, &backend.containers().await?) != Status::Running {
+            return Err(not_running());
+        }
+        let args = backend.argv(sandbox::exec_args(&s, &params.command, params.workdir.as_deref()));
+        let started = telemetry::start();
+        let mut child = crate::engine::cli::command(&backend.exe, &args).spawn().map_err(|e| Failure::failed(format!("Couldn't run the command: {e}")))?;
+        crate::engine::cli::contain(&child);
+        let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
+            let _ = child.kill().await;
+            return Err(Failure::failed("Quayside couldn't read the command's output."));
+        };
+        let (mut out_buf, mut err_buf) = (vec![0u8; 8192], vec![0u8; 8192]);
+        let (mut out_done, mut err_done) = (false, false);
         while !(out_done && err_done) {
             let (stream, read) = tokio::select! {
                 () = req.cancel.cancelled() => {
@@ -469,12 +517,7 @@ fn exec(req: Request) -> BoxFuture<Result<Value, Failure>> {
                 }
             }
         }
-        for (stream, rest) in carry.iter_mut().enumerate() {
-            if !rest.is_empty() {
-                let text = String::from_utf8_lossy(&std::mem::take(rest)).into_owned();
-                req.notes.send(json!({ "stream": (if stream == 0 { "stdout" } else { "stderr" }), "text": text }));
-            }
-        }
+        flush(&mut carry);
         let status = child.wait().await.map_err(|e| Failure::failed(format!("Couldn't wait for the command: {e}")))?;
         telemetry::process(CallKind::Stream, &backend.exe, &args, started, Ok(status.code()));
         let output = tail;
@@ -533,7 +576,19 @@ fn full_path(folder: &str) -> Result<String, Failure> {
 
 fn new_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
     let folder = parsed.value("folder").map(full_path).transpose()?;
-    let params = json!({ "name": parsed.required("name"), "preset": parsed.value("preset"), "folder": folder, "image": parsed.value("image") });
+    let disk_gb =
+        parsed.value("disk-gb").map(|g| g.parse::<u32>().map_err(|_| Failure::usage("--disk-gb is a whole number of GB, such as 32."))).transpose()?;
+    if disk_gb.is_some() && !parsed.flag("microvm") {
+        return Err(Failure::usage("--disk-gb sizes a microVM's disk: add --microvm."));
+    }
+    let params = json!({
+        "name": parsed.required("name"),
+        "preset": parsed.value("preset"),
+        "folder": folder,
+        "image": parsed.value("image"),
+        "microvm": parsed.flag("microvm"),
+        "diskGb": disk_gb,
+    });
     let json = ctx.json;
     let answer = ctx.follow("sandbox.new", params, |out, note| {
         if !json && let Some(text) = note["text"].as_str() {
@@ -560,14 +615,18 @@ fn new_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
 fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
         #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct Params {
             name: String,
             preset: Option<String>,
             folder: Option<String>,
             image: Option<String>,
+            #[serde(default)]
+            microvm: bool,
+            #[serde(default)]
+            disk_gb: Option<u32>,
         }
         let p: Params = req.params()?;
-        let (kind, backend) = req.engine().await?;
         let preset = match p.preset.as_deref() {
             Some(id) => Some(
                 presets::preset(id)
@@ -575,6 +634,15 @@ fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
             ),
             None => None,
         };
+        if p.microvm {
+            if p.image.is_some() {
+                return Err(Failure::usage(
+                    "A microVM runs NVX's Ubuntu, so --image doesn't apply. Leave it out, or drop --microvm to run the image on an engine.",
+                ));
+            }
+            return create_microvm(&req, &p.name, preset, p.folder.as_deref(), p.disk_gb).await;
+        }
+        let (kind, backend) = req.engine().await?;
         // A runtime that isolates here: one checked already, or the first offered, checked now.
         let offered = isolation::isolation(&backend).await?;
         if let Some(reason) = offered.reason {
@@ -625,9 +693,57 @@ fn create(req: Request) -> BoxFuture<Result<Value, Failure>> {
         })?;
         sandbox::note(&dir, &made.id, sandbox::BY_CLI, "Made it");
         let missing: Vec<&String> = made.keys.iter().filter(|k| !sandbox::keys::saved_cached(k)).collect();
-        let view = sandbox::view_of(&backend, &dir, &made.id).await?;
+        let view = sandbox::view_of(Some(&backend), &dir, &made.id).await?;
         Ok(json!({ "sandbox": view, "missingKeys": missing }))
     })
+}
+
+/// A sandbox in a microVM of its own: NVX's Ubuntu, with a preset's agent installed under its home
+/// along with Node.js, which the userland lacks.
+async fn create_microvm(
+    req: &Request,
+    name: &str,
+    preset: Option<&'static presets::Preset>,
+    folder: Option<&str>,
+    disk_gb: Option<u32>,
+) -> Result<Value, Failure> {
+    let dir = req.state().data_dir();
+    let refused = {
+        let dir = dir.clone();
+        tokio::task::spawn_blocking(move || sandbox::microvm::refusal(&dir)).await.map_err(|e| Failure::failed(e.to_string()))?
+    };
+    if let Some(reason) = refused {
+        return Err(Failure::unsupported(reason));
+    }
+    let mut new = sandbox::NewSandbox::plain(name, "", None, sandbox::egress::Network::Off, Vec::new());
+    new.microvm = Some(sandbox::microvm::NewVm { disk_gb });
+    if let Some(folder) = folder {
+        let (target, writable) = if preset.is_some() { (presets::WORKSPACE, true) } else { ("/work", false) };
+        new.shares.push(sandbox::Share { host: folder.to_string(), target: target.into(), writable });
+    }
+    if let Some(pr) = preset {
+        let install = presets::microvm_install(pr).ok_or_else(|| {
+            Failure::unsupported(format!("{} installs with pip, and a microVM's Ubuntu has no Python. Drop --microvm to run it on an engine.", pr.name))
+        })?;
+        let hosts = pr.hosts.iter().chain(presets::MICROVM_HOSTS).map(|h| h.to_string()).collect();
+        new.network = sandbox::egress::Network::Allow { hosts };
+        new.preset = Some(pr.id.into());
+        new.keys = pr.keys.iter().map(|k| k.to_string()).collect();
+        new.install = Some(install);
+        new.workdir = Some(presets::WORKSPACE.into());
+        // A microVM takes CPUs and memory; it has no swap or process cap to set.
+        new.limits = sandbox::Limits { memory_mb: pr.limits.memory_mb, ..sandbox::Limits::default() };
+    }
+    let kind = req.state().active().map(|a| a.kind).or_else(|| req.state().saved_engine()).unwrap_or(EngineKind::Docker);
+    let made = sandbox::change(&dir, |list| {
+        let s = sandbox::validate(kind, new, list, |_| false, |path| std::path::Path::new(path).is_dir())?;
+        list.push(s.clone());
+        Ok(s)
+    })?;
+    sandbox::note(&dir, &made.id, sandbox::BY_CLI, "Made it");
+    let missing: Vec<&String> = made.keys.iter().filter(|k| !sandbox::keys::saved_cached(k)).collect();
+    let view = sandbox::view_of(None, &dir, &made.id).await?;
+    Ok(json!({ "sandbox": view, "missingKeys": missing }))
 }
 
 fn expose_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
@@ -665,16 +781,19 @@ fn expose(req: Request) -> BoxFuture<Result<Value, Failure>> {
             close: bool,
         }
         let p: Params = req.params()?;
-        let (kind, backend) = req.engine().await?;
         let s = find(&req, &p.sandbox)?;
-        on_engine(kind, &s)?;
+        let engine = engine_for(&req, &s).await?;
+        let backend = engine.as_ref().map(|(_, b)| b);
         let dir = req.state().data_dir();
         if p.close {
-            sandbox::unexpose(&backend, &dir, &s, p.port, sandbox::BY_CLI).await?;
+            sandbox::unexpose_on(backend, &dir, &s, p.port, sandbox::BY_CLI).await?;
             return Ok(json!({ "sandbox": s.name, "port": p.port, "closed": true }));
         }
-        let port = sandbox::expose(&backend, &dir, &s, sandbox::ports::NewPort { port: p.port, host_port: p.host_port }, sandbox::BY_CLI).await?;
-        let open = sandbox::status_of(&s, kind, &backend.containers().await?) == Status::Running;
+        let port = sandbox::expose_on(backend, &dir, &s, sandbox::ports::NewPort { port: p.port, host_port: p.host_port }, sandbox::BY_CLI).await?;
+        let open = match &engine {
+            Some((kind, b)) => sandbox::status_of(&s, *kind, &b.containers().await?) == Status::Running,
+            None => sandbox::microvm::running(&s.id),
+        };
         Ok(json!({ "sandbox": s.name, "port": port.port, "hostPort": port.host_port, "url": format!("http://127.0.0.1:{}", port.host_port), "open": open }))
     })
 }

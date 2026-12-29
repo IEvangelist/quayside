@@ -38,7 +38,7 @@ use super::{
     Sandbox, change_one, container_name,
     egress::{self, Access, Network},
     flight::{self, Event},
-    gateway_name, load, note, now_ms, reload_gateway,
+    gateway_name, load, microvm, note, now_ms, reload_gateway, reload_on,
 };
 use crate::{
     engine::{
@@ -123,6 +123,8 @@ pub struct FlightBatch {
 struct Recording {
     token: CancellationToken,
     serial: u64,
+    /// It follows a microVM, which runs whichever engine Quayside uses.
+    vm: bool,
 }
 
 #[derive(Default)]
@@ -242,8 +244,8 @@ fn changed_requests(raised: Option<EgressRequest>) {
     emit(EVENT_EGRESS, EgressChange { requests: requests(), raised });
 }
 
-/// Answers a request for a host, and gives the gateway its new list.
-pub async fn answer(backend: &Backend, dir: &Path, s: &Sandbox, host: &str, answer: Answer, by: &str) -> EngineResult<()> {
+/// Answers a request for a host, and gives the gateway (or a microVM's proxy) its new list.
+pub async fn answer(backend: Option<&Backend>, dir: &Path, s: &Sandbox, host: &str, answer: Answer, by: &str) -> EngineResult<()> {
     let host = match egress::parse_host(host)? {
         egress::Host::Domain(d) => d,
         egress::Host::Range(r) => r.split('/').next().unwrap_or_default().to_string(),
@@ -263,7 +265,7 @@ pub async fn answer(backend: &Backend, dir: &Path, s: &Sandbox, host: &str, answ
                     r.until_ms = Some(until);
                 }
             }
-            reload_gateway(backend, s, &allowed_once(&s.id)).await?;
+            reload_on(backend, s, &allowed_once(&s.id)).await?;
             note(dir, &s.id, by, &format!("Allowed {host} once"));
         }
         Answer::Always => {
@@ -288,7 +290,7 @@ pub async fn answer(backend: &Backend, dir: &Path, s: &Sandbox, host: &str, answ
                     once.remove(&host);
                 }
             }
-            reload_gateway(backend, &updated, &allowed_once(&s.id)).await?;
+            reload_on(backend, &updated, &allowed_once(&s.id)).await?;
             note(dir, &s.id, by, &format!("Added {host} to its hosts"));
         }
         Answer::Deny => {
@@ -300,7 +302,7 @@ pub async fn answer(backend: &Backend, dir: &Path, s: &Sandbox, host: &str, answ
             };
             // Denying a host allowed once ends that allowance at once.
             if was_open {
-                reload_gateway(backend, s, &allowed_once(&s.id)).await?;
+                reload_on(backend, s, &allowed_once(&s.id)).await?;
             }
             note(dir, &s.id, by, &format!("Kept {host} out"));
         }
@@ -613,21 +615,85 @@ fn handle(s: &Sandbox, accesses: Vec<Access>, files: &mut HashMap<String, FileBa
     used
 }
 
+/// What a recording follows the sandbox through: its engine (the gateway's log and `stats`), or its
+/// microVM (the proxy's requests and the VM's process, both in Quayside, so no command runs).
+#[derive(Clone)]
+pub enum Follow {
+    Engine(Backend),
+    MicroVm,
+}
+
+impl Follow {
+    async fn reload(&self, s: &Sandbox, extra: &[String]) {
+        match self {
+            Follow::Engine(backend) => drop(reload_gateway(backend, s, extra).await),
+            Follow::MicroVm => microvm::reload(s, extra),
+        }
+    }
+}
+
+/// Hands the microVM proxy's requests to the recording.
+async fn follow_proxy(mut accesses: UnboundedReceiver<Access>, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    loop {
+        tokio::select! {
+            access = accesses.recv() => match access {
+                Some(a) => { let _ = tx.send(Heard::Access(a)); }
+                None => return,
+            },
+            () = token.cancelled() => return,
+        }
+    }
+}
+
+/// Samples a microVM's process: no engine command, a few system calls.
+async fn sample_vm(s: Sandbox, tx: UnboundedSender<Heard>, token: CancellationToken) {
+    let limit = microvm::memory_mb(&s.limits) << 20;
+    let mut every = tokio::time::interval(SAMPLE_EVERY);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = token.cancelled() => return,
+            _ = every.tick() => {}
+        }
+        if let Some(sample) = microvm::sample(&s.id, limit) {
+            let _ = tx.send(Heard::Sample(sample));
+        }
+    }
+}
+
 /// Records a running sandbox until `token` is cancelled: its gateway's log, its folders and its use.
-pub async fn record(backend: Backend, s: Sandbox, since_ms: u64, mut sink: impl Sink, token: CancellationToken) {
-    THROUGH_COMMANDS.lock_safe().remove(&s.id);
-    let way = tokio::select! {
-        _ = token.cancelled() => return,
-        way = api::way(&backend) => way,
-    };
-    let way = way.map_err(|e| fall_back(&backend, &s, &e.to_string())).ok();
+#[cfg(test)]
+pub async fn record(backend: Backend, s: Sandbox, since_ms: u64, sink: impl Sink, token: CancellationToken) {
+    record_on(Follow::Engine(backend), s, since_ms, sink, token).await;
+}
+
+/// Records a sandbox through whatever runs it.
+pub async fn record_on(follow: Follow, s: Sandbox, since_ms: u64, mut sink: impl Sink, token: CancellationToken) {
     let (tx, mut rx): (UnboundedSender<Heard>, UnboundedReceiver<Heard>) = unbounded_channel();
     let mut tasks = Vec::new();
-    if matches!(s.network, Network::Allow { .. }) {
-        tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, way.clone(), tx.clone(), token.clone())));
-    }
-    tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), way, tx.clone(), token.clone())));
-    let _watchers = if backend.remote().is_none() { watch_folders(&s, &tx) } else { Vec::new() };
+    let local = match &follow {
+        Follow::Engine(backend) => {
+            THROUGH_COMMANDS.lock_safe().remove(&s.id);
+            let way = tokio::select! {
+                _ = token.cancelled() => return,
+                way = api::way(backend) => way,
+            };
+            let way = way.map_err(|e| fall_back(backend, &s, &e.to_string())).ok();
+            if matches!(s.network, Network::Allow { .. }) {
+                tasks.push(tokio::spawn(follow_gateway(backend.clone(), s.clone(), since_ms, way.clone(), tx.clone(), token.clone())));
+            }
+            tasks.push(tokio::spawn(sample(backend.clone(), s.clone(), way, tx.clone(), token.clone())));
+            backend.remote().is_none()
+        }
+        Follow::MicroVm => {
+            if let Some(accesses) = microvm::take_accesses(&s.id) {
+                tasks.push(tokio::spawn(follow_proxy(accesses, tx.clone(), token.clone())));
+            }
+            tasks.push(tokio::spawn(sample_vm(s.clone(), tx.clone(), token.clone())));
+            true
+        }
+    };
+    let _watchers = if local { watch_folders(&s, &tx) } else { Vec::new() };
     drop(tx);
     let (mut accesses, mut files, mut samples): (Vec<Access>, HashMap<String, FileBatch>, Vec<Event>) = (Vec::new(), HashMap::new(), Vec::new());
     let mut due: Option<tokio::time::Instant> = None;
@@ -651,14 +717,14 @@ pub async fn record(backend: Backend, s: Sandbox, since_ms: u64, mut sink: impl 
                 let used = handle(&s, std::mem::take(&mut accesses), &mut files, std::mem::take(&mut samples), &mut sink);
                 if !used.is_empty() {
                     let now = sink.current(&s.id).unwrap_or_else(|| s.clone());
-                    let _ = reload_gateway(&backend, &now, &allowed_once(&s.id)).await;
+                    follow.reload(&now, &allowed_once(&s.id)).await;
                 }
             }
             _ = expiry.tick() => {
                 let expired = expire(&mut RUNTIME.lock_safe(), now_ms());
                 if expired.contains(&s.id) {
                     let now = sink.current(&s.id).unwrap_or_else(|| s.clone());
-                    let _ = reload_gateway(&backend, &now, &allowed_once(&s.id)).await;
+                    follow.reload(&now, &allowed_once(&s.id)).await;
                     changed_requests(None);
                 }
             }
@@ -742,26 +808,42 @@ async fn reconcile() {
     let Some(state) = app.try_state::<AppState>() else { return };
     let backend = state.active().and_then(|a| state.backend_for(a.kind).ok());
     let dir = state.data_dir();
-    let Some(backend) = backend else {
-        stop_all_recordings();
-        return;
+    let saved = load(&dir);
+    // A microVM runs whichever engine Quayside uses, or none.
+    let vms: Vec<Sandbox> = saved.iter().filter(|s| s.is_microvm() && microvm::running(&s.id)).cloned().collect();
+    // What runs on the engine, or None when its containers couldn't be read and its recordings stay as they are.
+    let on_engine: Option<Vec<Sandbox>> = match &backend {
+        None => Some(Vec::new()),
+        Some(b) => match b.containers().await {
+            Ok(containers) => Some(
+                saved
+                    .iter()
+                    .filter(|s| !s.is_microvm() && s.engine == b.kind)
+                    .filter(|s| containers.iter().any(|c| c.name == container_name(&s.id) && c.state == ContainerState::Running))
+                    .cloned()
+                    .collect(),
+            ),
+            Err(_) => None,
+        },
     };
-    let Ok(containers) = backend.containers().await else { return };
-    let sandboxes: Vec<Sandbox> = load(&dir).into_iter().filter(|s| s.engine == backend.kind).collect();
-    let running: Vec<Sandbox> =
-        sandboxes.into_iter().filter(|s| containers.iter().any(|c| c.name == container_name(&s.id) && c.state == ContainerState::Running)).collect();
     let mut start = Vec::new();
     {
         let mut rt = RUNTIME.lock_safe();
-        if rt.engine != Some(backend.kind) {
-            for r in rt.recordings.values() {
-                r.token.cancel();
+        let kind = backend.as_ref().map(|b| b.kind);
+        if rt.engine != kind {
+            let ended: Vec<String> = rt.recordings.iter().filter(|(_, r)| !r.vm).map(|(id, _)| id.clone()).collect();
+            for id in ended {
+                if let Some(r) = rt.recordings.remove(&id) {
+                    r.token.cancel();
+                }
             }
-            rt.recordings.clear();
-            rt.engine = Some(backend.kind);
+            rt.engine = kind;
         }
-        let ids: HashSet<&str> = running.iter().map(|s| s.id.as_str()).collect();
-        let stopped: Vec<String> = rt.recordings.keys().filter(|id| !ids.contains(id.as_str())).cloned().collect();
+        let mut running: Vec<(Sandbox, bool)> = vms.into_iter().map(|s| (s, true)).collect();
+        running.extend(on_engine.iter().flatten().cloned().map(|s| (s, false)));
+        let ids: HashSet<String> = running.iter().map(|(s, _)| s.id.clone()).collect();
+        let stopped: Vec<String> =
+            rt.recordings.iter().filter(|(id, r)| !ids.contains(*id) && (r.vm || on_engine.is_some())).map(|(id, _)| id.clone()).collect();
         for id in stopped {
             if let Some(r) = rt.recordings.remove(&id) {
                 r.token.cancel();
@@ -771,17 +853,22 @@ async fn reconcile() {
             rt.once.remove(&id);
             rt.requests.retain(|r| r.sandbox != id);
         }
-        for s in running {
+        for (s, vm) in running {
             if !rt.recordings.contains_key(&s.id) {
                 let token = CancellationToken::new();
                 let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-                rt.recordings.insert(s.id.clone(), Recording { token: token.clone(), serial });
-                start.push((s, token, serial));
+                rt.recordings.insert(s.id.clone(), Recording { token: token.clone(), serial, vm });
+                start.push((s, token, serial, vm));
             }
         }
     }
-    for (s, token, serial) in start {
-        let (backend, dir) = (backend.clone(), dir.clone());
+    for (s, token, serial, vm) in start {
+        let follow = match (&backend, vm) {
+            (_, true) => Follow::MicroVm,
+            (Some(b), false) => Follow::Engine(b.clone()),
+            (None, false) => continue,
+        };
+        let dir = dir.clone();
         tauri::async_runtime::spawn(async move {
             let since = tokio::task::spawn_blocking({
                 let (dir, id) = (dir.clone(), s.id.clone());
@@ -790,7 +877,7 @@ async fn reconcile() {
             .await
             .unwrap_or(0);
             let id = s.id.clone();
-            record(backend, s, since, ToDisk { dir }, token).await;
+            record_on(follow, s, since, ToDisk { dir }, token).await;
             let mut rt = RUNTIME.lock_safe();
             if rt.recordings.get(&id).is_some_and(|r| r.serial == serial) {
                 rt.recordings.remove(&id);
@@ -798,14 +885,6 @@ async fn reconcile() {
         });
     }
     changed_requests(None);
-}
-
-fn stop_all_recordings() {
-    let mut rt = RUNTIME.lock_safe();
-    for r in rt.recordings.values() {
-        r.token.cancel();
-    }
-    rt.recordings.clear();
 }
 
 /// How long a batch of `lines` access log lines takes to read, parse and handle, for the bench and

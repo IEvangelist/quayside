@@ -5,22 +5,25 @@ Checks the Authenticode signatures on signed Windows installers before a release
 .DESCRIPTION
 Each MSI and NSIS installer in -Path, and the app inside each MSI, must pass `signtool verify /pa`
 (a valid signature from a certificate Windows trusts for code signing) and carry a timestamp, so
-the signature outlives the certificate. One certificate must have signed them all. The NSIS
-installer is checked on the outside only: SignPath can't sign the app inside it.
+the signature outlives the certificate. So must each file -Programs names in -Path, such as the
+OpenVMM that microVM sandboxes run. One certificate must have signed them all. The NSIS installer
+is checked on the outside only: SignPath can't sign the app inside it.
 
 The app is read out of the MSI's embedded cabinet through the Windows Installer API and tar.exe,
 without installing anything, so it works for an ARM64 MSI on an x64 runner too. A table of results
 goes to the job summary when there is one. Exits 1 if any check fails.
 
 .EXAMPLE
-pwsh -File scripts/verify-windows-signatures.ps1 -Path signed -Expect 4
+pwsh -File scripts/verify-windows-signatures.ps1 -Path signed -Expect 4 -Programs openvmm.exe
 #>
 param(
     [Parameter(Mandatory)] [string] $Path,
     # How many installers -Path should hold; 0 accepts any number but none.
     [int] $Expect = 0,
     # The file inside each MSI that must be signed.
-    [string] $App = 'quayside.exe'
+    [string] $App = 'quayside.exe',
+    # Other signed programs -Path must hold.
+    [string[]] $Programs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,6 +138,11 @@ foreach ($installer in $installers) {
     }
 }
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+foreach ($program in $Programs) {
+    $file = Join-Path $Path $program
+    if (Test-Path -LiteralPath $file) { $results += Test-Signature $file $program }
+    else { $failed += "$program isn't in $Path." }
+}
 
 foreach ($result in $results | Where-Object { -not $_.Passed }) { $failed += "$($result.Label): $($result.Problems)." }
 $certificates = @($results | Where-Object Thumbprint | Select-Object -ExpandProperty Thumbprint -Unique)
@@ -155,4 +163,4 @@ if ($failed) {
     foreach ($message in $failed) { Write-Host "::error title=Windows signing::$message" }
     exit 1
 }
-Write-Host "Every installer, and the $App inside each MSI, has a valid, timestamped signature from one certificate."
+Write-Host "Every installer, the $App inside each MSI$(if ($Programs) { " and $($Programs -join ', ')" }) has a valid, timestamped signature from one certificate."

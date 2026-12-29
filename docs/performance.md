@@ -575,6 +575,22 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 | Idle engine calls | Unchanged | The Sandboxes page and a sandbox's page read `sandboxes_list` and the container list, 8 a minute while they show and none while hidden, as the polling budget test counts. The flight record comes from Quayside's own file and its events, so its tab adds no engine calls |
 | Startup JavaScript | 900 KB | 860 KB (`scripts/check-bundle.mjs`), under a kilobyte more than main's: the routes and the lazy listener in `App.tsx`. A sandbox's page, its flight recorder and the listener for host requests load when they're first needed |
 
+## microVM sandboxes
+
+[microVM sandboxes](../website/content/docs/sandboxes.md#microvms-on-windows) run no engine command. Measured with `sandbox::microvm::live` in the debug build on a Windows 11 laptop (build 26300, AMD Ryzen AI 7 PRO 350, 8 cores and 16 threads, 56 GB), while other sessions' Rust builds held its CPU at 81 to 100% most of the time; the quieter hour's numbers come first where there are two.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Cold boot, from starting OpenVMM to the guest agent answering | Under 1 s | Not met here. Median 1.20 s (1.02 to 1.54 s over 9 boots) in a quieter hour; at 100% CPU, medians of 2.86 and 3.15 s, the fastest 1.27 s. NVX's own Alpine guest booted in 586 ms on an idle PC in the spike; a microVM also mounts the Ubuntu image over its ext4 disk and switches its root before the agent starts. `quiet` on the kernel's command line took an A/B at 100% CPU from a median of 3.6 s to 2.9 s. Start to running, with the proxy, the multiplexer and the ports, added about 70 ms in the quieter hour |
+| First start, making its disk | None | 3.5 to 4.1 s in the quieter hour, 7.1 s at 100%: a helper VM runs `mke2fs` on a sparse file |
+| Host memory per idle sandbox | Under 60 MB | Not met. An idle microVM's OpenVMM process holds 121 to 127 MB, of which 3 to 4 MB is its own, the private working set Task Manager shows, and the rest guest memory that Linux and Ubuntu touched at boot. A VM commits its whole configured memory when it starts (2 GB by default, 4 GB for an agent), though only the pages the guest touches take physical memory |
+| Idle CPU | None | 0.6 to 2.8% of one core per idle VM's process, and 0.21 to 0.73% in Quayside for three of them: each VM's driver waits on its console 40 ms at a time once it has been quiet for a second |
+| Stop | None | 88 to 124 ms, 777 ms at 100% CPU |
+| Following a busy microVM with the flight recorder | Under 2% of one core | 0.55%. `recording_a_busy_microvm_costs_little` puts `recorder_cpu`'s load on a microVM, four loops making requests as fast as they can, half refused, and changing files in a writable folder, and runs the recording on a thread of its own: 1,880 requests (31 a second) and 755 file changes in 60 s took 0.55% of one core, 175 µs a request in the debug build. It starts no process and opens no connection to an engine: the proxy hands it each request inside Quayside. Quayside's whole process used 13%, most of it the proxy making a TLS connection to each server. The test holds the budget only with `QUAYSIDE_LIVE_BUDGETS=1` |
+| Downloading the runtime | None | 68.6 MB of the 152 MB zip, by range requests, in 4.8 to 10 s |
+| Idle engine calls | Unchanged | None. The Sandboxes page reads the microVM setup when it opens and after each change, never on a timer, and the polling budget test passes |
+| Startup JavaScript | 900 KB | 860 KB. The microVM setup and its dialogs load with the Sandboxes page |
+
 ## Parallel stacks
 
 [Parallel stacks](../website/content/docs/apps.md#parallel-stacks) adds no polling, no stream and no background task. Its work happens when a compose file is read and when a stack starts. Reading a file looks up from its folder for the `.git` file a linked worktree has, from the files git writes rather than by running git; a file in a worktree then reads the stacks `apps.json` keeps, places the stack's ports and renames its networks, volumes and container names. The `QUAYSIDE_PORT_…` variables join each container as it's created rather than when the file is read, and the config hash takes in the stack's ports, so a port that moves still recreates every service that hears it. Starting a stack asks the engine for its containers and who holds its ports and the rest of its block, once, before the first container starts. Measured in a release build on the Windows 11 test PC while other sessions' Rust builds kept its CPU at 100%:

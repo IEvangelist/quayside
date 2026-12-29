@@ -49,8 +49,30 @@ struct Session {
     /// Feeds the session's writer thread, so a pseudo-console that stops reading input never
     /// blocks the caller, the other sessions or closing this one.
     input: SyncSender<Vec<u8>>,
+    control: Box<dyn Control>,
+}
+
+/// How a session is resized and ended: a pseudo-console on this computer, or a terminal a
+/// microVM sandbox runs for Quayside (`sandbox::microvm`).
+pub(crate) trait Control: Send {
+    fn resize(&self, cols: u16, rows: u16) -> EngineResult<()>;
+    fn kill(&mut self);
+}
+
+/// A pseudo-console and the process on it. Dropping it closes the pseudo-console.
+struct Pty {
     master: Box<dyn MasterPty + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+}
+
+impl Control for Pty {
+    fn resize(&self, cols: u16, rows: u16) -> EngineResult<()> {
+        self.master.resize(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))
+    }
+
+    fn kill(&mut self) {
+        let _ = self.killer.kill();
+    }
 }
 
 #[derive(Default)]
@@ -63,7 +85,7 @@ impl Terminals {
     pub fn kill_all(&self) {
         let sessions: Vec<Session> = self.0.lock_safe().drain().map(|(_, s)| s).collect();
         for mut session in sessions {
-            let _ = session.killer.kill();
+            session.control.kill();
         }
     }
 
@@ -73,8 +95,28 @@ impl Terminals {
         let session = if sessions.get(session_id).is_some_and(|s| s.serial == serial) { sessions.remove(session_id) } else { None };
         drop(sessions);
         if let Some(mut session) = session {
-            let _ = session.killer.kill();
+            session.control.kill();
         }
+    }
+
+    /// Registers a session whose output someone else reads, ending any it replaces. Returns its serial.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn register(&self, session_id: String, input: SyncSender<Vec<u8>>, control: Box<dyn Control>) -> u64 {
+        let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
+        let replaced = self.0.lock_safe().insert(session_id, Session { serial, input, control });
+        if let Some(mut previous) = replaced {
+            previous.control.kill();
+        }
+        serial
+    }
+
+    /// Forgets a session that has ended on its own, if it's still the one numbered `serial`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn forget(&self, session_id: &str, serial: u64) {
+        let mut sessions = self.0.lock_safe();
+        let ended = if sessions.get(session_id).is_some_and(|s| s.serial == serial) { sessions.remove(session_id) } else { None };
+        drop(sessions);
+        drop(ended);
     }
 }
 
@@ -243,9 +285,9 @@ pub(crate) fn open_session_with(
         }
     });
 
-    let replaced = terminals.0.lock_safe().insert(session_id.clone(), Session { serial, input, master: pty.master, killer });
+    let replaced = terminals.0.lock_safe().insert(session_id.clone(), Session { serial, input, control: Box::new(Pty { master: pty.master, killer }) });
     if let Some(mut previous) = replaced {
-        let _ = previous.killer.kill();
+        previous.control.kill();
     }
 
     std::thread::spawn(move || {
@@ -276,7 +318,7 @@ pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data:
 #[crate::telemetry::command(main_thread)]
 pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols: u16, rows: u16) -> EngineResult<()> {
     if let Some(session) = terminals.0.lock_safe().get(&session_id) {
-        session.master.resize(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
+        session.control.resize(cols, rows)?;
     }
     Ok(())
 }
@@ -285,7 +327,7 @@ pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols
 pub fn terminal_close(terminals: State<'_, Terminals>, session_id: String) {
     let session = terminals.0.lock_safe().remove(&session_id);
     if let Some(mut session) = session {
-        let _ = session.killer.kill();
+        session.control.kill();
     }
 }
 

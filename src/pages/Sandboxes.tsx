@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FlaskConical, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Link, Modal, ModalOverlay, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { PageHeading } from "../components/PageHeading";
+import { MicrovmSection } from "../components/MicrovmSetup";
 import { EgressCards, KeyRow } from "../components/SandboxParts";
 import { ReviewDialog, useStartSandbox, useStopSandbox } from "../components/SandboxStart";
 import { Section } from "../components/Section";
@@ -14,8 +15,10 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, Segmented
 import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxIsolation, type SandboxLimits } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
+import { useFeature } from "../lib/features";
 import { formatRelative, pluralize } from "../lib/format";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies, useMcpStatus } from "../lib/mcp";
+import { isMicrovm, machineSummary, MICROVM_DEFAULTS, useMicrovmSetup, type MicrovmSetup } from "../lib/microvm";
 import { mcpDefault, usePolicy } from "../lib/policy";
 import { platform } from "../lib/platform";
 import { useUi } from "../lib/ui";
@@ -30,6 +33,8 @@ import {
   keysRefusal,
   limitsFor,
   limitsProblem,
+  MICROVM_CPUS,
+  microvmProblem,
   networkSummary,
   parseHosts,
   portProblem,
@@ -194,22 +199,42 @@ function PlanSummary({ plan }: { plan: DevcontainerPlan }) {
 
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
+/** The Kernel choice that runs a sandbox in a microVM rather than through an engine's runtime. */
+const VM = "quayside:microvm";
+
+/** Why a microVM can't run what's chosen, or null when it can. */
+function microvmRefusal(start: Start): string | null {
+  if (start.kind === "devcontainer") return "A microVM starts from NVX's Ubuntu, so it can't use a devcontainer.json's image or Dockerfile.";
+  if (start.kind === "preset" && !start.preset.microvmInstall) return `${start.preset.name} installs with pip, and a microVM's Ubuntu has no Python.`;
+  return null;
+}
+
 /** Describes a new sandbox. Saving it opens the review; nothing runs before that. */
-function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation: SandboxIsolation; taken: string[]; onClose: () => void; onCreated: (s: Sandbox) => void }) {
+function NewSandboxDialog({
+  isolation,
+  microvm,
+  taken,
+  onClose,
+  onCreated,
+}: {
+  isolation: SandboxIsolation | undefined;
+  microvm: MicrovmSetup | null;
+  taken: string[];
+  onClose: () => void;
+  onCreated: (s: Sandbox) => void;
+}) {
   const engine = useActiveKind();
   const { active } = useEngine();
   const client = useQueryClient();
   const presets = useSandboxPresets();
-  const verified = isolation.runtimes.filter((r) => r.check?.ok);
-  const refusedKeys = keysRefusal(engine, !!active?.remote);
-  const refusedPorts = portsRefusal(engine);
+  const verified = isolation && !isolation.reason ? isolation.runtimes.filter((r) => r.check?.ok) : [];
   const apple = engine === "apple";
   const [step, setStep] = useState<"pick" | "details">("pick");
   const [choice, setChoice] = useState("blank");
   const [start, setStart] = useState<Start>({ kind: "blank" });
   const [name, setName] = useState("");
   const [image, setImage] = useState("ubuntu:24.04");
-  const [runtime, setRuntime] = useState(verified[0]?.name ?? "");
+  const [runtime, setRuntime] = useState(verified[0]?.name ?? (microvm?.ready ? VM : ""));
   const [mode, setMode] = useState<"off" | "allow">("off");
   const [hosts, setHosts] = useState("");
   const [folder, setFolder] = useState("");
@@ -220,6 +245,7 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [ports, setPorts] = useState<PortRow[]>([]);
   const [limits, setLimits] = useState({ cpus: "", memory: "", swap: "", pids: "" });
+  const [disk, setDisk] = useState("");
   const [more, setMore] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
@@ -227,7 +253,13 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
   const moreId = useId();
 
   const preset = start.kind === "preset" ? (presets.data?.find((p) => p.id === start.preset.id) ?? start.preset) : null;
-  const built = start.kind === "devcontainer" && !!plan?.dockerfile;
+  const vmRefused = microvm?.ready ? microvmRefusal(start) : null;
+  const vmOffered = !!microvm?.ready && !vmRefused;
+  const inVm = runtime === VM && vmOffered;
+  const kernels = [...verified.map((r) => ({ id: r.name ?? "", label: runtimeLabel(r.kind, r.name) })), ...(vmOffered ? [{ id: VM, label: runtimeLabel("microVm", null) }] : [])];
+  const refusedKeys = inVm ? null : keysRefusal(engine, !!active?.remote);
+  const refusedPorts = inVm ? null : portsRefusal(engine);
+  const built = !inVm && start.kind === "devcontainer" && !!plan?.dockerfile;
   const hostList = parseHosts(hosts);
   const hostErrors = hostList.map(hostProblem).filter(Boolean) as string[];
   const nameProblem = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(name.trim()) ? null : "Use up to 40 letters, numbers, spaces, _ . or -, starting with a letter or number.";
@@ -235,31 +267,50 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
   const shareProblem = (row: ShareRow) => (!row.host.trim() ? "Choose a folder on this computer." : !row.target.trim().startsWith("/") || row.target.trim() === "/" ? "Use a full path in the sandbox, like /work." : null);
   const portRows = ports.map((p) => ({ port: Number(p.port), hostPort: p.hostPort.trim() ? Number(p.hostPort) : Number(p.port) }));
   const portRowProblem = (row: PortRow, i: number) => (row.port.trim() ? portProblem(portRows[i].port, portRows[i].hostPort, portRows.filter((_, j) => j !== i)) : "Give the port a program in the sandbox listens on.");
-  const limitValues: SandboxLimits = { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory), swapMb: numberOrUndefined(limits.swap), pids: numberOrUndefined(limits.pids) };
-  const limitProblem = limitsProblem(limitValues);
+  const limitValues: SandboxLimits = inVm
+    ? { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory) }
+    : { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory), swapMb: numberOrUndefined(limits.swap), pids: numberOrUndefined(limits.pids) };
+  const diskGb = numberOrUndefined(disk) ?? null;
+  const limitProblem = inVm ? microvmProblem(limitValues, diskGb) : limitsProblem(limitValues);
   const folderProblem = start.kind === "devcontainer" && !plan ? "Choose a folder with a devcontainer.json." : null;
+  const kernelProblem = kernels.length === 0 ? (vmRefused ?? "Nothing here gives this sandbox its own kernel.") : null;
   const problems = [
     nameProblem,
     networkProblem,
-    built || image.trim() ? null : "Enter an image.",
+    inVm || built || image.trim() ? null : "Enter an image.",
     folderProblem,
+    kernelProblem,
     limitProblem,
     ...shares.map(shareProblem),
     ...ports.map(portRowProblem),
   ].filter(Boolean);
+
+  /** Switching between an engine's runtime and a microVM swaps a preset's install command and hosts, unless they were edited. */
+  const chooseKernel = (next: string) => {
+    if (preset && (next === VM) !== (runtime === VM)) {
+      const [from, to] = next === VM ? [preset.install, preset.microvmInstall ?? ""] : [preset.microvmInstall ?? "", preset.install];
+      if (install === from) setInstall(to);
+      const [fromHosts, toHosts] = next === VM ? [preset.hosts, [...preset.hosts, ...preset.microvmHosts]] : [[...preset.hosts, ...preset.microvmHosts], preset.hosts];
+      if (parseHosts(hosts).join("\n") === [...new Set(fromHosts)].join("\n")) setHosts([...new Set(toHosts)].join("\n"));
+    }
+    setRuntime(next);
+  };
 
   const pick = () => {
     const p = presets.data?.find((x) => x.id === choice);
     const next: Start = p ? { kind: "preset", preset: p } : choice === "devcontainer" ? { kind: "devcontainer" } : { kind: "blank" };
     setStart(next);
     setName(freeName(p ? p.id : choice === "devcontainer" ? "devcontainer" : "sandbox", taken));
+    // A microVM can't take every start: fall back to an engine's runtime when there's one.
+    const vm = runtime === VM && !!microvm?.ready && !microvmRefusal(next);
+    if (runtime === VM && !vm && verified[0]) setRuntime(verified[0].name ?? "");
     if (next.kind === "preset") {
       setImage(next.preset.image);
       setMode("allow");
-      setHosts(next.preset.hosts.join("\n"));
-      setInstall(next.preset.install);
+      setHosts((vm ? [...new Set([...next.preset.hosts, ...next.preset.microvmHosts])] : next.preset.hosts).join("\n"));
+      setInstall((vm ? next.preset.microvmInstall : next.preset.install) ?? "");
       const l = limitsFor(engine, next.preset.limits);
-      setLimits({ cpus: l.cpus?.toString() ?? "", memory: l.memoryMb?.toString() ?? "", swap: l.swapMb?.toString() ?? "", pids: l.pids?.toString() ?? "" });
+      setLimits({ cpus: vm ? "" : (l.cpus?.toString() ?? ""), memory: l.memoryMb?.toString() ?? "", swap: l.swapMb?.toString() ?? "", pids: l.pids?.toString() ?? "" });
     } else if (next.kind === "blank") {
       setImage("ubuntu:24.04");
       setMode("off");
@@ -312,22 +363,23 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
     setError(null);
     try {
       const network = mode === "off" ? ({ mode: "off" } as const) : ({ mode: "allow", hosts: hostList } as const);
-      const chosenRuntime = engine === "apple" ? null : runtime;
+      const chosenRuntime = engine === "apple" || inVm ? null : runtime;
+      const vm = inVm ? { diskGb } : undefined;
       let spec: NewSandbox =
         start.kind === "preset"
-          ? presetSandbox(start.preset, name.trim(), chosenRuntime, folder)
+          ? presetSandbox(start.preset, name.trim(), chosenRuntime, folder, vm)
           : start.kind === "devcontainer" && plan
             ? devcontainerSandbox(plan, name.trim(), chosenRuntime, hostList)
-            : { name: name.trim(), image: image.trim(), runtime: chosenRuntime, network, shares: [] };
+            : { name: name.trim(), image: image.trim(), runtime: chosenRuntime, network, shares: [], microvm: vm ?? null };
       spec = {
         ...spec,
-        image: built ? "" : image.trim(),
+        image: built || inVm ? "" : image.trim(),
         network,
         keys: refusedKeys ? [] : spec.keys,
         install: install.trim() || null,
         shares: [...spec.shares, ...shares.map((s) => ({ host: s.host.trim(), target: s.target.trim(), writable: s.writable }))],
         ports: refusedPorts ? [] : ports.map((p, i) => ({ port: portRows[i].port, hostPort: p.hostPort.trim() ? portRows[i].hostPort : null })),
-        limits: limitsFor(engine, limitValues),
+        limits: inVm ? limitValues : limitsFor(engine, limitValues),
       };
       onCreated(await api.sandboxCreate(engine, spec));
       void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
@@ -356,7 +408,7 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
                 {title}
               </Heading>
               <p className="muted">
-                On {engineNames[engine]}. {step === "pick" ? "Start from an agent, a devcontainer.json or nothing." : "You review what it can reach before it starts."}
+                {inVm && step === "details" ? "In a microVM on this PC." : `On ${engineNames[engine]}.`} {step === "pick" ? "Start from an agent, a devcontainer.json or nothing." : "You review what it can reach before it starts."}
               </p>
             </div>
             {step === "pick" ? (
@@ -401,20 +453,36 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
                   </div>
                 )}
                 {plan && start.kind === "devcontainer" && <PlanSummary plan={plan} />}
-                {!built && (
-                  <TextField className="field" value={image} onChange={setImage} name="sandbox-image">
-                    <Label className="field-label">Image</Label>
-                    <Input className="input mono" spellCheck={false} autoComplete="off" />
-                    <Text slot="description" className="field-description">
-                      Any image with /bin/sh. The sandbox keeps its own disk until you delete it.
-                    </Text>
-                  </TextField>
-                )}
                 {engine !== "apple" && (
                   <div className="field">
                     <span className="field-label">Kernel</span>
-                    <Segmented label="Runtime" value={runtime} onChange={setRuntime} options={verified.map((r) => ({ id: r.name ?? "", label: runtimeLabel(r.kind, r.name) }))} />
+                    {kernels.length > 0 && <Segmented label="Runtime" value={inVm ? VM : runtime} onChange={chooseKernel} options={kernels} />}
+                    {inVm ? (
+                      <Text className="field-description">A small VM of its own on {microvm ? "Windows Hypervisor Platform" : "this PC"}, with its own disk and no container engine.</Text>
+                    ) : vmRefused ? (
+                      <Text className="field-description">{`${runtimeLabel("microVm", null)} isn't offered: ${vmRefused}`}</Text>
+                    ) : null}
+                    {submitted && kernelProblem && <p className="field-error">{kernelProblem}</p>}
                   </div>
+                )}
+                {inVm ? (
+                  <TextField className="field" value={microvm?.runtime.image ?? ""} name="sandbox-image" isReadOnly>
+                    <Label className="field-label">Image</Label>
+                    <Input className="input mono" spellCheck={false} autoComplete="off" />
+                    <Text slot="description" className="field-description">
+                      {`A microVM starts from NVX's ${microvm?.runtime.userland ?? "Ubuntu"} with ${microvm?.runtime.kernel ?? "its own Linux kernel"}, and keeps what it writes on a disk of its own.`}
+                    </Text>
+                  </TextField>
+                ) : (
+                  !built && (
+                    <TextField className="field" value={image} onChange={setImage} name="sandbox-image">
+                      <Label className="field-label">Image</Label>
+                      <Input className="input mono" spellCheck={false} autoComplete="off" />
+                      <Text slot="description" className="field-description">
+                        Any image with /bin/sh. The sandbox keeps its own disk until you delete it.
+                      </Text>
+                    </TextField>
+                  )
                 )}
                 <fieldset className="run-section">
                   <legend className="field-label">Network</legend>
@@ -432,8 +500,7 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
                       <Label className="field-label-sm">Allowed hosts</Label>
                       <TextArea className="input mono" rows={4} placeholder={"github.com\n*.npmjs.org\n140.82.112.0/20"} spellCheck={false} />
                       <Text slot="description" className="field-description">
-                        One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's egress gateway. A host it tries
-                        and can't reach asks you while it runs.
+                        {`One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through ${inVm ? "Quayside's proxy on this computer" : "Quayside's egress gateway"}. A host it tries and can't reach asks you while it runs.`}
                       </Text>
                     </TextField>
                   )}
@@ -472,7 +539,7 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
                 <div className="run-more">
                   <AriaButton className="netc-disclosure" aria-expanded={more} aria-controls={more ? moreId : undefined} onPress={() => setMore((m) => !m)}>
                     <ChevronRight size={14} aria-hidden="true" className="netc-chevron" />
-                    More: ports, limits and folders
+                    {inVm ? "More: ports, its machine and folders" : "More: ports, limits and folders"}
                   </AriaButton>
                   {more && (
                     <div id={moreId} className="run-more-panel">
@@ -504,27 +571,55 @@ function NewSandboxDialog({ isolation, taken, onClose, onCreated }: { isolation:
                         )}
                       </fieldset>
                       <fieldset className="run-section">
-                        <legend className="field-label">Limits</legend>
-                        <div className="sandbox-limits">
-                          {(
-                            [
-                              ["cpus", "CPUs", "Like 2"],
-                              ["memory", "Memory (MB)", "Like 4096"],
-                              ["swap", "Swap (MB)", "0 for none"],
-                              ["pids", "Processes", "Like 2048"],
-                            ] as const
-                          )
-                            .filter(([key]) => !apple || key === "cpus" || key === "memory")
-                            .map(([key, label, hint]) => (
-                            <TextField key={key} className="field" value={limits[key]} onChange={(v) => setLimits((l) => ({ ...l, [key]: v }))} name={`sandbox-limit-${key}`}>
-                              <Label className="field-label-sm">{label}</Label>
-                              <Input className="input mono" inputMode="decimal" placeholder="No limit" />
+                        <legend className="field-label">{inVm ? "Its machine" : "Limits"}</legend>
+                        {inVm ? (
+                          <div className="sandbox-limits">
+                            <div className="field">
+                              <span className="field-label-sm">CPUs</span>
+                              <Segmented<string>
+                                label="CPUs"
+                                value={limits.cpus || String(MICROVM_DEFAULTS.processors)}
+                                onChange={(v) => setLimits((l) => ({ ...l, cpus: v }))}
+                                options={MICROVM_CPUS.map((n) => ({ id: String(n), label: String(n) }))}
+                              />
+                            </div>
+                            <TextField className="field" value={limits.memory} onChange={(v) => setLimits((l) => ({ ...l, memory: v }))} name="sandbox-limit-memory">
+                              <Label className="field-label-sm">Memory (MB)</Label>
+                              <Input className="input mono" inputMode="numeric" placeholder={String(MICROVM_DEFAULTS.memoryMb)} />
                               <Text slot="description" className="field-description">
-                                {hint}
+                                From 256 to 65536
                               </Text>
                             </TextField>
-                          ))}
-                        </div>
+                            <TextField className="field" value={disk} onChange={setDisk} name="sandbox-disk">
+                              <Label className="field-label-sm">Disk (GB)</Label>
+                              <Input className="input mono" inputMode="numeric" placeholder={String(MICROVM_DEFAULTS.diskGb)} />
+                              <Text slot="description" className="field-description">
+                                Takes only what's written
+                              </Text>
+                            </TextField>
+                          </div>
+                        ) : (
+                          <div className="sandbox-limits">
+                            {(
+                              [
+                                ["cpus", "CPUs", "Like 2"],
+                                ["memory", "Memory (MB)", "Like 4096"],
+                                ["swap", "Swap (MB)", "0 for none"],
+                                ["pids", "Processes", "Like 2048"],
+                              ] as const
+                            )
+                              .filter(([key]) => !apple || key === "cpus" || key === "memory")
+                              .map(([key, label, hint]) => (
+                                <TextField key={key} className="field" value={limits[key]} onChange={(v) => setLimits((l) => ({ ...l, [key]: v }))} name={`sandbox-limit-${key}`}>
+                                  <Label className="field-label-sm">{label}</Label>
+                                  <Input className="input mono" inputMode="decimal" placeholder="No limit" />
+                                  <Text slot="description" className="field-description">
+                                    {hint}
+                                  </Text>
+                                </TextField>
+                              ))}
+                          </div>
+                        )}
                         {limitProblem && <p className="field-error">{limitProblem}</p>}
                       </fieldset>
                       <fieldset className="run-section">
@@ -698,7 +793,22 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
   );
 }
 
-function SandboxRow({ sandbox, asking, agentName, onReview, onHandOff }: { sandbox: Sandbox; asking: string[]; agentName: string | null; onReview: () => void; onHandOff: () => void }) {
+function SandboxRow({
+  sandbox,
+  asking,
+  agentName,
+  vmBlocked,
+  onReview,
+  onHandOff,
+}: {
+  sandbox: Sandbox;
+  asking: string[];
+  agentName: string | null;
+  /** Why microVM sandboxes can't start now, when they can't. */
+  vmBlocked: string | null;
+  onReview: () => void;
+  onHandOff: () => void;
+}) {
   const engine = useActiveKind();
   const refresh = useRefresh();
   const navigate = useNavigate();
@@ -722,7 +832,9 @@ function SandboxRow({ sandbox, asking, agentName, onReview, onHandOff }: { sandb
   const remove = async () => {
     const ok = await confirm({
       title: `Delete ${sandbox.name}?`,
-      body: "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+      body: isMicrovm(sandbox)
+        ? "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
+        : "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
       confirmLabel: "Delete Sandbox",
     });
     if (!ok) return;
@@ -750,12 +862,18 @@ function SandboxRow({ sandbox, asking, agentName, onReview, onHandOff }: { sandb
             {sandbox.image}
           </span>
           <span className="tag">{runtimeLabel(sandbox.isolation, sandbox.runtime)}</span>
+          {sandbox.vm && <span className="tag">{machineSummary(sandbox.vm)}</span>}
           <span className="tag">{networkSummary(sandbox.network)}</span>
           <span className="tag">{sandbox.shares.length ? pluralize(sandbox.shares.length, "folder") : "No folders"}</span>
           {sandbox.ports.map((p) => (
             <span key={p.port} className="tag mono">{`127.0.0.1:${p.hostPort}`}</span>
           ))}
           {sandbox.agent && <span className="tag" data-tone="warn">{`Handed to an agent ${formatRelative(sandbox.agent.sinceMs / 1000)}`}</span>}
+          {isMicrovm(sandbox) && !running && vmBlocked && (
+            <span className="tag" data-tone="warn">
+              {vmBlocked}
+            </span>
+          )}
           {asking.length > 0 && (
             <span className="tag" data-tone="warn">
               {asking.length === 1 ? `Asking for ${asking[0]}` : `Asking for ${pluralize(asking.length, "host")}`}
@@ -809,12 +927,19 @@ export function SandboxesPage() {
   const isolation = useSandboxIsolation(active?.kind ?? null);
   const presets = useSandboxPresets();
   const egress = useEgressRequests();
+  const microvmOn = useFeature("microvm-sandboxes");
+  const microvm = useMicrovmSetup(microvmOn);
   const refresh = useRefresh();
   const [creating, setCreating] = useState(false);
   const [reviewing, setReviewing] = useState<Sandbox | null>(null);
   const [handing, setHanding] = useState<Sandbox | null>(null);
-  const canCreate = !!isolation.data && !isolation.data.reason && isolation.data.runtimes.some((r) => r.check?.ok);
+  const vmSetup = microvmOn && microvm.data?.enabled && microvm.data.supported ? microvm.data : null;
+  const engineReady = !!isolation.data && !isolation.data.reason && isolation.data.runtimes.some((r) => r.check?.ok);
+  const canCreate = engineReady || !!vmSetup?.ready;
+  const vmBlocked = !microvmOn ? "Turn on microVM sandboxes in Labs" : vmSetup && !vmSetup.ready ? "Finish microVM setup" : null;
   const list = sandboxes.data ?? [];
+  const offMicrovms = microvmOn ? [] : list.filter(isMicrovm);
+  const navigate = useNavigate();
   const current = (s: Sandbox | null) => (s ? (list.find((x) => x.id === s.id) ?? s) : null);
   const requests = (egress.data ?? []).filter((r) => list.some((s) => s.id === r.sandbox));
   const agentName = (s: Sandbox) => (s.preset ? (presets.data?.find((p) => p.id === s.preset)?.name ?? null) : null);
@@ -836,13 +961,31 @@ export function SandboxesPage() {
         </div>
       </header>
       <p className="muted page-lede">
-        A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight
-        recorder keeps what happens in it.
+        {vmSetup
+          ? "A sandbox is a container on its own kernel, or a microVM of its own, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it."
+          : "A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it."}
       </p>
 
       <EgressCards requests={requests} />
       <IsolationSection isolation={isolation.data} loading={isolation.isPending} />
       {!canCreate && isolation.data && !isolation.data.reason && <p className="setting-hint">Check a runtime above before making a sandbox with it.</p>}
+      {!microvmOn && platform === "windows" && (isolation.data?.reason || offMicrovms.length > 0) && (
+        <Banner
+          tone="info"
+          icon={FlaskConical}
+          title={offMicrovms.length ? "microVM sandboxes are off" : "Run sandboxes in microVMs"}
+          actions={
+            <Button size="sm" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=microvm-sandboxes")}>
+              Turn On in Labs
+            </Button>
+          }
+        >
+          {offMicrovms.length
+            ? `${offMicrovms.map((s) => s.name).join(", ")} ${offMicrovms.length === 1 ? "runs" : "run"} in a microVM of ${offMicrovms.length === 1 ? "its" : "their"} own, which starts again once microVM sandboxes are on.`
+            : "On Windows, a sandbox can run in a small VM of its own, with its own Linux kernel and no container engine."}
+        </Banner>
+      )}
+      {vmSetup && <MicrovmSection setup={vmSetup} />}
 
       <Section title="Sandboxes" count={sandboxes.data ? list.length : undefined}>
         {sandboxes.isPending ? (
@@ -853,7 +996,11 @@ export function SandboxesPage() {
           </Banner>
         ) : list.length === 0 ? (
           <EmptyState title="No sandboxes yet">
-            {canCreate ? "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty." : "Sandboxes need a runtime that gives containers their own kernel."}
+            {canCreate
+              ? "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty."
+              : vmSetup
+                ? "Sandboxes need a runtime that gives containers their own kernel, or microVMs set up above."
+                : "Sandboxes need a runtime that gives containers their own kernel."}
           </EmptyState>
         ) : (
           <ul className="storage-rows" aria-label="Sandboxes">
@@ -862,6 +1009,7 @@ export function SandboxesPage() {
                 key={s.id}
                 sandbox={s}
                 agentName={agentName(s)}
+                vmBlocked={vmBlocked}
                 asking={requests.filter((r) => r.sandbox === s.id).map((r) => r.host)}
                 onReview={() => setReviewing(s)}
                 onHandOff={() => setHanding(s)}
@@ -871,9 +1019,10 @@ export function SandboxesPage() {
         )}
       </Section>
 
-      {creating && isolation.data && (
+      {creating && (isolation.data || vmSetup?.ready) && (
         <NewSandboxDialog
           isolation={isolation.data}
+          microvm={vmSetup?.ready ? vmSetup : null}
           taken={list.map((s) => s.name)}
           onClose={() => setCreating(false)}
           onCreated={(s) => {

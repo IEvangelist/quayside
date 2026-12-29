@@ -59,6 +59,7 @@ mod pty;
 mod sandbox;
 mod savepoints;
 mod saver;
+mod sparse;
 mod stacks;
 mod state;
 mod storage;
@@ -110,6 +111,7 @@ fn shut_down(app: &AppHandle) {
     }
     logalerts::shut_down();
     sandbox::recorder::shut_down();
+    sandbox::microvm::shut_down();
     streams::wait_idle(EXIT_GRACE);
 }
 
@@ -723,6 +725,10 @@ pub fn run() {
             sandbox::sandbox_egress_requests,
             sandbox::sandbox_egress_answer,
             sandbox::sandbox_terminal_open,
+            sandbox::microvm::microvm_setup,
+            sandbox::microvm::microvm_install,
+            sandbox::microvm::microvm_remove_runtime,
+            sandbox::microvm::microvm_enable_hypervisor,
             templates::templates_catalog,
             templates::templates_plan,
             templates::templates_launch,

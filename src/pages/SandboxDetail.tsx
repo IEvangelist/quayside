@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Box, Camera, CircleCheck, CircleDashed, CircleDot, Cpu, FolderOpen, Gauge, Globe, KeyRound, MoreHorizontal, Plug, Plus, RotateCcw, ShieldCheck, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { Bot, Box, Camera, CircleCheck, CircleDashed, CircleDot, Cpu, FolderOpen, Gauge, Globe, HardDrive, KeyRound, MoreHorizontal, Plug, Plus, RotateCcw, ShieldCheck, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
 import { useState } from "react";
 import { Breadcrumb, Breadcrumbs, Input, Label, Link, Tab, TabList, TabPanel, Tabs, Text, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -17,7 +17,8 @@ import { api, engineNames, type EngineErrorPayload, type Sandbox, type SandboxLi
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
-import { applyStep, limitsProblem, limitsSummary, networkSummary, portProblem, runtimeLabel, sandboxApi, sandboxesKey, useEgressRequests, useSandboxes, type RunStep } from "../lib/sandboxes";
+import { isMicrovm, machineSummary, MICROVM_DEFAULTS } from "../lib/microvm";
+import { applyStep, limitsProblem, limitsSummary, MICROVM_CPUS, microvmProblem, networkSummary, portProblem, runtimeLabel, sandboxApi, sandboxesKey, useEgressRequests, useSandboxes, type RunStep } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
 
 function statusLamp(s: Sandbox): LampSpec {
@@ -110,6 +111,66 @@ function PortsSection({ sandbox }: { sandbox: Sandbox }) {
 }
 
 const field = (v: string) => (v.trim() === "" ? undefined : Number(v));
+
+/** A microVM's CPUs and memory, which its VM takes when it next starts. */
+function MachineSection({ sandbox }: { sandbox: Sandbox }) {
+  const engine = useActiveKind();
+  const client = useQueryClient();
+  const { notify } = useActivity();
+  const [cpus, setCpus] = useState(String(sandbox.limits.cpus ?? MICROVM_DEFAULTS.processors));
+  const [memory, setMemory] = useState(sandbox.limits.memoryMb == null ? "" : String(sandbox.limits.memoryMb));
+  const [pending, setPending] = useState(false);
+  const limits: SandboxLimits = { cpus: Number(cpus), memoryMb: field(memory) };
+  const problem = microvmProblem(limits, null);
+  const apply = async () => {
+    setPending(true);
+    try {
+      const s = await sandboxApi.limits(engine, sandbox.id, limits);
+      client.setQueryData<Sandbox[]>(sandboxesKey(engine), (list) => list?.map((x) => (x.id === s.id ? s : x)));
+      notify({ tone: "ok", title: `Changed ${sandbox.name}'s machine` }, "success");
+    } catch (e) {
+      notify({ tone: "danger", title: "Its machine didn't change", description: (e as EngineErrorPayload).message }, "failure");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Section title="Its Machine">
+      <form
+        className="sandbox-limits"
+        aria-label="Its machine"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!problem) void apply();
+        }}
+      >
+        <div className="field">
+          <span className="field-label-sm">CPUs</span>
+          <Segmented<string> label="CPUs" value={cpus} onChange={setCpus} options={MICROVM_CPUS.map((n) => ({ id: String(n), label: String(n) }))} />
+        </div>
+        <TextField className="field" value={memory} onChange={setMemory} name="sandbox-memory">
+          <Label className="field-label-sm">Memory (MB)</Label>
+          <Input className="input mono" inputMode="numeric" placeholder={String(MICROVM_DEFAULTS.memoryMb)} />
+          <Text slot="description" className="field-description">
+            From 256 to 65536
+          </Text>
+        </TextField>
+        <Button type="submit" icon={Gauge} isPending={pending} isDisabled={!!problem}>
+          Apply
+        </Button>
+      </form>
+      {problem && <p className="field-error">{problem}</p>}
+      {sandbox.limitsPending && (
+        <Banner tone="info" icon={Gauge} title="It takes these when it next starts" quiet>
+          {`A running VM keeps the CPUs and memory it started with. Stop and start ${sandbox.name} to apply them.`}
+        </Banner>
+      )}
+      <p className="setting-hint">
+        {sandbox.vm ? `Its disk holds ${sandbox.vm.diskGb} GB and takes ${sandbox.vm.diskBytes != null ? formatBytes(sandbox.vm.diskBytes) : "nothing yet"} on this computer, only what's written to it.` : ""}
+      </p>
+    </Section>
+  );
+}
 
 /** CPU, memory, swap and processes. */
 function LimitsSection({ sandbox }: { sandbox: Sandbox }) {
@@ -204,6 +265,9 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
   const [restoring, setRestoring] = useState<{ id: string; steps: RunStep[] } | null>(null);
   const refresh = () => void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
   const running = sandbox.status === "running";
+  const vm = isMicrovm(sandbox);
+  /** An engine's snapshot is read from inside the running container; a microVM's is a copy of its disk, taken while it's off. */
+  const canTake = vm ? sandbox.status === "stopped" : running;
   const take = () => {
     const text = note.trim();
     setTaking(false);
@@ -217,7 +281,9 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
   const restore = async (id: string) => {
     const ok = await confirm({
       title: `Restore ${sandbox.name} to snapshot ${id}?`,
-      body: "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are.",
+      body: vm
+        ? "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are."
+        : "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are.",
       confirmLabel: "Restore",
     });
     if (!ok) return;
@@ -233,7 +299,7 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
     }
   };
   const remove = async (id: string) => {
-    const ok = await confirm({ title: `Delete snapshot ${id}?`, body: "Its image is deleted. The sandbox as it is now stays.", confirmLabel: "Delete Snapshot" });
+    const ok = await confirm({ title: `Delete snapshot ${id}?`, body: vm ? "Its copy of the disk is deleted. The sandbox as it is now stays." : "Its image is deleted. The sandbox as it is now stays.", confirmLabel: "Delete Snapshot" });
     if (!ok) return;
     try {
       await sandboxApi.snapshotDelete(engine, sandbox.id, id);
@@ -256,11 +322,16 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
       <div className="toolbar">
         <p className="muted toolbar-text">A snapshot keeps everything on the sandbox's own disk. Shared folders stay on this computer and aren't in it.</p>
         <span className="toolbar-spacer" />
-        <Button variant="primary" icon={Camera} isDisabled={!running || !!restoring} onPress={() => setTaking(true)}>
+        <Button variant="primary" icon={Camera} isDisabled={!canTake || !!restoring} onPress={() => setTaking(true)}>
           Take Snapshot…
         </Button>
       </div>
-      {!running && <p className="setting-hint">Start {sandbox.name} to take a snapshot: it's read from inside.</p>}
+      {!canTake &&
+        (vm ? (
+          <p className="setting-hint">{running ? `Stop ${sandbox.name} to take a snapshot: a microVM's is a copy of its disk, taken while it's off.` : `Start ${sandbox.name} once first, to make its disk.`}</p>
+        ) : (
+          <p className="setting-hint">Start {sandbox.name} to take a snapshot: it's read from inside.</p>
+        ))}
       {restoring && (
         <Banner tone="info" icon={RotateCcw} title={`Restoring snapshot ${restoring.id}…`} quiet>
           {restoring.steps.at(-1)?.lines.at(-1) ?? "Making its container again."}
@@ -302,7 +373,9 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
         onSubmit={take}
       >
         <p className="muted" style={{ margin: 0 }}>
-          Copies its disk into an image on {engineNames[sandbox.engine]}. It keeps running while it's copied; its progress shows in Activity.
+          {vm
+            ? "Copies its disk, only what's written to it. Its progress shows in Activity."
+            : `Copies its disk into an image on ${engineNames[sandbox.engine]}. It keeps running while it's copied; its progress shows in Activity.`}
         </p>
         <TextField className="field" value={note} onChange={setNote} name="snapshot-note" autoFocus>
           <Label className="field-label">Note</Label>
@@ -410,7 +483,9 @@ export function SandboxDetailPage() {
   const remove = async () => {
     const ok = await confirm({
       title: `Delete ${sandbox.name}?`,
-      body: "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+      body: isMicrovm(sandbox)
+        ? "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
+        : "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
       confirmLabel: "Delete Sandbox",
     });
     if (!ok) return;
@@ -456,6 +531,7 @@ export function SandboxDetailPage() {
               {agentName && <span className="agent-chip">{agentName}</span>}
               {sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
               <MetaItem>{runtimeLabel(sandbox.isolation, sandbox.runtime)}</MetaItem>
+              {running && sandbox.vm?.bootMs != null && <MetaItem title="From starting its VM to its guest agent answering">{`Booted in ${(sandbox.vm.bootMs / 1000).toFixed(1)} s`}</MetaItem>}
               <MetaItem title={formatDateTime(sandbox.createdMs / 1000)}>Made {formatRelative(sandbox.createdMs / 1000)}</MetaItem>
             </>
           }
@@ -515,7 +591,7 @@ export function SandboxDetailPage() {
             </span>
           </Fact>
           <Fact icon={Cpu} label="Kernel">
-            {runtimeLabel(sandbox.isolation, sandbox.runtime)}
+            {sandbox.vm ? `${sandbox.vm.kernel}, in its own microVM` : runtimeLabel(sandbox.isolation, sandbox.runtime)}
           </Fact>
           <Fact icon={Globe} label="Network">
             {networkSummary(sandbox.network)}
@@ -530,9 +606,14 @@ export function SandboxDetailPage() {
               <span className="subtle">None open</span>
             )}
           </Fact>
-          <Fact icon={Gauge} label="Limits">
-            {limitsSummary(sandbox.limits) ?? <span className="subtle">The engine's</span>}
+          <Fact icon={Gauge} label={sandbox.vm ? "Machine" : "Limits"}>
+            {sandbox.vm ? machineSummary(sandbox.vm) : (limitsSummary(sandbox.limits) ?? <span className="subtle">The engine's</span>)}
           </Fact>
+          {sandbox.vm && (
+            <Fact icon={HardDrive} label="Disk">
+              {sandbox.vm.diskBytes != null ? `${formatBytes(sandbox.vm.diskBytes)} written of ${sandbox.vm.diskGb} GB` : <span className="subtle">Made when it first starts</span>}
+            </Fact>
+          )}
           {sandbox.keys.length > 0 && (
             <Fact icon={KeyRound} label="Keys">
               {sandbox.keys.map((k) => `${k.name}${k.saved ? "" : " (not saved)"}`).join(", ")}
@@ -587,7 +668,7 @@ export function SandboxDetailPage() {
         <TabPanel id="settings" className="tab-panel">
           <div className="sandbox-settings">
             <PortsSection sandbox={sandbox} />
-            <LimitsSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} />
+            {isMicrovm(sandbox) ? <MachineSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} /> : <LimitsSection key={JSON.stringify(sandbox.limits)} sandbox={sandbox} />}
             <KeysSection sandbox={sandbox} />
             {sandbox.devcontainer && (
               <p className="setting-hint">
