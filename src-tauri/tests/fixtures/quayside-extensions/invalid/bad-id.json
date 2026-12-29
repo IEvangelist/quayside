@@ -1,0 +1,9 @@
+{
+  "_expect": [{ "path": "id", "message": "Use 2 to 30 lowercase letters" }],
+  "manifestVersion": 1,
+  "id": "Port_Notes",
+  "name": "Port Notes",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" }
+}

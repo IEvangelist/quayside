@@ -1,0 +1,16 @@
+{
+  "_expect": [
+    { "path": "contributes.tools", "message": "Tools need the mcp:tools permission" },
+    { "path": "contributes.commands", "message": "Commands need the palette:commands permission" }
+  ],
+  "manifestVersion": 1,
+  "id": "quiet",
+  "name": "Quiet",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "contributes": {
+    "commands": [{ "id": "go", "title": "Go" }],
+    "tools": [{ "name": "count", "title": "Count", "description": "Counts.", "effect": "read" }]
+  }
+}

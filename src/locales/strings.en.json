@@ -1,4 +1,16 @@
 {
+	"calls": {
+		"kind": {
+			"extension": "Extension"
+		}
+	},
+	"diagnostics": {
+		"calls": {
+			"kind": {
+				"extensions": "Extensions"
+			}
+		}
+	},
 	"engines": {
 		"windows": {
 			"setUp": "Set Up…",
@@ -18,6 +30,21 @@
 			"runsHere": "Runs Here"
 		}
 	},
+	"extensions": {
+		"card": {
+			"kindDocker": "Docker"
+		},
+		"empty": {
+			"body": "Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.",
+			"bodyQuayside": "Extensions add pages, tabs, commands and agent tools to Quayside. Install one from an image, or build your own in a folder and install it in dev mode."
+		},
+		"image": {
+			"placeholder": "Install from an image, like docker/disk-usage-extension:0.2.9",
+			"placeholderQuayside": "Install from an image, a Quayside or Docker Desktop extension"
+		},
+		"subtitle": "Docker Desktop extensions, on every engine",
+		"subtitleQuayside": "Quayside and Docker Desktop extensions"
+	},
 	"i18n": {
 		"missing": "Quayside has no strings for {{file}}."
 	},
@@ -36,9 +63,14 @@
 		}
 	},
 	"nav": {
-		"devices": "Devices"
+		"devices": "Devices",
+		"extensionPages": "Extensions"
 	},
 	"palette": {
+		"extensions": {
+			"openPage": "Open {{page}}",
+			"title": "Extensions"
+		},
 		"go": {
 			"devices": "Go to Devices"
 		}

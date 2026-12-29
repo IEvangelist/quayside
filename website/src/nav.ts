@@ -117,6 +117,7 @@ export const docsNav: NavGroup[] = [
       { slug: "deploy", title: "Deploy", icon: Rocket },
       { slug: "cloud-networks", title: "Cloud networks", icon: Cloud, parent: "deploy" },
       { slug: "extensions", title: "Extensions", icon: Puzzle },
+      { slug: "extension-api", title: "Extension API", icon: Code, parent: "extensions", label: "Build your own" },
       { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
       { slug: "wsl-integration", title: "Docker inside WSL distros", icon: Terminal, parent: "docker-api", label: "WSL distros" },
       { slug: "command-line", title: "Command line", icon: SquareTerminal },

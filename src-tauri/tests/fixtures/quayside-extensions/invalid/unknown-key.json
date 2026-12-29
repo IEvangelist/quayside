@@ -1,0 +1,10 @@
+{
+  "_expect": [{ "path": "permisions", "message": "Did you mean permissions?" }],
+  "manifestVersion": 1,
+  "id": "typo",
+  "name": "Typo",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "permisions": ["containers:read"]
+}

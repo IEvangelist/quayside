@@ -28,6 +28,9 @@ const read = (...parts) => readFileSync(join(repo, ...parts), "utf8");
 cpSync(join(repo, "public", "brands"), join(pub, "brands"), { recursive: true });
 copyFileSync(join(repo, "public", "logo.svg"), join(pub, "logo.svg"));
 copyFileSync(join(repo, "docs", "images", "social-preview.png"), join(pub, "social-preview.png"));
+// The schema a Quayside extension's manifest names in `$schema` (docs/extension-api.md).
+mkdirSync(join(pub, "schemas"), { recursive: true });
+copyFileSync(join(repo, "packages", "extension-sdk", "schema", "quayside-extension.schema.json"), join(pub, "schemas", "quayside-extension.json"));
 
 // --- Engine compatibility (docs/compatibility.md) ---------------------------------------------
 export function classify(text) {

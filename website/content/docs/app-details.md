@@ -143,3 +143,7 @@ Some findings come with a change Quayside can make to the compose file: taking o
 ::shot app-file | The shop app's compose.yaml with syntax highlighting
 
 The Compose File tab shows the file Quayside read, with syntax highlighting and line numbers. **Show in Folder** opens its folder in Explorer.
+
+## Tabs from extensions
+
+A [Quayside extension](/docs/extension-api) can add tabs to every app's page, after **Notes**, each marked with a puzzle piece and named for the extension it comes from.

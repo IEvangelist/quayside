@@ -28,6 +28,7 @@ import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
 import { useAskBeforeSwitch } from "../lib/portability";
+import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -77,6 +78,8 @@ export function PaletteBody({ close }: { close: () => void }) {
   const [watchOn, watchLabel] = [watch?.on, watch?.label];
   // Quayside's own list, read once per engine; it never reaches the engine.
   const templates = useQuery({ queryKey: catalogKey(active?.kind ?? "docker"), queryFn: () => templatesApi.catalog(active!.kind), enabled: !!active, staleTime: Infinity }).data;
+  // Pages and commands Quayside extensions add, while they're on.
+  const extensions = useQuaysideExtensions().data;
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
@@ -258,15 +261,32 @@ export function PaletteBody({ close }: { close: () => void }) {
             run: () => navigate(`/templates?template=${encodeURIComponent(t.id)}`),
           }))
       : [];
+    const extensionItems: Command[] = [
+      ...pagesOf(extensions).map((e) => ({
+        id: `ext-page-${e.ext.manifest.id}-${e.page.id}`,
+        label: t("palette.extensions.openPage", "Open {{page}}", { page: e.page.title }),
+        icon: Puzzle,
+        hint: e.ext.manifest.name,
+        run: () => navigate(e.href),
+      })),
+      ...commandsOf(extensions).map((c) => ({
+        id: `ext-command-${c.ext.manifest.id}-${c.command.id}`,
+        label: c.command.title,
+        icon: Puzzle,
+        hint: c.ext.manifest.name,
+        run: () => runExtensionCommand(c.ext.manifest.id, c.command.id),
+      })),
+    ];
     return [
       ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
       { id: "go", title: "Go to", items: go },
       { id: "actions", title: "Actions", items: actions },
+      ...(extensionItems.length ? [{ id: "extensions", title: t("palette.extensions.title", "Extensions"), items: extensionItems }] : []),
       ...(labs.length ? [{ id: "labs", title: "Labs", items: labs }] : []),
       ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, askBeforeSwitch, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, containers, engines, extensions, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

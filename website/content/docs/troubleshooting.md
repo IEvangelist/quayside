@@ -515,6 +515,19 @@ Keep Containers is holding its first removal, and the test waits for the answer.
 
 A session's **Ports** tab says why next to the port. Another program or another test container already has it: pick a different port with **Keep at a Fixed Port…**, or stop what holds it, and Quayside listens again on the next container from that image. Stable ports listen only for an engine on this computer.
 
+## An extension's call is refused
+
+A Quayside extension's page says what Quayside refused, and **Show Calls** on its page lists each call with the reason:
+
+| The reason says | Because |
+|---|---|
+| wasn't allowed to restart a container: that needs containers:act | The extension wasn't given that permission. Add it to `permissions`; Quayside asks you to allow it before the extension gets it |
+| wasn't allowed to reach a host | `network:fetch` doesn't name that host, or a redirect led to one it doesn't name |
+| refused a call from an address | The call came from a page that isn't the extension's own, such as a site its frame was led to |
+| is calling Quayside too often | The page made more than 30 calls a second. Wait a moment, or call less often |
+
+An agent's call to an extension's tool runs in the extension's page, in Quayside's window. When the page doesn't answer within 60 seconds, the agent gets an error that says so. In dev mode, a page that stays blank usually has a mistake in `quayside-extension.json`, which the extension's page lists, or a script that stops on an error. The SDK's `createMockClient` runs the page's code outside Quayside, in a test or a browser, to find it.
+
 ## Quayside's cluster won't set up
 
 [Quayside's cluster](/docs/kubernetes#quaysides-cluster) lists what stops it under **What will change** before it starts, and a setup that fails removes what it made. The dialog says what happened:

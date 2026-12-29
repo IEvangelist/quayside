@@ -1,0 +1,13 @@
+{
+  "_expect": [
+    { "path": "ui.entry", "message": "can't climb out of the extension's folder" },
+    { "path": "icon", "message": "Use a path inside the extension's folder" }
+  ],
+  "manifestVersion": 1,
+  "id": "escaper",
+  "name": "Escaper",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "icon": "C:/icon.svg",
+  "ui": { "entry": "../index.html" }
+}

@@ -480,3 +480,13 @@ cosign verify-blob --bundle mcp-publisher_linux_amd64.tar.gz.sigstore.json `
 ```
 
 Set both values in the workflow, then run the dry run from that branch.
+
+## The extension SDK
+
+`@quayside/extension-sdk` in `packages/extension-sdk` is published to npm by hand, by the maintainer, when its API changes; Quayside's releases don't publish it. Its version follows its own changes, not the app's. Before publishing:
+
+1. `pnpm exec vitest run packages/extension-sdk` and `pnpm exec tsc -p packages/extension-sdk/tsconfig.json` pass. The tests hold the SDK's methods, permissions and manifest schema to what `src-tauri/src/extensions/quayside` accepts.
+2. Raise `version` in `packages/extension-sdk/package.json`, and say what changed in `CHANGELOG.md`.
+3. From `packages/extension-sdk`: `npm publish --access public`, signed in as the package's owner. Its `prepublishOnly` script builds `dist` first.
+
+The manifest schema the SDK ships is also on the website at `/schemas/quayside-extension.json`, copied by `website/scripts/sync.mjs` on every deploy. That's the address a manifest names in `$schema`.

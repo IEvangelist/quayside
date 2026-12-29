@@ -19826,6 +19826,350 @@ tr[data-expanded] .compat-chevron {
     outline-color: Highlight;
   }
 }
+
+/* ───────────── Quayside extensions ───────────── */
+
+.qext-chips {
+  display: inline-flex;
+  flex: none;
+  gap: var(--s1);
+  margin-left: auto;
+}
+
+.qext-chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.qext-chip[data-tone="dev"] {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.qext-chip[data-tone="new"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.qext-card {
+  grid-template-rows: auto auto 1fr auto auto auto;
+}
+
+.qext-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  margin-top: calc(-1 * var(--s1));
+  font-size: var(--text-xs);
+}
+
+.qext-card-meta .extension-vendor {
+  margin-top: 0;
+}
+
+.qext-card-fact {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.qext-card-fact svg {
+  flex: none;
+  margin-top: var(--s1);
+}
+
+.qext-card[data-state="off"] .repo-card-name {
+  color: var(--ink-2);
+}
+
+.qext-view .page-title {
+  flex-wrap: wrap;
+}
+
+.qext-body {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--s3);
+  min-height: 0;
+}
+
+.qext-body[data-calls] {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.qext-frame-wrap {
+  position: relative;
+  display: flex;
+  min-height: 24rem;
+}
+
+/* On a short window the frame gives up height, so Calls stays in view below it. */
+@media (max-height: 720px) {
+  .qext-frame-wrap {
+    min-height: 14rem;
+  }
+
+  .qext-frame-wrap .extension-frame {
+    min-height: 14rem;
+  }
+
+  .qext-calls {
+    max-height: 10rem;
+  }
+}
+
+.qext-frame-loading {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r3);
+}
+
+.qext-frame-wrap:not([data-loaded]) .qext-frame {
+  opacity: 0;
+}
+
+.qext-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.qext-page-link {
+  padding: var(--s1) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.qext-page-link[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.qext-page-link[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.qext-problems {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding-left: var(--s4);
+}
+
+.qext-problems code {
+  font-size: var(--text-xs);
+}
+
+.qext-calls {
+  display: grid;
+  gap: var(--s2);
+  max-height: 16rem;
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  overflow: auto;
+}
+
+.qext-calls-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.qext-call-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qext-call {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: var(--text-sm);
+}
+
+.qext-call-what {
+  min-width: 0;
+}
+
+.qext-call-error {
+  grid-column: 3 / -1;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.qext-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.qext-tab svg {
+  color: var(--ink-3);
+}
+
+.qext-services {
+  display: none;
+}
+
+/* The review */
+.qext-review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.qext-review-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r2);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.qext-review-who {
+  margin: 0;
+}
+
+.qext-review-source,
+.qext-review-signature {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.qext-review-source {
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.qext-review-source .mono {
+  flex: 1;
+  min-width: 0;
+}
+
+.qext-digest {
+  flex: none;
+}
+
+.qext-review-section {
+  display: grid;
+  gap: var(--s2);
+}
+
+.qext-review-heading {
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.qext-perms {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qext-perm {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+  color: var(--ink-2);
+}
+
+.qext-perm-icon {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  color: var(--ink-3);
+}
+
+.qext-perm[data-kind="act"] .qext-perm-icon,
+.qext-perm[data-kind="agents"] .qext-perm-icon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.qext-perm[data-kind="network"] .qext-perm-icon,
+.qext-perm[data-kind="local"] .qext-perm-icon {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.qext-perm[data-new] .qext-perm-text {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.qext-perm-text {
+  align-self: center;
+}
+
+.qext-review-adds,
+.qext-review-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.qext-review-adds svg,
+.qext-review-warning svg {
+  flex: none;
+  margin-top: var(--s1);
+}
+
+.qext-review-warning {
+  color: var(--danger);
+}
+
+.qext-review-later {
+  margin-right: auto;
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 860px) {
+  .qext-review-later {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .qext-page-link[aria-current="page"] {
+    border-color: Highlight;
+  }
+}
 /* Registry sign-in dialog */
 .modal .provider-picker {
   display: grid;

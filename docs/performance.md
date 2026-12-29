@@ -612,6 +612,21 @@ The [Language setting](../website/content/docs/settings.md#language) and its cat
 | The catalog and ratchet test | None | Reads all 349 source files once with Vite's parser, about 1.1 s of `pnpm test` |
 | A message's id in a build | A few bytes | A production build swaps each id for a key of one to three characters, in the code and in the Preview languages' catalogs (`scripts/vite-i18n.mjs`), so `t("containers.list.empty.title", …)` ships as `t("4F", …)`: about 30 bytes saved a message. With 934 of the 11,356 messages still to move sitting in startup code, ids would have added about 30 KB at startup. `scripts/check-bundle.mjs` fails when an id is left at startup; `src/test/i18nIds.test.ts` checks the swap finds every message the catalog does |
 
+## Quayside extensions
+
+[Quayside extensions](../website/content/docs/extension-api.md) add no polling. The list is read once while the `quayside-extensions` flag is on and kept fresh by the backend's `qext://changed` event. The page server starts the first time a frame needs it, and a page's hidden frame for tools and palette commands loads on its extension's first call and unloads two minutes after its last. The dev folder watcher runs only while the flag is on and a folder extension is installed, and waits 150 ms for a burst of saves to settle. Measured on the Windows 11 test PC in a debug build while other sessions' Rust builds ran:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Engine calls | Unchanged | None more on any page. The polling budget test runs every route with the flag on, `/ext/hello/home` and a container's extension tab included, at 4 calls a minute each, the shell's own `containers_list` |
+| The bridge's work on each call | Under 1 ms | 16.6 µs median and 62 µs at the 95th percentile to check the origin and the permission, take one from the page's allowance and mask the call log's line (`bridge::tests::the_checks_on_a_call_take_microseconds`) |
+| A request to an extension's page server | Well under the 300 ms WebView2 waits on [::1] before trying 127.0.0.1 | 1.7 ms on [::1] and 1.9 ms on 127.0.0.1, median of 21 requests on new connections, both answered at one port (`extensions::server::tests::both_loopback_addresses_answer_at_one_port`) |
+| A page's calls | 60 at once, then 30 a second | A page past that is told it's calling too often, and the engine sees nothing |
+| Lists for every extension | One engine call per 2 s | `containers.list` and `images.list` from any number of pages share one answer for 2 seconds |
+| Startup JavaScript | 900 KB | About 5 KB of it this feature's: 866 KB on CI against main's 861 KB before Languages landed (`scripts/check-bundle.mjs`). The extension list, its event and the sidebar's pages are in it; the Extensions page, the extension page, the frames and the review load when first needed, and the services host only while the flag is on |
+
+`e2e/perf.mjs --features quayside-extensions` wasn't run: the test PC runs an installed Quayside, which a second build hands itself to. CI's smoke test runs the release build on every page with every Labs flag on.
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

@@ -85,4 +85,18 @@ describe("tooltip layer", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(screen.getByText("touch").getAttribute("title")).toBe("tapped");
   });
+
+  it("leaves a frame's title alone: it's the frame's name, and the page inside has its own tooltips", () => {
+    render(
+      <div title="Extension">
+        <iframe title="Hello" />
+        <TooltipLayer />
+      </div>,
+    );
+    const frame = screen.getByTitle("Hello");
+    hover(frame);
+    wait();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(frame.getAttribute("title")).toBe("Hello");
+  });
 });

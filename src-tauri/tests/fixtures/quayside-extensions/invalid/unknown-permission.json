@@ -1,0 +1,10 @@
+{
+  "_expect": [{ "path": "permissions[0]", "message": "containers:write isn't a permission Quayside knows" }],
+  "manifestVersion": 1,
+  "id": "writer",
+  "name": "Writer",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "permissions": ["containers:write"]
+}

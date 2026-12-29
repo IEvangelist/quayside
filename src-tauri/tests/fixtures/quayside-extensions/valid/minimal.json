@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "minimal",
+  "name": "Minimal",
+  "version": "0.1.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" }
+}

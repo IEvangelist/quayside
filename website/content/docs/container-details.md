@@ -255,3 +255,7 @@ On Windows and macOS, where engines run in a VM, the same finding is an [insight
 The Inspect tab shows the engine's full JSON description of the container, formatted and searchable. Use it for anything the other tabs don't cover.
 
 ::shot container-inspect | Inspect output for a container
+
+## Tabs from extensions
+
+A [Quayside extension](/docs/extension-api) can add tabs to every container's page, after **Inspect**, each marked with a puzzle piece and named for the extension it comes from. The tab shows the extension's page, told which container it's on.

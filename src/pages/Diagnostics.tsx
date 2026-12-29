@@ -36,6 +36,8 @@ import { REPO_URL } from "../components/TitleBar";
 import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { useFeature } from "../lib/features";
+import { useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { removeKeys } from "../lib/storage";
 import { useUi } from "../lib/ui";
@@ -67,7 +69,7 @@ type KindFilter = "all" | CallKind;
 type Show = "all" | "failed" | "slow";
 
 /** Links such as /diagnostics?calls=mcp (from the AI page) open the call log filtered to that kind. */
-const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp", "dockerApi"];
+const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp", "dockerApi", "extension"];
 
 const time = callTime;
 
@@ -411,6 +413,9 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>(initialKind);
   const [show, setShow] = useState<Show>("all");
+  // Extensions' calls get a filter of their own while Quayside extensions are on.
+  const extensionsOn = useFeature("quayside-extensions") || kind === "extension";
+  const t = useT();
   const [open, setOpen] = useState<Call["id"] | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const handled = useRef<string | null>(null);
@@ -502,6 +507,7 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
             { id: "ipc", label: "App" },
             { id: "mcp", label: "Agents" },
             { id: "dockerApi", label: "Docker clients" },
+            ...(extensionsOn ? [{ id: "extension" as const, label: t("diagnostics.calls.kind.extensions", "Extensions") }] : []),
           ]}
         />
         <Segmented<Show>

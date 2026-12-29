@@ -1,0 +1,52 @@
+{
+  "$schema": "https://ievangelist.github.io/quayside/schemas/quayside-extension.json",
+  "manifestVersion": 1,
+  "id": "port-notes",
+  "name": "Port Notes",
+  "version": "2.1.0-beta.1",
+  "publisher": "Quayside tests",
+  "description": "Notes beside every published port.",
+  "icon": "icon.svg",
+  "ui": { "entry": "index.html" },
+  "permissions": [
+    "containers:read",
+    "containers:act",
+    "logs:read",
+    "notifications",
+    "palette:commands",
+    "mcp:tools",
+    "network:fetch:api.github.com,*.example.com",
+    "containers:read"
+  ],
+  "contributes": {
+    "pages": [
+      { "id": "notes", "title": "Port notes", "path": "notes.html" },
+      { "id": "about", "title": "About" }
+    ],
+    "tabs": [
+      { "id": "ports", "title": "Port notes", "for": "container" },
+      { "id": "image-notes", "title": "Notes", "for": "image" },
+      { "id": "app-notes", "title": "Notes", "for": "app" }
+    ],
+    "commands": [{ "id": "add-note", "title": "Add a Port Note" }],
+    "tools": [
+      { "name": "list_notes", "title": "List Port Notes", "description": "Notes people left on published ports, by container.", "effect": "read" },
+      {
+        "name": "add_note",
+        "title": "Add Port Note",
+        "description": "Adds a note to a container's published port.",
+        "effect": "change",
+        "input": {
+          "type": "object",
+          "properties": {
+            "container": { "type": "string", "description": "A container's name." },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "text": { "type": "string", "maxLength": 500 }
+          },
+          "required": ["container", "port", "text"]
+        }
+      }
+    ]
+  },
+  "backend": { "compose": "backend/compose.yaml", "socket": "notes.sock" }
+}

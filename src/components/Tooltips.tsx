@@ -47,6 +47,8 @@ interface Shown {
 /** The element whose tooltip `target` is in: the nearest one with a title or a <Tip>. */
 function owner(target: EventTarget | null, held: Element | null): Element | null {
   for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
+    // A frame's title is its accessible name, not a tooltip, and the page inside it has its own.
+    if (el.tagName === "IFRAME") return null;
     if (el === held || el.hasAttribute("data-tip") || el.getAttribute("title")?.trim()) return el;
   }
   return null;

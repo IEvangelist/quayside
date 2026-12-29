@@ -106,7 +106,7 @@ Narrow the list with the toolbar:
 | Control | Options |
 |---|---|
 | Filter | Matches the command, URL, error, status or output |
-| Kind | **All**, **Engine** (CLI commands), **Streams** (logs, events, pulls, builds), **Network** (registry and API requests), **App** (Quayside's own calls) and **Agents** (requests through the [MCP server](/docs/mcp-server)) |
+| Kind | **All**, **Engine** (CLI commands), **Streams** (logs, events, pulls, builds), **Network** (registry and API requests), **App** (Quayside's own calls), **Agents** (requests through the [MCP server](/docs/mcp-server)) and, while [Quayside extensions](/docs/extension-api) are on, **Extensions** (calls from extensions' pages, allowed or refused) |
 | Show | **Everything**, **Failed** or **Slow** (a second or longer) |
 
 The list holds still while you read it. New calls wait behind **Show N New** in the header until you select it. Turn on **Live** to have them appear as they happen. The list shows the latest 50 calls that match, and **Show More** adds 50 at a time, up to 250. For older ones, narrow the filters or open the log folder.

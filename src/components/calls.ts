@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Bot, CircleCheck, CircleX, Container, Globe, SquareTerminal, TriangleExclamationPoint, Waves, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bot, CircleCheck, CircleX, Container, Globe, Puzzle, SquareTerminal, TriangleExclamationPoint, Waves, type LucideIcon } from "lucide-react";
 import type { Call, CallKind, Outcome } from "../lib/diagnostics";
+import { t } from "../lib/i18n";
 
 /** How Quayside's own calls read wherever they're listed: Diagnostics and the status bar's recent log. */
 export const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
@@ -9,6 +10,12 @@ export const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
   ipc: { label: "App", icon: ArrowLeftRight },
   mcp: { label: "Agent", icon: Bot },
   dockerApi: { label: "Docker client", icon: Container },
+  extension: {
+    get label() {
+      return t("calls.kind.extension", "Extension");
+    },
+    icon: Puzzle,
+  },
 };
 
 /** Calls whose status is an HTTP status rather than an exit code. */

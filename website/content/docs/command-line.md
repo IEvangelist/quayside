@@ -73,6 +73,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside energy` | About how many watts each engine's processes and the active engine's busiest containers use, as [energy estimates](/docs/container-details#energy) work them out, and which engines keep a CPU busy with no container running. `--json` adds where the figures come from. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside machines` | The [Linux machines](/docs/machines) on this computer, each with its kind, state, disk and snapshots. `start <machine>` and `stop <machine>` start or stop one, waking one Resource saver rested, and `snapshot <machine>` takes a snapshot, with `--note <text>`, and `--stop` to stop it while it copies. Making, restoring and deleting machines stay on the Machines page. It's a Labs feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside devices` | This computer's [USB devices](/docs/usb-devices), each with its state, such as **Attached to WSL** or **In use by** a container, and its paths for containers. On Windows, `attach <bus-id>` attaches a shared device to WSL and `detach <bus-id>` gives it back to Windows, after asking. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
+| `quayside extensions` | Lists [Quayside extensions](/docs/extension-api) with their version, state and where each came from. `install <folder or image>` shows what one asks for, asks, then installs it, `enable` and `disable` turn one on or off, and `remove` removes it. It's a [Labs](/docs/labs) feature: while it's off, the command exits with code 6 and says how to turn it on |
 | `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
 | `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
 | `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
@@ -102,7 +103,7 @@ A container can be named by its name, its ID or the start of its ID. A word that
 
 `quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside volumes restore` names the save point or backup it puts back and the containers that stop while it copies. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, `quayside templates launch` says what it creates and asks you to accept a template's licenses, and `quayside features on` says what a feature changes before turning it on. `quayside init` names the files it's about to write, with how each one it replaces changes. `quayside cluster setup` lists the downloads, containers, volumes and ports it makes, and `quayside cluster upgrade`, `reset` and `remove` say what happens to the cluster's workloads and data. `quayside convert --out` names the files it would replace, and `--deploy` prints what changes in the cluster, object by object, before it asks.
 
-`quayside apps up` asks when the app's checks find a problem, and `quayside apps down` names the containers it deletes and, with `--volumes`, says the data in its volumes goes too. `quayside container duplicate` lists what the copy gets, `quayside container export` asks before it replaces a file, and `quayside debug --way copy` says what it copies into the container. `quayside doctor`, `quayside trace` and `quayside gpus check` ask before pulling the image they run in. `quayside remote remove`, `quayside builders create` and `remove`, and `quayside devcontainers rebuild` say what they do first.
+`quayside apps up` asks when the app's checks find a problem, and `quayside apps down` names the containers it deletes and, with `--volumes`, says the data in its volumes goes too. `quayside container duplicate` lists what the copy gets, `quayside container export` asks before it replaces a file, and `quayside debug --way copy` says what it copies into the container. `quayside doctor`, `quayside trace` and `quayside gpus check` ask before pulling the image they run in. `quayside remote remove`, `quayside builders create` and `remove`, and `quayside devcontainers rebuild` say what they do first. `quayside extensions install` prints what an extension asks for, who signed its image and what it adds before it asks, and `quayside extensions remove` asks first.
 
 Add `--yes` (`-y`) to go ahead without being asked, and `--accept-license` to accept a template's licenses. When there's no terminal to ask in, as in a script, these commands do nothing without them and exit with code 2. A feature your organization manages stays as its policy sets it.
 
@@ -163,6 +164,25 @@ The check reads each tag's manifest and downloads no layers. Taking an update st
 quayside images updates --json | jq -r '.images[] | select(.status == "updateAvailable") | .image'
 ```
 
+### Extensions
+
+`quayside extensions install` takes a folder that holds `quayside-extension.json`, which it installs in [dev mode](/docs/extension-api#dev-mode), or an image. It prints what the extension asks for, as the review in Quayside shows it, and asks before installing:
+
+```text
+> quayside extensions install ./extension-hello
+Hello 1.0.0, from Quayside samples
+  It can:
+    See your containers: their names, states, images, ports and settings, with environment values hidden
+    Give agents 1 tool through Quayside's MCP server
+    Connect to api.github.com
+    Show notifications
+    Add 1 command to the command palette
+  It adds the page Hello, a Hello tab on every container's page, the command Say Hello to Running Containers, the agent tool Count Containers.
+Install Hello 1.0.0? [y/N]
+```
+
+A manifest with mistakes lists each one with where it is, and the command exits with code 1. An image of a Docker Desktop extension installs from Quayside's **Extensions** page instead. `quayside extensions remove` asks first, and leaves a dev folder where it is.
+
 ## Scripts and JSON
 
 Every command takes `--json`. A list prints one JSON array, and in a terminal the JSON is indented. `quayside logs` prints one object per line, with `stream`, `timestamp` and `text`, plus `level`, `message` and `fields` when Quayside can read them from the line, as the Logs tab does. An error goes to standard error as JSON too:
@@ -192,7 +212,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
-| 5 | There's no container, app, image, volume, sandbox, test session, engine, builder, dev container or page by that name, or Quayside's cluster isn't set up |
+| 5 | There's no container, app, image, volume, sandbox, test session, engine, builder, dev container, extension or page by that name, or Quayside's cluster isn't set up |
 | 6 | The engine or this OS can't do it, or the Labs feature is off |
 | 7 | You answered no, or your organization's policy doesn't allow it |
 | 130 | It was cancelled before it finished |

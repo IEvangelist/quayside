@@ -230,3 +230,7 @@ When the update took save points, the question offers **Put back the data in** t
 The Inspect tab shows the engine's full JSON for the image, highlighted, with **Copy JSON**. Use it for anything the other tabs don't cover.
 
 ::shot image-inspect | Inspect output for shop-api:latest
+
+## Tabs from extensions
+
+A [Quayside extension](/docs/extension-api) can add tabs to every image's page, after **Inspect**, each marked with a puzzle piece and named for the extension it comes from.

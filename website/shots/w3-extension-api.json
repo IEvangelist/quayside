@@ -1,0 +1,31 @@
+[
+  {
+    "id": "extensions-quayside",
+    "alt": "The Extensions page with Quayside extensions on in Labs. Installed lists five: Hello, marked Dev and Quayside, from Quayside samples at 1.0.0, on, adding a page, a container tab, a command and an agent tool, served from its folder; Log Lens, a Quayside extension installed from ghcr.io/quayside-samples/log-lens:1.2.0 that adds a container tab; and three Docker Desktop extensions, each marked Docker. Each Quayside card has Open, Turn Off and Remove, and Install from Folder sits at the top. Hello's page is under Extensions in the sidebar.",
+    "route": "?flags=quayside-extensions#/extensions",
+    "settle": 900
+  },
+  {
+    "id": "extension-permissions",
+    "alt": "The review before installing Port Notes 1.2.0 from ghcr.io/quayside-samples/port-notes:1.2.0, with its digest. Signed, by the release workflow of quayside-samples/port-notes. It can see your containers, with environment values hidden; give agents 2 tools through Quayside's MCP server, asking you before it runs the one that changes things; and show notifications. It adds a page and 2 agent tools, which take 488 bytes of an agent's context. Cancel has focus beside Install.",
+    "route": "?flags=quayside-extensions#/extensions?tab=marketplace",
+    "steps": [
+      { "wait": 700 },
+      { "fill": { "label": "Extension image", "value": "ghcr.io/quayside-samples/port-notes:1.2.0" } },
+      { "click": { "role": "button", "name": "Install", "exact": true } },
+      { "waitFor": ".qext-review" }
+    ],
+    "settle": 700
+  },
+  {
+    "id": "extension-calls",
+    "alt": "Hello's own page in Quayside, version 1.0.0 from Quayside samples, marked Dev and on, with Reload, Hide Calls, Turn Off and Remove. Its frame greets you, says 6 of 7 containers are running and lists them, with Say Hello and Ask GitHub for Some Zen. Under it, Calls to Quayside lists the call its page made, containers.list, allowed.",
+    "route": "?flags=quayside-extensions#/ext/hello/home",
+    "steps": [
+      { "wait": 1200 },
+      { "click": { "role": "button", "name": "Show Calls" } },
+      { "waitFor": ".qext-call" }
+    ],
+    "settle": 900
+  }
+]

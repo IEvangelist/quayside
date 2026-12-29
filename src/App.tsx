@@ -40,6 +40,7 @@ import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
 import { useSavePointBridge } from "./lib/savepoints";
 import { useResourceSaverBridge } from "./lib/resourceSaver";
+import { pagesOf, useQuaysideExtensions } from "./lib/quaysideExtensions";
 import { Splash } from "./components/Splash";
 
 /** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
@@ -105,6 +106,7 @@ const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeB
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExtensionsPage = page(pages.extensions, (m) => m.ExtensionsPage);
 const ExtensionViewPage = page(pages.extensions, (m) => m.ExtensionViewPage);
+const QuaysideExtensionPage = page(() => import("./pages/QuaysideExtension"), (m) => m.QuaysideExtensionPage);
 
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
@@ -143,6 +145,8 @@ const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
 const LogAlertsListener = lazy(() => import("./components/logs/LogAlertsListener"));
 /** Hosts a sandbox asks for while it runs: a toast, a desktop notification and the cards' data. */
 const SandboxEgressListener = lazy(() => import("./components/SandboxEgressListener"));
+/** Extensions' tools and palette commands run in hidden frames, loaded only while `quayside-extensions` is on. */
+const ExtensionServices = lazy(() => import("./components/extensions/Services"));
 /** Automatic image update checks load only while Settings > Images turns them on, so Off costs nothing. */
 const UpdatesRunner = lazy(() => import("./lib/updatesRunner"));
 
@@ -254,7 +258,7 @@ const titles: [RegExp, string | ((t: Translate) => string)][] = [
   [/^\/models/, "Models"],
   [/^\/tests\/.+/, "Test Session"],
   [/^\/tests/, "Tests"],
-  [/^\/extensions\/.+/, "Extension"],
+  [/^\/(?:extensions\/.+|ext\/)/, "Extension"],
   [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
   [/^\/windows-containers/, "Windows containers"],
@@ -304,6 +308,25 @@ function SidebarToggle() {
       <span className="nav-label">{label}</span>{" "}
       <span className="nav-count">{shortcutText("Ctrl+B")}</span>
     </AriaButton>
+  );
+}
+
+/** Pages Quayside extensions add, while they're on. */
+function ExtensionNav() {
+  const t = useT();
+  const entries = pagesOf(useQuaysideExtensions().data);
+  if (!entries.length) return null;
+  return (
+    <div className="nav-group">
+      <span className="nav-heading" id="nav-extension-pages">
+        <span className="nav-heading-text">{t("nav.extensionPages", "Extensions")}</span>
+      </span>
+      <ul className="nav" aria-labelledby="nav-extension-pages">
+        {entries.map((e) => (
+          <NavItem key={e.href} to={e.href} icon={Puzzle} label={e.page.title} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -360,6 +383,7 @@ function Sidebar() {
           <NavItem to="/storage" icon={Database} label="Storage" />
         </ul>
       </div>
+      <ExtensionNav />
       <span className="nav-spacer" />
       <ul className="nav">
         <NavItem to="/extensions" icon={Puzzle} label="Extensions" />
@@ -472,6 +496,7 @@ function Workspace() {
   // Labs flags, read once and kept fresh by their event, so nothing gated waits on them later.
   const features = useFeatures();
   const alertsOn = isOn(features.data, "log-alerts");
+  const extensionsOn = isOn(features.data, "quayside-extensions");
   useShortcuts({
     palette: () => setPaletteOpen(true),
     back: () => canGoBack() && navigate(-1),
@@ -503,6 +528,7 @@ function Workspace() {
         <BackgroundDiagnosis />
         {alertsOn && <LogAlertsListener />}
         <SandboxEgressListener />
+        {extensionsOn && <ExtensionServices />}
         <UpdatesSchedule />
         <WslCompactWatcher />
       </Suspense>
@@ -527,6 +553,7 @@ function Workspace() {
               <Route path="/deploy" element={<DeployPage />} />
               <Route path="/extensions" element={<ExtensionsPage />} />
               <Route path="/extensions/:id" element={<ExtensionViewPage />} />
+              <Route path="/ext/:id/:page?" element={<QuaysideExtensionPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />

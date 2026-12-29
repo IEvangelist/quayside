@@ -64,21 +64,34 @@ pub struct Session {
     bound: Option<Arc<tools::Bound>>,
     /// The toolsets this connection lists besides the core tools.
     loaded: Arc<Mutex<Vec<&'static str>>>,
+    /// The Quayside extensions' toolsets it lists.
+    extensions: Arc<Mutex<tools::ExtLoaded>>,
 }
 
 impl Session {
     pub fn new(host: Arc<dyn Host>, id: u64, on_named: OnNamed) -> Self {
-        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default(), bound: None, loaded: Arc::default() }
+        Self {
+            host,
+            id,
+            grants: Arc::default(),
+            on_named,
+            subscribed: Arc::default(),
+            watching: Arc::default(),
+            bound: None,
+            loaded: Arc::default(),
+            extensions: Arc::default(),
+        }
     }
 
     /// A connection whose agent asked for every tool from the start (`quayside mcp --all-tools`).
     pub fn with_all_tools(self) -> Self {
         *self.loaded.lock_safe() = tools::TOOLSETS.iter().map(|t| t.name).collect();
+        self.extensions.lock_safe().all = true;
         self
     }
 
     /// Lists more toolsets. True when that changed the list.
-    fn load(&self, sets: &[&'static str]) -> bool {
+    fn load(&self, sets: &[&'static str], extensions: &[tools::extensions::Offer]) -> bool {
         let mut loaded = self.loaded.lock_safe();
         let before = loaded.len();
         for set in sets {
@@ -86,7 +99,14 @@ impl Session {
                 loaded.push(set);
             }
         }
-        loaded.len() != before
+        let mut ext = self.extensions.lock_safe();
+        let ext_before = ext.ids.len();
+        for offer in extensions {
+            if !ext.has(&offer.id) {
+                ext.ids.push(offer.id.clone());
+            }
+        }
+        loaded.len() != before || ext.ids.len() != ext_before
     }
 
     /// A connection that presented a sandbox's hand-off key.
@@ -189,9 +209,9 @@ impl Session {
         let ctx = self.ctx(context);
         let detail = format!("{} · {} {}", ctx.client, tools::LOAD_TOOLSET, shown_args(args));
         let scope = telemetry::Scope::begin();
-        let result = tools::toolset_args(args).map(|sets| {
+        let result = tools::toolset_args_all(args).map(|(sets, extensions)| {
             let names: Vec<&'static str> = sets.iter().map(|t| t.name).collect();
-            (self.load(&names), tools::loaded_reply(&sets))
+            (self.load(&names, &extensions), tools::loaded_reply_with(&sets, &extensions))
         });
         if let Ok((true, _)) = result {
             notify_list_changed(context).await;
@@ -210,14 +230,26 @@ async fn notify_list_changed(context: &RequestContext<RoleServer>) {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), context.peer.notify_tool_list_changed()).await;
 }
 
-/// Tells the agent its tool list changed when a Labs feature with tools turns on or off. It ends
-/// once the agent has gone, which it notices at the next change.
-async fn follow_labs(peer: rmcp::Peer<RoleServer>, loaded: Arc<Mutex<Vec<&'static str>>>) {
-    let names = |loaded: &Mutex<Vec<&'static str>>| tools::listed_catalog(&loaded.lock_safe()).into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>();
+/// Tells the agent its tool list changed when a Labs feature with tools turns on or off, or a
+/// Quayside extension with tools is installed, removed, turned on or off. It ends once the agent
+/// has gone, which it notices at the next change.
+async fn follow_labs(peer: rmcp::Peer<RoleServer>, loaded: Arc<Mutex<Vec<&'static str>>>, extensions: Arc<Mutex<tools::ExtLoaded>>) {
+    let names = || {
+        let ext = extensions.lock_safe().clone();
+        tools::listed_catalog_with(&loaded.lock_safe(), &ext).into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>()
+    };
     let mut changes = crate::features::subscribe();
-    let mut listed = names(&loaded);
-    while changes.changed().await.is_ok() && !peer.is_transport_closed() {
-        let now = names(&loaded);
+    let mut installed = crate::extensions::quayside::registry::subscribe();
+    let mut listed = names();
+    loop {
+        let changed = tokio::select! {
+            c = changes.changed() => c.is_ok(),
+            c = installed.changed() => c.is_ok(),
+        };
+        if !changed || peer.is_transport_closed() {
+            return;
+        }
+        let now = names();
         if now != listed {
             listed = now;
             let _ = tokio::time::timeout(std::time::Duration::from_secs(2), peer.notify_tool_list_changed()).await;
@@ -248,7 +280,7 @@ impl ServerHandler for Session {
         );
         (self.on_named)(self.id, &agent);
         if self.bound.is_none() && !tools::LABS.is_empty() {
-            tokio::spawn(follow_labs(context.peer.clone(), self.loaded.clone()));
+            tokio::spawn(follow_labs(context.peer.clone(), self.loaded.clone(), self.extensions.clone()));
         }
         self.negotiate_initialize(&request)
     }
@@ -258,7 +290,8 @@ impl ServerHandler for Session {
             return Ok(ListToolsResult::with_all_items(tools::bound_catalog()));
         }
         let loaded = self.loaded.lock_safe().clone();
-        let tools = tools::listed_catalog(&loaded);
+        let extensions = self.extensions.lock_safe().clone();
+        let tools = tools::listed_catalog_with(&loaded, &extensions);
         Ok(ListToolsResult::with_all_items(if shows_views(&context) { apps::decorate(tools) } else { tools }))
     }
 
@@ -267,7 +300,8 @@ impl ServerHandler for Session {
         if name == tools::LOAD_TOOLSET && self.bound.is_none() {
             return Ok(self.load_toolset(request.arguments.as_ref(), &context).await.into());
         }
-        if tools::spec(&name).is_none() || (self.bound.is_some() && !tools::BOUND_TOOLS.contains(&name.as_str())) {
+        let known = tools::spec(&name).is_some() || (self.bound.is_none() && tools::extensions::owns(&name));
+        if !known || (self.bound.is_some() && !tools::BOUND_TOOLS.contains(&name.as_str())) {
             return Err(McpError::invalid_params(format!("Quayside has no tool named {name}."), None));
         }
         let ctx = self.ctx(&context);
@@ -357,7 +391,7 @@ impl ServerHandler for Session {
         // The assist's instructions name tools outside the core set; list them before the agent reads it.
         if result.is_ok()
             && let Some(spec) = prompts::spec(&name)
-            && self.load(spec.toolsets)
+            && self.load(spec.toolsets, &[])
         {
             notify_list_changed(&context).await;
         }

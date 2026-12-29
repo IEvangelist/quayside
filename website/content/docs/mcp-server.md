@@ -78,6 +78,8 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `devices` | [USB devices](/docs/usb-devices#agents-and-the-command-line): `list_usb_devices`, with each device's state, its paths for containers and the containers using it, and `attach_usb_device` and `detach_usb_device`, which ask you first, while USB devices is on in Labs. Sharing a device needs administrator rights, so it stays with you |
 | `windows` | `get_windows_engine`: whether [Windows containers](/docs/engines#windows-containers) can run on this PC, each setup step, what **Set Up** would change and which isolation containers can use. `check_windows_image`: whether a Windows image runs here and how, from the engine's copy of it or else the registry. Both are there while Windows containers are on in Labs. Setting them up stays with you, since Windows asks for administrator approval |
 
+A [Quayside extension](/docs/extension-api#tools-for-agents) given `mcp:tools` adds a toolset named after its id while it's installed and turned on, with [Quayside extensions](/docs/labs) on. Its tools are named `ext_<id>_<tool>` and run in the extension's page; the ones that change something ask you first, as the rest do.
+
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 
 ```json

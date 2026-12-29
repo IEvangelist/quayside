@@ -14,6 +14,7 @@
     <Property Id="QUAYSIDE_FEATURE_LOCAL_MODELS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ENERGY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LINUX_MACHINES" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_QUAYSIDE_EXTENSIONS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_PREVIEW_LANGUAGES" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ORG_REPORTING" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_LANGUAGE" Secure="yes" />
@@ -114,6 +115,10 @@
       <Component Id="QuaysidePolicy_features_linux_machines" Guid="*">
         <Condition>QUAYSIDE_FEATURE_LINUX_MACHINES</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="linux-machines" Type="integer" Value="[QUAYSIDE_FEATURE_LINUX_MACHINES]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_features_quayside_extensions" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_QUAYSIDE_EXTENSIONS</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="quayside-extensions" Type="integer" Value="[QUAYSIDE_FEATURE_QUAYSIDE_EXTENSIONS]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_features_preview_languages" Guid="*">
         <Condition>QUAYSIDE_FEATURE_PREVIEW_LANGUAGES</Condition>
@@ -337,6 +342,7 @@
       <ComponentRef Id="QuaysidePolicy_features_local_models" />
       <ComponentRef Id="QuaysidePolicy_features_energy" />
       <ComponentRef Id="QuaysidePolicy_features_linux_machines" />
+      <ComponentRef Id="QuaysidePolicy_features_quayside_extensions" />
       <ComponentRef Id="QuaysidePolicy_features_preview_languages" />
       <ComponentRef Id="QuaysidePolicy_features_org_reporting" />
       <ComponentRef Id="QuaysidePolicy_settings_language" />

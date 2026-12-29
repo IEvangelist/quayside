@@ -1,0 +1,122 @@
+/* Quayside's colors arrive as --quayside-* variables, in light and dark, so the page matches the app.
+   Sizes follow Quayside's type ramp: 0.875rem for text, 1.25rem for the title. */
+:root {
+  color-scheme: light dark;
+  font-family: var(--quayside-font, system-ui, sans-serif);
+  line-height: 1.5;
+  color: var(--quayside-ink, CanvasText);
+  background: var(--quayside-bg, Canvas);
+}
+
+body {
+  margin: 0;
+  padding: 20px 24px;
+  font-size: 0.875rem;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--quayside-ink-2, GrayText);
+}
+
+.mono {
+  font-family: var(--quayside-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--quayside-line, GrayText);
+}
+
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--quayside-line, GrayText);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+button {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 1px solid var(--quayside-line-strong, ButtonBorder);
+  border-radius: 5px;
+  color: var(--quayside-ink, ButtonText);
+  background: var(--quayside-surface, ButtonFace);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--quayside-ink-3, ButtonText);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--quayside-focus, Highlight);
+  outline-offset: 2px;
+}
+
+button.link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--quayside-ink, LinkText);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.quote {
+  margin: 16px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--quayside-line, GrayText);
+  border-radius: 5px;
+  background: var(--quayside-surface-alt, Canvas);
+  font-style: italic;
+}
+
+.error {
+  margin: 16px 0 0;
+  color: var(--quayside-danger, CanvasText);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 16px 0 0;
+}
+
+.facts dt {
+  color: var(--quayside-ink-2, GrayText);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  button:focus-visible {
+    outline-color: Highlight;
+  }
+}

@@ -31,6 +31,8 @@
         <string>off</string>
         <key>linux-machines</key>
         <string>off</string>
+        <key>quayside-extensions</key>
+        <string>off</string>
         <key>preview-languages</key>
         <string>off</string>
         <key>org-reporting</key>

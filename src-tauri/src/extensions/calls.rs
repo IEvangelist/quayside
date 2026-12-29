@@ -321,9 +321,19 @@ fn bridge_container(ext: &Extension) -> String {
 /// as Docker Desktop does. It travels over `docker exec` into the bridge container, which pipes it
 /// to the socket, so nothing listens on this PC for another program or a web page to reach.
 pub async fn service(docker: &DockerCli, ext: &Extension, req: &ServiceRequest) -> EngineResult<Value> {
+    let socket = ext
+        .backend
+        .as_ref()
+        .and_then(|b| b.socket.as_deref())
+        .ok_or_else(|| EngineError::InvalidInput(format!("{} has no backend socket to call.", ext.title)))?;
+    service_at(docker, &ext.title, socket, &bridge_container(ext), req).await
+}
+
+/// `service`, for a backend named by its title, its socket and its bridge container: Quayside's
+/// own extensions' backends too.
+pub async fn service_at(docker: &DockerCli, title: &str, socket: &str, bridge: &str, req: &ServiceRequest) -> EngineResult<Value> {
     use http_body_util::{BodyExt, Full, Limited};
 
-    let socket = ext.backend.as_ref().and_then(|b| b.socket.as_deref()).ok_or_else(|| EngineError::InvalidInput(format!("{} has no backend socket to call.", ext.title)))?;
     if !req.url.starts_with('/') {
         return Err(EngineError::InvalidInput("Backend calls take a path, like /hello.".into()));
     }
@@ -341,8 +351,8 @@ pub async fn service(docker: &DockerCli, ext: &Extension, req: &ServiceRequest) 
         }
     };
     let request = builder.body(Full::new(bytes::Bytes::from(body))).map_err(|e| EngineError::InvalidInput(format!("That backend call isn't a valid request: {e}")))?;
-    let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("{}'s backend didn't answer.", ext.title), detail: Some(e.to_string()) };
-    let args = vec!["exec".into(), "-i".into(), bridge_container(ext), "socat".into(), "STDIO".into(), format!("UNIX-CONNECT:{}/{socket}", super::GUEST_SERVICES)];
+    let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("{title}'s backend didn't answer."), detail: Some(e.to_string()) };
+    let args = vec!["exec".into(), "-i".into(), bridge.to_string(), "socat".into(), "STDIO".into(), format!("UNIX-CONNECT:{}/{socket}", super::GUEST_SERVICES)];
     let call = async {
         let io = crate::dockerapi::upstream::ProcessIo::from_command(docker.command(&args)).map_err(|e| unreachable(&e))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io)).await.map_err(|e| unreachable(&e))?;
@@ -356,7 +366,7 @@ pub async fn service(docker: &DockerCli, ext: &Extension, req: &ServiceRequest) 
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let body = serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text));
     if !status.is_success() {
-        return Err(EngineError::Command { message: format!("{}'s backend answered {status}.", ext.title), detail: Some(body.to_string()) });
+        return Err(EngineError::Command { message: format!("{title}'s backend answered {status}."), detail: Some(body.to_string()) });
     }
     Ok(body)
 }

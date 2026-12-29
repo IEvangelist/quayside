@@ -1,0 +1,24 @@
+{
+  "_expect": [
+    { "path": "contributes.tools[0].name", "message": "Use lowercase letters, digits and underscores" },
+    { "path": "contributes.tools[0].effect", "message": "Say what calling it does" },
+    { "path": "contributes.tools[1].input.type", "message": "A tool's input is an object" },
+    { "path": "contributes.tools[2].input.required[0]", "message": "b isn't one of its properties" },
+    { "path": "contributes.tools[3].input.properties.a.format2", "message": "Quayside doesn't know this key. Did you mean format?" }
+  ],
+  "manifestVersion": 1,
+  "id": "shapes",
+  "name": "Shapes",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "permissions": ["mcp:tools"],
+  "contributes": {
+    "tools": [
+      { "name": "Count-Things", "title": "Count", "description": "Counts." },
+      { "name": "two", "title": "Two", "description": "Two.", "effect": "read", "input": { "type": "string" } },
+      { "name": "three", "title": "Three", "description": "Three.", "effect": "change", "input": { "type": "object", "properties": { "a": { "type": "string" } }, "required": ["b"] } },
+      { "name": "four", "title": "Four", "description": "Four.", "effect": "destroy", "input": { "type": "object", "properties": { "a": { "type": "string", "format2": "uri" } } } }
+    ]
+  }
+}

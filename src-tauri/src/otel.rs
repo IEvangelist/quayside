@@ -54,7 +54,8 @@ impl Source {
             CallKind::Command => Source::Command,
             CallKind::Stream => Source::Stream,
             CallKind::Http => Source::Http,
-            CallKind::Ipc => Source::Ipc,
+            // An extension's call reaches Quayside the way the window's own calls do.
+            CallKind::Ipc | CallKind::Extension => Source::Ipc,
             CallKind::Mcp => Source::Mcp,
             CallKind::DockerApi => Source::DockerApi,
         }
@@ -846,6 +847,7 @@ fn kind_name(kind: CallKind) -> &'static str {
         CallKind::Ipc => "ipc",
         CallKind::Mcp => "mcp",
         CallKind::DockerApi => "dockerApi",
+        CallKind::Extension => "extension",
     }
 }
 
@@ -904,7 +906,7 @@ fn attributes(call: &Call, source: Source, details: bool) -> Vec<Value> {
                 a.push(attr("http.response.status_code", code));
             }
         }
-        CallKind::Ipc | CallKind::Mcp => {
+        CallKind::Ipc | CallKind::Mcp | CallKind::Extension => {
             if details && call.detail != call.operation {
                 a.push(attr("quayside.call.detail", call.detail.clone()));
             }

@@ -12,6 +12,7 @@
 | `QUAYSIDE_FEATURE_LOCAL_MODELS` | `features.local-models` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ENERGY` | `features.energy` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_LINUX_MACHINES` | `features.linux-machines` | `1` (on), `0` (off) or `2` (hidden) |
+| `QUAYSIDE_FEATURE_QUAYSIDE_EXTENSIONS` | `features.quayside-extensions` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_PREVIEW_LANGUAGES` | `features.preview-languages` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_FEATURE_ORG_REPORTING` | `features.org-reporting` | `1` (on), `0` (off) or `2` (hidden) |
 | `QUAYSIDE_SETTING_LANGUAGE` | `settings.language` | `system`, `en`, `de`, `es`, `fr`, `ja`, `pt-BR`, `zh-Hans` |

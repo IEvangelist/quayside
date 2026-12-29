@@ -1,0 +1,17 @@
+{
+  "_expect": [
+    { "path": "contributes.tabs[0].for", "message": "container, image or app" },
+    { "path": "contributes.pages[1].id", "message": "home is used twice" },
+    { "path": "contributes.pages[2].path", "message": "This must be a .html or .htm file" }
+  ],
+  "manifestVersion": 1,
+  "id": "tabs",
+  "name": "Tabs",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "contributes": {
+    "pages": [{ "id": "home", "title": "Home" }, { "id": "home", "title": "Home again" }, { "id": "script", "title": "Script", "path": "app.js" }],
+    "tabs": [{ "id": "disk", "title": "Disk", "for": "volume" }]
+  }
+}

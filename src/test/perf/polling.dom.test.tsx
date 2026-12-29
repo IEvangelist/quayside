@@ -126,6 +126,8 @@ const ROUTES = [
   "/explore",
   "/deploy",
   "/extensions",
+  "/ext/hello/home",
+  "/containers/shop-api-1?tab=ext-hello-greeting",
   "/ai",
   "/diagnostics",
   "/diagnostics?tab=network",
@@ -204,7 +206,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers,quayside-extensions");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Dev containers come with their own scenarios; the dev container page needs some to show.
@@ -225,6 +227,9 @@ beforeAll(async () => {
     import("../../pages/KubeBrowser"),
     import("../../pages/Explore"),
     import("../../pages/Extensions"),
+    import("../../pages/QuaysideExtension"),
+    import("../../components/extensions/Frame"),
+    import("../../components/extensions/Services"),
     import("../../pages/ExploreFiles"),
     import("../../pages/ExploreManifest"),
     import("../../pages/Deploy"),

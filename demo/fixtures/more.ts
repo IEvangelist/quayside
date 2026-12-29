@@ -586,6 +586,13 @@ const history: Call[] = [];
 for (let i = 0; i < 140; i++) history.push(makeCall(NOW - (140 - i) * 4_100));
 history.push(...dockerApiTrace(NOW - 2_000));
 
+/** Adds a call to the log, as a feature's fixture records what its commands did. */
+export function recordCall(call: Omit<Call, "id">): Call {
+  const c = { ...call, id: ++callSeq };
+  history.push(c);
+  return c;
+}
+
 export function calls(since: number): Call[] {
   const fresh = history.filter((c) => Number(c.id) > since);
   if (since > 0 && Math.random() < 0.7) {

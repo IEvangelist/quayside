@@ -82,6 +82,11 @@ jobs:
               - "samples/compose/**"
               # Windows image fit: the backend's tests and src/lib/windowsContainers.ts both read it.
               - "src-tauri/tests/fixtures/windows/**"
+              # The extension SDK's tests, which hold it to the sample, the bridge and sdk.js.
+              - "packages/**"
+              - "samples/extension-hello/**"
+              - "src-tauri/src/extensions/quayside/**"
+              - "src-tauri/tests/fixtures/quayside-extensions/**"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -97,6 +102,11 @@ jobs:
               - ".github/skills/writing-whip/**"
               # Builds React Aria's languages and the catalog's coverage into the app and the demo.
               - "scripts/vite-i18n.mjs"
+              # The demo serves the sample extension with the SDK Quayside injects, and the site
+              # publishes the manifest's schema.
+              - "samples/extension-hello/**"
+              - "src-tauri/src/extensions/quayside/sdk.js"
+              - "packages/extension-sdk/schema/**"
             native:
               - "src-tauri/**"
               # Built into the app: the template catalog and its Compose files.
@@ -106,6 +116,8 @@ jobs:
               # Compose to Kubernetes converts these apps against its golden manifests, and writes
               # the demo's data from them.
               - "samples/compose/**"
+              # The manifest tests read the sample extension's manifest.
+              - "samples/extension-hello/**"
               - "demo/fixtures/features/w2-compose-to-k8s.json"
               - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
@@ -134,6 +146,9 @@ jobs:
               - "templates/**"
               - "e2e/lib/**"
               - "e2e/flows/**"
+              # The demo serves the sample extension with the SDK Quayside injects.
+              - "samples/extension-hello/**"
+              - "src-tauri/src/extensions/quayside/sdk.js"
             # Journeys through the demo app (e2e/flows.mjs) and the runner that drives them.
             flows:
               - *shared
@@ -146,6 +161,8 @@ jobs:
               - "templates/**"
               - "e2e/flows/**"
               - "e2e/lib/**"
+              - "samples/extension-hello/**"
+              - "src-tauri/src/extensions/quayside/sdk.js"
             # The benches and the code they measure.
             perf:
               - "src-tauri/**"
@@ -184,6 +201,8 @@ jobs:
       # The demo's fixtures are type-checked nowhere else: its vite build only strips the types.
       - name: Type check the demo
         run: pnpm exec tsc -p demo/tsconfig.json
+      - name: Type check the extension SDK
+        run: pnpm exec tsc -p packages/extension-sdk/tsconfig.json --noEmit
       # The size main had, from its last CI run, so the summary can show what this change adds.
       - name: Startup bundle size on main
         if: github.event_name != 'push'

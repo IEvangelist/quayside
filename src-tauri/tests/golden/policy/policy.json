@@ -12,6 +12,7 @@
     "local-models": "off",
     "energy": "off",
     "linux-machines": "off",
+    "quayside-extensions": "off",
     "preview-languages": "off",
     "org-reporting": "off"
   },

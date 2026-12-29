@@ -1,0 +1,14 @@
+{
+  "_expect": [
+    { "path": "permissions[0]", "message": "https://api.github.com isn't a host network:fetch can name" },
+    { "path": "permissions[1]", "message": "Name the hosts it may reach" },
+    { "path": "permissions[2]", "message": "*.com isn't a host network:fetch can name" }
+  ],
+  "manifestVersion": 1,
+  "id": "fetcher",
+  "name": "Fetcher",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "permissions": ["network:fetch:https://api.github.com", "network:fetch:", "network:fetch:*.com"]
+}

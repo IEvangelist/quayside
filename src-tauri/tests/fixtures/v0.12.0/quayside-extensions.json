@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "extensions": [
+    {
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "publisher": "Quayside samples",
+        "description": "Says hello to your running containers, and counts them for agents.",
+        "icon": "icon.svg",
+        "ui": { "entry": "index.html" },
+        "permissions": ["containers:read", "mcp:tools", "network:fetch:api.github.com", "notifications", "palette:commands"],
+        "contributes": {
+          "pages": [{ "id": "home", "title": "Hello" }],
+          "tabs": [{ "id": "greeting", "title": "Hello", "for": "container" }],
+          "commands": [{ "id": "greet", "title": "Say Hello to Running Containers" }],
+          "tools": [
+            {
+              "name": "count_containers",
+              "title": "Count Containers",
+              "description": "How many containers run on the engine in use, and how many are stopped.",
+              "effect": "read",
+              "input": { "type": "object", "properties": {}, "additionalProperties": false }
+            }
+          ]
+        }
+      },
+      "source": { "kind": "folder", "path": "C:\\Users\\dev\\src\\extension-hello" },
+      "granted": ["containers:read", "mcp:tools", "network:fetch:api.github.com", "notifications", "palette:commands"],
+      "enabled": true,
+      "installedMs": 1798480800000,
+      "updatedMs": 1798484400000,
+      "pending": {
+        "manifestVersion": 1,
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.1.0",
+        "publisher": "Quayside samples",
+        "description": "Says hello to your running containers, and counts them for agents.",
+        "icon": "icon.svg",
+        "ui": { "entry": "index.html" },
+        "permissions": ["containers:act", "containers:read", "mcp:tools", "network:fetch:api.github.com", "notifications", "palette:commands"],
+        "contributes": {
+          "pages": [{ "id": "home", "title": "Hello" }],
+          "tabs": [{ "id": "greeting", "title": "Hello", "for": "container" }],
+          "commands": [{ "id": "greet", "title": "Say Hello to Running Containers" }],
+          "tools": [
+            {
+              "name": "count_containers",
+              "title": "Count Containers",
+              "description": "How many containers run on the engine in use, and how many are stopped.",
+              "effect": "read",
+              "input": { "type": "object", "properties": {}, "additionalProperties": false }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "log-lens",
+        "name": "Log Lens",
+        "version": "1.2.0",
+        "publisher": "Quayside samples",
+        "description": "Groups a container's log lines by their pattern.",
+        "ui": { "entry": "index.html" },
+        "permissions": ["containers:read", "logs:read"],
+        "contributes": {
+          "tabs": [{ "id": "patterns", "title": "Patterns", "for": "container" }]
+        }
+      },
+      "source": { "kind": "image", "image": "ghcr.io/quayside-samples/log-lens:1.2.0", "digest": "sha256:4b8f0b2c1a9e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a392817060f5e" },
+      "granted": ["containers:read", "logs:read"],
+      "enabled": false,
+      "installedMs": 1798394400000,
+      "updatedMs": 1798394400000
+    }
+  ]
+}

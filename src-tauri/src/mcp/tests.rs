@@ -958,6 +958,22 @@ async fn load_toolset_lists_a_group_and_says_the_list_changed() {
     stop.cancel();
 }
 
+/// A Quayside extension's tools are its own toolset, listed while it's installed and on, and
+/// refused while the Labs flag is off, even when an agent names one.
+#[tokio::test(flavor = "multi_thread")]
+async fn extension_tools_wait_for_their_labs_flag() {
+    let (client, stop) = connect(host(Some(missing_engine())), "ext-tools").await;
+    if !crate::extensions::quayside::enabled() {
+        let listed: Vec<String> = client.list_all_tools().await.unwrap().into_iter().map(|t| t.name.to_string()).collect();
+        assert!(!listed.iter().any(|t| t.starts_with("ext_")), "{listed:?}");
+        let (failed, text) = call_any(&client, "ext_hello_count_containers", json!({})).await;
+        assert!(failed && text.contains("Quayside extensions is off") && text.contains("Settings > Labs"), "{text}");
+        let (failed, text) = call_any(&client, "load_toolset", json!({ "toolsets": ["hello"] })).await;
+        assert!(failed && text.contains("no toolset named hello"), "{text}");
+    }
+    stop.cancel();
+}
+
 async fn call_any<S: rmcp::service::Service<rmcp::RoleClient>>(
     client: &rmcp::service::RunningService<rmcp::RoleClient, S>,
     tool: &str,

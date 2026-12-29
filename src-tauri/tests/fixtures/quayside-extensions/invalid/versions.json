@@ -1,0 +1,11 @@
+{
+  "_expect": [
+    { "path": "manifestVersion", "message": "Set manifestVersion to 1" },
+    { "path": "version", "message": "Use a version like 1.0.0" },
+    { "path": "publisher", "message": "This is required" }
+  ],
+  "id": "versions",
+  "name": "Versions",
+  "version": "1.0",
+  "ui": { "entry": "index.html" }
+}

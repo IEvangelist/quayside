@@ -368,14 +368,18 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::QuaysideExtensions,
         title: "Quayside extensions",
-        summary: "Runs third-party extensions built for Quayside, with only the permissions you grant each one.",
-        effects: &[fx(Downloads, "Downloads the extensions you install"), fx(Changes, "Runs their code in an isolated frame")],
+        summary: "Runs extensions built for Quayside, each with only the permissions you grant it, and lets you build your own from a folder.",
+        effects: &[
+            fx(Downloads, "Pulls the extension images you install"),
+            fx(Listens, "Serves extension pages on 127.0.0.1 and [::1]"),
+            fx(Changes, "Runs their code in an isolated frame"),
+        ],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "extension-api",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::PreviewLanguages,

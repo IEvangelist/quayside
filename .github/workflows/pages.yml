@@ -18,6 +18,11 @@ on:
       - "e2e/docs-shots.mjs"
       - "CHANGELOG.md"
       - "src-tauri/tauri.conf.json"
+      # The demo serves the sample extension with the SDK Quayside injects, and the site publishes
+      # the manifest's schema.
+      - "samples/extension-hello/**"
+      - "src-tauri/src/extensions/quayside/sdk.js"
+      - "packages/extension-sdk/schema/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/pages.yml"

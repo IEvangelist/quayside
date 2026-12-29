@@ -27,8 +27,12 @@ import {
 } from "../lib/extensions";
 import { matches } from "../lib/list";
 import { useUi } from "../lib/ui";
+import { useQuaysideExtensions } from "../lib/quaysideExtensions";
+import { useT } from "../lib/i18n";
+import { FolderButton, QuaysideCard, useQuaysideActions, useQuaysideInstall } from "../components/extensions/Installed";
+import { useReviewDialog } from "../components/extensions/Review";
 
-/** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. */
+/** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. With Quayside extensions on in Labs, Quayside's own (docs/extension-api.md) list beside them. */
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
@@ -143,7 +147,8 @@ function useRestart() {
   return (ext: Extension) => runTask(engine ?? "wslc", `Restart ${ext.title}'s backend`, (jobId, onOutput) => extApi.restart(ext.id, jobId, onOutput), { title: `${ext.title}'s backend is running`, invalidate: ["containers"] });
 }
 
-function InstalledCard({ ext }: { ext: Extension }) {
+function InstalledCard({ ext, kind }: { ext: Extension; kind?: boolean }) {
+  const t = useT();
   const navigate = useNavigate();
   const remove = useRemove();
   const restart = useRestart();
@@ -152,6 +157,13 @@ function InstalledCard({ ext }: { ext: Extension }) {
       <span className="repo-card-head">
         <ExtensionIcon ext={ext} />
         <span className="repo-card-name">{ext.title}</span>
+        {kind && (
+          <span className="qext-chips">
+            <span className="labs-chip stencil qext-chip" data-tone="kind">
+              {t("extensions.card.kindDocker", "Docker")}
+            </span>
+          </span>
+        )}
       </span>
       {ext.vendor && <span className="subtle extension-vendor">{ext.vendor}</span>}
       <span className="repo-card-desc">{ext.description || <span className="subtle">No description</span>}</span>
@@ -211,7 +223,8 @@ function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; ins
   );
 }
 
-function InstallFromImage({ onInstall }: { onInstall: (image: string) => void }) {
+function InstallFromImage({ onInstall, quayside }: { onInstall: (image: string) => void; quayside?: boolean }) {
+  const t = useT();
   const [image, setImage] = useState("");
   return (
     <Form
@@ -223,7 +236,16 @@ function InstallFromImage({ onInstall }: { onInstall: (image: string) => void })
       }}
     >
       <TextField className="field" aria-label="Extension image" value={image} onChange={setImage}>
-        <Input className="input mono" placeholder="Install from an image, like docker/disk-usage-extension:0.2.9" spellCheck={false} autoComplete="off" />
+        <Input
+          className="input mono"
+          placeholder={
+            quayside
+              ? t("extensions.image.placeholderQuayside", "Install from an image, a Quayside or Docker Desktop extension")
+              : t("extensions.image.placeholder", "Install from an image, like docker/disk-usage-extension:0.2.9")
+          }
+          spellCheck={false}
+          autoComplete="off"
+        />
       </TextField>
       <Button type="submit" icon={Package} isDisabled={!image.trim()}>
         Install
@@ -232,7 +254,7 @@ function InstallFromImage({ onInstall }: { onInstall: (image: string) => void })
   );
 }
 
-function Marketplace({ installed }: { installed: Extension[] }) {
+function Marketplace({ installed, onInstallImage, quayside }: { installed: Extension[]; onInstallImage?: (image: string) => void; quayside?: boolean }) {
   const catalog = useExtensionCatalog();
   const install = useInstall();
   const [query, setQuery] = useState("");
@@ -246,7 +268,7 @@ function Marketplace({ installed }: { installed: Extension[] }) {
           {catalog.data ? `${shown.length} ${shown.length === 1 ? "extension" : "extensions"}` : ""}
         </span>
       </div>
-      <InstallFromImage onInstall={install} />
+      <InstallFromImage onInstall={onInstallImage ?? install} quayside={quayside} />
       {catalog.error ? (
         <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load the Marketplace">
           {(catalog.error as unknown as EngineErrorPayload).message}
@@ -271,24 +293,39 @@ function Marketplace({ installed }: { installed: Extension[] }) {
 }
 
 export function ExtensionsPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const extensions = useExtensions();
   const installed = extensions.data ?? [];
-  const tab = params.get("tab") ?? (extensions.data && installed.length === 0 ? "marketplace" : "installed");
+  const quayside = useQuaysideExtensions();
+  const own = quayside.data ?? [];
+  const [reviewDialog, ask] = useReviewDialog();
+  const actions = useQuaysideActions(ask);
+  const install = useQuaysideInstall(ask);
+  const count = installed.length + own.length;
+  const loaded = !!extensions.data && (!quayside.on || !!quayside.data);
+  const tab = params.get("tab") ?? (loaded && count === 0 ? "marketplace" : "installed");
   return (
     <div className="page extensions-page">
       <header className="page-header">
         <div className="page-title">
           <PageHeading>Extensions</PageHeading>
-          <span className="page-meta">Docker Desktop extensions, on every engine</span>
+          <span className="page-meta">
+            {quayside.on ? t("extensions.subtitleQuayside", "Quayside and Docker Desktop extensions") : t("extensions.subtitle", "Docker Desktop extensions, on every engine")}
+          </span>
         </div>
+        {quayside.on && count > 0 && (
+          <div className="header-actions">
+            <FolderButton onPress={() => void install.fromFolder()} />
+          </div>
+        )}
       </header>
       <ApiBanner />
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams({ tab: String(k) }, { replace: true })}>
         <div className="tabs-bar">
           <TabList className="tab-list" aria-label="Extensions">
             <Tab id="installed" className="tab">
-              Installed{installed.length ? ` (${installed.length})` : ""}
+              Installed{count ? ` (${count})` : ""}
             </Tab>
             <Tab id="marketplace" className="tab">
               Marketplace
@@ -296,30 +333,42 @@ export function ExtensionsPage() {
           </TabList>
         </div>
         <TabPanel id="installed" className="tab-panel explore-panel">
-          {installed.length === 0 ? (
+          {count === 0 ? (
             <EmptyState
               title="No extensions yet"
               art={<Puzzle size={40} aria-hidden="true" />}
               actions={
-                <Button variant="primary" onPress={() => setParams({ tab: "marketplace" }, { replace: true })}>
-                  Browse the Marketplace
-                </Button>
+                <>
+                  <Button variant="primary" onPress={() => setParams({ tab: "marketplace" }, { replace: true })}>
+                    Browse the Marketplace
+                  </Button>
+                  {quayside.on && <FolderButton onPress={() => void install.fromFolder()} />}
+                </>
               }
             >
-              Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.
+              {quayside.on
+                ? t(
+                    "extensions.empty.bodyQuayside",
+                    "Extensions add pages, tabs, commands and agent tools to Quayside. Install one from an image, or build your own in a folder and install it in dev mode.",
+                  )
+                : t("extensions.empty.body", "Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.")}
             </EmptyState>
           ) : (
             <div className="repo-grid">
+              {own.map((ext) => (
+                <QuaysideCard key={`q-${ext.manifest.id}`} ext={ext} actions={actions} />
+              ))}
               {installed.map((ext) => (
-                <InstalledCard key={ext.id} ext={ext} />
+                <InstalledCard key={ext.id} ext={ext} kind={quayside.on} />
               ))}
             </div>
           )}
         </TabPanel>
         <TabPanel id="marketplace" className="tab-panel explore-panel">
-          <Marketplace installed={installed} />
+          <Marketplace installed={installed} onInstallImage={quayside.on ? install.fromImage : undefined} quayside={quayside.on} />
         </TabPanel>
       </Tabs>
+      {reviewDialog}
     </div>
   );
 }

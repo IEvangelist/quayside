@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ievangelist.github.io/quayside/schemas/quayside-extension.json",
+  "title": "Quayside extension manifest",
+  "description": "quayside-extension.json: what a Quayside extension is, what it asks for and what it adds. Quayside checks these rules and a few more (unique ids, files that exist, a 10,000-byte budget for tools) when it installs one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifestVersion", "id", "name", "version", "publisher", "ui"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "manifestVersion": { "const": 1, "description": "The manifest's format. Quayside reads version 1." },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){1,29}$",
+      "description": "2 to 30 lowercase letters, digits and single hyphens, starting with a letter. It becomes the extension's address, <id>.localhost, and its toolset's name."
+    },
+    "name": { "$ref": "#/$defs/line", "maxLength": 40 },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "description": "A semver version, like 1.0.0."
+    },
+    "publisher": { "$ref": "#/$defs/line", "maxLength": 60 },
+    "description": { "$ref": "#/$defs/line", "maxLength": 300 },
+    "icon": { "$ref": "#/$defs/file", "pattern": "\\.(?:svg|png|SVG|PNG)$", "description": "An SVG or PNG file in the extension's folder." },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": { "entry": { "$ref": "#/$defs/page", "description": "The page every frame loads unless a page or tab names another." } }
+    },
+    "permissions": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "anyOf": [
+          { "enum": ["containers:read", "containers:act", "images:read", "logs:read", "mcp:tools", "palette:commands", "notifications"] },
+          {
+            "type": "string",
+            "pattern": "^network:fetch:\\s*(?:(?:\\*\\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)(?:\\s*,\\s*(?:(?:\\*\\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*))*\\s*$",
+            "not": { "pattern": "(?:^|[:,]\\s*)\\*\\.[a-z0-9-]+\\s*(?:,|$)" },
+            "description": "network:fetch: and the hosts it may reach, comma separated: api.github.com, or *.example.com for every name under one."
+          }
+        ]
+      }
+    },
+    "contributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title"],
+            "properties": { "id": { "$ref": "#/$defs/slug" }, "title": { "$ref": "#/$defs/line", "maxLength": 30 }, "path": { "$ref": "#/$defs/page" } }
+          }
+        },
+        "tabs": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "for"],
+            "properties": {
+              "id": { "$ref": "#/$defs/slug" },
+              "title": { "$ref": "#/$defs/line", "maxLength": 24 },
+              "for": { "enum": ["container", "image", "app"] },
+              "path": { "$ref": "#/$defs/page" }
+            }
+          }
+        },
+        "commands": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title"],
+            "properties": { "id": { "$ref": "#/$defs/slug" }, "title": { "$ref": "#/$defs/line", "maxLength": 60 } }
+          }
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "title", "description", "effect"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,28}$", "description": "Agents see it as ext_<id>_<name>." },
+              "title": { "$ref": "#/$defs/line", "maxLength": 40 },
+              "description": { "$ref": "#/$defs/line", "maxLength": 500 },
+              "effect": { "enum": ["read", "change", "destroy"], "description": "Quayside asks the user before change, and every time before destroy." },
+              "input": {
+                "type": "object",
+                "required": ["type"],
+                "properties": { "type": { "const": "object" } },
+                "description": "A JSON schema for the tool's arguments. Strict unless it sets additionalProperties."
+              }
+            }
+          }
+        }
+      }
+    },
+    "backend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compose"],
+      "properties": {
+        "compose": { "$ref": "#/$defs/file", "pattern": "\\.(?:ya?ml)$" },
+        "socket": { "type": "string", "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]{1,100}$" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["contributes"], "properties": { "contributes": { "required": ["tools"], "properties": { "tools": { "minItems": 1 } } } } },
+      "then": { "required": ["permissions"], "properties": { "permissions": { "contains": { "const": "mcp:tools" } } } }
+    },
+    {
+      "if": { "required": ["contributes"], "properties": { "contributes": { "required": ["commands"], "properties": { "commands": { "minItems": 1 } } } } },
+      "then": { "required": ["permissions"], "properties": { "permissions": { "contains": { "const": "palette:commands" } } } }
+    }
+  ],
+  "$defs": {
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*\\S[^\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+    },
+    "slug": { "type": "string", "pattern": "^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){0,29}$" },
+    "file": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:?#]+$",
+      "description": "A path inside the extension's folder, with forward slashes."
+    },
+    "page": { "$ref": "#/$defs/file", "pattern": "\\.html?$" }
+  }
+}

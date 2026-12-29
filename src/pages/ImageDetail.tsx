@@ -47,6 +47,8 @@ import { summarizeImage } from "../lib/inspect";
 import { compareHref, imageReference, matchesImage } from "../lib/compare";
 import { checkFor, hasUpdate, publishedText, useImageUpdates } from "../lib/imageUpdateResults";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
+import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { useUi } from "../lib/ui";
 
 /** The Efficiency tab loads the first time it opens. */
@@ -122,6 +124,8 @@ export function ImageDetailPage() {
     [image?.id, image?.sizeBytes, reference, summary?.sizeBytes], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tab = params.get("tab") ?? "readiness";
+  // Tabs Quayside extensions add to every image's page, while they're on.
+  const extensionTabs = useExtensionTabs("image");
   const builds = useQuery({ queryKey: ["builds", engine], queryFn: () => api.builds(engine), staleTime: 30_000 });
   const built = builtBy(builds.data?.filter((b) => b.engine === engine), image ? imageReference(image) : null);
   const optimize = useAssist({ label: "Optimize Dockerfile", subject: (image && imageReference(image)) ?? key, enabled: !!built, input: () => ({ assist: "dockerfile", engine, build: built!.id }) });
@@ -371,6 +375,11 @@ export function ImageDetailPage() {
             <Tab id="inspect" className="tab">
               Inspect
             </Tab>
+            {extensionTabs.map((entry) => (
+              <Tab key={entry.key} id={entry.key} className="tab" aria-label={extensionTabName(entry)}>
+                <ExtensionTabLabel entry={entry} />
+              </Tab>
+            ))}
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
@@ -422,6 +431,11 @@ export function ImageDetailPage() {
             <SkeletonRows rows={8} label="Loading details" />
           )}
         </TabPanel>
+        {extensionTabs.map((entry) => (
+          <TabPanel key={entry.key} id={entry.key} className="tab-panel">
+            <ExtensionTabPanel entry={entry} context={{ kind: "tab", tab: entry.tab.id, target: "image", ref: reference }} />
+          </TabPanel>
+        ))}
       </Tabs>
       <RunDialog image={running} onClose={() => setRunning(null)} />
       {comparing && (

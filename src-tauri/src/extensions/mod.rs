@@ -14,6 +14,7 @@
 pub mod calls;
 #[cfg(all(test, windows))]
 mod live;
+pub mod quayside;
 pub mod server;
 
 use std::{

@@ -32,6 +32,8 @@ import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
 import { checkForContainer, hasUpdate, useImageUpdates } from "../lib/imageUpdateResults";
 import { useAssist } from "../components/ai/Assist";
 import { useFeature } from "../lib/features";
+import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
@@ -171,6 +173,8 @@ export function ContainerDetailPage() {
   const canEdit = !!container && !!inspect.data && !!container.name;
   // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
   const timeline = useFeature("change-timeline") || tab === "timeline";
+  // Tabs Quayside extensions add to every container's page, while they're on.
+  const extensionTabs = useExtensionTabs("container");
   // On Podman: the pod it's in, and whether Quadlet can run it as a service.
   const onPodman = activeKind === "podman";
   const pod = podOf(usePods({ enabled: onPodman }).data, container ?? { id: "" });
@@ -422,6 +426,11 @@ export function ContainerDetailPage() {
           <Tab id="inspect" className="tab">
             Inspect
           </Tab>
+          {extensionTabs.map((entry) => (
+            <Tab key={entry.key} id={entry.key} className="tab" aria-label={extensionTabName(entry)}>
+              <ExtensionTabLabel entry={entry} />
+            </Tab>
+          ))}
         </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
@@ -470,6 +479,11 @@ export function ContainerDetailPage() {
         <TabPanel id="inspect" className="tab-panel">
           <InspectPanel id={container.id} name={container.name} />
         </TabPanel>
+        {extensionTabs.map((entry) => (
+          <TabPanel key={entry.key} id={entry.key} className="tab-panel">
+            <ExtensionTabPanel entry={entry} context={{ kind: "tab", tab: entry.tab.id, target: "container", id: container.id, name: container.name }} />
+          </TabPanel>
+        ))}
       </Tabs>
       <RunDialog
         image={null}

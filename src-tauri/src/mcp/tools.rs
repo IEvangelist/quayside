@@ -67,6 +67,7 @@ mod devcontainers;
 mod devices;
 mod domains;
 mod energy;
+pub(crate) mod extensions;
 mod kubernetes;
 mod machines;
 mod models;
@@ -144,6 +145,11 @@ pub trait Host: Send + Sync + 'static {
     /// Whether a Labs feature is on now.
     fn feature(&self, id: crate::features::FeatureId) -> bool {
         crate::features::enabled(id)
+    }
+    /// Runs a Quayside extension's tool in its page, which the window loads for the call.
+    fn extension_tool(&self, call: extensions::ToolCall) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + '_>> {
+        let _ = call;
+        Box::pin(std::future::ready(Err("Extension tools run in Quayside's window, and there's no window here.".to_string())))
     }
 }
 
@@ -868,14 +874,30 @@ fn offered(open: &impl Fn(&str) -> bool) -> impl Iterator<Item = &'static Toolse
     TOOLSETS.iter().filter(move |t| t.tools.iter().any(|name| open(name)))
 }
 
+/// What extensions' tools cost an agent, checked when one is installed.
+pub use extensions::budget as extension_budget;
+
+/// The extensions' toolsets a connection lists: those it loaded, or every one for `--all-tools`.
+#[derive(Clone, Debug, Default)]
+pub struct ExtLoaded {
+    pub all: bool,
+    pub ids: Vec<String>,
+}
+
+impl ExtLoaded {
+    pub fn has(&self, id: &str) -> bool {
+        self.all || self.ids.iter().any(|i| i == id)
+    }
+}
+
 /// Not in SPECS: only an MCP connection has a list to add to.
 pub const LOAD_TOOLSET: &str = "load_toolset";
 
-fn load_toolset_tool(open: &impl Fn(&str) -> bool) -> Tool {
-    let sets: Vec<String> = offered(open).map(|t| format!("{}: {}", t.name, t.summary)).collect();
+fn load_toolset_tool(open: &impl Fn(&str) -> bool, ext: &[extensions::Offer]) -> Tool {
+    let sets: Vec<String> = offered(open).map(|t| format!("{}: {}", t.name, t.summary)).chain(ext.iter().map(|o| format!("{}: {}", o.id, o.summary))).collect();
     let description =
         format!("Adds a group of Quayside's tools to your list and returns them. Load one when the tools you have don't cover the task. {}.", sets.join("; "));
-    let names: Vec<&str> = offered(open).map(|t| t.name).collect();
+    let names: Vec<String> = offered(open).map(|t| t.name.to_string()).chain(ext.iter().map(|o| o.id.clone())).collect();
     let schema =
         object(json!({ "toolsets": { "type": "array", "items": { "type": "string", "enum": names }, "minItems": 1, "uniqueItems": true } }), &["toolsets"]);
     let schema = match schema {
@@ -887,19 +909,35 @@ fn load_toolset_tool(open: &impl Fn(&str) -> bool) -> Tool {
         .with_annotations(ToolAnnotations::with_title("Load Tools").read_only(true).open_world(false))
 }
 
-/// The toolsets an agent asked for, checked. Unknown names say which ones exist, and a toolset of a
-/// Labs feature that's off says so.
-pub fn toolset_args(args: Option<&JsonObject>) -> Result<Vec<&'static Toolset>, String> {
-    toolset_args_where(args, &open)
+/// The toolsets an agent asked for, checked: Quayside's own, and installed extensions' by their
+/// ids. Unknown names say which ones exist, and a toolset of a Labs feature that's off says so.
+pub fn toolset_args_all(args: Option<&JsonObject>) -> Result<(Vec<&'static Toolset>, Vec<extensions::Offer>), String> {
+    toolset_args_ext(args, &open, &extensions::offered())
 }
 
+#[cfg(test)]
 fn toolset_args_where(args: Option<&JsonObject>, open: &impl Fn(&str) -> bool) -> Result<Vec<&'static Toolset>, String> {
-    let known = || offered(open).map(|t| t.name).collect::<Vec<_>>().join(", ");
+    toolset_args_ext(args, open, &[]).map(|(sets, _)| sets)
+}
+
+fn toolset_args_ext(
+    args: Option<&JsonObject>,
+    open: &impl Fn(&str) -> bool,
+    ext: &[extensions::Offer],
+) -> Result<(Vec<&'static Toolset>, Vec<extensions::Offer>), String> {
+    let known = || offered(open).map(|t| t.name.to_string()).chain(ext.iter().map(|o| o.id.clone())).collect::<Vec<_>>().join(", ");
     let list = args.and_then(|a| a.get("toolsets")).and_then(Value::as_array).filter(|l| !l.is_empty());
     let list = list.ok_or_else(|| format!("Give toolsets, a list of one or more of: {}.", known()))?;
     let mut sets = Vec::new();
+    let mut extensions: Vec<extensions::Offer> = Vec::new();
     for item in list {
         let name = item.as_str().unwrap_or_default();
+        if let Some(offer) = toolset(name).is_none().then(|| ext.iter().find(|o| o.id == name)).flatten() {
+            if !extensions.iter().any(|o| o.id == offer.id) {
+                extensions.push(offer.clone());
+            }
+            continue;
+        }
         let set = toolset(name).ok_or_else(|| format!("Quayside has no toolset named {}. Toolsets: {}.", visible(name), known()))?;
         if !set.tools.iter().any(|tool| open(tool)) {
             return Err(set
@@ -916,7 +954,7 @@ fn toolset_args_where(args: Option<&JsonObject>, open: &impl Fn(&str) -> bool) -
     if let Some(extra) = args.and_then(|a| a.keys().find(|k| *k != "toolsets")) {
         return Err(format!("load_toolset has no argument {}.", visible(extra)));
     }
-    Ok(sets)
+    Ok((sets, extensions))
 }
 
 /// A core tool, or one in a loaded toolset.
@@ -927,28 +965,44 @@ pub fn listed(name: &str, loaded: &[&str]) -> bool {
 /// The tools a connection lists: the core ones and its loaded toolsets, with load_toolset while
 /// any toolset is still to load. Every tool when `loaded` holds them all. A Labs feature's tools
 /// are left out while it's off.
+#[cfg(test)]
 pub fn listed_catalog(loaded: &[&str]) -> Vec<Tool> {
-    listed_catalog_where(loaded, &open)
+    listed_catalog_with(loaded, &ExtLoaded::default())
 }
 
+/// The tools a connection lists, with the extensions' toolsets it loaded.
+pub fn listed_catalog_with(loaded: &[&str], ext: &ExtLoaded) -> Vec<Tool> {
+    listed_catalog_ext(loaded, ext, &open, &extensions::offered())
+}
+
+#[cfg(test)]
 fn listed_catalog_where(loaded: &[&str], open: &impl Fn(&str) -> bool) -> Vec<Tool> {
+    listed_catalog_ext(loaded, &ExtLoaded::default(), open, &[])
+}
+
+fn listed_catalog_ext(loaded: &[&str], ext: &ExtLoaded, open: &impl Fn(&str) -> bool, offers: &[extensions::Offer]) -> Vec<Tool> {
     let mut tools: Vec<Tool> = SPECS.iter().filter(|s| listed(s.name, loaded) && open(s.name)).map(|s| tool(s, schema(s.name))).collect();
-    if offered(open).any(|t| !loaded.contains(&t.name)) {
-        tools.push(load_toolset_tool(open));
+    for offer in offers.iter().filter(|o| ext.has(&o.id)) {
+        tools.extend(offer.tools());
+    }
+    if offered(open).any(|t| !loaded.contains(&t.name)) || offers.iter().any(|o| !ext.has(&o.id)) {
+        tools.push(load_toolset_tool(open, offers));
     }
     tools
 }
 
 /// load_toolset's reply: the tools it added, in full, for agents that don't refresh their list.
-pub fn loaded_reply(sets: &[&Toolset]) -> String {
+pub fn loaded_reply_with(sets: &[&Toolset], ext: &[extensions::Offer]) -> String {
     let added: Vec<Value> = sets
         .iter()
         .flat_map(|t| t.tools.iter())
         .filter(|name| open(name))
         .filter_map(|name| spec(name))
         .map(|s| json!({ "name": s.name, "description": s.description, "inputSchema": schema(s.name) }))
+        .chain(ext.iter().flat_map(|o| o.tools()).map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema })))
         .collect();
-    json!({ "loaded": sets.iter().map(|t| t.name).collect::<Vec<_>>(), "tools": added }).to_string()
+    let loaded: Vec<String> = sets.iter().map(|t| t.name.to_string()).chain(ext.iter().map(|o| o.id.clone())).collect();
+    json!({ "loaded": loaded, "tools": added }).to_string()
 }
 
 /// The tools a connection handed one sandbox gets, and nothing else.
@@ -1983,6 +2037,9 @@ fn refused<'a>(stop: Stop) -> ToolFuture<'a> {
 /// Each tool's work. Every arm is `boxed(move || async move { .. })`, or a toolset's own function
 /// that returns a `ToolFuture`, so that no tool's future is built in this frame.
 fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Option<Consent>) -> ToolFuture<'a> {
+    if extensions::owns(name) {
+        return extensions::dispatch(ctx, name, args, consent);
+    }
     let Some(spec) = spec(name) else {
         return refused(Stop::Invalid(format!("Quayside has no tool named {name}.")));
     };
@@ -3047,16 +3104,36 @@ async fn ask_files(
     host: Vec<String>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
-    let destructive = spec.effect == Effect::Destroy;
+    ask_tool(ctx, spec.name, spec.effect, engine, scope, title, detail, diff, files, host, consent).await
+}
+
+/// `ask_files` for a tool by its name and effect, which an extension's tool has without a `Spec`.
+#[allow(clippy::too_many_arguments)]
+async fn ask_tool(
+    ctx: &Ctx,
+    name: &str,
+    effect: Effect,
+    engine: EngineKind,
+    scope: &str,
+    title: String,
+    detail: String,
+    diff: Option<Vec<crate::ai::fix::DiffLine>>,
+    files: Vec<confirm::PromptFile>,
+    host: Vec<String>,
+    consent: &mut Option<Consent>,
+) -> Result<(), Stop> {
+    let destructive = effect == Effect::Destroy;
     let always = destructive || !host.is_empty();
     // Read only wins over anything allowed earlier in the session.
-    match policy::decide_call(ctx.host.policy(scope), spec.effect, !host.is_empty()) {
+    match policy::decide_call(ctx.host.policy(scope), effect, !host.is_empty()) {
         Verdict::Refuse => {
             *consent = Some(Consent::ReadOnly);
             let target = if let Some(context) = scope.strip_prefix("k8s:") {
                 format!("the Kubernetes context {context}")
             } else if scope.starts_with("sandbox:") {
                 "this sandbox".to_string()
+            } else if let Some(id) = scope.strip_prefix("extension:") {
+                format!("the {id} extension")
             } else {
                 engine.display_name().to_string()
             };
@@ -3068,7 +3145,7 @@ async fn ask_files(
         }
         Verdict::Ask => {}
     }
-    if ctx.grants.lock_safe().covers(spec.name, scope, always) {
+    if ctx.grants.lock_safe().covers(name, scope, always) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
@@ -3087,7 +3164,7 @@ async fn ask_files(
     let prompt = Prompt {
         id: 0,
         client: ctx.client.clone(),
-        tool: spec.name.into(),
+        tool: name.into(),
         title: visible(&title),
         detail: visible(&detail),
         destructive,
@@ -3110,7 +3187,7 @@ async fn ask_files(
         }
     };
     drop(pending);
-    ctx.grants.lock_safe().record(spec.name, scope, decision, always);
+    ctx.grants.lock_safe().record(name, scope, decision, always);
     let given = match decision {
         Decision::Allow => Consent::Allowed,
         Decision::AllowSession => Consent::AllowedForSession,

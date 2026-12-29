@@ -95,6 +95,7 @@ beforeAll(async () => {
     import("../../pages/KubeBrowser"),
     import("../../pages/Explore"),
     import("../../pages/Extensions"),
+    import("../../pages/QuaysideExtension"),
     import("../../pages/Deploy"),
     import("../../pages/Ai"),
     import("../../pages/Security"),

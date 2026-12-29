@@ -235,6 +235,8 @@ pub fn run() {
             sandbox::recorder::init(app.handle());
             // Test sessions: Keep Containers and Stable Ports follow theirs.
             testsessions::init(app.handle(), &data);
+            // Quayside extensions' dev folders are watched only while their Labs flag is on.
+            extensions::quayside::init(app.handle(), &data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -562,6 +564,19 @@ pub fn run() {
             extensions::calls::extension_ui,
             extensions::calls::extension_icon_url,
             extensions::calls::extension_window,
+            extensions::quayside::qext_list,
+            extensions::quayside::qext_prepare_folder,
+            extensions::quayside::qext_prepare_image,
+            extensions::quayside::qext_install,
+            extensions::quayside::qext_discard,
+            extensions::quayside::qext_remove,
+            extensions::quayside::qext_set_enabled,
+            extensions::quayside::qext_review,
+            extensions::quayside::qext_accept,
+            extensions::quayside::qext_reload,
+            extensions::quayside::qext_frame,
+            extensions::quayside::qext_icon,
+            extensions::quayside::qext_call,
             commands::builds_list,
             commands::build_get,
             commands::build_log,

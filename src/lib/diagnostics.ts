@@ -5,7 +5,7 @@ import type { JobFacts } from "./ai";
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. It leaves the machine only when OpenTelemetry
  * export is on (`src-tauri/src/otel.rs`). */
-export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp" | "dockerApi";
+export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp" | "dockerApi" | "extension";
 export type Outcome = "ok" | "rejected" | "error" | "cancelled" | "timedOut";
 
 export interface Call {
@@ -427,6 +427,7 @@ const CALL_KIND_NAME: Record<CallKind, string> = {
   ipc: "app call",
   mcp: "agent request",
   dockerApi: "Docker client request",
+  extension: "extension call", // i18n-ignore: what Diagnose tells the AI, not shown
 };
 
 /** A failed call as Diagnose's facts: what ran, how it ended and what it printed. */

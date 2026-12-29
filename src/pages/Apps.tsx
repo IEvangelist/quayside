@@ -71,6 +71,8 @@ import { KubeControls, KubeNotices } from "../components/Kube";
 import { AppSavePointDialog } from "../components/SavePoints";
 import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 import { useFeature } from "../lib/features";
+import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { DevChip } from "../components/DevContainerParts";
 import { busyLamp, devHref, devLamp, isDevContainer, sourceSummary, useDevActions, useDevContainers, useDevRuns, type DevContainerApp } from "../lib/devcontainers";
 import { bayApps } from "../lib/stacks";
@@ -932,6 +934,8 @@ export function AppDetailPage() {
   const noteCount = useAppNoteCount(name);
   // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
   const timeline = useFeature("change-timeline") || tab === "timeline";
+  // Tabs Quayside extensions add to every app's page, while they're on.
+  const extensionTabs = useExtensionTabs("app");
   const live = useMemo(() => services.flatMap((s) => (s.containerId && s.containerName ? [{ name: s.containerName, id: s.containerId }] : [])), [services]);
   const [saving, setSaving] = useState(false);
   const appVolumes = useMemo(() => [...new Set(services.flatMap((s) => s.mounts.flatMap((m) => (m.kind === "volume" && m.volume ? [m.volume] : []))))].sort(), [services]);
@@ -1179,6 +1183,11 @@ export function AppDetailPage() {
             <Tab id="notes" className="tab">
               Notes{noteCount > 0 && ` (${noteCount})`}
             </Tab>
+            {extensionTabs.map((entry) => (
+              <Tab key={entry.key} id={entry.key} className="tab" aria-label={extensionTabName(entry)}>
+                <ExtensionTabLabel entry={entry} />
+              </Tab>
+            ))}
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
@@ -1235,6 +1244,11 @@ export function AppDetailPage() {
         <TabPanel id="notes" className="tab-panel">
           <AppNotesPanel app={app.name} />
         </TabPanel>
+        {extensionTabs.map((entry) => (
+          <TabPanel key={entry.key} id={entry.key} className="tab-panel">
+            <ExtensionTabPanel entry={entry} context={{ kind: "tab", tab: entry.tab.id, target: "app", name: app.name }} />
+          </TabPanel>
+        ))}
       </Tabs>
     </div>
   );

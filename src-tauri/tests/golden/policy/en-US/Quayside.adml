@@ -40,6 +40,8 @@
       <string id="features_energy_Help">Estimates the power engines and containers use from their CPU time and a power model of this computer. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.energy.</string>
       <string id="features_linux_machines">Linux machines</string>
       <string id="features_linux_machines_Help">Lists the Linux machines on this computer, and makes, copies, snapshots and removes WSL distros, Lima instances and Apple's container machines. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.linux-machines.</string>
+      <string id="features_quayside_extensions">Quayside extensions</string>
+      <string id="features_quayside_extensions_Help">Runs extensions built for Quayside, each with only the permissions you grant it, and lets you build your own from a folder. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.quayside-extensions.</string>
       <string id="features_preview_languages">Preview languages</string>
       <string id="features_preview_languages_Help">Lists machine-translated languages under Appearance before native speakers have checked them, with a pseudo-locale that shows where longer text gets cut off. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.preview-languages.</string>
       <string id="features_org_reporting">Organization reporting</string>
@@ -229,6 +231,7 @@
       <presentation id="features_local_models"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_energy"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_linux_machines"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_quayside_extensions"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_preview_languages"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_org_reporting"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="settings_language"><dropdownList refId="Value" noSort="true">Value</dropdownList><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>

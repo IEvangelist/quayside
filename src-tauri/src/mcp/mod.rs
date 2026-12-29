@@ -464,6 +464,13 @@ impl tools::Host for AppHost {
     fn docker_reach(&self) -> crate::devcontainers::tool::Reach {
         crate::devcontainers::commands::reach(&self.app, &self.app.state::<AppState>().data_dir())
     }
+
+    fn extension_tool(
+        &self,
+        call: tools::extensions::ToolCall,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<serde_json::Value, String>> + Send + '_>> {
+        crate::extensions::quayside::run_tool(&self.app, call)
+    }
 }
 
 #[crate::telemetry::command]

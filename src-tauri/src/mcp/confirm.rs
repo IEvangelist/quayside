@@ -124,6 +124,11 @@ pub fn sandbox_scope(id: &str) -> String {
     format!("sandbox:{id}")
 }
 
+/// The grant scope for one Quayside extension's tools: allowing one covers no other extension.
+pub fn extension_scope(id: &str) -> String {
+    format!("extension:{id}")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum RespondError {
     /// Already answered, withdrawn, or never asked.

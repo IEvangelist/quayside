@@ -1,0 +1,13 @@
+{
+  "_expect": [
+    { "path": "backend.compose", "message": "This must be a .yaml or .yml file" },
+    { "path": "backend.socket", "message": "Use letters, digits" }
+  ],
+  "manifestVersion": 1,
+  "id": "backed",
+  "name": "Backed",
+  "version": "1.0.0",
+  "publisher": "Quayside tests",
+  "ui": { "entry": "index.html" },
+  "backend": { "compose": "compose.json", "socket": "../x.sock" }
+}

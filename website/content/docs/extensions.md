@@ -6,6 +6,8 @@ share: Docker Desktop extensions on every engine Quayside runs
 
 Quayside runs Docker Desktop extensions: the same images Docker Desktop installs from its Marketplace, built with Docker's Extensions SDK. Each one gets a page under **Extensions** in the sidebar, and its UI shows inside Quayside. They work on every engine, WSL Containers included.
 
+Quayside has extensions of its own too, which you can build in a folder and which get only the permissions you allow. They're in [Labs](/docs/labs), and [Extension API](/docs/extension-api) covers them.
+
 ::shot extensions-marketplace | The Marketplace, with Docker Hub's extensions and their pull counts
 
 ## Install an extension

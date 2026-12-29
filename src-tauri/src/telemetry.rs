@@ -50,6 +50,8 @@ pub enum CallKind {
     Mcp,
     /// A request from a Docker client through Quayside's Docker API endpoint.
     DockerApi,
+    /// A call a Quayside extension's page made through the bridge, allowed or refused.
+    Extension,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Hash)]

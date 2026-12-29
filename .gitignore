@@ -50,6 +50,7 @@ website/public/brands
 website/public/legacy
 website/public/logo.svg
 website/public/social-preview.png
+website/public/schemas
 .impeccable/hook.cache.json
 .impeccable/critique
 samples/testcontainers/dotnet/bin/

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hello</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="page" hidden>
+      <h1 id="greeting">Hello</h1>
+      <p id="summary" class="muted" aria-live="polite">Counting your containers…</p>
+      <ul id="running" class="list" aria-label="Running containers"></ul>
+      <div class="actions">
+        <button type="button" id="say">Say Hello</button>
+        <button type="button" id="zen">Ask GitHub for Some Zen</button>
+      </div>
+      <p id="zen-text" class="quote" aria-live="polite" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </main>
+    <main id="tab" hidden>
+      <h1 id="tab-title">Hello</h1>
+      <dl class="facts" id="facts"></dl>
+      <div class="actions">
+        <button type="button" id="restart">Restart It</button>
+        <button type="button" id="logs">Open Its Logs</button>
+      </div>
+      <p id="tab-error" class="error" role="alert" hidden></p>
+    </main>
+    <main id="outside" hidden>
+      <h1>Hello</h1>
+      <p class="muted">This page runs inside Quayside. Install this folder from Extensions in Quayside to see it there.</p>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

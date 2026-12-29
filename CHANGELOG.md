@@ -64,6 +64,17 @@ With **Windows containers** on in **Settings** > **Labs**, Quayside runs Windows
 - What Windows containers can't do, such as BuildKit's build features, pausing, the debug shell and registry mirrors, is turned off with the reason. Resource saver rests them by stopping the service, and energy estimates count the engine and each container's processes.
 - Agents can check setup and whether an image runs here with the MCP server's new `windows` toolset, and `quayside engine use windows` switches to them from a terminal.
 
+### Quayside extensions (Labs)
+
+With **Quayside extensions** on in **Settings** > **Labs**, Quayside runs extensions built for it, beside Docker Desktop's.
+
+- An extension is a folder with `quayside-extension.json` and a web page. It can add pages to the sidebar, tabs to every container's, image's and app's page, commands to the command palette and tools for agents.
+- **Install from Folder…** installs one in dev mode: Quayside reads the manifest again each time it changes, reloads the extension's pages when its files change, and lists mistakes in the manifest with where each one is. An image labeled `dev.quayside.extension` installs from **Install from an image**, and an image of a Docker Desktop extension still installs as one.
+- Before anything is kept, a review shows each permission in words, who signed the image, checked with cosign, what its backend runs and what it adds. An update that asks for more waits for **Review Update**, with what's new marked. When your organization's policy limits registries or requires signed images, extension images are held to it too.
+- Each extension's pages run on an address of their own, `http://<id>.localhost`, served on 127.0.0.1 and [::1] only. Every call its page makes is checked against the address it came from and the permissions it was given, and recorded in the call log with secrets masked. `network:fetch` reaches only the hosts it names, through Quayside's proxy and certificate settings, after redirects too.
+- An extension's tools are a toolset of their own for agents, named after its id and listed while it's installed and on. Tools that change something ask first, and an extension whose tools would take more than 10,000 bytes of an agent's context is refused.
+- `@quayside/extension-sdk` types the API and has a mock for tests, and `samples/extension-hello` is an extension to start from. `quayside extensions` lists, installs, turns on and off and removes them from a terminal.
+
 ### Energy estimates (Labs)
 
 With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the power your engines and containers use.

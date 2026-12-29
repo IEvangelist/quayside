@@ -1,0 +1,30 @@
+{
+  "name": "@quayside/extension-sdk",
+  "version": "1.0.0",
+  "description": "Types and a client for Quayside extensions: pages, tabs, palette commands and agent tools that run inside Quayside with the permissions you grant.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema.json": "./schema/quayside-extension.schema.json"
+  },
+  "files": ["dist", "schema", "README.md"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IEvangelist/quayside.git",
+    "directory": "packages/extension-sdk"
+  },
+  "homepage": "https://ievangelist.github.io/quayside/docs/extension-api",
+  "keywords": ["quayside", "containers", "extension", "sdk"]
+}

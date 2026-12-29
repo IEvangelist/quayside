@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ievangelist.github.io/quayside/schemas/quayside-extension.json",
+  "manifestVersion": 1,
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "publisher": "Quayside samples",
+  "description": "Says hello to your running containers, and counts them for agents.",
+  "icon": "icon.svg",
+  "ui": { "entry": "index.html" },
+  "permissions": ["containers:read", "notifications", "palette:commands", "mcp:tools", "network:fetch:api.github.com"],
+  "contributes": {
+    "pages": [{ "id": "home", "title": "Hello" }],
+    "tabs": [{ "id": "greeting", "title": "Hello", "for": "container" }],
+    "commands": [{ "id": "greet", "title": "Say Hello to Running Containers" }],
+    "tools": [
+      {
+        "name": "count_containers",
+        "title": "Count Containers",
+        "description": "How many containers run on the engine in use, and how many are stopped.",
+        "effect": "read"
+      }
+    ]
+  }
+}
