@@ -35,6 +35,7 @@ import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
 import { useFeature } from "../lib/features";
 import { barycenterOrder, curve } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
+import { t, useLanguage, useT } from "../lib/i18n";
 import { appModelLamp, contextText, servedByText } from "../lib/models";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
@@ -43,10 +44,10 @@ import { chosenWebPort, savedBrowserPorts } from "../lib/endpoints";
 import { routesOfContainer, useNamedUrl, useRoutes } from "../lib/localDomains";
 import { ActionMenu, IconButton, PlayIcon, StopIcon, type MenuAction } from "./ui";
 
-const CONDITIONS: Record<string, string> = {
-  service_healthy: "when healthy",
-  service_completed_successfully: "after it finishes",
-};
+/** "a and b and c", for the sentences that list services, volumes, names and networks. */
+function andList(items: string[]) {
+  return items.length ? items.reduce((first, second) => t("graphs.and", "{{first}} and {{second}}", { first, second })) : "";
+}
 
 /* ───────────── Frame: fit, zoom, pan, export ───────────── */
 
@@ -71,20 +72,6 @@ interface View {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 type ExportKind = "copy-png" | "copy-mmd" | "png" | "svg" | "mmd";
-
-const EXPORT_ACTIONS: MenuAction[] = [
-  { id: "copy-png", label: "Copy Image", icon: ClipboardCopy },
-  { id: "copy-mmd", label: "Copy as Mermaid", icon: Copy },
-  { id: "png", label: "Save as PNG…", icon: ImageDown, separatorBefore: true },
-  { id: "svg", label: "Save as SVG…", icon: FileCode },
-  { id: "mmd", label: "Save as Mermaid…", icon: FileCode },
-];
-
-const SAVE_TYPES: Record<"png" | "svg" | "mmd", { name: string; what: string }> = {
-  png: { name: "PNG image", what: "PNG" },
-  svg: { name: "SVG image", what: "SVG" },
-  mmd: { name: "Mermaid diagram", what: "Mermaid" },
-};
 
 /**
  * The canvas both graphs live in. It fills the space it's given and fits the graph to it; Ctrl+wheel
@@ -114,6 +101,8 @@ export function GraphFrame({
   onClear: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
+  const { locale } = useLanguage();
   const { notify } = useActivity();
   const root = useRef<HTMLDivElement | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -121,6 +110,7 @@ export function GraphFrame({
   const [view, setView] = useState<View>({ z: 1, x: 0, y: 0, fit: true, smooth: false });
   const [panning, setPanning] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent" }), [locale]);
 
   useLayoutEffect(() => {
     const el = viewport.current!;
@@ -238,22 +228,39 @@ export function GraphFrame({
     }
   };
 
+  const exportActions: MenuAction[] = [
+    { id: "copy-png", label: t("graphs.export.copyImage", "Copy Image"), icon: ClipboardCopy },
+    { id: "copy-mmd", label: t("graphs.export.copyMermaid", "Copy as Mermaid"), icon: Copy },
+    { id: "png", label: t("graphs.export.png", "Save as PNG…"), icon: ImageDown, separatorBefore: true },
+    { id: "svg", label: t("graphs.export.svg", "Save as SVG…"), icon: FileCode },
+    { id: "mmd", label: t("graphs.export.mermaid", "Save as Mermaid…"), icon: FileCode },
+  ];
+  // The save dialog's file type, and the toast once it's saved.
+  const saveTypes = {
+    png: { name: t("graphs.export.pngType", "PNG image"), saved: t("graphs.export.savedPng", "Saved PNG") },
+    svg: { name: t("graphs.export.svgType", "SVG image"), saved: t("graphs.export.savedSvg", "Saved SVG") },
+    mmd: { name: t("graphs.export.mermaidType", "Mermaid diagram"), saved: t("graphs.export.savedMermaid", "Saved Mermaid") },
+  };
+
   const exportAs = async (kind: ExportKind) => {
     try {
       if (kind === "copy-mmd") {
         await navigator.clipboard.writeText(mermaid());
-        notify({ tone: "ok", title: "Copied as Mermaid", description: "Paste it into a Markdown file inside a ```mermaid block." }, "info");
+        notify(
+          { tone: "ok", title: t("graphs.export.copiedMermaid", "Copied as Mermaid"), description: t("graphs.export.copiedMermaidHint", "Paste it into a Markdown file inside a {{fence}} block.", { fence: "```mermaid" }) },
+          "info",
+        );
         return;
       }
       if (kind === "mmd") {
-        const path = await save({ title: `Save ${label} as Mermaid`, defaultPath: `${fileStem(name)}.mmd`, filters: [{ name: SAVE_TYPES.mmd.name, extensions: ["mmd"] }] });
+        const path = await save({ title: t("graphs.export.saveMermaidTitle", "Save {{label}} as Mermaid", { label }), defaultPath: `${fileStem(name)}.mmd`, filters: [{ name: saveTypes.mmd.name, extensions: ["mmd"] }] });
         if (!path) return;
         await api.exportSave(path, new TextEncoder().encode(mermaid()));
         return saved(path, "mmd");
       }
       const image = graphSvg(doc(), root.current!);
       if (kind === "svg") {
-        const path = await save({ title: `Save ${label} as SVG`, defaultPath: `${fileStem(name)}.svg`, filters: [{ name: SAVE_TYPES.svg.name, extensions: ["svg"] }] });
+        const path = await save({ title: t("graphs.export.saveSvgTitle", "Save {{label}} as SVG", { label }), defaultPath: `${fileStem(name)}.svg`, filters: [{ name: saveTypes.svg.name, extensions: ["svg"] }] });
         if (!path) return;
         await api.exportSave(path, new TextEncoder().encode(image.svg));
         return saved(path, "svg");
@@ -261,28 +268,28 @@ export function GraphFrame({
       const png = await svgToPng(image.svg, image.width, image.height);
       if (kind === "copy-png") {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-        notify({ tone: "ok", title: "Copied image" }, "info");
+        notify({ tone: "ok", title: t("graphs.export.copiedImage", "Copied image") }, "info");
         return;
       }
-      const path = await save({ title: `Save ${label} as PNG`, defaultPath: `${fileStem(name)}.png`, filters: [{ name: SAVE_TYPES.png.name, extensions: ["png"] }] });
+      const path = await save({ title: t("graphs.export.savePngTitle", "Save {{label}} as PNG", { label }), defaultPath: `${fileStem(name)}.png`, filters: [{ name: saveTypes.png.name, extensions: ["png"] }] });
       if (!path) return;
       await api.exportSave(path, new Uint8Array(await png.arrayBuffer()));
       saved(path, "png");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't export ${label}`, description: (e as { message?: string }).message ?? String(e) }, "failure");
+      notify({ tone: "danger", title: t("graphs.export.failed", "Couldn't export {{label}}", { label }), description: (e as { message?: string }).message ?? String(e) }, "failure");
     }
   };
-  const saved = (path: string, kind: keyof typeof SAVE_TYPES) =>
-    notify({ tone: "ok", title: `Saved ${SAVE_TYPES[kind].what}`, description: path, action: { label: "Show in Folder", run: () => void revealItemInDir(path) } }, "success");
+  const saved = (path: string, kind: keyof typeof saveTypes) =>
+    notify({ tone: "ok", title: saveTypes[kind].saved, description: path, action: { label: t("graphs.export.show", "Show in Folder"), run: () => void revealItemInDir(path) } }, "success");
 
   const canvasMenu = (): MenuSpec => ({
     label: label,
     actions: [
-      { id: "fit", label: "Fit to View", icon: Scan, hint: "0" },
-      { id: "actual", label: "Actual Size", icon: Maximize, hint: "1" },
-      { id: "in", label: "Zoom In", icon: Plus, hint: "+" },
-      { id: "out", label: "Zoom Out", icon: Minus, hint: "−" },
-      ...EXPORT_ACTIONS.map((a, i) => (i === 0 ? { ...a, separatorBefore: true } : a)),
+      { id: "fit", label: t("graphs.view.fit", "Fit to View"), icon: Scan, hint: "0" },
+      { id: "actual", label: t("graphs.view.actual", "Actual Size"), icon: Maximize, hint: "1" },
+      { id: "in", label: t("graphs.view.zoomIn", "Zoom In"), icon: Plus, hint: "+" },
+      { id: "out", label: t("graphs.view.zoomOut", "Zoom Out"), icon: Minus, hint: "−" },
+      ...exportActions.map((a, i) => (i === 0 ? { ...a, separatorBefore: true } : a)),
     ],
     onAction: (id) => {
       if (id === "fit") fit();
@@ -300,6 +307,7 @@ export function GraphFrame({
   });
 
   const pct = Math.round(view.z * 100);
+  const zoom = percent.format(pct / 100);
   return (
     <div
       className="graph"
@@ -313,8 +321,8 @@ export function GraphFrame({
         ref={viewport}
         className="graph-viewport"
         role="group"
-        aria-roledescription="graph"
-        aria-label={`${label}. Arrow keys pan, plus and minus zoom, 0 fits.`}
+        aria-roledescription={t("graphs.viewport.role", "graph")}
+        aria-label={t("graphs.viewport.label", "{{label}}. Arrow keys pan, plus and minus zoom, 0 fits.", { label })}
         tabIndex={0}
         data-panning={panning || undefined}
         onScroll={onScroll}
@@ -329,24 +337,38 @@ export function GraphFrame({
         </div>
       </div>
       {legend}
-      <div className="graph-toolbar" role="toolbar" aria-label={`${label} view`}>
-        <IconButton size="sm" icon={Minus} label="Zoom out" tooltip="Zoom out (−)" isDisabled={view.z <= MIN_ZOOM} onPress={() => zoomAt(0.8, true)} />
+      <div className="graph-toolbar" role="toolbar" aria-label={t("graphs.toolbar.label", "{{label}} view", { label })}>
+        <IconButton
+          size="sm"
+          icon={Minus}
+          label={t("graphs.toolbar.zoomOut", "Zoom out")}
+          tooltip={t("graphs.toolbar.zoomOutTooltip", "Zoom out ({{key}})", { key: "−" })}
+          isDisabled={view.z <= MIN_ZOOM}
+          onPress={() => zoomAt(0.8, true)}
+        />
         <TooltipTrigger delay={500}>
-          <AriaButton className="btn btn-quiet btn-sm graph-zoom" aria-label={`Zoom ${pct}%. Reset to actual size`} onPress={actual}>
-            {pct}%
+          <AriaButton className="btn btn-quiet btn-sm graph-zoom" aria-label={t("graphs.toolbar.zoomLabel", "Zoom {{percent}}. Reset to actual size", { percent: zoom })} onPress={actual}>
+            {zoom}
           </AriaButton>
           <Tooltip className="tooltip" offset={6}>
-            Actual size (1)
+            {t("graphs.toolbar.actualTooltip", "Actual size ({{key}})", { key: "1" })}
           </Tooltip>
         </TooltipTrigger>
-        <IconButton size="sm" icon={Plus} label="Zoom in" tooltip="Zoom in (+)" isDisabled={view.z >= MAX_ZOOM} onPress={() => zoomAt(1.25, true)} />
-        <IconButton size="sm" icon={Scan} label="Fit to view" tooltip="Fit to view (0)" onPress={fit} />
+        <IconButton
+          size="sm"
+          icon={Plus}
+          label={t("graphs.toolbar.zoomIn", "Zoom in")}
+          tooltip={t("graphs.toolbar.zoomInTooltip", "Zoom in ({{key}})", { key: "+" })}
+          isDisabled={view.z >= MAX_ZOOM}
+          onPress={() => zoomAt(1.25, true)}
+        />
+        <IconButton size="sm" icon={Scan} label={t("graphs.toolbar.fit", "Fit to view")} tooltip={t("graphs.toolbar.fitTooltip", "Fit to view ({{key}})", { key: "0" })} onPress={fit} />
         <span className="graph-toolbar-sep" aria-hidden="true" />
         <ActionMenu
-          label={`Export ${label}`}
-          actions={EXPORT_ACTIONS}
+          label={t("graphs.toolbar.exportLabel", "Export {{label}}", { label })}
+          actions={exportActions}
           onAction={(id) => void exportAs(id as ExportKind)}
-          trigger={<IconButton size="sm" icon={Download} label="Export" tooltip="Export as image or Mermaid" />}
+          trigger={<IconButton size="sm" icon={Download} label={t("graphs.toolbar.export", "Export")} tooltip={t("graphs.toolbar.exportTooltip", "Export as image or Mermaid")} />}
         />
       </div>
     </div>
@@ -365,47 +387,49 @@ interface ContainerTarget {
 
 /** The same container actions the Containers page offers, for a node in either graph. */
 function useContainerNodeMenu() {
+  const t = useT();
   const navigate = useNavigate();
   const action = useContainerAction();
   const { notify } = useActivity();
   const named = useNamedUrl();
-  return (t: ContainerTarget, copyLabel: string, pinned: boolean, onPin: () => void): MenuSpec => {
-    const created = !!t.id;
-    const running = t.state === "running";
-    const active = running || t.state === "restarting" || t.state === "paused";
+  return (target: ContainerTarget, copyLabel: string, pinned: boolean, onPin: () => void): MenuSpec => {
+    const created = !!target.id;
+    const running = target.state === "running";
+    const active = running || target.state === "restarting" || target.state === "paused";
     // The remembered port, else the first; its name while local domains are on.
-    const { choices, chosen } = chosenWebPort(t.name, t.ports, savedBrowserPorts());
+    const { choices, chosen } = chosenWebPort(target.name, target.ports, savedBrowserPorts());
     const port = chosen ?? choices[0];
-    const url = running && port ? (named({ id: t.id ?? undefined, name: t.name }, port.containerPort)?.url ?? port.url) : null;
+    const url = running && port ? (named({ id: target.id ?? undefined, name: target.name }, port.containerPort)?.url ?? port.url) : null;
+    const notRunning = created && !running ? t("graphs.node.notRunning", "Not running") : undefined;
     const actions: MenuAction[] = [
-      { id: "open", label: "Open Container", icon: Box, disabled: !created },
-      { id: "logs", label: "View Logs", icon: ScrollText, disabled: !created },
-      { id: "terminal", label: "Open Terminal", icon: SquareTerminal, disabled: !running, hint: created && !running ? "Not running" : undefined },
-      { id: "trace", label: "Trace a Request…", icon: Route, disabled: !running, hint: created && !running ? "Not running" : undefined },
-      ...(url ? [{ id: "browser", label: "Open in Browser", icon: ExternalLink, hint: url.replace(/^https?:\/\//, "") }] : []),
+      { id: "open", label: t("graphs.node.open", "Open Container"), icon: Box, disabled: !created },
+      { id: "logs", label: t("graphs.node.logs", "View Logs"), icon: ScrollText, disabled: !created },
+      { id: "terminal", label: t("graphs.node.terminal", "Open Terminal"), icon: SquareTerminal, disabled: !running, hint: notRunning },
+      { id: "trace", label: t("graphs.node.trace", "Trace a Request…"), icon: Route, disabled: !running, hint: notRunning },
+      ...(url ? [{ id: "browser", label: t("graphs.node.browser", "Open in Browser"), icon: ExternalLink, hint: url.replace(/^https?:\/\//, "") }] : []),
       active
-        ? { id: "stop", label: "Stop", icon: StopIcon, separatorBefore: true }
-        : { id: "start", label: "Start", icon: PlayIcon, separatorBefore: true, disabled: !created, hint: created ? undefined : "Not created" },
-      { id: "restart", label: "Restart", icon: RotateCw, disabled: !active },
-      { id: "pin", label: pinned ? "Clear Highlight" : "Highlight Connections", icon: Focus, separatorBefore: true },
+        ? { id: "stop", label: t("graphs.node.stop", "Stop"), icon: StopIcon, separatorBefore: true }
+        : { id: "start", label: t("graphs.node.start", "Start"), icon: PlayIcon, separatorBefore: true, disabled: !created, hint: created ? undefined : t("graphs.node.notCreated", "Not created") },
+      { id: "restart", label: t("graphs.node.restart", "Restart"), icon: RotateCw, disabled: !active },
+      { id: "pin", label: pinned ? t("graphs.highlight.clear", "Clear Highlight") : t("graphs.highlight.pin", "Highlight Connections"), icon: Focus, separatorBefore: true },
       { id: "copy", label: copyLabel, icon: Copy },
-      ...(t.image ? [{ id: "copy-image", label: "Copy Image Name", icon: Copy }] : []),
+      ...(target.image ? [{ id: "copy-image", label: t("graphs.node.copyImage", "Copy Image Name"), icon: Copy }] : []),
     ];
-    const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => notify({ tone: "ok", title: `Copied ${what}` }, "info"));
+    const copy = (text: string, title: string) => void navigator.clipboard.writeText(text).then(() => notify({ tone: "ok", title }, "info"));
     return {
-      label: t.name,
+      label: target.name,
       actions,
       onAction: (id) => {
-        const href = t.id ? `/containers/${encodeURIComponent(t.id)}` : null;
+        const href = target.id ? `/containers/${encodeURIComponent(target.id)}` : null;
         if (id === "open" && href) navigate(href);
         else if (id === "logs" && href) navigate(`${href}?tab=logs`);
         else if (id === "terminal" && href) navigate(`${href}?tab=terminal`);
         else if (id === "trace" && href) navigate(`${href}?tab=network`);
         else if (id === "browser" && url) openPort(url);
-        else if ((id === "start" || id === "stop" || id === "restart") && t.id) action.mutate({ id: t.id, name: t.name, action: id });
+        else if ((id === "start" || id === "stop" || id === "restart") && target.id) action.mutate({ id: target.id, name: target.name, action: id });
         else if (id === "pin") onPin();
-        else if (id === "copy") copy(t.name, "name");
-        else if (id === "copy-image" && t.image) copy(t.image, "image name");
+        else if (id === "copy") copy(target.name, t("graphs.node.copiedName", "Copied name"));
+        else if (id === "copy-image" && target.image) copy(target.image, t("graphs.node.copiedImage", "Copied image name"));
       },
     };
   };
@@ -440,6 +464,7 @@ export function useHighlight() {
  * the page `nodeHref` gives (none for a Kubernetes app, whose containers aren't the engine's).
  */
 export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; nodeHref?: (c: AppContainer) => string | null; menus?: boolean }) {
+  const t = useT();
   const hl = useHighlight();
   const containerMenu = useContainerNodeMenu();
   const navigate = useNavigate();
@@ -447,6 +472,11 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
   const modelsOn = useFeature("local-models");
   // While local domains are on, each container's names.
   const routes = useRoutes();
+  // What a dependency waits for, by its Compose condition.
+  const conditions: Record<string, string> = {
+    service_healthy: t("graphs.condition.healthy", "when healthy"),
+    service_completed_successfully: t("graphs.condition.completed", "after it finishes"),
+  };
 
   const model = useMemo(() => {
     const layout = layoutAppGraph(app);
@@ -468,8 +498,10 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
     return {
       ports: c.ports.filter((pt) => pt.hostPort).map((pt) => pt.hostPort),
       volumes: c.mounts.filter((m) => m.kind === "volume" && m.source).map((m) => m.source!),
-      binds: binds.length === 0 ? null : binds.length === 1 ? baseName(binds[0].source!) : `${binds.length} folders`,
-      bindTitle: binds.map((m) => `${m.source} → ${m.target}${m.readOnly ? " (read-only)" : ""}`).join("\n"),
+      binds: binds.length === 0 ? null : binds.length === 1 ? baseName(binds[0].source!) : t("graphs.node.folders", { one: "{{count}} folder", other: "{{count}} folders" }, { count: binds.length }),
+      bindTitle: binds
+        .map((m) => (m.readOnly ? t("graphs.node.bindReadOnly", "{{source}} → {{target}} (read-only)", { source: m.source!, target: m.target }) : `${m.source} → ${m.target}`))
+        .join("\n"),
       dots: c.networks.map((n) => model.networkKeys.indexOf(n)).filter((i) => i >= 0),
       names: c.containerId || c.containerName ? routesOfContainer(routes, { id: c.containerId, name: c.containerName }).filter((r) => r.url) : [],
     };
@@ -499,7 +531,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
     legend: model.networkKeys.map((k, i) => ({ label: networkName(k), color: i })),
     edges: [
       ...model.deps.map((e) => {
-        const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+        const condition = e.condition ? conditions[e.condition] : undefined;
         return { d: depPath(e.from, e.to), dashed: !!condition, arrow: true, label: condition ? { ...edgeLabel(e.from, e.to), text: condition } : undefined };
       }),
       ...model.sidecars.map((s) => ({ d: sidePath(s.main, s.side), dashed: true, arrow: false })),
@@ -527,7 +559,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
         id,
         ...box(id),
         title: info.key,
-        badge: "Model",
+        badge: t("graphs.model.badge", "Model"),
         lamp: appModelLamp(info).tone,
         lines: [
           { text: info.model, mono: true, muted: true },
@@ -553,12 +585,15 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
       const tag = roleTag(c);
       lines.push(`  ${ids.get(c.name)}[${mermaidLabel(tag ? `${c.name} (${tag.toLowerCase()})` : c.name, c.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${serviceLamp(c).tone}`);
     }
-    for (const { id, info } of model.models) lines.push(`  ${modelIds.get(id)}([${mermaidLabel(`${info.key} (model)`, info.model, servedByText(info, modelsOn))}]):::${appModelLamp(info).tone}`);
+    for (const { id, info } of model.models) {
+      lines.push(`  ${modelIds.get(id)}([${mermaidLabel(t("graphs.mermaid.model", "{{name}} (model)", { name: info.key }), info.model, servedByText(info, modelsOn))}]):::${appModelLamp(info).tone}`);
+    }
     for (const e of model.deps) {
-      const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+      const condition = e.condition ? conditions[e.condition] : undefined;
       lines.push(condition ? `  ${ids.get(e.from)} -. ${condition} .-> ${ids.get(e.to)}` : `  ${ids.get(e.from)} --> ${ids.get(e.to)}`);
     }
-    for (const s of model.sidecars) lines.push(`  ${ids.get(s.main)} -. shares network .- ${ids.get(s.side)}`);
+    const shares = t("graphs.mermaid.sharesNetwork", "shares network");
+    for (const s of model.sidecars) lines.push(`  ${ids.get(s.main)} -. ${shares} .- ${ids.get(s.side)}`);
     for (const e of modelEdges) lines.push(`  ${idOf(e.from)} --> ${idOf(e.to)}`);
     return [...lines, ...MERMAID_STATE_CLASSES].join("\n") + "\n";
   };
@@ -570,25 +605,30 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
       return {
         label: m.info.key,
         actions: [
-          { id: "pin", label: hl.pinned === id ? "Clear Highlight" : "Highlight Connections", icon: Focus },
-          { id: "copy", label: "Copy Model Name", icon: Copy },
-          ...(modelsOn ? [{ id: "models", label: "Open Models", icon: BrainCircuit, separatorBefore: true }] : []),
+          { id: "pin", label: hl.pinned === id ? t("graphs.highlight.clear", "Clear Highlight") : t("graphs.highlight.pin", "Highlight Connections"), icon: Focus },
+          { id: "copy", label: t("graphs.model.copyName", "Copy Model Name"), icon: Copy },
+          ...(modelsOn ? [{ id: "models", label: t("graphs.model.open", "Open Models"), icon: BrainCircuit, separatorBefore: true }] : []),
         ],
         onAction: (action: string) => {
           if (action === "pin") hl.toggle(id);
-          else if (action === "copy") void navigator.clipboard.writeText(m.info.model).then(() => notify({ tone: "ok", title: "Copied model name" }, "info"));
+          else if (action === "copy") void navigator.clipboard.writeText(m.info.model).then(() => notify({ tone: "ok", title: t("graphs.model.copied", "Copied model name") }, "info"));
           else if (action === "models") navigate("/models");
         },
       };
     }
     const c = model.containers.find((x) => x.name === id);
     if (!c || !menus) return null;
-    return containerMenu({ id: c.containerId, name: c.containerName ?? c.name, state: c.state, ports: c.ports, image: c.image }, "Copy Service Name", hl.pinned === id, () => hl.toggle(id));
+    return containerMenu(
+      { id: c.containerId, name: c.containerName ?? c.name, state: c.state, ports: c.ports, image: c.image },
+      t("graphs.service.copyName", "Copy Service Name"),
+      hl.pinned === id,
+      () => hl.toggle(id),
+    );
   };
 
   const legend =
     model.networkKeys.length > 0 ? (
-      <div className="graph-legend" aria-label="Networks">
+      <div className="graph-legend" aria-label={t("graphs.service.networks", "Networks")}>
         {model.networkKeys.map((k, i) => (
           <span key={k} className="graph-chip" data-color={i % 8}>
             <span className="app-dot" aria-hidden="true" />
@@ -600,7 +640,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
 
   return (
     <GraphFrame
-      label={`${app.name} graph`}
+      label={t("graphs.service.label", "{{name}} graph", { name: app.name })}
       name={app.name}
       width={model.width}
       height={model.height}
@@ -619,7 +659,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
           </defs>
           {model.deps.map((e) => {
             const on = !active || e.from === active || e.to === active;
-            const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+            const condition = e.condition ? conditions[e.condition] : undefined;
             const at = edgeLabel(e.from, e.to);
             return (
               <g key={`${e.from}-${e.to}`} className="graph-edge" data-dim={!on || undefined} data-gated={!!condition || undefined}>
@@ -647,7 +687,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
           const p = box(id);
           const lamp = appModelLamp(info);
           const served = servedByText(info, modelsOn);
-          const users = info.usedBy.join(" and ");
+          const users = andList(info.usedBy);
           return (
             <div
               key={id}
@@ -657,7 +697,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
               data-dim={!linked(id) || undefined}
               data-pinned={hl.pinned === id || undefined}
               role="group"
-              aria-label={`${info.key}, model`}
+              aria-label={t("graphs.model.label", "{{name}}, model", { name: info.key })}
               tabIndex={0}
               onPointerEnter={hl.bind(id).onHoverStart}
               onPointerLeave={hl.bind(id).onHoverEnd}
@@ -669,7 +709,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 <span className="graph-node-name mono" translate="no">
                   {info.key}
                 </span>
-                <span className="graph-role">Model</span>
+                <span className="graph-role">{t("graphs.model.badge", "Model")}</span>
               </span>
               <span className="graph-node-image mono subtle" translate="no" title={info.model}>
                 {info.model}
@@ -681,8 +721,8 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
               </span>
               <span className="visually-hidden">
                 , {lamp.label}, {served}
-                {info.contextSize ? `, ${contextText(info.contextSize)} context` : ""}
-                {users ? `, used by ${users}` : ""}
+                {info.contextSize ? `, ${t("graphs.model.context", "{{size}} context", { size: contextText(info.contextSize) })}` : ""}
+                {users ? `, ${t("graphs.model.usedBy", "used by {{services}}", { services: users })}` : ""}
               </span>
             </div>
           );
@@ -692,7 +732,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
           const p = box(c.name);
           const lamp = serviceLamp(c);
           const tag = roleTag(c);
-          const waits = model.deps.filter((e) => e.to === c.name).map((e) => `${e.from}${e.condition && CONDITIONS[e.condition] ? ` (${CONDITIONS[e.condition]})` : ""}`);
+          const waits = model.deps.filter((e) => e.to === c.name).map((e) => `${e.from}${e.condition && conditions[e.condition] ? ` (${conditions[e.condition]})` : ""}`);
           const sidecar = c.role === "sidecar" && c.sidecarOf && model.sidecars.some((s) => s.side === c.name);
           const body = (
             <>
@@ -701,7 +741,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 <span className="graph-node-name mono" translate="no">
                   {c.name}
                 </span>
-                {c.build && <Hammer size={12} className="subtle" aria-label="Built from source" />}
+                {c.build && <Hammer size={12} className="subtle" aria-label={t("graphs.node.built", "Built from source")} />}
                 {tag && <span className="graph-role">{tag}</span>}
               </span>
               <span className="graph-node-image mono subtle" translate="no">
@@ -718,7 +758,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 <span className="graph-node-meta">
                   {c.role === "init" && <span className="graph-state" data-tone={lamp.tone}>{lamp.label}</span>}
                   {c.networks.map((n) => (
-                    <span key={n} className="graph-dot" data-color={model.networkKeys.indexOf(n) % 8} title={`On ${networkName(n)}`} aria-hidden="true" />
+                    <span key={n} className="graph-dot" data-color={model.networkKeys.indexOf(n) % 8} title={t("graphs.node.onNetwork", "On {{network}}", { network: networkName(n) })} aria-hidden="true" />
                   ))}
                   {ports.length > 0 && <span className="num">:{ports.join(", :")}</span>}
                   {volumes.length > 0 && (
@@ -734,12 +774,12 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 </span>
               )}
               <span className="visually-hidden">
-                , {tag ? `${tag.toLowerCase()} container, ` : ""}
+                , {tag ? `${t("graphs.node.role", "{{role}} container", { role: tag.toLowerCase() })}, ` : ""}
                 {lamp.label}
-                {sidecar ? `, shares ${c.sidecarOf}'s network` : ""}
-                {waits.length ? `, starts after ${waits.join(" and ")}` : ""}
-                {volumes.length ? `, mounts ${volumes.join(" and ")}` : ""}
-                {!sidecar && names.length ? `, opens at ${names.map((r) => r.name).join(" and ")}` : ""}
+                {sidecar ? `, ${t("graphs.node.sharesNetwork", "shares {{main}}'s network", { main: c.sidecarOf ?? "" })}` : ""}
+                {waits.length ? `, ${t("graphs.node.startsAfter", "starts after {{services}}", { services: andList(waits) })}` : ""}
+                {volumes.length ? `, ${t("graphs.node.mounts", "mounts {{volumes}}", { volumes: andList(volumes) })}` : ""}
+                {!sidecar && names.length ? `, ${t("graphs.node.opensAt", "opens at {{names}}", { names: andList(names.map((r) => r.name)) })}` : ""}
               </span>
             </>
           );
@@ -785,6 +825,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
  * the thing a list hides; they're marked. Every node links to its detail page.
  */
 export function NetworkMap({ networks, containers }: { networks: Network[]; containers: Container[] }) {
+  const t = useT();
   const hl = useHighlight();
   const navigate = useNavigate();
   const containerMenu = useContainerNodeMenu();
@@ -795,6 +836,8 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
   const H = 50;
   const GAP_Y = 12;
   const GAP_X = 180;
+  const members = (count: number) => t("graphs.networks.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count });
+  const bridges = (count: number) => t("graphs.networks.bridges", "Bridges {{count}}", { count });
 
   const model = useMemo(() => {
     const attached = containers.filter((c) => c.networks.length > 0);
@@ -835,7 +878,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
           h: H,
           title: n.name,
           stripe: count ? ("accent" as const) : ("muted" as const),
-          lines: [{ text: `${n.driver} · ${count} ${count === 1 ? "container" : "containers"}`, muted: true }],
+          lines: [{ text: `${n.driver} · ${members(count)}`, muted: true }],
         };
       }),
       ...model.ordered.map((c) => ({
@@ -846,7 +889,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
         h: H,
         title: c.name,
         lamp: containerLamp(c).tone,
-        badge: c.networks.length > 1 ? `Bridges ${c.networks.length}` : undefined,
+        badge: c.networks.length > 1 ? bridges(c.networks.length) : undefined,
       })),
     ],
   });
@@ -860,8 +903,8 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
       model.ordered.map((c) => c.id),
       "ctr",
     );
-    const lines = ["---", "title: Networks", "---", "flowchart LR"];
-    for (const n of model.nets) lines.push(`  ${netIds.get(n.name)}{{${mermaidLabel(n.name, `${n.driver} network`)}}}`);
+    const lines = ["---", `title: ${t("graphs.networks.title", "Networks")}`, "---", "flowchart LR"];
+    for (const n of model.nets) lines.push(`  ${netIds.get(n.name)}{{${mermaidLabel(n.name, t("graphs.networks.driver", "{{driver}} network", { driver: n.driver }))}}}`);
     for (const c of model.ordered) lines.push(`  ${boxIds.get(c.id)}[${mermaidLabel(c.name, c.image)}]:::${containerLamp(c).tone}`);
     for (const { n, c } of links) lines.push(`  ${netIds.get(n)} --- ${boxIds.get(c.id)}`);
     return [...lines, ...MERMAID_STATE_CLASSES].join("\n") + "\n";
@@ -869,9 +912,10 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
 
   const nodeMenu = (key: string): MenuSpec | null => {
     const pinned = hl.pinned === key;
+    const copyName = t("graphs.networks.copyName", "Copy Name");
     if (key.startsWith("c:")) {
       const c = model.ordered.find((x) => x.id === key.slice(2));
-      return c ? containerMenu({ id: c.id, name: c.name, state: c.state, ports: c.ports, image: c.image }, "Copy Name", pinned, () => hl.toggle(key)) : null;
+      return c ? containerMenu({ id: c.id, name: c.name, state: c.state, ports: c.ports, image: c.image }, copyName, pinned, () => hl.toggle(key)) : null;
     }
     const n = model.nets.find((x) => x.name === key.slice(2));
     if (!n) return null;
@@ -879,25 +923,29 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
     return {
       label: n.name,
       actions: [
-        { id: "open", label: "Open Network", icon: NetworkIcon },
-        { id: "pin", label: pinned ? "Clear Highlight" : "Highlight Connections", icon: Focus, separatorBefore: true },
-        { id: "copy", label: "Copy Name", icon: Copy },
+        { id: "open", label: t("graphs.networks.open", "Open Network"), icon: NetworkIcon },
+        { id: "pin", label: pinned ? t("graphs.highlight.clear", "Clear Highlight") : t("graphs.highlight.pin", "Highlight Connections"), icon: Focus, separatorBefore: true },
+        { id: "copy", label: copyName, icon: Copy },
         {
           id: "remove",
-          label: "Remove…",
+          label: t("graphs.networks.remove", "Remove…"),
           icon: Trash,
           danger: true,
           separatorBefore: true,
           disabled: n.builtin || count > 0,
-          hint: n.builtin ? "Built-in" : count > 0 ? "In use" : undefined,
+          hint: n.builtin ? t("graphs.networks.builtIn", "Built-in") : count > 0 ? t("graphs.networks.inUse", "In use") : undefined,
         },
       ],
       onAction: async (id) => {
         if (id === "open") navigate(`/networks/${encodeURIComponent(n.name)}`);
         else if (id === "pin") hl.toggle(key);
-        else if (id === "copy") void navigator.clipboard.writeText(n.name).then(() => notify({ tone: "ok", title: "Copied network name" }, "info"));
+        else if (id === "copy") void navigator.clipboard.writeText(n.name).then(() => notify({ tone: "ok", title: t("graphs.networks.copied", "Copied network name") }, "info"));
         else if (id === "remove") {
-          const ok = await confirm({ title: `Remove network ${n.name}?`, body: "No containers are connected to it.", confirmLabel: "Remove Network" });
+          const ok = await confirm({
+            title: t("graphs.networks.removeTitle", "Remove network {{name}}?", { name: n.name }),
+            body: t("graphs.networks.removeBody", "No containers are connected to it."),
+            confirmLabel: t("graphs.networks.removeConfirm", "Remove Network"),
+          });
           if (ok) remove.mutate({ id: n.name, name: n.name });
         }
       },
@@ -905,7 +953,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
   };
 
   return (
-    <GraphFrame label="Network map" name="networks" width={model.width} height={model.height} doc={doc} mermaid={mermaid} nodeMenu={nodeMenu} onClear={hl.clear}>
+    <GraphFrame label={t("graphs.networks.label", "Network map")} name="networks" width={model.width} height={model.height} doc={doc} mermaid={mermaid} nodeMenu={nodeMenu} onClear={hl.clear}>
       <div className="graph-canvas" style={{ width: model.width, height: model.height }}>
         <svg className="graph-edges" width={model.width} height={model.height} aria-hidden="true">
           {links.map(({ n, c }) => (
@@ -934,7 +982,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
                 {n.name}
               </span>
               <span className="subtle">
-                {n.driver} · {count} {count === 1 ? "container" : "containers"}
+                {n.driver} · {members(count)}
               </span>
             </Link>
           );
@@ -960,10 +1008,10 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
                 <span className="graph-node-name mono" translate="no">
                   {c.name}
                 </span>
-                {c.networks.length > 1 && <span className="graph-bridge">Bridges {c.networks.length}</span>}
+                {c.networks.length > 1 && <span className="graph-bridge">{bridges(c.networks.length)}</span>}
               </span>
               <span className="visually-hidden">
-                , {lamp.label}, on {c.networks.join(" and ")}
+                , {lamp.label}, {t("graphs.networks.on", "on {{networks}}", { networks: andList(c.networks) })}
               </span>
             </Link>
           );

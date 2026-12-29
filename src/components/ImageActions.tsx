@@ -7,6 +7,7 @@ import { FieldError, Input, Label, Text, TextField } from "react-aria-components
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { T, t, useT } from "../lib/i18n";
 import { kubeApi, useKubeCluster } from "../lib/kube";
 import { registryOf } from "../lib/registry";
 import { useUi } from "../lib/ui";
@@ -18,9 +19,9 @@ const referencePattern = /^[a-z0-9]+([._-][a-z0-9]+)*(:[0-9]+)?(\/[a-z0-9]+([._-
 
 export function validateNewReference(value: string): string | null {
   const v = value.trim();
-  if (!v) return "Enter a name, like ghcr.io/you/app:1.0.";
-  if (/[A-Z]/.test(v.split(":")[0])) return "Repository names are lowercase.";
-  if (!referencePattern.test(v)) return "Use registry/name:tag with letters, numbers, . _ - and /.";
+  if (!v) return t("imageActions.reference.empty", "Enter a name, like {{example}}.", { example: "ghcr.io/you/app:1.0" });
+  if (/[A-Z]/.test(v.split(":")[0])) return t("imageActions.reference.lowercase", "Repository names are lowercase.");
+  if (!referencePattern.test(v)) return t("imageActions.reference.invalid", "Use {{format}} with letters, numbers, {{symbols}} and {{slash}}.", { format: "registry/name:tag", symbols: ". _ -", slash: "/" });
   return null;
 }
 
@@ -31,6 +32,7 @@ function needsNamespace(reference: string) {
 
 /** Tag, push, save and load for images, plus the dialogs they need. */
 export function useImageActions() {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { push, runTask, notify } = useActivity();
@@ -46,9 +48,9 @@ export function useImageActions() {
         notify(
           {
             tone: "warn",
-            title: `Tag ${reference} before pushing it`,
-            description: "Docker Hub only accepts images under your own account, like you/app:1.0. Tag it with that name, then push the new tag.",
-            action: { label: "Tag…", run: () => setTagging(reference) },
+            title: t("imageActions.push.needsTagTitle", "Tag {{reference}} before pushing it", { reference }),
+            description: t("imageActions.push.needsTag", "Docker Hub only accepts images under your own account, like {{example}}. Tag it with that name, then push the new tag.", { example: "you/app:1.0" }),
+            action: { label: t("imageActions.tag", "Tag…"), run: () => setTagging(reference) },
           },
           "info",
         );
@@ -58,35 +60,36 @@ export function useImageActions() {
       setActivityOpen(true);
     },
     save: async (reference: string) => {
-      const path = await save({ title: `Save ${reference}`, defaultPath: `${fileSafe(reference)}.tar`, filters: [{ name: "Image archive", extensions: ["tar"] }] });
+      const title = t("imageActions.save.title", "Save {{reference}}", { reference });
+      const path = await save({ title, defaultPath: `${fileSafe(reference)}.tar`, filters: [{ name: t("imageActions.archive", "Image archive"), extensions: ["tar"] }] });
       if (!path) return;
-      runTask(engine, `Save ${reference}`, { op: "save", references: [reference], path }, { title: `Saved ${reference}`, action: { label: "Show in Folder", run: () => void revealItemInDir(path) } });
+      runTask(engine, title, { op: "save", references: [reference], path }, { title: t("imageActions.save.done", "Saved {{reference}}", { reference }), action: { label: t("imageActions.showInFolder", "Show in Folder"), run: () => void revealItemInDir(path) } });
       setActivityOpen(true);
     },
     load: async () => {
-      const path = await open({ title: "Load images from an archive", filters: [{ name: "Image archive", extensions: ["tar", "gz", "tgz"] }] });
+      const path = await open({ title: t("imageActions.load.title", "Load images from an archive"), filters: [{ name: t("imageActions.archive", "Image archive"), extensions: ["tar", "gz", "tgz"] }] });
       if (!path || Array.isArray(path)) return;
-      runTask(engine, `Load ${basename(path)}`, { op: "load", path }, { title: `Loaded images from ${basename(path)}`, action: { label: "View Images", href: "/images" } });
+      runTask(engine, t("imageActions.load.task", "Load {{file}}", { file: basename(path) }), { op: "load", path }, { title: t("imageActions.load.done", "Loaded images from {{file}}", { file: basename(path) }), action: { label: t("imageActions.viewImages", "View Images"), href: "/images" } });
       setActivityOpen(true);
     },
     importFilesystem: async () => {
-      const path = await open({ title: "Import a filesystem tarball", filters: [{ name: "Filesystem tarball", extensions: ["tar", "gz", "tgz"] }] });
+      const path = await open({ title: t("imageActions.importFile.title", "Import a filesystem tarball"), filters: [{ name: t("imageActions.importFile.filter", "Filesystem tarball"), extensions: ["tar", "gz", "tgz"] }] });
       if (path && !Array.isArray(path)) setImporting(path);
     },
     /** Copies the image into Quayside's cluster, so pods use it without a registry. */
     loadIntoCluster: (reference: string) => {
-      runTask(engine, `Load ${reference} into Quayside's cluster`, (id, onOutput) => kubeApi.clusterLoadImage(engine, reference, id, onOutput), {
-        title: `${reference} is in Quayside's cluster`,
+      runTask(engine, t("imageActions.cluster.task", "Load {{reference}} into Quayside's cluster", { reference }), (id, onOutput) => kubeApi.clusterLoadImage(engine, reference, id, onOutput), {
+        title: t("imageActions.cluster.done", "{{reference}} is in Quayside's cluster", { reference }),
       });
       setActivityOpen(true);
     },
   };
 
   const menuFor = (reference: string | null): MenuAction[] => [
-    { id: "tag", label: "Tag…", icon: Tag, disabled: !reference },
-    { id: "push", label: "Push", icon: Upload, disabled: !reference, hint: reference ? undefined : "Tag it first" },
-    { id: "save", label: "Save to File…", icon: Download, disabled: !reference },
-    ...(cluster.data?.state === "running" ? [{ id: "kube", label: "Load into Quayside's Cluster", icon: ShipWheel, disabled: !reference } satisfies MenuAction] : []),
+    { id: "tag", label: t("imageActions.tag", "Tag…"), icon: Tag, disabled: !reference },
+    { id: "push", label: t("imageActions.push.label", "Push"), icon: Upload, disabled: !reference, hint: reference ? undefined : t("imageActions.push.tagFirst", "Tag it first") },
+    { id: "save", label: t("imageActions.save.label", "Save to File…"), icon: Download, disabled: !reference },
+    ...(cluster.data?.state === "running" ? [{ id: "kube", label: t("imageActions.cluster.label", "Load into Quayside's Cluster"), icon: ShipWheel, disabled: !reference } satisfies MenuAction] : []),
   ];
 
   const handle = (id: string, reference: string | null) => {
@@ -106,7 +109,7 @@ export function useImageActions() {
         onClose={() => setTagging(null)}
         onTagged={(target) => {
           void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
-          notify({ tone: "ok", title: `Tagged as ${target}`, action: { label: "Push", run: () => actions.push(target) } }, "success");
+          notify({ tone: "ok", title: t("imageActions.tagged", "Tagged as {{reference}}", { reference: target }), action: { label: t("imageActions.push.label", "Push"), run: () => actions.push(target) } }, "success");
         }}
       />
       <ImportDialog
@@ -114,7 +117,12 @@ export function useImageActions() {
         onClose={() => setImporting(null)}
         onImport={(reference) => {
           const path = importing!;
-          runTask(engine, `Import ${basename(path)}`, { op: "import", path, reference }, { title: `Imported ${reference || basename(path)}`, action: { label: "View Images", href: "/images" } });
+          runTask(
+            engine,
+            t("imageActions.import.task", "Import {{file}}", { file: basename(path) }),
+            { op: "import", path, reference },
+            { title: t("imageActions.import.done", "Imported {{name}}", { name: reference || basename(path) }), action: { label: t("imageActions.viewImages", "View Images"), href: "/images" } },
+          );
           setActivityOpen(true);
         }}
       />
@@ -125,11 +133,27 @@ export function useImageActions() {
 }
 
 export const importMenu: MenuAction[] = [
-  { id: "load", label: "Load Image Archive…", icon: FileArchive, hint: ".tar from save" },
-  { id: "import", label: "Import Filesystem Tarball…", icon: FolderInput },
+  {
+    id: "load",
+    get label() {
+      return t("imageActions.importMenu.load", "Load Image Archive…");
+    },
+    icon: FileArchive,
+    get hint() {
+      return t("imageActions.importMenu.loadHint", "{{extension}} from save", { extension: ".tar" });
+    },
+  },
+  {
+    id: "import",
+    get label() {
+      return t("imageActions.importMenu.import", "Import Filesystem Tarball…");
+    },
+    icon: FolderInput,
+  },
 ];
 
 function TagDialog({ source, onClose, onTagged }: { source: string | null; onClose: () => void; onTagged: (target: string) => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -144,11 +168,11 @@ function TagDialog({ source, onClose, onTagged }: { source: string | null; onClo
     <FormDialog
       isOpen={source !== null}
       onOpenChange={(o) => !o && !pending && onClose()}
-      title="Tag an Image"
-      submitLabel="Add Tag"
+      title={t("imageActions.tagDialog.title", "Tag an Image")}
+      submitLabel={t("imageActions.tagDialog.submit", "Add Tag")}
       isPending={pending}
       onSubmit={async () => {
-        const problem = validateNewReference(target) ?? (target.trim() === source ? "Choose a different name or tag." : null);
+        const problem = validateNewReference(target) ?? (target.trim() === source ? t("imageActions.tagDialog.same", "Choose a different name or tag.") : null);
         setError(problem);
         if (problem || !source) return false;
         setPending(true);
@@ -166,18 +190,19 @@ function TagDialog({ source, onClose, onTagged }: { source: string | null; onClo
       }}
     >
       {failure && (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't add the tag">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("imageActions.tagDialog.failed", "Couldn't add the tag")}>
           {failure.message}
         </Banner>
       )}
       <p className="muted" style={{ margin: 0 }}>
-        Adds another name for <span className="mono">{source}</span>. Both names point at the same image, so nothing is copied.
+        <T id="imageActions.tagDialog.intro" message="Adds another name for {{source}}. Both names point at the same image, so nothing is copied." values={{ source: <span className="mono">{source}</span> }} />
       </p>
       <TextField className="field" value={target} onChange={(v) => (setTarget(v), setError(null))} isInvalid={!!error} autoFocus name="tag-target">
-        <Label className="field-label">New name</Label>
+        <Label className="field-label">{t("imageActions.tagDialog.newName", "New name")}</Label>
+        {/* i18n-ignore: an example image reference */}
         <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="ghcr.io/you/app:1.0…" />
         <Text slot="description" className="field-description">
-          To push, include the registry and your account: ghcr.io/you/app:1.0, or you/app:1.0 for Docker Hub.
+          {t("imageActions.tagDialog.hint", "To push, include the registry and your account: {{registryExample}}, or {{hubExample}} for Docker Hub.", { registryExample: "ghcr.io/you/app:1.0", hubExample: "you/app:1.0" })}
         </Text>
         <FieldError className="field-error">{error}</FieldError>
       </TextField>
@@ -186,6 +211,7 @@ function TagDialog({ source, onClose, onTagged }: { source: string | null; onClo
 }
 
 function ImportDialog({ path, onClose, onImport }: { path: string | null; onClose: () => void; onImport: (reference: string) => void }) {
+  const t = useT();
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -196,8 +222,8 @@ function ImportDialog({ path, onClose, onImport }: { path: string | null; onClos
     <FormDialog
       isOpen={path !== null}
       onOpenChange={(o) => !o && onClose()}
-      title="Import a Filesystem Tarball"
-      submitLabel="Import"
+      title={t("imageActions.importDialog.title", "Import a Filesystem Tarball")}
+      submitLabel={t("imageActions.importDialog.submit", "Import")}
       onSubmit={() => {
         const problem = reference.trim() ? validateNewReference(reference) : null;
         setError(problem);
@@ -207,11 +233,14 @@ function ImportDialog({ path, onClose, onImport }: { path: string | null; onClos
       }}
     >
       <p className="muted" style={{ margin: 0 }}>
-        Creates a single-layer image from <span className="mono">{path ? basename(path) : ""}</span>, such as a root filesystem exported from a container. Use Load
-        for archives made with Save.
+        <T
+          id="imageActions.importDialog.intro"
+          message="Creates a single-layer image from {{file}}, such as a root filesystem exported from a container. Use Load for archives made with Save."
+          values={{ file: <span className="mono">{path ? basename(path) : ""}</span> }}
+        />
       </p>
       <TextField className="field" value={reference} onChange={(v) => (setReference(v), setError(null))} isInvalid={!!error} autoFocus name="import-name">
-        <Label className="field-label">Image name</Label>
+        <Label className="field-label">{t("imageActions.importDialog.name", "Image name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" />
         <FieldError className="field-error">{error}</FieldError>
       </TextField>

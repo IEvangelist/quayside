@@ -1,6 +1,7 @@
 import { Copy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { useActivity } from "../lib/activity";
+import { useT } from "../lib/i18n";
 import { Button } from "./ui";
 
 const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
@@ -35,6 +36,7 @@ function highlight(json: string, link?: JsonLinker) {
     const cls = str ? (colon ? "json-key" : "json-string") : bool ? "json-boolean" : nil ? "json-null" : num ? "json-number" : "";
     out.push(
       <span key={i} className={cls}>
+        {/* i18n-ignore: the quote marks around a linked string */}
         {linked ? <>&quot;{linked}&quot;</> : (str ?? whole)}
       </span>,
     );
@@ -54,10 +56,12 @@ function pretty(text: string) {
   }
 }
 
-export function JsonView({ value, text: raw, label, link, copied = "Copied details as JSON" }: { value?: unknown; text?: string; label: string; link?: JsonLinker; copied?: string }) {
+export function JsonView({ value, text: raw, label, link, copied }: { value?: unknown; text?: string; label: string; link?: JsonLinker; copied?: string }) {
+  const t = useT();
   const { notify } = useActivity();
   const text = useMemo(() => (raw !== undefined ? pretty(raw) : JSON.stringify(value, null, 2)), [raw, value]);
   const nodes = useMemo(() => (text.length <= HIGHLIGHT_LIMIT ? highlight(text, link) : text), [text, link]);
+  const copiedTitle = copied ?? t("inspectPanel.json.copied", "Copied details as JSON");
   return (
     <div style={{ display: "grid", gap: "var(--s2)", flex: 1, minHeight: 0, gridTemplateRows: "auto 1fr" }}>
       <div className="toolbar">
@@ -68,10 +72,10 @@ export function JsonView({ value, text: raw, label, link, copied = "Copied detai
           icon={Copy}
           onPress={async () => {
             await navigator.clipboard.writeText(text);
-            notify({ tone: "ok", title: copied }, "info");
+            notify({ tone: "ok", title: copiedTitle }, "info");
           }}
         >
-          Copy JSON
+          {t("inspectPanel.json.copy", "Copy JSON")}
         </Button>
       </div>
       <pre className="json" tabIndex={0} aria-label={label} translate="no">
@@ -99,6 +103,7 @@ export function Chart({
   note?: string;
   formatScale: (value: number) => string;
 }) {
+  const t = useT();
   const width = 100;
   const height = 40;
   // Headroom above the observed peak keeps small, steady values from reading as "full".
@@ -119,7 +124,7 @@ export function Chart({
           </span>
         ) : (
           <span className="chart-scale" aria-hidden="true">
-            Collecting samples…
+            {t("inspectPanel.chart.collecting", "Collecting samples…")}
           </span>
         )}
         <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
