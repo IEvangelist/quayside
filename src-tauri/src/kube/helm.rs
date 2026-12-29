@@ -119,7 +119,10 @@ impl Helm {
         let argv = self.argv(rest);
         let started = crate::telemetry::start();
         let kind = crate::telemetry::CallKind::Command;
-        let work = async { cli::finish(cli::command(&self.exe, &argv).spawn()?, timeout, None).await };
+        let work = async {
+            crate::programs::check(&self.exe).await?;
+            cli::finish(cli::command(&self.exe, &argv).spawn()?, timeout, None).await
+        };
         let result = tokio::select! {
             out = work => out,
             () = token.cancelled() => Err(EngineError::Cancelled),

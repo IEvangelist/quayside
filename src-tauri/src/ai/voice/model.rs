@@ -284,6 +284,15 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
     let _ = fs::remove_dir_all(&dest);
     fs::rename(&staging, &dest).map_err(io_err)?;
     fs::write(dest.join(MARKER), format!("{}\n{SHERPA_VERSION}\n", MODEL.0)).map_err(io_err)?;
+    // What `programs` checks the recognizer and the libraries Quayside loads against when another
+    // account could have changed them; the model is data, and isn't recorded.
+    let recorded = dest.clone();
+    let record = tokio::task::spawn_blocking(move || {
+        ["bin", "lib"].iter().map(|d| recorded.join(d)).filter(|d| d.is_dir()).try_for_each(|d| crate::programs::record_dir(&d))
+    });
+    if let Err(e) = record.await.map_err(io_err).and_then(|r| r.map_err(io_err)) {
+        crate::telemetry::warn("ai.voice", dest.display(), &format!("Couldn't record the speech recognizer's files: {e}"));
+    }
     log(format!("{MODEL_NAME} is ready"));
     Ok(())
 }

@@ -219,6 +219,7 @@ pub(crate) fn open_session_with(
     on_event: Channel<TerminalEvent>,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> EngineResult<()> {
+    crate::programs::check_blocking(exe)?;
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
     let mut command = CommandBuilder::new(exe);
     command.args(args);

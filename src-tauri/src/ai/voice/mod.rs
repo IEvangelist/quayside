@@ -99,6 +99,10 @@ pub async fn ai_voice_stream(state: State<'_, AppState>, ai: State<'_, Ai>, job_
     if job_id.len() != ID_LEN || !job_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err(EngineError::InvalidInput("Dictation needs a UUID for its job.".into()));
     }
+    // The libraries it loads into Quayside are checked, as `programs` says, before they're used.
+    for libraries in ["bin", "lib"].map(|d| dir.join(d)).into_iter().filter(|d| d.is_dir()) {
+        crate::programs::check_dir(&libraries).await?;
+    }
     let token = state.start_job(&job_id)?;
     let audio = stream::open_session(&job_id);
     let _ = on_event.send(VoiceEvent::Started);

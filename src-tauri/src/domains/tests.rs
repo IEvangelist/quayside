@@ -128,7 +128,8 @@ async fn running(containers: &[Container]) -> Running {
             counted.fetch_add(1, Ordering::SeqCst);
         }),
     );
-    shared.set_table(names::build(None, containers, &HashMap::new()));
+    let read = containers.iter().map(|c| (c.id.clone(), names::Labels { compose: c.compose_project.is_some(), ..Default::default() })).collect();
+    shared.set_table(names::build(None, containers, &names::Known { labels: read, stacks: HashMap::new() }));
     let (authority, _) = ca::tests::authority_now();
     let authority = Arc::new(authority);
     shared.resolver.set(Some(authority.clone()));

@@ -379,6 +379,7 @@ pub async fn snapshots(look: &Look, machine: &Machine) -> EngineResult<Vec<Snaps
     let mut list: Vec<Snapshot> = parse_snapshots(&out)
         .into_iter()
         .map(|(tag, at)| Snapshot {
+            reason: if agents(&tag) { Reason::Agent } else { Reason::You },
             id: tag,
             machine: machine.id.clone(),
             provider: Provider::Lima,
@@ -393,7 +394,7 @@ pub async fn snapshots(look: &Look, machine: &Machine) -> EngineResult<Vec<Snaps
             default_uid: None,
             os: machine.os.clone(),
             docker: false,
-            reason: Reason::You,
+            sha256: None,
         })
         .collect();
     list.sort_by(|a, b| b.taken_ms.cmp(&a.taken_ms).then_with(|| b.id.cmp(&a.id)));
@@ -404,6 +405,23 @@ pub async fn snapshots(look: &Look, machine: &Machine) -> EngineResult<Vec<Snaps
 pub fn ours(tag: &str) -> bool {
     let base = tag.split('-').take(2).collect::<Vec<_>>();
     base.len() == 2 && base[0].len() == 8 && base[1].len() == 6 && base.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// What marks a snapshot an agent took: Lima keeps no note beside a snapshot, so its tag says so.
+const AGENT_TAG: &str = "-agent";
+
+/// A tag Quayside made for an agent's snapshot.
+pub fn agents(tag: &str) -> bool {
+    ours(tag) && tag.ends_with(AGENT_TAG)
+}
+
+/// A new snapshot's tag: the time it's taken, and `-agent` after it when an agent asked.
+pub fn new_tag(now_ms: u64, existing: &[String], reason: Reason) -> String {
+    if reason != Reason::Agent {
+        return snapshots::new_id(now_ms, existing);
+    }
+    let bare: Vec<String> = existing.iter().map(|t| t.strip_suffix(AGENT_TAG).unwrap_or(t).to_string()).collect();
+    format!("{}{AGENT_TAG}", snapshots::new_id(now_ms, &bare))
 }
 
 /// Deletes Quayside's own snapshots past the newest `keep`; ones made with `limactl` stay.
@@ -419,16 +437,28 @@ pub async fn prune(look: &Look, machine: &Machine, keep: u32) -> EngineResult<()
     Ok(())
 }
 
+/// After an agent's snapshot `taken`, deletes only snapshots agents took past the newest `keep`.
+async fn prune_for_agent(look: &Look, machine: &Machine, keep: u32, taken: &str) -> EngineResult<snapshots::Added> {
+    let limactl = limactl(look)?;
+    let others: Vec<Snapshot> = snapshots(look, machine).await?.into_iter().filter(|s| ours(&s.id) && s.id != taken).collect();
+    let (out, over) = snapshots::agent_pushes_out(&others, keep);
+    for old in &out {
+        run(&limactl, &["snapshot", "delete", &machine.name, "--tag", &old.id], QUICK).await?;
+    }
+    Ok(snapshots::Added { keep, dropped: out, over })
+}
+
 pub async fn snapshot_take(
     look: &Look,
     machine: &Machine,
     _note: Option<String>,
+    reason: Reason,
     token: &CancellationToken,
     send: super::Reporter<'_>,
 ) -> EngineResult<Report> {
     let limactl = limactl(look)?;
     let existing: Vec<String> = snapshots(look, machine).await?.into_iter().map(|s| s.id).collect();
-    let tag = snapshots::new_id(now_ms(), &existing);
+    let tag = new_tag(now_ms(), &existing, reason);
     let title = format!("Take a snapshot of {}", machine.name);
     let mut t = Timeline::new("snapshot", Provider::Lima, &machine.name, &[("snapshot", &title)], send);
     t.run("snapshot");
@@ -438,8 +468,13 @@ pub async fn snapshot_take(
         Ok(()) => {
             t.pass("snapshot", format!("Tagged {tag} in {}", snapshots::seconds(started.elapsed())));
             let keep = Store::load(&look.data_dir).keep_of(&machine.id);
-            prune(look, machine, keep).await?;
-            Ok(t.verdict(StepStatus::Pass, format!("Took a snapshot of {}: {tag}.", machine.name)))
+            let added = if reason == Reason::Agent {
+                prune_for_agent(look, machine, keep, &tag).await?
+            } else {
+                prune(look, machine, keep).await?;
+                snapshots::Added { keep, ..Default::default() }
+            };
+            Ok(t.verdict(StepStatus::Pass, format!("Took a snapshot of {}: {tag}.{}", machine.name, snapshots::added_text(&machine.name, reason, &added))))
         }
         Err(e) => {
             t.failed(&e);

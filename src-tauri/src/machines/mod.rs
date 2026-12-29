@@ -349,6 +349,11 @@ impl<'a> Timeline<'a> {
         self.finish(id, StepStatus::Fail, summary);
     }
 
+    /// A step there was nothing to do for, and why.
+    pub fn skip(&mut self, id: &str, summary: impl Into<String>) {
+        self.finish(id, StepStatus::Skip, summary);
+    }
+
     pub fn bytes(&mut self, bytes: u64, total: Option<u64>) {
         self.report.transfer = Some(Transfer { bytes, total });
         if self.sent_bytes.elapsed() >= TICK {

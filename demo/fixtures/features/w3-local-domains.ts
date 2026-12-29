@@ -13,12 +13,13 @@ import { flagOn } from "../params";
 import { internals, type Handler } from "../plumbing";
 import { HOUR, MIN } from "../util";
 import { addContainer, containerList, onLinux, onMac, scenario } from "../world";
+import { labels as securityLabels } from "./sec-review-4";
 import { handlers as labs, type DemoFlag } from "./w0-flags-policy";
 
 const ID = "w3-local-domains";
 
 export const scenarios = {
-  [`${ID}-trusted`]: "Local domains set up and trusted, with a docs-site container whose label adds docs.localhost and every name under it",
+  [`${ID}-trusted`]: "Local domains set up and trusted, with the docs app's web service, docs-site, whose label adds docs.localhost and every name under it",
   [`${ID}-untrusted`]: "The certificate authority is made, but this computer doesn't trust it yet",
   [`${ID}-fallback`]: "vmware-hostd.exe holds port 443, so HTTPS listens on port 8443",
   [`${ID}-error`]: "The credential store won't keep the certificate authority's key, so HTTPS is off",
@@ -43,7 +44,7 @@ export const flags: DemoFlag[] = [
   },
 ];
 
-/** A static site whose label adds names of its own. */
+/** A static site, the web service of the docs app, whose label adds names of its own under the app's name. */
 if (is("trusted")) {
   addContainer({
     name: "docs-site",
@@ -54,8 +55,8 @@ if (is("trusted")) {
     upFor: 41 * MIN,
     createdAgo: 2 * HOUR,
     ports: [{ hostIp: "127.0.0.1", hostPort: 1313, containerPort: 1313, protocol: "tcp" }],
-    project: null,
-    service: null,
+    project: "docs",
+    service: "web",
     networks: ["bridge"],
     ips: { bridge: "172.17.0.7" },
     env: ["HUGO_ENV=development"],
@@ -68,12 +69,22 @@ if (is("trusted")) {
   });
 }
 
-/** Each container's dev.quayside.domain label, by name: names, each with the container port it asks for. */
-const LABELS: Record<string, [string, number | null][]> = {
-  "docs-site": [
-    ["docs.localhost", null],
-    ["*.docs.localhost", null],
-  ],
+export interface Label {
+  /** Names, each with the container port it asks for. */
+  names: [string, number | null][];
+  /** Its image set it, so it counts for nothing. */
+  fromImage?: boolean;
+}
+
+/** Each container's dev.quayside.domain label, by name, with the ones sec-review-4's scenarios add. */
+const LABELS: Record<string, Label> = {
+  "docs-site": {
+    names: [
+      ["docs.localhost", null],
+      ["*.docs.localhost", null],
+    ],
+  },
+  ...securityLabels,
 };
 
 const DAY = 24 * HOUR;
@@ -131,13 +142,19 @@ function listeners(): { http: DomainListener; https: DomainListener; capability:
 
 const WEB = [80, 8080, 3000, 5173, 4200, 8000, 5000, 8888, 18888, 8081, 4000, 3001, 9000, 1313];
 const NOT_WEB = [22, 443, 1433, 3306, 4317, 5432, 5672, 6379, 8443, 9092, 27017, 50051];
-const RANK = { label: 0, service: 1, container: 2 } as const;
+const RANK = { service: 0, container: 1, label: 2 } as const;
+const LABEL = "dev.quayside.domain";
 const piece = (text: string) =>
   text
     .toLowerCase()
     .replace(/[_. ]+/g, "-")
     .replace(/[^a-z0-9-]/g, "")
     .replace(/^-+|-+$/g, "");
+/** Whether a name, or a wildcard, is `space` or under it. */
+const within = (name: string, space: string) => {
+  const bare = name.startsWith("*.") ? name.slice(2) : name;
+  return bare === space || bare.endsWith(`.${space}`);
+};
 
 function url(name: string): string | null {
   if (name.startsWith("*.")) return null;
@@ -147,10 +164,18 @@ function url(name: string): string | null {
   return null;
 }
 
-/** The names the demo world's running containers get, as names.rs gives them. */
-function routes(): DomainRoute[] {
-  if (is("empty") || is("remote")) return [];
-  const claims: Omit<DomainRoute, "url">[] = [];
+type Names = Pick<DomainsStatus, "routes" | "conflicts" | "problems">;
+
+/**
+ * The names the demo world's running containers get, as names.rs gives them: an app's service
+ * names beat container names, which beat labels, and a label names hosts only under its app's name
+ * or its own container's. A label its image set counts for nothing.
+ */
+function names(): Names {
+  if (is("empty") || is("remote")) return { routes: [], conflicts: [], problems: [] };
+  type Claim = Omit<DomainRoute, "url"> & { spaces: string[] };
+  const claims: Claim[] = [];
+  const problems: Names["problems"] = [];
   for (const c of containerList()) {
     if (c.state !== "running") continue;
     const ports = c.ports.filter((p) => p.hostPort != null && p.protocol === "tcp" && (p.hostIp == null || ["0.0.0.0", "::", "127.0.0.1", "::1"].includes(p.hostIp)));
@@ -158,18 +183,13 @@ function routes(): DomainRoute[] {
       .filter((p) => !NOT_WEB.includes(p.containerPort))
       .sort((a, b) => (WEB.indexOf(a.containerPort) + 1 || 1000 + a.containerPort) - (WEB.indexOf(b.containerPort) + 1 || 1000 + b.containerPort));
     const web = ranked[0];
+    const app = c.composeProject && c.composeService ? { app: c.composeProject, service: c.composeService } : {};
+    const spaces = [...(c.composeProject && c.composeService ? [`${piece(c.composeProject)}.localhost`] : []), `${piece(c.name)}.localhost`];
     const route = (name: string, source: DomainRoute["source"], port: (typeof ports)[number]) =>
-      claims.push({
-        name,
-        source,
-        containerId: c.id,
-        container: c.name,
-        ...(c.composeProject && c.composeService ? { app: c.composeProject, service: c.composeService } : {}),
-        containerPort: port.containerPort,
-        hostPort: port.hostPort!,
-        upstream: `127.0.0.1:${port.hostPort}`,
-      });
-    for (const [name, wanted] of LABELS[c.name] ?? []) {
+      claims.push({ name, source, containerId: c.id, container: c.name, ...app, containerPort: port.containerPort, hostPort: port.hostPort!, upstream: `127.0.0.1:${port.hostPort}`, spaces });
+    const label = LABELS[c.name];
+    if (label?.fromImage) problems.push({ container: c.name, text: `Its image sets ${LABEL}, which only counts when the container sets it: in Compose's labels or with docker run --label.` });
+    for (const [name, wanted] of label && !label.fromImage ? label.names : []) {
       const port = wanted == null ? web : ports.find((p) => p.containerPort === wanted);
       if (port) route(name, "label", port);
     }
@@ -177,9 +197,29 @@ function routes(): DomainRoute[] {
     if (c.composeProject && c.composeService) route(`${piece(c.composeService)}.${piece(c.composeProject)}.localhost`, "service", web);
     route(`${piece(c.name)}.localhost`, "container", web);
   }
-  const kept = new Map<string, Omit<DomainRoute, "url">>();
-  for (const claim of claims.sort((a, b) => RANK[a.source] - RANK[b.source])) if (!kept.has(claim.name)) kept.set(claim.name, claim);
-  return [...kept.values()].sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ ...r, url: url(r.name) }));
+  const kept = new Map<string, Claim>();
+  const conflicts: Names["conflicts"] = [];
+  for (const claim of claims.sort((a, b) => RANK[a.source] - RANK[b.source])) {
+    const outside = claim.source === "label" && !claim.spaces.some((s) => within(claim.name, s));
+    const holder = kept.get(claim.name);
+    if (holder && !(outside && holder.source === "label")) {
+      const replica = claim.source === "service" && holder.source === "service" && holder.app === claim.app && holder.service === claim.service;
+      if (!replica && holder.containerId !== claim.containerId) conflicts.push({ name: claim.name, container: claim.container, keptFor: holder.container });
+      continue;
+    }
+    if (outside) {
+      problems.push({ container: claim.container, text: `${LABEL}: A label can only name hosts under ${claim.spaces.join(" or ")}, so ${claim.name} was left out.` });
+      continue;
+    }
+    kept.set(claim.name, claim);
+  }
+  const routes = [...kept.values()].sort((a, b) => a.name.localeCompare(b.name)).map(({ spaces: _, ...r }) => ({ ...r, url: url(r.name) }));
+  return { routes, conflicts, problems };
+}
+
+/** The names, as the Ports page and the graph read them. */
+function routes(): DomainRoute[] {
+  return names().routes;
 }
 
 function plans(): { trust: TrustPlan; untrust: TrustPlan } {
@@ -274,9 +314,7 @@ function status(): DomainsStatus {
     redirects: live && !!authority && trusted && http.port != null && https.port != null,
     engine: live ? (onMac ? "apple" : onLinux ? "docker" : "wslc") : null,
     unsupported: live && is("remote") ? "Docker Engine runs on build-box, so its containers' ports aren't on this computer. Local domains open containers on this computer's engines." : null,
-    routes: live ? routes() : [],
-    conflicts: [],
-    problems: [],
+    ...(live ? names() : { routes: [], conflicts: [], problems: [] }),
     forwarded: live ? 128 : 0,
     capability,
   };

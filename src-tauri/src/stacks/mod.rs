@@ -165,6 +165,12 @@ pub fn recorded(data_dir: &Path) -> Vec<Recorded> {
     crate::appmodel::recorded_stacks(data_dir)
 }
 
+/// The space local domains names each of `engine`'s stacks under, by project: `shop-feature-cart`'s
+/// is `feature-cart.shop.localhost`.
+pub fn domain_spaces(data_dir: &Path, engine: EngineKind) -> std::collections::HashMap<String, String> {
+    recorded(data_dir).into_iter().filter(|r| r.engine == engine).map(|r| (r.name, apply::domain_space(&slug(&r.record.branch), &r.record.base))).collect()
+}
+
 /// Where a checkout is, as the Apps page groups apps by it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]

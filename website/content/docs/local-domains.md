@@ -77,17 +77,18 @@ Quayside's ports show on the [Ports](/docs/ports) page as rows of their own, goi
 
 Quayside makes names from lowercase letters, digits and hyphens, so `My_App` becomes `my-app`. A name opens the container's web port: of the ports it publishes, the one that most looks like a web server, such as 80, 8080, 3000 or 5173. Ports that serve something else, such as 5432 for PostgreSQL or 6379 for Redis, never get a name on their own.
 
-With replicas, the service's name opens the first, such as `shop-web-1`, and each replica keeps its own container name. When two containers want the same name, a label's name wins over an app's, and an app's over a container's. **Names** in **Settings** > **Local domains** says which container didn't get a name, and why.
+With replicas, the service's name opens the first, such as `shop-web-1`, and each replica keeps its own container name. When two containers want the same name, an app's name wins over a container's, and both win over a label's. **Names** in **Settings** > **Local domains** says which container didn't get a name, and why.
 
 Names route only for the engines on your computer. With a [remote engine](/docs/engines#remote-engines) active, its containers' ports aren't on your computer, so the checklist says names wait for an engine on this one.
 
 ### Name a container yourself
 
-A `dev.quayside.domain` label gives a container names of its own, separated by commas or spaces:
+A `dev.quayside.domain` label gives a container names of its own, separated by commas or spaces. Here the docs app's web service, which opens at `web.docs.localhost`, also gets `docs.localhost` and every name under it:
 
 ```yaml
+name: docs
 services:
-  docs:
+  web:
     image: ghcr.io/contoso/docs:2.1
     ports:
       - "127.0.0.1:1313:1313"
@@ -99,9 +100,20 @@ services:
 |---|---|
 | `docs.localhost` | The name, on the container's web port. `.localhost` is added when it's missing, so `docs` works too |
 | `*.docs.localhost` | Every name under `docs.localhost`, such as `en.docs.localhost`, for an app that tells requests apart by name |
-| `admin.localhost:9000` | The name, on the container's port 9000, which the container has to publish |
+| `admin.docs.localhost:9000` | The name, on the container's port 9000, which the container has to publish |
 
 A label gives at most 8 names. A name the label gets wrong, such as `my_docs`, since names can't have underscores, or one on a port the container doesn't publish, shows under **Names** with the reason.
+
+### Which names a label can give
+
+A label names hosts only under its container's own names: its app's name, such as `docs.localhost` and every name under it for the docs app, and its container's name, such as `docs-web-1.localhost` and every name under it. A container outside an app has only its container's name. Quayside leaves out any other name, and a name it makes for another container, so a container you pull can't take `web.shop.localhost` from your shop app, along with the cookies and sign-ins your browser keeps for that name. **Names** says what it left out:
+
+- *web.shop.localhost opens shop-web-1, so promo doesn't get it.*
+- *promo: dev.quayside.domain: A label can only name hosts under promo.localhost, so \*.shop.localhost was left out.*
+
+Set the label where you run the container: in Compose's `labels:`, as above, or with `docker run --label`. A label set in an image's Dockerfile counts for nothing, so an image can't name itself, and **Names** says so. Neither do the Compose labels an image sets, so an image can't pass as a service of your app.
+
+::shot sec-review-4-labels | Names, with what Quayside left out: the promo container's label asked for the shop app's names, and the analytics container's image set a label of its own
 
 ## Open a container at its name
 
@@ -151,4 +163,4 @@ Agents connected to the [MCP server](/docs/mcp-server) can list the names with `
 
 ## Performance
 
-Quayside adds under 2 milliseconds to a request at the median, measured through its listener to a container's port on the same computer, and uses no CPU while idle: it waits on its ports without timers. It takes the containers from the list Quayside already keeps and from engine events, and reads a container's labels once, when it first sees it. Each name's certificate is signed once and kept in memory.
+Quayside adds under 2 milliseconds to a request at the median, measured through its listener to a container's port on the same computer, and uses no CPU while idle: it waits on its ports without timers. It takes the containers from the list Quayside already keeps and from engine events, and reads a container's labels once, when it first sees it, with its image's labels once for each image. Each name's certificate is signed once and kept in memory.

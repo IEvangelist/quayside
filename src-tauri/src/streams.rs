@@ -143,6 +143,7 @@ async fn stream_lines_untimed<F>(
 where
     F: FnMut(Signal),
 {
+    crate::programs::check(exe).await?;
     let mut command = cli::command(exe, args);
     if let Some(cwd) = cwd {
         command.current_dir(cwd);

@@ -674,15 +674,27 @@ The [Language setting](../website/content/docs/settings.md#language) and its cat
 
 ## Linux machines
 
-[Linux machines](../website/content/docs/machines.md) reads nothing while its Labs flag is off, and runs nothing in the background while it's on. The Machines pages read the list when they open, every 15 seconds while they show and after each change, and never while the window is hidden or another page shows; the polling budget test holds `machines_list` to that. The list reads WSL's registry entries and the disks' sizes on the drive, asks `wsl --list --running` once, and reads each running distro's `/etc/os-release` once, so it starts no distro. Snapshots stream `wsl --export` through zstd into the file, and restores stream the file back through `wsl --import -`, so no uncompressed tar lands on the drive. Measured with `machines::live::throwaway_alpine_round_trip` in a debug build on this PC (WSL 3.1.0, with docker-desktop and quayside-k3s registered), where zstd and the hash run unoptimized:
+[Linux machines](../website/content/docs/machines.md) reads nothing while its Labs flag is off, and runs nothing in the background while it's on. The Machines pages read the list when they open, every 15 seconds while they show and after each change, and never while the window is hidden or another page shows; the polling budget test holds `machines_list` to that. The list reads WSL's registry entries and the disks' sizes on the drive, asks `wsl --list --running` once, and reads each running distro's `/etc/os-release` once, so it starts no distro. Snapshots stream `wsl --export` through zstd into the file, and restores stream the file back through `wsl --import -`, so no uncompressed tar lands on the drive. Each snapshot is hashed as it's written and again as it's read back, and a new distro's root file system is hashed after the download and again as it goes in through stdin. Only an in-place restore reads a snapshot an extra time, to check it before it removes anything. Measured with `machines::live::throwaway_alpine_round_trip` in a debug build on this PC (WSL 3.1.0, with docker-desktop and quayside-k3s registered), where zstd and the hash run unoptimized:
 
 | Measure | Budget | Now |
 |---|---|---|
 | Listing every machine | Median under 1.5 s | Median 845 ms over 5 reads, slowest 1,536 ms |
 | Machine list reads | 4 a minute on the Machines pages, none elsewhere or hidden | 4 (`src/test/perf/polling.dom.test.tsx`); `machines_list` takes no engine, so it's counted on its own |
-| Making an Alpine 3.25 distro with a user, the file downloaded before | None | 40 s: checking the SHA-256 79 ms, `wsl --import` 29 s, making the user 9 s |
+| Making an Alpine 3.25 distro with a user, the file downloaded before | None | 7.6 to 16 s over four runs on a busy PC: the import, which hashes the file again as WSL reads it through stdin, 1.5 to 7.2 s, then the user |
 | A snapshot of 109 MB of files, a third of them random | None | 37 MB in 14 s, stopping and starting the distro around it |
 | Restoring it as a new distro | None | 109 MB in 6.9 s, 16 MB/s |
-| Restoring in place, keeping a snapshot of what was there | None | 13 s |
+| Restoring in place, keeping a snapshot of what was there | None | 13 s; since sec-review-4, 7.6 to 17 s, of which checking the snapshot's SHA-256 before anything is removed takes 0.8 to 1 s for its 37 MB |
+| A snapshot whose file was swapped | Refused before anything changes | In place, at the check, in 0.9 s; as a new distro, after 3.7 s of streaming, with no distro or folder left |
 | Duplicating it, running | None | 5.8 s |
 | Startup JavaScript | 900 KB | 862 KB, 889 bytes more than its base (`scripts/check-bundle.mjs`): the route, the sidebar item and the title. The page and its dialogs (48 KB) and `src/lib/machines.ts` (7 KB) load when the page or Settings opens |
+
+## Programs Quayside downloaded
+
+A program in Quayside's `tools` or `ai` folder runs without being hashed while the folder is protected: only the user, SYSTEM and administrators can change what's in it, and they could change Quayside's records too (`src-tauri/src/programs.rs`). That's the usual case, a folder under the user's home or one Quayside closed up under a chosen data folder, and it costs nothing per run. Each program is hashed before its first run after Quayside starts only when the folder isn't protected, such as one on an exFAT drive or a network share. Measured on this PC, busy with other builds, with `programs::tests::what_a_check_costs` for the checks and a release build of `sha2` for the hashing:
+
+| Measure | Budget | Now |
+|---|---|---|
+| A check in a protected folder | No hashing, nothing read from the drive after the first | 4.7 µs from memory in a debug build; the first check of a run reads `programs.json` and the folder's DACL, 0.6 ms |
+| The first run of a program in a folder that isn't protected | None; off the async workers, once a run | trivy.exe, 181 MB: 123 ms (153 ms the first time); grype, 94 MB: 70 ms; syft, 90 MB: 77 ms. 1.2 to 1.5 GB/s from the file cache, 2 GB/s in memory. The docker CLI and its plugins, about 170 MB, hash side by side, and callers that arrive together, as the engine's first commands do, share one hash |
+| Closing up a folder that was there already, on the first start after the upgrade | None; in the background, once | Every program recorded in it, at the speeds above. Until that pass ends, a program's first run hashes it, as in a folder that isn't protected |
+| A later check of the same program in the same run, in a folder that isn't protected | No hashing | Its size and time, about 40 µs |

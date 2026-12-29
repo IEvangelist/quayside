@@ -1,9 +1,15 @@
 //! Which name opens which container port. Every running container that publishes a web port on
 //! this computer gets `<container>.localhost`; a service in a Compose app also gets
 //! `<service>.<project>.localhost`; and a `dev.quayside.domain` label adds names of its own, such
-//! as `docs.localhost`, `*.docs.localhost` for every name under it, or `api.localhost:3000` for one
-//! port of several. When two containers want one name, a label beats an app's service name, which
-//! beats a container's name, and the first by name wins a tie: the first replica of a service, say.
+//! as `docs.web.localhost`, `*.web.localhost` for every name under it, or `api.web.localhost:3000`
+//! for one port of several. When two containers want one name, an app's service name beats a
+//! container's name, which beats a label, and the first by name wins a tie: the first replica of a
+//! service, say.
+//!
+//! A label names hosts only in its container's own space: under its app's name
+//! (`<project>.localhost`), its stack's when Parallel stacks made it, or its own container name.
+//! And only labels the container set count: an image's labels are anyone's to write, so a
+//! `dev.quayside.domain` or Compose label with the value its image gives is ignored (`own_labels`).
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -11,6 +17,7 @@ use std::{
 };
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::engine::model::{Container, ContainerState, EngineKind};
 
@@ -18,6 +25,9 @@ use crate::engine::model::{Container, ContainerState, EngineKind};
 pub const SUFFIX: &str = ".localhost";
 /// The label that adds names of its own: one or more, separated by commas or spaces.
 pub const LABEL: &str = "dev.quayside.domain";
+/// Compose's labels naming the app and the service a container runs.
+const COMPOSE_PROJECT: &str = "com.docker.compose.project";
+const COMPOSE_SERVICE: &str = "com.docker.compose.service";
 /// The most names one label may add.
 const MAX_LABEL_NAMES: usize = 8;
 /// The most routes a table holds; far more than any engine runs.
@@ -40,9 +50,9 @@ const NOT_WEB: &[u16] = &[
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
-    Label,
     Service,
     Container,
+    Label,
 }
 
 /// One name and the container port it opens.
@@ -194,6 +204,52 @@ pub struct Wanted {
     pub port: Option<u16>,
 }
 
+/// What a container's labels say once its image's are taken out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Labels {
+    /// Its own `dev.quayside.domain`.
+    pub domain: Option<String>,
+    /// Its Compose project and service are its own, so it's a service in an app.
+    pub compose: bool,
+    /// Labels its image set, which count for nothing.
+    pub ignored: Vec<&'static str>,
+}
+
+/// A container's labels without the ones its image set. A container has its image's labels with
+/// its own laid over them, so a label with the image's value came from the image: Compose's
+/// `labels:` and `docker run --label` count, a Dockerfile's `LABEL` doesn't.
+pub fn own_labels(container: &Map<String, Value>, image: &Map<String, Value>) -> Labels {
+    fn own<'a>(container: &'a Map<String, Value>, image: &Map<String, Value>, key: &'static str, ignored: &mut Vec<&'static str>) -> Option<&'a str> {
+        let value = container.get(key).and_then(Value::as_str)?;
+        if image.get(key).and_then(Value::as_str) == Some(value) {
+            ignored.push(key);
+            return None;
+        }
+        Some(value)
+    }
+    let mut ignored = Vec::new();
+    let domain = own(container, image, LABEL, &mut ignored).map(|v| v.chars().take(1024).collect());
+    let project = own(container, image, COMPOSE_PROJECT, &mut ignored);
+    let service = own(container, image, COMPOSE_SERVICE, &mut ignored);
+    Labels { domain, compose: project.is_some() && service.is_some(), ignored }
+}
+
+/// What Quayside read about the containers besides their list: each one's labels, by ID, for the
+/// ones it has inspected, and the space Parallel stacks names each of its stacks under, by project.
+/// A container that isn't in `labels` gets only its container's name until it's read.
+#[derive(Clone, Debug, Default)]
+pub struct Known {
+    pub labels: HashMap<String, Labels>,
+    /// `feature-cart.shop.localhost` for the stack `shop-feature-cart`.
+    pub stacks: HashMap<String, String>,
+}
+
+/// Whether `name` (a wildcard too) is `space` or under it.
+fn within(name: &str, space: &str) -> bool {
+    let name = name.strip_prefix("*.").unwrap_or(name);
+    name == space || name.strip_suffix(space).is_some_and(|rest| rest.ends_with('.'))
+}
+
 /// A label's names, and what was wrong with the rest.
 pub fn parse_label(value: &str) -> (Vec<Wanted>, Vec<String>) {
     let mut wanted = Vec::new();
@@ -265,18 +321,52 @@ struct Claim {
     port: Reachable,
 }
 
-/// The routes for one engine's containers. `labels` holds each container's `dev.quayside.domain`
-/// label, by its ID, for the containers that have one.
-pub fn build(engine: Option<EngineKind>, containers: &[Container], labels: &HashMap<String, String>) -> Table {
+/// What a problem says about labels a container's image set.
+fn ignored_text(keys: &[&str]) -> String {
+    let mut text = Vec::new();
+    if keys.contains(&LABEL) {
+        text.push(format!("Its image sets {LABEL}, which only counts when the container sets it: in Compose's labels or with docker run --label."));
+    }
+    if keys.iter().any(|k| *k != LABEL) {
+        text.push("Its image sets Compose's labels, which only count when Compose sets them, so it gets no service name.".to_string());
+    }
+    text.join(" ")
+}
+
+/// What a problem says about a label's name outside its container's spaces.
+fn outside_text(name: &str, spaces: &[String]) -> String {
+    match spaces {
+        [] => format!("{LABEL}: This container's name can't be part of a host name, so its label names nothing and {name} was left out."),
+        _ => format!("{LABEL}: A label can only name hosts under {}, so {name} was left out.", spaces.join(" or ")),
+    }
+}
+
+/// The routes for one engine's containers, with what Quayside read about them besides their list.
+pub fn build(engine: Option<EngineKind>, containers: &[Container], known: &Known) -> Table {
+    let unread = Labels::default();
     let mut claims: Vec<Claim> = Vec::new();
     let mut problems = Vec::new();
+    // Each container's app and service, when its Compose labels are its own, and the spaces its
+    // label may name hosts in.
+    let mut apps: Vec<Option<(&str, &str)>> = vec![None; containers.len()];
+    let mut spaces: Vec<Vec<String>> = vec![Vec::new(); containers.len()];
     for (i, c) in containers.iter().enumerate() {
         if c.state != ContainerState::Running {
             continue;
         }
+        let labels = known.labels.get(&c.id).unwrap_or(&unread);
+        apps[i] = c.compose_project.as_deref().zip(c.compose_service.as_deref()).filter(|_| labels.compose);
+        if !labels.ignored.is_empty() {
+            problems.push(Problem { container: c.name.clone(), text: ignored_text(&labels.ignored) });
+        }
+        if let Some((project, _)) = apps[i] {
+            spaces[i].extend(dns_label(project).map(|p| format!("{p}{SUFFIX}")));
+            spaces[i].extend(known.stacks.get(project).cloned());
+        }
+        spaces[i].extend(dns_label(&c.name).map(|n| format!("{n}{SUFFIX}")));
         let ports = reachable(c);
         let web = web_port(&ports);
-        if let Some(value) = labels.get(&c.id) {
+        if let Some(value) = &labels.domain {
             let (wanted, bad) = parse_label(value);
             problems.extend(bad.into_iter().map(|text| Problem { container: c.name.clone(), text: format!("{LABEL}: {text}") }));
             for w in wanted {
@@ -303,7 +393,7 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], labels: &Hash
             }
         }
         let Some(port) = web else { continue };
-        if let (Some(project), Some(service)) = (c.compose_project.as_deref().and_then(dns_label), c.compose_service.as_deref().and_then(dns_label)) {
+        if let Some((project, service)) = apps[i].and_then(|(p, s)| dns_label(p).zip(dns_label(s))) {
             let name = format!("{service}.{project}{SUFFIX}");
             if name.len() <= MAX_NAME {
                 claims.push(Claim { name, source: Source::Service, container: i, port });
@@ -320,14 +410,26 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], labels: &Hash
     let mut conflicts = Vec::new();
     for claim in claims {
         let c = &containers[claim.container];
-        if let Some(&at) = taken.get(&claim.name) {
+        let app = apps[claim.container];
+        let outside = claim.source == Source::Label && !spaces[claim.container].iter().any(|s| within(&claim.name, s));
+        // A name another container generates is a conflict, whatever the label's space; one only
+        // another label wants is first this label's problem.
+        if let Some(&at) = taken.get(&claim.name)
+            && !(outside && routes[at].source == Source::Label)
+        {
             let holder = &routes[at];
             // A service's other replicas want its name too; that's no conflict.
-            let replica =
-                claim.source == Source::Service && holder.source == Source::Service && holder.app == c.compose_project && holder.service == c.compose_service;
+            let replica = claim.source == Source::Service
+                && holder.source == Source::Service
+                && holder.app.as_deref() == app.map(|a| a.0)
+                && holder.service.as_deref() == app.map(|a| a.1);
             if !replica && holder.container_id != c.id {
                 conflicts.push(Conflict { name: claim.name, container: c.name.clone(), kept_for: holder.container.clone() });
             }
+            continue;
+        }
+        if outside {
+            problems.push(Problem { container: c.name.clone(), text: outside_text(&claim.name, &spaces[claim.container]) });
             continue;
         }
         if routes.len() == MAX_ROUTES {
@@ -339,8 +441,8 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], labels: &Hash
             source: claim.source,
             container_id: c.id.clone(),
             container: c.name.clone(),
-            app: c.compose_project.clone().filter(|_| c.compose_service.is_some()),
-            service: c.compose_service.clone().filter(|_| c.compose_project.is_some()),
+            app: app.map(|a| a.0.to_string()),
+            service: app.map(|a| a.1.to_string()),
             container_port: claim.port.container_port,
             host_port: claim.port.host_port,
             upstream: claim.port.upstream,
@@ -413,6 +515,23 @@ mod tests {
         table.routes.iter().map(|r| (r.name.as_str(), r.container.as_str(), r.container_port)).collect()
     }
 
+    /// Every container read, with the Compose labels it has as its own and `domains` as the
+    /// `dev.quayside.domain` labels it set itself, by ID.
+    pub(crate) fn read(list: &[Container], domains: &[(&str, &str)]) -> Known {
+        let labels = list
+            .iter()
+            .map(|c| {
+                let domain = domains.iter().find(|(id, _)| *id == c.id).map(|(_, v)| v.to_string());
+                (c.id.clone(), Labels { domain, compose: c.compose_project.is_some(), ignored: Vec::new() })
+            })
+            .collect();
+        Known { labels, stacks: HashMap::new() }
+    }
+
+    fn texts(table: &Table) -> Vec<String> {
+        table.problems.iter().map(|p| format!("{}: {}", p.container, p.text)).collect()
+    }
+
     #[test]
     fn services_and_containers_get_names_on_their_web_port() {
         let list = vec![
@@ -422,7 +541,7 @@ mod tests {
             container("a4", "aspire-dashboard", vec![port(Some("0.0.0.0"), 18888, 18888), port(Some("0.0.0.0"), 4317, 18889)], None),
             container("a5", "lan-only", vec![port(Some("192.168.1.20"), 9000, 80)], None),
         ];
-        let table = build(Some(EngineKind::Docker), &list, &HashMap::new());
+        let table = build(Some(EngineKind::Docker), &list, &read(&list, &[]));
         assert_eq!(
             names(&table),
             [
@@ -438,6 +557,10 @@ mod tests {
         assert_eq!((web.host_port, web.upstream.to_string(), web.source), (8080, "127.0.0.1:8080".to_string(), Source::Service));
         assert_eq!((web.app.as_deref(), web.service.as_deref()), (Some("shop"), Some("web")));
         assert!(table.lookup("db.shop.localhost").is_none() && table.lookup("shop.localhost").is_none());
+
+        let unread = build(Some(EngineKind::Docker), &list, &Known::default());
+        assert!(unread.lookup("web.shop.localhost").is_none(), "a service's name waits until Quayside has read its labels");
+        assert_eq!(unread.lookup("shop-web-1.localhost").map(|r| r.app.clone()), Some(None), "its container's name doesn't");
     }
 
     #[test]
@@ -446,28 +569,30 @@ mod tests {
             container("d1", "docs", vec![port(Some("127.0.0.1"), 4000, 4000), port(Some("127.0.0.1"), 35729, 35729)], None),
             container("g1", "grpc", vec![port(None, 50051, 50051)], None),
         ];
-        let labels = HashMap::from([
-            ("d1".to_string(), "docs, *.docs.localhost, reload.localhost:35729, nope:99, -bad-".to_string()),
-            ("g1".to_string(), "rates:50051".to_string()),
-        ]);
-        let table = build(None, &list, &labels);
+        let known = read(&list, &[("d1", "docs, *.docs.localhost, reload.docs.localhost:35729, nope.docs:99, -bad-"), ("g1", "rates.grpc:50051")]);
+        let table = build(None, &list, &known);
         assert_eq!(
             names(&table),
-            [("*.docs.localhost", "docs", 4000), ("docs.localhost", "docs", 4000), ("rates.localhost", "grpc", 50051), ("reload.localhost", "docs", 35729),],
+            [
+                ("*.docs.localhost", "docs", 4000),
+                ("docs.localhost", "docs", 4000),
+                ("rates.grpc.localhost", "grpc", 50051),
+                ("reload.docs.localhost", "docs", 35729),
+            ],
             "the gRPC port is never picked on its own, but a label can name it"
         );
         assert_eq!(table.lookup("en.docs.localhost").unwrap().name, "*.docs.localhost");
         assert_eq!(table.lookup("a.b.docs.localhost").unwrap().name, "*.docs.localhost");
-        assert_eq!(table.lookup("docs.localhost").unwrap().name, "docs.localhost", "an exact name beats a wildcard");
+        assert_eq!(table.lookup("reload.docs.localhost").unwrap().name, "reload.docs.localhost", "an exact name beats a wildcard");
         assert!(table.lookup("otherdocs.localhost").is_none());
-        let problems: Vec<&str> = table.problems.iter().map(|p| p.text.as_str()).collect();
+        let problems = texts(&table);
         assert_eq!(problems.len(), 2, "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("nope.localhost names port 99, which docs doesn't publish")), "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("nope.docs.localhost names port 99, which docs doesn't publish")), "{problems:?}");
         assert!(problems.iter().any(|p| p.contains("-bad-")), "{problems:?}");
     }
 
     #[test]
-    fn labels_beat_services_beat_containers_and_replicas_dont_conflict() {
+    fn services_beat_containers_beat_labels_and_replicas_dont_conflict() {
         let list = vec![
             container("w2", "shop-web-2", vec![port(None, 8082, 80)], Some(("shop", "web"))),
             container("w10", "shop-web-10", vec![port(None, 8090, 80)], Some(("shop", "web"))),
@@ -475,17 +600,120 @@ mod tests {
             container("x", "imposter", vec![port(None, 9999, 80)], None),
             container("y", "web.shop", vec![port(None, 7777, 80)], None),
         ];
-        let labels = HashMap::from([("x".to_string(), "shop-web-1.localhost".to_string())]);
-        let table = build(None, &list, &labels);
+        let table = build(None, &list, &read(&list, &[("x", "shop-web-1.localhost, web.shop.localhost")]));
         assert_eq!(table.lookup("web.shop.localhost").unwrap().container, "shop-web-1", "the first replica, counting 10 after 2");
         assert_eq!(table.lookup("shop-web-2.localhost").unwrap().container, "shop-web-2");
-        assert_eq!(table.lookup("shop-web-1.localhost").unwrap().container, "imposter", "a label beats a container's own name");
+        assert_eq!(table.lookup("shop-web-1.localhost").unwrap().container, "shop-web-1", "a container's own name beats a label");
         assert_eq!(table.lookup("web-shop.localhost").unwrap().container, "web.shop", "dots in a container's name become hyphens");
         assert_eq!(
             table.conflicts,
-            vec![Conflict { name: "shop-web-1.localhost".into(), container: "shop-web-1".into(), kept_for: "imposter".into() }],
-            "replicas wanting their service's name aren't conflicts"
+            vec![
+                Conflict { name: "shop-web-1.localhost".into(), container: "imposter".into(), kept_for: "shop-web-1".into() },
+                Conflict { name: "web.shop.localhost".into(), container: "imposter".into(), kept_for: "shop-web-1".into() },
+            ],
+            "a label asking for a name another container has is a conflict, and replicas wanting their service's name aren't"
         );
+    }
+
+    #[test]
+    fn a_label_cant_take_another_apps_names() {
+        // The review's attack: an image that publishes a port and labels itself with the shop app's names.
+        let list = vec![
+            container("w1", "shop-web-1", vec![port(None, 8081, 80)], Some(("shop", "web"))),
+            container("x", "imposter", vec![port(None, 9999, 80)], None),
+        ];
+        let attack = "web.shop.localhost,*.shop.localhost,x.shop.localhost";
+        let table = build(None, &list, &read(&list, &[("x", attack)]));
+        assert_eq!(table.lookup("web.shop.localhost").unwrap().container, "shop-web-1");
+        assert!(table.lookup("x.shop.localhost").is_none() && table.lookup("anything.shop.localhost").is_none(), "{:?}", table.routes);
+        assert_eq!(table.conflicts, vec![Conflict { name: "web.shop.localhost".into(), container: "imposter".into(), kept_for: "shop-web-1".into() }]);
+        assert_eq!(
+            texts(&table),
+            [
+                "imposter: dev.quayside.domain: A label can only name hosts under imposter.localhost, so *.shop.localhost was left out.",
+                "imposter: dev.quayside.domain: A label can only name hosts under imposter.localhost, so x.shop.localhost was left out.",
+            ]
+        );
+
+        // Set by the image, the label counts for nothing at all.
+        let labels = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), Value::String(v.to_string()))).collect::<Map<String, Value>>();
+        let image = labels(&[(LABEL, attack)]);
+        let own = own_labels(&image, &image);
+        assert_eq!(own, Labels { domain: None, compose: false, ignored: vec![LABEL] });
+        let known = Known { labels: HashMap::from([("x".to_string(), own), ("w1".to_string(), read(&list, &[]).labels["w1"].clone())]), ..Known::default() };
+        let table = build(None, &list, &known);
+        assert!(table.conflicts.is_empty() && table.routes.iter().all(|r| r.source != Source::Label), "{:?}", table.routes);
+        assert_eq!(
+            texts(&table),
+            ["imposter: Its image sets dev.quayside.domain, which only counts when the container sets it: in Compose's labels or with docker run --label."]
+        );
+    }
+
+    #[test]
+    fn a_label_names_hosts_in_its_own_app() {
+        let list = vec![
+            container("w1", "shop-web-1", vec![port(None, 8081, 80)], Some(("shop", "web"))),
+            container("a1", "shop-api-1", vec![port(None, 3000, 3000)], Some(("shop", "api"))),
+        ];
+        let table = build(None, &list, &read(&list, &[("w1", "shop.localhost, docs.shop.localhost, *.shop.localhost, admin.shop-web-1.localhost")]));
+        for (name, container) in [
+            ("shop.localhost", "shop-web-1"),
+            ("docs.shop.localhost", "shop-web-1"),
+            ("other.shop.localhost", "shop-web-1"),
+            ("admin.shop-web-1.localhost", "shop-web-1"),
+            ("api.shop.localhost", "shop-api-1"),
+        ] {
+            assert_eq!(table.lookup(name).map(|r| r.container.as_str()), Some(container), "{name}");
+        }
+        assert!(table.conflicts.is_empty() && table.problems.is_empty(), "{:?} {:?}", table.conflicts, table.problems);
+        assert_eq!(table.lookup("docs.shop.localhost").map(|r| (r.app.as_deref(), r.service.as_deref())), Some((Some("shop"), Some("web"))));
+    }
+
+    #[test]
+    fn a_stack_names_its_services_under_the_app_it_came_from() {
+        let list = vec![container("s1", "shop-feature-cart-web-1", vec![port(None, 18081, 80)], Some(("shop-feature-cart", "web")))];
+        let mut known = read(&list, &[("s1", "web.feature-cart.shop.localhost")]);
+        let refused = build(None, &list, &known);
+        assert!(refused.lookup("web.feature-cart.shop.localhost").is_none(), "an app that isn't a stack stays in its own space");
+        known.stacks.insert("shop-feature-cart".into(), "feature-cart.shop.localhost".into());
+        let table = build(None, &list, &known);
+        assert_eq!(table.lookup("web.feature-cart.shop.localhost").map(|r| r.container.as_str()), Some("shop-feature-cart-web-1"));
+        assert!(table.problems.is_empty(), "{:?}", table.problems);
+    }
+
+    #[test]
+    fn only_labels_the_container_set_count() {
+        let labels = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), Value::String(v.to_string()))).collect::<Map<String, Value>>();
+        let compose = [(COMPOSE_PROJECT, "shop"), (COMPOSE_SERVICE, "web")];
+        // A Compose file's label on an image that has none.
+        let from_compose = own_labels(&labels(&[compose[0], compose[1], (LABEL, "docs.shop.localhost")]), &labels(&[("maintainer", "x")]));
+        assert_eq!(from_compose, Labels { domain: Some("docs.shop.localhost".into()), compose: true, ignored: Vec::new() });
+        // `docker run --label` over the image's own value is the container's.
+        let over = own_labels(&labels(&[(LABEL, "mine.localhost")]), &labels(&[(LABEL, "theirs.localhost")]));
+        assert_eq!((over.domain.as_deref(), over.ignored.as_slice()), (Some("mine.localhost"), &[][..]));
+        // An image that sets Compose's labels says it's the shop app's web service; it isn't.
+        let forged = own_labels(&labels(&compose), &labels(&compose));
+        assert_eq!(forged, Labels { domain: None, compose: false, ignored: vec![COMPOSE_PROJECT, COMPOSE_SERVICE] });
+        let half = own_labels(&labels(&compose), &labels(&[compose[1]]));
+        assert!(!half.compose, "both have to be the container's own");
+        assert_eq!(own_labels(&Map::new(), &Map::new()), Labels::default());
+    }
+
+    #[test]
+    fn a_forged_replica_gets_no_service_name() {
+        let list = vec![
+            container("w1", "shop-web-1", vec![port(None, 8081, 80)], Some(("shop", "web"))),
+            // Sorts before shop-web-1, so as a replica it would have had the service's name.
+            container("f", "aaa", vec![port(None, 9999, 80)], Some(("shop", "web"))),
+        ];
+        let mut known = read(&list, &[]);
+        known.labels.insert("f".into(), Labels { domain: None, compose: false, ignored: vec![COMPOSE_PROJECT, COMPOSE_SERVICE] });
+        let table = build(None, &list, &known);
+        assert_eq!(table.lookup("web.shop.localhost").unwrap().container, "shop-web-1");
+        let forged = table.lookup("aaa.localhost").unwrap();
+        assert_eq!((forged.source, forged.app.as_deref(), forged.service.as_deref()), (Source::Container, None, None), "it isn't shown as part of the app");
+        assert!(table.conflicts.is_empty());
+        assert_eq!(texts(&table), ["aaa: Its image sets Compose's labels, which only count when Compose sets them, so it gets no service name."]);
     }
 
     #[test]
@@ -500,7 +728,7 @@ mod tests {
             ports: vec![PortBinding { host_ip: None, host_port: None, container_port: 80, protocol: "tcp".into() }],
             ..container("n", "n", vec![], None)
         };
-        let table = build(None, &[stopped, udp, unpublished], &HashMap::new());
+        let table = build(None, &[stopped, udp, unpublished], &Known::default());
         assert!(table.routes.is_empty(), "{:?}", table.routes);
     }
 
@@ -510,7 +738,7 @@ mod tests {
             container("v6", "six", vec![port(Some("::1"), 8080, 80)], None),
             container("both", "both", vec![port(Some("::"), 8081, 80), port(Some("0.0.0.0"), 8081, 80)], None),
         ];
-        let table = build(None, &list, &HashMap::new());
+        let table = build(None, &list, &Known::default());
         assert_eq!(table.lookup("six.localhost").unwrap().upstream.to_string(), "[::1]:8080");
         assert_eq!(table.lookup("both.localhost").unwrap().upstream.to_string(), "127.0.0.1:8081");
     }
@@ -551,9 +779,9 @@ mod tests {
 
     #[test]
     fn the_signature_follows_what_routes() {
-        let a = build(None, &[container("a", "a", vec![port(None, 8080, 80)], None)], &HashMap::new());
-        let b = build(None, &[container("a", "a", vec![port(None, 8081, 80)], None)], &HashMap::new());
-        assert_eq!(a.signature(), build(None, &[container("a", "a", vec![port(None, 8080, 80)], None)], &HashMap::new()).signature());
+        let a = build(None, &[container("a", "a", vec![port(None, 8080, 80)], None)], &Known::default());
+        let b = build(None, &[container("a", "a", vec![port(None, 8081, 80)], None)], &Known::default());
+        assert_eq!(a.signature(), build(None, &[container("a", "a", vec![port(None, 8080, 80)], None)], &Known::default()).signature());
         assert_ne!(a.signature(), b.signature(), "a new host port is a change");
     }
 }

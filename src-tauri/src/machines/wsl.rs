@@ -367,7 +367,7 @@ pub async fn create_plan(look: &Look, request: &CreateRequest) -> EngineResult<C
         PlanStep {
             id: "import".into(),
             title: format!("Import it as {name}"),
-            detail: format!("wsl --import {name} \"{}\" \"{}\" --version 2", location.display(), file.display()),
+            detail: format!("wsl --import {name} \"{}\" - --version 2, fed {} as Quayside checks its SHA-256 again", location.display(), file.display()),
         },
     ];
     if let Some(u) = &user {
@@ -396,15 +396,6 @@ pub async fn create_plan(look: &Look, request: &CreateRequest) -> EngineResult<C
 async fn run(wsl: &Path, list: &[&str], timeout: Duration) -> EngineResult<String> {
     let out = cli::capture(wsl, &args(list), timeout).await?;
     if out.success { Ok(out.stdout) } else { Err(crate::streams::exit_error(wsl, None, &out.stderr, &out.stdout)) }
-}
-
-/// Runs a long `wsl.exe` command that stops when the job is cancelled.
-async fn run_long(wsl: &Path, list: &[String], token: &CancellationToken) -> EngineResult<()> {
-    let out = tokio::select! {
-        () = token.cancelled() => return Err(EngineError::Cancelled),
-        out = cli::capture(wsl, list, IMPORT) => out?,
-    };
-    if out.success { Ok(()) } else { Err(crate::streams::exit_error(wsl, None, &out.stderr, &out.stdout)) }
 }
 
 /// Makes `uid` the user `name` starts as, in WSL's own registry entry for it.
@@ -437,10 +428,23 @@ pub fn set_default_uid(name: &str, uid: u32) -> EngineResult<()> {
 /// Removes a distro Quayside made or was making, and the folder it put its disk in when that's
 /// left empty. Used to undo a failed or cancelled change.
 async fn undo(wsl: &Path, name: &str, location: &Path) {
-    if registered(&read_lxss().await, name).is_some() {
-        let _ = cli::capture(wsl, &args(&["--unregister", name]), QUICK).await;
-    }
+    clear_import(wsl, name, location).await;
     let _ = std::fs::remove_dir(location);
+}
+
+/// Unregisters `name` and deletes the disk an import left in `location`, which was empty or new
+/// before it. An import Quayside stopped partway is WSL's to clean up, which it does a moment
+/// later, so this waits for that, up to 20 seconds, before taking the disk.
+async fn clear_import(wsl: &Path, name: &str, location: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while registered(&read_lxss().await, name).is_some() {
+        let _ = cli::capture(wsl, &args(&["--unregister", name]), QUICK).await;
+        if Instant::now() > deadline || registered(&read_lxss().await, name).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let _ = std::fs::remove_file(location.join("ext4.vhdx"));
 }
 
 pub async fn create(look: &Look, plan: &CreatePlan, token: &CancellationToken, send: super::Reporter<'_>) -> EngineResult<Report> {
@@ -481,9 +485,20 @@ async fn create_steps(look: &Look, wsl: &Path, plan: &CreatePlan, location: &Pat
     t.pass("verify", format!("Matches the pinned {}…", &sha[..16]));
     t.run("import");
     make_location(location).await?;
+    // The file goes in through stdin, checked against its pin as it goes: one swapped after the
+    // check above never reaches WSL whole.
     let mut import = args(&["--import", &plan.name]);
-    import.extend([location.display().to_string(), file.display().to_string(), "--version".into(), "2".into()]);
-    run_long(wsl, &import, token).await?;
+    import.extend([location.display().to_string(), "-".into(), "--version".into(), "2".into()]);
+    let check = snapshots::Check { sha256: pinned.sha256, changed: download::changed_while_importing };
+    let mut progress = |b| t.bytes(b, Some(pinned.bytes));
+    let importing = snapshots::import_file(wsl, &import, &file, false, Some(check), token, &mut progress);
+    let imported = tokio::time::timeout(IMPORT, importing).await.unwrap_or(Err(EngineError::Timeout(IMPORT.as_secs())));
+    if let Err(e) = imported {
+        if e.to_string() == download::CHANGED {
+            let _ = tokio::fs::remove_file(&file).await;
+        }
+        return Err(e);
+    }
     let disk = measure::file_size(&location.join("ext4.vhdx")).map(|s| s.on_disk);
     t.pass(
         "import",
@@ -681,7 +696,7 @@ async fn export(
     let path = look.snapshots_dir().join(&relative);
     let partial = path.with_extension("zst.partial");
     let started = Instant::now();
-    let (tar, bytes) = snapshots::export_zstd(wsl, &args(&["--export", &machine.name, "-"]), &partial, token, progress).await?;
+    let (tar, bytes, sha256) = snapshots::export_zstd(wsl, &args(&["--export", &machine.name, "-"]), &partial, token, progress).await?;
     tokio::fs::rename(&partial, &path).await.map_err(|e| EngineError::Io(format!("Quayside couldn't keep the snapshot: {e}")))?;
     Ok(Snapshot {
         id,
@@ -699,6 +714,7 @@ async fn export(
         os: machine.os.clone(),
         docker: machine.docker,
         reason,
+        sha256: Some(sha256),
     })
 }
 
@@ -736,17 +752,17 @@ pub async fn snapshot(
         let total = machine.disk_bytes;
         let snapshot = export(look, &wsl, machine, note, reason, uid, token, &mut |b| t.bytes(b, total)).await?;
         t.pass("export", snapshots::took_text(snapshot.bytes, snapshot.tar_bytes.unwrap_or(0), Duration::from_millis(snapshot.took_ms.unwrap_or(0))));
-        let (_, dropped) = snapshots::record(look, snapshot.clone())?;
+        let added = snapshots::record(look, snapshot.clone())?;
         if stops {
             t.run("start");
             start(&wsl, &machine.name).await?;
             t.pass("start", "Running");
         }
-        Ok::<(Snapshot, usize), EngineError>((snapshot, dropped.len()))
+        Ok::<(Snapshot, snapshots::Added), EngineError>((snapshot, added))
     }
     .await;
     match result {
-        Ok((snapshot, dropped)) => Ok(snapshots::taken_verdict(&mut t, &machine.name, &snapshot, dropped)),
+        Ok((snapshot, added)) => Ok(snapshots::taken_verdict(&mut t, &machine.name, &snapshot, &added)),
         Err(e) => {
             if stops {
                 let _ = start(&wsl, &machine.name).await;
@@ -806,7 +822,7 @@ async fn restore_new(
         let mut import = args(&["--import", &name]);
         import.extend([location.display().to_string(), "-".into(), "--version".into(), snapshot.version.unwrap_or(2).to_string()]);
         let total = snapshot.tar_bytes;
-        let bytes = snapshots::import_zstd(wsl, &import, file, token, &mut |b| t.bytes(b, total)).await?;
+        let bytes = snapshots::import_zstd(wsl, &import, file, snapshot.sha256.as_deref(), token, &mut |b| t.bytes(b, total)).await?;
         t.pass("import", format!("{} in {}", size_text(bytes), snapshots::seconds(started.elapsed())));
         if let Some(uid) = uid {
             t.run("user");
@@ -855,7 +871,7 @@ async fn restore_in_place(
     let uid = snapshot.default_uid.or(lxss.uid(&machine.name)).filter(|u| *u != 0);
     let name = machine.name.as_str();
     let (keep_title, stop_title, remove_title) = (format!("Keep a snapshot of {name} as it is"), format!("Stop {name}"), format!("Remove {name}'s disk"));
-    let mut steps: Vec<(&str, &str)> = Vec::new();
+    let mut steps: Vec<(&str, &str)> = vec![("check", "Check the snapshot")];
     if keep_current {
         steps.push(("keep", &keep_title));
     }
@@ -869,7 +885,25 @@ async fn restore_in_place(
     let mut t = Timeline::new("restore", Provider::Wsl, name, &steps, send);
     let mut kept: Option<Snapshot> = None;
     let mut removed = false;
+    let mut imported = false;
     let result = async {
+        // Before anything goes, so a snapshot that changed never costs the distro it would replace.
+        // The import checks it again as it streams.
+        t.run("check");
+        match snapshot.sha256.as_deref() {
+            Some(expected) => {
+                let path = file.to_path_buf();
+                let actual = tokio::task::spawn_blocking(move || download::sha256_file(&path))
+                    .await
+                    .map_err(|e| EngineError::Io(e.to_string()))?
+                    .map_err(|e| EngineError::Io(format!("Quayside couldn't read snapshot {}: {e}", snapshot.id)))?;
+                if !actual.eq_ignore_ascii_case(expected) {
+                    return Err(snapshots::snapshot_changed(expected, &actual));
+                }
+                t.pass("check", "Unchanged since it was taken");
+            }
+            None => t.skip("check", "Taken before Quayside kept each snapshot's SHA-256, so there's nothing to check it against"),
+        }
         if keep_current {
             t.run("keep");
             let total = machine.disk_bytes;
@@ -896,7 +930,8 @@ async fn restore_in_place(
         let mut import = args(&["--import", name]);
         import.extend([current.base.display().to_string(), "-".into(), "--version".into(), snapshot.version.unwrap_or(2).to_string()]);
         let total = snapshot.tar_bytes;
-        let bytes = snapshots::import_zstd(wsl, &import, file, token, &mut |b| t.bytes(b, total)).await?;
+        let bytes = snapshots::import_zstd(wsl, &import, file, snapshot.sha256.as_deref(), token, &mut |b| t.bytes(b, total)).await?;
+        imported = true;
         t.pass("import", format!("{} in {}", size_text(bytes), snapshots::seconds(started.elapsed())));
         if let Some(uid) = uid {
             t.run("user");
@@ -924,17 +959,21 @@ async fn restore_in_place(
             Ok(t.verdict(StepStatus::Pass, summary))
         }
         Err(e) => {
-            // With the disk gone, the snapshot kept a moment ago goes back in its place.
+            // With the disk gone, the snapshot kept a moment ago goes back in its place, after
+            // whatever a stopped import left.
             let mut summary = e.to_string();
-            if removed && registered(&read_lxss().await, name).is_none() {
-                let back = match kept.as_ref().and_then(|k| snapshots::file_of(&look.snapshots_dir(), k)) {
-                    Some(kept_file) => {
+            if removed && !imported {
+                clear_import(wsl, name, &current.base).await;
+                let back = match kept.as_ref().and_then(|k| snapshots::file_of(&look.snapshots_dir(), k).map(|f| (f, k.sha256.clone()))) {
+                    Some((kept_file, sha256)) => {
                         let mut import = args(&["--import", name]);
                         import.extend([current.base.display().to_string(), "-".into(), "--version".into(), machine.version.unwrap_or(2).to_string()]);
                         let fresh = CancellationToken::new();
-                        snapshots::import_zstd(wsl, &import, &kept_file, &fresh, &mut |_| {}).await.and_then(|_| match lxss.uid(name).filter(|u| *u != 0) {
-                            Some(uid) => set_default_uid(name, uid),
-                            None => Ok(()),
+                        snapshots::import_zstd(wsl, &import, &kept_file, sha256.as_deref(), &fresh, &mut |_| {}).await.and_then(|_| {
+                            match lxss.uid(name).filter(|u| *u != 0) {
+                                Some(uid) => set_default_uid(name, uid),
+                                None => Ok(()),
+                            }
                         })
                     }
                     None => Err(EngineError::Io("No snapshot was kept.".into())),

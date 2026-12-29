@@ -1,0 +1,31 @@
+[
+  {
+    "id": "sec-review-4-labels",
+    "alt": "Names in Settings > Local domains: analytics.localhost, api.shop.localhost, aspire-dashboard.localhost, promo.localhost, shop-api-1.localhost, shop-web-1.localhost and web.shop.localhost, each with the container and port it opens. Under them, what Quayside left out: web.shop.localhost opens shop-web-1, so promo doesn't get it. The analytics container's image sets dev.quayside.domain, which only counts when the container sets it, in Compose's labels or with docker run --label. promo's label can only name hosts under promo.localhost, so *.shop.localhost and checkout.shop.localhost were left out.",
+    "route": "?flags=local-domains&scenario=sec-review-4-labels#/settings?section=local-domains",
+    "steps": [{ "wait": 900 }, { "hover": { "role": "button", "name": "Open promo.localhost" } }, { "wait": 400 }],
+    "settle": 700
+  },
+  {
+    "id": "sec-review-4-changed",
+    "alt": "Restoring Ubuntu-24.04 in place, failed at its first step. The verdict says this snapshot changed since Quayside took it, so Quayside didn't restore it: take a new one, or restore another. Step 1, Check the snapshot, failed; keeping a snapshot of Ubuntu-24.04, stopping it, removing its disk and putting back the snapshot were skipped, so Ubuntu-24.04 is as it was.",
+    "route": "?flags=linux-machines&scenario=sec-review-4-changed-snapshot#/machines/wsl/Ubuntu-24.04",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^Restore the snapshot from/" } },
+      { "wait": 500 },
+      { "click": { "text": "In place of Ubuntu-24.04" } },
+      { "wait": 300 },
+      { "click": { "role": "button", "name": "Replace Ubuntu-24.04" } },
+      { "wait": 2500 }
+    ],
+    "settle": 700
+  },
+  {
+    "id": "sec-review-4-agent-prompt",
+    "alt": "Visual Studio Code asks: Take a snapshot of Ubuntu-24.04? It copies the WSL distro into a snapshot Quayside keeps, and it keeps running. It deletes the snapshot from 18 December, which an agent took. Quayside asks every time an agent wants to delete or overwrite something, so there's no Allow for This Session: Deny is focused, beside Allow.",
+    "route": "?flags=linux-machines&scenario=sec-review-4-agent-snapshot&now=2026-12-21T16:30:00Z#/machines",
+    "steps": [{ "wait": 1200 }],
+    "settle": 700
+  }
+]

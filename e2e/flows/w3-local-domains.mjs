@@ -169,7 +169,7 @@ export const flows = [
       { expectIpc: { cmd: opener, args: { url: "https://docs.localhost/" } } },
       { go: "#/ports" },
       { waitFor: row("localhost:1313"), text: "docs.localhost" },
-      { expect: row("localhost:1313"), text: "and 2 more names" },
+      { expect: row("localhost:1313"), text: "and 3 more names" },
     ],
   },
   {

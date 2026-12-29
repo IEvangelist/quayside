@@ -1,8 +1,9 @@
 //! Root file systems for new WSL distros: downloaded into Quayside's downloads folder and checked
-//! against their pinned SHA-256 (`catalog`) before `wsl --import` reads them. A download goes to
-//! `<file>.partial` and takes its name only once its hash matches, so a cancelled or broken one
-//! leaves nothing behind. A copy already here is checked again before each use; one that doesn't
-//! match is deleted, and the error names both hashes.
+//! against their pinned SHA-256 (`catalog`), then fed to `wsl --import` through its input and
+//! checked again as they go, so a file swapped after the first check never reaches WSL whole. A
+//! download goes to `<file>.partial` and takes its name only once its hash matches, so a cancelled
+//! or broken one leaves nothing behind. A copy already here is checked again before each use; one
+//! that doesn't match is deleted, and the error names both hashes.
 
 use std::{
     io::Read,
@@ -57,6 +58,16 @@ pub fn mismatch(pinned: &Pinned, actual: &str) -> EngineError {
         message: format!("The download's SHA-256 is {actual}, not the pinned {}, so Quayside deleted it and stopped.", pinned.sha256),
         detail: Some(format!("Expected {}\nGot      {actual}\nFrom     {}", pinned.sha256, pinned.url)),
     }
+}
+
+/// What an import says when the file changed between its check and the import's end.
+pub const CHANGED: &str =
+    "The download changed while Quayside imported it, so Quayside stopped the import and deleted the file. Try again to download it afresh.";
+
+/// The error for a root file system whose SHA-256 stopped matching its pin as it streamed into the
+/// import.
+pub fn changed_while_importing(expected: &str, actual: &str) -> EngineError {
+    EngineError::Command { message: CHANGED.into(), detail: Some(format!("Expected {expected}\nGot      {actual}")) }
 }
 
 /// Downloads `pinned` into `dir` unless it's there already, reporting bytes as they arrive. Returns

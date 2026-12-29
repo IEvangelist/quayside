@@ -579,6 +579,8 @@ async fn fetch_tool(tool: Tool, pin: Pinned, target: PathBuf, token: &Cancellati
         let exe = unpack(tool, &pin, bytes)?;
         write_executable(&target, &exe)?;
         fs::write(pin_file(&target), sha256)?;
+        // What `programs` checks it against when another account could have changed it.
+        crate::programs::record(&target, &sha256_hex(&exe));
         Ok(())
     })
     .await

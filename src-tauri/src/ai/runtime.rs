@@ -241,6 +241,11 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
     let _ = fs::remove_dir_all(&dest);
     fs::rename(&staging, &dest).map_err(io_err)?;
     fs::write(dest.join(MARKER), format!("{RUNTIME_VERSION}\n{expected}\n")).map_err(io_err)?;
+    // What `programs` checks each file in it against when another account could have changed them.
+    let recorded = dest.clone();
+    if let Err(e) = tokio::task::spawn_blocking(move || crate::programs::record_dir(&recorded)).await.map_err(io_err).and_then(|r| r.map_err(io_err)) {
+        crate::telemetry::warn("ai.runtime", dest.display(), &format!("Couldn't record the runtime's files: {e}"));
+    }
     log(format!("The Copilot runtime {RUNTIME_VERSION} is ready"));
     Ok(())
 }

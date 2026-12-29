@@ -242,9 +242,15 @@ impl Ai {
 
     /// A running client for this plan's sign-in, started if needed.
     async fn client(&self, plan: &Plan) -> EngineResult<Client> {
-        let Some((exe, _)) = runtime::locate(&self.0.dir) else {
+        let Some((exe, source)) = runtime::locate(&self.0.dir) else {
             return Err(EngineError::InvalidInput("Download the Copilot runtime on the AI page first.".into()));
         };
+        // Quayside's own copy is checked whole, as `programs` says, before it starts.
+        if source == "quayside"
+            && let Some(dir) = exe.parent()
+        {
+            crate::programs::check_dir(dir).await?;
+        }
         let key = match &plan.credential {
             Credential::None => format!("byok|{}", exe.display()),
             Credential::LoggedInUser => format!("user|{}", exe.display()),

@@ -129,6 +129,12 @@ pub fn extension_scope(id: &str) -> String {
     format!("extension:{id}")
 }
 
+/// The grant scope for one action on one Linux machine: allowing Start for the session covers no
+/// Stop or Snapshot, on it or any other machine.
+pub fn machine_scope(id: &str, action: &str) -> String {
+    format!("machine:{id}:{action}")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum RespondError {
     /// Already answered, withdrawn, or never asked.
@@ -310,5 +316,18 @@ mod tests {
         assert!(grants.covers("exec_in_sandbox", &sandbox_scope("1a2b3c4d"), false));
         assert!(!grants.covers("exec_in_sandbox", &sandbox_scope("9f8e7d6c"), false), "nor another sandbox");
         assert!(!grants.covers("exec_in_sandbox", &engine_scope(EngineKind::Docker), false), "nor the engine running it");
+    }
+
+    #[test]
+    fn a_machine_grant_covers_one_action_on_one_machine() {
+        let mut grants = Grants::default();
+        grants.record("machine_action", &machine_scope("wsl/dev", "start"), Decision::AllowSession, false);
+        assert!(grants.covers("machine_action", &machine_scope("wsl/dev", "start"), false));
+        for other in ["stop", "snapshot"] {
+            assert!(!grants.covers("machine_action", &machine_scope("wsl/dev", other), false), "Start covers no {other}");
+        }
+        assert!(!grants.covers("machine_action", &machine_scope("wsl/other", "start"), false), "nor another machine");
+        grants.record("machine_action", &machine_scope("wsl/dev", "snapshot"), Decision::AllowSession, false);
+        assert!(!grants.covers("machine_action", &machine_scope("wsl/dev", "snapshot"), true), "a snapshot that deletes one asks every time");
     }
 }

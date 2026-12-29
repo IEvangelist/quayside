@@ -14,7 +14,8 @@
 //!
 //! The routes come from the container list the window already reads (`saw`), from the engine when
 //! a container starts or stops (its event stream), and when a name doesn't answer. A container's
-//! labels can't change, so each one's are read once. Nothing polls.
+//! labels can't change, so each one's are read once, beside its image's (once per image), which
+//! tell the labels the container set from the ones its image did. Nothing polls.
 
 pub mod ca;
 pub mod hosts;
@@ -197,8 +198,9 @@ struct Inner {
 struct Domains {
     inner: Mutex<Inner>,
     shared: Arc<proxy::Shared>,
-    /// Each container's `dev.quayside.domain` label, by ID; None for one without it.
-    labels: Mutex<HashMap<String, Option<String>>>,
+    /// What each container's labels say once its image's are taken out, by ID: they can't change,
+    /// so each container is read once.
+    labels: Mutex<HashMap<String, names::Labels>>,
     /// Starting, stopping and changing the authority happen one at a time.
     lifecycle: tokio::sync::Mutex<()>,
     last_refresh: Mutex<Option<Instant>>,
@@ -526,13 +528,48 @@ fn fingerprint(list: &[Container]) -> u64 {
     hasher.finish()
 }
 
-/// The `dev.quayside.domain` label in a container's inspect output, from any engine's shape.
-fn label_in(inspected: &serde_json::Value) -> Option<String> {
-    let key = names::LABEL;
+/// A container's or an image's labels in its inspect output, from any engine's shape.
+fn labels_in(inspected: &serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
     ["/Config/Labels", "/configuration/labels", "/Labels"]
         .iter()
-        .find_map(|at| inspected.pointer(at)?.get(key)?.as_str().map(str::to_string))
-        .map(|value| value.chars().take(1024).collect())
+        .find_map(|at| inspected.pointer(at).and_then(serde_json::Value::as_object))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The image a container's inspect output says it runs: its ID where the engine gives one.
+fn image_of(inspected: &serde_json::Value) -> Option<String> {
+    ["/Image", "/configuration/image/descriptor/digest", "/configuration/image/reference", "/Config/Image"]
+        .iter()
+        .find_map(|at| inspected.pointer(at).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()))
+        .map(str::to_string)
+}
+
+/// The `dev.quayside.domain` label in a container's inspect output, from any engine's shape.
+#[cfg(test)]
+fn label_in(inspected: &serde_json::Value) -> Option<String> {
+    labels_in(inspected).get(names::LABEL).and_then(serde_json::Value::as_str).map(|value| value.chars().take(1024).collect())
+}
+
+/// An image's labels, read once however many containers run it.
+type ImageLabels = Arc<tokio::sync::OnceCell<Option<serde_json::Map<String, serde_json::Value>>>>;
+
+/// What a container's labels say once its image's are taken out. None when either couldn't be
+/// read; it's asked again next time.
+async fn read_labels(backend: &Backend, id: &str, images: &Mutex<HashMap<String, ImageLabels>>) -> Option<names::Labels> {
+    let inspected = backend.inspect(ObjectType::Container, id).await.ok()?;
+    let own = labels_in(&inspected);
+    let image = image_of(&inspected)?;
+    let cell = images.lock_safe().entry(image.clone()).or_default().clone();
+    let read = cell.get_or_init(|| async { backend.inspect(ObjectType::Image, &image).await.ok().map(|v| labels_in(&v)) }).await;
+    Some(names::own_labels(&own, read.as_ref()?))
+}
+
+/// The space Parallel stacks names each of `engine`'s stacks under, by project, from Quayside's
+/// own records rather than anything a container says.
+async fn stack_spaces(engine: EngineKind) -> HashMap<String, String> {
+    let dir = data_dir();
+    tokio::task::spawn_blocking(move || crate::stacks::domain_spaces(&dir, engine)).await.unwrap_or_default()
 }
 
 async fn apply(backend: Option<&Backend>, engine: EngineKind, list: &[Container]) {
@@ -546,29 +583,31 @@ async fn apply(backend: Option<&Backend>, engine: EngineKind, list: &[Container]
             .collect()
     };
     if let Some(backend) = backend {
+        let images: Arc<Mutex<HashMap<String, ImageLabels>>> = Arc::default();
         for chunk in unknown.chunks(INSPECT_AT_ONCE) {
             let mut asks = tokio::task::JoinSet::new();
             for id in chunk {
-                let (backend, id) = (backend.clone(), id.clone());
+                let (backend, id, images) = (backend.clone(), id.clone(), images.clone());
                 asks.spawn(async move {
-                    let inspected = backend.inspect(ObjectType::Container, &id).await;
-                    (id, inspected.ok().map(|v| label_in(&v)))
+                    let labels = read_labels(&backend, &id, &images).await;
+                    (id, labels)
                 });
             }
-            for (id, label) in asks.join_all().await {
+            for (id, labels) in asks.join_all().await {
                 // A container that couldn't be read is asked again next time.
-                if let Some(label) = label {
-                    DOMAINS.labels.lock_safe().insert(id, label);
+                if let Some(labels) = labels {
+                    DOMAINS.labels.lock_safe().insert(id, labels);
                 }
             }
         }
     }
-    let labels: HashMap<String, String> = {
+    let labels: HashMap<String, names::Labels> = {
         let mut cache = DOMAINS.labels.lock_safe();
         cache.retain(|id, _| list.iter().any(|c| &c.id == id));
-        cache.iter().filter_map(|(id, label)| label.clone().map(|l| (id.clone(), l))).collect()
+        cache.clone()
     };
-    publish(build, names::build(Some(engine), list, &labels), None);
+    let stacks = if labels.values().any(|l| l.compose) { stack_spaces(engine).await } else { HashMap::new() };
+    publish(build, names::build(Some(engine), list, &names::Known { labels, stacks }), None);
 }
 
 /// Keeps `table` unless a newer build has started since `build` did, and tells the window when
@@ -985,11 +1024,15 @@ mod store_tests {
 
     #[test]
     fn labels_read_from_every_engines_inspect_shape() {
-        let docker = serde_json::json!({ "Config": { "Labels": { "dev.quayside.domain": "docs.localhost" } } });
-        let apple = serde_json::json!({ "configuration": { "labels": { "dev.quayside.domain": "api" } } });
+        let docker = serde_json::json!({ "Image": "sha256:feed", "Config": { "Image": "nginx", "Labels": { "dev.quayside.domain": "docs.localhost" } } });
+        let apple =
+            serde_json::json!({ "configuration": { "labels": { "dev.quayside.domain": "api" }, "image": { "descriptor": { "digest": "sha256:beef" } } } });
         let none = serde_json::json!({ "Config": { "Labels": null } });
         assert_eq!(label_in(&docker).as_deref(), Some("docs.localhost"));
         assert_eq!(label_in(&apple).as_deref(), Some("api"));
         assert_eq!(label_in(&none), None);
+        assert_eq!((image_of(&docker).as_deref(), image_of(&apple).as_deref(), image_of(&none)), (Some("sha256:feed"), Some("sha256:beef"), None));
+        let podman_image = serde_json::json!({ "Labels": { "maintainer": "x" } });
+        assert_eq!(labels_in(&podman_image).len(), 1, "Podman's image inspect has its labels at the top");
     }
 }

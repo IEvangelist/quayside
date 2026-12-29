@@ -173,6 +173,8 @@ export interface MachineSnapshot {
   os: string | null;
   docker: boolean;
   reason: SnapshotReason;
+  /** The file's SHA-256, taken as it was written, which restoring checks it against; none for a snapshot taken before Quayside kept one. */
+  sha256?: string | null;
 }
 
 export interface SnapshotList {

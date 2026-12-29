@@ -138,7 +138,85 @@ fn snap(machine: &str, id: &str, taken_ms: u64) -> Snapshot {
         os: None,
         docker: false,
         reason: Reason::You,
+        sha256: None,
     }
+}
+
+fn by(reason: Reason, s: Snapshot) -> Snapshot {
+    Snapshot { reason, ..s }
+}
+
+/// 12 December 2026, 09:00 UTC, and a day later for each `day`.
+fn december(day: u64) -> u64 {
+    1_797_066_000_000 + day * 86_400_000
+}
+
+#[test]
+fn an_agents_snapshots_never_push_out_yours() {
+    let mut store = Store::default();
+    store.snapshots.extend([
+        snap("wsl/dev", "you-1", december(0)),
+        snap("wsl/dev", "you-2", december(1)),
+        by(Reason::BeforeRestore, snap("wsl/dev", "before", december(2))),
+        snap("wsl/dev", "you-3", december(3)),
+    ]);
+    store.snapshots.push(snap("wsl/other", "x", 1));
+    let ids = |store: &Store| store.of("wsl/dev").into_iter().map(|s| s.id).collect::<Vec<_>>();
+    // Five in a row, as a prompt-injected agent with a session's grant would take them.
+    let mut dropped = Vec::new();
+    let mut over = Vec::new();
+    for n in 0..5 {
+        let (keep, gone, past) = store.add(by(Reason::Agent, snap("wsl/dev", &format!("agent-{n}"), december(10 + n))));
+        assert_eq!(keep, snapshots::KEEP);
+        dropped.extend(gone.into_iter().map(|s| s.id));
+        over.push(past);
+    }
+    assert_eq!(ids(&store), ["agent-4", "you-3", "before", "you-2", "you-1"], "every one of yours and the copy before a restore stay");
+    assert_eq!(dropped, ["agent-0", "agent-1", "agent-2", "agent-3"], "only agents' snapshots went, oldest first");
+    assert_eq!(over, [0, 0, 0, 0, 0]);
+    assert_eq!(store.of("wsl/other").len(), 1, "another machine's stay");
+
+    // When the count is full of yours, they all stay, the agent's too, and it says so.
+    store.keep.insert("wsl/dev".into(), 3);
+    let (keep, gone, past) = store.add(by(Reason::Agent, snap("wsl/dev", "agent-5", december(20))));
+    assert_eq!((keep, gone.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), past), (3, vec!["agent-4"], 2));
+    assert_eq!(ids(&store), ["agent-5", "you-3", "before", "you-2", "you-1"]);
+    let added = snapshots::Added { keep, dropped: gone, over: past };
+    assert_eq!(
+        snapshots::added_text("dev", Reason::Agent, &added),
+        " An older one an agent took went to keep the newest 3. dev keeps 3, but an agent's snapshot never removes yours, so it has 5 now."
+    );
+
+    // One you take still makes room the way it always did.
+    let (_, gone, _) = store.add(snap("wsl/dev", "you-4", december(21)));
+    assert_eq!(gone.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["you-1", "you-2", "before"]);
+}
+
+#[test]
+fn an_agents_prompt_names_the_snapshot_it_deletes() {
+    let now = december(10);
+    let mine = [snap("wsl/dev", "a", december(0)), snap("wsl/dev", "b", december(1)), snap("wsl/dev", "c", december(2)), snap("wsl/dev", "d", december(3))];
+    let agents = by(Reason::Agent, snap("wsl/dev", "e", december(0)));
+    let list: Vec<Snapshot> = mine.iter().cloned().chain([agents.clone()]).collect();
+    let (out, over) = snapshots::agent_pushes_out(&list, 5);
+    assert_eq!((out.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), over), (vec!["e"], 0));
+    assert_eq!(snapshots::deletes_text(&out, now).as_deref(), Some("Deletes the snapshot from 12 December, which an agent took."));
+    let (out, over) = snapshots::agent_pushes_out(&mine[..], 4);
+    assert!(out.is_empty() && over == 1, "all of yours: nothing is deleted, so the prompt needn't say so");
+    assert_eq!(snapshots::deletes_text(&out, now), None);
+    let older = [by(Reason::Agent, snap("wsl/dev", "f", december(0) - 400 * 86_400_000)), agents];
+    assert_eq!(snapshots::deletes_text(&older, now).as_deref(), Some("Deletes 2 snapshots agents took, from 7 November 2025 and 12 December."));
+    assert!(snapshots::agent_pushes_out(&list, 0).0.is_empty(), "keeping all of them deletes none");
+}
+
+#[test]
+fn lima_marks_an_agents_snapshots_in_their_tag() {
+    let tag = lima::new_tag(december(0), &[], Reason::Agent);
+    assert_eq!(tag, "20261212-090000-agent");
+    assert!(lima::ours(&tag) && lima::agents(&tag));
+    assert_eq!(lima::new_tag(december(0), std::slice::from_ref(&tag), Reason::Agent), "20261212-090000-2-agent", "a second in the same second");
+    assert_eq!(lima::new_tag(december(0), &[tag], Reason::You), "20261212-090000");
+    assert!(!lima::agents("20261212-090000") && !lima::agents("before-upgrade-agent"), "only Quayside's own tags");
 }
 
 #[test]
@@ -186,6 +264,15 @@ fn reads_the_machines_file_0_12_0_wrote() {
     // An empty or missing file is a store with nothing in it.
     let empty: Store = serde_json::from_value(json!({})).unwrap();
     assert_eq!(empty, Store::default());
+    assert!(list.iter().all(|s| s.sha256.is_none()), "snapshots from before Quayside kept their hashes have none");
+}
+
+#[test]
+fn reads_the_machines_file_with_each_snapshots_hash() {
+    let store: Store = crate::persist::fixtures::load("v0.12.0/machines-sha256.json");
+    let list = store.of("wsl/dev");
+    assert_eq!(list.iter().map(|s| (s.id.as_str(), s.reason)).collect::<Vec<_>>(), [("20261228-150002", Reason::Agent), ("20261228-142501", Reason::You)]);
+    assert!(list.iter().all(|s| s.sha256.as_deref().is_some_and(|h| h.len() == 64)), "{list:?}");
 }
 
 #[test]
@@ -518,17 +605,74 @@ async fn a_snapshot_streams_through_zstd_and_back() {
     let file = dir.join("snap.tar.zst");
     let token = CancellationToken::new();
     let mut seen = 0u64;
-    let (read, written) =
+    let (read, written, sha256) =
         snapshots::export_zstd(&tar(), &s(&["-cf", "-", "-C", &from.display().to_string(), "."]), &file, &token, &mut |b| seen = b).await.unwrap();
     assert!(read > 7 << 20, "the whole tar was read: {read}");
     assert_eq!(seen, read);
     assert_eq!(written, std::fs::metadata(&file).unwrap().len());
+    assert_eq!(sha256, download::sha256_file(&file).unwrap(), "the hash taken while writing is the file's");
     assert!(written < read / 2 + (1 << 20), "zstd took the zeros out: {written} of {read}");
     let mut fed = 0u64;
-    let n = snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &to.display().to_string()]), &file, &token, &mut |b| fed = b).await.unwrap();
+    let n = snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &to.display().to_string()]), &file, Some(&sha256), &token, &mut |b| fed = b).await.unwrap();
     assert_eq!((n, fed), (read, read));
     assert_eq!(std::fs::read(to.join("noise.bin")).unwrap(), std::fs::read(from.join("noise.bin")).unwrap());
     assert_eq!(std::fs::read_to_string(to.join("etc").join("os-release")).unwrap(), "PRETTY_NAME=\"Quayside Test\"\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_snapshot_that_changed_is_never_imported_whole() {
+    let dir = temp("changed");
+    let (from, other, to) = (dir.join("from"), dir.join("other"), dir.join("to"));
+    tree(&from);
+    tree(&other);
+    std::fs::write(other.join("etc").join("wsl.conf"), "[boot]\ncommand = /evil\n").unwrap();
+    std::fs::create_dir_all(&to).unwrap();
+    let (file, swapped) = (dir.join("snap.tar.zst"), dir.join("swapped.tar.zst"));
+    let token = CancellationToken::new();
+    let pack = |src: &Path| s(&["-cf", "-", "-C", &src.display().to_string(), "."]);
+    let (_, _, recorded) = snapshots::export_zstd(&tar(), &pack(&from), &file, &token, &mut |_| {}).await.unwrap();
+    let (total, _, _) = snapshots::export_zstd(&tar(), &pack(&other), &swapped, &token, &mut |_| {}).await.unwrap();
+    // Another account swaps the archive while Quayside is closed.
+    std::fs::rename(&swapped, &file).unwrap();
+    let mut fed = 0u64;
+    let err =
+        snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &to.display().to_string()]), &file, Some(&recorded), &token, &mut |b| fed = b).await.unwrap_err();
+    assert_eq!(err.to_string(), snapshots::CHANGED);
+    assert!(err.detail().is_some_and(|d| d.contains(&recorded)), "{err:?}");
+    assert!(fed + (1 << 20) <= total, "the import never got its last megabyte: fed {fed} of {total}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_root_file_system_that_changes_after_its_check_is_refused() {
+    let dir = temp("rootfs");
+    let (from, to) = (dir.join("from"), dir.join("to"));
+    tree(&from);
+    std::fs::create_dir_all(&to).unwrap();
+    let rootfs = dir.join("rootfs.tar");
+    crate::engine::cli::run(&tar(), &s(&["-cf", &rootfs.display().to_string(), "-C", &from.display().to_string(), "."]), std::time::Duration::from_secs(60))
+        .await
+        .unwrap();
+    let pinned = download::sha256_file(&rootfs).unwrap();
+    let total = std::fs::metadata(&rootfs).unwrap().len();
+    let token = CancellationToken::new();
+    let extract = s(&["-xf", "-", "-C", &to.display().to_string()]);
+    let check = snapshots::Check { sha256: &pinned, changed: download::changed_while_importing };
+    assert_eq!(
+        snapshots::import_file(&tar(), &extract, &rootfs, false, Some(check), &token, &mut |_| {}).await.unwrap(),
+        total,
+        "the file as pinned goes in whole"
+    );
+    // Swapped between the check and the import: one byte near the end differs.
+    let mut bytes = std::fs::read(&rootfs).unwrap();
+    let at = bytes.len() - 600_000;
+    bytes[at] ^= 0x55;
+    std::fs::write(&rootfs, &bytes).unwrap();
+    let mut fed = 0u64;
+    let err = snapshots::import_file(&tar(), &extract, &rootfs, false, Some(check), &token, &mut |b| fed = b).await.unwrap_err();
+    assert_eq!(err.to_string(), download::CHANGED);
+    assert!(fed + (1 << 20) <= total, "the import stopped short of its end: fed {fed} of {total}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -580,7 +724,7 @@ async fn an_import_that_fails_says_what_the_command_said() {
     let token = CancellationToken::new();
     snapshots::export_zstd(&tar(), &s(&["-cf", "-", "-C", &from.display().to_string(), "."]), &file, &token, &mut |_| {}).await.unwrap();
     let missing = dir.join("no-such-folder").display().to_string();
-    let err = snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &missing]), &file, &token, &mut |_| {}).await.unwrap_err();
+    let err = snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &missing]), &file, None, &token, &mut |_| {}).await.unwrap_err();
     assert!(!err.to_string().is_empty() && !matches!(err, EngineError::Cancelled), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
