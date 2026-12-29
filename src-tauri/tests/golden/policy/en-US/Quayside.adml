@@ -20,6 +20,8 @@
       <string id="Rule_hidden">Hidden</string>
       <string id="features_resource_saver">Resource saver</string>
       <string id="features_resource_saver_Help">Stops an engine after it sits idle and starts it again when a container, the Docker API or Quayside needs it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.resource-saver.</string>
+      <string id="features_local_domains">Local domains and HTTPS</string>
+      <string id="features_local_domains_Help">Opens containers at names such as web.shop.localhost over HTTPS, with a certificate authority that signs only .localhost names. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.local-domains.</string>
       <string id="features_parallel_stacks">Parallel stacks</string>
       <string id="features_parallel_stacks_Help">Gives Compose files in git worktrees their own project names and host ports, so branches run side by side. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.parallel-stacks.</string>
       <string id="features_change_timeline">Change timeline</string>
@@ -197,6 +199,7 @@
     </stringTable>
     <presentationTable>
       <presentation id="features_resource_saver"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_local_domains"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_parallel_stacks"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_change_timeline"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_log_alerts"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>

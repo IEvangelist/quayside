@@ -33,6 +33,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_local_domains" class="Both" displayName="$(string.features_local_domains)" explainText="$(string.features_local_domains_Help)" presentation="$(presentation.features_local_domains)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="local-domains" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_parallel_stacks" class="Both" displayName="$(string.features_parallel_stacks)" explainText="$(string.features_parallel_stacks_Help)" presentation="$(presentation.features_parallel_stacks)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />
