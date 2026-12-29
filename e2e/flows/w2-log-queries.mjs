@@ -216,7 +216,8 @@ export const flows = [
       { go: "#/settings?section=log-alerts" },
       { expect: { text: /^A rule watches a container's or an app's logs for a query/ } },
       { click: { role: "button", name: "Turn On in Labs", within: "#settings-log-alerts" } },
-      { expectUrl: /#\/settings\?section=labs&confirm=log-alerts$/ },
+      // Labs drops `confirm` from the address once the confirmation opens.
+      { expectUrl: /#\/settings\?section=labs(&confirm=log-alerts)?$/ },
       { expect: { role: "group", name: "Turn on Log alert rules?" } },
       { expect: { text: "Follows the logs your rules name in the background" } },
       { expect: { text: "Calls a rule's webhook over HTTPS when it fires" } },

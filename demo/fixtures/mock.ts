@@ -2,6 +2,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { dispatch } from "./handlers";
 import { ipcLog } from "./params";
+import { heard, internals } from "./plumbing";
 
 /** One IPC call the UI made: `seq` orders them, `t` is milliseconds since the page loaded. */
 export interface IpcCall {
@@ -54,4 +55,13 @@ export function installMocks({ log = ipcLog }: { log?: boolean } = {}) {
     },
     { shouldMockEvents: true },
   );
+  // The mock answers `listen` itself; note each one, so fixtures can send an event once it's heard.
+  const mocked = internals();
+  const invoke = mocked.invoke;
+  mocked.invoke = (cmd, args, options) => {
+    const result = invoke(cmd, args, options);
+    const event = (args as { event?: unknown } | undefined)?.event;
+    if (cmd === "plugin:event|listen" && typeof event === "string") heard(event);
+    return result;
+  };
 }

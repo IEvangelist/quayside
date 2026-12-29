@@ -15,7 +15,7 @@ import type { FeaturesView } from "../../../src/lib/features";
 import type { Insight } from "../../../src/lib/insights";
 import type { AlertDraft, AlertFiring, AlertRule, AlertRuleView, AlertsView, AlertWhen, WebhookDelivery } from "../../../src/lib/logalerts";
 import { lex, type FeedSpec, type FieldCatalog, type FieldInfo, type LogSummary, type QueryScope, type SavedQuery, type Token, type TopValue, type TopValues } from "../../../src/lib/logquery";
-import { internals, type Handler } from "../plumbing";
+import { internals, whenListening, type Handler } from "../plumbing";
 import { MIN } from "../util";
 import { scenario } from "../world";
 import type { DemoFlag } from "./w0-flags-policy";
@@ -679,8 +679,8 @@ function dryRun(when: AlertWhen, times: number[], from: number, to: number): num
 }
 
 if (scenario === "w2-log-queries-fired") {
-  // The rule fires a little after the demo loads, so the toast shows over whatever page is open.
-  window.setTimeout(() => {
+  // The rule fires a little after the app starts listening for firings, so the toast shows over whatever page is open.
+  void whenListening("log-alerts://fired").then(() => window.setTimeout(() => {
     const firing = checkoutFiring(Date.now());
     const rule = rules.find((r) => r.id === "r-checkout");
     if (rule) {
@@ -689,7 +689,7 @@ if (scenario === "w2-log-queries-fired") {
     }
     void internals().invoke("plugin:event|emit", { event: "log-alerts://fired", payload: firing });
     void internals().invoke("plugin:event|emit", { event: "log-alerts://changed", payload: null });
-  }, 2_500);
+  }, 1_000));
 }
 
 /** The insight a rule that fired in the last hour leaves, for demo/fixtures/insights.ts. */

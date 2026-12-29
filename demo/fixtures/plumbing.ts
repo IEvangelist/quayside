@@ -11,7 +11,7 @@ export type Handler = (args: Args) => unknown;
 
 interface Internals {
   runCallback: (id: number, data: unknown) => void;
-  invoke: (cmd: string, args?: unknown) => Promise<unknown>;
+  invoke: (cmd: string, args?: unknown, options?: unknown) => Promise<unknown>;
 }
 export const internals = () => (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
 
@@ -29,6 +29,20 @@ export function sender<T>(channel: unknown) {
 
 export const cancelled: EngineErrorPayload = { code: "cancelled", message: "Cancelled", detail: null };
 export const jobs = new Map<string, () => void>();
+
+const listening = new Set<string>();
+const waiting = new Map<string, (() => void)[]>();
+/** Called by the IPC mock for each `listen` the window makes. */
+export function heard(event: string) {
+  listening.add(event);
+  for (const resolve of waiting.get(event) ?? []) resolve();
+  waiting.delete(event);
+}
+/** Resolves once something in the window listens for `event`, so an event the demo sends isn't lost. */
+export function whenListening(event: string): Promise<void> {
+  if (listening.has(event)) return Promise.resolve();
+  return new Promise((resolve) => waiting.set(event, [...(waiting.get(event) ?? []), resolve]));
+}
 
 /** A cancellable job: `body` starts work and returns its cleanup. */
 export function job<T>(jobId: string | undefined, body: (resolve: (value: T) => void, reject: (error: EngineErrorPayload) => void) => () => void): Promise<T> {
