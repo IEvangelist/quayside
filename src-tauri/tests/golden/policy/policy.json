@@ -3,6 +3,7 @@
   "features": {
     "resource-saver": "off",
     "local-domains": "off",
+    "microvm-sandboxes": "off",
     "windows-containers": "off",
     "usb-devices": "off",
     "parallel-stacks": "off",

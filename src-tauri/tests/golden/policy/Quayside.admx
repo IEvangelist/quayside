@@ -44,6 +44,17 @@
         </enum>
       </elements>
     </policy>
+    <policy name="features_microvm_sandboxes" class="Both" displayName="$(string.features_microvm_sandboxes)" explainText="$(string.features_microvm_sandboxes_Help)" presentation="$(presentation.features_microvm_sandboxes)" key="Software\Policies\Quayside\Features">
+      <parentCategory ref="Features" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <enum id="Rule" valueName="microvm-sandboxes" required="true">
+          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="features_windows_containers" class="Both" displayName="$(string.features_windows_containers)" explainText="$(string.features_windows_containers_Help)" presentation="$(presentation.features_windows_containers)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />

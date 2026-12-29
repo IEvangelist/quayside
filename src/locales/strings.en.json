@@ -94,6 +94,123 @@
 			"windowsPath": "Use an absolute path inside the container, like C:\\data."
 		}
 	},
+	"sandboxDetail": {
+		"facts": {
+			"disk": "Disk",
+			"diskNew": "Made when it first starts",
+			"diskUsed": "{{used}} written of {{size}} GB",
+			"kernelVm": "{{kernel}}, in its own microVM",
+			"limits": "Limits",
+			"limitsEngine": "The engine's",
+			"machine": "Machine"
+		},
+		"machine": {
+			"apply": "Apply",
+			"changed": "Changed {{name}}'s machine",
+			"cpus": "CPUs",
+			"disk": "Its disk holds {{size}} GB and takes {{used}} on this computer, only what's written to it.",
+			"diskNew": "Its disk holds {{size}} GB and takes nothing on this computer until it's written to.",
+			"form": "Its machine",
+			"memory": "Memory (MB)",
+			"memoryRange": "From 256 to 65536",
+			"pending": "A running VM keeps the CPUs and memory it started with. Stop and start {{name}} to apply them.",
+			"pendingTitle": "It takes these when it next starts",
+			"title": "Its Machine",
+			"unchanged": "Its machine didn't change"
+		},
+		"meta": {
+			"booted": "Booted in {{seconds}} s",
+			"bootedTitle": "From starting its VM to its guest agent answering"
+		},
+		"snapshots": {
+			"delete": "Delete Snapshot",
+			"deleteContainer": "Its image is deleted. The sandbox as it is now stays.",
+			"deleteTitle": "Delete snapshot {{id}}?",
+			"deleteVm": "Its copy of the disk is deleted. The sandbox as it is now stays.",
+			"restoreContainer": "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are.",
+			"restoreVm": "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are.",
+			"startFirst": "Start {{name}} to take a snapshot: it's read from inside.",
+			"startOnce": "Start {{name}} once first, to make its disk.",
+			"stopFirst": "Stop {{name}} to take a snapshot: a microVM's is a copy of its disk, taken while it's off.",
+			"take": "Take Snapshot…",
+			"takeContainer": "Copies its disk into an image on {{engine}}. It keeps running while it's copied; its progress shows in Activity.",
+			"takeVm": "Copies its disk, only what's written to it. Its progress shows in Activity."
+		}
+	},
+	"sandboxes": {
+		"delete": {
+			"container": "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+			"vm": "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
+		},
+		"empty": {
+			"make": "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty.",
+			"needs": "Sandboxes need a runtime that gives containers their own kernel.",
+			"needsVm": "Sandboxes need a runtime that gives containers their own kernel, or microVMs set up above."
+		},
+		"lede": {
+			"containers": "A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it.",
+			"withVms": "A sandbox is a container on its own kernel, or a microVM of its own, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it."
+		},
+		"limits": {
+			"cpus": "CPUs",
+			"cpusHint": "Like 2",
+			"memory": "Memory (MB)",
+			"memoryHint": "Like 4096",
+			"none": "No limit",
+			"pids": "Processes",
+			"pidsHint": "Like 2048",
+			"swap": "Swap (MB)",
+			"swapHint": "0 for none"
+		},
+		"microvm": {
+			"blockedOff": "Turn on microVM sandboxes in Labs",
+			"blockedSetup": "Finish microVM setup",
+			"cpusRange": "A microVM takes 1, 2, 4 or 8 CPUs.",
+			"diskRange": "A microVM's disk runs from 1 to 256 GB.",
+			"memoryRange": "A microVM's memory runs from 256 MB to 64 GB.",
+			"noDevcontainer": "A microVM starts from NVX's Ubuntu, so it can't use a devcontainer.json's image or Dockerfile.",
+			"noPython": "{{agent}} installs with pip, and a microVM's Ubuntu has no Python.",
+			"off": {
+				"one": "{{names}} runs in a microVM of its own, which starts again once microVM sandboxes are on.",
+				"other": "{{names}} run in microVMs of their own, which start again once microVM sandboxes are on."
+			},
+			"offTitle": "microVM sandboxes are off",
+			"offer": "On Windows, a sandbox can run in a small VM of its own, with its own Linux kernel and no container engine.",
+			"offerTitle": "Run sandboxes in microVMs",
+			"turnOn": "Turn On in Labs"
+		},
+		"new": {
+			"disk": "Disk (GB)",
+			"diskHint": "Takes only what's written",
+			"hostsGateway": "One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's egress gateway. A host it tries and can't reach asks you while it runs.",
+			"hostsVm": "One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's proxy on this computer. A host it tries and can't reach asks you while it runs.",
+			"image": "Image",
+			"imageHint": "Any image with /bin/sh. The sandbox keeps its own disk until you delete it.",
+			"inVm": "In a microVM on this PC.",
+			"kernel": "Kernel",
+			"limits": "Limits",
+			"machine": "Its machine",
+			"memoryRange": "From 256 to 65536",
+			"more": "More: ports, limits and folders",
+			"moreVm": "More: ports, its machine and folders",
+			"noImage": "Enter an image.",
+			"noKernel": "Nothing here gives this sandbox its own kernel.",
+			"onEngine": "On {{engine}}.",
+			"pickHint": "Start from an agent, a devcontainer.json or nothing.",
+			"reviewHint": "You review what it can reach before it starts.",
+			"runtime": "Runtime",
+			"vmImage": "A microVM starts from NVX's {{userland}} with {{kernel}}, and keeps what it writes on a disk of its own.",
+			"vmKernel": "A small VM of its own on Windows Hypervisor Platform, with its own disk and no container engine.",
+			"vmRefused": "{{kernel}} isn't offered: {{reason}}"
+		},
+		"steps": {
+			"boot": "Boot its microVM",
+			"container": "Start the sandbox on its own kernel",
+			"disk": "Make its disk",
+			"gateway": "Start the egress gateway",
+			"proxy": "Start its egress proxy"
+		}
+	},
 	"settings": {
 		"appearance": {
 			"accent": {

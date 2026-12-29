@@ -6,6 +6,7 @@ import { engineNames, type EngineErrorPayload, type Sandbox } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatRelative } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { platform } from "../lib/platform";
 import { EGRESS_KEY, KEYS_KEY, PRESETS_KEY, egressSentence, sandboxApi, sandboxesKey, stepTitle, type EgressAnswer, type EgressRequest, type RunStep } from "../lib/sandboxes";
 import { StepRow } from "./NetDiag";
@@ -116,19 +117,20 @@ export function EgressCards({ requests }: { requests: EgressRequest[] }) {
 
 /** A start's stages as Trace a Request's step timeline: each lamp, title and its latest line. */
 export function StartSteps({ steps, sandbox, agentName, running }: { steps: RunStep[]; sandbox: Pick<Sandbox, "name" | "image" | "preset" | "install" | "isolation">; agentName: string | null; running: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <ol className="steps trace-steps sandbox-steps" aria-label={`Starting ${sandbox.name}`} aria-busy={running || undefined}>
       {steps.map((s, i) => {
         const status = s.status;
         const summary = s.error ?? (status === "running" ? (s.lines.at(-1) ?? "Working…") : status === "pass" ? "Done" : "");
-        const evidence = s.lines.length > 1 ? [{ command: s.step === "install" ? (sandbox.install ?? "") : stepTitle(s.step, sandbox, agentName), output: s.lines.join("\n") }] : [];
+        const evidence = s.lines.length > 1 ? [{ command: s.step === "install" ? (sandbox.install ?? "") : stepTitle(s.step, sandbox, agentName, t), output: s.lines.join("\n") }] : [];
         const elapsedMs = s.endedMs ? s.endedMs - s.startedMs : null;
         return (
           <StepRow
             key={s.step}
             index={i + 1}
-            step={{ status, title: stepTitle(s.step, sandbox, agentName), summary, explanation: null, evidence, elapsedMs }}
+            step={{ status, title: stepTitle(s.step, sandbox, agentName, t), summary, explanation: null, evidence, elapsedMs }}
             open={open[s.step] ?? (status === "fail" && evidence.length > 0)}
             onToggle={() => setOpen((o) => ({ ...o, [s.step]: !(o[s.step] ?? (status === "fail" && evidence.length > 0)) }))}
           />

@@ -6,6 +6,7 @@ import { api, call, type EngineKind, type NewSandbox, type Sandbox, type Sandbox
 export { isolationLabels, isolationOfRuntime, isolatingRuntime, kernelText, runtimeLabel } from "./isolation";
 import { useActiveKind } from "./engine";
 import { formatBytes, pluralize } from "./format";
+import { t, t as windowT, type Translate } from "./i18n";
 import { bindListener } from "./listen";
 
 export const sandboxesKey = (engine: EngineKind) => [engine, "sandboxes"];
@@ -375,9 +376,11 @@ export const MICROVM_CPUS = [1, 2, 4, 8] as const;
 
 /** What's wrong with a microVM's CPUs, memory and disk as typed, matching `microvm::check_limits` and `microvm::settings`. */
 export function microvmProblem(limits: SandboxLimits, diskGb: number | null): string | null {
-  if (limits.cpus != null && !(MICROVM_CPUS as readonly number[]).includes(limits.cpus)) return "A microVM takes 1, 2, 4 or 8 CPUs.";
-  if (limits.memoryMb != null && !(Number.isInteger(limits.memoryMb) && limits.memoryMb >= 256 && limits.memoryMb <= 65_536)) return "A microVM's memory runs from 256 MB to 64 GB.";
-  if (diskGb != null && !(Number.isInteger(diskGb) && diskGb >= 1 && diskGb <= 256)) return "A microVM's disk runs from 1 to 256 GB.";
+  if (limits.cpus != null && !(MICROVM_CPUS as readonly number[]).includes(limits.cpus)) return t("sandboxes.microvm.cpusRange", "A microVM takes 1, 2, 4 or 8 CPUs.");
+  if (limits.memoryMb != null && !(Number.isInteger(limits.memoryMb) && limits.memoryMb >= 256 && limits.memoryMb <= 65_536)) {
+    return t("sandboxes.microvm.memoryRange", "A microVM's memory runs from 256 MB to 64 GB.");
+  }
+  if (diskGb != null && !(Number.isInteger(diskGb) && diskGb >= 1 && diskGb <= 256)) return t("sandboxes.microvm.diskRange", "A microVM's disk runs from 1 to 256 GB.");
   return null;
 }
 
@@ -490,8 +493,13 @@ export function applyStep(steps: RunStep[], s: SandboxStep, now: number): RunSte
   return at >= 0 ? steps.map((r, i) => (i === at ? next : r)) : [...steps, next];
 }
 
-/** What each start stage says in the step timeline. A microVM boots and has a proxy instead of a gateway. */
-export function stepTitle(step: SandboxStepKind, sandbox: Pick<Sandbox, "image" | "preset" | "install"> & { isolation?: Sandbox["isolation"] }, agentName: string | null): string {
+/** What each start stage says in the step timeline. A microVM boots and has a proxy instead of a gateway. A component passes its `useT()`. */
+export function stepTitle(
+  step: SandboxStepKind,
+  sandbox: Pick<Sandbox, "image" | "preset" | "install"> & { isolation?: Sandbox["isolation"] },
+  agentName: string | null,
+  t: Translate = windowT,
+): string {
   const vm = sandbox.isolation === "microVm";
   switch (step) {
     case "build":
@@ -499,11 +507,11 @@ export function stepTitle(step: SandboxStepKind, sandbox: Pick<Sandbox, "image" 
     case "pull":
       return `Pull ${sandbox.image}`;
     case "disk":
-      return "Make its disk";
+      return t("sandboxes.steps.disk", "Make its disk");
     case "gateway":
-      return vm ? "Start its egress proxy" : "Start the egress gateway";
+      return vm ? t("sandboxes.steps.proxy", "Start its egress proxy") : t("sandboxes.steps.gateway", "Start the egress gateway");
     case "container":
-      return vm ? "Boot its microVM" : "Start the sandbox on its own kernel";
+      return vm ? t("sandboxes.steps.boot", "Boot its microVM") : t("sandboxes.steps.container", "Start the sandbox on its own kernel");
     case "ports":
       return "Open its ports on 127.0.0.1";
     case "install":

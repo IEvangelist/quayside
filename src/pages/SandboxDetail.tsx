@@ -17,6 +17,7 @@ import { api, engineNames, type EngineErrorPayload, type Sandbox, type SandboxLi
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { isMicrovm, machineSummary, MICROVM_DEFAULTS } from "../lib/microvm";
 import { applyStep, limitsProblem, limitsSummary, MICROVM_CPUS, microvmProblem, networkSummary, portProblem, runtimeLabel, sandboxApi, sandboxesKey, useEgressRequests, useSandboxes, type RunStep } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
@@ -114,6 +115,7 @@ const field = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
 /** A microVM's CPUs and memory, which its VM takes when it next starts. */
 function MachineSection({ sandbox }: { sandbox: Sandbox }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -127,46 +129,51 @@ function MachineSection({ sandbox }: { sandbox: Sandbox }) {
     try {
       const s = await sandboxApi.limits(engine, sandbox.id, limits);
       client.setQueryData<Sandbox[]>(sandboxesKey(engine), (list) => list?.map((x) => (x.id === s.id ? s : x)));
-      notify({ tone: "ok", title: `Changed ${sandbox.name}'s machine` }, "success");
+      notify({ tone: "ok", title: t("sandboxDetail.machine.changed", "Changed {{name}}'s machine", { name: sandbox.name }) }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "Its machine didn't change", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.machine.unchanged", "Its machine didn't change"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(false);
     }
   };
+  const cpusLabel = t("sandboxDetail.machine.cpus", "CPUs");
   return (
-    <Section title="Its Machine">
+    <Section title={t("sandboxDetail.machine.title", "Its Machine")}>
       <form
         className="sandbox-limits"
-        aria-label="Its machine"
+        aria-label={t("sandboxDetail.machine.form", "Its machine")}
         onSubmit={(event) => {
           event.preventDefault();
           if (!problem) void apply();
         }}
       >
         <div className="field">
-          <span className="field-label-sm">CPUs</span>
-          <Segmented<string> label="CPUs" value={cpus} onChange={setCpus} options={MICROVM_CPUS.map((n) => ({ id: String(n), label: String(n) }))} />
+          <span className="field-label-sm">{cpusLabel}</span>
+          <Segmented<string> label={cpusLabel} value={cpus} onChange={setCpus} options={MICROVM_CPUS.map((n) => ({ id: String(n), label: String(n) }))} />
         </div>
         <TextField className="field" value={memory} onChange={setMemory} name="sandbox-memory">
-          <Label className="field-label-sm">Memory (MB)</Label>
+          <Label className="field-label-sm">{t("sandboxDetail.machine.memory", "Memory (MB)")}</Label>
           <Input className="input mono" inputMode="numeric" placeholder={String(MICROVM_DEFAULTS.memoryMb)} />
           <Text slot="description" className="field-description">
-            From 256 to 65536
+            {t("sandboxDetail.machine.memoryRange", "From 256 to 65536")}
           </Text>
         </TextField>
         <Button type="submit" icon={Gauge} isPending={pending} isDisabled={!!problem}>
-          Apply
+          {t("sandboxDetail.machine.apply", "Apply")}
         </Button>
       </form>
       {problem && <p className="field-error">{problem}</p>}
       {sandbox.limitsPending && (
-        <Banner tone="info" icon={Gauge} title="It takes these when it next starts" quiet>
-          {`A running VM keeps the CPUs and memory it started with. Stop and start ${sandbox.name} to apply them.`}
+        <Banner tone="info" icon={Gauge} title={t("sandboxDetail.machine.pendingTitle", "It takes these when it next starts")} quiet>
+          {t("sandboxDetail.machine.pending", "A running VM keeps the CPUs and memory it started with. Stop and start {{name}} to apply them.", { name: sandbox.name })}
         </Banner>
       )}
       <p className="setting-hint">
-        {sandbox.vm ? `Its disk holds ${sandbox.vm.diskGb} GB and takes ${sandbox.vm.diskBytes != null ? formatBytes(sandbox.vm.diskBytes) : "nothing yet"} on this computer, only what's written to it.` : ""}
+        {sandbox.vm == null
+          ? ""
+          : sandbox.vm.diskBytes != null
+            ? t("sandboxDetail.machine.disk", "Its disk holds {{size}} GB and takes {{used}} on this computer, only what's written to it.", { size: String(sandbox.vm.diskGb), used: formatBytes(sandbox.vm.diskBytes) })
+            : t("sandboxDetail.machine.diskNew", "Its disk holds {{size}} GB and takes nothing on this computer until it's written to.", { size: String(sandbox.vm.diskGb) })}
       </p>
     </Section>
   );
@@ -256,6 +263,7 @@ function KeysSection({ sandbox }: { sandbox: Sandbox }) {
 
 /** Snapshots of its disk, newest first: take one, restore one, delete one. */
 function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { runTask, notify } = useActivity();
@@ -282,8 +290,8 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
     const ok = await confirm({
       title: `Restore ${sandbox.name} to snapshot ${id}?`,
       body: vm
-        ? "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are."
-        : "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are.",
+        ? t("sandboxDetail.snapshots.restoreVm", "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are.")
+        : t("sandboxDetail.snapshots.restoreContainer", "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are."),
       confirmLabel: "Restore",
     });
     if (!ok) return;
@@ -299,7 +307,11 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
     }
   };
   const remove = async (id: string) => {
-    const ok = await confirm({ title: `Delete snapshot ${id}?`, body: vm ? "Its copy of the disk is deleted. The sandbox as it is now stays." : "Its image is deleted. The sandbox as it is now stays.", confirmLabel: "Delete Snapshot" });
+    const ok = await confirm({
+      title: t("sandboxDetail.snapshots.deleteTitle", "Delete snapshot {{id}}?", { id }),
+      body: vm ? t("sandboxDetail.snapshots.deleteVm", "Its copy of the disk is deleted. The sandbox as it is now stays.") : t("sandboxDetail.snapshots.deleteContainer", "Its image is deleted. The sandbox as it is now stays."),
+      confirmLabel: t("sandboxDetail.snapshots.delete", "Delete Snapshot"),
+    });
     if (!ok) return;
     try {
       await sandboxApi.snapshotDelete(engine, sandbox.id, id);
@@ -323,14 +335,18 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
         <p className="muted toolbar-text">A snapshot keeps everything on the sandbox's own disk. Shared folders stay on this computer and aren't in it.</p>
         <span className="toolbar-spacer" />
         <Button variant="primary" icon={Camera} isDisabled={!canTake || !!restoring} onPress={() => setTaking(true)}>
-          Take Snapshot…
+          {t("sandboxDetail.snapshots.take", "Take Snapshot…")}
         </Button>
       </div>
       {!canTake &&
         (vm ? (
-          <p className="setting-hint">{running ? `Stop ${sandbox.name} to take a snapshot: a microVM's is a copy of its disk, taken while it's off.` : `Start ${sandbox.name} once first, to make its disk.`}</p>
+          <p className="setting-hint">
+            {running
+              ? t("sandboxDetail.snapshots.stopFirst", "Stop {{name}} to take a snapshot: a microVM's is a copy of its disk, taken while it's off.", { name: sandbox.name })
+              : t("sandboxDetail.snapshots.startOnce", "Start {{name}} once first, to make its disk.", { name: sandbox.name })}
+          </p>
         ) : (
-          <p className="setting-hint">Start {sandbox.name} to take a snapshot: it's read from inside.</p>
+          <p className="setting-hint">{t("sandboxDetail.snapshots.startFirst", "Start {{name}} to take a snapshot: it's read from inside.", { name: sandbox.name })}</p>
         ))}
       {restoring && (
         <Banner tone="info" icon={RotateCcw} title={`Restoring snapshot ${restoring.id}…`} quiet>
@@ -374,8 +390,8 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
       >
         <p className="muted" style={{ margin: 0 }}>
           {vm
-            ? "Copies its disk, only what's written to it. Its progress shows in Activity."
-            : `Copies its disk into an image on ${engineNames[sandbox.engine]}. It keeps running while it's copied; its progress shows in Activity.`}
+            ? t("sandboxDetail.snapshots.takeVm", "Copies its disk, only what's written to it. Its progress shows in Activity.")
+            : t("sandboxDetail.snapshots.takeContainer", "Copies its disk into an image on {{engine}}. It keeps running while it's copied; its progress shows in Activity.", { engine: engineNames[sandbox.engine] })}
         </p>
         <TextField className="field" value={note} onChange={setNote} name="snapshot-note" autoFocus>
           <Label className="field-label">Note</Label>
@@ -424,6 +440,7 @@ function TerminalTab({ sandbox, visible, agentName, mode, onModeChange }: { sand
 }
 
 export function SandboxDetailPage() {
+  const t = useT();
   const { id: raw = "" } = useParams();
   const id = decodeURIComponent(raw);
   const [params, setParams] = useSearchParams();
@@ -484,8 +501,8 @@ export function SandboxDetailPage() {
     const ok = await confirm({
       title: `Delete ${sandbox.name}?`,
       body: isMicrovm(sandbox)
-        ? "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
-        : "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+        ? t("sandboxes.delete.vm", "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.")
+        : t("sandboxes.delete.container", "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."),
       confirmLabel: "Delete Sandbox",
     });
     if (!ok) return;
@@ -531,7 +548,11 @@ export function SandboxDetailPage() {
               {agentName && <span className="agent-chip">{agentName}</span>}
               {sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
               <MetaItem>{runtimeLabel(sandbox.isolation, sandbox.runtime)}</MetaItem>
-              {running && sandbox.vm?.bootMs != null && <MetaItem title="From starting its VM to its guest agent answering">{`Booted in ${(sandbox.vm.bootMs / 1000).toFixed(1)} s`}</MetaItem>}
+              {running && sandbox.vm?.bootMs != null && (
+                <MetaItem title={t("sandboxDetail.meta.bootedTitle", "From starting its VM to its guest agent answering")}>
+                  {t("sandboxDetail.meta.booted", "Booted in {{seconds}} s", { seconds: (sandbox.vm.bootMs / 1000).toFixed(1) })}
+                </MetaItem>
+              )}
               <MetaItem title={formatDateTime(sandbox.createdMs / 1000)}>Made {formatRelative(sandbox.createdMs / 1000)}</MetaItem>
             </>
           }
@@ -591,7 +612,7 @@ export function SandboxDetailPage() {
             </span>
           </Fact>
           <Fact icon={Cpu} label="Kernel">
-            {sandbox.vm ? `${sandbox.vm.kernel}, in its own microVM` : runtimeLabel(sandbox.isolation, sandbox.runtime)}
+            {sandbox.vm ? t("sandboxDetail.facts.kernelVm", "{{kernel}}, in its own microVM", { kernel: sandbox.vm.kernel }) : runtimeLabel(sandbox.isolation, sandbox.runtime)}
           </Fact>
           <Fact icon={Globe} label="Network">
             {networkSummary(sandbox.network)}
@@ -606,12 +627,16 @@ export function SandboxDetailPage() {
               <span className="subtle">None open</span>
             )}
           </Fact>
-          <Fact icon={Gauge} label={sandbox.vm ? "Machine" : "Limits"}>
-            {sandbox.vm ? machineSummary(sandbox.vm) : (limitsSummary(sandbox.limits) ?? <span className="subtle">The engine's</span>)}
+          <Fact icon={Gauge} label={sandbox.vm ? t("sandboxDetail.facts.machine", "Machine") : t("sandboxDetail.facts.limits", "Limits")}>
+            {sandbox.vm ? machineSummary(sandbox.vm) : (limitsSummary(sandbox.limits) ?? <span className="subtle">{t("sandboxDetail.facts.limitsEngine", "The engine's")}</span>)}
           </Fact>
           {sandbox.vm && (
-            <Fact icon={HardDrive} label="Disk">
-              {sandbox.vm.diskBytes != null ? `${formatBytes(sandbox.vm.diskBytes)} written of ${sandbox.vm.diskGb} GB` : <span className="subtle">Made when it first starts</span>}
+            <Fact icon={HardDrive} label={t("sandboxDetail.facts.disk", "Disk")}>
+              {sandbox.vm.diskBytes != null ? (
+                t("sandboxDetail.facts.diskUsed", "{{used}} written of {{size}} GB", { used: formatBytes(sandbox.vm.diskBytes), size: String(sandbox.vm.diskGb) })
+              ) : (
+                <span className="subtle">{t("sandboxDetail.facts.diskNew", "Made when it first starts")}</span>
+              )}
             </Fact>
           )}
           {sandbox.keys.length > 0 && (
