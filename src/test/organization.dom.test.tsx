@@ -100,7 +100,7 @@ describe("Settings > Organization", () => {
 
     expect(org.getByRole("button", { name: "Create Offline Bundle…" })).toBeTruthy();
     expect(org.getByRole("button", { name: "Export Templates…" })).toBeTruthy();
-    expect(org.getByText(/tools\.contoso\.com/)).toBeTruthy();
+    expect(org.getByText((_, el) => el?.children.length === 0 && (el.textContent ?? "").includes("tools.contoso.com"))).toBeTruthy();
   }, 30_000);
 });
 
