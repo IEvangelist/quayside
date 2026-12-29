@@ -292,8 +292,12 @@ jobs:
           if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $env:VERSION) { throw "$exe is version $($info.FileVersion), not $env:VERSION." }
           # 7-Zip unpacks the NSIS installer's plugins and uninstaller next to the app, and pre_install
           # removes them. Scoop adds its own manifest and install record (scoop-manifest.json and
-          # scoop-install.json; manifest.json and install.json in older versions).
-          $extra = Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -ne 'quayside.exe' -and $_.Name -notmatch '^(scoop-)?(manifest|install)\.json$' }
+          # scoop-install.json; manifest.json and install.json in older versions). The app's own
+          # resources sit beside it: bin\quayside.cmd for the command line and the WSL relay.
+          foreach ($file in 'bin\quayside.cmd', 'wsl-relay\quayside-wsl-relay') {
+            if (!(Test-Path (Join-Path $dir $file))) { throw "Scoop didn't put $file in $dir." }
+          }
+          $extra = Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -notin 'quayside.exe', 'bin', 'wsl-relay' -and $_.Name -notmatch '^(scoop-)?(manifest|install)\.json$' }
           if ($extra) { throw "Unexpected files in ${dir}: $($extra.Name -join ', ')" }
           $shortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Scoop Apps\Quayside.lnk'
           if (!(Test-Path $shortcut)) { throw "Scoop didn't add $shortcut." }
