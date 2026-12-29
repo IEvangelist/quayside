@@ -86,9 +86,10 @@ fn no_other_account(path: &Path) -> bool {
 
 fn lets_in_only(path: &Path, also: impl Fn(&str) -> bool) -> bool {
     let user = crate::mcp::pipe::current_user_sid().unwrap();
+    let name = crate::places::acl::sddl_name(&user).unwrap();
     let sddl = crate::places::acl::read(path).unwrap();
     let sids: Vec<&str> = sddl.split('(').skip(1).filter_map(|ace| ace.trim_end_matches(')').split(';').nth(5)).collect();
-    let ours = !sids.is_empty() && sids.iter().all(|sid| *sid == user || *sid == "SY" || *sid == "BA" || also(sid));
+    let ours = !sids.is_empty() && sids.iter().all(|sid| *sid == user || *sid == name || *sid == "SY" || *sid == "BA" || also(sid));
     if !ours {
         eprintln!("{}: {sddl}", path.display());
     }
