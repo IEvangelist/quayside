@@ -26,22 +26,29 @@ import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp } from "../components/status";
-import { useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
+import { T, useT, type Translate } from "../lib/i18n";
 import { fitLamp, fitWord, tagFit, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
 
-const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "tag", label: "Tag", className: "", min: 120, max: 360, grow: 1 },
-  { id: "updated", label: "Updated", className: "col-created", min: 96, hide: 2, keep: true },
-  { id: "size", label: "Size", className: "col-size", min: 72, hide: 1, keep: true },
-  { id: "platforms", label: "Platforms", className: "", min: 120, max: 420, grow: 1, hide: 3 },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+const TAG_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
+  { id: "tag", className: "", min: 120, max: 360, grow: 1 },
+  { id: "updated", className: "col-created", min: 96, hide: 2, keep: true },
+  { id: "size", className: "col-size", min: 72, hide: 1, keep: true },
+  { id: "platforms", className: "", min: 120, max: 420, grow: 1, hide: 3 },
+  { id: "actions", className: "col-actions", fixed: true },
 ];
 /** With Windows containers on, whether each tag runs on this PC joins after Tag. */
-const withFitColumn = (label: string): (ColumnSpec & { id: string; label: string; className: string })[] => [
-  TAG_COLUMNS[0],
-  { id: "fit", label, className: "col-update", min: 112, max: 200, hide: 2, keep: true },
-  ...TAG_COLUMNS.slice(1),
-];
+const FIT_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [TAG_COLUMNS[0], { id: "fit", className: "col-update", min: 112, max: 200, hide: 2, keep: true }, ...TAG_COLUMNS.slice(1)];
+
+/** The tags table's headers. */
+const tagColumnLabels = (t: Translate, fit: string): Record<string, string> => ({
+  tag: t("explore.tags.column.tag", "Tag"),
+  fit,
+  updated: t("explore.tags.column.updated", "Updated"),
+  size: t("explore.tags.column.size", "Size"),
+  platforms: t("explore.tags.column.platforms", "Platforms"),
+  actions: t("explore.tags.column.actions", "Actions"),
+});
 
 /** The Runs Here column's words, in the window's language. */
 function useFitWords() {
@@ -51,50 +58,68 @@ function useFitWords() {
 
 type Registry = SearchSource | "ghcr";
 
-const REGISTRIES: { id: Registry; label: string; host: string; placeholder: string }[] = [
-  { id: "hub", label: "Docker Hub", host: "docker.io", placeholder: "Search Docker Hub, like redis or node…" },
-  { id: "quay", label: "Quay", host: "quay.io", placeholder: "Search Quay, like prometheus or keycloak…" },
-  { id: "mcr", label: "Microsoft", host: "mcr.microsoft.com", placeholder: "Search Microsoft's registry, like dotnet or mssql…" },
-  { id: "ghcr", label: "GitHub", host: "ghcr.io", placeholder: "A GitHub user or organization, like dotnet…" },
+// Registries by their names.
+// i18n-ignore-start
+const REGISTRIES: { id: Registry; label: string; host: string }[] = [
+  { id: "hub", label: "Docker Hub", host: "docker.io" },
+  { id: "quay", label: "Quay", host: "quay.io" },
+  { id: "mcr", label: "Microsoft", host: "mcr.microsoft.com" },
+  { id: "ghcr", label: "GitHub", host: "ghcr.io" },
 ];
+// i18n-ignore-end
+
+/** What each registry's search box suggests. */
+function searchPlaceholder(t: Translate, id: Registry): string {
+  switch (id) {
+    case "hub":
+      return t("explore.search.placeholder.hub", "Search Docker Hub, like redis or node…");
+    case "quay":
+      return t("explore.search.placeholder.quay", "Search Quay, like prometheus or keycloak…");
+    case "mcr":
+      return t("explore.search.placeholder.mcr", "Search Microsoft's registry, like dotnet or mssql…");
+    case "ghcr":
+      return t("explore.search.placeholder.ghcr", "A GitHub user or organization, like dotnet…");
+  }
+}
 
 /** Where each registry's search goes, for Network Doctor when it can't be reached. */
 const SEARCH_HOSTS: Record<Registry, string> = { hub: "hub.docker.com", quay: "quay.io", mcr: "mcr.microsoft.com", ghcr: "api.github.com" };
 
 /** A few well-known repositories per registry, so the page is useful before you type anything. */
-const POPULAR: Record<Registry, { name: string; description: string }[]> = {
+const popular = (t: Translate): Record<Registry, { name: string; description: string }[]> => ({
   hub: [
-    { name: "nginx", description: "Web server and reverse proxy" },
-    { name: "redis", description: "In-memory data store and cache" },
-    { name: "postgres", description: "The PostgreSQL database" },
-    { name: "node", description: "Node.js runtime" },
-    { name: "python", description: "Python runtime" },
-    { name: "alpine", description: "A tiny Linux base image" },
-    { name: "mongo", description: "MongoDB document database" },
-    { name: "rabbitmq", description: "Message broker" },
+    { name: "nginx", description: t("explore.popular.nginx", "Web server and reverse proxy") },
+    { name: "redis", description: t("explore.popular.redis", "In-memory data store and cache") },
+    { name: "postgres", description: t("explore.popular.postgres", "The PostgreSQL database") },
+    { name: "node", description: t("explore.popular.node", "Node.js runtime") },
+    { name: "python", description: t("explore.popular.python", "Python runtime") },
+    { name: "alpine", description: t("explore.popular.alpine", "A tiny Linux base image") },
+    { name: "mongo", description: t("explore.popular.mongo", "MongoDB document database") },
+    { name: "rabbitmq", description: t("explore.popular.rabbitmq", "Message broker") },
   ],
   quay: [
-    { name: "quay.io/prometheus/prometheus", description: "Metrics and alerting" },
-    { name: "quay.io/keycloak/keycloak", description: "Identity and access management" },
-    { name: "quay.io/coreos/etcd", description: "Distributed key-value store" },
-    { name: "quay.io/minio/minio", description: "S3-compatible object storage" },
-    { name: "quay.io/podman/stable", description: "Podman in a container" },
-    { name: "quay.io/argoproj/argocd", description: "GitOps for Kubernetes" },
+    { name: "quay.io/prometheus/prometheus", description: t("explore.popular.prometheus", "Metrics and alerting") },
+    { name: "quay.io/keycloak/keycloak", description: t("explore.popular.keycloak", "Identity and access management") },
+    { name: "quay.io/coreos/etcd", description: t("explore.popular.etcd", "Distributed key-value store") },
+    { name: "quay.io/minio/minio", description: t("explore.popular.minio", "S3-compatible object storage") },
+    { name: "quay.io/podman/stable", description: t("explore.popular.podman", "Podman in a container") },
+    { name: "quay.io/argoproj/argocd", description: t("explore.popular.argocd", "GitOps for Kubernetes") },
   ],
   mcr: [
-    { name: "mcr.microsoft.com/dotnet/sdk", description: ".NET SDK for building apps" },
-    { name: "mcr.microsoft.com/dotnet/aspnet", description: "ASP.NET Core runtime" },
-    { name: "mcr.microsoft.com/mssql/server", description: "SQL Server on Linux" },
-    { name: "mcr.microsoft.com/azure-cli", description: "The Azure command line" },
-    { name: "mcr.microsoft.com/playwright", description: "Browsers for end-to-end tests" },
-    { name: "mcr.microsoft.com/devcontainers/base", description: "Dev container base images" },
+    { name: "mcr.microsoft.com/dotnet/sdk", description: t("explore.popular.dotnetSdk", ".NET SDK for building apps") },
+    { name: "mcr.microsoft.com/dotnet/aspnet", description: t("explore.popular.aspnet", "ASP.NET Core runtime") },
+    { name: "mcr.microsoft.com/mssql/server", description: t("explore.popular.mssql", "SQL Server on Linux") },
+    { name: "mcr.microsoft.com/azure-cli", description: t("explore.popular.azureCli", "The Azure command line") },
+    { name: "mcr.microsoft.com/playwright", description: t("explore.popular.playwright", "Browsers for end-to-end tests") },
+    { name: "mcr.microsoft.com/devcontainers/base", description: t("explore.popular.devcontainers", "Dev container base images") },
   ],
   ghcr: [],
-};
+});
 
 const GHCR_EXAMPLES = ["dotnet", "linuxserver", "home-assistant", "github"];
 
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+/** "12K", "3.4M", in the window's language. */
+const compact = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
 /** Names as people write them: Docker Hub's official images drop "library/". */
 const display = (name: string) => name.replace(/^library\//, "");
@@ -134,8 +159,8 @@ function useCustomRegistries(current: string) {
 function useDebounced<T>(value: T, ms: number) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
-    const t = window.setTimeout(() => setSettled(value), ms);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
   }, [value, ms]);
   return settled;
 }
@@ -154,6 +179,7 @@ function useImageRefusal(reference: string | null): Refusal | null {
 }
 
 function RepoCard({ name, description, stars, pulls, official }: { name: string; description?: string; stars?: number | null; pulls?: number | null; official?: boolean }) {
+  const t = useT();
   const refusal = useImageRefusal(name);
   return (
     <Link className="repo-card" href={`/explore/repo?name=${encodeURIComponent(name)}`} data-blocked={refusal ? true : undefined}>
@@ -161,28 +187,28 @@ function RepoCard({ name, description, stars, pulls, official }: { name: string;
         <span className="repo-card-name mono" translate="no">
           {withoutHost(name)}
         </span>
-        {official && <BadgeCheck size={14} className="repo-official" aria-label="Official image" />}
+        {official && <BadgeCheck size={14} className="repo-official" aria-label={t("explore.repoCard.officialImage", "Official image")} />}
         {refusal && (
           <span className="repo-blocked" title={refusal.message}>
             <ShieldBan size={12} aria-hidden="true" />
-            Not allowed
+            {t("explore.repoCard.notAllowed", "Not allowed")}
           </span>
         )}
       </span>
-      {description !== undefined && <span className="repo-card-desc">{description || <span className="subtle">No description</span>}</span>}
+      {description !== undefined && <span className="repo-card-desc">{description || <span className="subtle">{t("explore.repoCard.noDescription", "No description")}</span>}</span>}
       {(stars != null || pulls != null) && (
         <span className="repo-card-stats num">
           {stars != null && (
             <span>
-              <Star size={12} aria-hidden="true" /> {compact.format(stars)}
+              <Star size={12} aria-hidden="true" /> {compact(stars)}
             </span>
           )}
           {pulls != null && (
             <span>
-              <Download size={12} aria-hidden="true" /> {compact.format(pulls)}
+              <Download size={12} aria-hidden="true" /> {compact(pulls)}
             </span>
           )}
-          <span className="visually-hidden">stars and pulls</span>
+          <span className="visually-hidden">{t("explore.repoCard.starsPulls", "stars and pulls")}</span>
         </span>
       )}
     </Link>
@@ -201,13 +227,15 @@ function TabLabel({ blocked, children }: { blocked: boolean; children: ReactNode
 }
 
 /** A blocked tab's accessible name. Set whole, since browsers join a flex row's text differently. */
-const blockedName = (blocked: boolean, name: string) => (blocked ? `${name} (not allowed by your organization)` : undefined);
+const blockedName = (t: Translate, blocked: boolean, name: string) => (blocked ? t("explore.blockedName", "{{name}} (not allowed by your organization)", { name }) : undefined);
 
 function BlockedRegistry({ refusal }: { refusal: Refusal }) {
-  return <RefusalBanner refusal={refusal}>You can search here and read about each image. Pulling and running them stay off on this engine.</RefusalBanner>;
+  const t = useT();
+  return <RefusalBanner refusal={refusal}>{t("explore.blockedRegistry.canSearchHereRead", "You can search here and read about each image. Pulling and running them stay off on this engine.")}</RefusalBanner>;
 }
 
 export function ExplorePage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const registry = params.get("registry") || "hub";
   const builtIn = REGISTRIES.find((r) => r.id === registry);
@@ -236,8 +264,8 @@ export function ExplorePage() {
   const ghcr = useQuery({ queryKey: ["explore", "ghcr", owner], queryFn: () => api.ghcrBrowse(owner!), enabled: registry === "ghcr" && !!owner, staleTime: 60_000, retry: false });
   // The app moves focus to the page after navigating; on a search page, the search box should have it.
   useEffect(() => {
-    const t = window.setTimeout(() => document.querySelector<HTMLInputElement>(".explore-search input")?.focus(), 60);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => document.querySelector<HTMLInputElement>(".explore-search input")?.focus(), 60);
+    return () => window.clearTimeout(timer);
   }, [registry]);
   const results: SearchHit[] = registry === "ghcr" ? (ghcr.data?.packages ?? []) : (search.data ?? []);
   const pending = (registry === "ghcr" ? ghcr.isFetching : search.isFetching) || draft.trim() !== settled;
@@ -251,21 +279,21 @@ export function ExplorePage() {
     <div className="page explore-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Explore</PageHeading>
-          <span className="page-meta">Images on public registries and your own</span>
+          <PageHeading>{t("explore.title", "Explore")}</PageHeading>
+          <span className="page-meta">{t("explore.imagesOnPublicRegistries", "Images on public registries and your own")}</span>
         </div>
       </header>
 
       <Tabs className="tabs" selectedKey={builtIn || custom.tabs.includes(registry) ? registry : "hub"} onSelectionChange={(k: Key) => setParams({ registry: String(k) }, { replace: true })}>
         <div className="tabs-bar explore-tabs-bar">
-          <TabList className="tab-list" aria-label="Registries">
+          <TabList className="tab-list" aria-label={t("explore.registries", "Registries")}>
             {REGISTRIES.map((r) => (
-              <Tab key={r.id} id={r.id} className="tab" aria-label={blockedName(!!blocked(r.host), r.label)}>
+              <Tab key={r.id} id={r.id} className="tab" aria-label={blockedName(t, !!blocked(r.host), r.label)}>
                 <TabLabel blocked={!!blocked(r.host)}>{r.label}</TabLabel>
               </Tab>
             ))}
             {custom.tabs.map((host) => (
-              <Tab key={host} id={host} className="tab" aria-label={blockedName(!!blocked(host), host)}>
+              <Tab key={host} id={host} className="tab" aria-label={blockedName(t, !!blocked(host), host)}>
                 <TabLabel blocked={!!blocked(host)}>
                   <span className="mono" translate="no">
                     {host}
@@ -274,30 +302,30 @@ export function ExplorePage() {
               </Tab>
             ))}
           </TabList>
-          <IconButton label="Add a Registry" tooltip="Add a registry" icon={Plus} size="sm" onPress={() => setAdding(true)} />
+          <IconButton label={t("explore.addRegistry", "Add a Registry")} tooltip={t("explore.addRegistryTooltip", "Add a registry")} icon={Plus} size="sm" onPress={() => setAdding(true)} />
           <div className="explore-account">{builtIn?.id !== "mcr" && <RegistryAccount server={builtIn?.host ?? registry} />}</div>
         </div>
         {REGISTRIES.map((r) => (
           <TabPanel key={r.id} id={r.id} className="tab-panel explore-panel">
             {blocked(r.host) && <BlockedRegistry refusal={blocked(r.host)!} />}
             <div className="explore-search" role="search">
-              <SearchFilter label={r.id === "ghcr" ? "GitHub user or organization" : `Search ${r.label}`} value={draft} onChange={setDraft} placeholder={r.placeholder} autoFocus />
+              <SearchFilter label={r.id === "ghcr" ? t("explore.githubUserOrganization", "GitHub user or organization") : t("explore.searchRegistry", "Search {{registry}}", { registry: r.label })} value={draft} onChange={setDraft} placeholder={searchPlaceholder(t, r.id)} autoFocus />
               <span className="subtle explore-status" aria-live="polite">
-                {pending ? "Searching…" : settled && !failure && !notOwner ? `${results.length} ${results.length === 1 ? "result" : "results"}` : ""}
+                {pending ? t("explore.searching", "Searching…") : settled && !failure && !notOwner ? t("explore.resultCount", { one: "{{count}} result", other: "{{count}} results" }, { count: results.length }) : ""}
               </span>
             </div>
 
             {failure ? (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't reach ${r.label}`} actions={<RunDoctorButton target={SEARCH_HOSTS[r.id]} message={failure.message} />}>
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={t("explore.couldntReach", "Couldn't reach {{registry}}", { registry: r.label })} actions={<RunDoctorButton target={SEARCH_HOSTS[r.id]} message={failure.message} />}>
                 {failure.message}
               </Banner>
             ) : r.id === "ghcr" && ghcr.data?.unavailable ? (
-              <Banner tone="warn" icon={TriangleExclamationPoint} title="GitHub packages aren't available yet">
+              <Banner tone="warn" icon={TriangleExclamationPoint} title={t("explore.githubPackagesArentAvailable", "GitHub packages aren't available yet")}>
                 {ghcr.data.unavailable}
                 {ghcr.data.fix && (
                   <>
                     {" "}
-                    Run <code className="mono">{ghcr.data.fix}</code> in a terminal.
+                    <T id="explore.runTerminal" message="Run {{fix}} in a terminal." values={{ fix: <code className="mono">{ghcr.data.fix}</code> }} />
                   </>
                 )}
               </Banner>
@@ -305,7 +333,7 @@ export function ExplorePage() {
               r.id === "ghcr" ? (
                 <div className="explore-start">
                   <p className="muted">
-                    {notOwner ? `${settled} isn't a GitHub user or organization name. Try one of these:` : "GitHub has no search for packages, so start with a user or organization."}
+                    {notOwner ? t("explore.notGithubOwner", "{{name}} isn't a GitHub user or organization name. Try one of these:", { name: settled }) : t("explore.githubHasNoSearch", "GitHub has no search for packages, so start with a user or organization.")}
                   </p>
                   <div className="suggest-row">
                     {GHCR_EXAMPLES.map((o) => (
@@ -316,10 +344,10 @@ export function ExplorePage() {
                   </div>
                 </div>
               ) : (
-                <section aria-label={`Popular on ${r.label}`}>
-                  <h2 className="stencil explore-heading">Popular on {r.label}</h2>
+                <section aria-label={t("explore.popularOn", "Popular on {{registry}}", { registry: r.label })}>
+                  <h2 className="stencil explore-heading">{t("explore.popularOn", "Popular on {{registry}}", { registry: r.label })}</h2>
                   <div className="repo-grid">
-                    {POPULAR[r.id].map((p) => (
+                    {popular(t)[r.id].map((p) => (
                       <RepoCard key={p.name} name={p.name} description={p.description} official={r.id === "hub" || r.id === "mcr"} />
                     ))}
                   </div>
@@ -333,17 +361,18 @@ export function ExplorePage() {
               </div>
             ) : results.length === 0 ? (
               <NoResults
+                // i18n-ignore: the quip's seed, in English
                 what={`repositories on ${r.label}`}
                 query={settled}
                 onClear={() => setDraft("")}
-                clearLabel="Clear Search"
+                clearLabel={t("explore.clearSearch", "Clear Search")}
                 actions={REGISTRIES.filter((o) => o.id !== r.id && o.id !== "ghcr").map((o) => (
                   <Button key={o.id} size="sm" variant="quiet" onPress={() => setParams({ registry: o.id, q: settled }, { replace: true })}>
-                    Try {o.label}
+                    {t("explore.tryRegistry", "Try {{registry}}", { registry: o.label })}
                   </Button>
                 ))}
               >
-                Check the spelling, or look on another registry.
+                {t("explore.checkSpellingLookOn", "Check the spelling, or look on another registry.")}
               </NoResults>
             ) : (
               <div className="repo-grid" data-stale={pending || undefined}>
@@ -395,6 +424,7 @@ function CustomRegistryPanel({
   settled: string;
   onRemove?: () => void;
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const signedIn = (useRegistries().data ?? []).some((r) => r.server === server);
   const catalog = useQuery({ queryKey: ["explore", "catalog", server, signedIn], queryFn: () => api.registryCatalog(server), staleTime: 60_000, retry: false });
@@ -407,16 +437,16 @@ function CustomRegistryPanel({
   return (
     <>
       <div className="explore-search" role="search">
-        <SearchFilter label={`Filter or open a repository on ${server}`} value={draft} onChange={setDraft} placeholder="Filter, or type a repository like team/app…" autoFocus />
+        <SearchFilter label={t("explore.customRegistryPanel.filterOpenRepositoryOn", "Filter or open a repository on {{server}}", { server })} value={draft} onChange={setDraft} placeholder={t("explore.customRegistryPanel.filterTypeRepositoryLike", "Filter, or type a repository like team/app…")} autoFocus />
         <Button size="sm" icon={ArrowRight} isDisabled={!openable} onPress={open}>
-          Open
+          {t("explore.customRegistryPanel.open", "Open")}
         </Button>
         <span className="subtle explore-status" aria-live="polite">
-          {catalog.isFetching ? "Loading…" : catalog.data && settled ? `${repos.length} ${repos.length === 1 ? "repository" : "repositories"}` : ""}
+          {catalog.isFetching ? t("explore.customRegistryPanel.loading", "Loading…") : catalog.data && settled ? t("explore.customRegistryPanel.repositoryCount", { one: "{{count}} repository", other: "{{count}} repositories" }, { count: repos.length }) : ""}
         </span>
         {onRemove && (
           <Button size="sm" variant="quiet" icon={X} onPress={onRemove}>
-            Remove Tab
+            {t("explore.customRegistryPanel.removeTab", "Remove Tab")}
           </Button>
         )}
       </div>
@@ -431,35 +461,38 @@ function CustomRegistryPanel({
         <Banner
           tone="info"
           icon={KeyRound}
-          title={`Sign in to browse ${server}`}
+          title={t("explore.customRegistryPanel.signBrowse", "Sign in to browse {{server}}", { server })}
           actions={
             <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
-              Sign In…
+              {t("explore.customRegistryPanel.signIn", "Sign In…")}
             </Button>
           }
         >
-          This registry only lists its repositories for signed-in accounts. You can still open a public repository by name.
+          {t("explore.customRegistryPanel.registryOnlyListsRepositories", "This registry only lists its repositories for signed-in accounts. You can still open a public repository by name.")}
         </Banner>
       ) : error?.code === "unsupported" ? (
-        <Banner tone="info" icon={Telescope} title={`${server} doesn't list its repositories`}>
-          Type a repository above, like team/app, then choose Open.
+        <Banner tone="info" icon={Telescope} title={t("explore.customRegistryPanel.doesntListRepositories", "{{server}} doesn't list its repositories", { server })}>
+          {t("explore.customRegistryPanel.typeRepositoryAboveLike", "Type a repository above, like team/app, then choose Open.")}
         </Banner>
       ) : error ? (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={isAuthError(error.message) ? "Your sign-in can't list repositories here" : `Couldn't reach ${server}`}
+          title={isAuthError(error.message) ? t("explore.customRegistryPanel.signCantListRepositories", "Your sign-in can't list repositories here") : t("explore.customRegistryPanel.couldntReach", "Couldn't reach {{server}}", { server })}
           actions={<RunDoctorButton target={registryTarget(server)} message={error.message} />}
         >
           {error.message}
         </Banner>
       ) : !catalog.data?.length ? (
-        <EmptyState art={<Telescope size={36} className="subtle" />} title="No repositories yet">
-          Push an image to {server}, or type a repository above to open it.
+        <EmptyState art={<Telescope size={36} className="subtle" />} title={t("explore.customRegistryPanel.noRepositoriesYet", "No repositories yet")}>
+          {t("explore.customRegistryPanel.pushImageTypeRepository", "Push an image to {{server}}, or type a repository above to open it.", { server })}
         </EmptyState>
       ) : repos.length === 0 ? (
-        <NoResults what={`repositories on ${server}`} query={settled} onClear={() => setDraft("")} clearLabel="Clear Filter">
-          {openable ? `Choose Open to look for ${path} anyway.` : "Check the spelling."}
+        <NoResults
+          // i18n-ignore: the quip's seed, in English
+          what={`repositories on ${server}`}
+          query={settled} onClear={() => setDraft("")} clearLabel={t("explore.customRegistryPanel.clearFilter", "Clear Filter")}>
+          {openable ? t("explore.customRegistryPanel.chooseOpenLookAnyway", "Choose Open to look for {{path}} anyway.", { path }) : t("explore.customRegistryPanel.checkSpelling", "Check the spelling.")}
         </NoResults>
       ) : (
         <div className="repo-grid">
@@ -473,6 +506,7 @@ function CustomRegistryPanel({
 }
 
 function AddRegistryDialog({ isOpen, onClose, onAdd }: { isOpen: boolean; onClose: () => void; onAdd: (host: string, signIn: boolean) => void }) {
+  const t = useT();
   const [provider, setProvider] = useState<RegistryProviderId>("azure");
   const [server, setServer] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -491,8 +525,8 @@ function AddRegistryDialog({ isOpen, onClose, onAdd }: { isOpen: boolean; onClos
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(open) => !open && onClose()}
-      title="Add a Registry"
-      submitLabel={signIn ? "Add and Sign In" : "Add Registry"}
+      title={t("explore.addRegistryDialog.addRegistryTitle", "Add a Registry")}
+      submitLabel={signIn ? t("explore.addRegistryDialog.addSign", "Add and Sign In") : t("explore.addRegistryDialog.addRegistry", "Add Registry")}
       onSubmit={() => {
         setSubmitted(true);
         if (!valid) return false;
@@ -502,7 +536,7 @@ function AddRegistryDialog({ isOpen, onClose, onAdd }: { isOpen: boolean; onClos
       }}
     >
       <p className="field-description" style={{ margin: 0 }}>
-        It gets its own tab here, with its sign-in and the repositories it holds. Quayside remembers the tab; the engine keeps the sign-in.
+        {t("explore.addRegistryDialog.getsOwnTabHere", "It gets its own tab here, with its sign-in and the repositories it holds. Quayside remembers the tab; the engine keeps the sign-in.")}
       </p>
       <ProviderPicker
         value={provider}
@@ -512,14 +546,16 @@ function AddRegistryDialog({ isOpen, onClose, onAdd }: { isOpen: boolean; onClos
         }}
       />
       <TextField className="field" value={server} onChange={setServer} name="registry" isInvalid={submitted && !valid} autoFocus>
-        <Label className="field-label">Registry</Label>
+        <Label className="field-label">{t("explore.addRegistryDialog.registry", "Registry")}</Label>
         <Input className="input mono" placeholder={example || "registry.example.com"} spellCheck={false} autoComplete="off" />
         {example && (
           <Text slot="description" className="field-description">
-            Like {example}.
+            {t("explore.addRegistryDialog.like", "Like {{example}}.", { example })}
           </Text>
         )}
-        <FieldError className="field-error">Enter a registry host{example ? `, like ${example}` : ""}.</FieldError>
+        <FieldError className="field-error">
+          {example ? t("explore.addRegistryDialog.enterHostLike", "Enter a registry host, like {{example}}.", { example }) : t("explore.addRegistryDialog.enterHost", "Enter a registry host.")}
+        </FieldError>
       </TextField>
     </FormDialog>
   );
@@ -547,22 +583,25 @@ function useNearView<T extends Element>() {
  * digest, so scrolling back costs nothing.
  */
 function TagDetail({ reference, field }: { reference: string; field: "size" | "created" }) {
+  const t = useT();
   const [ref, near] = useNearView<HTMLSpanElement>();
   const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near, staleTime: 30 * 60_000, retry: false });
   const d = details.data;
-  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : d?.reproducible ? "Not recorded" : null;
+  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : d?.reproducible ? t("explore.tagDetail.notRecorded", "Not recorded") : null;
   const title = details.error
     ? details.error.message
     : d
       ? field === "size"
-        ? `Layers of the ${d.platform ?? "default"} image, as downloaded`
+        ? d.platform
+          ? t("explore.tagDetail.layersOf", "Layers of the {{platform}} image, as downloaded", { platform: d.platform })
+          : t("explore.tagDetail.layersOfDefault", "Layers of the default image, as downloaded")
         : d.reproducible
-          ? "Not recorded: a reproducible build stamps 1970-01-01 on purpose, so the image doesn't change when nothing in it does"
+          ? t("explore.tagDetail.notRecordedReproducibleBuild", "Not recorded: a reproducible build stamps 1970-01-01 on purpose, so the image doesn't change when nothing in it does")
           : (d.created ?? undefined)
       : undefined;
   return (
     <span ref={ref} className="muted num" title={title} aria-busy={details.isFetching || undefined}>
-      {details.isFetching ? <span className="skeleton tag-detail-skeleton"><span className="visually-hidden">Loading</span></span> : (value ?? "—")}
+      {details.isFetching ? <span className="skeleton tag-detail-skeleton"><span className="visually-hidden">{t("explore.tagDetail.loading", "Loading")}</span></span> : (value ?? "—")}
     </span>
   );
 }
@@ -595,6 +634,7 @@ function TagFit({ reference, tag, host }: { reference: string; tag: HubTag; host
 }
 
 function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: string) => void; refusal: Refusal | null }) {
+  const t = useT();
   const engine = useActiveKind();
   const navigate = useNavigate();
   const { pull, notify } = useActivity();
@@ -603,23 +643,23 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
   const [filter, setFilter] = useState("");
   const windowsHost = useWindowsHost(useWindowsOn()).data;
   const fitWords = useFitWords();
-  const fitColumns = useMemo(() => withFitColumn(fitWords.column), [fitWords.column]);
-  const shown = (tags.data ?? []).filter((t) => !filter || t.name.toLowerCase().includes(filter.toLowerCase()));
-  const layout = useColumnLayout("explore-tags", windowsHost ? fitColumns : TAG_COLUMNS, shown);
+  const labels = useMemo(() => tagColumnLabels(t, fitWords.column), [t, fitWords.column]);
+  const shown = (tags.data ?? []).filter((tag) => !filter || tag.name.toLowerCase().includes(filter.toLowerCase()));
+  const layout = useColumnLayout("explore-tags", windowsHost ? FIT_COLUMNS : TAG_COLUMNS, shown);
   const columns = layout.columns;
-  const ref = (t: HubTag) => `${display(name)}:${t.name}`;
+  const ref = (tag: HubTag) => `${display(name)}:${tag.name}`;
 
-  if (tags.isPending) return <SkeletonRows rows={6} label="Loading tags" />;
+  if (tags.isPending) return <SkeletonRows rows={6} label={t("explore.tagsTable.loadingTags", "Loading tags")} />;
   if (tags.error)
     return (
       <Banner
         tone="danger"
         icon={TriangleExclamationPoint}
-        title="Couldn't load tags"
+        title={t("explore.tagsTable.couldntLoadTags", "Couldn't load tags")}
         actions={
           isAuthError(tags.error.message) ? (
             <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(hostOf(name))}>
-              Sign In…
+              {t("explore.tagsTable.signIn", "Sign In…")}
             </Button>
           ) : (
             <RunDoctorButton target={hostOf(name) === "docker.io" ? "hub.docker.com" : registryTarget(hostOf(name))} message={tags.error.message} />
@@ -629,68 +669,68 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
         {tags.error.message}
       </Banner>
     );
-  if (!tags.data?.length) return <EmptyState title="No tags to show">This registry didn't list any tags for the repository.</EmptyState>;
+  if (!tags.data?.length) return <EmptyState title={t("explore.tagsTable.noTagsShow", "No tags to show")}>{t("explore.tagsTable.registryDidntListAny", "This registry didn't list any tags for the repository.")}</EmptyState>;
   return (
     <div className="explore-tags">
       <div className="toolbar" role="search">
-        <SearchFilter label="Filter tags" value={filter} onChange={setFilter} placeholder="Filter tags…" />
+        <SearchFilter label={t("explore.tagsTable.filterTags", "Filter tags")} value={filter} onChange={setFilter} placeholder={t("explore.tagsTable.filterTagsPlaceholder", "Filter tags…")} />
       </div>
       {shown.length === 0 ? (
         <NoResults what="tags" query={filter} onClear={() => setFilter("")} />
       ) : (
       <TableFrame ref={layout.ref} {...layout.containerProps}>
         <Table
-          aria-label={`Tags for ${display(name)}`}
+          aria-label={t("explore.tagsTable.tagsFor", "Tags for {{repository}}", { repository: display(name) })}
           className="table"
           onRowAction={refusal ? undefined : (key) => (pull(engine, `${display(name)}:${key}`), setActivityOpen(true))}
         >
-          <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+          <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
             {(col) => (
               <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "tag"}>
-                {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                {col.id === "actions" ? <span className="visually-hidden">{labels.actions}</span> : labels[col.id]}
               </SortableColumn>
             )}
           </TableHeader>
-          <TableBody items={shown.map((t) => ({ ...t, id: t.name }))} dependencies={[columns, windowsHost]}>
-            {(t) => (
-              <Row id={t.name} columns={columns} className="react-aria-Row" dependencies={[windowsHost]}>
+          <TableBody items={shown.map((tag) => ({ ...tag, id: tag.name }))} dependencies={[columns, windowsHost, t]}>
+            {(tag) => (
+              <Row id={tag.name} columns={columns} className="react-aria-Row" dependencies={[windowsHost, t]}>
                 {(col) => {
                   switch (col.id) {
                     case "tag":
                       return (
-                        <Cell textValue={t.name}>
+                        <Cell textValue={tag.name}>
                           <span className="cell-title mono" translate="no">
-                            {t.name}
+                            {tag.name}
                           </span>
                         </Cell>
                       );
                     case "fit": {
-                      const listed = windowsHost ? tagFit(windowsHost.host, t.name, t.platforms, t.osVersions) : null;
+                      const listed = windowsHost ? tagFit(windowsHost.host, tag.name, tag.platforms, tag.osVersions) : null;
                       return (
                         <Cell textValue={listed && windowsHost ? `${fitWord(listed.fit, windowsHost.hyperv)}. ${listed.reason}` : fitWords.unknown}>
-                          {windowsHost && <TagFit reference={ref(t)} tag={t} host={windowsHost} />}
+                          {windowsHost && <TagFit reference={ref(tag)} tag={tag} host={windowsHost} />}
                         </Cell>
                       );
                     }
                     case "updated":
                       return (
                         <Cell>
-                          {t.updated ? (
-                            <span className="muted num" title={t.updated}>
-                              {new Date(t.updated).toLocaleDateString()}
+                          {tag.updated ? (
+                            <span className="muted num" title={tag.updated}>
+                              {new Date(tag.updated).toLocaleDateString()}
                             </span>
                           ) : (
-                            <TagDetail reference={ref(t)} field="created" />
+                            <TagDetail reference={ref(tag)} field="created" />
                           )}
                         </Cell>
                       );
                     case "size":
-                      return <Cell>{t.sizeBytes ? <span className="muted num">{formatBytes(t.sizeBytes)}</span> : <TagDetail reference={ref(t)} field="size" />}</Cell>;
+                      return <Cell>{tag.sizeBytes ? <span className="muted num">{formatBytes(tag.sizeBytes)}</span> : <TagDetail reference={ref(tag)} field="size" />}</Cell>;
                     case "platforms":
                       return (
-                        <Cell textValue={t.platforms.join(", ")}>
-                          <span className="muted truncate" title={t.platforms.join(", ")}>
-                            {t.platforms.join(", ") || "—"}
+                        <Cell textValue={tag.platforms.join(", ")}>
+                          <span className="muted truncate" title={tag.platforms.join(", ")}>
+                            {tag.platforms.join(", ") || "—"}
                           </span>
                         </Cell>
                       );
@@ -699,23 +739,23 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
                         <Cell>
                           <span className="cell-actions">
                             <ActionMenu
-                              label={`Actions for ${t.name}`}
+                              label={t("explore.tagsTable.actions", "Actions for {{name}}", { name: tag.name })}
                               actions={[
-                                { id: "pull", label: "Pull", icon: Download, disabled: !!refusal },
-                                { id: "run", label: "Run…", icon: Play, disabled: !!refusal },
-                                { id: "files", label: "Browse Files", icon: FolderTree },
-                                { id: "manifest", label: "View Manifest", icon: Braces },
-                                { id: "copy", label: "Copy Reference", icon: Copy },
+                                { id: "pull", label: t("explore.tagsTable.pull", "Pull"), icon: Download, disabled: !!refusal },
+                                { id: "run", label: t("explore.tagsTable.run", "Run…"), icon: Play, disabled: !!refusal },
+                                { id: "files", label: t("explore.tagsTable.browseFiles", "Browse Files"), icon: FolderTree },
+                                { id: "manifest", label: t("explore.tagsTable.viewManifest", "View Manifest"), icon: Braces },
+                                { id: "copy", label: t("explore.tagsTable.copyReference", "Copy Reference"), icon: Copy },
                               ]}
                               onAction={(id) => {
-                                if (id === "pull") (pull(engine, ref(t)), setActivityOpen(true));
-                                else if (id === "run") onRun(ref(t));
-                                else if (id === "files") navigate(`/explore/files?ref=${encodeURIComponent(ref(t))}`);
-                                else if (id === "manifest") navigate(`/explore/manifest?ref=${encodeURIComponent(ref(t))}`);
-                                else void navigator.clipboard.writeText(ref(t)).then(() => notify({ tone: "ok", title: `Copied ${ref(t)}` }, "info"));
+                                if (id === "pull") (pull(engine, ref(tag)), setActivityOpen(true));
+                                else if (id === "run") onRun(ref(tag));
+                                else if (id === "files") navigate(`/explore/files?ref=${encodeURIComponent(ref(tag))}`);
+                                else if (id === "manifest") navigate(`/explore/manifest?ref=${encodeURIComponent(ref(tag))}`);
+                                else void navigator.clipboard.writeText(ref(tag)).then(() => notify({ tone: "ok", title: t("explore.tagsTable.copied", "Copied {{reference}}", { reference: ref(tag) }) }, "info"));
                               }}
                               trigger={
-                                <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${t.name}`}>
+                                <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("explore.tagsTable.moreActions", "More actions for {{name}}", { name: tag.name })}>
                                   <Ellipsis size={16} aria-hidden="true" />
                                 </AriaButton>
                               }
@@ -736,6 +776,7 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
 }
 
 export function ExploreRepoPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const name = params.get("name") ?? "";
@@ -759,7 +800,7 @@ export function ExploreRepoPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/explore">Explore</Link>
+            <Link href="/explore">{t("explore.repo.explore", "Explore")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link href={registry.href}>{registry.label}</Link>
@@ -775,7 +816,7 @@ export function ExploreRepoPage() {
           title={
             <span className="repo-title">
               <span translate="no">{shortName}</span>
-              {r?.official && <BadgeCheck size={20} className="repo-official" aria-label="Official image" />}
+              {r?.official && <BadgeCheck size={20} className="repo-official" aria-label={t("explore.repo.officialImage", "Official image")} />}
             </span>
           }
           status={
@@ -783,15 +824,15 @@ export function ExploreRepoPage() {
               {r?.publisher && <span>{r.publisher}</span>}
               {r?.stars != null && (
                 <MetaItem>
-                  <Star size={12} aria-hidden="true" /> {compact.format(r.stars)} stars
+                  <Star size={12} aria-hidden="true" /> {t("explore.repo.stars", "{{stars}} stars", { stars: compact(r.stars) })}
                 </MetaItem>
               )}
-              {r?.pulls != null && <MetaItem>{compact.format(r.pulls)} pulls</MetaItem>}
-              {r?.updated && <MetaItem title={r.updated}>Updated {new Date(r.updated).toLocaleDateString()}</MetaItem>}
+              {r?.pulls != null && <MetaItem>{t("explore.repo.pulls", "{{pulls}} pulls", { pulls: compact(r.pulls) })}</MetaItem>}
+              {r?.updated && <MetaItem title={r.updated}>{t("explore.repo.updated", "Updated {{date}}", { date: new Date(r.updated).toLocaleDateString() })}</MetaItem>}
               {local.length > 0 && (
                 <MetaItem>
                   <Link className="cell-link" href={`/images/${encodeURIComponent(`${local[0].repository}:${local[0].tag}`)}`}>
-                    {local.length === 1 ? `Pulled (${local[0].tag})` : `${local.length} tags pulled`}
+                    {local.length === 1 ? t("explore.repo.pulledTag", "Pulled ({{tag}})", { tag: local[0].tag ?? "" }) : t("explore.repo.tagsPulled", { one: "{{count}} tag pulled", other: "{{count}} tags pulled" }, { count: local.length })}
                   </Link>
                 </MetaItem>
               )}
@@ -801,47 +842,47 @@ export function ExploreRepoPage() {
             <>
               {r?.url && /^https?:\/\//.test(r.url) && (
                 <Button variant="quiet" icon={ExternalLink} onPress={() => void openUrl(r.url!)}>
-                  View on {registry.label}
+                  {t("explore.repo.viewOn", "View on {{registry}}", { registry: registry.label })}
                 </Button>
               )}
               <Button icon={FolderTree} onPress={() => navigate(`/explore/files?ref=${encodeURIComponent(`${display(name)}:latest`)}`)}>
-                Browse Files
+                {t("explore.repo.browseFiles", "Browse Files")}
               </Button>
               <Button icon={Play} isDisabled={!!refusal} onPress={() => setRunning(`${display(name)}:latest`)}>
-                Run…
+                {t("explore.repo.run", "Run…")}
               </Button>
               <Button variant="primary" icon={Download} isDisabled={!!refusal} onPress={() => (pull(engine, display(name)), setActivityOpen(true))}>
-                Pull
+                {t("explore.repo.pull", "Pull")}
               </Button>
             </>
           }
         />
         {r?.description && <p className="repo-lede">{r.description}</p>}
-        {refusal && <RefusalBanner refusal={refusal}>You can read about this image here. Pulling and running it stay off on this engine.</RefusalBanner>}
+        {refusal && <RefusalBanner refusal={refusal}>{t("explore.repo.canReadAboutImage", "You can read about this image here. Pulling and running it stay off on this engine.")}</RefusalBanner>}
       </Collapsible>
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Repository views">
+          <TabList className="tab-list" aria-label={t("explore.repo.repositoryViews", "Repository views")}>
             <Tab id="overview" className="tab">
-              Overview
+              {t("explore.repo.overview", "Overview")}
             </Tab>
             <Tab id="tags" className="tab">
-              Tags
+              {t("explore.repo.tags", "Tags")}
             </Tab>
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
         <TabPanel id="overview" className="tab-panel">
           {info.isPending ? (
-            <SkeletonRows rows={8} label="Loading the overview" />
+            <SkeletonRows rows={8} label={t("explore.repo.loadingOverview", "Loading the overview")} />
           ) : r?.readme ? (
             <div className="repo-readme">
               <MarkdownView text={r.readme} />
             </div>
           ) : (
-            <EmptyState art={<Telescope size={36} className="subtle" />} title="No overview from the registry">
-              {r?.url ? `${registry.label} doesn't share a README for this repository here. Its page on ${registry.label} may have more.` : "This registry doesn't publish repository details."}
+            <EmptyState art={<Telescope size={36} className="subtle" />} title={t("explore.repo.noOverviewRegistry", "No overview from the registry")}>
+              {r?.url ? t("explore.repo.noReadme", "{{registry}} doesn't share a README for this repository here. Its page on {{registry}} may have more.", { registry: registry.label }) : t("explore.repo.registryDoesntPublishRepository", "This registry doesn't publish repository details.")}
             </EmptyState>
           )}
         </TabPanel>

@@ -29,12 +29,14 @@ import { matches } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { useQuaysideExtensions } from "../lib/quaysideExtensions";
 import { T, t, useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { FolderButton, QuaysideCard, useQuaysideActions, useQuaysideInstall } from "../components/extensions/Installed";
 import { useReviewDialog } from "../components/extensions/Review";
 
 /** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. With Quayside extensions on in Labs, Quayside's own (docs/extension-api.md) list beside them. */
 
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+/** "12K", "3.4M", in the window's language. */
+const compact = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
 function ExtensionIcon({ ext, size = 20 }: { ext: Extension; size?: number }) {
   const icon = useExtensionIcon(ext.id, !!ext.icon);
@@ -231,7 +233,7 @@ function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; ins
           <span className="repo-card-stats num">
             <span>
               <Download size={12} aria-hidden="true" />{" "}
-              <T id="extensions.catalogCard.pulls" message="{{pulls}}{{#hidden}} pulls{{/hidden}}" values={{ pulls: compact.format(entry.pulls), hidden: (text) => <span className="visually-hidden">{text}</span> }} />
+              <T id="extensions.catalogCard.pulls" message="{{pulls}}{{#hidden}} pulls{{/hidden}}" values={{ pulls: compact(entry.pulls), hidden: (text) => <span className="visually-hidden">{text}</span> }} />
             </span>
           </span>
         )}

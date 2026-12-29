@@ -823,6 +823,48 @@
 		}
 	},
 	"explore": {
+		"addRegistry": "Add a Registry",
+		"addRegistryDialog": {
+			"addRegistry": "Add Registry",
+			"addRegistryTitle": "Add a Registry",
+			"addSign": "Add and Sign In",
+			"enterHost": "Enter a registry host.",
+			"enterHostLike": "Enter a registry host, like {{example}}.",
+			"getsOwnTabHere": "It gets its own tab here, with its sign-in and the repositories it holds. Quayside remembers the tab; the engine keeps the sign-in.",
+			"like": "Like {{example}}.",
+			"registry": "Registry"
+		},
+		"addRegistryTooltip": "Add a registry",
+		"blockedName": "{{name}} (not allowed by your organization)",
+		"blockedRegistry": {
+			"canSearchHereRead": "You can search here and read about each image. Pulling and running them stay off on this engine."
+		},
+		"checkSpellingLookOn": "Check the spelling, or look on another registry.",
+		"clearSearch": "Clear Search",
+		"couldntReach": "Couldn't reach {{registry}}",
+		"customRegistryPanel": {
+			"checkSpelling": "Check the spelling.",
+			"chooseOpenLookAnyway": "Choose Open to look for {{path}} anyway.",
+			"clearFilter": "Clear Filter",
+			"couldntReach": "Couldn't reach {{server}}",
+			"doesntListRepositories": "{{server}} doesn't list its repositories",
+			"filterOpenRepositoryOn": "Filter or open a repository on {{server}}",
+			"filterTypeRepositoryLike": "Filter, or type a repository like team/app…",
+			"loading": "Loading…",
+			"noRepositoriesYet": "No repositories yet",
+			"open": "Open",
+			"pushImageTypeRepository": "Push an image to {{server}}, or type a repository above to open it.",
+			"registryOnlyListsRepositories": "This registry only lists its repositories for signed-in accounts. You can still open a public repository by name.",
+			"removeTab": "Remove Tab",
+			"repositoryCount": {
+				"one": "{{count}} repository",
+				"other": "{{count}} repositories"
+			},
+			"signBrowse": "Sign in to browse {{server}}",
+			"signCantListRepositories": "Your sign-in can't list repositories here",
+			"signIn": "Sign In…",
+			"typeRepositoryAboveLike": "Type a repository above, like team/app, then choose Open."
+		},
 		"files": {
 			"chooseImageLookInside": "Choose an image to look inside",
 			"compare": "Compare",
@@ -847,17 +889,366 @@
 			"showing": "Showing",
 			"viewManifest": "View Manifest"
 		},
+		"githubHasNoSearch": "GitHub has no search for packages, so start with a user or organization.",
+		"githubPackagesArentAvailable": "GitHub packages aren't available yet",
+		"githubUserOrganization": "GitHub user or organization",
+		"imagesOnPublicRegistries": "Images on public registries and your own",
 		"manifest": {
+			"blobPage": {
+				"about": {
+					"config": "About this config",
+					"dockerList": "About this docker manifest list",
+					"dockerManifest": "About this docker manifest",
+					"empty": "About this empty",
+					"ociIndex": "About this oci index",
+					"ociManifest": "About this oci manifest",
+					"other": "About this blob",
+					"statement": "About this in-toto statement"
+				},
+				"binary": "It's {{size}} of binary data, so there's nothing to show here. Its digest is verified.",
+				"binaryOfType": "It's {{size}} of binary data ({{mediaType}}), so there's nothing to show here. Its digest is verified.",
+				"blob": "Blob",
+				"blobIsntText": "This blob isn't text",
+				"blobViews": "Blob views",
+				"config": "Config",
+				"copiedEnvelopeJson": "Copied the envelope as JSON",
+				"copiedJson": {
+					"config": "Copied the config as JSON",
+					"dockerList": "Copied the docker manifest list as JSON",
+					"dockerManifest": "Copied the docker manifest as JSON",
+					"empty": "Copied the empty as JSON",
+					"ociIndex": "Copied the oci index as JSON",
+					"ociManifest": "Copied the oci manifest as JSON",
+					"other": "Copied the blob as JSON",
+					"statement": "Copied the in-toto statement as JSON"
+				},
+				"copiedStatementJson": "Copied the statement as JSON",
+				"couldntReadBlob": "Couldn't read this blob",
+				"decodedStatementJson": "The decoded statement as JSON",
+				"digest": "Digest",
+				"envelope": "Envelope",
+				"json": {
+					"config": "The config as JSON",
+					"dockerList": "The docker manifest list as JSON",
+					"dockerManifest": "The docker manifest as JSON",
+					"empty": "The empty as JSON",
+					"ociIndex": "The oci index as JSON",
+					"ociManifest": "The oci manifest as JSON",
+					"other": "The blob as JSON",
+					"statement": "The in-toto statement as JSON"
+				},
+				"mediaType": "Media type",
+				"readingRegistry": "Reading from the registry",
+				"statement": "Statement",
+				"text": {
+					"config": "The config as text",
+					"dockerList": "The docker manifest list as text",
+					"dockerManifest": "The docker manifest as text",
+					"empty": "The empty as text",
+					"ociIndex": "The oci index as text",
+					"ociManifest": "The oci manifest as text",
+					"other": "The blob as text",
+					"statement": "The in-toto statement as text"
+				}
+			},
+			"category": {
+				"artifact": "Artifact",
+				"attestation": "Attestation",
+				"signature": "Signature"
+			},
+			"chooseImageInspect": "Choose an image to inspect",
+			"crumbs": {
+				"explore": "Explore"
+			},
+			"digestLink": {
+				"copyDigest": "Copy digest"
+			},
+			"found": {
+				"api": "Referrers API",
+				"cosignTag": "Cosign tag",
+				"index": "Image index",
+				"tagSchema": "Referrers tag"
+			},
+			"kind": {
+				"artifact": "Artifact",
+				"image": "Image manifest",
+				"index": "Image index",
+				"list": "Manifest list"
+			},
+			"link": {
+				"blob": "Open this blob",
+				"config": "Open the config",
+				"layerFiles": "Browse the files in layer {{n}}",
+				"manifest": "Open this manifest",
+				"platform": "Open the {{platform}} manifest",
+				"subject": "Open the subject"
+			},
+			"manifestPage": {
+				"about": {
+					"artifact": "About this artifact",
+					"image": "About this image manifest",
+					"index": "About this image index",
+					"list": "About this manifest list",
+					"other": "About this manifest"
+				},
+				"artifactType": "Artifact type",
+				"basedOn": "Based on",
+				"blobCount": {
+					"one": "{{count}} blob",
+					"other": "{{count}} blobs"
+				},
+				"blobN": "Blob {{n}}",
+				"browseFiles": "Browse Files",
+				"compressed": "{{size}} compressed",
+				"config": "Config",
+				"contents": "Contents",
+				"copiedJson": {
+					"artifact": "Copied the artifact as JSON",
+					"image": "Copied the image manifest as JSON",
+					"index": "Copied the image index as JSON",
+					"list": "Copied the manifest list as JSON",
+					"other": "Copied the manifest as JSON"
+				},
+				"couldntRead": "Couldn't read {{repository}} from the registry",
+				"couldntReadTag": "Couldn't read {{repository}}:{{tag}} from the registry",
+				"created": "Created",
+				"digest": "Digest",
+				"indexDoesntListAny": "This index doesn't list any manifests.",
+				"json": {
+					"artifact": "The artifact as JSON",
+					"image": "The image manifest as JSON",
+					"index": "The image index as JSON",
+					"list": "The manifest list as JSON",
+					"other": "The manifest as JSON"
+				},
+				"layerCount": {
+					"one": "{{count}} layer",
+					"other": "{{count}} layers"
+				},
+				"layerN": "Layer {{n}}",
+				"layers": "Layers",
+				"madeOf": {
+					"artifact": "What this artifact is made of",
+					"image": "What this image manifest is made of",
+					"index": "What this image index is made of",
+					"list": "What this manifest list is made of",
+					"other": "What this manifest is made of"
+				},
+				"manifestHasNoConfig": "This manifest has no config or layers.",
+				"manifestViews": "Manifest views",
+				"mediaType": "Media type",
+				"noPlatformsListed": "No platforms listed",
+				"nothingListed": "Nothing listed",
+				"openSource": "Open source at {{source}}",
+				"platformCount": {
+					"one": "{{count}} platform",
+					"other": "{{count}} platforms"
+				},
+				"platformsIn": "Platforms in {{repository}}",
+				"pull": "Pull",
+				"readingRegistry": "Reading from the registry",
+				"refers": "Refers to",
+				"revision": "Revision",
+				"source": "Source",
+				"tab": {
+					"platforms": "Platforms",
+					"referrers": "Referrers",
+					"referrersCount": "Referrers ({{count}})"
+				}
+			},
+			"media": {
+				"dockerConfig": "Docker config",
+				"dockerList": "Docker manifest list",
+				"dockerManifest": "Docker manifest",
+				"empty": "Empty",
+				"layer": "Layer ({{format}})",
+				"ociConfig": "OCI config",
+				"ociIndex": "OCI index",
+				"ociManifest": "OCI manifest",
+				"statement": "in-toto statement",
+				"unknown": "Unknown"
+			},
 			"notWindows": "Not a Windows image",
+			"openRepositoryExploreChoose": "Open a repository in Explore, then choose View Manifest on one of its tags.",
+			"parts": {
+				"column": {
+					"digest": "Digest",
+					"part": "Part",
+					"size": "Size",
+					"type": "Type"
+				}
+			},
+			"platforms": {
+				"attestations": {
+					"one": "{{count}} attestation",
+					"other": "{{count}} attestations"
+				},
+				"column": {
+					"attestations": "Attestations",
+					"digest": "Digest",
+					"platform": "Platform",
+					"size": "Manifest",
+					"type": "Type"
+				},
+				"none": "No platform"
+			},
+			"referrers": {
+				"column": {
+					"created": "Created",
+					"digest": "Digest",
+					"found": "Found in",
+					"kind": "Kind",
+					"type": "Artifact type"
+				},
+				"open": {
+					"attestation": "Open this attestation",
+					"other": "Open this artifact",
+					"sbom": "Open this sbom",
+					"signature": "Open this signature"
+				}
+			},
+			"referrersPanel": {
+				"couldntListWhatRefers": "Couldn't list what refers to this",
+				"lookingSignaturesSbomsAttestations": "Looking for signatures, SBOMs and attestations",
+				"none": {
+					"artifact": "No signatures, SBOMs or attestations point at this artifact.",
+					"image": "No signatures, SBOMs or attestations point at this image manifest.",
+					"index": "No signatures, SBOMs or attestations point at this image index.",
+					"list": "No signatures, SBOMs or attestations point at this manifest list.",
+					"other": "No signatures, SBOMs or attestations point at this manifest."
+				},
+				"nothingRefersYet": "Nothing refers to this yet",
+				"registryHasNoReferrers": "The registry has no referrers API, and no fallback tag or cosign tags either.",
+				"registryHasNoReferrersApi": "This registry has no referrers API, so these come from its {{tag}}… tag, as the OCI spec describes.",
+				"registryListedThroughReferrers": "The registry listed these through its referrers API.",
+				"tableFor": {
+					"artifact": "Signatures, SBOMs and attestations for artifact",
+					"image": "Signatures, SBOMs and attestations for image manifest",
+					"index": "Signatures, SBOMs and attestations for image index",
+					"list": "Signatures, SBOMs and attestations for manifest list",
+					"other": "Signatures, SBOMs and attestations for manifest"
+				},
+				"unverified": "Quayside lists and shows signatures but doesn't check them against a key or identity. To verify one, run {{cosign}} or {{notation}} with the signer's key or certificate identity."
+			},
 			"runsHere": "Runs Here",
+			"verified": {
+				"digestComputed": "Digest computed",
+				"quaysideCheckedSha256": "Quayside checked that the SHA-256 of what the registry sent matches its digest.",
+				"registryDidntNameDigest": "The registry didn't name a digest to check against, so Quayside computed it from what it sent.",
+				"verified": "Verified"
+			},
 			"windowsBuild": "The Windows build this image is for"
 		},
+		"notGithubOwner": "{{name}} isn't a GitHub user or organization name. Try one of these:",
+		"popular": {
+			"alpine": "A tiny Linux base image",
+			"argocd": "GitOps for Kubernetes",
+			"aspnet": "ASP.NET Core runtime",
+			"azureCli": "The Azure command line",
+			"devcontainers": "Dev container base images",
+			"dotnetSdk": ".NET SDK for building apps",
+			"etcd": "Distributed key-value store",
+			"keycloak": "Identity and access management",
+			"minio": "S3-compatible object storage",
+			"mongo": "MongoDB document database",
+			"mssql": "SQL Server on Linux",
+			"nginx": "Web server and reverse proxy",
+			"node": "Node.js runtime",
+			"playwright": "Browsers for end-to-end tests",
+			"podman": "Podman in a container",
+			"postgres": "The PostgreSQL database",
+			"prometheus": "Metrics and alerting",
+			"python": "Python runtime",
+			"rabbitmq": "Message broker",
+			"redis": "In-memory data store and cache"
+		},
+		"popularOn": "Popular on {{registry}}",
+		"registries": "Registries",
+		"repo": {
+			"browseFiles": "Browse Files",
+			"canReadAboutImage": "You can read about this image here. Pulling and running it stay off on this engine.",
+			"explore": "Explore",
+			"loadingOverview": "Loading the overview",
+			"noOverviewRegistry": "No overview from the registry",
+			"noReadme": "{{registry}} doesn't share a README for this repository here. Its page on {{registry}} may have more.",
+			"officialImage": "Official image",
+			"overview": "Overview",
+			"pull": "Pull",
+			"pulledTag": "Pulled ({{tag}})",
+			"pulls": "{{pulls}} pulls",
+			"registryDoesntPublishRepository": "This registry doesn't publish repository details.",
+			"repositoryViews": "Repository views",
+			"run": "Run…",
+			"stars": "{{stars}} stars",
+			"tags": "Tags",
+			"tagsPulled": {
+				"one": "{{count}} tag pulled",
+				"other": "{{count}} tags pulled"
+			},
+			"updated": "Updated {{date}}",
+			"viewOn": "View on {{registry}}"
+		},
+		"repoCard": {
+			"noDescription": "No description",
+			"notAllowed": "Not allowed",
+			"officialImage": "Official image",
+			"starsPulls": "stars and pulls"
+		},
+		"resultCount": {
+			"one": "{{count}} result",
+			"other": "{{count}} results"
+		},
+		"runTerminal": "Run {{fix}} in a terminal.",
+		"search": {
+			"placeholder": {
+				"ghcr": "A GitHub user or organization, like dotnet…",
+				"hub": "Search Docker Hub, like redis or node…",
+				"mcr": "Search Microsoft's registry, like dotnet or mssql…",
+				"quay": "Search Quay, like prometheus or keycloak…"
+			}
+		},
+		"searchRegistry": "Search {{registry}}",
+		"searching": "Searching…",
+		"tagDetail": {
+			"layersOf": "Layers of the {{platform}} image, as downloaded",
+			"layersOfDefault": "Layers of the default image, as downloaded",
+			"loading": "Loading",
+			"notRecorded": "Not recorded",
+			"notRecordedReproducibleBuild": "Not recorded: a reproducible build stamps 1970-01-01 on purpose, so the image doesn't change when nothing in it does"
+		},
 		"tags": {
+			"column": {
+				"actions": "Actions",
+				"platforms": "Platforms",
+				"size": "Size",
+				"tag": "Tag",
+				"updated": "Updated"
+			},
 			"fitLoading": "Loading",
 			"fitNotWindows": "Not a Windows image, as far as the registry says",
 			"fitUnknown": "Unknown",
 			"runsHere": "Runs Here"
-		}
+		},
+		"tagsTable": {
+			"actions": "Actions for {{name}}",
+			"browseFiles": "Browse Files",
+			"copied": "Copied {{reference}}",
+			"copyReference": "Copy Reference",
+			"couldntLoadTags": "Couldn't load tags",
+			"filterTags": "Filter tags",
+			"filterTagsPlaceholder": "Filter tags…",
+			"loadingTags": "Loading tags",
+			"moreActions": "More actions for {{name}}",
+			"noTagsShow": "No tags to show",
+			"pull": "Pull",
+			"registryDidntListAny": "This registry didn't list any tags for the repository.",
+			"run": "Run…",
+			"signIn": "Sign In…",
+			"tagsFor": "Tags for {{repository}}",
+			"viewManifest": "View Manifest"
+		},
+		"title": "Explore",
+		"tryRegistry": "Try {{registry}}"
 	},
 	"extensions": {
 		"apiBanner": {
