@@ -3690,7 +3690,8 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .log-level {
   flex: none;
-  width: 10ch;
+  /* The longest level word in the window's language (set on .logs) and the lamp's icon; 10ch fits English. */
+  width: max(10ch, calc(var(--log-level-chars, 7) * 1ch + 3ch));
   color: var(--ink-2);
   font-size: var(--text-xs);
   white-space: nowrap;
