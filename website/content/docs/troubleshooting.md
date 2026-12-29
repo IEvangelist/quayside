@@ -102,6 +102,8 @@ On Podman the line under it can read *Nothing listens inside the container*: Pod
 | Names open at port 8080 or 8443 | Another program holds port 80 or 443, and the first step names it. Close that program, or stop it listening on 80 or 443, then turn local domains off and on again |
 | On Linux, HTTP doesn't listen | Linux lets a program use ports below 1024 only with a capability. Run the `setcap` command the first step shows, then turn local domains off and on again |
 | *No container answers to* the name | Nothing has that name: the container stopped, publishes no web port, or another container got the name first. **Names** lists every name and what got in the way of others |
+| *A label can only name hosts under…* | A `dev.quayside.domain` label names hosts only under its own app's name or its container's, so another app's names stay that app's. Name the host under the container's own app, such as `admin.docs.localhost` for the docs app |
+| *Its image sets dev.quayside.domain* | The label is in the image's Dockerfile, which doesn't count. Set it where you run the container: in Compose's `labels:` or with `docker run --label` |
 | *isn't answering* | The container has the name, but nothing answered at the port it publishes. Check its logs: the app may still be starting, or listen on another port |
 | A program, such as an SDK, can't find the name | It asks the system, which may not know names under `.localhost`. **Show Hosts Lines…** gives the lines for the hosts file and the command that adds them |
 
@@ -293,6 +295,7 @@ To keep an engine up through a long job, set a longer idle time in **Settings** 
 [New Machine](/docs/machines#make-a-machine) shows the step that failed with the reason, and removes what it had started, so you can try again with the same name.
 
 - When the step says the download's SHA-256 isn't the pinned one, the file that arrived isn't the one Quayside pins, and Quayside deleted it before importing anything. A proxy or a security product that inspects HTTPS can hand back an error page in its place: check [Network settings](/docs/network-settings), then try again. When it happens on every network, the file at its source changed; a newer Quayside pins the new one.
+- When it says the download changed while Quayside imported it, something replaced the file after Quayside checked it, and Quayside stopped the import and deleted the file. Try again to download it afresh, and keep Quayside's data folder somewhere only you can change, as [Storage](/docs/storage#permissions-on-quaysides-folders) describes.
 - When it says the download stalled for a minute, nothing arrived for that long. Try again; Quayside starts the file over.
 - When `wsl --import` fails, WSL itself can't make the distro. Run `wsl --update`, and check that **Virtual Machine Platform** is on in **Turn Windows features on or off**. The folder you chose for its disk has to be empty, on a drive of this computer.
 - For a Lima instance, the step shows what `limactl` said last. Run `limactl start <name>` in a terminal for the whole log.
@@ -304,6 +307,11 @@ A snapshot that fails or that you cancel leaves no file behind, and the distro r
 - A snapshot needs room for the compressed copy on the drive with Quayside's data folder, about a third of what the distro's files take. Remove older snapshots on its page, or keep fewer.
 - When restoring in place fails after Quayside removed the distro's disk, Quayside puts back the snapshot it kept of the distro as it was, and the result says so. If that fails too, the result names the kept snapshot: restore it as a new distro from the same page.
 - A distro Docker Engine runs in restores only as a new distro. Choose another distro or engine in **Settings** > **Engines** to restore it in place.
+- When it says *This snapshot changed since Quayside took it*, the file no longer matches the SHA-256 Quayside recorded as it wrote it, so Quayside restored nothing and changed nothing. Something replaced or damaged the file: take a new snapshot, or restore another. A snapshot taken before Quayside recorded hashes restores without the check.
+
+## A program Quayside downloaded was deleted
+
+When a scan, the docker CLI or the AI runtime says it *changed since Quayside downloaded it, so Quayside deleted it rather than run it*, the program in Quayside's `tools` or `ai` folder no longer matched the SHA-256 Quayside recorded when it downloaded it. Download it again where Quayside offers it. It happens only where another account could change the folder, as [Storage](/docs/storage#permissions-on-quaysides-folders) describes, so move Quayside's data to a drive with permissions, such as an NTFS drive rather than exFAT.
 
 ## A remote engine won't connect
 
