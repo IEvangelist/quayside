@@ -152,7 +152,7 @@ export function CompatibilityPage() {
       </div>
 
       {rows.length === 0 ? (
-        <NoResults query={query} what={t("compatibility.noResults", "workflows")} onClear={() => (setQuery(""), setShow("all"))} />
+        <NoResults query={query} what="workflows" onClear={() => (setQuery(""), setShow("all"))} />
       ) : (
         <table className="compat-table">
           <thead>

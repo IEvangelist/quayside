@@ -14,7 +14,6 @@
 		"engines": "Engines",
 		"filterWorkflows": "Filter workflows",
 		"filterWorkflowsPlaceholder": "Filter workflows…",
-		"noResults": "workflows",
 		"notVerifiedEverywhere": "Not Verified Everywhere",
 		"openDocs": "Open in Docs",
 		"show": "Show",
@@ -129,6 +128,236 @@
 		},
 		"update": "Update",
 		"updateAvailableReview": "Update available for {{reference}}, review it"
+	},
+	"containers": {
+		"bulk": {
+			"allRunning": "They're all running already",
+			"noneRunning": "None of them are running",
+			"removeBody": "{{names}}. Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept.",
+			"removeConfirm": {
+				"one": "Remove {{count}} Container",
+				"other": "Remove {{count}} Containers"
+			},
+			"removeNamesMore": "{{names}}, and {{count}} more",
+			"removeTitle": {
+				"one": "Remove {{count}} container?",
+				"other": "Remove {{count}} containers?"
+			},
+			"removed": {
+				"one": "Removed {{count}} container",
+				"other": "Removed {{count}} containers"
+			},
+			"removedSome": {
+				"one": "Removed {{done}} of {{count}} container",
+				"other": "Removed {{done}} of {{count}} containers"
+			},
+			"restarted": {
+				"one": "Restarted {{count}} container",
+				"other": "Restarted {{count}} containers"
+			},
+			"restartedSome": {
+				"one": "Restarted {{done}} of {{count}} container",
+				"other": "Restarted {{done}} of {{count}} containers"
+			},
+			"started": {
+				"one": "Started {{count}} container",
+				"other": "Started {{count}} containers"
+			},
+			"startedSome": {
+				"one": "Started {{done}} of {{count}} container",
+				"other": "Started {{done}} of {{count}} containers"
+			},
+			"stopped": {
+				"one": "Stopped {{count}} container",
+				"other": "Stopped {{count}} containers"
+			},
+			"stoppedSome": {
+				"one": "Stopped {{done}} of {{count}} container",
+				"other": "Stopped {{done}} of {{count}} containers"
+			}
+		},
+		"cleanUp": {
+			"body": "Every container that isn't running is deleted, along with its writable layer. Named volumes and images are kept.",
+			"confirm": "Remove Stopped Containers",
+			"title": {
+				"one": "Remove {{count}} stopped container?",
+				"other": "Remove {{count}} stopped containers?"
+			}
+		},
+		"clearFilters": "Clear Filters",
+		"column": {
+			"actions": "Actions",
+			"cpu": "CPU",
+			"created": "Created",
+			"image": "Image",
+			"memory": "Memory",
+			"name": "Name",
+			"ports": "Ports",
+			"state": "State"
+		},
+		"composeProject": "Compose project {{project}}",
+		"containerCommands": {
+			"containerWritableLayerDeleted": "The container and its writable layer are deleted. Named volumes and the image are kept.",
+			"copyId": "Copy ID",
+			"debugShell": "Debug Shell",
+			"kill": "Kill",
+			"notOn": "Not on {{engine}}",
+			"pause": "Pause",
+			"remove": "Remove…",
+			"removeContainer": "Remove Container",
+			"removeTitle": "Remove {{name}}?",
+			"removing": "Removing…",
+			"restart": "Restart",
+			"resume": "Resume",
+			"runningQuaysideStopsDeletes": "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept.",
+			"stopRemove": "Stop and Remove",
+			"viewLogs": "View Logs"
+		},
+		"containerTable": {
+			"actions": "Actions for {{name}}",
+			"memoryOfLimit": "{{used}} of {{limit}}",
+			"moreActions": "More actions for {{name}}",
+			"select": "Select {{name}}",
+			"selectAll": "Select all in {{label}}",
+			"start": "Start",
+			"stop": "Stop",
+			"toggle": {
+				"start": "Start {{name}}",
+				"stop": "Stop {{name}}"
+			},
+			"update": "Update",
+			"updateAvailable": "{{image}}, update available",
+			"updateAvailableReview": "Update available for {{reference}}, review it"
+		},
+		"empty": {
+			"body": "Containers you run with {{command}} or Compose appear here with their state, ports and live usage."
+		},
+		"filter": {
+			"all": "All",
+			"running": "Running",
+			"stopped": "Stopped"
+		},
+		"filterContainers": "Filter containers",
+		"filterNameImageProject": "Filter by name, image or project…",
+		"group": {
+			"running": {
+				"one": "{{up}} of {{count}} container running",
+				"other": "{{up}} of {{count}} containers running"
+			},
+			"starting": {
+				"one": "Starting {{count}} container in {{project}}",
+				"other": "Starting {{count}} containers in {{project}}"
+			},
+			"stopping": {
+				"one": "Stopping {{count}} container in {{project}}",
+				"other": "Stopping {{count}} containers in {{project}}"
+			}
+		},
+		"listFailed": "Couldn't list containers from {{engine}}",
+		"listFailedNoEngine": "Couldn't list containers from the engine",
+		"liveUsageUnavailableRight": "Live usage is unavailable right now.",
+		"loadingContainers": "Loading containers",
+		"noContainersYet": "No containers yet",
+		"pending": {
+			"kill": "Killing…",
+			"pause": "Pausing…",
+			"restart": "Restarting…",
+			"start": "Starting…",
+			"stop": "Stopping…",
+			"unpause": "Resuming…"
+		},
+		"projectTable": "{{project}} containers",
+		"pullImage": "Pull an Image",
+		"removeStopped": "Remove Stopped",
+		"selection": {
+			"remove": "Remove…",
+			"restart": "Restart",
+			"start": "Start",
+			"stop": "Stop"
+		},
+		"show": "Show",
+		"standalone": "Standalone",
+		"standaloneContainers": "Standalone containers",
+		"standaloneCount": {
+			"one": "{{count}} container",
+			"other": "{{count}} containers"
+		},
+		"standaloneTable": "Containers",
+		"startAll": "Start All",
+		"stopAll": "Stop All",
+		"summary": {
+			"one": "{{running}} running · {{count}} container",
+			"other": "{{running}} running · {{count}} containers"
+		},
+		"title": "Containers",
+		"tryAgain": "Try Again",
+		"viewApp": "View App"
+	},
+	"deploy": {
+		"addDockerComposeEnvironment": "Add a Docker Compose environment",
+		"apphostFolder": "The folder with your AppHost: {{cs}}, {{mts}}, {{go}} or an AppHost project. Aspire looks inside it.",
+		"apphostFolderShipEvery": "From your AppHost folder, ship to every target your AppHost declares.",
+		"apphostLanguage": "AppHost language",
+		"aspireFreeOpenSource": "Aspire is free and open source.",
+		"cancel": "Cancel",
+		"change": "Change…",
+		"checkAgain": "Check again",
+		"checkAgainButton": "Check Again",
+		"checking": "Checking…",
+		"chooseApphost": "Choose your AppHost",
+		"chooseApphostFolder": "Choose your AppHost folder",
+		"chooseFolder": "Choose Folder…",
+		"command": {
+			"copy": "Copy {{command}}"
+		},
+		"commandReference": "{{command}} reference",
+		"composeNeedsDocker": "{{command}} to Docker Compose needs Docker or Podman; it doesn't support WSL Containers. Quayside's Apps runs the published Compose file on any engine, including WSL Containers.",
+		"deployIt": "Deploy it",
+		"deploymentTargetsNotes": "Deployment targets and notes",
+		"dockerComposeIntegration": "Docker Compose integration",
+		"getAspireCli": "Get the Aspire CLI",
+		"goodToKnow": "Good to know",
+		"howDeploymentWorks": "How Deployment Works",
+		"installOneCommandCheck": "Install it with one command, then check again.",
+		"lastPublishDidntProduce": "The last publish didn't produce a Compose file. Add the integration and one line to your AppHost, then publish again.",
+		"lede": "Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will ship on {{engine}}, then deploy it.",
+		"ledeNoEngine": "Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will ship on your engine, then deploy it.",
+		"newAspireStartHere": "New to Aspire? Start here",
+		"noComposeFile": "There's no Compose file in it yet; see step 3.",
+		"otherWaysInstall": "Other ways to install",
+		"publishAgain": "Publish Again",
+		"publishButton": "Publish",
+		"publishHow": "Quayside runs {{command}}, then opens the Compose file it writes as an app, so you can start it here before it ships.",
+		"publishRunHere": "Publish and run it here",
+		"publishTask": "Publish {{apphost}}",
+		"publishedTask": "Published {{apphost}}",
+		"publishedTo": "Published {{when}} to {{folder}}.",
+		"publishing": "Publishing {{apphost}}… this builds and starts the AppHost once.",
+		"publishingWritesComposeFile": "Publishing then writes a Compose file Quayside can run. Add the integration, then one line to your AppHost.",
+		"runApps": "Run in Apps",
+		"runOnEngine": "Run it on {{engine}} to check it before it ships. Fill in any parameters in its .env first.",
+		"runOnYourEngine": "Run it on your engine to check it before it ships. Fill in any parameters in its .env first.",
+		"shipApp": "Ship an app",
+		"showFiles": "Show Files",
+		"step": {
+			"done": "Done",
+			"needsAttention": "Needs attention",
+			"next": "Next",
+			"todo": "To do"
+		},
+		"targets": {
+			"appService": "Web apps with slots and CI/CD.",
+			"compose": "Any machine with Docker or Podman.",
+			"containerApps": "Serverless containers, provisioned for you.",
+			"kubernetes": "The cluster your kubectl context points at.",
+			"kubernetesService": "A managed cluster, set up end to end."
+		},
+		"title": "Deploy",
+		"tryAgain": "Try Again",
+		"versionInstalled": "Version {{version}} is installed.",
+		"versionUnknown": "unknown",
+		"whereAspireDeploys": "Where Aspire deploys",
+		"withAspire": "with Aspire"
 	},
 	"diagnostics": {
 		"calls": {
