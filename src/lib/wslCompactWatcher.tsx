@@ -4,6 +4,7 @@ import { engineNames } from "./api";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
 import { formatBytes } from "./format";
+import { useT } from "./i18n";
 import { useContainers } from "./queries";
 import { BREAKDOWN_KEY, dueNow, onWindows, unschedule, useSchedule, wsl, type Scheduled } from "./wsldoctor";
 
@@ -14,6 +15,7 @@ import { BREAKDOWN_KEY, dueNow, onWindows, unschedule, useSchedule, wsl, type Sc
  * there at all. Mounted once beside the routes, loaded after startup.
  */
 function Watch({ schedule }: { schedule: Record<string, Scheduled> }) {
+  const t = useT();
   const { active } = useEngine();
   const containers = useContainers().data;
   const { runTask, notify } = useActivity();
@@ -26,24 +28,39 @@ function Watch({ schedule }: { schedule: Record<string, Scheduled> }) {
       if (!s || started.current.has(id)) continue;
       started.current.add(id);
       unschedule(id);
-      notify({ tone: "info", title: `${engineNames[s.engine]} is idle`, description: `Compacting ${s.name} now. Windows asks for administrator approval first.` }, "info");
+      notify(
+        {
+          tone: "info",
+          title: t("wslCompactWatcher.idleToast.title", "{{engine}} is idle", { engine: engineNames[s.engine] }),
+          description: t("wslCompactWatcher.idleToast.description", "Compacting {{disk}} now. Windows asks for administrator approval first.", { disk: s.name }),
+        },
+        "info",
+      );
+      const title = t("wslCompactWatcher.task.compact", "Compact {{disk}}", { disk: s.name });
       runTask(
         s.engine,
-        `Compact ${s.name}`,
+        title,
         async (jobId, onOutput) => {
           try {
             const done = await wsl.compact(id, jobId, onOutput);
             const freed = done.beforeBytes - done.afterBytes;
-            notify({ tone: "ok", title: freed >= 100_000_000 ? `Freed ${formatBytes(freed)}` : `Compacted ${s.name}`, description: `${s.name} takes ${formatBytes(done.afterBytes)} on the drive now.` }, "success");
+            notify(
+              {
+                tone: "ok",
+                title: freed >= 100_000_000 ? t("wslCompactWatcher.doneToast.freed", "Freed {{size}}", { size: formatBytes(freed) }) : t("wslCompactWatcher.doneToast.compacted", "Compacted {{disk}}", { disk: s.name }),
+                description: t("wslCompactWatcher.doneToast.size", "{{disk}} takes {{size}} on the drive now.", { disk: s.name, size: formatBytes(done.afterBytes) }),
+              },
+              "success",
+            );
             return done;
           } finally {
             void queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY });
           }
         },
-        { title: `Compact ${s.name}`, invalidate: [], quiet: () => true },
+        { title, invalidate: [], quiet: () => true },
       );
     }
-  }, [schedule, active?.kind, containers, runTask, notify, queryClient]);
+  }, [schedule, active?.kind, containers, runTask, notify, queryClient, t]);
 
   return null;
 }

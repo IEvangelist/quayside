@@ -26787,6 +26787,11 @@ button.flight-row-head[data-focus-visible] {
   min-width: 0;
 }
 
+/* The word wraps in a narrow column rather than running past it, as a longer translation would. */
+.models-fit .lamp {
+  white-space: normal;
+}
+
 .models-meter {
   display: block;
   inline-size: 100%;
@@ -27094,11 +27099,14 @@ button.flight-row-head[data-focus-visible] {
 
 .tests-status {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s0);
 }
 
+/* What's held wraps under the lamp, so a longer translation stays in the column. */
 .tests-status-sub {
   font-size: var(--text-xs);
+  white-space: normal;
 }
 
 .tests-left {

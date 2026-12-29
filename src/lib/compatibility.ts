@@ -1,4 +1,5 @@
 import type { EngineKind } from "./api";
+import { t } from "./i18n";
 import matrix from "../../docs/compatibility.md?raw";
 
 export type CompatStatus = "yes" | "built" | "unverified" | "no" | "planned";
@@ -25,11 +26,12 @@ const SOURCE_URL = "https://github.com/IEvangelist/quayside/blob/main/docs/compa
 
 /** Same reading as `classify` in website/scripts/sync.mjs, so the app and the site agree. */
 export function classify(text: string): CompatCell {
-  const t = text.trim().replace(/`/g, "");
-  const m = /^([^(]+?)\s*(?:\((.*)\))?$/.exec(t);
-  const word = (m?.[1] ?? t).trim();
+  const cell = text.trim().replace(/`/g, "");
+  const m = /^([^(]+?)\s*(?:\((.*)\))?$/.exec(cell);
+  const word = (m?.[1] ?? cell).trim();
   const note = m?.[2]?.trim() ?? "";
   const w = word.toLowerCase();
+  // i18n-ignore-start: the matrix's own English words, matched
   const status: CompatStatus =
     w.startsWith("yes") || w.startsWith("not needed") || w.startsWith("polled")
       ? "yes"
@@ -40,8 +42,17 @@ export function classify(text: string): CompatCell {
           : w.startsWith("no")
             ? "no"
             : "built";
-  const label = status === "yes" && /^yes$/i.test(word) ? "Verified" : /^no$/i.test(word) ? "Not supported" : /^not yet$/i.test(word) ? "Planned" : word;
-  return { status, label, note };
+  // i18n-ignore-end
+  return {
+    status,
+    // In the window's language when it's read: the matrix itself is read once, at import.
+    get label() {
+      if (status === "yes" && /^yes$/i.test(word)) return t("compatibility.cellLabel.verified", "Verified");
+      if (/^no$/i.test(word)) return t("compatibility.cellLabel.notSupported", "Not supported");
+      return /^not yet$/i.test(word) ? t("compatibility.cellLabel.planned", "Planned") : word;
+    },
+    note,
+  };
 }
 
 export function parseMatrix(md: string): CompatRow[] {

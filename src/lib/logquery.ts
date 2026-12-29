@@ -6,6 +6,7 @@
  * src-tauri/src/logquery/tokens.json.
  */
 import { call } from "./api";
+import { t } from "./i18n";
 
 // ───────────── Tokens ─────────────
 
@@ -313,32 +314,32 @@ export function suggestContext(query: string, caret: number): SuggestContext {
 
 export const LEVEL_WORDS = ["fatal", "error", "warn", "info", "debug", "trace"];
 
-const TIME_PRESETS: [string, string][] = [
-  ["@-5m", "The last 5 minutes"],
-  ["@-15m", "The last 15 minutes"],
-  ["@-1h", "The last hour"],
-  ["@-24h", "The last day"],
-  ["@-1h..-30m", "From an hour ago to half an hour ago"],
+const timePresets = (): [string, string][] => [
+  ["@-5m", t("logquery.timePreset.last5Minutes", "The last 5 minutes")],
+  ["@-15m", t("logquery.timePreset.last15Minutes", "The last 15 minutes")],
+  ["@-1h", t("logquery.timePreset.lastHour", "The last hour")],
+  ["@-24h", t("logquery.timePreset.lastDay", "The last day")],
+  ["@-1h..-30m", t("logquery.timePreset.hourToHalfHour", "From an hour ago to half an hour ago")],
 ];
 
-const BUILT_IN: { name: string; detail: string; insert: string }[] = [
-  { name: "level", detail: "Its level, such as level>=warn", insert: "level>=" },
-  { name: "message", detail: "Its message", insert: "message:" },
-  { name: "stream", detail: "stdout or stderr", insert: "stream:" },
+const builtInFields = (): { name: string; detail: string; insert: string }[] => [
+  { name: "level", detail: t("logquery.builtInField.level", "Its level, such as {{example}}", { example: "level>=warn" }), insert: "level>=" },
+  { name: "message", detail: t("logquery.builtInField.message", "Its message"), insert: "message:" },
+  { name: "stream", detail: t("logquery.builtInField.stream", "{{stdout}} or {{stderr}}", { stdout: "stdout", stderr: "stderr" }), insert: "stream:" },
 ];
 
 /** Suggestions for where the caret is, from the fields and values the view's entries have. */
 export function suggest(ctx: SuggestContext, catalog: FieldCatalog | undefined, count: (n: number) => string): Suggestion[] {
   if (!ctx) return [];
   const lower = (s: string) => s.toLowerCase();
-  if (ctx.kind === "time") return TIME_PRESETS.map(([insert, detail]) => ({ kind: "time", label: insert, detail, insert, from: ctx.from, to: ctx.to }));
+  if (ctx.kind === "time") return timePresets().map(([insert, detail]) => ({ kind: "time", label: insert, detail, insert, from: ctx.from, to: ctx.to }));
   if (ctx.kind === "value") {
     const field = lower(ctx.field);
     let values: { value: string; detail?: string }[];
     if (field === "level") values = LEVEL_WORDS.map((value) => ({ value }));
     else if (field === "stream") values = [{ value: "stdout" }, { value: "stderr" }];
     else if (field === "service" || field === "source" || field === "container") values = (catalog?.sources ?? []).map((value) => ({ value }));
-    else values = (catalog?.values ?? []).map((v) => ({ value: v.value, detail: `${count(v.count)} ${v.count === 1 ? "entry" : "entries"}` }));
+    else values = (catalog?.values ?? []).map((v) => ({ value: v.value, detail: t("logquery.suggest.entries", { one: "{{n}} entry", other: "{{n}} entries" }, { count: v.count, n: count(v.count) }) }));
     const prefix = lower(ctx.prefix);
     return values
       .filter((v) => !prefix || lower(v.value).startsWith(prefix) || lower(v.value).includes(prefix))
@@ -348,7 +349,7 @@ export function suggest(ctx: SuggestContext, catalog: FieldCatalog | undefined, 
   const prefix = lower(ctx.prefix);
   const fields = catalog?.fields ?? [];
   const hasService = fields.some((f) => f.name === "service");
-  const builtIn = [...(hasService ? [{ name: "service", detail: "One service's lines, such as service:api", insert: "service:" }] : []), ...BUILT_IN];
+  const builtIn = [...(hasService ? [{ name: "service", detail: t("logquery.builtInField.service", "One service's lines, such as {{example}}", { example: "service:api" }), insert: "service:" }] : []), ...builtInFields()];
   const out: Suggestion[] = [];
   for (const b of builtIn) {
     if (!prefix || b.name.startsWith(prefix)) out.push({ kind: "field", label: b.name, detail: b.detail, insert: b.insert, from: ctx.from, to: ctx.to });
@@ -358,7 +359,9 @@ export function suggest(ctx: SuggestContext, catalog: FieldCatalog | undefined, 
     const name = lower(f.name);
     const last = name.split(".").at(-1) ?? name;
     if (prefix && !name.startsWith(prefix) && !last.startsWith(prefix)) continue;
-    const detail = `${count(f.count)} ${f.count === 1 ? "entry" : "entries"}${f.numeric ? " · number" : ""}`;
+    const detail = f.numeric
+      ? t("logquery.suggest.numberEntries", { one: "{{n}} entry · number", other: "{{n}} entries · number" }, { count: f.count, n: count(f.count) })
+      : t("logquery.suggest.entries", { one: "{{n}} entry", other: "{{n}} entries" }, { count: f.count, n: count(f.count) });
     const label = plainName.test(f.name) ? f.name : `"${f.name}"`;
     out.push({ kind: "field", label: f.name, detail, insert: `${label}${f.numeric ? ">" : ":"}`, from: ctx.from, to: ctx.to });
   }

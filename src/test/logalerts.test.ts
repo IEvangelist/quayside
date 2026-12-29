@@ -59,6 +59,9 @@ describe("alert rules", () => {
     expect(whenWords({ kind: "atLeast", count: 1, minutes: 1 })).toBe("at least 1 match in 1 minute");
     expect(whenWords({ kind: "atLeast", count: 5, minutes: 10 })).toBe("at least 5 matches in 10 minutes");
     expect(whenWords({ kind: "none", minutes: 5 })).toBe("no match for 5 minutes");
+    // A sentence opens with its own message, capitalized in it, since code can't capitalize every language.
+    expect(whenWords({ kind: "atLeast", count: 1, minutes: 5 }, true)).toBe("At least 1 match in 5 minutes");
+    expect(whenWords({ kind: "none", minutes: 5 }, true)).toBe("No match for 5 minutes");
   });
 
   it("put a firing in one sentence, with or without where, as the notification reads", () => {

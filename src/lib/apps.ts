@@ -2,13 +2,24 @@ import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleExclamationPo
 import { containerLamp, type LampSpec } from "../components/status";
 import type { AppContainer, AppModel } from "./api";
 import { depthColumns } from "./graph";
+import { t } from "./i18n";
 import type { AppModelInfo } from "./models";
 
 /** Reading the app model (docs/app-model.md) for the UI: containers in order, and lamps that know about roles. */
 
-export const NOT_STARTED: LampSpec = { tone: "idle", label: "Not started", icon: CircleDashed };
+export const NOT_STARTED: LampSpec = {
+  tone: "idle",
+  get label() {
+    return t("apps.serviceLamp.notStarted", "Not started");
+  },
+  icon: CircleDashed,
+};
 
-export const ROLE_LABEL: Record<AppContainer["role"], string> = { main: "Main", init: "Init", sidecar: "Sidecar" };
+export const ROLE_LABEL: Record<AppContainer["role"], string> = {
+  get main() { return t("apps.roleLabel.main", "Main"); },
+  get init() { return t("apps.roleLabel.init", "Init"); },
+  get sidecar() { return t("apps.roleLabel.sidecar", "Sidecar"); },
+};
 
 /**
  * Every container in an app, by name, with each sidecar right after the main whose network it
@@ -27,19 +38,26 @@ export function appContainers(app: Pick<AppModel, "workloads">): AppContainer[] 
 
 /** Kubernetes reasons that won't clear by themselves. */
 const STUCK = new Set(["CrashLoopBackOff", "OOMKilled", "ImagePullBackOff", "ErrImagePull", "ErrImageNeverPull", "InvalidImageName", "CreateContainerConfigError", "CreateContainerError", "RunContainerError"]);
-const WAITING: Record<string, string> = { ContainerCreating: "Creating", PodInitializing: "Initializing", Pending: "Pending" };
+const WAITING: Record<string, string> = {
+  get ContainerCreating() { return t("apps.serviceLamp.creating", "Creating"); },
+  get PodInitializing() { return t("apps.serviceLamp.initializing", "Initializing"); },
+  get Pending() { return t("apps.serviceLamp.pending", "Pending"); },
+};
 
 /** A container's lamp, read for its role: an init container completes or fails rather than stops. */
 export function serviceLamp(c: Pick<AppContainer, "role" | "state" | "health" | "exitCode" | "reason">): LampSpec {
   if (!c.state) return NOT_STARTED;
   if (c.reason && STUCK.has(c.reason)) return { tone: "danger", label: c.reason, icon: CircleX };
-  if (c.reason === "Unschedulable") return { tone: "warn", label: "Can't be scheduled", icon: TriangleExclamationPoint };
-  if (c.reason === "Scaled to 0") return { tone: "idle", label: "Scaled to 0", icon: CircleDashed };
+  if (c.reason === "Unschedulable") return { tone: "warn", label: t("apps.serviceLamp.unschedulable", "Can't be scheduled"), icon: TriangleExclamationPoint };
+  // i18n-ignore: the backend's reason, compared as it sends it
+  if (c.reason === "Scaled to 0") return { tone: "idle", label: t("apps.serviceLamp.scaledToZero", "Scaled to 0"), icon: CircleDashed };
   if (c.state === "created" && c.reason) return { tone: "info", label: WAITING[c.reason] ?? c.reason, icon: LoaderCircle, spin: true };
   if (c.role === "init") {
-    if (c.state === "running") return { tone: "info", label: "Running", icon: LoaderCircle, spin: true };
+    if (c.state === "running") return { tone: "info", label: t("apps.serviceLamp.initRunning", "Running"), icon: LoaderCircle, spin: true };
     if ((c.state === "exited" || c.state === "dead") && c.exitCode !== null) {
-      return c.exitCode === 0 ? { tone: "ok", label: "Completed", icon: CircleCheck } : { tone: "danger", label: `Failed (exit ${c.exitCode})`, icon: CircleX };
+      return c.exitCode === 0
+        ? { tone: "ok", label: t("apps.serviceLamp.completed", "Completed"), icon: CircleCheck }
+        : { tone: "danger", label: t("apps.serviceLamp.failedExit", "Failed (exit {{code}})", { code: String(c.exitCode) }), icon: CircleX };
     }
   }
   return containerLamp({ state: c.state, health: c.health });
@@ -53,19 +71,19 @@ export function appLamp(app: Pick<AppModel, "status">): LampSpec {
   const s = app.status;
   switch (s.phase) {
     case "missing":
-      return { tone: "warn", label: "File missing", icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("apps.appLamp.fileMissing", "File missing"), icon: TriangleExclamationPoint };
     case "notStarted":
       return NOT_STARTED;
     case "stopped":
-      return { ...containerLamp({ state: "exited", health: null }), label: "Stopped" };
+      return { ...containerLamp({ state: "exited", health: null }), label: t("apps.appLamp.stopped", "Stopped") };
     case "failed":
-      return { tone: "danger", label: "Init failed", icon: CircleX };
+      return { tone: "danger", label: t("apps.appLamp.initFailed", "Init failed"), icon: CircleX };
     case "unhealthy":
-      return { tone: "danger", label: "Unhealthy", icon: TriangleExclamationPoint };
+      return { tone: "danger", label: t("apps.appLamp.unhealthy", "Unhealthy"), icon: TriangleExclamationPoint };
     case "starting":
-      return { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("apps.appLamp.starting", "Starting"), icon: LoaderCircle, spin: true };
     case "partial":
-      return { tone: "warn", label: `${s.longRunningUp} of ${s.longRunning} running`, icon: CircleDashed };
+      return { tone: "warn", label: t("apps.appLamp.partial", "{{up}} of {{total}} running", { up: s.longRunningUp, total: s.longRunning }), icon: CircleDashed };
     case "up":
       return containerLamp({ state: "running", health: null });
   }
@@ -79,8 +97,8 @@ export function allRunning(app: Pick<AppModel, "workloads">): boolean {
 
 /** What a role means for this container, in a few words. */
 export function roleNote(c: Pick<AppContainer, "role" | "sidecarOf">): string | null {
-  if (c.role === "init") return "Runs once, before what waits on it";
-  if (c.role === "sidecar") return c.sidecarOf ? `Shares ${c.sidecarOf}'s network` : "Shares another container's network";
+  if (c.role === "init") return t("apps.roleNote.init", "Runs once, before what waits on it");
+  if (c.role === "sidecar") return c.sidecarOf ? t("apps.roleNote.sidecarOf", "Shares {{main}}'s network", { main: c.sidecarOf }) : t("apps.roleNote.sidecar", "Shares another container's network");
   return null;
 }
 

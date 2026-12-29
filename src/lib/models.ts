@@ -10,7 +10,9 @@ import type { LampSpec } from "../components/status";
 import type { AiSettings, AiView, LocalPreset } from "./ai";
 import { call, type PullProgress } from "./api";
 import { useFeature } from "./features";
-import { formatBytes, formatCount, pluralize } from "./format";
+import { formatBytes, formatCount } from "./format";
+import { t } from "./i18n";
+import { formatLocale } from "./locale";
 import { usePageVisible } from "./queries";
 
 /** The Models page's glyph. The sidebar loads it from here, with the rest of this module, so it isn't in startup. */
@@ -155,6 +157,7 @@ export const SCAN_INTERVAL = 30_000;
 /** How soon to ask again while a server is still saying where it listens (Foundry Local's CLI). */
 export const CHECKING_INTERVAL = 3_000;
 /** The one prompt Test sends, and the most it lets a model answer (src-tauri/src/models/mod.rs). */
+// i18n-ignore: the prompt itself, shown as the backend sends it to the model, in English
 export const TEST_PROMPT = "In one short sentence, what does a container image hold?";
 export const TEST_TOKENS = 64;
 
@@ -177,13 +180,20 @@ export function useModels(enabled = true) {
   });
 }
 
-/** The Activity job title of a model pull, which the page reads back to show it under its server. */
-export const pullTitle = (model: string, server: Pick<Server, "name">) => `Pull ${model} into ${server.name}`;
+const pullText = (model: string, server: string) => t("models.pullTitle.job", "Pull {{model}} into {{server}}", { model, server });
+/** Each pull's job title with what it names, so a pull is found whatever language the window showed when it started. */
+const pulls = new Map<string, { model: string; server: string }>();
 
-/** The model and server name a pull's job title names, or null for any other job. */
+/** The Activity job title of a model pull, which the page reads back to show it under its server. */
+export const pullTitle = (model: string, server: Pick<Server, "name">) => {
+  const title = pullText(model, server.name);
+  pulls.set(title, { model, server: server.name });
+  return title;
+};
+
+/** The model and server a pull's job title names, as `pullTitle` gave it; null for any other job. */
 export function pullOf(title: string): { model: string; server: string } | null {
-  const m = /^Pull (\S+) into (.+)$/.exec(title);
-  return m ? { model: m[1], server: m[2] } : null;
+  return pulls.get(title) ?? null;
 }
 
 export const refOf = (s: Pick<Server, "provider" | "address">): ServerRef => ({ provider: s.provider, address: s.address });
@@ -204,22 +214,27 @@ export const pullTargets = (view: ModelsView | undefined) => view?.servers.filte
 export function summary(view: ModelsView): string {
   const servers = foundServers(view);
   const models = servers.reduce((n, s) => n + s.models.length, 0);
-  if (servers.length === 0) return "No servers running";
-  return `${pluralize(models, "model")} on ${pluralize(servers.length, "server")}`;
+  if (servers.length === 0) return t("models.serversSummary.none", "No servers running");
+  return t("models.serversSummary.counts", "{{models}} on {{servers}}", {
+    models: t("models.serversSummary.models", { one: "{{count}} model", other: "{{count}} models" }, { count: models }),
+    servers: t("models.serversSummary.servers", { one: "{{count}} server", other: "{{count}} servers" }, { count: servers.length }),
+  });
 }
 
 export function serverLamp(s: Server): LampSpec {
   switch (s.state.kind) {
     case "running":
-      return s.exposure ? { tone: "warn", label: "Open to your network", icon: TriangleExclamationPoint } : { tone: "ok", label: "Running", icon: CircleCheck };
+      return s.exposure
+        ? { tone: "warn", label: t("models.serverLamp.exposed", "Open to your network"), icon: TriangleExclamationPoint }
+        : { tone: "ok", label: t("models.serverLamp.running", "Running"), icon: CircleCheck };
     case "needsKey":
-      return { tone: "warn", label: "Needs a key", icon: KeyRound };
+      return { tone: "warn", label: t("models.serverLamp.needsKey", "Needs a key"), icon: KeyRound };
     case "checking":
-      return { tone: "info", label: "Checking", icon: LoaderCircle, spin: true };
+      return { tone: "info", label: t("models.serverLamp.checking", "Checking"), icon: LoaderCircle, spin: true };
     case "error":
-      return { tone: "danger", label: "Can't read it", icon: CircleAlert };
+      return { tone: "danger", label: t("models.serverLamp.error", "Can't read it"), icon: CircleAlert };
     default:
-      return { tone: "idle", label: "Not running", icon: CircleDashed };
+      return { tone: "idle", label: t("models.serverLamp.notRunning", "Not running"), icon: CircleDashed };
   }
 }
 
@@ -229,42 +244,61 @@ export function fitOf(model: Model, gpu: GpuSummary | undefined): { lamp: LampSp
   const need = fit.needBytes;
   const fill = need && gpu?.memoryBytes ? Math.min(1, need / gpu.memoryBytes) : null;
   const over = !!(need && gpu?.memoryBytes && need > gpu.memoryBytes);
-  const needs = need ? (fit.measured ? `Uses ${formatBytes(need)}` : `Needs about ${formatBytes(need)}`) : null;
+  // What the server measured, or Quayside's estimate.
+  const values = { select: fit.measured ? "measured" : "estimate", size: formatBytes(need), gpu: formatBytes(gpu?.memoryBytes) };
+  const needs = need ? t("models.fitOf.needs", { measured: "Uses {{size}}", other: "Needs about {{size}}" }, values) : null;
   switch (fit.lamp) {
     case "fits":
-      return { lamp: { tone: "ok", label: "Fits the GPU", icon: CircleCheck }, line: needs && gpu ? `${needs} of ${formatBytes(gpu.memoryBytes)}` : needs, fill, over };
+      return {
+        lamp: { tone: "ok", label: t("models.fitOf.fits", "Fits the GPU"), icon: CircleCheck },
+        line: needs && gpu ? t("models.fitOf.needsOfGpu", { measured: "Uses {{size}} of {{gpu}}", other: "Needs about {{size}} of {{gpu}}" }, values) : needs,
+        fill,
+        over,
+      };
     case "partly": {
       const share = Math.round((fit.onGpu ?? 0) * 100);
-      return { lamp: { tone: "warn", label: `${share}% on the GPU`, icon: Contrast }, line: needs && gpu ? `${needs}, more than ${formatBytes(gpu.memoryBytes)}` : needs, fill, over };
+      return {
+        lamp: { tone: "warn", label: t("models.fitOf.partly", "{{percent}}% on the GPU", { percent: share }), icon: Contrast },
+        line: needs && gpu ? t("models.fitOf.needsMoreThan", { measured: "Uses {{size}}, more than {{gpu}}", other: "Needs about {{size}}, more than {{gpu}}" }, values) : needs,
+        fill,
+        over,
+      };
     }
     case "cpu":
-      return { lamp: { tone: "idle", label: "Runs on the CPU", icon: Cpu }, line: gpu ? (needs ? `${needs}, more than the GPU has` : null) : needs, fill: gpu ? fill : null, over };
+      return {
+        lamp: { tone: "idle", label: t("models.fitOf.cpu", "Runs on the CPU"), icon: Cpu },
+        line: gpu ? (needs ? t("models.fitOf.needsMoreThanGpu", { measured: "Uses {{size}}, more than the GPU has", other: "Needs about {{size}}, more than the GPU has" }, values) : null) : needs,
+        fill: gpu ? fill : null,
+        over,
+      };
     default:
-      return { lamp: { tone: "idle", label: "Size unknown", icon: CircleDashed }, line: null, fill: null, over: false };
+      return { lamp: { tone: "idle", label: t("models.fitOf.unknown", "Size unknown"), icon: CircleDashed }, line: null, fill: null, over: false };
   }
 }
 
 /** What the fit estimate takes into account, for its tooltip. */
 export function fitExplained(model: Model): string {
   const { fit } = model;
-  if (fit.measured) return "What the server reports for the model it has loaded.";
-  if (!fit.needBytes) return "The server doesn't say how big this model is.";
-  return `An estimate: the model's ${formatBytes(model.sizeBytes)} of weights, the cache for a ${formatCount(fit.context ?? 4096)}-token context and working buffers.`;
+  if (fit.measured) return t("models.fitExplained.measured", "What the server reports for the model it has loaded.");
+  if (!fit.needBytes) return t("models.fitExplained.unknown", "The server doesn't say how big this model is.");
+  return t("models.fitExplained.estimate", "An estimate: the model's {{size}} of weights, the cache for a {{context}}-token context and working buffers.", {
+    size: formatBytes(model.sizeBytes),
+    context: formatCount(fit.context ?? 4096),
+  });
 }
 
 /** "1.2 GB · Q4_K_M", the size and quantization under a model's name. */
 export function modelFacts(m: Model): string {
-  return [m.parameters ? `${m.parameters} parameters` : null, m.family ?? null, m.quantization ?? null].filter(Boolean).join(" · ");
+  return [m.parameters ? t("models.modelFacts.parameters", "{{parameters}} parameters", { parameters: m.parameters }) : null, m.family ?? null, m.quantization ?? null].filter(Boolean).join(" · ");
 }
 
-const TOKENS = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 0 });
 /** 131072 → "131K", for the Context column. */
-export const contextText = (tokens: number | undefined) => (tokens ? TOKENS.format(tokens) : "");
+export const contextText = (tokens: number | undefined) => (tokens ? new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 0 }).format(tokens) : "");
 
 /** Where a pull downloads from, so the dialog can say. */
 export const PULL_SOURCE: Partial<Record<Provider, string>> = {
-  ollama: "Ollama downloads it from its library at ollama.com and keeps it with its other models.",
-  modelRunner: "Docker Model Runner downloads it from Docker Hub, or Hugging Face for an hf.co name, and keeps it with its other models.",
+  get ollama() { return t("models.pullSource.ollama", "Ollama downloads it from its library at ollama.com and keeps it with its other models."); },
+  get modelRunner() { return t("models.pullSource.modelRunner", "Docker Model Runner downloads it from Docker Hub, or Hugging Face for an hf.co name, and keeps it with its other models."); },
 };
 
 /** Small models worth starting with, by server: names only, since sizes change with each release. */
@@ -276,10 +310,10 @@ export const SUGGESTED: Partial<Record<Provider, string[]>> = {
 /** What's wrong with a name before it's sent, in the backend's words (src-tauri/src/models/mod.rs `model_name`). */
 export function nameProblem(raw: string): string | null {
   const name = raw.trim();
-  if (!name) return "Type the model's name.";
+  if (!name) return t("models.nameProblem.empty", "Type the model's name.");
   const ok =
     name.length <= 256 && !/^[-/.]/.test(name) && !name.includes("..") && !name.includes("//") && /^[A-Za-z0-9._\-:/@+]+$/.test(name);
-  return ok ? null : `${name.slice(0, 80)} isn't a model name Quayside can use.`;
+  return ok ? null : t("models.nameProblem.invalid", "{{name}} isn't a model name Quayside can use.", { name: name.slice(0, 80) });
 }
 
 /** The AI settings preset for a server: Ollama and Foundry Local have their own, the rest are OpenAI-style. */
@@ -301,23 +335,26 @@ export function usedForAi(view: AiView | undefined, server: Pick<Server, "provid
 
 /** Why Use for Quayside AI can't be chosen for a model, or null when it can. */
 export function aiBlock(view: AiView | undefined, model: Model): string | null {
-  if (model.kind === "embedding") return `${model.id} is an embedding model: it turns text into vectors and doesn't answer prompts.`;
-  if (view?.managed && !view.managed.allowed.includes("local")) return "Your organization's settings don't allow local models for Quayside's AI.";
+  if (model.kind === "embedding") return t("models.aiBlock.embedding", "{{model}} is an embedding model: it turns text into vectors and doesn't answer prompts.", { model: model.id });
+  if (view?.managed && !view.managed.allowed.includes("local")) return t("models.aiBlock.managed", "Your organization's settings don't allow local models for Quayside's AI.");
   return null;
 }
 
 /** A model node's lamp in an app's graph: provided once the app starts with Local models on. */
 export function appModelLamp(m: AppModelInfo): LampSpec {
-  return m.servedBy ? { tone: "ok", label: "Provided", icon: CircleCheck } : { tone: "idle", label: "Not provided", icon: CircleDashed };
+  return m.servedBy
+    ? { tone: "ok", label: t("models.appModelLamp.provided", "Provided"), icon: CircleCheck }
+    : { tone: "idle", label: t("models.appModelLamp.notProvided", "Not provided"), icon: CircleDashed };
 }
 
 /** Who serves an app's model, in a few words. */
 export function servedByText(m: AppModelInfo, on: boolean): string {
-  if (!m.servedBy) return on ? "Provided when the app starts" : "Local models is off";
+  if (!m.servedBy) return on ? t("models.servedBy.whenStarted", "Provided when the app starts") : t("models.servedBy.off", "Local models is off");
+  // i18n-ignore: product name
   if (m.servedBy.kind === "modelRunner") return "Docker Model Runner";
-  return m.servedBy.name && m.servedBy.name !== m.model ? `Ollama, as ${m.servedBy.name}` : "Ollama";
+  // i18n-ignore: product name, alone
+  return m.servedBy.name && m.servedBy.name !== m.model ? t("models.servedBy.ollamaAs", "Ollama, as {{name}}", { name: m.servedBy.name }) : "Ollama";
 }
 
 /** Test's numbers, in a line: "64 tokens at 91 tokens a second, the first after 0.96 s". */
-const SECONDS = new Intl.NumberFormat(undefined, { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 2 });
-export const seconds = (ms: number) => SECONDS.format(ms / 1000);
+export const seconds = (ms: number) => new Intl.NumberFormat(formatLocale(), { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 2 }).format(ms / 1000);

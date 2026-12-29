@@ -10,9 +10,10 @@ import { CircleArrowUp, CircleCheck, CircleDashed, CircleSlash, LoaderCircle, Sh
 import type { LampSpec } from "../components/status";
 import { useActivity, type ToastContent } from "./activity";
 import { call, type EngineErrorPayload, type EngineKind, type PackageChange, type PullProgress } from "./api";
-import { formatDateTime, formatRelative, pluralize } from "./format";
+import { formatDateTime, formatRelative } from "./format";
 import { useActiveKind } from "./engine";
-import { publishedText, readUpdates, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
+import { t, useT } from "./i18n";
+import { publishedText, readUpdates, seconds, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
 import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
 
@@ -216,38 +217,61 @@ export const imageUpdatesApi = {
 
 /** What the Updates column shows: a lamp with its word, and the reason on hover. */
 export function updateLamp(check: UpdateCheck | null, checking = false, now = Date.now()): { spec: LampSpec; detail: string | null; title: string } | null {
-  if (checking && !check) return { spec: { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true }, detail: null, title: "Checking for an update" };
+  if (checking && !check) {
+    return {
+      spec: { tone: "idle", label: t("imageUpdates.updateLamp.checking", "Checking…"), icon: LoaderCircle, spin: true },
+      detail: null,
+      title: t("imageUpdates.updateLamp.checkingTitle", "Checking for an update"),
+    };
+  }
   if (!check) return null;
   switch (check.status) {
     case "upToDate":
-      return { spec: { tone: "ok", label: "Up to date", icon: CircleCheck }, detail: null, title: `Up to date, checked ${formatRelative(check.checkedMs / 1000, now)}` };
+      return {
+        spec: { tone: "ok", label: t("imageUpdates.updateLamp.upToDate", "Up to date"), icon: CircleCheck },
+        detail: null,
+        title: t("imageUpdates.updateLamp.upToDateTitle", "Up to date, checked {{when}}", { when: formatRelative(check.checkedMs / 1000, now) }),
+      };
     case "updateAvailable": {
       const published = publishedText(check.published, now);
-      return { spec: { tone: "info", label: "Update available", icon: CircleArrowUp }, detail: published, title: published ? `A newer image was ${published}` : "A newer image is published under this tag" };
+      const at = seconds(check.published);
+      return {
+        spec: { tone: "info", label: t("imageUpdates.updateLamp.available", "Update available"), icon: CircleArrowUp },
+        detail: published,
+        title:
+          at != null
+            ? t("imageUpdates.updateLamp.availablePublished", "A newer image was published {{when}}", { when: formatRelative(at, now) })
+            : t("imageUpdates.updateLamp.availableTitle", "A newer image is published under this tag"),
+      };
     }
     case "local":
-      return { spec: { tone: "idle", label: "Built here", icon: CircleDashed }, detail: null, title: check.message ?? "Built on this computer" };
+      return { spec: { tone: "idle", label: t("imageUpdates.updateLamp.local", "Built here"), icon: CircleDashed }, detail: null, title: check.message ?? t("imageUpdates.updateLamp.localTitle", "Built on this computer") };
     default:
-      return { spec: { tone: check.status === "needsSignIn" ? "warn" : "idle", label: "Can't check", icon: CircleSlash }, detail: null, title: check.message ?? "Quayside couldn't check this image" };
+      return {
+        spec: { tone: check.status === "needsSignIn" ? "warn" : "idle", label: t("imageUpdates.updateLamp.cantCheck", "Can't check"), icon: CircleSlash },
+        detail: null,
+        title: check.message ?? t("imageUpdates.updateLamp.cantCheckTitle", "Quayside couldn't check this image"),
+      };
   }
 }
 
 /** The Trust panel's lamp for a verdict. */
 export function trustLamp(report: TrustReport | null, checking: boolean): LampSpec {
-  if (checking) return { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true };
+  if (checking) return { tone: "idle", label: t("imageUpdates.trustLamp.checking", "Checking…"), icon: LoaderCircle, spin: true };
   switch (report?.verdict) {
     case "verified":
-      return { tone: "ok", label: "Verified", icon: ShieldCheck };
+      return { tone: "ok", label: t("imageUpdates.trustLamp.verified", "Verified"), icon: ShieldCheck };
     case "signed":
-      return { tone: "info", label: "Signed", icon: ShieldEllipsis };
+      return { tone: "info", label: t("imageUpdates.trustLamp.signed", "Signed"), icon: ShieldEllipsis };
     case "failed":
-      return { tone: "danger", label: "Didn't verify", icon: ShieldX };
+      return { tone: "danger", label: t("imageUpdates.trustLamp.failed", "Didn't verify"), icon: ShieldX };
     case "unsigned":
-      return { tone: "warn", label: "Not signed", icon: ShieldOff };
+      return { tone: "warn", label: t("imageUpdates.trustLamp.unsigned", "Not signed"), icon: ShieldOff };
     case "notation":
+      // i18n-ignore: product name, the Notary Project's signing tool
       return { tone: "idle", label: "Notation", icon: ShieldQuestionMark };
     default:
-      return { tone: "idle", label: "Not checked", icon: ShieldQuestionMark };
+      return { tone: "idle", label: t("imageUpdates.trustLamp.notChecked", "Not checked"), icon: ShieldQuestionMark };
   }
 }
 
@@ -262,7 +286,7 @@ export function digestGroups(digest: string, length = 16): { algorithm: string; 
 export function sizeDelta(before: number | null, after: number | null, bytes: (n: number) => string): string | null {
   if (before == null || after == null) return null;
   const delta = after - before;
-  if (delta === 0) return "same size";
+  if (delta === 0) return t("imageUpdates.sizeDelta.same", "same size");
   return `${delta > 0 ? "+" : "−"}${bytes(Math.abs(delta))}`;
 }
 
@@ -303,8 +327,15 @@ export function useCheckProgress(): CheckProgress | null {
 
 /** One line for the Activity panel about a result worth reading: an update, or a tag that couldn't be checked. */
 export function checkLine(c: UpdateCheck): string | null {
-  if (c.status === "updateAvailable") return `${c.reference}: update available${c.published ? `, ${publishedText(c.published)}` : ""}`;
-  if (c.status === "notFound" || c.status === "needsSignIn" || c.status === "error") return `${c.reference}: can't check. ${c.message ?? ""}`.trim();
+  if (c.status === "updateAvailable") {
+    const at = seconds(c.published);
+    return at != null
+      ? t("imageUpdates.checkLine.availablePublished", "{{reference}}: update available, published {{when}}", { reference: c.reference, when: formatRelative(at) })
+      : t("imageUpdates.checkLine.available", "{{reference}}: update available", { reference: c.reference });
+  }
+  if (c.status === "notFound" || c.status === "needsSignIn" || c.status === "error") {
+    return t("imageUpdates.checkLine.cantCheck", "{{reference}}: can't check. {{message}}", { reference: c.reference, message: c.message ?? "" }).trim();
+  }
   return null;
 }
 
@@ -326,7 +357,7 @@ export async function runCheck(
     const summary = await imageUpdatesApi.check(engine, refs, force, jobId, (event) => {
       if (event.kind === "started") {
         publish({ engine, done: 0, total: event.total, refs });
-        onOutput?.(`Checking ${pluralize(event.total, "tag")}…`);
+        onOutput?.(t("imageUpdates.runCheck.checking", { one: "Checking {{count}} tag…", other: "Checking {{count}} tags…" }, { count: event.total }));
       } else {
         publish({ engine, done: event.done, total: event.total, refs });
         queryClient.setQueryData<ImageUpdates>(updatesKey(engine), (old) => mergeChecks(old, event.checks));
@@ -344,11 +375,16 @@ export async function runCheck(
 
 /** "3 of 40 images can be updated, checked in 4.2 s." */
 export function summaryText(s: CheckSummary): string {
-  const took = `in ${(s.elapsedMs / 1000).toFixed(1)} s`;
-  const problems = s.problems ? ` ${pluralize(s.problems, "tag")} couldn't be checked.` : "";
-  return s.available
-    ? `${s.available} of ${pluralize(s.checked, "tag")} can be updated, checked ${took}.${problems}`
-    : `${s.checked === 1 ? "The tag is" : `All ${pluralize(s.checked, "tag")} are`} up to date, checked ${took}.${problems}`;
+  const took = (s.elapsedMs / 1000).toFixed(1);
+  const problems = s.problems ? ` ${t("imageUpdates.summaryText.problems", { one: "{{count}} tag couldn't be checked.", other: "{{count}} tags couldn't be checked." }, { count: s.problems })}` : "";
+  const checked = s.available
+    ? t(
+        "imageUpdates.summaryText.available",
+        { one: "{{available}} of {{count}} tag can be updated, checked in {{seconds}} s.", other: "{{available}} of {{count}} tags can be updated, checked in {{seconds}} s." },
+        { count: s.checked, available: s.available, seconds: took },
+      )
+    : t("imageUpdates.summaryText.upToDate", { "=1": "The tag is up to date, checked in {{seconds}} s.", other: "All {{count}} tags are up to date, checked in {{seconds}} s." }, { count: s.checked, seconds: took });
+  return `${checked}${problems}`;
 }
 
 /** The toast after a check you started: what to update, or that nothing needs it. */
@@ -356,12 +392,18 @@ export function summaryToast(s: CheckSummary): ToastContent {
   if (s.available) {
     return {
       tone: "info",
-      title: s.available === 1 ? "An image can be updated" : `${s.available} images can be updated`,
-      description: s.problems ? `${pluralize(s.problems, "tag")} couldn't be checked.` : undefined,
-      action: { label: "View Updates", href: "/images?show=updates" },
+      title: t("imageUpdates.summaryToast.available", { "=1": "An image can be updated", other: "{{count}} images can be updated" }, { count: s.available }),
+      description: s.problems ? t("imageUpdates.summaryText.problems", { one: "{{count}} tag couldn't be checked.", other: "{{count}} tags couldn't be checked." }, { count: s.problems }) : undefined,
+      action: { label: t("imageUpdates.summaryToast.view", "View Updates"), href: "/images?show=updates" },
     };
   }
-  return { tone: s.problems ? "warn" : "ok", title: s.problems ? `${pluralize(s.problems, "tag")} couldn't be checked` : "Every image is up to date", description: s.problems ? "The Updates column says why." : undefined };
+  return {
+    tone: s.problems ? "warn" : "ok",
+    title: s.problems
+      ? t("imageUpdates.summaryToast.problems", { one: "{{count}} tag couldn't be checked", other: "{{count}} tags couldn't be checked" }, { count: s.problems })
+      : t("imageUpdates.summaryToast.upToDate", "Every image is up to date"),
+    description: s.problems ? t("imageUpdates.summaryToast.problemsHint", "The Updates column says why.") : undefined,
+  };
 }
 
 /**
@@ -376,7 +418,7 @@ export function useUpdateCheck() {
   const check = useCallback(
     (refs: string[] | null = null, force = false, announce = refs === null) => {
       if (running) return Promise.resolve(null);
-      const title = refs?.length === 1 ? `Check ${refs[0]} for an update` : "Check images for updates";
+      const title = refs?.length === 1 ? t("imageUpdates.checkJob.reference", "Check {{reference}} for an update", { reference: refs[0] }) : t("imageUpdates.checkJob.all", "Check images for updates");
       return transferTask(engine, title, (jobId, _progress, onOutput) => runCheck(engine, queryClient, refs, force, jobId, onOutput), (s) => (announce && s ? summaryToast(s) : null), "task");
     },
     [engine, queryClient, transferTask],
@@ -464,23 +506,34 @@ export function useTrust(reference: string, digest: string | null, current: stri
   });
 }
 
+/** Get cosign's job title in each language the window has shown. */
+const cosignTitles = new Set<string>();
+
 /** cosign as Quayside finds it, and Get cosign: the pinned release, checked against its checksum. */
 export function useCosign() {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { transferTask, jobs } = useActivity();
   const { confirm } = useUi();
   const status = useQuery({ queryKey: ["cosign"], queryFn: imageUpdatesApi.cosign, staleTime: Infinity });
-  const installing = jobs.some((j) => j.title === "Get cosign" && j.status === "running");
+  // The job is found by its title, in any language the window has shown.
+  const title = t("imageUpdates.getCosign.job", "Get cosign");
+  cosignTitles.add(title);
+  const installing = jobs.some((j) => cosignTitles.has(j.title) && j.status === "running");
   const install = async (): Promise<boolean> => {
     const ok = await confirm({
-      title: "Get cosign?",
-      body: `Quayside downloads cosign ${status.data?.pinned ?? ""}, the Sigstore project's signing tool, from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it in Settings > Images.`,
-      confirmLabel: "Download cosign",
+      title: t("imageUpdates.getCosign.confirmTitle", "Get cosign?"),
+      body: t(
+        "imageUpdates.getCosign.confirmBody",
+        "Quayside downloads cosign {{version}}, the Sigstore project's signing tool, from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it in Settings > Images.",
+        { version: status.data?.pinned ?? "" },
+      ),
+      confirmLabel: t("imageUpdates.getCosign.confirmAction", "Download cosign"),
       tone: "primary",
     });
     if (!ok) return false;
-    const result = await transferTask(engine, "Get cosign", (jobId, _progress, onOutput) => imageUpdatesApi.installCosign(jobId, onOutput), () => ({ tone: "ok", title: "cosign is ready" }), "task");
+    const result = await transferTask(engine, title, (jobId, _progress, onOutput) => imageUpdatesApi.installCosign(jobId, onOutput), () => ({ tone: "ok", title: t("imageUpdates.getCosign.ready", "cosign is ready") }), "task");
     void queryClient.invalidateQueries({ queryKey: ["cosign"] });
     return result !== null;
   };
@@ -495,44 +548,71 @@ export function useCosign() {
 
 /** "web, worker and 2 more". */
 export function nameList(names: string[], max = 3): string {
-  if (names.length <= max) return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
-  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+  if (names.length <= max) {
+    return names.length > 1 ? t("imageUpdates.nameList.and", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : (names[0] ?? "");
+  }
+  return t("imageUpdates.nameList.more", "{{names}} and {{count}} more", { names: names.slice(0, max).join(", "), count: names.length - max });
 }
 
 /** What to say once an update or roll back finished. */
 export function outcomeToast(o: UpdateOutcome, rolledBack: boolean): ToastContent {
   const href = `/images/${encodeURIComponent(o.reference)}?tab=updates`;
   if (o.failed.length) {
+    const values = { reference: o.reference, count: o.failed.length };
     return {
       tone: "warn",
-      title: `${rolledBack ? "Rolled back" : "Updated"} ${o.reference}, but ${pluralize(o.failed.length, "container")} wasn't recreated`,
+      title: rolledBack
+        ? t("imageUpdates.outcomeToast.rolledBackPartly", { one: "Rolled back {{reference}}, but {{count}} container wasn't recreated", other: "Rolled back {{reference}}, but {{count}} containers wasn't recreated" }, values)
+        : t("imageUpdates.outcomeToast.updatedPartly", { one: "Updated {{reference}}, but {{count}} container wasn't recreated", other: "Updated {{reference}}, but {{count}} containers wasn't recreated" }, values),
       description: o.failed.map((f) => `${f.name}: ${f.message}`).join("\n"),
-      action: { label: "View", href },
+      action: { label: t("imageUpdates.outcomeToast.view", "View"), href },
     };
   }
-  const recreated = o.recreated.length ? `Recreated ${nameList(o.recreated)}. ` : "";
-  const kept = !rolledBack && o.keptUntilMs ? `The previous image is kept until ${formatDateTime(o.keptUntilMs / 1000)} in case you roll back.` : "";
-  const restored = o.restored.length ? `${nameList(o.restored)} ${o.restored.length === 1 ? "has" : "have"} the data from before the update again.` : "";
+  const recreated = o.recreated.length ? `${t("imageUpdates.outcomeToast.recreated", "Recreated {{names}}.", { names: nameList(o.recreated) })} ` : "";
+  const kept =
+    !rolledBack && o.keptUntilMs ? t("imageUpdates.outcomeToast.kept", "The previous image is kept until {{date}} in case you roll back.", { date: formatDateTime(o.keptUntilMs / 1000) }) : "";
+  const restored = o.restored.length
+    ? t("imageUpdates.outcomeToast.restored", { one: "{{names}} has the data from before the update again.", other: "{{names}} have the data from before the update again." }, { count: o.restored.length, names: nameList(o.restored) })
+    : "";
   return {
     tone: "ok",
-    title: `${rolledBack ? "Rolled back" : "Updated"} ${o.reference}`,
+    title: rolledBack ? t("imageUpdates.outcomeToast.rolledBack", "Rolled back {{reference}}", { reference: o.reference }) : t("imageUpdates.outcomeToast.updated", "Updated {{reference}}", { reference: o.reference }),
     description: `${recreated}${kept}${restored}`.trim() || undefined,
-    action: { label: "View", href },
+    action: { label: t("imageUpdates.outcomeToast.view", "View"), href },
   };
 }
 
-const updateTitle = (reference: string) => `Update ${reference}`;
-const rollBackTitle = (reference: string) => `Roll back ${reference}`;
+const updateText = (reference: string) => t("imageUpdates.jobTitle.update", "Update {{reference}}", { reference });
+const rollBackText = (reference: string) => t("imageUpdates.jobTitle.rollBack", "Roll back {{reference}}", { reference });
+/** Each update's and roll back's job title with the reference it names, so a job is found whatever language the window showed when it started. */
+const jobReferences = new Map<string, string>();
+const jobTitle = (text: (reference: string) => string, reference: string) => {
+  const title = text(reference);
+  jobReferences.set(title, reference);
+  return title;
+};
+
+/** The reference an update's or roll back's job title names; null for any other job. */
+function titleReference(title: string): string | null {
+  const known = jobReferences.get(title);
+  if (known !== undefined) return known;
+  for (const titled of [updateText, rollBackText]) {
+    const [before, after = ""] = titled("\u0000").split("\u0000");
+    if (title.length >= before.length + after.length && title.startsWith(before) && title.endsWith(after)) return title.slice(before.length, title.length - after.length);
+  }
+  return null;
+}
 
 /** Update and Roll Back as Activity jobs, asking first whenever containers are recreated. */
 export function useUpdateActions() {
+  const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { transferTask, jobs } = useActivity();
   const { confirm } = useUi();
-  const busy = jobs.filter((j) => j.engine === engine && j.status === "running" && (j.title.startsWith("Update ") || j.title.startsWith("Roll back ")));
+  const busy = jobs.filter((j) => j.engine === engine && j.status === "running" && titleReference(j.title) !== null);
   /** The reference an update or roll back is running for, if any. */
-  const pending = busy.map((j) => j.title.replace(/^(Update|Roll back) /, ""))[0] ?? null;
+  const pending = busy.map((j) => titleReference(j.title))[0] ?? null;
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: updatesKey(engine) });
     void queryClient.invalidateQueries({ queryKey: [engine, "updatePreview"] });
@@ -542,16 +622,24 @@ export function useUpdateActions() {
     if (recreate && containers.length) {
       // Read only when asking, so the pages that offer updates don't read it for nothing.
       const settings = await queryClient.fetchQuery({ queryKey: ["savepoint-settings"], queryFn: savePoints.settings, staleTime: 60_000 }).catch(() => null);
-      const saves = settings?.automatic !== false ? " Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too." : "";
       const ok = await confirm({
-        title: `Update ${reference} and recreate ${pluralize(containers.length, "container")}?`,
-        body: `Quayside pulls the new image, then replaces ${nameList(containers)} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost.${saves} The previous image is kept for 7 days so you can roll back.`,
-        confirmLabel: "Update and Recreate",
+        title: t("imageUpdates.updateConfirm.title", { one: "Update {{reference}} and recreate {{count}} container?", other: "Update {{reference}} and recreate {{count}} containers?" }, { reference, count: containers.length }),
+        body: t(
+          "imageUpdates.updateConfirm.body",
+          {
+            saves:
+              "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too. The previous image is kept for 7 days so you can roll back.",
+            other:
+              "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.",
+          },
+          { select: settings?.automatic !== false ? "saves" : "noSaves", names: nameList(containers) },
+        ),
+        confirmLabel: t("imageUpdates.updateConfirm.action", "Update and Recreate"),
         tone: "primary",
       });
       if (!ok) return null;
     }
-    const outcome = await transferTask(engine, updateTitle(reference), (jobId, onProgress, onOutput) => imageUpdatesApi.update(engine, reference, digest, recreate, jobId, onProgress, onOutput), (o) => outcomeToast(o, false));
+    const outcome = await transferTask(engine, jobTitle(updateText, reference), (jobId, onProgress, onOutput) => imageUpdatesApi.update(engine, reference, digest, recreate, jobId, onProgress, onOutput), (o) => outcomeToast(o, false));
     refresh();
     if (outcome?.savePoint) void queryClient.invalidateQueries({ queryKey: [engine, "savepoints"] });
     return outcome;
@@ -561,7 +649,7 @@ export function useUpdateActions() {
   const rollBack = async (applied: AppliedUpdate, restore: boolean) => {
     const outcome = await transferTask(
       engine,
-      rollBackTitle(applied.reference),
+      jobTitle(rollBackText, applied.reference),
       (jobId, onProgress, onOutput) => imageUpdatesApi.rollback(engine, applied.reference, restore, jobId, onProgress, onOutput),
       (o) => outcomeToast(o, true),
     );

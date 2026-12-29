@@ -4,6 +4,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { call, engineNames, type EngineErrorPayload, type EngineKind } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import { formatProbeTime, stepStatusLabel, type StepStatus } from "./netdiag";
 import type { CertificateInfo } from "./network";
 export { DEFAULT_TARGET, doctorHref, imageTarget, isNetworkError, registryTarget, transferReference } from "./doctorLinks";
@@ -114,7 +115,11 @@ export function useDoctorContext(enabled = true) {
 /** "WSL Containers' network", "api's network". */
 export const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
-export const verdictWord: Record<"pass" | "warn" | "fail", string> = { pass: "The way out works", warn: "The way out works, with a warning", fail: "The way out is broken" };
+export const verdictWord: Record<"pass" | "warn" | "fail", string> = {
+  get pass() { return t("doctor.verdict.pass", "The way out works"); },
+  get warn() { return t("doctor.verdict.warn", "The way out works, with a warning"); },
+  get fail() { return t("doctor.verdict.fail", "The way out is broken"); },
+};
 
 export function verdictTitle(verdict: DoctorVerdict): string {
   const word = verdict.status in verdictWord ? verdictWord[verdict.status as keyof typeof verdictWord] : stepStatusLabel[verdict.status];
@@ -126,15 +131,15 @@ export function hopHeading(hop: Hop, report: Pick<DoctorReport, "hops" | "engine
   const label = report.hops.find((h) => h.hop === hop)?.label;
   switch (hop) {
     case "container":
-      return !label || label === "New container" ? "A new container" : label;
+      return !label || label === "New container" ? t("doctor.hop.newContainer", "A new container") : label;
     case "engine":
-      return `Where ${engineNames[report.engine]} runs`;
+      return t("doctor.hop.engine", "Where {{engine}} runs", { engine: engineNames[report.engine] });
     case "host":
-      return label ?? "This computer";
+      return label ?? t("doctor.hop.host", "This computer");
     case "proxy":
-      return label && label !== "No proxy" ? `The proxy at ${label}` : "The proxy";
+      return label && label !== "No proxy" ? t("doctor.hop.proxyAt", "The proxy at {{proxy}}", { proxy: label }) : t("doctor.hop.proxy", "The proxy");
     case "target":
-      return label ?? "The target";
+      return label ?? t("doctor.hop.target", "The target");
   }
 }
 
@@ -153,13 +158,13 @@ const fence = (text: string) => {
 /** A run as Markdown, for issues and chat. */
 export function doctorMarkdown(report: DoctorReport): string {
   const lines = [
-    `# Network Doctor: ${report.sourceLabel} to ${report.target}`,
+    `# ${t("doctor.markdown.title", "Network Doctor: {{from}} to {{to}}", { from: report.sourceLabel, to: report.target })}`,
     "",
-    `- Engine: ${engineNames[report.engine]}`,
-    `- From: ${report.sourceLabel}`,
-    `- To: ${report.url}`,
-    `- Proxy: ${report.proxy ?? "none"}`,
-    `- When: ${new Date(report.startedMs).toISOString()}${report.elapsedMs != null ? `, ${formatProbeTime(report.elapsedMs)}` : ""}`,
+    `- ${t("doctor.markdown.engine", "Engine: {{engine}}", { engine: engineNames[report.engine] })}`,
+    `- ${t("doctor.markdown.from", "From: {{from}}", { from: report.sourceLabel })}`,
+    `- ${t("doctor.markdown.to", "To: {{to}}", { to: report.url })}`,
+    `- ${report.proxy != null ? t("doctor.markdown.proxy", "Proxy: {{proxy}}", { proxy: report.proxy }) : t("doctor.markdown.noProxy", "Proxy: none")}`,
+    `- ${t("doctor.markdown.when", "When: {{time}}", { time: new Date(report.startedMs).toISOString() })}${report.elapsedMs != null ? `, ${formatProbeTime(report.elapsedMs)}` : ""}`,
     "",
   ];
   if (report.verdict) {
@@ -236,7 +241,7 @@ export function useDoctor(key: string, href: string) {
       setRun(scoped, { phase: "running", jobId: null, report: null });
       runTask(
         engine,
-        `Network Doctor: ${label.from} to ${label.to}`,
+        t("doctor.job.title", "Network Doctor: {{from}} to {{to}}", { from: label.from, to: label.to }),
         async (jobId, onOutput) => {
           setRun(scoped, { phase: "running", jobId, report: null });
           const said = new Set<string>();
@@ -265,9 +270,9 @@ export function useDoctor(key: string, href: string) {
               notify(
                 {
                   tone: verdict.status === "pass" ? "ok" : verdict.status === "warn" ? "warn" : "danger",
-                  title: `Network Doctor: ${verdict.status === "pass" ? "the way out works" : verdict.status === "warn" ? "the way out works, with a warning" : "the way out is broken"}`,
+                  title: t("doctor.toast.verdict", { pass: "Network Doctor: the way out works", warn: "Network Doctor: the way out works, with a warning", other: "Network Doctor: the way out is broken" }, { select: verdict.status }),
                   description: verdict.summary,
-                  action: { label: "View Result", href },
+                  action: { label: t("doctor.toast.viewResult", "View Result"), href },
                 },
                 verdict.status === "fail" ? "failure" : "success",
               );
@@ -280,7 +285,7 @@ export function useDoctor(key: string, href: string) {
           }
         },
         // The run's own toast above carries the verdict; the job's success toast would only repeat it.
-        { title: `Network Doctor checked the way to ${label.to}`, invalidate: ["netdiag"], quiet: () => true, quietFailure: () => onScreen.has(scoped) },
+        { title: t("doctor.job.checked", "Network Doctor checked the way to {{to}}", { to: label.to }), invalidate: ["netdiag"], quiet: () => true, quietFailure: () => onScreen.has(scoped) },
       );
     },
     [cancel, engine, href, notify, running, runTask, scoped],

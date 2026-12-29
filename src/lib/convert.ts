@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { call, type EngineKind, type KubeClusterStatus, type KubeStatus } from "./api";
 import type { ObjectDiff } from "./helm";
+import { t } from "./i18n";
 
 /**
  * Compose to Kubernetes (docs/compose-to-kubernetes.md): an app's compose file as Kubernetes
@@ -165,20 +166,25 @@ export function convertHref(app: string): string {
 /** "a, b and c". */
 export function listOf(items: string[]): string {
   if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  return t("convert.listOf.and", "{{items}} and {{last}}", { items: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 }
 
 /** "3 to check, 8 that change": what the report says, most pressing first, leaving out what's zero. */
 export function reportSummary(s: Conversion["summary"]): string {
-  const parts = [s.check && `${s.check} to check`, s.changed && `${s.changed} that change`, s.leftOut && `${s.leftOut} left out`, s.kept && `${s.kept} kept`].filter(Boolean);
-  return parts.length ? parts.join(", ") : "Nothing changes meaning";
+  const parts = [
+    s.check && t("convert.reportSummary.check", { one: "{{count}} to check", other: "{{count}} to check" }, { count: s.check }),
+    s.changed && t("convert.reportSummary.changed", { one: "{{count}} that change", other: "{{count}} that change" }, { count: s.changed }),
+    s.leftOut && t("convert.reportSummary.leftOut", { one: "{{count}} left out", other: "{{count}} left out" }, { count: s.leftOut }),
+    s.kept && t("convert.reportSummary.kept", { one: "{{count}} kept", other: "{{count}} kept" }, { count: s.kept }),
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : t("convert.reportSummary.nothing", "Nothing changes meaning");
 }
 
 /** A namespace name, or why it isn't one. */
 export function namespaceProblem(ns: string): string | null {
-  if (!ns.trim()) return "Enter a namespace.";
-  if (ns.length > 63) return "Up to 63 characters.";
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(ns)) return "Lowercase letters, digits and dashes, starting and ending with a letter or digit.";
+  if (!ns.trim()) return t("convert.namespaceProblem.empty", "Enter a namespace.");
+  if (ns.length > 63) return t("convert.namespaceProblem.tooLong", "Up to 63 characters.");
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(ns)) return t("convert.namespaceProblem.characters", "Lowercase letters, digits and dashes, starting and ending with a letter or digit.");
   return null;
 }
 
@@ -198,7 +204,13 @@ export interface DeployTarget {
   blocked: string | null;
 }
 
-const OWN_STATE: Record<KubeClusterStatus["state"], string> = { running: "Running", starting: "Starting", stopped: "Stopped", failed: "Didn't start", notInstalled: "Not set up" };
+const OWN_STATE: Record<KubeClusterStatus["state"], string> = {
+  get running() { return t("convert.ownState.running", "Running"); },
+  get starting() { return t("convert.ownState.starting", "Starting"); },
+  get stopped() { return t("convert.ownState.stopped", "Stopped"); },
+  get failed() { return t("convert.ownState.failed", "Didn't start"); },
+  get notInstalled() { return t("convert.ownState.notInstalled", "Not set up"); },
+};
 
 /**
  * Where the app can be deployed: Quayside's cluster once it's set up, then every kubeconfig
@@ -211,16 +223,16 @@ export function deployTargets(status: KubeStatus | undefined, cluster: KubeClust
     const blocked =
       own.state === "running"
         ? !own.kubectl && !status?.kubectl
-          ? "Quayside needs kubectl to deploy. Get it in Settings > Kubernetes."
+          ? t("convert.deployTarget.needsKubectl", "Quayside needs kubectl to deploy. Get it in Settings > Kubernetes.")
           : null
         : own.state === "starting"
-          ? "Quayside's cluster is starting."
-          : "Quayside's cluster isn't running. Start it first.";
-    list.push({ id: OWN_CONTEXT, label: "Quayside's cluster", hint: OWN_STATE[own.state], own: true, blocked });
+          ? t("convert.deployTarget.ownStarting", "Quayside's cluster is starting.")
+          : t("convert.deployTarget.ownNotRunning", "Quayside's cluster isn't running. Start it first.");
+    list.push({ id: OWN_CONTEXT, label: t("convert.deployTarget.ownCluster", "Quayside's cluster"), hint: OWN_STATE[own.state], own: true, blocked });
   }
   for (const c of status?.contexts ?? []) {
     if (own && c.name === OWN_CONTEXT) continue;
-    list.push({ id: c.name, label: c.name, hint: c.server ?? c.cluster ?? "", own: false, blocked: status?.kubectl ? null : (status?.problem ?? "Quayside works with Kubernetes through kubectl, and it isn't on PATH.") });
+    list.push({ id: c.name, label: c.name, hint: c.server ?? c.cluster ?? "", own: false, blocked: status?.kubectl ? null : (status?.problem ?? t("convert.deployTarget.noKubectl", "Quayside works with Kubernetes through kubectl, and it isn't on PATH.")) });
   }
   return list;
 }

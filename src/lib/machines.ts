@@ -13,6 +13,7 @@ import type { LampSpec } from "../components/status";
 import type { Transfer } from "./activity";
 import { call, type EngineErrorPayload, type EngineKind, type TerminalEvent } from "./api";
 import { formatBytes } from "./format";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 export type Provider = "wsl" | "podman" | "lima" | "apple";
@@ -291,10 +292,10 @@ export function useMachinesSettings(enabled: boolean) {
 // ───────────── Words ─────────────
 
 export const providerNoun: Record<Provider, string> = {
-  wsl: "WSL distro",
-  podman: "Podman machine",
-  lima: "Lima instance",
-  apple: "Apple container machine",
+  get wsl() { return t("machines.providerNoun.wsl", "WSL distro"); },
+  get podman() { return t("machines.providerNoun.podman", "Podman machine"); },
+  get lima() { return t("machines.providerNoun.lima", "Lima instance"); },
+  get apple() { return t("machines.providerNoun.apple", "Apple container machine"); },
 };
 
 /** The route of a machine's page. */
@@ -306,36 +307,36 @@ export function machineHref(m: Pick<Machine, "provider" | "name">, tab?: string)
 export function machineLamp(state: MachineState): LampSpec {
   switch (state) {
     case "running":
-      return { tone: "ok", label: "Running", icon: Circle, filled: true };
+      return { tone: "ok", label: t("machines.machineLamp.running", "Running"), icon: Circle, filled: true };
     case "stopped":
-      return { tone: "idle", label: "Stopped", icon: Circle };
+      return { tone: "idle", label: t("machines.machineLamp.stopped", "Stopped"), icon: Circle };
     case "starting":
-      return { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("machines.machineLamp.starting", "Starting"), icon: LoaderCircle, spin: true };
     case "stopping":
-      return { tone: "warn", label: "Stopping", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("machines.machineLamp.stopping", "Stopping"), icon: LoaderCircle, spin: true };
     case "waking":
-      return { tone: "warn", label: "Waking", icon: LoaderCircle, spin: true };
+      return { tone: "warn", label: t("machines.machineLamp.waking", "Waking"), icon: LoaderCircle, spin: true };
     case "resting":
-      return { tone: "info", label: "Resting", icon: Moon };
+      return { tone: "info", label: t("machines.machineLamp.resting", "Resting"), icon: Moon };
     case "broken":
-      return { tone: "danger", label: "Broken", icon: CircleX };
+      return { tone: "danger", label: t("machines.machineLamp.broken", "Broken"), icon: CircleX };
     default:
-      return { tone: "idle", label: "Unknown", icon: CircleDashed };
+      return { tone: "idle", label: t("machines.machineLamp.unknown", "Unknown"), icon: CircleDashed };
   }
 }
 
 export const stepLamp = (status: StepStatus): LampSpec => {
   switch (status) {
     case "pass":
-      return { tone: "ok", label: "Done", icon: CircleCheck };
+      return { tone: "ok", label: t("machines.stepLamp.done", "Done"), icon: CircleCheck };
     case "fail":
-      return { tone: "danger", label: "Failed", icon: CircleX };
+      return { tone: "danger", label: t("machines.stepLamp.failed", "Failed"), icon: CircleX };
     case "running":
-      return { tone: "info", label: "Running", icon: LoaderCircle, spin: true };
+      return { tone: "info", label: t("machines.stepLamp.running", "Running"), icon: LoaderCircle, spin: true };
     case "skip":
-      return { tone: "idle", label: "Skipped", icon: CircleSlash };
+      return { tone: "idle", label: t("machines.stepLamp.skipped", "Skipped"), icon: CircleSlash };
     default:
-      return { tone: "idle", label: "Waiting", icon: CircleDashed };
+      return { tone: "idle", label: t("machines.stepLamp.waiting", "Waiting"), icon: CircleDashed };
   }
 };
 
@@ -343,13 +344,15 @@ export const stepLamp = (status: StepStatus): LampSpec => {
 export function ownerText(m: Machine): string | null {
   switch (m.owner) {
     case "kubernetes":
-      return "Quayside's Kubernetes cluster";
+      return t("machines.ownerText.kubernetes", "Quayside's Kubernetes cluster");
+    // i18n-ignore-start: product names, alone
     case "dockerDesktop":
       return "Docker Desktop";
     case "podman":
       return "Podman";
+    // i18n-ignore-end
     case "other":
-      return "Another program";
+      return t("machines.ownerText.anotherProgram", "Another program");
     default:
       return null;
   }
@@ -360,21 +363,22 @@ export function factsLine(m: Machine): string {
   const parts: string[] = [];
   if (m.os) parts.push(m.os);
   if (m.provider === "wsl" && m.version === 1) parts.push("WSL 1");
-  if (m.cpus) parts.push(m.cpus === 1 ? "1 CPU" : `${m.cpus} CPUs`);
-  if (m.memoryBytes) parts.push(`${formatBytes(m.memoryBytes)} memory`);
-  if (m.diskBytes != null) parts.push(`${formatBytes(m.diskBytes)} on the drive`);
+  if (m.cpus) parts.push(t("machines.factsLine.cpus", { one: "{{count}} CPU", other: "{{count}} CPUs" }, { count: m.cpus }));
+  if (m.memoryBytes) parts.push(t("machines.factsLine.memory", "{{size}} memory", { size: formatBytes(m.memoryBytes) }));
+  if (m.diskBytes != null) parts.push(t("machines.factsLine.disk", "{{size}} on the drive", { size: formatBytes(m.diskBytes) }));
   return parts.join(" · ");
 }
 
 /** "3 snapshots, 2.4 GB". */
 export function snapshotsText(s: SnapshotSummary): string {
-  if (s.count === 0) return "No snapshots";
-  const count = s.count === 1 ? "1 snapshot" : `${s.count} snapshots`;
-  return s.bytes > 0 ? `${count}, ${formatBytes(s.bytes)}` : count;
+  if (s.count === 0) return t("machines.snapshotsText.none", "No snapshots");
+  return s.bytes > 0
+    ? t("machines.snapshotsText.countSize", { one: "{{count}} snapshot, {{size}}", other: "{{count}} snapshots, {{size}}" }, { count: s.count, size: formatBytes(s.bytes) })
+    : t("machines.snapshotsText.count", { one: "{{count}} snapshot", other: "{{count}} snapshots" }, { count: s.count });
 }
 
 export function keepLabel(keep: number): string {
-  return keep === 0 ? "All" : String(keep);
+  return keep === 0 ? t("machines.keepLabel.all", "All") : String(keep);
 }
 
 /** A suggested name that no machine of `provider` has: `ubuntu`, then `ubuntu-2`, and on. */
@@ -387,9 +391,9 @@ export function freeName(base: string, taken: string[]): string {
 /** A machine name every provider takes, as the backend checks it; null when it's fine. */
 export function nameProblem(name: string, taken: string[]): string | null {
   const n = name.trim();
-  if (!n) return "Give the machine a name.";
-  if (n.length > 63 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) || n.endsWith(".")) return "Use letters, digits, dots, dashes and underscores, starting with a letter or digit, up to 63 characters.";
-  if (taken.some((t) => t.toLowerCase() === n.toLowerCase())) return `There's already a machine called ${n}.`;
+  if (!n) return t("machines.nameProblem.empty", "Give the machine a name.");
+  if (n.length > 63 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) || n.endsWith(".")) return t("machines.nameProblem.invalid", "Use letters, digits, dots, dashes and underscores, starting with a letter or digit, up to 63 characters.");
+  if (taken.some((other) => other.toLowerCase() === n.toLowerCase())) return t("machines.nameProblem.taken", "There's already a machine called {{name}}.", { name: n });
   return null;
 }
 
@@ -397,14 +401,14 @@ export function nameProblem(name: string, taken: string[]): string | null {
 export function userProblem(user: string): string | null {
   const u = user.trim();
   if (!u) return null;
-  if (u === "root") return "Every distro has root already. Pick another name, or leave it empty to start as root.";
-  if (u.length > 32 || !/^[a-z_][a-z0-9_-]*$/.test(u)) return "Use lowercase letters, digits, dashes and underscores, starting with a letter.";
+  if (u === "root") return t("machines.userProblem.root", "Every distro has {{user}} already. Pick another name, or leave it empty to start as {{user}}.", { user: "root" });
+  if (u.length > 32 || !/^[a-z_][a-z0-9_-]*$/.test(u)) return t("machines.userProblem.invalid", "Use lowercase letters, digits, dashes and underscores, starting with a letter.");
   return null;
 }
 
 /** What a finished report says in a toast. */
 export function reportTitle(report: MachineReport): string {
-  return report.verdict?.summary ?? `${report.machine} is done`;
+  return report.verdict?.summary ?? t("machines.reportTitle.done", "{{machine}} is done", { machine: report.machine });
 }
 
 /** The snapshot id's time, for lists: ids are `YYYYMMDD-HHMMSS` in UTC. */
@@ -416,7 +420,7 @@ export function snapshotTime(s: Pick<MachineSnapshot, "takenMs" | "id">): Date |
 
 /** "Before a restore", "By an agent": why a snapshot exists, when you didn't take it yourself. */
 export function reasonText(reason: SnapshotReason): string | null {
-  return reason === "beforeRestore" ? "Before a restore" : reason === "agent" ? "By an agent" : null;
+  return reason === "beforeRestore" ? t("machines.reasonText.beforeRestore", "Before a restore") : reason === "agent" ? t("machines.reasonText.agent", "By an agent") : null;
 }
 
 /** How many more snapshots fit before the oldest goes, or null when it keeps them all. */
@@ -524,11 +528,12 @@ export function nextRate(previous: number | null, bytes: number, lastBytes: numb
 /** "9.6 MB/s · about 4 s left". */
 export function rateText(transfer: { bytes: number; total: number | null } | null, rate: number | null): string | null {
   if (!transfer || rate == null || rate <= 0) return null;
-  const speed = `${formatBytes(rate)}/s`;
+  const speed = t("machines.rateText.speed", "{{size}}/s", { size: formatBytes(rate) });
   if (!transfer.total || transfer.total <= transfer.bytes) return speed;
   const seconds = Math.ceil((transfer.total - transfer.bytes) / rate);
-  const left = seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`;
-  return `${speed} · about ${left} left`;
+  return seconds < 60
+    ? t("machines.rateText.secondsLeft", "{{speed}} · about {{seconds}} s left", { speed, seconds })
+    : t("machines.rateText.minutesLeft", "{{speed}} · about {{minutes}} min left", { speed, minutes: Math.ceil(seconds / 60) });
 }
 
 /**

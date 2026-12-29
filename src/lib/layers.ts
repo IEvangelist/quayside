@@ -1,5 +1,6 @@
 import type { FileEntry, FileSighting, LayerNode, LayersProgress } from "./api";
 import { formatBytes } from "./format";
+import { t } from "./i18n";
 
 /** Node fields, by position in a `LayerNode` tuple. */
 export const F = { name: 0, parent: 1, kind: 2, change: 3, size: 4, mode: 5, uid: 6, gid: 7, mtime: 8, link: 9, layer: 10 } as const;
@@ -136,57 +137,74 @@ export function resolveLink(path: string, target: string) {
 
 /** "Reading layer 3 of 7 · 45 MB of 120 MB"; without `live`, just the layer and its size. */
 export function describeProgress(p: LayersProgress | null | undefined, live = true) {
-  if (!p) return "Starting…";
-  const which = p.total > 1 ? `layer ${Math.min(p.done + 1, p.total)} of ${p.total}` : "layer";
-  const bytes = live && p.bytes > 0 ? ` · ${formatBytes(p.bytes)}${p.size ? ` of ${formatBytes(p.size)}` : ""}` : p.size ? ` · ${formatBytes(p.size)}` : "";
-  switch (p.phase) {
-    case "exporting":
-      return "Exporting the image…";
-    case "downloading":
-      return `Downloading ${which}${bytes}`;
-    default:
-      return `Reading ${which}${bytes}`;
-  }
+  if (!p) return t("layers.progress.starting", "Starting…");
+  if (p.phase === "exporting") return t("layers.progress.exporting", "Exporting the image…");
+  const which = { select: p.total > 1 ? "several" : "single", layer: Math.min(p.done + 1, p.total), total: p.total };
+  const doing =
+    p.phase === "downloading"
+      ? t("layers.progress.downloading", { several: "Downloading layer {{layer}} of {{total}}", other: "Downloading layer" }, which)
+      : t("layers.progress.reading", { several: "Reading layer {{layer}} of {{total}}", other: "Reading layer" }, which);
+  const bytes =
+    live && p.bytes > 0
+      ? p.size
+        ? t("layers.progress.bytes", "{{done}} of {{size}}", { done: formatBytes(p.bytes), size: formatBytes(p.size) })
+        : formatBytes(p.bytes)
+      : p.size
+        ? formatBytes(p.size)
+        : "";
+  return bytes ? `${doing} · ${bytes}` : doing;
 }
 
 /** What a layer did to a path, in a word or two. */
 export const SIGHTING_LABEL: Record<FileSighting["change"], string> = {
-  added: "Added",
-  modified: "Modified",
-  unchanged: "Copied again",
-  removed: "Removed",
+  get added() {
+    return t("layers.sightingLabel.added", "Added");
+  },
+  get modified() {
+    return t("layers.sightingLabel.modified", "Modified");
+  },
+  get unchanged() {
+    return t("layers.sightingLabel.unchanged", "Copied again");
+  },
+  get removed() {
+    return t("layers.sightingLabel.removed", "Removed");
+  },
 };
 
 /** How a layer touched a path, for its history: what changed, and for removals, how. */
 export function describeSighting(s: FileSighting, previous: FileSighting | undefined): string {
   switch (s.change) {
     case "added":
-      return previous?.change === "removed" ? "Added back after being removed" : s.kind === KIND.dir ? "Created" : "First written";
+      return previous?.change === "removed"
+        ? t("layers.sighting.addedBack", "Added back after being removed")
+        : s.kind === KIND.dir
+          ? t("layers.sighting.created", "Created")
+          : t("layers.sighting.firstWritten", "First written");
     case "modified": {
-      if (!previous || previous.change === "removed") return "Changed";
+      if (!previous || previous.change === "removed") return t("layers.sighting.changed", "Changed");
       const what: string[] = [];
-      if (previous.kind !== s.kind) what.push("type");
-      else if (s.kind === KIND.symlink && previous.link !== s.link) what.push("target");
-      else if (previous.size !== s.size) what.push(`size ${formatBytes(previous.size)} → ${formatBytes(s.size)}`);
-      else if (s.kind === KIND.file) what.push("contents");
-      if (previous.mode !== s.mode) what.push(`mode ${modeString(s.kind, previous.mode)} → ${modeString(s.kind, s.mode)}`);
-      if (previous.uid !== s.uid || previous.gid !== s.gid) what.push(`owner ${previous.uid}:${previous.gid} → ${s.uid}:${s.gid}`);
-      return `Changed ${what.join(", ") || "metadata"}`;
+      if (previous.kind !== s.kind) what.push(t("layers.sighting.type", "type"));
+      else if (s.kind === KIND.symlink && previous.link !== s.link) what.push(t("layers.sighting.target", "target"));
+      else if (previous.size !== s.size) what.push(t("layers.sighting.size", "size {{before}} → {{after}}", { before: formatBytes(previous.size), after: formatBytes(s.size) }));
+      else if (s.kind === KIND.file) what.push(t("layers.sighting.contents", "contents"));
+      if (previous.mode !== s.mode) what.push(t("layers.sighting.mode", "mode {{before}} → {{after}}", { before: modeString(s.kind, previous.mode), after: modeString(s.kind, s.mode) }));
+      if (previous.uid !== s.uid || previous.gid !== s.gid) what.push(t("layers.sighting.owner", "owner {{before}} → {{after}}", { before: `${previous.uid}:${previous.gid}`, after: `${s.uid}:${s.gid}` }));
+      return what.length ? t("layers.sighting.changedWhat", "Changed {{what}}", { what: what.join(", ") }) : t("layers.sighting.changedMetadata", "Changed metadata");
     }
     case "unchanged":
-      return "Same bytes stored again, so the image carries both copies";
+      return t("layers.sighting.storedAgain", "Same bytes stored again, so the image carries both copies");
     case "removed":
       switch (s.cause) {
         case "whiteout":
-          return "Deleted (a whiteout file)";
+          return t("layers.sighting.whiteout", "Deleted (a whiteout file)");
         case "folderWhiteout":
-          return `Deleted with its folder /${s.via}`;
+          return t("layers.sighting.folderWhiteout", "Deleted with its folder {{folder}}", { folder: `/${s.via}` });
         case "opaque":
-          return `/${s.via} was emptied (an opaque folder)`;
+          return t("layers.sighting.opaque", "{{folder}} was emptied (an opaque folder)", { folder: `/${s.via}` });
         case "replaced":
-          return `/${s.via} was replaced by a file`;
+          return t("layers.sighting.replaced", "{{folder}} was replaced by a file", { folder: `/${s.via}` });
         default:
-          return "Deleted";
+          return t("layers.sighting.deleted", "Deleted");
       }
   }
 }

@@ -4,7 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { call, type EngineKind } from "./api";
 import type { ApplyRow, EngineTopic } from "./engineNetwork";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { formatLocale } from "./locale";
 import type { CertificateInfo, TestStep, TestStepStatus } from "./network";
 import { POLICY_EVENT } from "./policy";
 
@@ -114,14 +116,14 @@ export const mirrorsEngineKey = (engine: EngineKind) => [...MIRRORS_ENGINE_KEY, 
 
 /** Settings > Registries' Engines rows: each engine's mirrors, applied the way the proxy is. */
 export const mirrorsTopic: EngineTopic<EngineMirrors> = {
-  label: "Engine mirrors",
+  get label() { return t("mirrors.topic.label", "Engine mirrors"); },
   key: mirrorsEngineKey,
   status: (engine, refresh) => mirrorsApi.engineStatus(engine, refresh),
   apply: (engine, restart) => mirrorsApi.engineApply(engine, restart),
-  reads: "Quayside's mirrors",
-  empty: "No engine is installed here yet. Once one is, its mirrors show here.",
-  reloadLabel: (row) => (row.engine === "podman" ? "Restart Podman's Service" : "Reload Docker Engine"),
-  checkLabel: (name) => `Check ${name}'s mirrors again`,
+  get reads() { return t("mirrors.topic.reads", "Quayside's mirrors"); },
+  get empty() { return t("mirrors.topic.empty", "No engine is installed here yet. Once one is, its mirrors show here."); },
+  reloadLabel: (row) => (row.engine === "podman" ? t("mirrors.topic.restartPodman", "Restart Podman's Service") : t("mirrors.topic.reloadDocker", "Reload Docker Engine")),
+  checkLabel: (name) => t("mirrors.topic.check", "Check {{name}}'s mirrors again", { name }),
 };
 
 /** The list. Read when Settings shows it, and again when a policy read again changes it; nothing polls. */
@@ -180,15 +182,17 @@ export function withMirrorMoved(list: SavedRegistry[], upstream: string, url: st
 
 /** What people call a registry, before the backend has named it. */
 export function registryLabel(upstream: string): string {
+  // i18n-ignore-start: product names
   const known: Record<string, string> = {
     "docker.io": "Docker Hub",
     "ghcr.io": "GitHub Container Registry",
     "quay.io": "Quay",
     "mcr.microsoft.com": "Microsoft Artifact Registry",
     "gcr.io": "Google Container Registry",
-    "registry.k8s.io": "Kubernetes registry",
+    "registry.k8s.io": t("mirrors.registry.kubernetes", "Kubernetes registry"),
     "public.ecr.aws": "Amazon ECR Public",
   };
+  // i18n-ignore-end
   return known[upstream] ?? upstream;
 }
 
@@ -200,23 +204,24 @@ export function tidyUpstream(text: string): string {
 
 // ───────────── Words ─────────────
 
-const timeOfDay = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const timeOfDay = (ms: number) => new Intl.DateTimeFormat(formatLocale(), { timeStyle: "short" }).format(ms);
 
 /** "Served 12 reads, the last 3 min. ago." or what went wrong, for a mirror's row; null when there's nothing to say. */
 export function usageSentence(usage: MirrorUsage, now = Date.now(), ago: (at: number, now: number) => string = defaultAgo): string | null {
   if (usage.skippedUntilMs && usage.skippedUntilMs > now) {
-    return `Skipped until ${timeOfDay.format(usage.skippedUntilMs)}${usage.problem ? `: ${usage.problem.replace(/\.$/, "")}` : ""}.`;
+    const time = timeOfDay(usage.skippedUntilMs);
+    return usage.problem ? t("mirrors.usage.skippedFor", "Skipped until {{time}}: {{problem}}.", { time, problem: usage.problem.replace(/\.$/, "") }) : t("mirrors.usage.skipped", "Skipped until {{time}}.", { time });
   }
   if (usage.served > 0) {
-    const reads = usage.served === 1 ? "1 read" : `${usage.served.toLocaleString()} reads`;
-    return usage.lastServedMs ? `Served ${reads} for Quayside, the last ${ago(usage.lastServedMs, now)}.` : `Served ${reads} for Quayside.`;
+    return usage.lastServedMs
+      ? t("mirrors.usage.servedLast", { one: "Served {{count}} read for Quayside, the last {{ago}}.", other: "Served {{count}} reads for Quayside, the last {{ago}}." }, { count: usage.served, ago: ago(usage.lastServedMs, now) })
+      : t("mirrors.usage.served", { one: "Served {{count}} read for Quayside.", other: "Served {{count}} reads for Quayside." }, { count: usage.served });
   }
   return null;
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
-
 function defaultAgo(at: number, now: number): string {
+  const relative = new Intl.RelativeTimeFormat(formatLocale(), { numeric: "auto", style: "short" });
   const s = Math.max(0, Math.round((now - at) / 1000));
   if (s < 60) return relative.format(-s, "second");
   if (s < 3600) return relative.format(-Math.floor(s / 60), "minute");
@@ -226,14 +231,14 @@ function defaultAgo(at: number, now: number): string {
 
 /** The word a mirror's lamp shows. */
 export function healthWord(health: MirrorHealth | undefined): string {
-  if (!health) return "Checking";
+  if (!health) return t("mirrors.health.checking", "Checking");
   switch (health.health) {
     case "ok":
-      return "Reachable";
+      return t("mirrors.health.reachable", "Reachable");
     case "warn":
-      return health.tls === false ? "Plain HTTP" : "Warning";
+      return health.tls === false ? t("mirrors.health.plainHttp", "Plain HTTP") : t("mirrors.health.warning", "Warning");
     case "down":
-      return health.latencyMs == null ? "Can't connect" : "Not working";
+      return health.latencyMs == null ? t("mirrors.health.cantConnect", "Can't connect") : t("mirrors.health.notWorking", "Not working");
   }
 }
 

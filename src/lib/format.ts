@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { formatLocale } from "./locale";
 
 export { validLocale } from "./locale";
@@ -101,7 +102,7 @@ export function formatDate(unixSeconds: number | null | undefined): string {
 
 // English's rules whatever the language: the nouns are English.
 const plural = new Intl.PluralRules("en");
-/** `pluralize(3, "container")` → "3 containers". Only for English nouns with regular plurals. */
+/** `pluralize(3, "container")` → "3 containers", in English whatever the language. Text people read is a plural message instead (docs/localization.md). */
 export function pluralize(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${formatCount(count)} ${plural.select(count) === "one" ? singular : pluralForm}`;
 }
@@ -110,11 +111,12 @@ export function shortId(id: string): string {
   return id.replace(/^sha256:/, "").slice(0, 12);
 }
 
-/** Compact age for dense lists: "now", "5m", "8h", "3d", "5w", "2mo", "1y". Rounds like formatRelative, which screen readers get. */
+/** Compact age for dense lists: "now", "5m", "8h", "3d", "5w", "2mo", "1y" in English. Rounds like formatRelative, which screen readers get. */
 export function formatAge(unixSeconds: number | null | undefined, now = Date.now()): string {
   if (unixSeconds == null || Number.isNaN(unixSeconds)) return "";
   const s = Math.max(0, now / 1000 - unixSeconds);
-  if (s < 45) return "now";
+  if (s < 45) return t("format.age.now", "now");
+  const age = (unit: string, n: number) => t("format.age.compact", { m: "{{n}}m", h: "{{n}}h", d: "{{n}}d", w: "{{n}}w", mo: "{{n}}mo", other: "{{n}}y" }, { select: unit, n });
   for (const [size, unit, max] of [
     [60, "m", 60],
     [3600, "h", 24],
@@ -123,7 +125,7 @@ export function formatAge(unixSeconds: number | null | undefined, now = Date.now
     [86400 * 30, "mo", 12],
   ] as const) {
     const value = Math.round(s / size);
-    if (value < max) return `${Math.max(1, value)}${unit}`;
+    if (value < max) return age(unit, Math.max(1, value));
   }
-  return `${Math.max(1, Math.round(s / (86400 * 365)))}y`;
+  return age("y", Math.max(1, Math.round(s / (86400 * 365))));
 }

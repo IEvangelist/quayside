@@ -51,6 +51,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 
 - Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体） are translated. GitHub Copilot wrote the first translations of Quayside's interface, and Azure AI Translator translates text added after them; native speakers haven't checked them yet. An engine's errors, notification bodies and this website stay in English.
 - With **Preview languages** on in **Settings** > **Labs**, the **Pseudo-locale** and the machine-translated languages now cover Images, Kubernetes, Linux machines, Models, Pods, Ports, Security, Storage, Templates, Tests, Volumes, Networks, Windows containers, extensions' pages and the welcome screen. Switching languages changes them without a reload.
+### Languages (Labs)
+
+- Quayside's own messages go through the catalog, so a Preview language and the Pseudo-locale reach menus, toasts, notifications, form messages and keyboard shortcuts as well as page text. Text from engines and Quayside's backend, such as an engine's errors, stays in English.
 
 ## [0.12.0] - 2026-12-29
 

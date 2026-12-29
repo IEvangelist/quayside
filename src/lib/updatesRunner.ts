@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useActivity, type ToastContent } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
+import { t } from "./i18n";
 import { whenIdle } from "./idle";
 import { imageUpdatesApi, runCheck, updatesKey, type ImageUpdates } from "./imageUpdates";
 import { usePreferences, type ImageUpdateChecks } from "./preferences";
@@ -32,8 +33,11 @@ export function freshToast(fresh: string[]): ToastContent | null {
   if (fresh.length === 0) return null;
   return {
     tone: "info",
-    title: fresh.length === 1 ? `${fresh[0]} can be updated` : `${fresh.length} images can be updated`,
-    action: fresh.length === 1 ? { label: "Review", href: `/images/${encodeURIComponent(fresh[0])}?tab=updates` } : { label: "View Updates", href: "/images?show=updates" },
+    title: t("updatesRunner.freshToast.title", { "=1": "{{image}} can be updated", other: "{{count}} images can be updated" }, { count: fresh.length, image: fresh[0] }),
+    action:
+      fresh.length === 1
+        ? { label: t("updatesRunner.freshToast.review", "Review"), href: `/images/${encodeURIComponent(fresh[0])}?tab=updates` }
+        : { label: t("updatesRunner.freshToast.viewUpdates", "View Updates"), href: "/images?show=updates" },
   };
 }
 
@@ -59,7 +63,7 @@ export function useUpdatesRunner() {
           if (stopped || !before || !due(before.checkedMs, every)) return;
           await transferTask(
             engine,
-            "Check images for updates",
+            t("updatesRunner.task.check", "Check images for updates"),
             (jobId, _progress, onOutput) => runCheck(engine, queryClient, null, false, jobId, onOutput),
             () => freshToast(freshUpdates(before, queryClient.getQueryData<ImageUpdates>(updatesKey(engine)))),
             "task",

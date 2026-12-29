@@ -5,8 +5,8 @@ import { useEffect } from "react";
 import { api, call, type EngineKind, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxLimits, type SandboxNetwork, type SandboxStarted, type TerminalEvent } from "./api";
 export { isolationLabels, isolationOfRuntime, isolatingRuntime, kernelText, runtimeLabel } from "./isolation";
 import { useActiveKind } from "./engine";
-import { formatBytes, pluralize } from "./format";
-import { t, t as windowT, type Translate } from "./i18n";
+import { formatBytes } from "./format";
+import { onLanguageChange, t, t as windowT, type Translate } from "./i18n";
 import { bindListener } from "./listen";
 
 export const sandboxesKey = (engine: EngineKind) => [engine, "sandboxes"];
@@ -23,9 +23,15 @@ export const EGRESS_EVENT = "sandbox://egress";
 /** Where a preset's project folder appears, and where its commands start. */
 export const WORKSPACE = "/workspace";
 
-/** The folder pickers' titles, which the demo answers by. */
-export const CHOOSE_PROJECT = "Choose the sandbox's project folder";
-export const CHOOSE_DEVCONTAINER = "Choose a folder with a devcontainer.json";
+/** The folder pickers' titles, in the window's language. The demo answers the pickers by their English. */
+const chooseProject = () => t("sandboxes.picker.project", "Choose the sandbox's project folder");
+const chooseDevcontainer = () => t("sandboxes.picker.devcontainer", "Choose a folder with a devcontainer.json");
+export let CHOOSE_PROJECT = chooseProject();
+export let CHOOSE_DEVCONTAINER = chooseDevcontainer();
+onLanguageChange(() => {
+  CHOOSE_PROJECT = chooseProject();
+  CHOOSE_DEVCONTAINER = chooseDevcontainer();
+});
 
 export function useSandboxes() {
   const engine = useActiveKind();
@@ -216,9 +222,9 @@ export function useSandboxFlight(id: string) {
 
 /** The network policy in a few words. */
 export function networkSummary(network: SandboxNetwork): string {
-  if (network.mode === "off") return "No network";
+  if (network.mode === "off") return t("sandboxes.networkSummary.off", "No network");
   const [first, ...rest] = network.hosts;
-  return rest.length ? `${first} and ${rest.length} more` : (first ?? "No hosts");
+  return rest.length ? t("sandboxes.networkSummary.more", "{{host}} and {{count}} more", { host: first, count: rest.length }) : (first ?? t("sandboxes.networkSummary.noHosts", "No hosts"));
 }
 
 /** Hosts typed one per line, or separated by commas or spaces. */
@@ -239,13 +245,13 @@ export function hostProblem(entry: string): string | null {
   if (prefix !== undefined) {
     const max = address.includes(":") ? 128 : 32;
     const bits = Number(prefix);
-    if (!(ipv4.test(address) || address.includes(":")) || !Number.isInteger(bits) || bits > max) return `${entry} isn't an address range.`;
-    if (bits === 0) return `${entry} would allow every address.`;
+    if (!(ipv4.test(address) || address.includes(":")) || !Number.isInteger(bits) || bits > max) return t("sandboxes.hostProblem.range", "{{entry}} isn't an address range.", { entry });
+    if (bits === 0) return t("sandboxes.hostProblem.everyAddress", "{{entry}} would allow every address.", { entry });
     return null;
   }
   if (ipv4.test(entry) || (entry.includes(":") && /^[0-9a-f:.]+$/.test(entry))) return null;
   const name = entry.startsWith("*.") ? entry.slice(2) : entry;
-  return domain(name) ? null : `${entry} isn't a host name, *.domain or address.`;
+  return domain(name) ? null : t("sandboxes.hostProblem.invalid", "{{entry}} isn't a host name, *.domain or address.", { entry });
 }
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sandbox";
@@ -334,9 +340,13 @@ export function installHosts(install: string | null): string[] {
 
 /** Why an engine doesn't get keys, as `keys::refusal` says it, or null when it does. */
 export function keysRefusal(engine: EngineKind, remote: boolean): string | null {
-  if (remote) return "Keys stay on this computer, so Quayside doesn't pass them to an engine on another one. Sign the agent in inside the sandbox instead.";
-  if (engine === "apple")
-    return "Apple's containers take environment values only as arguments, where other programs can read them, so Quayside doesn't pass keys to them. Sign the agent in inside the sandbox instead.";
+  if (remote) return t("sandboxes.keysRefusal.remote", "Keys stay on this computer, so Quayside doesn't pass them to an engine on another one. Sign the agent in inside the sandbox instead.");
+  if (engine === "apple") {
+    return t(
+      "sandboxes.keysRefusal.apple",
+      "Apple's containers take environment values only as arguments, where other programs can read them, so Quayside doesn't pass keys to them. Sign the agent in inside the sandbox instead.",
+    );
+  }
   return null;
 }
 
@@ -347,27 +357,29 @@ export function limitsFor(engine: EngineKind, limits: SandboxLimits): SandboxLim
 
 /** Why an engine doesn't open a sandbox's ports, as `ports::refusal` says it, or null when it does. */
 export function portsRefusal(engine: EngineKind): string | null {
-  return engine === "apple" ? "Apple's containers each run in a VM with an address of its own, so Quayside doesn't open ports to them. Reach the sandbox at its address instead." : null;
+  return engine === "apple"
+    ? t("sandboxes.portsRefusal.apple", "Apple's containers each run in a VM with an address of its own, so Quayside doesn't open ports to them. Reach the sandbox at its address instead.")
+    : null;
 }
 
-const megabytes = (mb: number) => (mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`);
+const megabytes = (mb: number) => (mb >= 1024 && mb % 1024 === 0 ? t("sandboxes.megabytes.gb", "{{size}} GB", { size: mb / 1024 }) : t("sandboxes.megabytes.mb", "{{size}} MB", { size: mb }));
 
 /** Limits in a few words, or null when none are set. Sizes read as the review says them. */
 export function limitsSummary(limits: SandboxLimits): string | null {
   const parts: string[] = [];
-  if (limits.cpus != null) parts.push(`${limits.cpus} ${limits.cpus === 1 ? "CPU" : "CPUs"}`);
-  if (limits.memoryMb != null) parts.push(`${megabytes(limits.memoryMb)} memory`);
-  if (limits.swapMb != null) parts.push(limits.swapMb === 0 ? "no swap" : `${megabytes(limits.swapMb)} swap`);
-  if (limits.pids != null) parts.push(`${limits.pids} processes`);
+  if (limits.cpus != null) parts.push(t("sandboxes.limitsSummary.cpus", { one: "{{count}} CPU", other: "{{count}} CPUs" }, { count: limits.cpus }));
+  if (limits.memoryMb != null) parts.push(t("sandboxes.limitsSummary.memory", "{{size}} memory", { size: megabytes(limits.memoryMb) }));
+  if (limits.swapMb != null) parts.push(limits.swapMb === 0 ? t("sandboxes.limitsSummary.noSwap", "no swap") : t("sandboxes.limitsSummary.swap", "{{size}} swap", { size: megabytes(limits.swapMb) }));
+  if (limits.pids != null) parts.push(t("sandboxes.limitsSummary.pids", "{{count}} processes", { count: limits.pids }));
   return parts.length ? parts.join(", ") : null;
 }
 
 /** What's wrong with limits as typed, matching what Quayside checks. */
 export function limitsProblem(limits: SandboxLimits): string | null {
-  if (limits.cpus != null && !(limits.cpus >= 0.1 && limits.cpus <= 256)) return "CPUs run from 0.1 to 256.";
-  if (limits.memoryMb != null && !(limits.memoryMb >= 64 && limits.memoryMb <= 1 << 20)) return "Memory runs from 64 MB to 1 TB.";
-  if (limits.swapMb != null && limits.memoryMb == null) return "Set memory before swap: swap is counted on top of it.";
-  if (limits.pids != null && !(limits.pids >= 16 && limits.pids <= 4_194_304)) return "Allow from 16 to 4,194,304 processes.";
+  if (limits.cpus != null && !(limits.cpus >= 0.1 && limits.cpus <= 256)) return t("sandboxes.limitsProblem.cpus", "CPUs run from 0.1 to 256.");
+  if (limits.memoryMb != null && !(limits.memoryMb >= 64 && limits.memoryMb <= 1 << 20)) return t("sandboxes.limitsProblem.memory", "Memory runs from 64 MB to 1 TB.");
+  if (limits.swapMb != null && limits.memoryMb == null) return t("sandboxes.limitsProblem.swap", "Set memory before swap: swap is counted on top of it.");
+  if (limits.pids != null && !(limits.pids >= 16 && limits.pids <= 4_194_304)) return t("sandboxes.limitsProblem.pids", "Allow from 16 to 4,194,304 processes.");
   return null;
 }
 
@@ -387,14 +399,14 @@ export function microvmProblem(limits: SandboxLimits, diskGb: number | null): st
 /** What's wrong with a port to open, or null. */
 export function portProblem(port: number, hostPort: number, taken: { port: number; hostPort: number }[]): string | null {
   const ok = (n: number) => Number.isInteger(n) && n >= 1 && n <= 65535;
-  if (!ok(port) || !ok(hostPort)) return "Port numbers run from 1 to 65535.";
-  if (taken.some((p) => p.hostPort === hostPort && p.port !== port)) return `Another port already answers at 127.0.0.1:${hostPort}.`;
+  if (!ok(port) || !ok(hostPort)) return t("sandboxes.portProblem.range", "Port numbers run from 1 to 65535.");
+  if (taken.some((p) => p.hostPort === hostPort && p.port !== port)) return t("sandboxes.portProblem.taken", "Another port already answers at 127.0.0.1:{{port}}.", { port: String(hostPort) });
   return null;
 }
 
 /** "claude-shop tried to reach pypi.org" */
 export function egressSentence(r: EgressRequest): string {
-  return `${r.sandboxName} tried to reach ${r.host}`;
+  return t("sandboxes.egressSentence.tried", "{{sandbox}} tried to reach {{host}}", { sandbox: r.sandboxName, host: r.host });
 }
 
 /** Who did something and what, for a row of the flight record. */
@@ -403,17 +415,21 @@ export function eventText(e: FlightEvent): { who: string; what: string; tone: "o
     case "command":
       return { who: e.by, what: e.command, tone: e.exitCode === 0 ? "ok" : "danger" };
     case "tool":
-      return { who: e.by, what: `Called ${e.tool}${e.ok ? "" : ", which failed"}`, tone: e.ok ? "idle" : "danger" };
+      return { who: e.by, what: e.ok ? t("sandboxes.eventText.called", "Called {{tool}}", { tool: e.tool }) : t("sandboxes.eventText.calledFailed", "Called {{tool}}, which failed", { tool: e.tool }), tone: e.ok ? "idle" : "danger" };
     case "egress": {
       const target = e.port ? `${e.host}:${e.port}` : e.host;
-      return { who: "Gateway", what: e.allowed ? `${target}, ${formatBytes(e.bytes)}` : `Refused ${target}`, tone: e.allowed ? "ok" : "warn" };
+      return { who: t("sandboxes.eventText.gateway", "Gateway"), what: e.allowed ? `${target}, ${formatBytes(e.bytes)}` : t("sandboxes.eventText.refused", "Refused {{target}}", { target }), tone: e.allowed ? "ok" : "warn" };
     }
     case "files": {
       const total = e.created + e.changed + e.removed;
-      return { who: "Files", what: `${pluralize(total, "file")} changed in ${e.folder}`, tone: "idle" };
+      return {
+        who: t("sandboxes.eventText.files", "Files"),
+        what: t("sandboxes.eventText.filesChanged", { one: "{{count}} file changed in {{folder}}", other: "{{count}} files changed in {{folder}}" }, { count: total, folder: e.folder }),
+        tone: "idle",
+      };
     }
     case "sample":
-      return { who: "Use", what: `CPU ${Math.round(e.cpuPct)}%, ${formatBytes(e.memoryBytes)} memory`, tone: "idle" };
+      return { who: t("sandboxes.eventText.use", "Use"), what: t("sandboxes.eventText.sample", "CPU {{percent}}%, {{memory}} memory", { percent: Math.round(e.cpuPct), memory: formatBytes(e.memoryBytes) }), tone: "idle" };
     case "note":
       return { who: e.by, what: e.text, tone: "idle" };
   }
@@ -421,10 +437,10 @@ export function eventText(e: FlightEvent): { who: string; what: string; tone: "o
 
 export type Lane = "commands" | "network" | "files" | "use";
 export const LANES: { id: Lane; label: string }[] = [
-  { id: "commands", label: "Commands" },
-  { id: "network", label: "Network" },
-  { id: "files", label: "Files" },
-  { id: "use", label: "CPU and memory" },
+  { id: "commands", get label() { return t("sandboxes.flightLanes.commands", "Commands"); } },
+  { id: "network", get label() { return t("sandboxes.flightLanes.network", "Network"); } },
+  { id: "files", get label() { return t("sandboxes.flightLanes.files", "Files"); } },
+  { id: "use", get label() { return t("sandboxes.flightLanes.use", "CPU and memory"); } },
 ];
 
 export function laneOf(e: FlightEvent): Lane {
@@ -503,9 +519,9 @@ export function stepTitle(
   const vm = sandbox.isolation === "microVm";
   switch (step) {
     case "build":
-      return "Build the devcontainer's Dockerfile";
+      return t("sandboxes.steps.build", "Build the devcontainer's Dockerfile");
     case "pull":
-      return `Pull ${sandbox.image}`;
+      return t("sandboxes.steps.pull", "Pull {{image}}", { image: sandbox.image });
     case "disk":
       return t("sandboxes.steps.disk", "Make its disk");
     case "gateway":
@@ -513,8 +529,8 @@ export function stepTitle(
     case "container":
       return vm ? t("sandboxes.steps.boot", "Boot its microVM") : t("sandboxes.steps.container", "Start the sandbox on its own kernel");
     case "ports":
-      return "Open its ports on 127.0.0.1";
+      return t("sandboxes.steps.ports", "Open its ports on 127.0.0.1");
     case "install":
-      return agentName ? `Install ${agentName}` : "Run its install command";
+      return agentName ? t("sandboxes.steps.installAgent", "Install {{agent}}", { agent: agentName }) : t("sandboxes.steps.installCommand", "Run its install command");
   }
 }

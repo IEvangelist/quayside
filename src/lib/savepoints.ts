@@ -7,6 +7,7 @@ import type { LampSpec } from "../components/status";
 import { call, type EngineKind } from "./api";
 import { useActivity } from "./activity";
 import { formatBytes } from "./format";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 /**
@@ -265,46 +266,71 @@ export const savePoints = {
 
 // ───────────── Words ─────────────
 
-/** Why a save point exists, as its row says it. */
-export function triggerText(t: Trigger): string {
-  switch (t.kind) {
+/** Why a save point exists, as its row says it; `mid` gives the form for the middle of a sentence, such as "before updating nginx". */
+export function triggerText(trigger: Trigger, mid = false): string {
+  if (mid) {
+    return t(
+      "savepoints.trigger.mid",
+      {
+        applyChanges: "before Apply Changes to {{app}}",
+        imageUpdate: "before updating {{image}}",
+        agent: "before {{client}} changed {{app}}",
+        restore: "what was there before a restore",
+        import: "what was there before an import",
+        found: "found on the engine",
+        other: "taken by you",
+      },
+      { ...trigger, select: trigger.kind },
+    );
+  }
+  switch (trigger.kind) {
     case "manual":
-      return "Taken by you";
+      return t("savepoints.trigger.manual", "Taken by you");
     case "applyChanges":
-      return `Before Apply Changes to ${t.app}`;
+      return t("savepoints.trigger.applyChanges", "Before Apply Changes to {{app}}", { app: trigger.app });
     case "imageUpdate":
-      return `Before updating ${t.image}`;
+      return t("savepoints.trigger.imageUpdate", "Before updating {{image}}", { image: trigger.image });
     case "agent":
-      return `Before ${t.client} changed ${t.app}`;
+      return t("savepoints.trigger.agent", "Before {{client}} changed {{app}}", { client: trigger.client, app: trigger.app });
     case "restore":
-      return "What was there before a restore";
+      return t("savepoints.trigger.restore", "What was there before a restore");
     case "import":
-      return "What was there before an import";
+      return t("savepoints.trigger.import", "What was there before an import");
     case "found":
-      return "Found on the engine";
+      return t("savepoints.trigger.found", "Found on the engine");
   }
 }
 
 /** Taken by Quayside on its own, so Settings' limits apply to it. */
 export const isAutomatic = (t: Trigger) => t.kind !== "manual" && t.kind !== "found";
 
-export const holdText: Record<Hold, string> = { running: "Copied while running", paused: "Paused while copied", stopped: "Stopped while copied" };
+export const holdText: Record<Hold, string> = {
+  get running() { return t("savepoints.hold.running", "Copied while running"); },
+  get paused() { return t("savepoints.hold.paused", "Paused while copied"); },
+  get stopped() { return t("savepoints.hold.stopped", "Stopped while copied"); },
+};
 
-export const everyText: Record<Every, string> = { hour: "Every hour", day: "Every day", week: "Every week" };
+export const everyText: Record<Every, string> = {
+  get hour() { return t("savepoints.every.hour", "Every hour"); },
+  get day() { return t("savepoints.every.day", "Every day"); },
+  get week() { return t("savepoints.every.week", "Every week"); },
+};
 
 /** A schedule's lamp: off, waiting for its first run, or how its last run went. */
 export function runLamp(s: Schedule): LampSpec {
-  if (!s.enabled) return { tone: "idle", label: "Off", icon: Ban };
-  if (!s.last) return { tone: "info", label: "Waiting for its first run", icon: CalendarClock };
-  if (s.last.status === "done") return { tone: "ok", label: "Backed up", icon: CircleCheck };
-  if (s.last.status === "skipped") return { tone: "warn", label: "Skipped", icon: TriangleExclamationPoint };
-  return { tone: "danger", label: "Failed", icon: CircleX };
+  if (!s.enabled) return { tone: "idle", label: t("savepoints.run.off", "Off"), icon: Ban };
+  if (!s.last) return { tone: "info", label: t("savepoints.run.waiting", "Waiting for its first run"), icon: CalendarClock };
+  if (s.last.status === "done") return { tone: "ok", label: t("savepoints.run.backedUp", "Backed up"), icon: CircleCheck };
+  if (s.last.status === "skipped") return { tone: "warn", label: t("savepoints.run.skipped", "Skipped"), icon: TriangleExclamationPoint };
+  return { tone: "danger", label: t("savepoints.run.failed", "Failed"), icon: CircleX };
 }
 
 /** One line for a transfer: "Reading shop_pgdata · 34.2 of 61.3 MB". */
 export function transferText(p: Transfer): string {
   if (!p.doneBytes) return p.step;
-  return p.totalBytes ? `${p.step} · ${formatBytes(Math.min(p.doneBytes, p.totalBytes))} of ${formatBytes(p.totalBytes)}` : `${p.step} · ${formatBytes(p.doneBytes)}`;
+  return p.totalBytes
+    ? t("savepoints.transfer.ofTotal", "{{step}} · {{done}} of {{total}}", { step: p.step, done: formatBytes(Math.min(p.doneBytes, p.totalBytes)), total: formatBytes(p.totalBytes) })
+    : `${p.step} · ${formatBytes(p.doneBytes)}`;
 }
 
 /** Where a backup went, short: the file's name or the reference. */
@@ -314,19 +340,39 @@ export function destinationText(d: Destination): string {
 
 /** The toast for save points Quayside took on its own. */
 export function takenToast(e: TakenEvent): { tone: "ok" | "warn"; title: string; description?: string; href?: string } | null {
-  const why = triggerText(e.trigger).replace(/^Before/, "before");
   const skipped = e.skipped.map((s) => s.reason).join(" ");
   if (e.taken.length === 0 && e.skipped.length === 0) return null;
   if (e.taken.length === 0) {
-    return { tone: "warn", title: e.skipped.length === 1 ? "Save point skipped" : "Save points skipped", description: skipped, href: "/settings?section=save-points" };
+    return {
+      tone: "warn",
+      title: t("savepoints.taken.skipped", { one: "Save point skipped", other: "Save points skipped" }, { count: e.skipped.length }),
+      description: skipped,
+      href: "/settings?section=save-points",
+    };
   }
   const names = e.taken.map((p) => p.volume);
-  const of = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} volumes`;
+  const volumes =
+    names.length === 1
+      ? names[0]
+      : names.length === 2
+        ? t("savepoints.taken.pair", "{{first}} and {{second}}", { first: names[0], second: names[1] })
+        : t("savepoints.taken.volumes", "{{count}} volumes", { count: names.length });
   const restore = e.taken.length > 1 && e.group ? `restore=${encodeURIComponent(e.group)}&group=1` : `restore=${encodeURIComponent(e.taken[0].id)}`;
+  // Quayside takes save points on its own before these three; any other trigger reads as its row does.
+  const description = t(
+    "savepoints.taken.description",
+    {
+      applyChanges: "Of {{volumes}}, before Apply Changes to {{app}}.",
+      imageUpdate: "Of {{volumes}}, before updating {{image}}.",
+      agent: "Of {{volumes}}, before {{client}} changed {{app}}.",
+      other: "Of {{volumes}}, {{why}}.",
+    },
+    { ...e.trigger, select: e.trigger.kind, volumes, why: triggerText(e.trigger) },
+  );
   return {
     tone: "ok",
-    title: e.taken.length === 1 ? "Save point taken" : "Save points taken",
-    description: `Of ${of}, ${why}.${skipped ? ` ${skipped}` : ""}`,
+    title: t("savepoints.taken.title", { one: "Save point taken", other: "Save points taken" }, { count: e.taken.length }),
+    description: `${description}${skipped ? ` ${skipped}` : ""}`,
     href: `/volumes/${encodeURIComponent(e.taken[0].volume)}?tab=savepoints&${restore}`,
   };
 }
@@ -385,7 +431,7 @@ export function useSavePointBridge() {
               tone: toast.tone,
               title: toast.title,
               description: toast.description,
-              action: toast.href ? { label: toast.tone === "ok" ? "Restore…" : "Settings", href: toast.href } : undefined,
+              action: toast.href ? { label: toast.tone === "ok" ? t("savepoints.taken.restore", "Restore…") : t("savepoints.taken.settings", "Settings"), href: toast.href } : undefined,
             },
             "info",
           );

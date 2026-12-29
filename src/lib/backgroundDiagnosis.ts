@@ -5,6 +5,7 @@ import { aiApi, useAi, visibleAnswer, type AiView, type AssistInput } from "./ai
 import { BACKGROUND_TITLE, recordExplanation } from "./aiHistory";
 import type { EngineKind } from "./api";
 import { useActiveKind } from "./engine";
+import { t } from "./i18n";
 import { insightFacts, insightHref, isHidden, useDismissed, useInsights, type Dismissal, type Insight } from "./insights";
 import { usePreferences } from "./preferences";
 import { isRecord, readJson, writeJson } from "./storage";
@@ -97,7 +98,7 @@ export function canDiagnose(view: AiView | undefined): boolean {
 }
 
 export function backgroundNotice(insight: Insight) {
-  return { title: `Quayside looked into: ${insight.title}`, body: "Open Quayside to read why." };
+  return { title: t("backgroundDiagnosis.notice.title", "Quayside looked into: {{insight}}", { insight: insight.title }), body: t("backgroundDiagnosis.notice.body", "Open Quayside to read why.") };
 }
 
 /** Runs the insight assist with read-only tools and keeps the answer in Recent sessions. */
@@ -143,7 +144,15 @@ export function useBackgroundDiagnosis() {
         .then((entry) => {
           if (!entry) return;
           const notice = backgroundNotice(run);
-          notify({ tone: "info", title: notice.title, description: "Read the answer on the AI page.", action: { label: "Read Answer", href: insightHref(run) } }, "info");
+          notify(
+            {
+              tone: "info",
+              title: notice.title,
+              description: t("backgroundDiagnosis.notice.toast", "Read the answer on the AI page."),
+              action: { label: t("backgroundDiagnosis.notice.read", "Read Answer"), href: insightHref(run) },
+            },
+            "info",
+          );
           if (prefs.current.desktopNotifications && !document.hasFocus()) {
             void (async () => {
               let granted = await isPermissionGranted();

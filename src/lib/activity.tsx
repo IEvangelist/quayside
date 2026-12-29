@@ -21,6 +21,7 @@ import {
 import { bindListener } from "./listen";
 import type { TraceReport, TraceRequest } from "./netdiag";
 import { doctorHref, imageTarget, isNetworkError } from "./doctorLinks";
+import { t } from "./i18n";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -169,15 +170,14 @@ export function latestTrace(jobs: Job[], key: string): Job | undefined {
   return jobs.find((j) => j.kind === "trace" && j.trace?.key === key);
 }
 
-const verdictWord = { pass: "Reachable", warn: "Reachable, with a warning", fail: "Not reachable" } as const;
-
 /** One line for a trace job: the step it's on, or how it ended. */
 export function traceSummary(job: Job): string {
   const report = job.trace?.report;
   const verdict = report?.verdict;
-  if (verdict && verdict.status in verdictWord) return `${verdictWord[verdict.status as keyof typeof verdictWord]}. ${verdict.summary}`;
+  if (verdict && ["pass", "warn", "fail"].includes(verdict.status))
+    return t("activity.trace.verdict", { pass: "Reachable. {{summary}}", warn: "Reachable, with a warning. {{summary}}", other: "Not reachable. {{summary}}" }, { select: verdict.status, summary: verdict.summary });
   const step = report?.steps.find((s) => s.status === "running");
-  return step ? `${step.title}…` : "Starting the trace…";
+  return step ? `${step.title}…` : t("activity.trace.starting", "Starting the trace…");
 }
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
@@ -227,16 +227,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const transfer = useCallback(
     (kind: "pull" | "push", engine: EngineKind, reference: string) => {
       const id = crypto.randomUUID();
-      const verb = kind === "pull" ? "Pull" : "Push";
-      addJob({ id, kind, title: `${verb} ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } });
+      addJob({ id, kind, title: t("activity.transfer.title", { pull: "Pull {{reference}}", other: "Push {{reference}}" }, { select: kind, reference }), engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } });
       (kind === "pull" ? api.pull : api.push)(engine, reference, id, (progress) => patchJob(id, { progress }))
         .then(() => {
           finish(id, "succeeded");
           void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
           notify(
             kind === "pull"
-              ? { tone: "ok", title: `Pulled ${reference}`, action: { label: "View Images", href: "/images" } }
-              : { tone: "ok", title: `Pushed ${reference}`, description: `It's now available from ${registryOf(reference)}.` },
+              ? { tone: "ok", title: t("activity.pull.done", "Pulled {{reference}}", { reference }), action: { label: t("activity.pull.viewImages", "View Images"), href: "/images" } }
+              : { tone: "ok", title: t("activity.push.done", "Pushed {{reference}}", { reference }), description: t("activity.push.available", "It's now available from {{registry}}.", { registry: registryOf(reference) }) },
             "success",
           );
         })
@@ -246,9 +245,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
+          const title = t("activity.transfer.failed", { pull: "Couldn't pull {{reference}}", other: "Couldn't push {{reference}}" }, { select: kind, reference });
           // The organization's registries refused it: its reason, and where the whole list is.
           if (error.code === "blocked") {
-            notify({ tone: "danger", title: `Couldn't ${verb.toLowerCase()} ${reference}`, description: error.message, action: { label: "See Allowed Registries", href: "/settings?section=organization" } }, "failure");
+            notify({ tone: "danger", title, description: error.message, action: { label: t("activity.transfer.allowedRegistries", "See Allowed Registries"), href: "/settings?section=organization" } }, "failure");
             return;
           }
           const auth = isAuthError(error.message);
@@ -256,16 +256,21 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           notify(
             {
               tone: "danger",
-              title: `Couldn't ${verb.toLowerCase()} ${reference}`,
+              title,
               description: auth
-                ? kind === "pull"
-                  ? `${registryOf(reference)} turned the request down. Sign in if the image is private, and check the name and tag.`
-                  : `${registryOf(reference)} turned the push down. Sign in with an account that can write to this repository.`
+                ? t(
+                    "activity.transfer.refused",
+                    {
+                      pull: "{{registry}} turned the request down. Sign in if the image is private, and check the name and tag.",
+                      other: "{{registry}} turned the push down. Sign in with an account that can write to this repository.",
+                    },
+                    { select: kind, registry: registryOf(reference) },
+                  )
                 : error.message,
               action: auth
-                ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) }
+                ? { label: t("activity.transfer.signIn", "Sign In…"), run: () => requestSignIn(registryOf(reference)) }
                 : target
-                  ? { label: "Run Network Doctor", href: doctorHref({ target, run: true }) }
+                  ? { label: t("activity.transfer.networkDoctor", "Run Network Doctor"), href: doctorHref({ target, run: true }) }
                   : undefined,
             },
             "failure",
@@ -280,8 +285,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const build = useCallback(
     (engine: EngineKind, spec: BuildSpec) => {
       const id = crypto.randomUUID();
-      const name = spec.tags[0] || spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
-      addJob({ id, kind: "build", title: `Build ${name}`, engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } });
+      const name = spec.tags[0] || spec.context.split(/[\\/]/).filter(Boolean).pop() || t("activity.build.unnamed", "image");
+      addJob({ id, kind: "build", title: t("activity.build.title", "Build {{name}}", { name }), engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } });
       const refreshHistory = () => void queryClient.invalidateQueries({ queryKey: ["builds"] });
       let listed = false;
       api
@@ -297,8 +302,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           notify(
             {
               tone: "ok",
-              title: `Built ${name}`,
-              action: spec.tags[0] ? { label: "View Image", href: `/images/${encodeURIComponent(spec.tags[0])}` } : { label: "View Images", href: "/images" },
+              title: t("activity.build.done", "Built {{name}}", { name }),
+              action: spec.tags[0]
+                ? { label: t("activity.build.viewImage", "View Image"), href: `/images/${encodeURIComponent(spec.tags[0])}` }
+                : { label: t("activity.build.viewImages", "View Images"), href: "/images" },
             },
             "success",
           );
@@ -310,7 +317,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
           finish(id, "failed", error);
           notify(
-            { tone: "danger", title: `Couldn't build ${name}`, description: error.message, action: { label: "View Build", href: `/builds/${id}` } },
+            { tone: "danger", title: t("activity.build.failed", "Couldn't build {{name}}", { name }), description: error.message, action: { label: t("activity.build.viewBuild", "View Build"), href: `/builds/${id}` } },
             "failure",
           );
         });
@@ -345,7 +352,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
-          if (!done.quietFailure?.()) notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+          if (!done.quietFailure?.()) notify({ tone: "danger", title: t("activity.failure.title", "{{title}} failed", { title }), description: error.message }, "failure");
         });
     },
     [addJob, finish, notify, patchJob, queryClient],
@@ -372,14 +379,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           return null;
         }
         finish(id, "failed", error);
-        notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+        notify({ tone: "danger", title: t("activity.failure.title", "{{title}} failed", { title }), description: error.message }, "failure");
         return null;
       }
     },
     [addJob, finish, notify, patchJob],
   );
   const prepare = useCallback(
-    (engine: EngineKind, title: string) => engineJob(engine, title, (id, onOutput) => api.prepare(engine, id, onOutput), (info) => `${info.displayName} is ready`),
+    (engine: EngineKind, title: string) =>
+      engineJob(engine, title, (id, onOutput) => api.prepare(engine, id, onOutput), (info) => t("activity.prepare.ready", "{{engine}} is ready", { engine: info.displayName })),
     [engineJob],
   );
   const transferTask = useCallback(
@@ -413,7 +421,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           return null;
         }
         finish(id, "failed", error);
-        notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+        notify({ tone: "danger", title: t("activity.failure.title", "{{title}} failed", { title }), description: error.message }, "failure");
         return null;
       }
     },
@@ -435,9 +443,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           notify(
             {
               tone: status === "pass" ? "ok" : status === "warn" ? "warn" : "danger",
-              title: `${meta.title}: ${status === "pass" ? "reachable" : status === "warn" ? "reachable, with a warning" : "not reachable"}`,
+              title: t(
+                "activity.trace.done",
+                { pass: "{{title}}: reachable", warn: "{{title}}: reachable, with a warning", other: "{{title}}: not reachable" },
+                { select: status ?? "fail", title: meta.title },
+              ),
               description: report.verdict?.summary,
-              action: meta.href ? { label: "View Trace", href: meta.href } : undefined,
+              action: meta.href ? { label: t("activity.trace.viewTrace", "View Trace"), href: meta.href } : undefined,
             },
             status === "fail" ? "failure" : "success",
           );
@@ -448,7 +460,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
-          if (!quiet()) notify({ tone: "danger", title: `${meta.title} failed`, description: error.message }, "failure");
+          if (!quiet()) notify({ tone: "danger", title: t("activity.failure.title", "{{title}} failed", { title: meta.title }), description: error.message }, "failure");
         })
         .finally(() => {
           // The helper image may have just been pulled.
@@ -464,7 +476,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         engine,
         title,
         (id, onOutput) => api.engineInstall(engine, action, version, id, onOutput),
-        (next) => `${next.displayName} is ${action === "install" ? "installed" : "updated"}`,
+        (next) => t("activity.install.done", { install: "{{engine}} is installed", other: "{{engine}} is updated" }, { select: action, engine: next.displayName }),
       );
       void queryClient.invalidateQueries({ queryKey: ["engines", "versions"] });
       return info;
@@ -489,7 +501,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             addJob({
               id: event.jobId,
               kind: "build",
-              title: `Rebuild ${event.service ?? payload.app}`,
+              title: t("activity.watch.rebuild", "Rebuild {{name}}", { name: event.service ?? payload.app }),
               engine: payload.engine,
               status: "running",
               output: [],
@@ -507,7 +519,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             void queryClient.invalidateQueries({ queryKey: [payload.engine, "images"] });
           }
           if (event.kind === "failed") {
-            notify({ tone: "danger", title: event.message, description: event.detail ?? undefined, action: { label: "View Watch", href } }, "failure");
+            notify({ tone: "danger", title: event.message, description: event.detail ?? undefined, action: { label: t("activity.watch.viewWatch", "View Watch"), href } }, "failure");
           }
         }),
         "watch://event",
@@ -521,7 +533,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         listen<McpJobEvent>("mcp://job", ({ payload: e }) => {
           if (e.phase === "started") {
             const progress = e.kind === "pull" ? { layers: [], message: null } : undefined;
-            addJob({ id: e.jobId, kind: e.kind, title: `${e.title} · asked by ${e.client}`, engine: e.engine, status: "running", output: [], startedAt: Date.now(), progress });
+            addJob({ id: e.jobId, kind: e.kind, title: t("activity.agentJob.title", "{{title}} · asked by {{client}}", { title: e.title, client: e.client }), engine: e.engine, status: "running", output: [], startedAt: Date.now(), progress });
           } else if (e.phase === "output") {
             patchJob(e.jobId, (job) => ({ output: [...job.output, e.line].slice(-MAX_OUTPUT_LINES) }));
           } else if (e.phase === "progress") {
@@ -531,8 +543,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             for (const key of ["containers", "images", "apps", "networks", "volumes", "preflight", "mounts", "security"]) {
               void queryClient.invalidateQueries({ queryKey: [e.engine, key] });
             }
-            if (e.status === "succeeded") notify({ tone: "ok", title: e.title, description: `Asked by ${e.client}.` }, "success");
-            if (e.status === "failed") notify({ tone: "danger", title: e.title, description: e.error?.message ?? `Asked by ${e.client}.` }, "failure");
+            const askedBy = t("activity.agentJob.askedBy", "Asked by {{client}}.", { client: e.client });
+            if (e.status === "succeeded") notify({ tone: "ok", title: e.title, description: askedBy }, "success");
+            if (e.status === "failed") notify({ tone: "danger", title: e.title, description: e.error?.message ?? askedBy }, "failure");
           }
         }),
         "mcp://job",
@@ -548,15 +561,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           } else {
             const ok = e.status === "done";
             patchJob(e.jobId, (job) => ({ output: [...job.output, e.message].slice(-MAX_OUTPUT_LINES) }));
-            finish(e.jobId, ok ? "succeeded" : "failed", ok ? undefined : { code: "command", message: e.status === "skipped" ? `Skipped. ${e.message}` : e.message, detail: null });
+            finish(e.jobId, ok ? "succeeded" : "failed", ok ? undefined : { code: "command", message: e.status === "skipped" ? t("activity.backup.skippedMessage", "Skipped. {{message}}", { message: e.message }) : e.message, detail: null });
             void queryClient.invalidateQueries({ queryKey: [e.engine, "backups"] });
             if (!ok) {
               notify(
                 {
                   tone: e.status === "skipped" ? "warn" : "danger",
-                  title: e.status === "skipped" ? `Skipped the scheduled backup of ${e.volume}` : `The scheduled backup of ${e.volume} failed`,
+                  title: t("activity.backup.notDone", { skipped: "Skipped the scheduled backup of {{volume}}", other: "The scheduled backup of {{volume}} failed" }, { select: e.status, volume: e.volume }),
                   description: e.message,
-                  action: { label: "View Backups", href: `/volumes/${encodeURIComponent(e.volume)}?tab=backups` },
+                  action: { label: t("activity.backup.viewBackups", "View Backups"), href: `/volumes/${encodeURIComponent(e.volume)}?tab=backups` },
                 },
                 "failure",
               );
@@ -595,6 +608,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
 export function useActivity() {
   const context = useContext(ActivityContext);
+  // i18n-ignore: a developer's error
   if (!context) throw new Error("useActivity must be used inside ActivityProvider");
   return context;
 }
@@ -634,7 +648,7 @@ export function transferFraction(transfer: Transfer | undefined): number | null 
 
 /** "45 MB of about 168 MB", or "45 MB written" while the size is unknown. */
 export function transferSummary(transfer: Transfer | undefined, format: (bytes: number) => string): string {
-  if (!transfer || transfer.bytes === 0) return "Starting…";
-  if (!transfer.total) return `${format(transfer.bytes)} written`;
-  return `${format(transfer.bytes)} of about ${format(transfer.total)}`;
+  if (!transfer || transfer.bytes === 0) return t("activity.transferSummary.starting", "Starting…");
+  if (!transfer.total) return t("activity.transferSummary.written", "{{bytes}} written", { bytes: format(transfer.bytes) });
+  return t("activity.transferSummary.ofAbout", "{{bytes}} of about {{total}}", { bytes: format(transfer.bytes), total: format(transfer.total) });
 }

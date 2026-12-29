@@ -1,4 +1,5 @@
 import type { LogFormat, LogLevel, LogLine, LogStyle } from "./api";
+import { t } from "./i18n";
 import { inSet, type MatchSet } from "./logquery";
 
 /**
@@ -190,13 +191,15 @@ export function isExpandable(entry: LogEntry): boolean {
   return entry.more.length > 0 || entry.structured;
 }
 
-const FORMAT_NAMES: Record<LogFormat, string> = { json: "JSON", logfmt: "logfmt", syslog: "Syslog", text: "Text" };
+// i18n-ignore: format names
+const FORMAT_NAMES: Record<Exclude<LogFormat, "text">, string> = { json: "JSON", logfmt: "logfmt", syslog: "Syslog" };
 
 /** What a line's format reads as in the toolbar, or null for plain text nobody can name. */
 export function formatLabel(line: LogLine): string | null {
   const format = line.format ?? "text";
   if (format === "text" && !line.flavor) return null;
-  return line.flavor ? `${FORMAT_NAMES[format]} · ${line.flavor}` : FORMAT_NAMES[format];
+  const name = format === "text" ? t("logs.formatNames.text", "Text") : FORMAT_NAMES[format];
+  return line.flavor ? `${name} · ${line.flavor}` : name;
 }
 
 /** The stream's main format for the toolbar, and every format with its share for the tooltip. */
@@ -205,8 +208,8 @@ export function formatSummary(formats: Map<string, number>, count: (n: number) =
   if (ranked.length === 0) return null;
   const rest = ranked.length - 1;
   return {
-    label: rest ? `${ranked[0][0]} + ${rest} more` : ranked[0][0],
-    detail: ranked.map(([name, n]) => `${name}: ${count(n)} ${n === 1 ? "entry" : "entries"}`).join("\n"),
+    label: rest ? t("logs.formatSummary.more", { one: "{{format}} + {{count}} more", other: "{{format}} + {{count}} more" }, { format: ranked[0][0], count: rest }) : ranked[0][0],
+    detail: ranked.map(([name, n]) => t("logs.formatSummary.entries", { one: "{{format}}: {{entries}} entry", other: "{{format}}: {{entries}} entries" }, { format: name, count: n, entries: count(n) })).join("\n"),
   };
 }
 
@@ -371,6 +374,7 @@ export function ansiProps(style: LogStyle): { className?: string; style?: { colo
     .map(([, name]) => name)
     .join(" ");
   let color = ansiColor(style.fg);
+  // i18n-ignore: CSS
   let background = style.bg === undefined ? undefined : `color-mix(in oklab, ${ansiColor(style.bg)} 28%, transparent)`;
   if (a & 16) {
     background = ansiColor(style.fg) ?? "var(--ink)";

@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { latestTrace, useActivity, useTraceWatch, type Job } from "./activity";
 import { api, engineNames, type EngineErrorPayload, type EngineKind } from "./api";
 import { useActiveKind } from "./engine";
+import { t, useT } from "./i18n";
 
 /** Network diagnostics: known-failure findings, nginx checks and request traces. */
 
@@ -155,17 +156,17 @@ export function matchTarget(options: TargetOption[], input: string): TargetOptio
 }
 
 export const stepStatusLabel: Record<StepStatus, string> = {
-  pending: "Waiting",
-  running: "Running",
-  pass: "Passed",
-  warn: "Warning",
-  fail: "Failed",
-  skipped: "Skipped",
+  get pending() { return t("netdiag.stepStatus.pending", "Waiting"); },
+  get running() { return t("netdiag.stepStatus.running", "Running"); },
+  get pass() { return t("netdiag.stepStatus.pass", "Passed"); },
+  get warn() { return t("netdiag.stepStatus.warn", "Warning"); },
+  get fail() { return t("netdiag.stepStatus.fail", "Failed"); },
+  get skipped() { return t("netdiag.stepStatus.skipped", "Skipped"); },
 };
 
 export function formatProbeTime(ms: number | null): string {
   if (ms == null) return "";
-  return ms === 0 ? "<10 ms" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+  return ms === 0 ? t("netdiag.probeTime.under", "<10 ms") : ms < 1000 ? t("netdiag.probeTime.ms", "{{ms}} ms", { ms }) : t("netdiag.probeTime.seconds", "{{seconds}} s", { seconds: (ms / 1000).toFixed(1) });
 }
 
 const fence = (text: string, lang = "") => {
@@ -178,21 +179,27 @@ export function traceMarkdown(report: TraceReport): string {
   const udp = report.protocol === "udp";
   const bare = report.target.replace(/\/(udp|tcp)$/i, "");
   const target = report.port != null && !report.url && !bare.includes(":") ? `${bare}:${report.port}${udp ? "/udp" : ""}` : report.target;
+  const to = report.targetContainer && report.targetContainer !== report.target ? `${report.target} (${report.targetContainer})` : report.target;
+  const toLine =
+    report.port == null
+      ? t("netdiag.markdown.to", "To: {{target}}", { target: to })
+      : t("netdiag.markdown.toPort", { udp: "To: {{target}}, UDP port {{port}}", other: "To: {{target}}, port {{port}}" }, { select: udp ? "udp" : "tcp", target: to, port: String(report.port) });
   const lines = [
-    `# Trace: ${report.source} → ${target}`,
+    `# ${t("netdiag.markdown.title", "Trace: {{source}} → {{target}}", { source: report.source, target })}`,
     "",
-    `- Engine: ${engineNames[report.engine]}`,
-    `- From: ${report.source}`,
-    `- To: ${report.target}${report.targetContainer && report.targetContainer !== report.target ? ` (${report.targetContainer})` : ""}${report.port != null ? `, ${udp ? "UDP " : ""}port ${report.port}` : ""}`,
-    `- When: ${new Date(report.startedMs).toISOString()}`,
+    `- ${t("netdiag.markdown.engine", "Engine: {{engine}}", { engine: engineNames[report.engine] })}`,
+    `- ${t("netdiag.markdown.from", "From: {{source}}", { source: report.source })}`,
+    `- ${toLine}`,
+    `- ${t("netdiag.markdown.when", "When: {{time}}", { time: new Date(report.startedMs).toISOString() })}`,
     "",
   ];
   if (report.verdict) {
-    lines.push(`**${report.verdict.status === "pass" ? "Reachable" : report.verdict.status === "warn" ? "Reachable, with a warning" : "Not reachable"}.** ${report.verdict.summary}`, "");
-    if (report.verdict.fix) lines.push(`**Fix:** ${report.verdict.fix}`, "");
+    const verdict = t("netdiag.markdown.verdict", { pass: "Reachable", warn: "Reachable, with a warning", other: "Not reachable" }, { select: report.verdict.status });
+    lines.push(`**${verdict}.** ${report.verdict.summary}`, "");
+    if (report.verdict.fix) lines.push(`**${t("netdiag.markdown.fix", "Fix:")}** ${report.verdict.fix}`, "");
     if (report.verdict.snippet) lines.push(fence(report.verdict.snippet), "");
   }
-  lines.push("## Steps", "");
+  lines.push(`## ${t("netdiag.markdown.steps", "Steps")}`, "");
   report.steps.forEach((step, i) => {
     const time = formatProbeTime(step.elapsedMs);
     lines.push(`${i + 1}. **${step.title}**: ${stepStatusLabel[step.status]}.${step.summary ? ` ${step.summary}.`.replace(/\.\.$/, ".") : ""}${time ? ` (${time})` : ""}`);
@@ -236,7 +243,7 @@ export function traceState(job: Job | undefined): TraceState {
     case "cancelled":
       return { phase: "cancelled", report };
     case "failed":
-      return { phase: "error", error: job.error ?? { code: "command", message: "The trace failed.", detail: null }, report };
+      return { phase: "error", error: job.error ?? { code: "command", message: t("netdiag.trace.failed", "The trace failed."), detail: null }, report };
   }
 }
 
@@ -247,6 +254,8 @@ export function traceState(job: Job | undefined): TraceState {
 export function useTrace(key: string, href?: string) {
   const engine = useActiveKind();
   const { jobs, trace, cancel: cancelJob } = useActivity();
+  // The state carries text of its own (a failed trace's fallback message), so it follows the language.
+  useT();
   const scoped = `${engine}:${key}`;
   useTraceWatch(scoped);
   const job = latestTrace(jobs, scoped);

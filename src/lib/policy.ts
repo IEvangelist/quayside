@@ -5,6 +5,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { createContext, useSyncExternalStore } from "react";
 import { call } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 /** Who a place's policy applies to: every user of this computer, your account, or a test file. */
@@ -108,7 +109,7 @@ export const SettingLocked = createContext(false);
 
 /** "for every user of this computer" and the like, after a place's location. */
 export function scopeText(scope: PolicyScope): string {
-  return scope === "machine" ? "Every user of this computer" : scope === "user" ? "Your account" : "QUAYSIDE_POLICY_FILE, for testing";
+  return t("policy.scope.text", { machine: "Every user of this computer", user: "Your account", other: "{{variable}}, for testing" }, { select: scope, variable: "QUAYSIDE_POLICY_FILE" });
 }
 
 /** The level the organization gives agents on engines, Kubernetes contexts or sandboxes nobody set a level for here. */
@@ -123,7 +124,7 @@ export function policyValue(value: unknown): string {
   if (Array.isArray(value) && value.every((v) => typeof v === "string")) return value.join(", ");
   if (value && typeof value === "object" && "value" in value && "locked" in value) {
     const { value: inner, locked } = value as { value: unknown; locked: unknown };
-    return `${policyValue(inner)}${locked ? ", locked" : ", as a starting value"}`;
+    return t("policy.value.setting", { locked: "{{value}}, locked", other: "{{value}}, as a starting value" }, { select: locked ? "locked" : "starting", value: policyValue(inner) });
   }
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return Object.entries(value)
@@ -136,15 +137,15 @@ export function policyValue(value: unknown): string {
 /** The policy's keys grouped by their first part (`features`, `settings`, `updates`), in schema order. */
 export function policyGroups(entries: PolicyEntry[]): { group: string; title: string; entries: PolicyEntry[] }[] {
   const order: [string, string][] = [
-    ["features", "Labs features"],
-    ["settings", "Settings"],
-    ["updates", "Updates"],
-    ["network", "Network"],
-    ["registries", "Registries"],
-    ["ai", "AI"],
-    ["mcp", "MCP server"],
-    ["tools", "Tools"],
-    ["reporting", "Reporting"],
+    ["features", t("policy.group.features", "Labs features")],
+    ["settings", t("policy.group.settings", "Settings")],
+    ["updates", t("policy.group.updates", "Updates")],
+    ["network", t("policy.group.network", "Network")],
+    ["registries", t("policy.group.registries", "Registries")],
+    ["ai", t("policy.group.ai", "AI")],
+    ["mcp", t("policy.group.mcp", "MCP server")],
+    ["tools", t("policy.group.tools", "Tools")],
+    ["reporting", t("policy.group.reporting", "Reporting")],
   ];
   return order
     .map(([group, title]) => ({ group, title, entries: entries.filter((e) => e.key.split(".")[0] === group) }))

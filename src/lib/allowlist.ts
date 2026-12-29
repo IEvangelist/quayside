@@ -1,9 +1,10 @@
 /**
  * The registries an organization's policy lets Quayside use: the window's copy of
- * `Allowlist::check` in src-tauri/src/org/allow.rs. Nothing here imports at runtime, so the demo's
- * fixtures can use it without loading the app's modules.
+ * `Allowlist::check` in src-tauri/src/org/allow.rs. It imports only `t` at runtime, so the demo's
+ * fixtures can use it without loading the rest of the app's modules.
  */
 import type { EngineKind } from "./api";
+import { t } from "./i18n";
 
 /** One list of registries and where it's set. */
 export interface AllowRule {
@@ -107,7 +108,9 @@ function covers(p: Pattern, o: { registry: string; repository: string }): boolea
 }
 
 function refusalText(key: string, name: string): string {
-  return key === POLICY_KEY ? `Your organization doesn't allow images from ${name} (${POLICY_KEY}).` : `Windows doesn't allow WSL Containers to use images from ${name} (${INTUNE_NAME}).`;
+  return key === POLICY_KEY
+    ? t("allowlist.refusal.policy", "Your organization doesn't allow images from {{registry}} ({{key}}).", { registry: name, key: POLICY_KEY })
+    : t("allowlist.refusal.wslContainers", "Windows doesn't allow WSL Containers to use images from {{registry}} ({{key}}).", { registry: name, key: INTUNE_NAME });
 }
 
 const applies = (rule: AllowRule, engine: EngineKind | null) => rule.engines.length === 0 || (engine !== null && rule.engines.includes(engine));
@@ -122,7 +125,7 @@ export function checkReference(list: Allowlist | null | undefined, engine: Engin
     const o = origin(reference);
     if (!o) {
       const shown = reference.trim().slice(0, 120);
-      return { key: rule.key, registry: shown, message: `Quayside can't tell which registry ${shown} comes from, and your organization limits the registries it uses (${rule.key}).` };
+      return { key: rule.key, registry: shown, message: t("allowlist.refusal.unknownRegistry", "Quayside can't tell which registry {{reference}} comes from, and your organization limits the registries it uses ({{key}}).", { reference: shown, key: rule.key }) };
     }
     const patterns = rule.patterns.map(parsePattern).filter((p): p is Pattern => p !== null);
     if (patterns.some((p) => covers(p, o))) continue;

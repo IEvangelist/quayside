@@ -7,6 +7,8 @@ const KIND = `${SHOP}?context=kind-quayside`;
 const at = (scenario, route = SHOP) => `?scenario=w2-compose-to-k8s-${scenario}${route}`;
 const deployOwn = { role: "button", name: "Deploy to Quayside's cluster…" };
 const deployKind = { role: "button", name: "Deploy to kind-quayside…" };
+// The audit finds it by its start: in the pseudo-locale the cluster's name is a message of its own inside this one.
+const deployOwnAudit = { role: "button", name: /^Deploy to\b/ };
 const save = { role: "button", name: "Save as Kustomize Folder…" };
 const dialog = { role: "dialog" };
 
@@ -15,9 +17,9 @@ export const a11y = [
   { id: "c2k-preview", route: SHOP, probe: ".c2k-item" },
   { id: "c2k-preview-kind", route: KIND, probe: ".c2k-item[data-verdict=check]" },
   { id: "c2k-preview-blog", route: "#/apps/blog/kubernetes", probe: ".c2k-item" },
-  { id: "c2k-deploy", route: SHOP, steps: [{ wait: 900 }, { click: deployOwn }, { wait: 1200 }], probe: ".helm-diff" },
+  { id: "c2k-deploy", route: SHOP, steps: [{ wait: 900 }, { click: deployOwnAudit }, { wait: 1200 }], probe: ".helm-diff" },
   { id: "c2k-deploy-kind", route: KIND, steps: [{ wait: 900 }, { click: deployKind }, { wait: 1200 }], probe: ".helm-diff" },
-  { id: "c2k-deploy-plan-fails", route: at("plan-fails"), steps: [{ wait: 900 }, { click: deployOwn }, { wait: 1200 }] },
+  { id: "c2k-deploy-plan-fails", route: at("plan-fails"), steps: [{ wait: 900 }, { click: deployOwnAudit }, { wait: 1200 }] },
   { id: "c2k-save-held", route: at("held"), steps: [{ wait: 900 }, { click: save }, { wait: 700 }] },
   { id: "c2k-no-cluster", route: `?scenario=kube-setup${SHOP}`, probe: ".c2k-item" },
   { id: "c2k-cant-read", route: at("cant-read") },

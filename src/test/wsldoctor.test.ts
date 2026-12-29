@@ -7,7 +7,6 @@ import {
   dueNow,
   memoryText,
   planSentence,
-  possessive,
   readSchedule,
   reclaimedText,
   roleText,
@@ -59,7 +58,6 @@ const plan = (over: Partial<DiskPlan> = {}): DiskPlan => ({
 
 describe("WSL disks in words", () => {
   it("names each disk the way a sentence needs it", () => {
-    expect([possessive("Docker Engine"), possessive("WSL Containers")]).toEqual(["Docker Engine's", "WSL Containers'"]);
     expect(diskName(disk())).toBe("Docker Engine's data disk");
     expect(diskName(disk({ owner: "wslc", role: "session", label: "WSL Containers" }))).toBe("WSL Containers' session disk");
     expect(diskName(disk({ owner: "kubernetes", role: "system", label: "Kubernetes" }))).toBe("Kubernetes' system disk");

@@ -1,5 +1,6 @@
 import type { PortBinding, RunSpec } from "./api";
 import { devicesFromInspect, gpusFromInspect } from "./gpuSpec";
+import { t } from "./i18n";
 import { isolatingRuntime } from "./isolation";
 
 /** Turns Docker- or Podman-shaped `inspect` JSON into the facts people actually look for. */
@@ -144,11 +145,11 @@ export function summarizeContainer(raw: unknown): ContainerSummary {
 }
 
 export const restartPolicyLabel: Record<string, string> = {
-  no: "Never restart",
-  "": "Never restart",
-  always: "Always restart",
-  "unless-stopped": "Restart unless stopped",
-  "on-failure": "Restart on failure",
+  get no() { return t("inspect.restartPolicy.never", "Never restart"); },
+  get ""() { return t("inspect.restartPolicy.never", "Never restart"); },
+  get always() { return t("inspect.restartPolicy.always", "Always restart"); },
+  get "unless-stopped"() { return t("inspect.restartPolicy.unlessStopped", "Restart unless stopped"); },
+  get "on-failure"() { return t("inspect.restartPolicy.onFailure", "Restart on failure"); },
 };
 
 export interface ImageSummary {

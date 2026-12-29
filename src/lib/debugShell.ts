@@ -1,6 +1,7 @@
 /** Debug shells for containers without a shell of their own (src-tauri/src/engine/debug.rs). */
 import { Channel } from "@tauri-apps/api/core";
 import { call, type EngineKind, type TerminalEvent } from "./api";
+import { t } from "./i18n";
 
 /** Toolbox runs BusyBox beside the container; Copy In puts BusyBox inside it while the shell is open. */
 export type DebugStrategy = "toolbox" | "copy";
@@ -53,11 +54,24 @@ export const debugApi = {
   },
 };
 
-export const STRATEGY_NAMES: Record<DebugStrategy, string> = { toolbox: "Toolbox", copy: "Copy In" };
+export const STRATEGY_NAMES: Record<DebugStrategy, string> = {
+  get toolbox() { return t("debugShell.strategyNames.toolbox", "Toolbox"); },
+  get copy() { return t("debugShell.strategyNames.copy", "Copy In"); },
+};
 
 export const TOOLBOXES: Record<DebugToolbox, { name: string; size: string; summary: string }> = {
-  busybox: { name: "BusyBox", size: "about 2 MB", summary: "ls, ps, top, netstat, wget, vi and about 400 more" },
-  netshoot: { name: "netshoot", size: "about 160 MB", summary: "curl, dig, tcpdump, nmap, iperf3 and other network tools" },
+  busybox: {
+    name: "BusyBox",
+    get size() { return t("debugShell.toolboxes.busyboxSize", "about 2 MB"); },
+    // i18n-ignore: tool names
+    get summary() { return t("debugShell.toolboxes.busyboxSummary", "{{tools}} and about 400 more", { tools: "ls, ps, top, netstat, wget, vi" }); },
+  },
+  netshoot: {
+    name: "netshoot",
+    get size() { return t("debugShell.toolboxes.netshootSize", "about 160 MB"); },
+    // i18n-ignore: tool names
+    get summary() { return t("debugShell.toolboxes.netshootSummary", "{{tools}} and other network tools", { tools: "curl, dig, tcpdump, nmap, iperf3" }); },
+  },
 };
 
 export interface ToolGroup {
@@ -67,21 +81,21 @@ export interface ToolGroup {
 
 /** BusyBox 1.37's tools that matter most when looking inside a container, all in both pinned builds. */
 export const BUSYBOX_TOOLS: ToolGroup[] = [
-  { name: "Files", tools: ["ls", "find", "tree", "du", "df", "stat", "cat", "head", "tail", "less", "vi", "cp", "mv", "rm", "tar", "gzip", "sha256sum", "hexdump"] },
-  { name: "Text", tools: ["grep", "sed", "awk", "sort", "uniq", "wc", "cut", "diff", "xargs", "strings"] },
-  { name: "Processes", tools: ["ps", "top", "pstree", "kill", "pkill", "lsof", "fuser", "free", "uptime", "nsenter"] },
-  { name: "Network", tools: ["netstat", "ip", "ping", "nslookup", "wget", "nc", "traceroute", "telnet"] },
-  { name: "System", tools: ["env", "id", "uname", "hostname", "mount", "dmesg", "date"] },
+  { get name() { return t("debugShell.toolGroups.files", "Files"); }, tools: ["ls", "find", "tree", "du", "df", "stat", "cat", "head", "tail", "less", "vi", "cp", "mv", "rm", "tar", "gzip", "sha256sum", "hexdump"] },
+  { get name() { return t("debugShell.toolGroups.text", "Text"); }, tools: ["grep", "sed", "awk", "sort", "uniq", "wc", "cut", "diff", "xargs", "strings"] },
+  { get name() { return t("debugShell.toolGroups.processes", "Processes"); }, tools: ["ps", "top", "pstree", "kill", "pkill", "lsof", "fuser", "free", "uptime", "nsenter"] },
+  { get name() { return t("debugShell.toolGroups.network", "Network"); }, tools: ["netstat", "ip", "ping", "nslookup", "wget", "nc", "traceroute", "telnet"] },
+  { get name() { return t("debugShell.toolGroups.system", "System"); }, tools: ["env", "id", "uname", "hostname", "mount", "dmesg", "date"] },
 ];
 
 /** netshoot's network tools, from its Dockerfile. */
 export const NETSHOOT_TOOLS: ToolGroup[] = [
   { name: "HTTP", tools: ["curl", "http", "grpcurl", "websocat"] },
-  { name: "Names", tools: ["dig", "drill", "nslookup"] },
-  { name: "Capture", tools: ["tcpdump", "tshark", "termshark", "ngrep"] },
-  { name: "Paths", tools: ["mtr", "traceroute", "iperf3", "iftop", "nmap"] },
-  { name: "Sockets", tools: ["ss", "ip", "socat", "iptables", "nft"] },
-  { name: "More", tools: ["strace", "ltrace", "openssl", "jq", "vim"] },
+  { get name() { return t("debugShell.toolGroups.names", "Names"); }, tools: ["dig", "drill", "nslookup"] },
+  { get name() { return t("debugShell.toolGroups.capture", "Capture"); }, tools: ["tcpdump", "tshark", "termshark", "ngrep"] },
+  { get name() { return t("debugShell.toolGroups.paths", "Paths"); }, tools: ["mtr", "traceroute", "iperf3", "iftop", "nmap"] },
+  { get name() { return t("debugShell.toolGroups.sockets", "Sockets"); }, tools: ["ss", "ip", "socat", "iptables", "nft"] },
+  { get name() { return t("debugShell.toolGroups.more", "More"); }, tools: ["strace", "ltrace", "openssl", "jq", "vim"] },
 ];
 
 /** The tools a session offers, for the Tools popover. */
@@ -94,9 +108,10 @@ export const NO_SHELL = new Set([126, 127]);
 
 /** "Docker Engine and Podman", "every Linux engine": BusyBox and the toolboxes are Linux programs, so Windows containers have neither way. */
 export function enginesText(engines: EngineKind[], names: Record<EngineKind, string>, all: number): string {
-  if (engines.length >= all) return "every Linux engine";
+  if (engines.length >= all) return t("debugShell.enginesText.every", "every Linux engine");
   const listed = engines.map((e) => names[e]);
-  return listed.length <= 1 ? (listed[0] ?? "no engine") : `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)}`;
+  if (listed.length > 1) return t("debugShell.enginesText.list", "{{engines}} and {{last}}", { engines: listed.slice(0, -1).join(", "), last: listed[listed.length - 1] });
+  return listed[0] ?? t("debugShell.enginesText.none", "no engine");
 }
 
 /** The way to select first: the one Quayside recommends, else the first that works. */

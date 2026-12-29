@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { FileEntry } from "./api";
+import { t } from "./i18n";
 
 /** How a file can be shown in the preview pane. */
 export type PreviewMode = "text" | "markdown" | "image" | "svg" | "audio" | "video" | "binary";
@@ -34,15 +35,20 @@ export interface FileType {
   mime?: string;
 }
 
-const code = (label: string, lang: string): FileType => ({ label, icon: FileCode, tone: "code", preview: "text", lang });
-const data = (label: string, lang: string, icon: LucideIcon = FileCog): FileType => ({ label, icon, tone: "data", preview: "text", lang });
-const image = (label: string, mime: string): FileType => ({ label, icon: FileImage, tone: "media", preview: "image", mime });
-const audio = (label: string, mime: string): FileType => ({ label, icon: FileAudio, tone: "media", preview: "audio", mime });
-const video = (label: string, mime: string): FileType => ({ label, icon: FileVideo, tone: "media", preview: "video", mime });
-const archive = (label: string): FileType => ({ label, icon: FileArchive, tone: "archive", preview: "binary" });
+/** A name, or a function that gives the label in the window's language when it's read. */
+type Label = string | (() => string);
+const read = (label: Label) => (typeof label === "string" ? label : label());
+
+const code = (label: Label, lang: string): FileType => ({ get label() { return read(label); }, icon: FileCode, tone: "code", preview: "text", lang });
+const data = (label: Label, lang: string, icon: LucideIcon = FileCog): FileType => ({ get label() { return read(label); }, icon, tone: "data", preview: "text", lang });
+const image = (label: Label, mime: string): FileType => ({ get label() { return read(label); }, icon: FileImage, tone: "media", preview: "image", mime });
+const audio = (label: Label, mime: string): FileType => ({ get label() { return read(label); }, icon: FileAudio, tone: "media", preview: "audio", mime });
+const video = (label: Label, mime: string): FileType => ({ get label() { return read(label); }, icon: FileVideo, tone: "media", preview: "video", mime });
+const archive = (label: Label): FileType => ({ get label() { return read(label); }, icon: FileArchive, tone: "archive", preview: "binary" });
 
 const byExtension: Record<string, FileType> = {
   // Code
+  // i18n-ignore-start: language names
   js: code("JavaScript", "javascript"),
   mjs: code("JavaScript", "javascript"),
   cjs: code("JavaScript", "javascript"),
@@ -61,10 +67,10 @@ const byExtension: Record<string, FileType> = {
   fs: code("F#", "fsharp"),
   vb: code("Visual Basic", "vb"),
   c: code("C", "c"),
-  h: code("C header", "c"),
+  h: code(() => t("fileTypes.kind.header", "{{language}} header", { language: "C" }), "c"),
   cpp: code("C++", "cpp"),
   cc: code("C++", "cpp"),
-  hpp: code("C++ header", "cpp"),
+  hpp: code(() => t("fileTypes.kind.header", "{{language}} header", { language: "C++" }), "cpp"),
   php: code("PHP", "php"),
   lua: code("Lua", "lua"),
   pl: code("Perl", "perl"),
@@ -81,110 +87,120 @@ const byExtension: Record<string, FileType> = {
   svelte: code("Svelte", "svelte"),
   graphql: code("GraphQL", "graphql"),
   proto: code("Protocol Buffers", "proto"),
-  csproj: code("C# project", "xml"),
+  // i18n-ignore-end
+  csproj: code(() => t("fileTypes.kind.project", "{{language}} project", { language: "C#" }), "xml"),
   // Scripts
-  sh: { label: "Shell script", icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
-  bash: { label: "Bash script", icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
-  zsh: { label: "Zsh script", icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
-  ps1: { label: "PowerShell script", icon: FileTerminal, tone: "exec", preview: "text", lang: "powershell" },
-  bat: { label: "Batch script", icon: FileTerminal, tone: "exec", preview: "text", lang: "bat" },
-  cmd: { label: "Batch script", icon: FileTerminal, tone: "exec", preview: "text", lang: "bat" },
+  sh: { get label() { return t("fileTypes.kind.shellScript", "Shell script"); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
+  // i18n-ignore-start: shell names
+  bash: { get label() { return t("fileTypes.kind.script", "{{shell}} script", { shell: "Bash" }); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
+  zsh: { get label() { return t("fileTypes.kind.script", "{{shell}} script", { shell: "Zsh" }); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
+  ps1: { get label() { return t("fileTypes.kind.script", "{{shell}} script", { shell: "PowerShell" }); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "powershell" },
+  // i18n-ignore-end
+  bat: { get label() { return t("fileTypes.kind.batchScript", "Batch script"); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "bat" },
+  cmd: { get label() { return t("fileTypes.kind.batchScript", "Batch script"); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "bat" },
   // Data and config
   json: data("JSON", "json", FileJson),
-  jsonc: data("JSON with comments", "jsonc", FileJson),
+  jsonc: data(() => t("fileTypes.kind.withComments", "{{format}} with comments", { format: "JSON" }), "jsonc", FileJson),
   json5: data("JSON5", "json5", FileJson),
   yaml: data("YAML", "yaml"),
   yml: data("YAML", "yaml"),
   toml: data("TOML", "toml"),
   ini: data("INI", "ini"),
-  cfg: data("Config", "ini"),
-  conf: data("Config", "ini"),
-  config: data("Config", "xml"),
-  env: data("Environment", "dotenv"),
-  properties: data("Properties", "properties"),
+  cfg: data(() => t("fileTypes.kind.config", "Config"), "ini"),
+  conf: data(() => t("fileTypes.kind.config", "Config"), "ini"),
+  config: data(() => t("fileTypes.kind.config", "Config"), "xml"),
+  env: data(() => t("fileTypes.kind.environment", "Environment"), "dotenv"),
+  properties: data(() => t("fileTypes.kind.properties", "Properties"), "properties"),
   xml: data("XML", "xml"),
-  xsd: data("XML schema", "xml"),
-  plist: data("Property list", "xml"),
+  xsd: data(() => t("fileTypes.kind.schema", "{{format}} schema", { format: "XML" }), "xml"),
+  plist: data(() => t("fileTypes.kind.propertyList", "Property list"), "xml"),
   csv: { label: "CSV", icon: FileSpreadsheet, tone: "data", preview: "text", lang: "csv" },
   tsv: { label: "TSV", icon: FileSpreadsheet, tone: "data", preview: "text", lang: "tsv" },
   // Documents
+  // i18n-ignore-start: format names
   md: { label: "Markdown", icon: FileText, tone: "doc", preview: "markdown", lang: "markdown" },
   markdown: { label: "Markdown", icon: FileText, tone: "doc", preview: "markdown", lang: "markdown" },
-  txt: { label: "Text", icon: FileText, tone: "plain", preview: "text" },
-  log: { label: "Log", icon: FileText, tone: "plain", preview: "text", lang: "log" },
+  // i18n-ignore-end
+  txt: { get label() { return t("fileTypes.kind.text", "Text"); }, icon: FileText, tone: "plain", preview: "text" },
+  log: { get label() { return t("fileTypes.kind.log", "Log"); }, icon: FileText, tone: "plain", preview: "text", lang: "log" },
   rst: { label: "reStructuredText", icon: FileText, tone: "doc", preview: "text", lang: "rst" },
   pdf: { label: "PDF", icon: FileType, tone: "doc", preview: "binary" },
   // Secrets and certificates
-  pem: { label: "PEM certificate or key", icon: FileKey, tone: "secret", preview: "text" },
-  crt: { label: "Certificate", icon: FileBadge, tone: "secret", preview: "text" },
-  cer: { label: "Certificate", icon: FileBadge, tone: "secret", preview: "text" },
-  key: { label: "Private key", icon: FileKey, tone: "secret", preview: "text" },
-  pfx: { label: "Certificate bundle", icon: FileLock, tone: "secret", preview: "binary" },
-  p12: { label: "Certificate bundle", icon: FileLock, tone: "secret", preview: "binary" },
+  pem: { get label() { return t("fileTypes.kind.certificateOrKey", "{{format}} certificate or key", { format: "PEM" }); }, icon: FileKey, tone: "secret", preview: "text" },
+  crt: { get label() { return t("fileTypes.kind.certificate", "Certificate"); }, icon: FileBadge, tone: "secret", preview: "text" },
+  cer: { get label() { return t("fileTypes.kind.certificate", "Certificate"); }, icon: FileBadge, tone: "secret", preview: "text" },
+  key: { get label() { return t("fileTypes.kind.privateKey", "Private key"); }, icon: FileKey, tone: "secret", preview: "text" },
+  pfx: { get label() { return t("fileTypes.kind.certificateBundle", "Certificate bundle"); }, icon: FileLock, tone: "secret", preview: "binary" },
+  p12: { get label() { return t("fileTypes.kind.certificateBundle", "Certificate bundle"); }, icon: FileLock, tone: "secret", preview: "binary" },
   // Images
-  png: image("PNG image", "image/png"),
-  jpg: image("JPEG image", "image/jpeg"),
-  jpeg: image("JPEG image", "image/jpeg"),
-  gif: image("GIF image", "image/gif"),
-  webp: image("WebP image", "image/webp"),
-  avif: image("AVIF image", "image/avif"),
-  bmp: image("Bitmap image", "image/bmp"),
-  ico: image("Icon", "image/x-icon"),
-  svg: { label: "SVG image", icon: FileImage, tone: "media", preview: "svg", lang: "xml", mime: "image/svg+xml" },
+  png: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "PNG" }), "image/png"),
+  jpg: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "JPEG" }), "image/jpeg"),
+  jpeg: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "JPEG" }), "image/jpeg"),
+  gif: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "GIF" }), "image/gif"),
+  webp: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "WebP" }), "image/webp"),
+  avif: image(() => t("fileTypes.kind.image", "{{format}} image", { format: "AVIF" }), "image/avif"),
+  bmp: image(() => t("fileTypes.kind.bitmap", "Bitmap image"), "image/bmp"),
+  ico: image(() => t("fileTypes.kind.icon", "Icon"), "image/x-icon"),
+  svg: { get label() { return t("fileTypes.kind.image", "{{format}} image", { format: "SVG" }); }, icon: FileImage, tone: "media", preview: "svg", lang: "xml", mime: "image/svg+xml" },
   // Audio and video
-  mp3: audio("MP3 audio", "audio/mpeg"),
-  wav: audio("WAV audio", "audio/wav"),
-  ogg: audio("Ogg audio", "audio/ogg"),
-  flac: audio("FLAC audio", "audio/flac"),
-  m4a: audio("M4A audio", "audio/mp4"),
-  mp4: video("MP4 video", "video/mp4"),
-  webm: video("WebM video", "video/webm"),
-  mov: video("QuickTime video", "video/quicktime"),
+  mp3: audio(() => t("fileTypes.kind.audio", "{{format}} audio", { format: "MP3" }), "audio/mpeg"),
+  wav: audio(() => t("fileTypes.kind.audio", "{{format}} audio", { format: "WAV" }), "audio/wav"),
+  // i18n-ignore: a format name
+  ogg: audio(() => t("fileTypes.kind.audio", "{{format}} audio", { format: "Ogg" }), "audio/ogg"),
+  flac: audio(() => t("fileTypes.kind.audio", "{{format}} audio", { format: "FLAC" }), "audio/flac"),
+  m4a: audio(() => t("fileTypes.kind.audio", "{{format}} audio", { format: "M4A" }), "audio/mp4"),
+  mp4: video(() => t("fileTypes.kind.video", "{{format}} video", { format: "MP4" }), "video/mp4"),
+  webm: video(() => t("fileTypes.kind.video", "{{format}} video", { format: "WebM" }), "video/webm"),
+  mov: video(() => t("fileTypes.kind.video", "{{format}} video", { format: "QuickTime" }), "video/quicktime"),
   // Archives and binaries
-  zip: archive("Zip archive"),
-  tar: archive("Tar archive"),
-  gz: archive("Gzip archive"),
-  tgz: archive("Gzip tar archive"),
-  bz2: archive("Bzip2 archive"),
-  xz: archive("XZ archive"),
-  zst: archive("Zstandard archive"),
-  "7z": archive("7-Zip archive"),
-  rar: archive("RAR archive"),
-  jar: archive("Java archive"),
-  war: archive("Web archive"),
+  // i18n-ignore-start: format and distribution names
+  zip: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Zip" })),
+  tar: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Tar" })),
+  gz: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Gzip" })),
+  tgz: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Gzip tar" })),
+  bz2: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Bzip2" })),
+  xz: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "XZ" })),
+  zst: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Zstandard" })),
+  "7z": archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "7-Zip" })),
+  rar: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "RAR" })),
+  jar: archive(() => t("fileTypes.kind.archive", "{{format}} archive", { format: "Java" })),
+  war: archive(() => t("fileTypes.kind.webArchive", "Web archive")),
   whl: archive("Python wheel"),
-  deb: archive("Debian package"),
-  rpm: archive("RPM package"),
-  apk: archive("Alpine package"),
-  so: { label: "Shared library", icon: File, tone: "plain", preview: "binary" },
-  dll: { label: "Library", icon: File, tone: "plain", preview: "binary" },
-  exe: { label: "Program", icon: FileTerminal, tone: "exec", preview: "binary" },
+  deb: archive(() => t("fileTypes.kind.package", "{{format}} package", { format: "Debian" })),
+  rpm: archive(() => t("fileTypes.kind.package", "{{format}} package", { format: "RPM" })),
+  apk: archive(() => t("fileTypes.kind.package", "{{format}} package", { format: "Alpine" })),
+  // i18n-ignore-end
+  so: { get label() { return t("fileTypes.kind.sharedLibrary", "Shared library"); }, icon: File, tone: "plain", preview: "binary" },
+  dll: { get label() { return t("fileTypes.kind.library", "Library"); }, icon: File, tone: "plain", preview: "binary" },
+  exe: { get label() { return t("fileTypes.kind.program", "Program"); }, icon: FileTerminal, tone: "exec", preview: "binary" },
   wasm: { label: "WebAssembly", icon: FileCode, tone: "code", preview: "binary" },
-  db: { label: "Database", icon: FileSpreadsheet, tone: "data", preview: "binary" },
-  sqlite: { label: "SQLite database", icon: FileSpreadsheet, tone: "data", preview: "binary" },
+  db: { get label() { return t("fileTypes.kind.database", "Database"); }, icon: FileSpreadsheet, tone: "data", preview: "binary" },
+  sqlite: { get label() { return t("fileTypes.kind.productDatabase", "{{product}} database", { product: "SQLite" }); }, icon: FileSpreadsheet, tone: "data", preview: "binary" },
 };
 
 /** Well-known names that have no extension, or whose extension misleads. */
 const byName: Record<string, FileType> = {
+  // i18n-ignore-start: file names
   dockerfile: code("Dockerfile", "docker"),
   containerfile: code("Containerfile", "docker"),
   makefile: code("Makefile", "make"),
-  ".gitignore": data("Ignore rules", "ignore", FileText),
-  ".dockerignore": data("Ignore rules", "ignore", FileText),
-  ".env": data("Environment", "dotenv"),
-  ".bashrc": { label: "Shell profile", icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
-  ".profile": { label: "Shell profile", icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
-  hosts: data("Hosts file", "ini", FileText),
-  passwd: data("User accounts", "ini", FileText),
-  group: data("Groups", "ini", FileText),
-  shadow: { label: "Password hashes", icon: FileLock, tone: "secret", preview: "text" },
-  "readme": { label: "Readme", icon: FileText, tone: "doc", preview: "text" },
-  license: { label: "License", icon: FileText, tone: "doc", preview: "text" },
+  // i18n-ignore-end
+  ".gitignore": data(() => t("fileTypes.kind.ignoreRules", "Ignore rules"), "ignore", FileText),
+  ".dockerignore": data(() => t("fileTypes.kind.ignoreRules", "Ignore rules"), "ignore", FileText),
+  ".env": data(() => t("fileTypes.kind.environment", "Environment"), "dotenv"),
+  ".bashrc": { get label() { return t("fileTypes.kind.shellProfile", "Shell profile"); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
+  ".profile": { get label() { return t("fileTypes.kind.shellProfile", "Shell profile"); }, icon: FileTerminal, tone: "exec", preview: "text", lang: "shellscript" },
+  hosts: data(() => t("fileTypes.kind.hosts", "Hosts file"), "ini", FileText),
+  passwd: data(() => t("fileTypes.kind.userAccounts", "User accounts"), "ini", FileText),
+  group: data(() => t("fileTypes.kind.groups", "Groups"), "ini", FileText),
+  shadow: { get label() { return t("fileTypes.kind.passwordHashes", "Password hashes"); }, icon: FileLock, tone: "secret", preview: "text" },
+  "readme": { get label() { return t("fileTypes.kind.readme", "Readme"); }, icon: FileText, tone: "doc", preview: "text" },
+  license: { get label() { return t("fileTypes.kind.license", "License"); }, icon: FileText, tone: "doc", preview: "text" },
 };
 
-const folder: FileType = { label: "Folder", icon: Folder, tone: "folder", preview: "binary" };
-const link: FileType = { label: "Link", icon: FileSymlink, tone: "plain", preview: "binary" };
-const unknown: FileType = { label: "File", icon: File, tone: "plain", preview: "text" };
+const folder: FileType = { get label() { return t("fileTypes.kind.folder", "Folder"); }, icon: Folder, tone: "folder", preview: "binary" };
+const link: FileType = { get label() { return t("fileTypes.kind.link", "Link"); }, icon: FileSymlink, tone: "plain", preview: "binary" };
+const unknown: FileType = { get label() { return t("fileTypes.kind.file", "File"); }, icon: File, tone: "plain", preview: "text" };
 
 export function fileType(entry: Pick<FileEntry, "name" | "isDir" | "kind" | "mode">): FileType {
   if (entry.isDir) return folder;
@@ -201,7 +217,7 @@ export function fileType(entry: Pick<FileEntry, "name" | "isDir" | "kind" | "mod
   for (const part of lower.split(".").slice(1).reverse()) if (byExtension[part]) return byExtension[part];
   if (entry.kind === "link") return link;
   // No extension but executable: a program or a script.
-  if (/^-..x|^-.....x|^-........x/.test(entry.mode)) return { label: "Executable", icon: FileTerminal, tone: "exec", preview: "text" };
+  if (/^-..x|^-.....x|^-........x/.test(entry.mode)) return { label: t("fileTypes.kind.executable", "Executable"), icon: FileTerminal, tone: "exec", preview: "text" };
   return unknown;
 }
 
@@ -228,33 +244,49 @@ export function looksBinary(bytes: Uint8Array) {
 
 /** Plain-language access for a Unix mode string like `-rw-r--r--`, plus a per-audience breakdown for tooltips. */
 export function describeAccess(mode: string, isDir: boolean): { label: string; rows: { who: string; can: string }[] } {
-  if (!/^[-a-zA-Z][-rwxsStT]{9}/.test(mode)) return { label: mode || "Unknown", rows: [] };
-  if (mode[0] === "l") return { label: "Link", rows: [] };
+  if (!/^[-a-zA-Z][-rwxsStT]{9}/.test(mode)) return { label: mode || t("fileTypes.access.unknown", "Unknown"), rows: [] };
+  if (mode[0] === "l") return { label: t("fileTypes.access.link", "Link"), rows: [] };
   const has = (i: number) => mode[i] !== "-" && mode[i] !== "S" && mode[i] !== "T";
   const audience = (r: number) => ({ read: has(r), write: has(r + 1), exec: has(r + 2) });
   const [owner, group, others] = [audience(1), audience(4), audience(7)];
   const can = (a: ReturnType<typeof audience>) => {
-    const words = isDir
-      ? [a.read && "see contents", a.write && "add and remove", a.exec && "open"]
-      : [a.read && "read", a.write && "edit", a.exec && "run"];
-    const list = words.filter(Boolean) as string[];
-    return list.length ? list.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No access";
+    // "rwx", "rx" and so on: the letters of what it may do, "" when nothing.
+    const select = `${a.read ? "r" : ""}${a.write ? "w" : ""}${a.exec ? "x" : ""}`;
+    return isDir
+      ? t(
+          "fileTypes.access.folder",
+          { rwx: "See contents, add and remove, open", rw: "See contents, add and remove", rx: "See contents, open", r: "See contents", wx: "Add and remove, open", w: "Add and remove", x: "Open", other: "No access" },
+          { select },
+        )
+      : t("fileTypes.access.file", { rwx: "Read, edit, run", rw: "Read, edit", rx: "Read, run", r: "Read", wx: "Edit, run", w: "Edit", x: "Run", other: "No access" }, { select });
   };
   const rows = [
-    { who: "Owner", can: can(owner) },
-    { who: "Group", can: can(group) },
-    { who: "Everyone else", can: can(others) },
+    { who: t("fileTypes.access.owner", "Owner"), can: can(owner) },
+    { who: t("fileTypes.access.group", "Group"), can: can(group) },
+    { who: t("fileTypes.access.everyoneElse", "Everyone else"), can: can(others) },
   ];
   const sticky = isDir && /[tT]$/.test(mode.slice(0, 10));
   const anyRead = owner.read || group.read || others.read;
   const anyWrite = owner.write || group.write || others.write;
-  let label: string;
-  if (!anyRead && !anyWrite) label = "No access";
-  else if (others.write) label = sticky ? "Anyone can add files" : "Anyone can edit";
-  else if (group.write) label = "Group can edit";
-  else if (!group.read && !others.read) label = "Owner only";
-  else if (!anyWrite) label = "Read-only";
-  else label = "Others can read";
-  if (!isDir && (owner.exec || group.exec || others.exec)) label = `Runnable · ${label.replace(/^./, (c) => c.toLowerCase())}`;
+  let access: string;
+  if (!anyRead && !anyWrite) access = "none";
+  else if (others.write) access = sticky ? "anyoneAdds" : "anyoneEdits";
+  else if (group.write) access = "groupEdits";
+  else if (!group.read && !others.read) access = "ownerOnly";
+  else if (!anyWrite) access = "readOnly";
+  else access = "othersRead";
+  // Only a folder is sticky, so a runnable file is never "anyone can add files".
+  const label =
+    !isDir && (owner.exec || group.exec || others.exec)
+      ? t(
+          "fileTypes.access.runnable",
+          { none: "Runnable · no access", anyoneEdits: "Runnable · anyone can edit", groupEdits: "Runnable · group can edit", ownerOnly: "Runnable · owner only", readOnly: "Runnable · read-only", other: "Runnable · others can read" },
+          { select: access },
+        )
+      : t(
+          "fileTypes.access.summary",
+          { none: "No access", anyoneAdds: "Anyone can add files", anyoneEdits: "Anyone can edit", groupEdits: "Group can edit", ownerOnly: "Owner only", readOnly: "Read-only", other: "Others can read" },
+          { select: access },
+        );
   return { label, rows };
 }

@@ -22,6 +22,7 @@ export function useFileDrop(onDrop: (path: string) => void) {
             if (payload.paths[0]) latest.current(payload.paths[0]);
           }
         }),
+        // i18n-ignore: names the listener in the App log, like other listeners' event names
         "drag and drop",
       ),
     [],

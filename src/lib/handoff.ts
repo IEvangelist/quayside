@@ -1,4 +1,5 @@
 import { engineNames, type EngineKind } from "./api";
+import { t } from "./i18n";
 
 /**
  * Handing a finished answer from Quayside's assistant to the user's own agent, which reaches
@@ -22,17 +23,21 @@ export interface Handoff {
 export const LINK_LIMIT = 2000;
 /** The most of an answer a Copilot CLI command carries. */
 const CLI_ANSWER_LIMIT = 8000;
-const SHORTENED = "(Shortened. The whole answer is on the clipboard.)";
 
 export function handoffPrompt(h: Handoff, answer = h.answer): string {
   const engine = engineNames[h.engine];
-  const about = h.question ? `I asked Quayside's assistant "${h.question}" about my containers on ${engine}.` : `Quayside's assistant ran ${h.title} on ${h.subject} (${engine}).`;
+  const about = h.question
+    ? t("handoff.prompt.asked", "I asked Quayside's assistant \"{{question}}\" about my containers on {{engine}}. Its answer:", { question: h.question, engine })
+    : t("handoff.prompt.ran", "Quayside's assistant ran {{assist}} on {{subject}} ({{engine}}). Its answer:", { assist: h.title, subject: h.subject, engine });
   return [
-    `${about} Its answer:`,
+    about,
     "",
     answer.trim(),
     "",
-    "Pick it up from here with the quayside MCP tools. Check that the answer still holds against what's running now before changing anything; Quayside asks me before each change.",
+    t(
+      "handoff.prompt.pickUp",
+      "Pick it up from here with the quayside MCP tools. Check that the answer still holds against what's running now before changing anything; Quayside asks me before each change.",
+    ),
   ].join("\n");
 }
 
@@ -68,7 +73,7 @@ export function vscodeHandoff(h: Handoff, insiders = false): { link: string | nu
   do {
     max = Math.floor(max * 0.8);
     const question = h.question === undefined ? undefined : cut(h.question, max);
-    link = vscodeChatLink(handoffPrompt({ ...h, question }, `${cut(h.answer, max)}\n\n${SHORTENED}`), insiders);
+    link = vscodeChatLink(handoffPrompt({ ...h, question }, `${cut(h.answer, max)}\n\n${t("handoff.prompt.shortened", "(Shortened. The whole answer is on the clipboard.)")}`), insiders);
   } while (link.length > LINK_LIMIT && max > 0);
   return { link: link.length <= LINK_LIMIT ? link : null, full: whole };
 }
@@ -80,7 +85,7 @@ export function vscodeHandoff(h: Handoff, insiders = false): { link: string | nu
  * Elsewhere it's quoted for a POSIX shell.
  */
 export function copilotCliCommand(h: Handoff, windows: boolean): string {
-  const prompt = handoffPrompt(h, h.answer.length > CLI_ANSWER_LIMIT ? `${cut(h.answer, CLI_ANSWER_LIMIT)}\n\n(Shortened.)` : h.answer);
+  const prompt = handoffPrompt(h, h.answer.length > CLI_ANSWER_LIMIT ? `${cut(h.answer, CLI_ANSWER_LIMIT)}\n\n${t("handoff.prompt.shortenedCli", "(Shortened.)")}` : h.answer);
   const quoted = windows ? `'${prompt.replace(/"/g, "'").replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'` : `'${prompt.replace(/'/g, "'\\''")}'`;
   return `copilot -i ${quoted}`;
 }

@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 import { useActivity } from "./activity";
 import { call, type Builder, type BuildProgress, type BuildRecord, type BuildStatus, type EngineErrorPayload, type EngineInfo, type EngineKind, supportOf } from "./api";
 import { depthColumns } from "./graph";
+import { t } from "./i18n";
 import type { StepStatus, TraceVerdict } from "./netdiag";
 
 // ───────────── Bake ─────────────
@@ -293,17 +294,23 @@ export function useBakeRun(key: string): BakeRunState | null {
 /** A line for Activity when a target's state changes: "web: step 2 of 4, RUN npm ci". */
 export function runLine(previous: RunReport | null, next: RunReport): string[] {
   const lines: string[] = [];
-  for (const t of next.targets) {
-    const before = previous?.targets.find((p) => p.name === t.name);
-    const step = t.progress.steps.findLast((s) => s.status === "running");
+  for (const target of next.targets) {
+    const before = previous?.targets.find((p) => p.name === target.name);
+    const step = target.progress.steps.findLast((s) => s.status === "running");
     const was = before?.progress.steps.findLast((s) => s.status === "running");
-    if (t.status !== before?.status && t.status !== "running") lines.push(`${t.name}: ${TARGET_WORDS[t.status]}`);
-    else if (step && (step.index !== was?.index || step.stage !== was?.stage)) lines.push(`${t.name}: step ${step.index} of ${step.total}, ${step.instruction}`);
+    if (target.status !== before?.status && target.status !== "running")
+      lines.push(
+        t(
+          "buildkit.runLine.status",
+          { running: "{{name}}: building", succeeded: "{{name}}: built", failed: "{{name}}: failed", cancelled: "{{name}}: stopped", other: "{{name}}: cut short" },
+          { select: target.status, name: target.name },
+        ),
+      );
+    else if (step && (step.index !== was?.index || step.stage !== was?.stage))
+      lines.push(t("buildkit.runLine.step", "{{name}}: step {{index}} of {{total}}, {{instruction}}", { name: target.name, index: step.index, total: step.total, instruction: step.instruction }));
   }
   return lines;
 }
-
-const TARGET_WORDS: Record<BuildStatus, string> = { running: "building", succeeded: "built", failed: "failed", cancelled: "stopped", interrupted: "cut short" };
 
 // ───────────── Recent Bake files ─────────────
 
@@ -366,8 +373,8 @@ export function bakeHref(source: BakeSource, targets: string[] = []) {
 export async function chooseBake(directory: boolean, navigate: (to: string) => void) {
   const picked = await open(
     directory
-      ? { directory: true, title: "Choose a folder with a Bake file" }
-      : { directory: false, title: "Choose a Bake file", filters: [{ name: "Bake files", extensions: ["hcl", "json", "yml", "yaml"] }] },
+      ? { directory: true, title: t("buildkit.bakePicker.folder", "Choose a folder with a Bake file") }
+      : { directory: false, title: t("buildkit.bakePicker.file", "Choose a Bake file"), filters: [{ name: t("buildkit.bakePicker.filter", "Bake files"), extensions: ["hcl", "json", "yml", "yaml"] }] },
   );
   if (typeof picked !== "string") return;
   navigate(bakeHref(directory ? { folder: picked, files: [] } : { folder: folderOf(picked), files: [picked] }));
@@ -450,36 +457,36 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 /** What's wrong with a new builder's name, in the backend's words, or null. */
 export function builderNameProblem(name: string, existing: string[]): string | null {
   const n = name.trim();
-  if (!n) return "Name the builder.";
-  if (!NAME.test(n)) return `“${n}” isn't a builder name. Use letters, digits, dots, dashes and underscores, starting with a letter or digit.`;
-  if (existing.includes(n)) return `There's already a builder called ${n}. Choose another name.`;
+  if (!n) return t("buildkit.builderName.missing", "Name the builder.");
+  if (!NAME.test(n)) return t("buildkit.builderName.invalid", "“{{name}}” isn't a builder name. Use letters, digits, dots, dashes and underscores, starting with a letter or digit.", { name: n });
+  if (existing.includes(n)) return t("buildkit.builderName.taken", "There's already a builder called {{name}}. Choose another name.", { name: n });
   return null;
 }
 
 /** What's wrong with a remote builder's endpoint, or null. Mirrors `parse_endpoint`. */
 export function endpointProblem(text: string): string | null {
-  const t = text.trim();
-  if (!t) return "Enter where BuildKit answers.";
-  const m = /^(tcp|ssh):\/\/(.*)$/.exec(t);
-  if (!m) return "Use tcp://host:port for a BuildKit daemon that listens on TCP, or ssh://user@host for one Quayside reaches over SSH.";
+  const value = text.trim();
+  if (!value) return t("buildkit.endpoint.missing", "Enter where BuildKit answers.");
+  const m = /^(tcp|ssh):\/\/(.*)$/.exec(value);
+  if (!m) return t("buildkit.endpoint.scheme", "Use tcp://host:port for a BuildKit daemon that listens on TCP, or ssh://user@host for one Quayside reaches over SSH.");
   const rest = m[2].replace(/\/$/, "");
   const host = (h: string) => /^\[[0-9a-fA-F:]+\]$/.test(h) || (!/^[-.]/.test(h) && h.length > 0 && h.split(".").every((l) => /^[A-Za-z0-9-]{1,63}$/.test(l)));
   const port = (p: string) => /^\d{1,5}$/.test(p) && +p > 0 && +p < 65536;
   if (m[1] === "tcp") {
     const at = rest.lastIndexOf(":");
-    if (at < 0 || rest.endsWith("]")) return "Add the port BuildKit listens on, as in tcp://buildkit.example.com:1234.";
-    if (!host(rest.slice(0, at))) return `“${rest.slice(0, at)}” isn't a host name or address.`;
-    return port(rest.slice(at + 1)) ? null : `“${rest.slice(at + 1)}” isn't a port. Use a number from 1 to 65535.`;
+    if (at < 0 || rest.endsWith("]")) return t("buildkit.endpoint.noPort", "Add the port BuildKit listens on, as in tcp://buildkit.example.com:1234.");
+    if (!host(rest.slice(0, at))) return t("buildkit.endpoint.badHost", "“{{host}}” isn't a host name or address.", { host: rest.slice(0, at) });
+    return port(rest.slice(at + 1)) ? null : t("buildkit.endpoint.badPort", "“{{port}}” isn't a port. Use a number from 1 to 65535.", { port: rest.slice(at + 1) });
   }
   const authority = rest.split("/")[0];
   const at = authority.lastIndexOf("@");
   const user = at >= 0 ? authority.slice(0, at) : null;
-  if (user !== null && !/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(user)) return `“${user}” isn't a user name for SSH.`;
+  if (user !== null && !/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(user)) return t("buildkit.endpoint.badUser", "“{{user}}” isn't a user name for SSH.", { user });
   const hostPort = at >= 0 ? authority.slice(at + 1) : authority;
   const colon = hostPort.startsWith("[") ? hostPort.indexOf("]:") + 1 : hostPort.lastIndexOf(":");
   const h = colon > 0 ? hostPort.slice(0, colon) : hostPort;
-  if (!host(h)) return `“${h}” isn't a host name or address.`;
-  if (colon > 0 && !port(hostPort.slice(colon + 1))) return `“${hostPort.slice(colon + 1)}” isn't a port. Use a number from 1 to 65535.`;
+  if (!host(h)) return t("buildkit.endpoint.badHost", "“{{host}}” isn't a host name or address.", { host: h });
+  if (colon > 0 && !port(hostPort.slice(colon + 1))) return t("buildkit.endpoint.badPort", "“{{port}}” isn't a port. Use a number from 1 to 65535.", { port: hostPort.slice(colon + 1) });
   return null;
 }
 
@@ -487,22 +494,28 @@ export function endpointProblem(text: string): string | null {
 export function cacheProblem(cache: { kind: "local" | "registry" | "inline"; location: string }): string | null {
   const l = cache.location.trim();
   if (cache.kind === "inline") return null;
-  if (!l) return cache.kind === "local" ? "Choose a folder for the cache." : "Enter the image reference the cache lives at.";
-  if (cache.kind === "local") return /^([A-Za-z]:[\\/]|\\\\|\/)/.test(l) && !/[,"]/.test(l) ? null : "Choose a cache folder by its full path, without commas or quotes.";
-  return /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/.test(l) && l.length <= 255 ? null : `“${l}” isn't an image reference. Use the form registry.example.com/team/app-cache:latest.`;
+  if (!l) return cache.kind === "local" ? t("buildkit.cache.noFolder", "Choose a folder for the cache.") : t("buildkit.cache.noReference", "Enter the image reference the cache lives at.");
+  if (cache.kind === "local") return /^([A-Za-z]:[\\/]|\\\\|\/)/.test(l) && !/[,"]/.test(l) ? null : t("buildkit.cache.notFullPath", "Choose a cache folder by its full path, without commas or quotes.");
+  return /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/.test(l) && l.length <= 255
+    ? null
+    : t("buildkit.cache.badReference", "“{{reference}}” isn't an image reference. Use the form registry.example.com/team/app-cache:latest.", { reference: l });
 }
 
 /** "3 of 5 steps cached", "No steps cached". */
 export function cachedWords(total: number, cached: number) {
-  return total === 0 ? "No steps" : cached === 0 ? `No steps cached of ${total}` : `${cached} of ${total} steps cached`;
+  return total === 0
+    ? t("buildkit.cachedSteps.noSteps", "No steps")
+    : cached === 0
+      ? t("buildkit.cachedSteps.noneCached", "No steps cached of {{total}}", { total })
+      : t("buildkit.cachedSteps.someCached", "{{cached}} of {{total}} steps cached", { cached, total });
 }
 
 /** Build-scale durations: "4.2 s", "38 s", "2m 05s". */
 export function buildDuration(ms: number) {
-  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  if (ms < 10_000) return t("buildkit.duration.seconds", "{{seconds}} s", { seconds: (ms / 1000).toFixed(1) });
+  if (ms < 60_000) return t("buildkit.duration.seconds", "{{seconds}} s", { seconds: String(Math.round(ms / 1000)) });
   const m = Math.floor(ms / 60_000);
-  return `${m}m ${String(Math.round((ms % 60_000) / 1000)).padStart(2, "0")}s`;
+  return t("buildkit.duration.minutes", "{{minutes}}m {{seconds}}s", { minutes: String(m), seconds: String(Math.round((ms % 60_000) / 1000)).padStart(2, "0") });
 }
 
 /** Docker Desktop builder names, such as desktop-linux: what Import needs. */
@@ -528,7 +541,7 @@ export function useStartBake() {
     let started = "";
     runTask(
       engine,
-      `Bake ${label} in ${folderName}`,
+      t("buildkit.bakeTask.title", "Bake {{label}} in {{folder}}", { label, folder: folderName }),
       (jobId, onOutput) => {
         started = jobId;
         bakeRuns.set(key, { jobId, engine, key, asked: request.targets, report: null, status: "running", error: null, startedMs: Date.now() });
@@ -549,7 +562,13 @@ export function useStartBake() {
           )
           .finally(() => void queryClient.invalidateQueries({ queryKey: ["builds"] }));
       },
-      { title: `Baked ${label}`, action: { label: "View Bake", href: bakeHref(request.source) }, invalidate: ["images"], quiet: onBakePage, quietFailure: onBakePage },
+      {
+        title: t("buildkit.bakeTask.done", "Baked {{label}}", { label }),
+        action: { label: t("buildkit.bakeTask.view", "View Bake"), href: bakeHref(request.source) },
+        invalidate: ["images"],
+        quiet: onBakePage,
+        quietFailure: onBakePage,
+      },
     );
     return started;
   };

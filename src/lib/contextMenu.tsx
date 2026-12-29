@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom";
 import { Menu, MenuItem, Popover, Separator, type Key } from "react-aria-components";
 import type { MenuAction } from "../components/ui";
+import { t } from "./i18n";
 import { shortcutText } from "./platform";
 
 /** A menu any element can offer on right-click, Shift+F10 or the Menu key. */
@@ -45,7 +46,7 @@ export function useMenuScope(spec: MenuSpec) {
 type Editable = HTMLInputElement | HTMLTextAreaElement;
 
 function editableTarget(target: Element): Editable | null {
-  const el = target.closest("input, textarea");
+  const el = target.closest("input, textarea"); // i18n-ignore: a CSS selector
   if (!el) return null;
   if (el instanceof HTMLInputElement && !["text", "search", "url", "email", "tel", "password", "number", ""].includes(el.type)) return null;
   return el as Editable;
@@ -85,12 +86,12 @@ function textMenu(el: Editable): MenuSpec {
   const readOnly = el.readOnly || el.disabled;
   const secret = el instanceof HTMLInputElement && el.type === "password";
   return {
-    label: "Edit",
+    label: t("contextMenu.edit.label", "Edit"),
     actions: [
-      { id: "cut", label: "Cut", icon: Scissors, hint: "Ctrl+X", disabled: !selected || readOnly || secret },
-      { id: "copy", label: "Copy", icon: Copy, hint: "Ctrl+C", disabled: !selected || secret },
-      { id: "paste", label: "Paste", icon: ClipboardPaste, hint: "Ctrl+V", disabled: readOnly },
-      { id: "select", label: "Select All", icon: TextSelect, hint: "Ctrl+A", separatorBefore: true, disabled: !el.value },
+      { id: "cut", label: t("contextMenu.edit.cut", "Cut"), icon: Scissors, hint: "Ctrl+X", disabled: !selected || readOnly || secret },
+      { id: "copy", label: t("contextMenu.edit.copy", "Copy"), icon: Copy, hint: "Ctrl+C", disabled: !selected || secret },
+      { id: "paste", label: t("contextMenu.edit.paste", "Paste"), icon: ClipboardPaste, hint: "Ctrl+V", disabled: readOnly },
+      { id: "select", label: t("contextMenu.edit.selectAll", "Select All"), icon: TextSelect, hint: "Ctrl+A", separatorBefore: true, disabled: !el.value },
     ],
     onAction: (id) => {
       el.focus();
@@ -108,8 +109,8 @@ function textMenu(el: Editable): MenuSpec {
 
 function selectionMenu(text: string): MenuSpec {
   return {
-    label: "Selection",
-    actions: [{ id: "copy", label: "Copy", icon: Copy, hint: "Ctrl+C" }],
+    label: t("contextMenu.selection.label", "Selection"),
+    actions: [{ id: "copy", label: t("contextMenu.selection.copy", "Copy"), icon: Copy, hint: "Ctrl+C" }],
     onAction: () => void navigator.clipboard.writeText(text),
   };
 }

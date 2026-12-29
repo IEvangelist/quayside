@@ -1,5 +1,6 @@
 import { call, type DropTarget, type EngineKind } from "./api";
 import type { DiffLine } from "./ai";
+import { t } from "./i18n";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
@@ -206,8 +207,11 @@ export function vscodeFileLink(path: string, line?: number) {
 /** The verdict in a line: ready, or how much to fix first. */
 export function verdictText(r: Pick<Readiness, "ready" | "failures" | "warnings" | "unknown">) {
   const parts: string[] = [];
-  if (r.warnings) parts.push(`${r.warnings} ${r.warnings === 1 ? "warning" : "warnings"}`);
-  if (r.unknown) parts.push(`${r.unknown} not checked yet`);
-  const tail = parts.length ? ` (${parts.join(", ")})` : "";
-  return r.ready ? `Ready to publish${tail}` : `Fix ${r.failures === 1 ? "1 thing" : `${r.failures} things`} before publishing${tail}`;
+  if (r.warnings) parts.push(t("craft.verdictText.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: r.warnings }));
+  if (r.unknown) parts.push(t("craft.verdictText.unknown", { one: "{{count}} not checked yet", other: "{{count}} not checked yet" }, { count: r.unknown }));
+  const values = { count: r.failures, details: parts.join(", ") };
+  if (r.ready) return parts.length ? t("craft.verdictText.readyWith", "Ready to publish ({{details}})", values) : t("craft.verdictText.ready", "Ready to publish");
+  return parts.length
+    ? t("craft.verdictText.fixWith", { one: "Fix {{count}} thing before publishing ({{details}})", other: "Fix {{count}} things before publishing ({{details}})" }, values)
+    : t("craft.verdictText.fix", { one: "Fix {{count}} thing before publishing", other: "Fix {{count}} things before publishing" }, values);
 }

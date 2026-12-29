@@ -29,7 +29,9 @@ import { useEffect } from "react";
 import type { LampSpec } from "../components/status";
 import type { DiffLine } from "./ai";
 import { call, type EngineKind } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { formatLocale } from "./locale";
 
 export type TimelineKind =
   | "create"
@@ -204,44 +206,44 @@ export function entryLamp(e: TimelineEntry): LampSpec {
   const failed = e.outcome === "failed";
   switch (e.kind) {
     case "create":
-      return { tone: "idle", label: "Created", icon: CircleDashed };
+      return { tone: "idle", label: t("timeline.entryLamp.created", "Created"), icon: CircleDashed };
     case "start":
     case "unpause":
-      return { tone: "ok", label: e.kind === "start" ? "Started" : "Resumed", icon: Circle, filled: true };
+      return { tone: "ok", label: e.kind === "start" ? t("timeline.entryLamp.started", "Started") : t("timeline.entryLamp.resumed", "Resumed"), icon: Circle, filled: true };
     case "die":
-      if (e.outcome === "failed") return { tone: "danger", label: "Failed", icon: CircleX };
-      if (e.outcome === "warn") return { tone: "warn", label: "Killed", icon: TriangleExclamationPoint };
-      return { tone: "idle", label: "Exited", icon: Circle };
+      if (e.outcome === "failed") return { tone: "danger", label: t("timeline.entryLamp.failed", "Failed"), icon: CircleX };
+      if (e.outcome === "warn") return { tone: "warn", label: t("timeline.entryLamp.killed", "Killed"), icon: TriangleExclamationPoint };
+      return { tone: "idle", label: t("timeline.entryLamp.exited", "Exited"), icon: Circle };
     case "oom":
-      return { tone: "danger", label: "Out of memory", icon: CircleX };
+      return { tone: "danger", label: t("timeline.entryLamp.outOfMemory", "Out of memory"), icon: CircleX };
     case "health":
-      if (e.detail?.health === "healthy") return { tone: "ok", label: "Healthy", icon: CircleCheck };
-      if (e.detail?.health === "unhealthy") return { tone: "danger", label: "Unhealthy", icon: TriangleExclamationPoint };
-      return { tone: "warn", label: "Checking", icon: LoaderCircle };
+      if (e.detail?.health === "healthy") return { tone: "ok", label: t("timeline.entryLamp.healthy", "Healthy"), icon: CircleCheck };
+      if (e.detail?.health === "unhealthy") return { tone: "danger", label: t("timeline.entryLamp.unhealthy", "Unhealthy"), icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("timeline.entryLamp.checking", "Checking"), icon: LoaderCircle };
     case "pause":
-      return { tone: "warn", label: "Paused", icon: Pause };
+      return { tone: "warn", label: t("timeline.entryLamp.paused", "Paused"), icon: Pause };
     case "update":
-      return { tone: "info", label: "Updated", icon: SlidersHorizontal };
+      return { tone: "info", label: t("timeline.entryLamp.updated", "Updated"), icon: SlidersHorizontal };
     case "rename":
-      return { tone: "idle", label: "Renamed", icon: PenLine };
+      return { tone: "idle", label: t("timeline.entryLamp.renamed", "Renamed"), icon: PenLine };
     case "destroy":
-      return { tone: "idle", label: "Removed", icon: Trash };
+      return { tone: "idle", label: t("timeline.entryLamp.removed", "Removed"), icon: Trash };
     case "apply":
-      return failed ? { tone: "danger", label: "Failed", icon: CircleX } : { tone: "info", label: "Applied", icon: RefreshCw };
+      return failed ? { tone: "danger", label: t("timeline.entryLamp.failed", "Failed"), icon: CircleX } : { tone: "info", label: t("timeline.entryLamp.applied", "Applied"), icon: RefreshCw };
     case "recreate":
-      return failed ? { tone: "danger", label: "Failed", icon: CircleX } : { tone: "info", label: "Recreated", icon: Repeat };
+      return failed ? { tone: "danger", label: t("timeline.entryLamp.failed", "Failed"), icon: CircleX } : { tone: "info", label: t("timeline.entryLamp.recreated", "Recreated"), icon: Repeat };
     case "image":
-      return { tone: "info", label: "New image", icon: Layers };
+      return { tone: "info", label: t("timeline.entryLamp.newImage", "New image"), icon: Layers };
     case "rebuild":
-      return failed ? { tone: "danger", label: "Failed", icon: CircleX } : { tone: "info", label: "Rebuilt", icon: Hammer };
+      return failed ? { tone: "danger", label: t("timeline.entryLamp.failed", "Failed"), icon: CircleX } : { tone: "info", label: t("timeline.entryLamp.rebuilt", "Rebuilt"), icon: Hammer };
     case "compose":
-      return { tone: "info", label: "File changed", icon: FileDiff };
+      return { tone: "info", label: t("timeline.entryLamp.fileChanged", "File changed"), icon: FileDiff };
     case "edit":
-      return { tone: "info", label: "Edited", icon: FilePen };
+      return { tone: "info", label: t("timeline.entryLamp.edited", "Edited"), icon: FilePen };
     case "action":
-      return failed ? { tone: "danger", label: "Failed", icon: Ban } : { tone: "info", label: "Done", icon: Activity };
+      return failed ? { tone: "danger", label: t("timeline.entryLamp.failed", "Failed"), icon: Ban } : { tone: "info", label: t("timeline.entryLamp.done", "Done"), icon: Activity };
     default:
-      return { tone: "idle", label: "Recorded", icon: CircleDashed };
+      return { tone: "idle", label: t("timeline.entryLamp.recorded", "Recorded"), icon: CircleDashed };
   }
 }
 
@@ -249,23 +251,23 @@ export function entryLamp(e: TimelineEntry): LampSpec {
 export function kindLabel(e: TimelineEntry): string {
   switch (e.kind) {
     case "apply":
-      return "Apply Changes";
+      return t("timeline.kindLabel.apply", "Apply Changes");
     case "recreate":
-      return "Recreate";
+      return t("timeline.kindLabel.recreate", "Recreate");
     case "image":
-      return "Image change";
+      return t("timeline.kindLabel.image", "Image change");
     case "rebuild":
-      return "Rebuild";
+      return t("timeline.kindLabel.rebuild", "Rebuild");
     case "compose":
-      return "Compose file";
+      return t("timeline.kindLabel.compose", "Compose file");
     case "edit":
-      return "File edit";
+      return t("timeline.kindLabel.edit", "File edit");
     case "action":
-      return "Action";
+      return t("timeline.kindLabel.action", "Action");
     case "other":
-      return "From a newer Quayside";
+      return t("timeline.kindLabel.fromNewer", "From a newer Quayside");
     default:
-      return "Engine event";
+      return t("timeline.kindLabel.engineEvent", "Engine event");
   }
 }
 
@@ -273,19 +275,19 @@ export function kindLabel(e: TimelineEntry): string {
 export function actorLabel(by: TimelineActor): string {
   switch (by.kind) {
     case "you":
-      return "You";
+      return t("timeline.actorLabel.you", "You");
     case "watch":
-      return "Watch";
+      return t("timeline.actorLabel.watch", "Watch");
     case "agent":
       return by.name;
     case "assistant":
-      return "Assistant";
+      return t("timeline.actorLabel.assistant", "Assistant");
     case "engine":
-      return "Engine";
+      return t("timeline.actorLabel.engine", "Engine");
     case "outside":
-      return "Outside Quayside";
+      return t("timeline.actorLabel.outside", "Outside Quayside");
     default:
-      return "Unknown";
+      return t("timeline.actorLabel.unknown", "Unknown");
   }
 }
 
@@ -293,19 +295,19 @@ export function actorLabel(by: TimelineActor): string {
 export function actorHint(by: TimelineActor, engineName: string): string {
   switch (by.kind) {
     case "you":
-      return "You did this in Quayside.";
+      return t("timeline.actorHint.you", "You did this in Quayside.");
     case "watch":
-      return "Watch did this after you saved a file.";
+      return t("timeline.actorHint.watch", "Watch did this after you saved a file.");
     case "agent":
-      return `${by.name} did this through Quayside's MCP server, after you allowed it.`;
+      return t("timeline.actorHint.agent", "{{agent}} did this through Quayside's MCP server, after you allowed it.", { agent: by.name });
     case "assistant":
-      return "Quayside's AI assistant did this, after you approved it.";
+      return t("timeline.actorHint.assistant", "Quayside's AI assistant did this, after you approved it.");
     case "engine":
-      return `${engineName} reported this, and nothing in Quayside asked for it: a restart policy, a crash, or a command run elsewhere.`;
+      return t("timeline.actorHint.engine", "{{engine}} reported this, and nothing in Quayside asked for it: a restart policy, a crash, or a command run elsewhere.", { engine: engineName });
     case "outside":
-      return "The file changed on disk, and Quayside didn't change it: an editor, git or another tool did.";
+      return t("timeline.actorHint.outside", "The file changed on disk, and Quayside didn't change it: an editor, git or another tool did.");
     default:
-      return "A newer Quayside recorded this.";
+      return t("timeline.actorHint.unknown", "A newer Quayside recorded this.");
   }
 }
 
@@ -475,10 +477,10 @@ const startOfDay = (ms: number) => {
 /** A day heading: "Today", "Yesterday", or the date. */
 export function dayLabel(at: number, now = Date.now()): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
+  if (days === 0) return t("timeline.dayLabel.today", "Today");
+  if (days === 1) return t("timeline.dayLabel.yesterday", "Yesterday");
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-  return new Date(at).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return new Date(at).toLocaleDateString(formatLocale(), { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** Rows grouped by the day they happened, newest day first. */
@@ -494,26 +496,26 @@ export function byDay(rows: TimelineRow[], now = Date.now()): { day: string; key
 }
 
 export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  return new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
 
 /** How long an action took: "840 ms", "3.8 s", "4 min 11 s". */
 export function took(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 1000) return t("timeline.took.milliseconds", "{{ms}} ms", { ms: Math.round(ms) });
+  if (ms < 60_000) return t("timeline.took.seconds", "{{seconds}} s", { seconds: new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000) });
   const s = Math.round(ms / 1000);
-  return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+  return s % 60 ? t("timeline.took.minutesSeconds", "{{minutes}} min {{seconds}} s", { minutes: Math.floor(s / 60), seconds: s % 60 }) : t("timeline.took.minutes", "{{minutes}} min", { minutes: s / 60 });
 }
 
 /** "4 min after", "2 h after": how long before a problem a change came. */
 export function gapLabel(ms: number): string {
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} s`;
+  if (s < 60) return t("timeline.gapLabel.seconds", "{{seconds}} s", { seconds: s });
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t("timeline.gapLabel.minutes", "{{minutes}} min", { minutes: m });
   const h = Math.round(m / 60);
-  if (h < 48) return `${h} h`;
-  return `${Math.round(h / 24)} days`;
+  if (h < 48) return t("timeline.gapLabel.hours", "{{hours}} h", { hours: h });
+  return t("timeline.gapLabel.days", { one: "{{count}} day", other: "{{count}} days" }, { count: Math.round(h / 24) });
 }
 
 /** An image ID shortened as Quayside shows IDs. */

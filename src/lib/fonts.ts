@@ -1,4 +1,5 @@
 /** Font choices for the interface, code and reading, with detection of which are installed. */
+import { t } from "./i18n";
 
 export type FontRole = "ui" | "mono" | "prose";
 
@@ -8,17 +9,16 @@ export interface FontChoice {
   label: string;
 }
 
+// i18n-ignore-start: font names
 const CANDIDATES: Record<FontRole, string[]> = {
   ui: ["Segoe UI", "Aptos", "Inter", "Atkinson Hyperlegible", "Roboto", "Noto Sans", "IBM Plex Sans", "Source Sans 3", "Open Sans", "Lato", "Verdana", "Arial"],
   mono: ["Cascadia Code", "Consolas", "JetBrains Mono", "Fira Code", "Source Code Pro", "IBM Plex Mono", "Iosevka", "Hack", "Lucida Console", "Courier New"],
   prose: ["Georgia", "Charter", "Cambria", "Iowan Old Style", "Source Serif 4", "Merriweather", "Literata", "Palatino Linotype", "Segoe UI", "Atkinson Hyperlegible", "Inter"],
 };
 
-const DEFAULT_LABEL: Record<FontRole, string> = {
-  ui: "Segoe UI Variable (default)",
-  mono: "Cascadia Mono (default)",
-  prose: "Same as interface (default)",
-};
+/** The family each role's default choice names; the reading font follows the interface's. */
+const DEFAULT_FAMILY: Record<FontRole, string> = { ui: "Segoe UI Variable", mono: "Cascadia Mono", prose: "" };
+// i18n-ignore-end
 
 /** The CSS stack for a chosen family, falling back to the role's generic family. */
 export function fontStack(role: FontRole, family: string) {
@@ -50,8 +50,9 @@ const cache: Partial<Record<FontRole, FontChoice[]>> = {};
 /** The default plus every candidate that's installed on this machine. */
 export function fontChoices(role: FontRole, current: string): FontChoice[] {
   cache[role] ??= CANDIDATES[role].filter(isInstalled).map((family) => ({ family, label: family }));
-  const list = [{ family: "", label: DEFAULT_LABEL[role] }, ...cache[role]!];
+  const label = t("fonts.choice.default", { prose: "Same as interface (default)", other: "{{font}} (default)" }, { select: role, font: DEFAULT_FAMILY[role] });
+  const list = [{ family: "", label }, ...cache[role]!];
   // Keep a saved choice listed even if it was uninstalled since, so the picker can show it.
-  if (current && !list.some((c) => c.family === current)) list.push({ family: current, label: `${current} (not installed)` });
+  if (current && !list.some((c) => c.family === current)) list.push({ family: current, label: t("fonts.choice.notInstalled", "{{font}} (not installed)", { font: current }) });
   return list;
 }

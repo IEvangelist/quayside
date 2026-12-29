@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type EngineErrorPayload, type UpdateInfo, type UpdateSource } from "./api";
 import { useActivity } from "./activity";
+import { t, useT } from "./i18n";
 import { usePreferences } from "./preferences";
 import { isRecord, readJson, writeJson } from "./storage";
 
@@ -74,12 +75,12 @@ export function managedUpdate(source: UpdateSource | null, version: string | nul
     case "flatpak-bundle": {
       const file = version ? `Quayside_${version}_${source.arch ?? "x86_64"}.flatpak` : null;
       return {
-        installed: "Installed from a Flatpak bundle",
-        by: "Flatpak",
+        installed: t("updates.managed.bundleInstalled", "Installed from a Flatpak bundle"),
+        by: "Flatpak", // i18n-ignore: a product name
         how: file
-          ? "This copy is a Flatpak bundle, which can't update itself. Download the new bundle and open it, or install it with:"
-          : "This copy is a Flatpak bundle, which can't update itself. Install the bundle from each new release; Quayside tells you when one is out.",
-        command: file && `flatpak install --user ${file}`,
+          ? t("updates.managed.bundleDownload", "This copy is a Flatpak bundle, which can't update itself. Download the new bundle and open it, or install it with:")
+          : t("updates.managed.bundleEachRelease", "This copy is a Flatpak bundle, which can't update itself. Install the bundle from each new release; Quayside tells you when one is out."),
+        command: file && `flatpak install --user ${file}`, // i18n-ignore: a command
         shell: "shellscript",
         download: file && `${REPO}/releases/download/v${version}/${file}`,
         stableOnly: null,
@@ -87,25 +88,27 @@ export function managedUpdate(source: UpdateSource | null, version: string | nul
     }
     case "flatpak":
       return {
-        installed: "Installed with Flatpak",
-        by: "Flatpak",
+        installed: t("updates.managed.flatpakInstalled", "Installed with Flatpak"),
+        by: "Flatpak", // i18n-ignore: a product name
         how: version
-          ? "Flatpak installs updates for this copy. Update Quayside from your software center, or run:"
-          : "Flatpak updates this copy, from your software center or with flatpak update. Quayside tells you when a new version is out.",
-        command: `flatpak update ${source.appId ?? "io.github.ievangelist.Quayside"}`,
+          ? t("updates.managed.flatpakRun", "Flatpak installs updates for this copy. Update Quayside from your software center, or run:")
+          : t("updates.managed.flatpakLater", "Flatpak updates this copy, from your software center or with {{command}}. Quayside tells you when a new version is out.", { command: "flatpak update" }), // i18n-ignore: a command
+        command: `flatpak update ${source.appId ?? "io.github.ievangelist.Quayside"}`, // i18n-ignore: a command
         shell: "shellscript",
         download: null,
-        stableOnly: "Flathub has stable releases only, so this copy checks the Stable channel. Previews come as Flatpak bundles on the GitHub releases page.",
+        stableOnly: t("updates.managed.flathubStable", "Flathub has stable releases only, so this copy checks the Stable channel. Previews come as Flatpak bundles on the GitHub releases page."),
       };
     case "scoop":
       return {
-        installed: "Installed with Scoop",
-        by: "Scoop",
-        how: version ? "Scoop installs updates for this copy. Run:" : "Scoop updates this copy with scoop update. Quayside tells you when a new version is out.",
-        command: "scoop update quayside",
+        installed: t("updates.managed.scoopInstalled", "Installed with Scoop"),
+        by: "Scoop", // i18n-ignore: a product name
+        how: version
+          ? t("updates.managed.scoopRun", "Scoop installs updates for this copy. Run:")
+          : t("updates.managed.scoopLater", "Scoop updates this copy with {{command}}. Quayside tells you when a new version is out.", { command: "scoop update" }), // i18n-ignore: a command
+        command: "scoop update quayside", // i18n-ignore: a command
         shell: "powershell",
         download: null,
-        stableOnly: "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page.",
+        stableOnly: t("updates.managed.scoopStable", "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page."),
       };
     default:
       return null;
@@ -146,6 +149,8 @@ const UpdatesContext = createContext<UpdatesValue | null>(null);
 export function UpdatesProvider({ children }: { children: ReactNode }) {
   const { preferences } = usePreferences();
   const { notify } = useActivity();
+  // Renders again when the language changes, so `managed` below follows it.
+  const translate = useT();
   const [status, setStatus] = useState<UpdateStatus>("idle");
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [progress, setProgress] = useState<UpdatesValue["progress"]>(null);
@@ -178,8 +183,8 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
         notify(
           {
             tone: "ok",
-            title: `Updated to Quayside ${version}`,
-            action: { label: "What's New", run: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(releaseUrl(version))) },
+            title: t("updates.toast.updated", "Updated to Quayside {{version}}", { version }),
+            action: { label: t("updates.toast.whatsNew", "What's New"), run: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(releaseUrl(version))) },
           },
           "success",
         );
@@ -227,9 +232,12 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
         setInfo(found);
         setStatus(found ? (found.downloaded ? "ready" : "available") : "current");
         if (found && !manual && (mode === "notify" || (mode === "auto" && !selfUpdates))) {
-          notify({ tone: "info", title: `Quayside ${found.version} is available`, action: { label: "View Update", run: () => setDialogOpen(true) } }, "info");
+          notify(
+            { tone: "info", title: t("updates.toast.available", "Quayside {{version}} is available", { version: found.version }), action: { label: t("updates.toast.viewUpdate", "View Update"), run: () => setDialogOpen(true) } },
+            "info",
+          );
         }
-        if (!found && manual) notify({ tone: "ok", title: "Quayside is up to date" }, "info");
+        if (!found && manual) notify({ tone: "ok", title: t("updates.toast.upToDate", "Quayside is up to date") }, "info");
       } catch (e) {
         setStatus(manual ? "error" : "idle");
         if (manual) setError(e as EngineErrorPayload);
@@ -247,7 +255,15 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status !== "ready" || !info || dialogOpen || announced.current === info.version) return;
     announced.current = info.version;
-    notify({ tone: "info", title: `Quayside ${info.version} is ready`, description: "Restart to finish updating.", action: { label: "Restart", run: () => setDialogOpen(true) } }, "info");
+    notify(
+      {
+        tone: "info",
+        title: t("updates.toast.ready", "Quayside {{version}} is ready", { version: info.version }),
+        description: t("updates.toast.restartToFinish", "Restart to finish updating."),
+        action: { label: t("updates.toast.restart", "Restart"), run: () => setDialogOpen(true) },
+      },
+      "info",
+    );
   }, [status, info, dialogOpen, notify]);
 
   useEffect(() => {
@@ -304,7 +320,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       cancelDownload,
       install,
     }),
-    [status, info, progress, error, stored, currentVersion, source, dialogOpen, check, download, cancelDownload, install],
+    [status, info, progress, error, stored, currentVersion, source, dialogOpen, check, download, cancelDownload, install, translate],
   );
   return <UpdatesContext.Provider value={value}>{children}</UpdatesContext.Provider>;
 }

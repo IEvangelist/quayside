@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "./i18n";
 
 export interface Shortcut {
   id: string;
@@ -6,33 +7,38 @@ export interface Shortcut {
   keys: string[];
 }
 
+/** A shortcut whose label is read in the window's language each time. */
+const shortcut = (id: string, keys: string[], label: () => string): Shortcut => ({ id, keys, get label() { return label(); } });
+
+// i18n-ignore-start: key names, which platform.ts shows in the window's language
 export const shortcutList: Shortcut[] = [
-  { id: "palette", label: "Open the command palette", keys: ["Ctrl", "K"] },
-  { id: "back", label: "Go back", keys: ["Alt", "←"] },
-  { id: "forward", label: "Go forward", keys: ["Alt", "→"] },
-  { id: "containers", label: "Go to Containers", keys: ["Ctrl", "1"] },
-  { id: "images", label: "Go to Images", keys: ["Ctrl", "2"] },
-  { id: "volumes", label: "Go to Volumes", keys: ["Ctrl", "3"] },
-  { id: "networks", label: "Go to Networks", keys: ["Ctrl", "4"] },
-  { id: "storage", label: "Go to Storage", keys: ["Ctrl", "5"] },
-  { id: "ai", label: "Go to AI", keys: ["Ctrl", "I"] },
-  { id: "ask", label: "Ask Quayside (open or close)", keys: ["Ctrl", "J"] },
-  { id: "settings", label: "Open Settings", keys: ["Ctrl", ","] },
-  { id: "sidebar", label: "Collapse or expand the sidebar", keys: ["Ctrl", "B"] },
-  { id: "expand", label: "Focus on the current detail panel", keys: ["Ctrl", "Shift", "F"] },
-  { id: "pull", label: "Pull an image", keys: ["Ctrl", "Shift", "D"] },
-  { id: "activity", label: "Show activity", keys: ["Ctrl", "Shift", "A"] },
-  { id: "search", label: "Filter the current list", keys: ["Ctrl", "F"] },
-  { id: "refresh", label: "Refresh", keys: ["F5"] },
-  { id: "help", label: "Show keyboard shortcuts", keys: ["?"] },
+  shortcut("palette", ["Ctrl", "K"], () => t("shortcuts.global.palette", "Open the command palette")),
+  shortcut("back", ["Alt", "←"], () => t("shortcuts.global.back", "Go back")),
+  shortcut("forward", ["Alt", "→"], () => t("shortcuts.global.forward", "Go forward")),
+  shortcut("containers", ["Ctrl", "1"], () => t("shortcuts.global.containers", "Go to Containers")),
+  shortcut("images", ["Ctrl", "2"], () => t("shortcuts.global.images", "Go to Images")),
+  shortcut("volumes", ["Ctrl", "3"], () => t("shortcuts.global.volumes", "Go to Volumes")),
+  shortcut("networks", ["Ctrl", "4"], () => t("shortcuts.global.networks", "Go to Networks")),
+  shortcut("storage", ["Ctrl", "5"], () => t("shortcuts.global.storage", "Go to Storage")),
+  shortcut("ai", ["Ctrl", "I"], () => t("shortcuts.global.ai", "Go to AI")),
+  shortcut("ask", ["Ctrl", "J"], () => t("shortcuts.global.ask", "Ask Quayside (open or close)")),
+  shortcut("settings", ["Ctrl", ","], () => t("shortcuts.global.settings", "Open Settings")),
+  shortcut("sidebar", ["Ctrl", "B"], () => t("shortcuts.global.sidebar", "Collapse or expand the sidebar")),
+  shortcut("expand", ["Ctrl", "Shift", "F"], () => t("shortcuts.global.expand", "Focus on the current detail panel")),
+  shortcut("pull", ["Ctrl", "Shift", "D"], () => t("shortcuts.global.pull", "Pull an image")),
+  shortcut("activity", ["Ctrl", "Shift", "A"], () => t("shortcuts.global.activity", "Show activity")),
+  shortcut("search", ["Ctrl", "F"], () => t("shortcuts.global.search", "Filter the current list")),
+  shortcut("refresh", ["F5"], () => t("shortcuts.global.refresh", "Refresh")),
+  shortcut("help", ["?"], () => t("shortcuts.global.help", "Show keyboard shortcuts")),
 ];
+// i18n-ignore-end
 
 export interface ShortcutGroup {
+  /** What the group is in words no language changes, to key it on. */
+  id?: string;
   title: string;
   items: { label: string; keys: string[] }[];
 }
-
-const contextMenu = { label: "Open the context menu", keys: ["Shift", "F10"] };
 
 /**
  * Shortcuts that only apply where you are, for the shortcuts sheet. Global ones come from
@@ -41,23 +47,27 @@ const contextMenu = { label: "Open the context menu", keys: ["Shift", "F10"] };
 export function contextShortcuts(pathname: string, search: string): ShortcutGroup[] {
   const tab = new URLSearchParams(search).get("tab");
   const [section, id] = pathname.split("/").filter(Boolean);
+  // i18n-ignore-start: key names, which platform.ts shows in the window's language
+  const contextMenu = { label: t("shortcuts.context.contextMenu", "Open the context menu"), keys: ["Shift", "F10"] };
   const list: ShortcutGroup = {
-    title: "Lists",
+    id: "lists",
+    title: t("shortcuts.context.lists.title", "Lists"),
     items: [
-      { label: "Filter the list", keys: ["Ctrl", "F"] },
-      { label: "Move between rows", keys: ["↑", "↓"] },
-      { label: "Open the focused row", keys: ["Enter"] },
-      { label: "Select the focused row", keys: ["Space"] },
-      { label: "Clear the selection", keys: ["Esc"] },
+      { label: t("shortcuts.context.lists.filter", "Filter the list"), keys: ["Ctrl", "F"] },
+      { label: t("shortcuts.context.lists.moveRows", "Move between rows"), keys: ["↑", "↓"] },
+      { label: t("shortcuts.context.lists.open", "Open the focused row"), keys: ["Enter"] },
+      { label: t("shortcuts.context.lists.select", "Select the focused row"), keys: ["Space"] },
+      { label: t("shortcuts.context.lists.clear", "Clear the selection"), keys: ["Esc"] },
       contextMenu,
     ],
   };
   const detail: ShortcutGroup = {
-    title: "Details",
+    id: "details",
+    title: t("shortcuts.context.details.title", "Details"),
     items: [
-      { label: "Focus on the tab content", keys: ["Ctrl", "Shift", "F"] },
-      { label: "Leave focus mode", keys: ["Esc"] },
-      { label: "Switch tabs (with a tab focused)", keys: ["←", "→"] },
+      { label: t("shortcuts.context.details.focus", "Focus on the tab content"), keys: ["Ctrl", "Shift", "F"] },
+      { label: t("shortcuts.context.details.leave", "Leave focus mode"), keys: ["Esc"] },
+      { label: t("shortcuts.context.details.tabs", "Switch tabs (with a tab focused)"), keys: ["←", "→"] },
       contextMenu,
     ],
   };
@@ -65,47 +75,56 @@ export function contextShortcuts(pathname: string, search: string): ShortcutGrou
   if (["containers", "images", "volumes", "networks"].includes(section ?? "")) groups.push(id ? detail : list);
   if ((section === "containers" || section === "apps") && id && tab === "logs")
     groups.push({
-      title: "Logs",
+      id: "logs",
+      title: t("shortcuts.context.logs.title", "Logs"),
       items: [
-        { label: "Search the logs", keys: ["Ctrl", "F"] },
-        { label: "Move between lines", keys: ["↑", "↓"] },
-        { label: "Next error", keys: ["F8"] },
-        { label: "Previous error", keys: ["Shift", "F8"] },
-        { label: "Show or hide a line's details", keys: ["Enter"] },
-        { label: "Copy a line or the logs", keys: ["Shift", "F10"] },
+        { label: t("shortcuts.context.logs.search", "Search the logs"), keys: ["Ctrl", "F"] },
+        { label: t("shortcuts.context.logs.moveLines", "Move between lines"), keys: ["↑", "↓"] },
+        { label: t("shortcuts.context.logs.nextError", "Next error"), keys: ["F8"] },
+        { label: t("shortcuts.context.logs.previousError", "Previous error"), keys: ["Shift", "F8"] },
+        { label: t("shortcuts.context.logs.details", "Show or hide a line's details"), keys: ["Enter"] },
+        { label: t("shortcuts.context.logs.copy", "Copy a line or the logs"), keys: ["Shift", "F10"] },
       ],
     });
   if (section === "containers" && id && tab === "terminal")
     groups.push({
-      title: "Terminal",
+      id: "terminal",
+      title: t("shortcuts.context.terminal.title", "Terminal"),
       items: [
-        { label: "Copy the selection", keys: ["Ctrl", "Shift", "C"] },
-        { label: "Paste", keys: ["Ctrl", "Shift", "V"] },
-        { label: "Leave the terminal", keys: ["F6"] },
+        { label: t("shortcuts.context.terminal.copy", "Copy the selection"), keys: ["Ctrl", "Shift", "C"] },
+        { label: t("shortcuts.context.terminal.paste", "Paste"), keys: ["Ctrl", "Shift", "V"] },
+        { label: t("shortcuts.context.terminal.leave", "Leave the terminal"), keys: ["F6"] },
       ],
     });
   if ((section === "containers" || section === "volumes") && id && tab === "files")
     groups.push({
-      title: "Files",
+      id: "files",
+      title: t("shortcuts.context.files.title", "Files"),
       items: [
-        { label: "Open a folder or file", keys: ["Enter"] },
-        { label: "Up one level", keys: ["Backspace"] },
-        { label: "Back", keys: ["Alt", "←"] },
-        { label: "Forward", keys: ["Alt", "→"] },
-        { label: "Type a path", keys: ["Ctrl", "L"] },
-        { label: "Previous or next file", keys: ["[", "]"] },
-        { label: "Close the file", keys: ["Esc"] },
+        { label: t("shortcuts.context.files.open", "Open a folder or file"), keys: ["Enter"] },
+        { label: t("shortcuts.context.files.up", "Up one level"), keys: ["Backspace"] },
+        { label: t("shortcuts.context.files.back", "Back"), keys: ["Alt", "←"] },
+        { label: t("shortcuts.context.files.forward", "Forward"), keys: ["Alt", "→"] },
+        { label: t("shortcuts.context.files.typePath", "Type a path"), keys: ["Ctrl", "L"] },
+        { label: t("shortcuts.context.files.previousNext", "Previous or next file"), keys: ["[", "]"] },
+        { label: t("shortcuts.context.files.close", "Close the file"), keys: ["Esc"] },
       ],
     });
   if (section === "diagnostics" || section === "settings" || section === "storage")
-    groups.push({ title: section === "settings" ? "Settings" : "This page", items: [{ label: section === "settings" ? "Search settings" : "Filter", keys: ["Ctrl", "F"] }, contextMenu] });
+    groups.push({
+      id: section === "settings" ? "settings" : "page",
+      title: section === "settings" ? t("shortcuts.context.page.settings", "Settings") : t("shortcuts.context.page.thisPage", "This page"),
+      items: [{ label: section === "settings" ? t("shortcuts.context.page.searchSettings", "Search settings") : t("shortcuts.context.page.filter", "Filter"), keys: ["Ctrl", "F"] }, contextMenu],
+    });
   groups.push({
-    title: "Text and menus",
+    id: "text",
+    title: t("shortcuts.context.text.title", "Text and menus"),
     items: [
-      { label: "Edit menu in a text field", keys: ["Shift", "F10"] },
-      { label: "Close a dialog or menu", keys: ["Esc"] },
+      { label: t("shortcuts.context.text.editMenu", "Edit menu in a text field"), keys: ["Shift", "F10"] },
+      { label: t("shortcuts.context.text.close", "Close a dialog or menu"), keys: ["Esc"] },
     ],
   });
+  // i18n-ignore-end
   return groups;
 }
 

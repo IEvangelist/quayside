@@ -191,12 +191,16 @@ export function rulesFor(view: AlertsView | undefined, target: AlertTarget): Ale
 
 const minutesWords = (minutes: number) => t("logs.alerts.minutes", { one: "{{count}} minute", other: "{{count}} minutes" }, { count: minutes });
 
-/** "at least 5 matches in 5 minutes", "no match for 10 minutes". */
-export function whenWords(when: AlertWhen): string {
+/** "at least 5 matches in 5 minutes", "no match for 10 minutes"; with `start`, the form that opens a sentence: "At least 5 matches in 5 minutes". */
+export function whenWords(when: AlertWhen, start = false): string {
   const minutes = minutesWords(when.minutes);
-  return when.kind === "atLeast"
-    ? t("logs.alerts.when.atLeast", { one: "at least {{count}} match in {{minutes}}", other: "at least {{count}} matches in {{minutes}}" }, { count: when.count, minutes })
-    : t("logs.alerts.when.none", "no match for {{minutes}}", { minutes });
+  if (when.kind === "atLeast") {
+    const values = { count: when.count, minutes };
+    return start
+      ? t("logalerts.when.atLeastStart", { one: "At least {{count}} match in {{minutes}}", other: "At least {{count}} matches in {{minutes}}" }, values)
+      : t("logs.alerts.when.atLeast", { one: "at least {{count}} match in {{minutes}}", other: "at least {{count}} matches in {{minutes}}" }, values);
+  }
+  return start ? t("logalerts.when.noneStart", "No match for {{minutes}}", { minutes }) : t("logs.alerts.when.none", "no match for {{minutes}}", { minutes });
 }
 
 /** What a rule watches, as a firing names it: `shop`, `pod web`, `the api dev container`. */

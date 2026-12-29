@@ -3,6 +3,7 @@ import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
+import { t } from "./i18n";
 import { whenIdle } from "./idle";
 import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
@@ -53,10 +54,10 @@ const referencePattern = /^[a-z0-9][a-z0-9._\-/:@]*$/i;
 
 export function validateReference(value: string): string | null {
   const v = value.trim();
-  if (!v) return "Enter an image reference.";
-  if (/\s/.test(v)) return "Image references can't contain spaces.";
-  if (!referencePattern.test(v)) return "Use letters, numbers, and . _ - / : @ only, starting with a letter or number.";
-  if (/[/:@]$/.test(v) || v.includes("//")) return "Finish the image name.";
+  if (!v) return t("ui.reference.empty", "Enter an image reference.");
+  if (/\s/.test(v)) return t("ui.reference.spaces", "Image references can't contain spaces.");
+  if (!referencePattern.test(v)) return t("ui.reference.characters", "Use letters, numbers, and {{characters}} only, starting with a letter or number.", { characters: ". _ - / : @" });
+  if (/[/:@]$/.test(v) || v.includes("//")) return t("ui.reference.unfinished", "Finish the image name.");
   return null;
 }
 
@@ -196,12 +197,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
 export function useUi() {
   const context = useContext(UiContext);
-  if (!context) throw new Error("useUi must be used inside UiProvider");
+  if (!context) throw new Error("useUi must be used inside UiProvider"); // i18n-ignore: a developer's error
   return context;
 }
 
 export function useUiFlags() {
   const context = useContext(UiFlagsContext);
-  if (!context) throw new Error("useUiFlags must be used inside UiProvider");
+  if (!context) throw new Error("useUiFlags must be used inside UiProvider"); // i18n-ignore: a developer's error
   return context;
 }

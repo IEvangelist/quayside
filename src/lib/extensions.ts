@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { call, type EngineKind } from "./api";
+import { t } from "./i18n";
 
 /** Docker Desktop extensions (docs/extensions.md): what's installed, the Marketplace, and the calls an extension's UI makes. */
 
@@ -126,14 +127,21 @@ export function useExtensionIcon(id: string, has: boolean) {
 /** What installing gives an extension, in words, for the confirmation. */
 export function permissionLines(p: ExtensionPermissions, ext: Extension): string[] {
   const out: string[] = [];
-  if (ext.ui) out.push(ext.ui.external ? `Its UI comes from ${ext.ui.src}.` : "Its UI runs in Quayside, on an origin of its own.");
-  out.push("It can run docker commands and list containers and images on the engine.");
-  if (ext.backend) out.push(`Its backend runs ${ext.backend.services.length === 1 ? "a container" : `${ext.backend.services.length} containers`} with Docker Compose${p.images.length ? ` from ${p.images.join(", ")}` : ""}.`);
-  if (p.dockerSocket) out.push("Its backend mounts the engine's Docker socket, so it can control every container.");
-  if (p.privileged) out.push("Its backend runs privileged.");
-  for (const access of p.hostAccess) out.push(`Its backend reaches the host: ${access}.`);
-  if (p.ports.length) out.push(`Its backend publishes ${p.ports.join(", ")}.`);
-  if (p.hostBinaries.length) out.push(`It can run ${p.hostBinaries.join(", ")} on this PC, as you.`);
+  if (ext.ui) out.push(ext.ui.external ? t("extensions.permissionLines.uiFrom", "Its UI comes from {{source}}.", { source: ext.ui.src }) : t("extensions.permissionLines.uiInQuayside", "Its UI runs in Quayside, on an origin of its own."));
+  out.push(t("extensions.permissionLines.docker", "It can run docker commands and list containers and images on the engine."));
+  if (ext.backend) {
+    const containers = { count: ext.backend.services.length, images: p.images.join(", ") };
+    out.push(
+      p.images.length
+        ? t("extensions.permissionLines.backendImages", { "=1": "Its backend runs a container with Docker Compose from {{images}}.", other: "Its backend runs {{count}} containers with Docker Compose from {{images}}." }, containers)
+        : t("extensions.permissionLines.backend", { "=1": "Its backend runs a container with Docker Compose.", other: "Its backend runs {{count}} containers with Docker Compose." }, containers),
+    );
+  }
+  if (p.dockerSocket) out.push(t("extensions.permissionLines.dockerSocket", "Its backend mounts the engine's Docker socket, so it can control every container."));
+  if (p.privileged) out.push(t("extensions.permissionLines.privileged", "Its backend runs privileged."));
+  for (const access of p.hostAccess) out.push(t("extensions.permissionLines.hostAccess", "Its backend reaches the host: {{access}}.", { access }));
+  if (p.ports.length) out.push(t("extensions.permissionLines.ports", "Its backend publishes {{ports}}.", { ports: p.ports.join(", ") }));
+  if (p.hostBinaries.length) out.push(t("extensions.permissionLines.hostBinaries", "It can run {{binaries}} on this PC, as you.", { binaries: p.hostBinaries.join(", ") }));
   return out;
 }
 

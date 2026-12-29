@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
+import { t } from "./i18n";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -261,22 +262,18 @@ function useEngineMutation<TVars>(
   });
 }
 
-const actionVerb: Record<ContainerAction, string> = {
-  start: "start",
-  stop: "stop",
-  restart: "restart",
-  kill: "kill",
-  pause: "pause",
-  unpause: "resume",
-};
-
 type ContainerActionVars = { id: string; name: string; action: ContainerAction };
 type RemoveVars = { id: string; name: string; force?: boolean };
 
 export function useContainerAction() {
   return useEngineMutation((engine, v: ContainerActionVars) => api.containerAction(engine, v.id, v.action), {
     invalidate: ["containers", "stats"],
-    failure: (v) => `Couldn't ${actionVerb[v.action]} ${v.name}`,
+    failure: (v) =>
+      t(
+        "queries.action.failed",
+        { start: "Couldn't start {{name}}", stop: "Couldn't stop {{name}}", restart: "Couldn't restart {{name}}", kill: "Couldn't kill {{name}}", pause: "Couldn't pause {{name}}", other: "Couldn't resume {{name}}" },
+        { select: v.action, name: v.name },
+      ),
     key: ["containerAction"],
   });
 }
@@ -285,8 +282,8 @@ export function useRemove(object: ObjectType) {
   const plural = `${object}s`;
   return useEngineMutation((engine, v: RemoveVars) => api.remove(engine, object, v.id, v.force ?? false), {
     invalidate: [plural, ...(object === "container" ? ["images", "volumes"] : [])],
-    failure: (v) => `Couldn't remove ${v.name}`,
-    success: (v) => `Removed ${v.name}`,
+    failure: (v) => t("queries.remove.failed", "Couldn't remove {{name}}", { name: v.name }),
+    success: (v) => t("queries.remove.done", "Removed {{name}}", { name: v.name }),
     key: ["remove", object],
   });
 }
@@ -308,18 +305,19 @@ export function useContainerPending(): Map<string, ContainerAction | "remove"> {
 export function useCreateVolume() {
   return useEngineMutation((engine, v: { name: string }) => api.createVolume(engine, v.name), {
     invalidate: ["volumes"],
-    failure: (v) => `Couldn't create volume ${v.name}`,
-    success: (v) => `Created volume ${v.name}`,
+    failure: (v) => t("queries.createVolume.failed", "Couldn't create volume {{name}}", { name: v.name }),
+    success: (v) => t("queries.createVolume.done", "Created volume {{name}}", { name: v.name }),
   });
 }
 
-const pruneLabels: Record<PruneTarget, { done: string; failed: string; keys: string[] }> = {
-  containers: { done: "Removed stopped containers", failed: "Couldn't remove stopped containers", keys: ["containers"] },
-  danglingImages: { done: "Removed dangling images", failed: "Couldn't remove dangling images", keys: ["images"] },
-  unusedImages: { done: "Removed unused images", failed: "Couldn't remove unused images", keys: ["images"] },
-  volumes: { done: "Removed unused volumes", failed: "Couldn't remove unused volumes", keys: ["volumes"] },
-  networks: { done: "Removed unused networks", failed: "Couldn't remove unused networks", keys: ["networks"] },
-  buildCache: { done: "Cleared the build cache", failed: "Couldn't clear the build cache", keys: [] },
+/** The lists a prune changes. */
+const pruneKeys: Record<PruneTarget, string[]> = {
+  containers: ["containers"],
+  danglingImages: ["images"],
+  unusedImages: ["images"],
+  volumes: ["volumes"],
+  networks: ["networks"],
+  buildCache: [],
 };
 
 /** Pins apply on every engine, so every engine's image list refreshes. */
@@ -329,18 +327,62 @@ export function usePin() {
   return useMutation({
     /** `repository` is a reference, or a held image's ID; `label` names it in the toast when that reads better. */
     mutationFn: (v: { repository: string; pinned: boolean; label?: string }) => api.pinImage(v.repository, v.pinned),
-    onSuccess: (_, v) => notify({ tone: "ok", title: v.label && !v.pinned ? `Stopped keeping ${v.label}` : `${v.pinned ? "Pinned" : "Unpinned"} ${v.label ?? v.repository}` }, "info"),
-    onError: (error: EngineErrorPayload, v) => notify({ tone: "danger", title: `Couldn't ${v.pinned ? "pin" : "unpin"} ${v.label ?? v.repository}`, description: error.message }, "failure"),
+    onSuccess: (_, v) =>
+      notify(
+        {
+          tone: "ok",
+          title:
+            v.label && !v.pinned
+              ? t("queries.pin.stoppedKeeping", "Stopped keeping {{name}}", { name: v.label })
+              : t("queries.pin.done", { pin: "Pinned {{name}}", other: "Unpinned {{name}}" }, { select: v.pinned ? "pin" : "unpin", name: v.label ?? v.repository }),
+        },
+        "info",
+      ),
+    onError: (error: EngineErrorPayload, v) =>
+      notify(
+        {
+          tone: "danger",
+          title: t("queries.pin.failed", { pin: "Couldn't pin {{name}}", other: "Couldn't unpin {{name}}" }, { select: v.pinned ? "pin" : "unpin", name: v.label ?? v.repository }),
+          description: error.message,
+        },
+        "failure",
+      ),
     onSettled: () => void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "images" || q.queryKey[1] === "disk" }),
   });
 }
 
 export function usePrune(target: PruneTarget) {
   return useEngineMutation((engine) => api.prune(engine, target), {
-    invalidate: [...pruneLabels[target].keys, "disk"],
-    failure: () => pruneLabels[target].failed,
+    invalidate: [...pruneKeys[target], "disk"],
+    failure: () =>
+      t(
+        "queries.prune.failed",
+        {
+          containers: "Couldn't remove stopped containers",
+          danglingImages: "Couldn't remove dangling images",
+          unusedImages: "Couldn't remove unused images",
+          volumes: "Couldn't remove unused volumes",
+          networks: "Couldn't remove unused networks",
+          other: "Couldn't clear the build cache",
+        },
+        { select: target },
+      ),
     // With pinned images kept, the engine's summary says which ones stayed.
-    success: (_, result) => (typeof result === "string" && result.includes(" pinned: ") ? result : pruneLabels[target].done),
+    success: (_, result) =>
+      typeof result === "string" && result.includes(" pinned: ")
+        ? result
+        : t(
+            "queries.prune.done",
+            {
+              containers: "Removed stopped containers",
+              danglingImages: "Removed dangling images",
+              unusedImages: "Removed unused images",
+              volumes: "Removed unused volumes",
+              networks: "Removed unused networks",
+              other: "Cleared the build cache",
+            },
+            { select: target },
+          ),
   });
 }
 

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import { toEngineError, type EngineKind, type McpPrompt } from "./api";
 import { recordIpc } from "./diagnostics";
+import { t } from "./i18n";
 import type { TraceReport } from "./netdiag";
 
 /** AI in Quayside (docs/ai.md): settings, the assistant (its panel opens with `openAssist`), and Fix with AI's diff. */
@@ -394,8 +395,8 @@ export function useAiOn(): boolean {
 /** AI's state in a few words, for Settings and the status bar. The AI page says more. */
 export function aiStateLine(view: AiView | undefined): { tone: "ok" | "warn" | "idle"; text: string } | null {
   if (!view) return null;
-  if (view.settings.provider === "off") return { tone: "idle", text: "Off" };
-  return view.ready && view.runtime.installed ? { tone: "ok", text: `Ready: ${view.ready}` } : { tone: "warn", text: "Almost ready" };
+  if (view.settings.provider === "off") return { tone: "idle", text: t("ai.stateLine.off", "Off") };
+  return view.ready && view.runtime.installed ? { tone: "ok", text: t("ai.stateLine.ready", "Ready: {{provider}}", { provider: view.ready }) } : { tone: "warn", text: t("ai.stateLine.almostReady", "Almost ready") };
 }
 
 /** Saves a change and updates everything that reads the settings. */
@@ -451,6 +452,7 @@ export function jobFacts(job: {
   return {
     kind: job.kind,
     title: job.title,
+    // i18n-ignore: a fact for the model, which the backend's English prompt (src-tauri/src/ai/context.rs) names "Error"
     error: job.error?.message ?? "It failed without a message.",
     detail: job.error?.detail ?? null,
     output: job.output.slice(-60),
@@ -476,10 +478,12 @@ export function containerTrouble(c: { state: string; health: string | null; stat
   return Number.isFinite(code) && code !== 0 ? "stopped" : null;
 }
 
+// i18n-ignore: each is the title of its answer in the AI history, matched on later (components/Insights.tsx), as aiHistory's BACKGROUND_TITLE is
 export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Diagnose", unhealthy: "Diagnose" };
 
 /** What a build in the history is called: its first tag, or its folder. */
 export function buildName(record: { spec: { tags: string[]; context: string } }): string {
+  // i18n-ignore: part of a build's subject in the AI history, matched on later
   return record.spec.tags[0] || record.spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
 }
 
@@ -492,8 +496,10 @@ export function buildFailureRequest(record: {
   startedMs: number;
   finishedMs: number | null;
 }): AssistRequest {
+  // i18n-ignore: the subject of its answer in the AI history, matched on later
   const title = `Build ${buildName(record)}`;
   return {
+    // i18n-ignore: the title of its answer in the AI history, matched on later, as aiHistory's BACKGROUND_TITLE is
     label: "Diagnose",
     subject: title,
     input: () => ({
@@ -502,6 +508,7 @@ export function buildFailureRequest(record: {
       job: jobFacts({
         kind: "build",
         title,
+        // i18n-ignore: a fact for the model, in the backend's English prompt
         error: { message: record.error ?? "The build failed.", detail: record.progress.error },
         output: [],
         startedAt: record.startedMs,
