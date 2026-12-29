@@ -192,6 +192,8 @@ export const READS = new Set([
   "podman_quadlet_status",
   "podman_quadlet_units",
   "podman_quadlet_preview",
+  // Which test sessions' containers are still there, as the Tests page opens.
+  "tests_check",
 ]);
 
 /** Commands that name the engine as `kind`. */

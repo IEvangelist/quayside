@@ -11,6 +11,8 @@ const ORDERS = "93eeda7e-d9e6-4e4e-b870-110ba1f97e0c";
 const INVENTORY = "c525bce85f6cb8f29e8f3b4810177f085345e6f6be64605746841eb665183721";
 const PYTHON = "5d2c4a1e-3b6f-4e8a-9c7d-0e1f2a3b4c5d";
 const row = (name) => ({ role: "row", name });
+// Within the list, since the toast that confirms a new stable port is a list item too.
+const stablePort = (image) => ({ role: "listitem", hasText: image, within: { role: "list", name: "Stable ports" } });
 
 export const flows = [
   {
@@ -194,7 +196,7 @@ export const flows = [
       { waitFor: { role: "switch", name: "Record test sessions" } },
       { expect: { role: "switch", name: "Record test sessions" }, state: "checked" },
       { expect: { role: "switch", name: "Keep containers" }, state: "unchecked" },
-      { expect: { role: "listitem", hasText: "postgres" }, text: "5432 on localhost:15432" },
+      { expect: stablePort("postgres"), text: "5432 on localhost:15432" },
       { click: { role: "button", name: "Add Stable Port…" } },
       { expect: { role: "dialog", name: "Keep at a Fixed Port" } },
       { fill: { role: "textbox", name: "Image" }, value: "redis" },
@@ -202,10 +204,10 @@ export const flows = [
       { expect: { role: "textbox", name: "Port on this computer" }, value: "16379" },
       { click: { role: "button", name: "Keep Port" } },
       { expectIpc: { command: "tests_stable_port", args: { image: "redis", containerPort: 6379, hostPort: 16379 } } },
-      { expect: { role: "listitem", hasText: "redis" }, text: "6379 on localhost:16379" },
+      { expect: stablePort("redis"), text: "6379 on localhost:16379" },
       { click: { role: "button", name: "Stop keeping redis's 6379 at 16379" } },
       { expectIpc: { command: "tests_stable_port", args: { image: "redis", hostPort: null } } },
-      { expect: { role: "listitem", hasText: "redis" }, count: 0 },
+      { expect: stablePort("redis"), count: 0 },
       { press: "Space", on: { role: "switch", name: "Record test sessions" } },
       { expectIpc: { command: "tests_settings_set", args: { record: false } } },
       { expect: { role: "switch", name: "Keep containers" }, state: "disabled" },

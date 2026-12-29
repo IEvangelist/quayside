@@ -251,17 +251,18 @@ export function TestsPage() {
   const list = useListState<"session" | "status" | "containers" | "duration" | "started">({ sort: "started", direction: "descending" });
   const [checking, setChecking] = useState(false);
 
-  // Once as the page opens: which running sessions' containers are still there.
+  // Once as the page opens: which running sessions' containers are still there. That check is quiet:
+  // while a resting engine holds it, Check Again stays ready rather than spinning.
   const checked = useRef(false);
   const check = (quiet: boolean) => {
-    setChecking(true);
+    if (!quiet) setChecking(true);
     void testsApi
       .check(engine)
       .then(
         (view) => client.setQueryData(TESTS_KEY, view),
         (e: EngineErrorPayload) => !quiet && notify({ tone: "danger", title: "Couldn't check the sessions", description: e.message }, "failure"),
       )
-      .finally(() => setChecking(false));
+      .finally(() => !quiet && setChecking(false));
   };
   useEffect(() => {
     if (checked.current) return;

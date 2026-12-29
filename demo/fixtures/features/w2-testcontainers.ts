@@ -9,11 +9,12 @@
  * `w2-testcontainers-kept`, Keep Containers holds orders' first removal and its Ryuk, and its
  * containers are on the Containers page.
  */
+import { listen } from "@tauri-apps/api/event";
 import type { EngineErrorPayload } from "../../../src/lib/api";
 import type { Binding, HoldView, Outcome, SessionDetail, SessionView, StablePortView, TestContainer, TestsView } from "../../../src/lib/tests";
 import type { FeaturesView } from "../../../src/lib/features";
 import { flagOn } from "../params";
-import { internals, type Handler } from "../plumbing";
+import type { Handler } from "../plumbing";
 import { msAgo } from "../util";
 import { addContainer, containerId, onLinux, onMac, scenario } from "../world";
 import type { DemoFlag } from "./w0-flags-policy";
@@ -222,14 +223,18 @@ if (kept) {
   }
 }
 
-/** The flag as it stands: as `?flags=` started it, or as Settings > Labs turned it on or off since. */
+/** The flag as it stands: as `?flags=` started it, or as Settings > Labs turned it on or off since, as the backend hears from features-changed. */
 let labsOn = flagOn("testcontainers-control");
+let following = false;
 const labs = () => labsOn;
 const here = true;
 
-async function sync() {
-  const features = (await internals().invoke("features_list")) as FeaturesView | null;
-  labsOn = features?.features.find((f) => f.id === "testcontainers-control")?.active ?? labsOn;
+function follow() {
+  if (following) return;
+  following = true;
+  void listen<FeaturesView>("features-changed", ({ payload }) => {
+    labsOn = payload.features.find((f) => f.id === "testcontainers-control")?.active ?? labsOn;
+  });
 }
 
 function summary(s: Live): SessionView {
@@ -307,27 +312,27 @@ const refuseOff = () => {
 
 export const handlers: Record<string, Handler> = {
   tests_list: async () => {
-    await sync();
+    follow();
     return scenario === "w2-testcontainers-error" ? unreadable() : view();
   },
   tests_session: async (a) => {
-    await sync();
+    follow();
     const s = find(a.id);
     const detail: SessionDetail = { ...summary(s), lanes: s.lanes, holds: labs() && state.keep ? s.holds : [], bindings: bindings(s), now: Date.now() };
     return detail;
   },
   tests_check: async () => {
-    await sync();
+    follow();
     return scenario === "w2-testcontainers-error" ? unreadable() : view();
   },
   tests_release: async (a) => {
-    await sync();
+    follow();
     if (a.id == null) state.sessions.forEach(release);
     else release(find(a.id));
     return view();
   },
   tests_settings_set: async (a) => {
-    await sync();
+    follow();
     if (a.keep === true) refuseOff();
     if (typeof a.record === "boolean") state.record = a.record;
     if (typeof a.keep === "boolean") state.keep = a.keep;
@@ -335,7 +340,7 @@ export const handlers: Record<string, Handler> = {
     return view();
   },
   tests_stable_port: async (a) => {
-    await sync();
+    follow();
     const image = String(a.image ?? "").trim();
     const containerPort = Number(a.containerPort);
     const rest = state.stable.filter((r) => !(r.image === image && r.containerPort === containerPort));
@@ -352,12 +357,12 @@ export const handlers: Record<string, Handler> = {
     return view();
   },
   tests_clear: async () => {
-    await sync();
+    follow();
     state.sessions = state.sessions.filter((s) => s.ended == null);
     return view();
   },
   tests_remove_leftovers: async (a) => {
-    await sync();
+    follow();
     const s = find(a.id);
     const at = Date.now();
     s.lanes = s.lanes.map((c) => (c.removed == null ? { ...c, removed: at, removedBy: "quayside", exited: c.exited ?? at } : c));

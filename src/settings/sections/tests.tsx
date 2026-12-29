@@ -34,7 +34,7 @@ function StablePorts({ view }: { view: TestsView }) {
       {view.stablePorts.length === 0 ? (
         <p className="subtle">None yet. Add one here, or from a session's Ports tab with Keep at a Fixed Port.</p>
       ) : (
-        <ul className="settings-stable-list">
+        <ul className="settings-stable-list" aria-label="Stable ports">
           {view.stablePorts.map((r) => (
             <li key={`${r.image}:${r.containerPort}`}>
               <Pin size={14} aria-hidden="true" />

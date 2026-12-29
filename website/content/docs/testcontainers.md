@@ -33,7 +33,7 @@ The table under the lanes has how long each container took to be ready after it 
 | Cleaned up | Ryuk, Testcontainers' reaper, removed what the tests left |
 | Left behind | Containers are still there after the tests ended |
 
-A session ends when the engine removes its Ryuk, or, without Ryuk, when its test process exits. A run from a WSL distro ends once it has been quiet for a few minutes. **Check Again** asks the engine which containers are still there, and the page asks once as it opens; nothing on the page polls. **Remove Leftovers** on a session that left containers behind removes them, with their anonymous volumes.
+A session ends when the engine removes its Ryuk, or, without Ryuk, when its test process exits. A run from a WSL distro ends once it has been quiet for a few minutes. **Check Again** asks the engine which containers are still there, and the page asks once as it opens; nothing on the page polls. While [Resource saver](/docs/engines#resource-saver) rests the engine, that question waits for the engine to wake rather than waking it. **Remove Leftovers** on a session that left containers behind removes them, with their anonymous volumes.
 
 ## Keep containers
 
