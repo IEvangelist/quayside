@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 const source = readFileSync(fileURLToPath(new URL("../../src/lib/pseudo.ts", import.meta.url)), "utf8");
 const table = source.slice(source.indexOf("const ACCENTED"), source.indexOf("};", source.indexOf("const ACCENTED")));
 const ACCENTED = Object.fromEntries([...table.matchAll(/\b([A-Za-z]): "([^"]+)"/g)].map((m) => [m[1], m[2]]));
-// Only the filler starts with this letter, so a name ends where it starts.
+// Only the filler starts with this letter, so a name ends where it starts. A message inside another
+// opens with more than one bracket, so any number of them may lead or close a name.
 const FILLER_START = source.match(/const FILLER = "([^"]*)"/)[1].trimStart()[0];
-const PAD = `(?:\\s${FILLER_START}[^\\]]*)?\\]?$`;
+const PAD = `(?:\\s${FILLER_START}[^\\]]*)?\\]*$`;
 const ACCENTS = [...new Set(Object.values(ACCENTED))].join("") + FILLER_START;
 const WORD = `\\w${ACCENTS}`;
 
@@ -73,7 +74,7 @@ function pseudoRegExp(re) {
       const end = src.indexOf(">", i) + 1;
       out += src.slice(i, end);
       i = end - 1;
-    } else if (c === "^") out += "^\\[?";
+    } else if (c === "^") out += "^\\[*";
     else if (c === "$") out += PAD;
     else if (/[A-Za-z]/.test(c)) out += letter(c, anyCase);
     else out += c;
@@ -92,5 +93,5 @@ export function pseudoName(name, exact = false) {
     .split(/\s+/)
     .map((word) => [...word].map((c) => (/[A-Za-z]/.test(c) ? letter(c, !exact) : escape(c))).join(""))
     .join("\\s+");
-  return exact ? new RegExp(`^\\[?${body}${PAD}`) : new RegExp(body);
+  return exact ? new RegExp(`^\\[*${body}${PAD}`) : new RegExp(body);
 }

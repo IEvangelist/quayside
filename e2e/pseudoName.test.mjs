@@ -9,6 +9,9 @@ describe("a step's name in the pseudo-locale", () => {
     expect([pseudo("Trace route"), pseudo("Retrace"), "Trace route"].map((n) => trace.test(n))).toEqual([false, false, false]);
     expect(pseudoName("take a save point").test(pseudo("Take a Save Point Now"))).toBe(true);
     expect(pseudoName("Remove web-1", true).test(pseudo("Remove {{name}}").replace("{{name}}", "web-1"))).toBe(true);
+    // A message whose value is another message, such as the engine plate's name.
+    const plate = pseudo("{{engine}} WSL Containers").replace("{{engine}}", pseudo("Engine"));
+    expect([pseudoName(/^Engine/).test(plate), pseudoName("Engine", true).test(`[${pseudo("Engine")}]`)]).toEqual([true, true]);
   });
 
   it("gives a regex name the same letters and keeps its escapes, classes and anchors", () => {
