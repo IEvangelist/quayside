@@ -299,13 +299,17 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
     if (first) refs[first].current?.focus();
   };
 
-  const test = async () => {
+  const test = async (restart = false) => {
     setShowProblems(true);
     if (blocked) {
       focusFirstProblem();
       return;
     }
-    if (job) return;
+    // The ref, not `job`: Trust and Test Again runs this from the render it was pressed in, which can
+    // show a host key while the first test is still finishing. A restart stops that test.
+    const running = jobRef.current;
+    if (running && !restart) return;
+    if (running) void api.cancelJob(running);
     const id = crypto.randomUUID();
     jobRef.current = id;
     setJob(id);
@@ -344,7 +348,7 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
     try {
       await remoteApi.trust(draftOf(form), offered.fingerprint);
       setTrusting(false);
-      await test();
+      await test(true);
     } catch (e) {
       setTrustError((e as EngineErrorPayload).message);
       setTrusting(false);

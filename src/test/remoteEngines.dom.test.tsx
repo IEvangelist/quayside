@@ -140,6 +140,32 @@ describe("Add Remote Engine", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }, 30_000);
 
+  it("tests again after Trust and Test Again, even while the first test is still finishing", async () => {
+    // The first test streams every step, host key included, but doesn't finish until released.
+    let release = () => {};
+    const finishing = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const test = answer("remote_engine_test", async (args) => {
+      calls += 1;
+      const done = await original.remote_engine_test(args);
+      if (calls === 1) await finishing;
+      return done;
+    });
+    try {
+      const { user, dialog } = await openDialog();
+      // A host no earlier test trusted or added.
+      await user.type(within(dialog).getByRole("combobox", { name: "Host" }), "qa-box");
+      await user.tab();
+      await user.click(within(dialog).getByRole("button", { name: "Test Connection" }));
+      await within(dialog).findByRole("button", { name: "Trust and Test Again" }, TESTED);
+      await user.click(within(dialog).getByRole("button", { name: "Trust and Test Again" }));
+      await within(dialog).findByText("Docker Engine 27.3.1 on qa-box is ready, 2 ms away.", undefined, TESTED);
+      expect(test).toHaveBeenCalledTimes(2);
+    } finally {
+      release();
+    }
+  }, 30_000);
+
   it("stops a test without starting another", async () => {
     const test = answer("remote_engine_test", original.remote_engine_test);
     const { user, dialog } = await openDialog();

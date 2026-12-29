@@ -293,6 +293,7 @@ Dev containers from VS Code and the Dev Container CLI now show on the Apps page 
 - **Add a Remote Engine** keeps its title and buttons in view and scrolls the form between them, as **View Policy** does. Once the host key check and the test results showed, the dialog used to scroll away its title and buttons, most of all in a small window ([#102](https://github.com/IEvangelist/quayside/issues/102)).
 - On Podman, an image with more than one tag lists each of its tags on the Images page, as it does on Docker. It used to show its first tag once for every tag it had.
 - A link to a Settings section, such as **Settings > Registries** from another page, lands on that section when the sections above it finish loading after the page scrolled. On a busy computer it used to stop short, partway through **About**.
+- **Trust and Test Again** in **Add a Remote Engine** always tests again. Pressed while the first test was still finishing, it trusted the host key and then did nothing more.
 
 ### Other changes
 
