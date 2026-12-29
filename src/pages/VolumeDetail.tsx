@@ -216,7 +216,7 @@ export function VolumeDetailPage() {
                       ? t(
                           "volumeDetail.delete.bodyInUse",
                           {
-                            one: "{{count}} container still use it, so the engine will refuse. Remove those containers first.",
+                            one: "{{count}} container still uses it, so the engine will refuse. Remove that container first.",
                             other: "{{count}} containers still use it, so the engine will refuse. Remove those containers first.",
                           },
                           { count: inUse.length },

@@ -298,7 +298,7 @@
 		"remove": {
 			"confirmBody": "Its layers are deleted unless another image shares them. You can pull it again later.",
 			"confirmBodyInUse": {
-				"one": "{{count}} container still use it, so the engine will refuse until they're removed.",
+				"one": "{{count}} container still uses it, so the engine will refuse until it's removed.",
 				"other": "{{count}} containers still use it, so the engine will refuse until they're removed."
 			},
 			"confirmLabel": "Remove Image",
@@ -1121,7 +1121,7 @@
 			"aliasPlaceholder": "Optional, like api…",
 			"container": "Container",
 			"done": "Connected {{name}} to {{network}}",
-			"doneUnnamed": "Connected The container to {{network}}",
+			"doneUnnamed": "Connected the container to {{network}}",
 			"error": "Couldn't connect",
 			"label": "Connect a Container…",
 			"none": "Every container is already on this network.",
@@ -1173,7 +1173,7 @@
 		"remove": {
 			"body": "Containers can't use this network once it's gone.",
 			"bodyConnected": {
-				"one": "{{count}} container are still connected, so the engine will refuse. Disconnect them first.",
+				"one": "{{count}} container is still connected, so the engine will refuse. Disconnect it first.",
 				"other": "{{count}} containers are still connected, so the engine will refuse. Disconnect them first."
 			},
 			"builtIn": "Built-in networks can't be removed",
@@ -1183,7 +1183,7 @@
 			"tooltip": "Remove network"
 		},
 		"status": {
-			"builtIn": "Built in",
+			"builtIn": "Built-in",
 			"checking": "Checking members…",
 			"driver": "{{driver}} driver",
 			"members": {
@@ -1656,7 +1656,10 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+				"body": {
+					"one": "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+					"other": "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted."
+				},
 				"confirm": {
 					"one": "Delete {{count}} Volume",
 					"other": "Delete {{count}} Volumes"
@@ -2311,7 +2314,7 @@
 		"delete": {
 			"body": "All data in this volume is permanently deleted. This can't be undone. Export it first if you might need it.",
 			"bodyInUse": {
-				"one": "{{count}} container still use it, so the engine will refuse. Remove those containers first.",
+				"one": "{{count}} container still uses it, so the engine will refuse. Remove that container first.",
 				"other": "{{count}} containers still use it, so the engine will refuse. Remove those containers first."
 			},
 			"confirm": "Delete Volume",

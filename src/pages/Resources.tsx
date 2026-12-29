@@ -105,8 +105,11 @@ export function VolumesPage() {
       title: t("resources.volumes.bulkDelete.title", { one: "Delete {{count}} volume?", other: "Delete {{count}} volumes?" }, { count: targets.length }),
       body: t(
         "resources.volumes.bulkDelete.body",
-        "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-        { names },
+        {
+          one: "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+          other: "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+        },
+        { names, count: targets.length },
       ),
       confirmLabel: t("resources.volumes.bulkDelete.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: targets.length }),
     });
