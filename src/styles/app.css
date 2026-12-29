@@ -25189,7 +25189,8 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .engine-tile-why[data-tone="danger"] p {
-  color: var(--danger-ink);
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
 .engine-tile-foot {

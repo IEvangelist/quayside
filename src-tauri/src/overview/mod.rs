@@ -484,12 +484,7 @@ async fn measure(backend: &Backend, local: bool) -> Option<Disk> {
     }
     let usage = backend.disk_usage().await.ok()?;
     let sizes: Vec<u64> = usage.categories.iter().filter_map(|c| c.size_bytes).collect();
-    (!sizes.is_empty()).then(|| Disk {
-        bytes: sizes.iter().fold(0u64, |a, b| a.saturating_add(*b)),
-        source: DiskSource::Engine,
-        detail: None,
-        at_ms: now_ms(),
-    })
+    (!sizes.is_empty()).then(|| Disk { bytes: sizes.iter().fold(0u64, |a, b| a.saturating_add(*b)), source: DiskSource::Engine, detail: None, at_ms: now_ms() })
 }
 
 // ───────────── Reaching an engine ─────────────
@@ -548,7 +543,8 @@ async fn distro_stopped(backend: &Backend) -> Option<String> {
 /// A remote engine that isn't in use, reached the way the switcher checks it: its commands run on
 /// the host over SSH, without the endpoint Quayside opens for the engine in use.
 pub fn by_ssh(engine: &RemoteEngine, data_dir: &Path) -> EngineResult<Backend> {
-    let client = ssh::client().ok_or_else(|| EngineError::NotReady { engine: engine.name.clone(), detail: "There's no SSH client on this computer.".into() })?;
+    let client =
+        ssh::client().ok_or_else(|| EngineError::NotReady { engine: engine.name.clone(), detail: "There's no SSH client on this computer.".into() })?;
     if let Some(key) = engine.key().filter(|k| !k.is_file()) {
         return Err(EngineError::InvalidInput(format!("The key file {} is gone. Edit {} to choose another.", key.display(), engine.name)));
     }

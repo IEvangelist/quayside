@@ -1092,7 +1092,9 @@ fn schema(name: &str) -> Value {
             &["template"],
         ),
         "test_remote_engine" => object(json!({ "engine": { "type": "string", "description": "A name from list_remote_engines." } }), &["engine"]),
-        "find_on_engines" => object(json!({ "text": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Part of a name, such as postgres." } }), &["text"]),
+        "find_on_engines" => {
+            object(json!({ "text": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Part of a name, such as postgres." } }), &["text"])
+        }
         "pull_model" => object(
             json!({
                 "model": { "type": "string", "description": "As the server names it: llama3.2:1b for Ollama, ai/smollm2 for Model Runner." },

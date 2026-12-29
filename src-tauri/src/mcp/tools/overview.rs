@@ -184,7 +184,10 @@ mod tests {
             problem: None,
         };
         assert_eq!(not_read(&Ok(glance(Reach::Answered, None))), None);
-        assert_eq!(not_read(&Ok(glance(Reach::Stopped, Some("Its WSL distro, Ubuntu-24.04, is stopped.")))).as_deref(), Some("Its WSL distro, Ubuntu-24.04, is stopped."));
+        assert_eq!(
+            not_read(&Ok(glance(Reach::Stopped, Some("Its WSL distro, Ubuntu-24.04, is stopped.")))).as_deref(),
+            Some("Its WSL distro, Ubuntu-24.04, is stopped.")
+        );
         assert_eq!(not_read(&Err("build-box didn't answer.".into())).as_deref(), Some("build-box didn't answer."));
     }
 }

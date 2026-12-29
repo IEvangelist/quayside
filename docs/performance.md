@@ -378,6 +378,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Sandboxes, and a sandbox's page with its Flight Recorder, Ports and Limits and Snapshots tabs | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Devices, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+| Engines | 4 (`containers_list`), plus 6 `overview_glance` for each running engine, counted apart: 12 with the demo's two | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. Its Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does, so while that tab shows, the app is read every 7.5 seconds instead of every 5. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
 

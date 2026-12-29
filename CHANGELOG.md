@@ -10,6 +10,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Right-click a page in the sidebar and choose **Hide from Sidebar** to take it out. Hidden pages wait in **More**, at the bottom of the sidebar, along with **Show Hidden Pages** to bring them all back.
 - When the window is too short for every page, the ones that don't fit move into **More** instead of the sidebar scrolling.
 - Extensions, AI, Diagnostics, Settings and **Collapse Sidebar** share one row of icons at the bottom.
+### Every engine at once
+
+- A new **Engines** page has a tile for each engine, on this computer and remote: its lamp, version and where it runs, how many containers run, the disk it takes, CPU and memory with a line of each since the page opened, its last change, and its apps and containers. The tile of an engine that isn't running says why, and Quayside doesn't start it.
+- Each tile has the engine switcher's button, such as **Use Docker Engine**, **Start** or **Wake Now**. **All Engines** at the top of the switcher and **Go to Engines** in the command palette open the page.
+- **Move Here** on an app, container or image from another engine on this computer opens Move with it ticked and how it will run on the engine in use. Dragging a row onto the engine in use does the same.
+- **Find on every engine** searches the containers and images of every running engine, names the engines that have an image, such as "postgres:17-alpine is on WSL Containers and build-box", and says which engines it didn't search and why. Typing in the command palette offers **Find on Every Engine**.
+- The page reads each running engine every 10 seconds while it's open, and none while it's closed. Agents get `glance_engines` and `find_on_engines` in the MCP server's new `overview` toolset.
 
 ### Languages (Labs)
 

@@ -89,13 +89,16 @@ fn a_glance_says_what_changed_since_the_last_one_most_telling_first() {
         item("f", "made", ContainerState::Created, "Created"),
     ];
     let changes = diff(&before, &now);
-    assert_eq!(changes, [
-        ("shop-db-1".to_string(), Happened::Stopped, Some(137)),
-        ("cache".to_string(), Happened::Stopped, Some(0)),
-        ("old-job".to_string(), Happened::Removed, None),
-        ("new-api".to_string(), Happened::Started, None),
-        ("made".to_string(), Happened::Created, None),
-    ]);
+    assert_eq!(
+        changes,
+        [
+            ("shop-db-1".to_string(), Happened::Stopped, Some(137)),
+            ("cache".to_string(), Happened::Stopped, Some(0)),
+            ("old-job".to_string(), Happened::Removed, None),
+            ("new-api".to_string(), Happened::Started, None),
+            ("made".to_string(), Happened::Created, None),
+        ]
+    );
     assert!(diff(&seen(&now), &now).is_empty(), "nothing changed");
 }
 
@@ -114,7 +117,10 @@ fn changes_since_a_recent_glance_are_dated_now() {
     let second = [item("a", "web", ContainerState::Exited, "Exited (1) 5 seconds ago"), item("b", "db", ContainerState::Exited, "Exited (0) 5 seconds ago")];
     let changed = next_memory(Some(&quiet), &second, &HashMap::new(), later + 10_000);
     let last = changed.last.unwrap();
-    assert_eq!((last.name.as_str(), last.what, last.exit_code, last.at_ms, last.about, last.more), ("web", Happened::Stopped, Some(1), later + 10_000, false, 1));
+    assert_eq!(
+        (last.name.as_str(), last.what, last.exit_code, last.at_ms, last.about, last.more),
+        ("web", Happened::Stopped, Some(1), later + 10_000, false, 1)
+    );
 }
 
 #[test]
@@ -129,7 +135,11 @@ fn a_stale_glance_doesnt_date_what_changed_since() {
     assert_eq!((last.name.as_str(), last.what, last.at_ms, last.about), ("api", Happened::Started, later - 1_200_000, true));
 
     // A change known earlier that's later than anything the status text says stays.
-    let known = Memory { at_ms: NOW, seen: seen(&first), last: Some(Change { name: "db".into(), what: Happened::Removed, at_ms: NOW, about: false, exit_code: None, more: 0 }) };
+    let known = Memory {
+        at_ms: NOW,
+        seen: seen(&first),
+        last: Some(Change { name: "db".into(), what: Happened::Removed, at_ms: NOW, about: false, exit_code: None, more: 0 }),
+    };
     let next = next_memory(Some(&known), &[item("c", "old", ContainerState::Exited, "Exited (0) 3 days ago")], &HashMap::new(), NOW + 60_000);
     assert_eq!(next.last.unwrap().name, "db");
 }
@@ -211,7 +221,8 @@ async fn a_remote_engine_that_isnt_there_is_refused() {
 #[tokio::test]
 async fn docker_engine_in_a_stopped_distro_isnt_asked() {
     // Asking through `wsl -d` would start the distro, so a glance says it's stopped instead.
-    let in_wsl = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: engine::strings(&["-d", "quayside-test-no-such-distro", "--exec", "docker"]) };
+    let in_wsl =
+        Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: engine::strings(&["-d", "quayside-test-no-such-distro", "--exec", "docker"]) };
     let why = distro_stopped(&in_wsl).await.expect("a distro that isn't running");
     assert!(why.contains("quayside-test-no-such-distro") || why.contains("WSL isn't available"), "{why}");
     let got = glance(Some(&in_wsl), std::path::Path::new("."), &Target::Here(EngineKind::Docker)).await.unwrap();
