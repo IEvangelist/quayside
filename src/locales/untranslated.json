@@ -307,7 +307,7 @@
   "src/pages/Compatibility.tsx": 0,
   "src/pages/ComposeToKube.tsx": 150,
   "src/pages/ContainerDetail.tsx": 69,
-  "src/pages/Containerize.tsx": 14,
+  "src/pages/Containerize.tsx": 0,
   "src/pages/Containers.tsx": 0,
   "src/pages/Deploy.tsx": 0,
   "src/pages/DevContainer.tsx": 152,

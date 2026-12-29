@@ -162,43 +162,50 @@
 		"backBuilds": "Back to Builds",
 		"choices": {
 			"app": "App",
-			"appListensOn": "The app listens on {{detected}}, from {{from}}.",
 			"baseImage": "Base image",
-			"choosePort165535": "Choose a port from 1 to 65535.",
-			"code": "its code",
+			"listensFrom": "The app listens on {{port}}, from {{file}}.",
+			"listensFromCode": "The app listens on {{port}}, from its code.",
+			"noPort": "Quayside found no port. Leave it empty for a worker.",
 			"none": "None",
 			"port": "Port",
-			"quaysideFoundNoPort": "Quayside found no port. Leave it empty for a worker.",
-			"use": "Use {{detected}}"
+			"portRange": "Choose a port from 1 to 65535.",
+			"usePort": "Use {{port}}"
 		},
 		"chooseFolder": "Choose Folder…",
 		"chooseProjectFolderQuayside": "Choose a project folder. Quayside reads it, says what it found and how it knows, and drafts a Dockerfile, a .dockerignore and a compose.yaml for you to review. Nothing is written until you say so.",
 		"containerize": {
 			"builds": "Builds",
 			"chooseAnotherFolder": "Choose Another Folder…",
-			"containerize": "Containerize {{name}}",
 			"containerizeFolder": "Containerize a Folder",
 			"copyFolderPath": "Copy folder path",
 			"couldntReadFolder": "Couldn't read this folder",
 			"couldntShowFolder": "Couldn't show the folder",
+			"read": {
+				"one": "Read {{count}} file in {{ms}} ms",
+				"other": "Read {{count}} files in {{ms}} ms"
+			},
 			"readAgain": "Read again",
 			"readFolderAgain": "Read the folder again",
-			"readMs": "Read {{scanned}} in {{tookMs}} ms",
 			"readingFolder": "Reading the folder",
 			"showFolder": "Show in folder",
 			"tryAgain": "Try Again"
 		},
 		"containerizeFolder": "Containerize a folder",
 		"factValue": {
-			"quaysidesDefault": "Quayside's default",
-			"text": "from {{from}}"
+			"from": "from {{file}}",
+			"quaysidesDefault": "Quayside's default"
+		},
+		"file": {
+			"compose": "How the app runs: its port, an optional .env file, and the watch rules that keep it up to date.",
+			"dockerfile": "How the image is built: dependencies in their own cached stage, the app run by a user that isn't root.",
+			"dockerignore": "What stays out of the build: dependencies, build output, Git history and secrets like .env."
 		},
 		"filePanel": {
-			"alreadyFolderDiffersWrite": "{{name}} is already in the folder and differs. Write Files replaces it only if you tick it.",
 			"changes": "Changes",
+			"differs": "{{file}} is already in the folder and differs. Write Files replaces it only if you tick it.",
 			"draft": "Draft",
 			"quaysidesChecksFindNothing": "Quayside's checks find nothing in this draft.",
-			"show": "Show {{name}}"
+			"show": "Show {{file}}"
 		},
 		"fileTabs": {
 			"draftedFiles": "Drafted files",
@@ -212,7 +219,10 @@
 			"noneFoundSetOne": "None found; set one below if the app serves one",
 			"port": "Port",
 			"project": "The project",
-			"quaysideReadFirstHolds": "Quayside read the first {{scanned}}. If it holds several projects, choose the project's own folder.",
+			"readFirst": {
+				"one": "Quayside read the first {{count}} entry. If it holds several projects, choose the project's own folder.",
+				"other": "Quayside read the first {{count}} entries. If it holds several projects, choose the project's own folder."
+			},
 			"runs": "Runs",
 			"runtime": "Runtime",
 			"stack": "Stack"
@@ -220,16 +230,30 @@
 		"noProject": {
 			"chooseAnotherFolder": "Choose Another Folder…",
 			"containerize": "Containerize {{folder}}",
-			"containerize2": "Containerize",
+			"containerizeButton": "Containerize",
 			"eachOneGetsOwn": "Each one gets its own Dockerfile. Choose one to containerize; come back for the others.",
-			"holds": "{{name}} holds {{subprojects}}",
-			"noProjectQuaysideKnows": "No project Quayside knows here",
-			"quaysideLooksFolderFolders": "Quayside looks for {{stackHints}} in the folder or in the folders just below it. Choose the folder that holds one."
+			"holds": {
+				"one": "{{folder}} holds {{count}} project",
+				"other": "{{folder}} holds {{count}} projects"
+			},
+			"looksFor": "Quayside looks for package.json, requirements.txt or pyproject.toml, go.mod, a .csproj or a file-based C# app, pom.xml or build.gradle, Cargo.toml, composer.json, or a Gemfile in the folder or in the folders just below it. Choose the folder that holds one.",
+			"noProjectQuaysideKnows": "No project Quayside knows here"
+		},
+		"run": {
+			"app": "Opens {{file}} as an app, builds the image, starts the app and turns on Watch, so saving a file in {{folder}} updates the running container.",
+			"appPort": "Opens {{file}} as an app, builds the image, starts the app on http://localhost:{{port}} and turns on Watch, so saving a file in {{folder}} updates the running container.",
+			"service": "Opens {{file}} as an app, builds the image, starts {{service}} and turns on Watch, so saving a file in {{folder}} updates the running container.",
+			"servicePort": "Opens {{file}} as an app, builds the image, starts {{service}} on http://localhost:{{port}} and turns on Watch, so saving a file in {{folder}} updates the running container."
+		},
+		"step": {
+			"current": "Next",
+			"done": "Done",
+			"waiting": "Not yet"
 		},
 		"steps": {
 			"alreadyFolder": "Already in the folder",
-			"app": "the app",
 			"backQuaysidesDraft": "Back to Quayside's Draft",
+			"basePort": "{{base}} · port {{port}}",
 			"buildAndRun": "Build and Run",
 			"buildRun": "Build and run",
 			"choices": "Your choices",
@@ -237,38 +261,60 @@
 			"files": "The files",
 			"noProblemsWarnings": "No problems or warnings",
 			"notWrittenYet": "Not written yet",
-			"nothingWriteAlreadyHas": "Nothing to write: {{name}} already has these files.",
-			"on": "On {{engineNames}}",
+			"nothingToWrite": "Nothing to write: {{folder}} already has these files.",
+			"onEngine": "On {{engine}}",
 			"openVsCode": "Open in VS Code",
 			"openWorkbench": "Open in the Workbench",
-			"opensAppBuildsImage": "Opens {{name}} as an app, builds the image, starts {{service}}{{port}} and turns on Watch, so saving a file in {{name2}} updates the running container.",
+			"problems": {
+				"one": "{{count}} problem",
+				"other": "{{count}} problems"
+			},
 			"project": "The project",
 			"quaysideCantOpenApp": "Quayside can't open that as an app",
 			"quaysideCheckedChangedDockerfile": "Quayside checked the changed Dockerfile again; its findings are below.",
 			"refineAi": "Refine with AI",
-			"start": "Start {{name}}",
-			"started": "Started {{name}}",
+			"start": "Start {{app}}",
+			"started": "Started {{app}}",
 			"tickFileReplaceKeep": "Tick a file to replace it, or keep yours.",
-			"usingChanges": "Using the changes to {{map}}",
-			"usingRefineAisChanges": "Using Refine with AI's changes to {{refinedNames}}",
+			"usingChanges": "Using the changes to {{files}}",
+			"usingRefined": "Using Refine with AI's changes to {{files}}",
 			"viewApp": "View App",
 			"waitingFiles": "Waiting for the files",
+			"warnings": {
+				"one": "{{count}} warning",
+				"other": "{{count}} warnings"
+			},
 			"writeDockerfileComposeYaml": "Write the Dockerfile and compose.yaml first.",
 			"writeFiles": "Write the files",
-			"writeFiles2": "Write Files",
-			"writes": "Writes {{toWrite}} into {{name}}.",
+			"writeFilesButton": "Write Files",
+			"writes": "Writes {{files}} into {{folder}}.",
 			"written": "Written",
-			"wrote": "Wrote {{names}}",
-			"wroteFiles": "Wrote the files into {{name}}."
+			"wrote": "Wrote {{files}}",
+			"wroteFiles": "Wrote the files into {{folder}}."
+		},
+		"title": "Containerize {{folder}}",
+		"watch": {
+			"rebuild": "Rebuilds the image",
+			"restart": "Restarts",
+			"restartService": "Restarts {{service}}",
+			"sync": "Copies the change in",
+			"syncExec": "Copies in, then runs a command",
+			"syncExecService": "Copies in, then runs a command {{service}}",
+			"syncRestart": "Copies in, then restarts",
+			"syncRestartService": "Copies in, then restarts {{service}}",
+			"syncService": "Copies the change in {{service}}"
 		},
 		"watchRules": {
-			"text": "at {{target}}",
-			"watchRules": "Watch rules"
+			"at": "at {{target}}",
+			"title": "Watch rules"
 		},
 		"writePlan": {
-			"creates": "Creates ",
-			"folderDrafted": " is in the folder as drafted.",
-			"replaceDraftChanges": "Replace {{name}} {{#span}}with the draft. Its changes:{{/span}}"
+			"file": {
+				"new": "Creates {{file}}.",
+				"other": "{{file}}.",
+				"same": "{{file}} is in the folder as drafted."
+			},
+			"replace": "Replace {{file}} {{#rest}}with the draft. Its changes:{{/rest}}"
 		}
 	},
 	"containers": {
