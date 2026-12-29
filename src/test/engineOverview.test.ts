@@ -4,6 +4,7 @@ import {
   addSample,
   addSamples,
   cargoOf,
+  countForwards,
   engineRows,
   findContainers,
   findImages,
@@ -19,6 +20,7 @@ import {
 } from "../lib/engineOverview";
 import { askedPicks, moveAsk } from "../lib/move";
 import type { RemoteView } from "../lib/remoteEngines";
+import type { Forward } from "../lib/remotePorts";
 
 const info = (kind: EngineInfo["kind"], state: EngineInfo["state"], displayName: string = kind): EngineInfo => ({ kind, displayName, state, executable: null, capabilities: [] });
 const ready = (version: string) => ({ kind: "ready" as const, version });
@@ -209,6 +211,43 @@ describe("what's on an engine, and moving it", () => {
     expect(askedPicks(plan, ask)).toEqual({ apps: ["storefront"], containers: [], images: [] });
     expect(askedPicks(plan, { ...ask, app: "gone" }).apps, "an app Move can't take stays unticked").toEqual([]);
     expect(askedPicks(plan, { ...ask, app: null, image: "postgres:17-alpine" }).images).toEqual(["postgres:17-alpine"]);
+  });
+});
+
+describe("ports forwarded from the remote engine in use", () => {
+  const forward = (id: string, state: Forward["state"], localPort: number, engine = "3f9a0c1e"): Forward => ({
+    id,
+    engine,
+    containerId: id,
+    container: id,
+    app: null,
+    service: null,
+    containerPort: 80,
+    hostIp: null,
+    hostPort: 8080,
+    host: "build-box.lan",
+    localPort,
+    moved: null,
+    ipv6: true,
+    state,
+    problem: null,
+    byApp: false,
+    startedMs: 0,
+    restarts: 0,
+    readyMs: null,
+  });
+
+  it("counts what's open here as the Ports page does, flags what's reconnecting or refused, and leaves other engines' out", () => {
+    const forwards = [
+      forward("web", { kind: "listening" }, 8081),
+      forward("api", { kind: "starting" }, 3000),
+      forward("cache", { kind: "reconnecting", attempt: 2, retryMs: 4000 }, 6379),
+      forward("db", { kind: "failed" }, 0),
+      // gpu-lab's, from before a switch the window hasn't heard of yet.
+      forward("jupyter", { kind: "listening" }, 8888, "b71d24a0"),
+    ];
+    expect(countForwards(forwards, "3f9a0c1e")).toEqual({ open: 3, reconnecting: 1, failed: 1 });
+    expect(countForwards([], "3f9a0c1e")).toEqual({ open: 0, reconnecting: 0, failed: 0 });
   });
 });
 

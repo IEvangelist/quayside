@@ -26,6 +26,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Quayside uses its Windows engine's pipe only while the engine's own service serves it, as SYSTEM. While the service rested, another account could serve a pipe by that name, and detection, the Docker API endpoint and Resource saver would have talked to it. The setup page and the engine switcher now say who holds it, and Quayside sends it nothing.
 - Installing an offline bundle hashes the scanners' databases again as it unpacks them, so a bundle changed after its check installs nothing.
 - When your organization limits registries, the Docker API checks Docker's plugin pulls, upgrades and pushes, and Swarm's service creates and updates, against the list by the plugin or image they name. They used to pass unchecked.
+### Every engine at once
+
+- The tile of the remote engine in use on the **Engines** page counts its ports forwarded to this computer, with a lamp for any that are reconnecting or that the host refused. The count opens the Ports page, and reading it asks the engine nothing.
 
 ## [0.12.0] - 2026-12-29
 

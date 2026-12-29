@@ -454,7 +454,7 @@ A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH r
 
 ## Every engine at once
 
-The [Engines page](../website/content/docs/engines.md#every-engine-at-once) reads each running engine every 10 seconds while it shows, and nothing while it's hidden or closed. One read (`overview_glance`) is the container list and, while containers run, one `stats` sample; once a read has seen containers running, the next ones take both side by side, since `stats` samples CPU over about a second. The CPU and memory lines are drawn from those reads, so they cost no more calls. A search reads each running engine's images once and keeps them a minute.
+The [Engines page](../website/content/docs/engines.md#every-engine-at-once) reads each running engine every 10 seconds while it shows, and nothing while it's hidden or closed. One read (`overview_glance`) is the container list and, while containers run, one `stats` sample; once a read has seen containers running, the next ones take both side by side, since `stats` samples CPU over about a second. The CPU and memory lines are drawn from those reads, so they cost no more calls. The remote engine in use counts its forwarded ports from the window's own copy of its forwards, which the backend's `remote-ports://changed` events keep current, so the count adds no read either. A search reads each running engine's images once and keeps them a minute.
 
 | Measure | Budget | Now |
 |---|---|---|

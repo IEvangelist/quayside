@@ -12,6 +12,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call, type ActiveEngine, type ContainerState, type EngineErrorPayload, type EngineInfo, type EngineKind, type Health } from "./api";
 import type { RemoteView } from "./remoteEngines";
+import { isOpenHere, type Forward } from "./remotePorts";
 
 /** How often a running engine is glanced at while the Engines page shows. */
 export const GLANCE_INTERVAL = 10_000;
@@ -309,6 +310,26 @@ export function notSearched(
 export function searchedRows(rows: EngineRow[], skipped: { row: EngineRow }[]): EngineRow[] {
   const left = new Set(skipped.map((s) => s.row.key));
   return rows.filter((r) => !left.has(r.key));
+}
+
+// ───────────── Ports forwarded from the remote engine in use ─────────────
+
+/** What the tile of the remote engine in use says of its forwards. */
+export interface ForwardCount {
+  /** Open on this computer, as the Ports page counts them, reconnecting ones too. */
+  open: number;
+  reconnecting: number;
+  failed: number;
+}
+
+/** Counts `engine`'s forwards: only the remote engine in use has any, and switching ends them. */
+export function countForwards(forwards: Forward[], engine: string): ForwardCount {
+  const own = forwards.filter((f) => f.engine === engine);
+  return {
+    open: own.filter(isOpenHere).length,
+    reconnecting: own.filter((f) => f.state.kind === "reconnecting").length,
+    failed: own.filter((f) => f.state.kind === "failed").length,
+  };
 }
 
 // ───────────── Apps and containers on a tile ─────────────
