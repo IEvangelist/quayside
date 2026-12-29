@@ -67,7 +67,7 @@
   "src/components/LayerBrowser.tsx": 0,
   "src/components/LayerRead.tsx": 0,
   "src/components/ListStates.tsx": 0,
-  "src/components/LocalDomains.tsx": 87,
+  "src/components/LocalDomains.tsx": 0,
   "src/components/LockTag.tsx": 0,
   "src/components/LogViewer.tsx": 0,
   "src/components/McpConfirm.tsx": 8,
