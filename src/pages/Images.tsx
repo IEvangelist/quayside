@@ -11,7 +11,7 @@ import { RefreshButton } from "../components/RefreshButton";
 import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
-import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,24 +26,26 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { checkFor, hasUpdate, updateLamp, useImageUpdates, useUpdateActions, useUpdateCheck, type UpdateCheck } from "../lib/imageUpdates";
 import { fitLamp, fitWord, useImagesOs, useWindowsHost } from "../lib/windowsContainers";
-import { useT } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 
 type ImageColumn = ColumnSpec & { id: string; label: string; className: string };
 
-const IMAGE_COLUMNS: ImageColumn[] = [
-  { id: "select", label: "Select", className: "col-select", fixed: true },
-  { id: "name", label: "Image", className: "", min: 140, max: 360, grow: 1 },
-  { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200, keep: true },
-  { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
-  { id: "size", label: "Size", className: "col-size", min: 72, keep: true },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 3, keep: true },
-  { id: "used", label: "In Use", className: "col-size", min: 72, hide: 2 },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
-];
+function imageColumns(t: Translate): ImageColumn[] {
+  return [
+    { id: "select", label: t("images.columns.select", "Select"), className: "col-select", fixed: true },
+    { id: "name", label: t("images.columns.image", "Image"), className: "", min: 140, max: 360, grow: 1 },
+    { id: "tag", label: t("images.columns.tag", "Tag"), className: "col-tag", min: 72, max: 200, keep: true },
+    { id: "id", label: t("images.columns.id", "ID"), className: "col-id", min: 96, hide: 4 },
+    { id: "size", label: t("images.columns.size", "Size"), className: "col-size", min: 72, keep: true },
+    { id: "created", label: t("images.columns.created", "Created"), className: "col-created", min: 96, hide: 3, keep: true },
+    { id: "used", label: t("images.columns.used", "In Use"), className: "col-size", min: 72, hide: 2 },
+    { id: "actions", label: t("images.columns.actions", "Actions"), className: "col-actions", fixed: true },
+  ];
+}
 
 /** Once any image has been checked, the Updates column joins after Tag. */
-const UPDATE_COLUMN: ImageColumn = { id: "update", label: "Updates", className: "col-update", min: 112, max: 240, hide: 1, keep: true };
-const WITH_UPDATES: ImageColumn[] = [...IMAGE_COLUMNS.slice(0, 3), UPDATE_COLUMN, ...IMAGE_COLUMNS.slice(3)];
+const UPDATE_COLUMN: Omit<ImageColumn, "label"> = { id: "update", className: "col-update", min: 112, max: 240, hide: 1, keep: true };
+const withUpdates = (columns: ImageColumn[], label: string): ImageColumn[] => [...columns.slice(0, 3), { ...UPDATE_COLUMN, label }, ...columns.slice(3)];
 /** On Windows containers, whether each image's Windows build runs on this PC joins after Tag too. */
 const FIT_COLUMN: Omit<ImageColumn, "label"> = { id: "fit", className: "col-update", min: 112, max: 200, hide: 1, keep: true };
 const withFit = (columns: ImageColumn[], label: string) => [...columns.slice(0, 3), { ...FIT_COLUMN, label }, ...columns.slice(3)];
@@ -51,10 +53,16 @@ const withFit = (columns: ImageColumn[], label: string) => [...columns.slice(0, 
 const reference = imageReference;
 /** One row per tag: the engine lists each tag of an image separately under the same ID. */
 export const imageKey = (i: Image) => `${i.id}|${reference(i) ?? ""}`;
-const displayName = (i: Image) => {
+const displayName = (i: Image, t: Translate) => {
   const short = i.id.replace(/^sha256:/, "").slice(0, 12);
-  return reference(i) ?? (i.repository ? `${i.repository} (untagged ${short})` : `Untagged ${short}`);
+  return reference(i) ?? (i.repository ? t("images.name.untaggedRepository", "{{repository}} (untagged {{id}})", { repository: i.repository, id: short }) : t("images.name.untagged", "Untagged {{id}}", { id: short }));
 };
+
+/** The first four names, then how many more: "a, b, c, d, and 3 more". */
+function nameList(images: Image[], t: Translate) {
+  const names = images.slice(0, 4).map((i) => displayName(i, t)).join(", ");
+  return images.length > 4 ? t("images.bulk.names", "{{names}}, and {{count}} more", { names, count: images.length - 4 }) : names;
+}
 
 type ColumnId = "select" | "name" | "tag" | "fit" | "update" | "id" | "size" | "created" | "used" | "actions";
 
@@ -98,11 +106,14 @@ export function ImagesPage() {
   const bulkUpdate = async () => {
     const targets = chosen().filter((i) => hasUpdate(updateOf(i)));
     if (targets.length === 0) return;
-    const names = targets.slice(0, 4).map(displayName).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
     const ok = await confirm({
-      title: `Update ${pluralize(targets.length, "image")}?`,
-      body: `${names}. Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.`,
-      confirmLabel: `Update ${pluralize(targets.length, "Image")}`,
+      title: t("images.bulk.update.confirmTitle", { one: "Update {{count}} image?", other: "Update {{count}} images?" }, { count: targets.length }),
+      body: t(
+        "images.bulk.update.confirmBody",
+        "{{names}}. Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.",
+        { names: nameList(targets, t) },
+      ),
+      confirmLabel: t("images.bulk.update.confirmLabel", { one: "Update {{count}} Image", other: "Update {{count}} Images" }, { count: targets.length }),
       tone: "primary",
     });
     if (!ok) return;
@@ -116,36 +127,55 @@ export function ImagesPage() {
   const bulkRemove = async () => {
     const targets = chosen().filter((i) => !i.pin);
     const pinned = chosen().length - targets.length;
-    const kept = pinned ? ` ${pluralize(pinned, "pinned image")} ${pinned === 1 ? "stays" : "stay"}.` : "";
     if (targets.length === 0) {
-      notify({ tone: "warn", title: "Pinned images can't be removed", description: "Unpin them first." }, "info");
+      notify({ tone: "warn", title: t("images.bulk.remove.allPinned.title", "Pinned images can't be removed"), description: t("images.bulk.remove.allPinned.description", "Unpin them first.") }, "info");
       return;
     }
     const inUse = targets.filter((i) => (i.containers ?? 0) > 0);
-    const names = targets.slice(0, 4).map(displayName).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
     const ok = await confirm({
-      title: `Remove ${pluralize(targets.length, "image")}?`,
-      body: `${names}.${inUse.length ? ` ${pluralize(inUse.length, "image")} still in use will be refused by the engine.` : ""}${kept} You can pull them again later.`,
-      confirmLabel: `Remove ${pluralize(targets.length, "Image")}`,
+      title: t("images.bulk.remove.confirmTitle", { one: "Remove {{count}} image?", other: "Remove {{count}} images?" }, { count: targets.length }),
+      body: [
+        t("images.bulk.remove.confirmBody.names", "{{names}}.", { names: nameList(targets, t) }),
+        inUse.length ? t("images.bulk.remove.confirmBody.inUse", { one: "{{count}} image still in use will be refused by the engine.", other: "{{count}} images still in use will be refused by the engine." }, { count: inUse.length }) : "",
+        pinned ? t("images.bulk.remove.confirmBody.pinned", { one: "{{count}} pinned image stays.", other: "{{count}} pinned images stay." }, { count: pinned }) : "",
+        t("images.bulk.remove.confirmBody.pullAgain", "You can pull them again later."),
+      ]
+        .filter(Boolean)
+        .join(" "),
+      confirmLabel: t("images.bulk.remove.confirmLabel", { one: "Remove {{count}} Image", other: "Remove {{count}} Images" }, { count: targets.length }),
     });
     if (!ok) return;
     setBulkPending("remove");
     const results = await Promise.allSettled(targets.map((i) => api.remove(engine, "image", reference(i) ?? i.id)));
     setBulkPending(null);
     void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
-    const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${displayName(targets[n])}: ${(r.reason as EngineErrorPayload).message}`] : []));
+    const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${displayName(targets[n], t)}: ${(r.reason as EngineErrorPayload).message}`] : []));
     if (failed.length === 0) {
-      notify({ tone: "ok", title: `Removed ${pluralize(targets.length, "image")}` }, "success");
+      notify({ tone: "ok", title: t("images.bulk.remove.done", { one: "Removed {{count}} image", other: "Removed {{count}} images" }, { count: targets.length }) }, "success");
       selection.clear();
-    } else notify({ tone: "danger", title: `Removed ${targets.length - failed.length} of ${pluralize(targets.length, "image")}`, description: failed.join("\n") }, "failure");
+    } else
+      notify(
+        {
+          tone: "danger",
+          title: t("images.bulk.remove.partial", { one: "Removed {{removed}} of {{count}} image", other: "Removed {{removed}} of {{count}} images" }, { removed: targets.length - failed.length, count: targets.length }),
+          description: failed.join("\n"),
+        },
+        "failure",
+      );
   };
 
   const bulkSave = async () => {
     const refs = chosen().map((i) => reference(i)).filter((r): r is string => !!r);
     if (refs.length === 0) return;
-    const path = await saveDialog({ title: `Save ${pluralize(refs.length, "image")}`, defaultPath: "images.tar", filters: [{ name: "Image archive", extensions: ["tar"] }] });
+    const title = t("images.bulk.save.title", { one: "Save {{count}} image", other: "Save {{count}} images" }, { count: refs.length });
+    const path = await saveDialog({ title, defaultPath: "images.tar", filters: [{ name: t("images.bulk.save.filter", "Image archive"), extensions: ["tar"] }] });
     if (!path) return;
-    runTask(engine, `Save ${pluralize(refs.length, "image")}`, { op: "save", references: refs, path }, { title: `Saved ${pluralize(refs.length, "image")}`, action: { label: "Show in Folder", run: () => void revealItemInDir(path) } });
+    runTask(
+      engine,
+      title,
+      { op: "save", references: refs, path },
+      { title: t("images.bulk.save.done", { one: "Saved {{count}} image", other: "Saved {{count}} images" }, { count: refs.length }), action: { label: t("images.bulk.save.reveal", "Show in Folder"), run: () => void revealItemInDir(path) } },
+    );
     setActivityOpen(true);
   };  const pruneDangling = usePrune("danglingImages");
   const pruneUnused = usePrune("unusedImages");
@@ -191,21 +221,21 @@ export function ImagesPage() {
   }, [all, list.filter, list.query, list.sort, updates.data, fits.data]);
 
   const menuFor = (i: Image) => [
-    { id: "run", label: "Run…", icon: PlayIcon },
-    { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
+    { id: "run", label: t("images.menu.runEllipsis", "Run…"), icon: PlayIcon },
+    { id: "pull", label: t("images.menu.pullAgain", "Pull Again"), icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : t("images.menu.untagged", "Untagged") },
     hasUpdate(updateOf(i))
-      ? { id: "review-update", label: "Review Update", icon: CircleArrowUp }
-      : { id: "check-update", label: "Check for Update", icon: CircleArrowUp, disabled: !reference(i) || checking, hint: reference(i) ? undefined : "Untagged" },
-    { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
+      ? { id: "review-update", label: t("images.menu.reviewUpdate", "Review Update"), icon: CircleArrowUp }
+      : { id: "check-update", label: t("images.menu.checkUpdate", "Check for Update"), icon: CircleArrowUp, disabled: !reference(i) || checking, hint: reference(i) ? undefined : t("images.menu.untagged", "Untagged") },
+    { id: "copy", label: reference(i) ? t("images.menu.copyReference", "Copy Reference") : t("images.menu.copyId", "Copy ID"), icon: Copy },
     ...imageActions.menuFor(reference(i)).map((a, n) => (n === 0 ? { ...a, separatorBefore: true } : a)),
     { ...pinMenuItem(i), separatorBefore: true },
     {
       id: "remove",
-      label: "Remove…",
+      label: t("images.menu.removeEllipsis", "Remove…"),
       icon: Trash,
       danger: true,
       disabled: !!i.pin || (i.containers ?? 0) > 0,
-      hint: i.pin ? "Pinned" : (i.containers ?? 0) > 0 ? "In use" : undefined,
+      hint: i.pin ? t("images.menu.pinned", "Pinned") : (i.containers ?? 0) > 0 ? t("images.menu.inUse", "In use") : undefined,
     },
   ];
 
@@ -218,15 +248,15 @@ export function ImagesPage() {
     if (id === "check-update" && reference(i)) void checkUpdates([reference(i)!], true);
     if (id === "copy") {
       await navigator.clipboard.writeText(reference(i) ?? i.id);
-      notify({ tone: "ok", title: `Copied ${reference(i) ? "reference" : "ID"}` }, "info");
+      notify({ tone: "ok", title: reference(i) ? t("images.copied.reference", "Copied reference") : t("images.copied.id", "Copied ID") }, "info");
     }
     if (id === "remove") {
       const ok = await confirm({
-        title: `Remove ${displayName(i)}?`,
-        body: `The image is deleted from ${activeInfo?.displayName}. You can pull it again later if it's still published to its registry.`,
-        confirmLabel: "Remove Image",
+        title: t("images.remove.confirmTitle", "Remove {{name}}?", { name: displayName(i, t) }),
+        body: t("images.remove.confirmBody", "The image is deleted from {{engine}}. You can pull it again later if it's still published to its registry.", { engine: String(activeInfo?.displayName) }),
+        confirmLabel: t("images.remove.confirmLabel", "Remove Image"),
       });
-      if (ok) remove.mutate({ id: reference(i) ?? i.id, name: displayName(i) });
+      if (ok) remove.mutate({ id: reference(i) ?? i.id, name: displayName(i, t) });
     }
   };
 
@@ -234,91 +264,97 @@ export function ImagesPage() {
     const ok = await confirm(
       kind === "dangling"
         ? {
-            title: `Remove ${pluralize(dangling, "untagged image")}?`,
-            body: "Images with no name or tag are deleted. Tagged images and anything a container uses are kept.",
-            confirmLabel: "Remove Untagged Images",
+            title: t("images.cleanUp.dangling.confirmTitle", { one: "Remove {{count}} untagged image?", other: "Remove {{count}} untagged images?" }, { count: dangling }),
+            body: t("images.cleanUp.dangling.confirmBody", "Images with no name or tag are deleted. Tagged images and anything a container uses are kept."),
+            confirmLabel: t("images.cleanUp.dangling.confirmLabel", "Remove Untagged Images"),
           }
         : {
-            title: "Remove every unused image?",
-            body: "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them.",
-            confirmLabel: "Remove Unused Images",
+            title: t("images.cleanUp.unused.confirmTitle", "Remove every unused image?"),
+            body: t("images.cleanUp.unused.confirmBody", "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them."),
+            confirmLabel: t("images.cleanUp.unused.confirmLabel", "Remove Unused Images"),
           },
     );
     if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
   };
 
+  const baseColumns = useMemo(() => imageColumns(t), [t]);
+  const updateColumns = useMemo(() => withUpdates(baseColumns, t("images.columns.updates", "Updates")), [baseColumns, t]);
   const layout = useColumnLayout(
     "images",
-    engine === "windows" ? withFit(showUpdates ? WITH_UPDATES : IMAGE_COLUMNS, t("images.runsHere", "Runs Here")) : showUpdates ? WITH_UPDATES : IMAGE_COLUMNS,
+    engine === "windows" ? withFit(showUpdates ? updateColumns : baseColumns, t("images.runsHere", "Runs Here")) : showUpdates ? updateColumns : baseColumns,
     visible,
   );
   const columns = layout.columns;
   const available = all.filter((i) => hasUpdate(updateOf(i))).length;
-  const checkLabel = checkProgress ? (checkProgress.total ? `Checking ${checkProgress.done} of ${checkProgress.total}…` : "Checking…") : "Check for Updates";
+  const checkLabel = checkProgress
+    ? checkProgress.total
+      ? t("images.check.progress", "Checking {{done}} of {{total}}…", { done: checkProgress.done, total: checkProgress.total })
+      : t("images.check.started", "Checking…")
+    : t("images.check.label", "Check for Updates");
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Images</PageHeading>
+          <PageHeading>{t("images.title", "Images")}</PageHeading>
           {data && (
             <span className="page-meta">
-              {pluralize(all.length, "image")} · {formatBytes(totalSize)}
+              {t("images.count", { one: "{{count}} image", other: "{{count}} images" }, { count: all.length })} · {formatBytes(totalSize)}
             </span>
           )}
         </div>
         <div className="header-actions">
           <RefreshButton list="images" />
           <ActionMenu
-            label="Clean up images"
+            label={t("images.cleanUp.label", "Clean up images")}
             actions={[
-              { id: "dangling", label: "Remove Untagged Images…", disabled: dangling === 0 },
-              { id: "unused", label: "Remove Unused Images…", danger: true },
+              { id: "dangling", label: t("images.cleanUp.dangling.menu", "Remove Untagged Images…"), disabled: dangling === 0 },
+              { id: "unused", label: t("images.cleanUp.unused.menu", "Remove Unused Images…"), danger: true },
             ]}
             onAction={(id) => void cleanUp(id as "dangling" | "unused")}
             trigger={
               <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
                 <Eraser size={16} aria-hidden="true" />
-                <span className="btn-label">Clean Up</span>
+                <span className="btn-label">{t("images.cleanUp.button", "Clean Up")}</span>
               </AriaButton>
             }
           />
           <Button icon={CircleArrowUp} isPending={checking} isDisabled={all.every((i) => !reference(i))} onPress={() => void checkUpdates(null, true)}>
             {checkLabel}
           </Button>
-          <ButtonGroup label="Get images">
+          <ButtonGroup label={t("images.getImages", "Get images")}>
             <ActionMenu
-              label="Import images"
+              label={t("images.import.label", "Import images")}
               actions={importMenu}
               onAction={(id) => void (id === "load" ? imageActions.load() : imageActions.importFilesystem())}
               trigger={
                 <AriaButton className="btn">
                   <FolderInput size={16} aria-hidden="true" />
-                  <span className="btn-label">Import</span>
+                  <span className="btn-label">{t("images.import.button", "Import")}</span>
                 </AriaButton>
               }
             />
             <Button icon={Hammer} onPress={() => openBuild()}>
-              Build…
+              {t("images.build", "Build…")}
             </Button>
           </ButtonGroup>
           <Button variant="primary" icon={Download} onPress={() => openPull()}>
-            Pull Image
+            {t("images.pull", "Pull Image")}
           </Button>
         </div>
       </header>
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter images" value={list.query} onChange={list.setQuery} placeholder="Filter by name, tag or ID…" />
+          <SearchFilter label={t("images.filter.label", "Filter images")} value={list.query} onChange={list.setQuery} placeholder={t("images.filter.placeholder", "Filter by name, tag or ID…")} />
           <Segmented
-            label="Show"
+            label={t("images.show.label", "Show")}
             value={list.filter as "all" | "used" | "unused" | "updates"}
             onChange={list.setFilter}
             options={[
-              { id: "all", label: "All" },
-              { id: "used", label: "In Use" },
-              { id: "unused", label: "Unused" },
-              { id: "updates", label: available ? `Has Update (${available})` : "Has Update" },
+              { id: "all", label: t("images.show.all", "All") },
+              { id: "used", label: t("images.show.used", "In Use") },
+              { id: "unused", label: t("images.show.unused", "Unused") },
+              { id: "updates", label: available ? t("images.show.updatesCount", "Has Update ({{count}})", { count: available }) : t("images.show.updates", "Has Update") },
             ]}
           />
         </div>
@@ -327,19 +363,25 @@ export function ImagesPage() {
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         {list.filter === "updates" && !list.query && visible.length === 0 && all.length > 0 && !isPending && !error ? (
           <EmptyState
-            title={checking ? "Checking for updates…" : updates.data?.checkedMs ? "Every image is up to date" : "Not checked yet"}
+            title={
+              checking
+                ? t("images.updates.checking", "Checking for updates…")
+                : updates.data?.checkedMs
+                  ? t("images.updates.upToDate", "Every image is up to date")
+                  : t("images.updates.notChecked", "Not checked yet")
+            }
             actions={
               <>
                 <Button variant="primary" icon={CircleArrowUp} isPending={checking} onPress={() => void checkUpdates(null, true)}>
                   {checkLabel}
                 </Button>
-                <Button onPress={list.clear}>Show All Images</Button>
+                <Button onPress={list.clear}>{t("images.updates.showAll", "Show All Images")}</Button>
               </>
             }
           >
             {updates.data?.checkedMs
-              ? `No tag has a newer image published, as of ${formatRelative(updates.data.checkedMs / 1000, now)}.`
-              : "Quayside asks each image's registry for the digest its tag points at now and compares it with yours. Nothing is downloaded."}
+              ? t("images.updates.noneNewer", "No tag has a newer image published, as of {{when}}.", { when: formatRelative(updates.data.checkedMs / 1000, now) })
+              : t("images.updates.howItWorks", "Quayside asks each image's registry for the digest its tag points at now and compares it with yours. Nothing is downloaded.")}
           </EmptyState>
         ) : (
         <ListStates
@@ -355,21 +397,27 @@ export function ImagesPage() {
           empty={
             <EmptyState
               art={<ContainerArt />}
-              title="No images yet"
+              title={t("images.list.empty.title", "No images yet")}
               actions={
                 <Button variant="primary" icon={Download} onPress={() => openPull()}>
-                  Pull Image
+                  {t("images.pull", "Pull Image")}
                 </Button>
               }
             >
-              Pull an image from Docker Hub or any registry, or build one with{" "}
-              <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} build</span>.
+              <T
+                id="images.list.empty.body"
+                message="Pull an image from Docker Hub or any registry, or build one with {{command}}."
+                values={{
+                  // i18n-ignore: a command
+                  command: <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} build</span>,
+                }}
+              />
             </EmptyState>
           }
         >
           <TableFrame {...layout.containerProps}>
             <Table
-              aria-label="Images"
+              aria-label={t("images.title", "Images")}
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
@@ -379,11 +427,11 @@ export function ImagesPage() {
                 if (i) navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}`);
               }}
             >
-              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps, t]}>
                 {(col) =>
                   col.id === "select" ? (
                     <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className}>
-                      <SelectCheckbox label="Select all images" />
+                      <SelectCheckbox label={t("images.list.selectAll", "Select all images")} />
                     </SortableColumn>
                   ) : (
                   <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
@@ -392,34 +440,34 @@ export function ImagesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress, fits.data, hyperv]}>
+              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress, fits.data, hyperv, t]}>
                 {(i) => (
-                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress, fits.data, hyperv]} className="react-aria-Row row-enter">
+                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress, fits.data, hyperv, t]} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "select":
                           return (
                             <Cell>
-                              <SelectCheckbox label={`Select ${displayName(i)}`} />
+                              <SelectCheckbox label={t("images.row.select", "Select {{name}}", { name: displayName(i, t) })} />
                             </Cell>
                           );
                         case "name":
                           return (
-                            <Cell textValue={displayName(i)}>
+                            <Cell textValue={displayName(i, t)}>
                               <span className="image-name-cell">
                               <Link
                                 className={i.repository ? "cell-title cell-link image-name" : "cell-title cell-link subtle"}
                                 href={`/images/${encodeURIComponent(reference(i) ?? i.id)}`}
                                 translate="no"
-                                aria-label={`View details for ${displayName(i)}`}
+                                aria-label={t("images.row.details", "View details for {{name}}", { name: displayName(i, t) })}
                               >
                                 {i.repository ? (
-                                  <span title={displayName(i)}>
+                                  <span title={displayName(i, t)}>
                                     <span className="image-registry">{splitRegistry(i.repository)[0]}</span>
                                     {splitRegistry(i.repository)[1]}
                                   </span>
                                 ) : (
-                                  "Untagged"
+                                  t("images.row.untagged", "Untagged")
                                 )}
                               </Link>
                               <PinMark image={i} />
@@ -428,7 +476,7 @@ export function ImagesPage() {
                           );
                         case "tag":
                           return (
-                            <Cell textValue={i.tag ?? "none"}>
+                            <Cell textValue={i.tag ?? t("images.row.noTag", "none")}>
                               {i.tag ? (
                                 <span className="tag-chip mono" translate="no" title={i.tag}>
                                   {i.tag}
@@ -457,11 +505,15 @@ export function ImagesPage() {
                           const c = updateOf(i);
                           const lamp = reference(i) ? updateLamp(c, checking && (!checkProgress?.refs || checkProgress.refs.includes(reference(i)!)), now) : null;
                           return (
-                            <Cell textValue={lamp ? `${lamp.spec.label}${lamp.detail ? `, ${lamp.detail}` : ""}` : "Not checked"}>
+                            <Cell textValue={lamp ? `${lamp.spec.label}${lamp.detail ? `, ${lamp.detail}` : ""}` : t("images.row.notChecked", "Not checked")}>
                               {lamp ? (
                                 <span className="update-cell" title={lamp.title}>
                                   {hasUpdate(c) ? (
-                                    <Link className="update-cell-link" href={`/images/${encodeURIComponent(reference(i)!)}?tab=updates`} aria-label={`${lamp.spec.label} for ${displayName(i)}, review it`}>
+                                    <Link
+                                      className="update-cell-link"
+                                      href={`/images/${encodeURIComponent(reference(i)!)}?tab=updates`}
+                                      aria-label={t("images.row.reviewUpdate", "{{status}} for {{name}}, review it", { status: lamp.spec.label, name: displayName(i, t) })}
+                                    >
                                       <Lamp spec={lamp.spec} />
                                     </Link>
                                   ) : (
@@ -485,8 +537,8 @@ export function ImagesPage() {
                           return <Cell className="react-aria-Cell num">{formatBytes(i.sizeBytes)}</Cell>;
                         case "created":
                           return (
-                            <Cell textValue={formatDateTime(i.createdAt) || "Unknown"}>
-                              <span className="muted num" title={formatDateTime(i.createdAt) || "Unknown"}>
+                            <Cell textValue={formatDateTime(i.createdAt) || t("images.row.createdUnknown", "Unknown")}>
+                              <span className="muted num" title={formatDateTime(i.createdAt) || t("images.row.createdUnknown", "Unknown")}>
                                 {formatRelative(i.createdAt, now)}
                               </span>
                             </Cell>
@@ -494,20 +546,30 @@ export function ImagesPage() {
                         case "used":
                           return (
                             <Cell className="react-aria-Cell num">
-                              {(i.containers ?? 0) > 0 ? pluralize(i.containers ?? 0, "container") : <span className="subtle">Unused</span>}
+                              {(i.containers ?? 0) > 0 ? (
+                                t("images.row.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count: i.containers ?? 0 })
+                              ) : (
+                                <span className="subtle">{t("images.row.unused", "Unused")}</span>
+                              )}
                             </Cell>
                           );
                         default:
                           return (
                             <Cell>
                               <span className="cell-actions">
-                                <IconButton size="sm" label={`Run ${displayName(i)}`} tooltip="Run" icon={PlayIcon} onPress={() => setRunImage(reference(i) ?? i.id)} />
+                                <IconButton
+                                  size="sm"
+                                  label={t("images.row.run", "Run {{name}}", { name: displayName(i, t) })}
+                                  tooltip={t("images.row.runTooltip", "Run")}
+                                  icon={PlayIcon}
+                                  onPress={() => setRunImage(reference(i) ?? i.id)}
+                                />
                                 <ActionMenu
-                                  label={`Actions for ${displayName(i)}`}
+                                  label={t("images.row.actions", "Actions for {{name}}", { name: displayName(i, t) })}
                                   actions={menuFor(i)}
                                   onAction={(id) => void onAction(i, id)}
                                   trigger={
-                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${displayName(i)}`}>
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("images.row.moreActions", "More actions for {{name}}", { name: displayName(i, t) })}>
                                       <Ellipsis size={16} aria-hidden="true" />
                                     </AriaButton>
                                   }
@@ -528,14 +590,14 @@ export function ImagesPage() {
       <SelectionBar count={selection.count} noun="image" onClear={selection.clear}>
         {showUpdates && (
           <Button size="sm" icon={CircleArrowUp} isPending={bulkPending === "update"} isDisabled={!!bulkPending || !chosen().some((i) => hasUpdate(updateOf(i)))} onPress={() => void bulkUpdate()}>
-            Update…
+            {t("images.bulk.update.button", "Update…")}
           </Button>
         )}
         <Button size="sm" icon={Download} isDisabled={!!bulkPending || chosen().every((i) => !reference(i))} onPress={() => void bulkSave()}>
-          Save to File…
+          {t("images.bulk.save.button", "Save to File…")}
         </Button>
         <Button size="sm" icon={Trash} isPending={bulkPending === "remove"} isDisabled={!!bulkPending} onPress={() => void bulkRemove()}>
-          Remove…
+          {t("images.bulk.remove.button", "Remove…")}
         </Button>
       </SelectionBar>
       <RunDialog image={runImage} onClose={() => setRunImage(null)} />

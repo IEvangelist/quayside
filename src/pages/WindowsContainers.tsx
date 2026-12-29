@@ -37,6 +37,7 @@ import { api, toEngineError, type EngineErrorPayload } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
 import { useEngine } from "../lib/engine";
 import { useFeatures, isOn } from "../lib/features";
+import { T, useT } from "../lib/i18n";
 import type { StepStatus } from "../lib/netdiag";
 import { platform } from "../lib/platform";
 import { useUi } from "../lib/ui";
@@ -56,17 +57,20 @@ import {
 
 const STEP_STATUS: Record<StepLamp, StepStatus> = { ok: "pass", todo: "pending", warn: "warn", fail: "fail", off: "skipped" };
 
+// i18n-ignore-start: Windows Server's release names, which aren't translated
 /** The base images most Windows apps build on, newest first, each with what it means here. */
 const BASES = [
   { release: "Windows Server 2025", tag: "ltsc2025", build: 26100 },
   { release: "Windows Server 2022", tag: "ltsc2022", build: 20348 },
   { release: "Windows Server 2019", tag: "ltsc2019", build: 17763 },
 ];
+// i18n-ignore-end
 
 type Run = { phase: "idle" } | { phase: "running"; what: "setup" | "remove"; step: string | null; line: string } | { phase: "failed"; error: EngineErrorPayload };
 
 /** A step of the setup timeline, in the shared step styles: its lamp, its sentence and, opened, the facts Quayside read. */
 function SetupRow({ step, index, running, open, onToggle }: { step: SetupStep; index: number; running: boolean; open: boolean; onToggle: () => void }) {
+  const t = useT();
   const status: StepStatus = running ? "running" : STEP_STATUS[step.lamp];
   return (
     <li className="step trace-step" data-status={status} data-open={open || undefined}>
@@ -81,7 +85,7 @@ function SetupRow({ step, index, running, open, onToggle }: { step: SetupStep; i
       </AriaButton>
       {open && (
         <div className="trace-detail">
-          <dl className="win-facts" aria-label={`What Quayside read for ${step.title}`}>
+          <dl className="win-facts" aria-label={t("windowsContainers.page.steps.facts", "What Quayside read for {{step}}", { step: step.title })}>
             {step.evidence.map((f) => (
               <div key={f.label} className="win-fact">
                 <dt>{f.label}</dt>
@@ -114,13 +118,14 @@ function Tick({ isSelected, onChange, children }: { isSelected: boolean; onChang
 
 /** What Set Up changes, said before anything happens, with the button that does it. */
 function ApprovalCard({ status, onSetUp }: { status: WindowsStatus; onSetUp: (hyperv: boolean) => void }) {
+  const t = useT();
   const [hyperv, setHyperv] = useState(false);
   const changes = [...status.changes, ...(hyperv && status.hypervChange ? [status.hypervChange] : [])];
   const restart = changes.some((c) => c.restart);
   return (
     <section className="assist-approval win-approval" aria-labelledby="win-approval-title">
       <h2 className="assist-approval-title" id="win-approval-title">
-        What Set Up changes
+        {t("windowsContainers.page.approval.title", "What Set Up changes")}
       </h2>
       <ol className="win-changes">
         {changes.map((c) => (
@@ -128,23 +133,24 @@ function ApprovalCard({ status, onSetUp }: { status: WindowsStatus; onSetUp: (hy
             {c.admin ? <ShieldCheck size={16} aria-hidden="true" className="win-change-icon" /> : <Download size={16} aria-hidden="true" className="win-change-icon" />}
             <span className="win-change-text">{c.text}</span>
             <span className="win-change-tags">
-              {c.admin && <span className="labs-chip stencil win-chip">Administrator</span>}
-              {c.restart && <span className="labs-chip stencil win-chip" data-restart="">Restart</span>}
+              {c.admin && <span className="labs-chip stencil win-chip">{t("windowsContainers.page.approval.admin", "Administrator")}</span>}
+              {c.restart && <span className="labs-chip stencil win-chip" data-restart="">{t("windowsContainers.page.approval.restart", "Restart")}</span>}
             </span>
           </li>
         ))}
       </ol>
       {status.hypervChange && (
         <Tick isSelected={hyperv} onChange={setHyperv}>
-          Also turn on Hyper-V, so images built for older Windows run too, with Hyper-V isolation. Windows restarts to finish.
+          {t("windowsContainers.page.approval.hyperv", "Also turn on Hyper-V, so images built for older Windows run too, with Hyper-V isolation. Windows restarts to finish.")}
         </Tick>
       )}
       <p className="assist-disclaimer">
-        Windows asks for administrator approval once, for everything marked Administrator. Nothing changes until you approve.{restart ? " Windows then has to restart before the engine can start." : ""}
+        {t("windowsContainers.page.approval.disclaimer", "Windows asks for administrator approval once, for everything marked Administrator. Nothing changes until you approve.")}
+        {restart ? ` ${t("windowsContainers.page.approval.restartNote", "Windows then has to restart before the engine can start.")}` : ""}
       </p>
       <div className="assist-actions">
         <Button variant="primary" icon={ShieldCheck} onPress={() => onSetUp(hyperv)}>
-          Set Up
+          {t("windowsContainers.page.approval.setUp", "Set Up")}
         </Button>
       </div>
     </section>
@@ -153,8 +159,9 @@ function ApprovalCard({ status, onSetUp }: { status: WindowsStatus; onSetUp: (hy
 
 /** Which of the usual base images run here, and how, from this PC's build. */
 function Fits({ status }: { status: WindowsStatus }) {
+  const t = useT();
   return (
-    <ul className="win-fits" aria-label="Which Windows base images run on this PC">
+    <ul className="win-fits" aria-label={t("windowsContainers.page.fit.list", "Which Windows base images run on this PC")}>
       {BASES.map((b) => {
         const read = fit(status.host, "windows", null, b.build);
         return (
@@ -162,6 +169,7 @@ function Fits({ status }: { status: WindowsStatus }) {
             <span className="win-fit-name">
               <strong>{b.release}</strong>
               <code className="mono subtle" translate="no">
+                {/* i18n-ignore: an image reference */}
                 mcr.microsoft.com/windows/servercore:{b.tag}
               </code>
             </span>
@@ -175,20 +183,27 @@ function Fits({ status }: { status: WindowsStatus }) {
 }
 
 function EngineFacts({ status }: { status: WindowsStatus }) {
+  const t = useT();
   const e = status.engine;
-  const facts: [LucideIcon, string, string, boolean?][] = [
-    [Package, "Version", e.installed ? `Docker ${e.installed}` : `Docker ${e.pinned}, when set up`],
-    [Route, "Pipe", e.pipe, true],
-    [KeyRound, "Service", e.service],
-    [FolderLock, "Programs", e.programDir, true],
-    [HardDrive, "Images and volumes", e.dataRoot, true],
-    ...(e.account ? ([[UserRound, "Account", e.account]] as [LucideIcon, string, string][]) : []),
+  const facts: [string, LucideIcon, string, string, boolean?][] = [
+    [
+      "version",
+      Package,
+      t("windowsContainers.page.engine.version", "Version"),
+      // i18n-ignore: a product name and its version
+      e.installed ? `Docker ${e.installed}` : t("windowsContainers.page.engine.pinned", "Docker {{version}}, when set up", { version: e.pinned }),
+    ],
+    ["pipe", Route, t("windowsContainers.page.engine.pipe", "Pipe"), e.pipe, true],
+    ["service", KeyRound, t("windowsContainers.page.engine.service", "Service"), e.service],
+    ["programs", FolderLock, t("windowsContainers.page.engine.programs", "Programs"), e.programDir, true],
+    ["data", HardDrive, t("windowsContainers.page.engine.data", "Images and volumes"), e.dataRoot, true],
+    ...(e.account ? ([["account", UserRound, t("windowsContainers.page.engine.account", "Account"), e.account]] as [string, LucideIcon, string, string][]) : []),
   ];
   return (
-    <Facts label="About Quayside's Windows engine">
-      {facts.map(([icon, label, value, wide]) => (
-        <Fact key={label} icon={icon} label={label} wide={wide}>
-          <span className={label === "Version" || label === "Account" ? undefined : "mono"} translate="no">
+    <Facts label={t("windowsContainers.page.engine.label", "About Quayside's Windows engine")}>
+      {facts.map(([key, icon, label, value, wide]) => (
+        <Fact key={key} icon={icon} label={label} wide={wide}>
+          <span className={key === "version" || key === "account" ? undefined : "mono"} translate="no">
             {value}
           </span>
         </Fact>
@@ -198,6 +213,7 @@ function EngineFacts({ status }: { status: WindowsStatus }) {
 }
 
 function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: () => Promise<void>; checking: boolean }) {
+  const t = useT();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { active, select, refresh } = useEngine();
@@ -219,7 +235,12 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
   };
 
   const job = (what: "setup" | "remove", title: string, start: (jobId: string, onLine: (step: string | null, line: string) => void) => Promise<WindowsStatus>) => {
-    setRun({ phase: "running", what, step: null, line: what === "setup" ? "Starting…" : "Removing…" });
+    setRun({
+      phase: "running",
+      what,
+      step: null,
+      line: what === "setup" ? t("windowsContainers.page.progress.starting", "Starting…") : t("windowsContainers.page.progress.removing", "Removing…"),
+    });
     runTask("windows", title, (jobId, onOutput) =>
       start(jobId, (step, line) => {
         onOutput(line);
@@ -239,15 +260,24 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
     );
   };
 
-  const setUp = (hyperv: boolean) => job("setup", "Set up Windows containers", (jobId, onLine) => windowsApi.setup(jobId, hyperv, (p) => onLine(p.step, p.line)));
-  const remove = (data: boolean) => job("remove", "Remove Windows containers", (jobId, onLine) => windowsApi.remove(jobId, data, (p) => onLine(p.step, p.line)));
+  const setUp = (hyperv: boolean) =>
+    job("setup", t("windowsContainers.page.job.setUp", "Set up Windows containers"), (jobId, onLine) => windowsApi.setup(jobId, hyperv, (p) => onLine(p.step, p.line)));
+  const remove = (data: boolean) =>
+    job("remove", t("windowsContainers.page.job.remove", "Remove Windows containers"), (jobId, onLine) => windowsApi.remove(jobId, data, (p) => onLine(p.step, p.line)));
 
   const service = async (start: boolean) => {
     setBusy(start ? "start" : "stop");
     try {
       settle(await windowsApi.service(start));
     } catch (e) {
-      notify({ tone: "danger", title: start ? "Couldn't start the Windows engine" : "Couldn't stop the Windows engine", description: toEngineError(e).message }, "failure");
+      notify(
+        {
+          tone: "danger",
+          title: start ? t("windowsContainers.page.service.startFailed", "Couldn't start the Windows engine") : t("windowsContainers.page.service.stopFailed", "Couldn't stop the Windows engine"),
+          description: toEngineError(e).message,
+        },
+        "failure",
+      );
     } finally {
       setBusy(null);
     }
@@ -261,15 +291,20 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
       await select("windows");
       navigate("/containers");
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't switch to Windows containers", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("windowsContainers.page.use.failed", "Couldn't switch to Windows containers"), description: toEngineError(e).message }, "failure");
     } finally {
       setBusy(null);
     }
   };
 
   const restartWindows = async () => {
-    const ok = await confirm({ title: "Restart Windows now?", body: "Windows finishes turning on its Containers feature as it starts again. Save your work in other apps first.", confirmLabel: "Restart", tone: "primary" });
-    if (ok) await api.hostRestart().catch((e: unknown) => notify({ tone: "danger", title: "Couldn't restart Windows", description: toEngineError(e).message }, "failure"));
+    const ok = await confirm({
+      title: t("windowsContainers.page.restart.title", "Restart Windows now?"),
+      body: t("windowsContainers.page.restart.body", "Windows finishes turning on its Containers feature as it starts again. Save your work in other apps first."),
+      confirmLabel: t("windowsContainers.page.restart.confirm", "Restart"),
+      tone: "primary",
+    });
+    if (ok) await api.hostRestart().catch((e: unknown) => notify({ tone: "danger", title: t("windowsContainers.page.restart.failed", "Couldn't restart Windows"), description: toEngineError(e).message }, "failure"));
   };
 
   const actions = (() => {
@@ -278,24 +313,24 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
       case "ready":
         return inUse ? null : (
           <Button size="sm" variant="primary" icon={Play} isPending={busy === "use"} onPress={() => void use()}>
-            Use Windows Containers
+            {t("windowsContainers.page.use.label", "Use Windows Containers")}
           </Button>
         );
       case "stopped":
         return (
           <>
             <Button size="sm" variant="primary" icon={Play} isPending={busy === "use"} onPress={() => void use()}>
-              Use Windows Containers
+              {t("windowsContainers.page.use.label", "Use Windows Containers")}
             </Button>
             <Button size="sm" icon={Play} isPending={busy === "start"} onPress={() => void service(true)}>
-              Start Service
+              {t("windowsContainers.page.service.start", "Start Service")}
             </Button>
           </>
         );
       case "restart":
         return (
           <Button size="sm" variant="primary" icon={RotateCw} onPress={() => void restartWindows()}>
-            Restart Windows…
+            {t("windowsContainers.page.restart.label", "Restart Windows…")}
           </Button>
         );
       default:
@@ -320,14 +355,23 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
         )}
       </Banner>
       {run.phase === "failed" && (
-        <Banner tone="danger" icon={CircleX} title={run.error.message} actions={<Button size="sm" onPress={() => setRun({ phase: "idle" })}>Dismiss</Button>}>
+        <Banner
+          tone="danger"
+          icon={CircleX}
+          title={run.error.message}
+          actions={
+            <Button size="sm" onPress={() => setRun({ phase: "idle" })}>
+              {t("windowsContainers.page.dismiss", "Dismiss")}
+            </Button>
+          }
+        >
           {run.error.detail && <p className="mono win-detail">{run.error.detail}</p>}
         </Banner>
       )}
       {offerSetUp && <ApprovalCard status={status} onSetUp={setUp} />}
 
-      <Section id="win-steps" title="Setup">
-        <ol className="steps trace-steps" aria-label="Setting up Windows containers" aria-busy={!!running || undefined}>
+      <Section id="win-steps" title={t("windowsContainers.page.steps.title", "Setup")}>
+        <ol className="steps trace-steps" aria-label={t("windowsContainers.page.steps.label", "Setting up Windows containers")} aria-busy={!!running || undefined}>
           {status.steps.map((step, i) => {
             const open = toggled[step.id] ?? step.lamp === "fail";
             return (
@@ -337,7 +381,7 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
                 index={i + 1}
                 running={running?.what === "setup" && running.step === step.id}
                 open={open}
-                onToggle={() => setToggled((t) => ({ ...t, [step.id]: !open }))}
+                onToggle={() => setToggled((was) => ({ ...was, [step.id]: !open }))}
               />
             );
           })}
@@ -345,11 +389,16 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
       </Section>
 
       {status.process && (
-        <Section id="win-fit" title="Which images run here">
+        <Section id="win-fit" title={t("windowsContainers.page.fit.title", "Which images run here")}>
           <p className="setting-hint win-fit-intro">
-            Process isolation shares this PC's kernel, so an image has to be built for {status.host.product}'s build, {status.host.build}, or one Windows lets it run.
-            Hyper-V isolation gives each container a small VM with the image's own kernel, so older builds run too{status.hyperv ? "" : ", once Hyper-V is on"}. Images and
-            Explore say this for every Windows image.
+            {t("windowsContainers.page.fit.process", "Process isolation shares this PC's kernel, so an image has to be built for {{product}}'s build, {{build}}, or one Windows lets it run.", {
+              product: status.host.product,
+              build: String(status.host.build),
+            })}{" "}
+            {status.hyperv
+              ? t("windowsContainers.page.fit.hypervOn", "Hyper-V isolation gives each container a small VM with the image's own kernel, so older builds run too.")
+              : t("windowsContainers.page.fit.hypervOff", "Hyper-V isolation gives each container a small VM with the image's own kernel, so older builds run too, once Hyper-V is on.")}{" "}
+            {t("windowsContainers.page.fit.everywhere", "Images and Explore say this for every Windows image.")}
           </p>
           <Fits status={status} />
         </Section>
@@ -358,24 +407,24 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
       {!status.process ? null : (
         <Section
           id="win-engine"
-          title="The engine"
+          title={t("windowsContainers.page.engine.title", "The engine")}
           actions={
             removable && !running ? (
               <>
                 {v.kind === "ready" && (
                   <Button size="sm" icon={Square} isPending={busy === "stop"} isDisabled={inUse} onPress={() => void service(false)}>
-                    Stop Service
+                    {t("windowsContainers.page.service.stop", "Stop Service")}
                   </Button>
                 )}
                 <Button size="sm" variant="quiet" icon={Trash2} isDisabled={inUse} onPress={() => setRemoving(true)}>
-                  Remove…
+                  {t("windowsContainers.page.remove.label", "Remove…")}
                 </Button>
               </>
             ) : null
           }
         >
           <EngineFacts status={status} />
-          {inUse && removable && <p className="setting-hint">Windows containers are the engine in use. Switch to another engine to stop or remove them.</p>}
+          {inUse && removable && <p className="setting-hint">{t("windowsContainers.page.engine.inUse", "Windows containers are the engine in use. Switch to another engine to stop or remove them.")}</p>}
         </Section>
       )}
 
@@ -383,15 +432,23 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
         isOpen={removing}
         onOpenChange={setRemoving}
         options={{
-          title: "Remove Windows containers?",
-          confirmLabel: deleteData ? "Remove with Data" : "Remove",
+          title: t("windowsContainers.page.remove.title", "Remove Windows containers?"),
+          confirmLabel: deleteData ? t("windowsContainers.page.remove.confirmData", "Remove with Data") : t("windowsContainers.page.remove.confirm", "Remove"),
           body: (
             <div className="win-remove">
               <p>
-                Quayside removes the service {status.engine.service} and the engine's programs, behind one administrator prompt. Windows' Containers feature stays on, since other programs may use it.
+                {t(
+                  "windowsContainers.page.remove.body",
+                  "Quayside removes the service {{service}} and the engine's programs, behind one administrator prompt. Windows' Containers feature stays on, since other programs may use it.",
+                  { service: status.engine.service },
+                )}
               </p>
               <Tick isSelected={deleteData} onChange={setDeleteData}>
-                Also delete its images, containers and volumes in <span className="mono">{status.engine.dataRoot}</span>
+                <T
+                  id="windowsContainers.page.remove.deleteData"
+                  message="Also delete its images, containers and volumes in {{path}}"
+                  values={{ path: <span className="mono">{status.engine.dataRoot}</span> }}
+                />
               </Tick>
             </div>
           ),
@@ -400,7 +457,7 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
       />
       <div className="win-foot">
         <Button size="sm" variant="quiet" icon={RefreshCw} isPending={checking} isDisabled={!!running} onPress={() => void refetch()}>
-          Check Again
+          {t("windowsContainers.page.check.again", "Check Again")}
         </Button>
       </div>
     </>
@@ -409,6 +466,7 @@ function Setup({ status, refetch, checking }: { status: WindowsStatus; refetch: 
 
 /** Windows containers: the setup timeline, what Set Up changes, which images run here and the engine itself. */
 export function WindowsContainersPage() {
+  const t = useT();
   const features = useFeatures();
   const on = platform === "windows" && isOn(features.data, "windows-containers");
   const query = useWindowsStatus(on);
@@ -421,7 +479,7 @@ export function WindowsContainersPage() {
     try {
       client.setQueryData(WINDOWS_STATUS_KEY, await windowsApi.status(true));
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't check this PC for Windows containers", description: toEngineError(e).message }, "failure");
+      notify({ tone: "danger", title: t("windowsContainers.page.check.failed", "Couldn't check this PC for Windows containers"), description: toEngineError(e).message }, "failure");
     } finally {
       setChecking(false);
     }
@@ -436,51 +494,61 @@ export function WindowsContainersPage() {
             <span className="page-heading-icon win-heading-icon" aria-hidden="true">
               <EngineGlyph kind="windows" size={32} />
             </span>
-            Windows containers
+            {t("windowsContainers.page.title", "Windows containers")}
           </h1>
           {host && (
             <span className="page-meta">
-              {host.product}
-              {host.release ? ` ${host.release}` : ""}, build {host.build}.{host.revision}, {host.arch === "arm64" ? "Arm64" : "x64"}
+              {t("windowsContainers.page.host", "{{product}}, build {{build}}, {{arch}}", {
+                product: host.release ? `${host.product} ${host.release}` : host.product,
+                build: `${host.build}.${host.revision}`,
+                arch: host.arch === "arm64" ? "Arm64" : "x64",
+              })}
             </span>
           )}
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={BookOpen} onPress={() => void openUrl(`${DOCS_URL}${WINDOWS_DOCS}`)}>
-            Open in Docs
+            {t("windowsContainers.page.openDocs", "Open in Docs")}
           </Button>
         </div>
       </header>
 
       {platform !== "windows" ? (
-        <EmptyState title="Windows containers run on Windows">
-          <p>They run Windows images with Docker's Windows engine, which needs Windows 10 or 11 Pro, Enterprise or Education, or Windows Server.</p>
+        <EmptyState title={t("windowsContainers.page.notWindows.title", "Windows containers run on Windows")}>
+          <p>
+            {t(
+              "windowsContainers.page.notWindows.body",
+              "They run Windows images with Docker's Windows engine, which needs Windows 10 or 11 Pro, Enterprise or Education, or Windows Server.",
+            )}
+          </p>
         </EmptyState>
       ) : !on ? (
         <EmptyState
-          title="Windows containers are off"
+          title={t("windowsContainers.page.off.title", "Windows containers are off")}
           actions={
             <Link className="btn btn-primary" href="/settings?section=labs&confirm=windows-containers">
               <FlaskConical size={14} aria-hidden="true" />
-              <span className="btn-label">Turn On in Labs</span>
+              <span className="btn-label">{t("windowsContainers.page.off.turnOn", "Turn On in Labs")}</span>
             </Link>
           }
         >
           <p>
-            Turned on, Quayside sets up Docker's Windows engine as a service of its own, so Windows containers run beside your Linux engine, and you switch between them without restarting
-            anything. Windows asks for administrator approval once, when you set it up.
+            {t(
+              "windowsContainers.page.off.body",
+              "Turned on, Quayside sets up Docker's Windows engine as a service of its own, so Windows containers run beside your Linux engine, and you switch between them without restarting anything. Windows asks for administrator approval once, when you set it up.",
+            )}
           </p>
         </EmptyState>
       ) : query.isPending ? (
-        <SkeletonRows rows={5} label="Checking this PC for Windows containers" />
+        <SkeletonRows rows={5} label={t("windowsContainers.page.check.loading", "Checking this PC for Windows containers")} />
       ) : query.error ? (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={`Quayside couldn't check this PC: ${toEngineError(query.error).message}`}
+          title={t("windowsContainers.page.check.error", "Quayside couldn't check this PC: {{error}}", { error: toEngineError(query.error).message })}
           actions={
             <Button size="sm" icon={RefreshCw} isPending={checking} onPress={() => void refetch()}>
-              Check Again
+              {t("windowsContainers.page.check.again", "Check Again")}
             </Button>
           }
         />
@@ -489,7 +557,7 @@ export function WindowsContainersPage() {
       )}
       {on && query.data?.verdict.kind === "ready" && (
         <p className="setting-hint win-ok">
-          <CircleCheck size={14} aria-hidden="true" /> Pick Windows Containers in the engine switcher at any time; each engine keeps its own containers and images.
+          <CircleCheck size={14} aria-hidden="true" /> {t("windowsContainers.page.readyHint", "Pick Windows Containers in the engine switcher at any time; each engine keeps its own containers and images.")}
         </p>
       )}
     </div>

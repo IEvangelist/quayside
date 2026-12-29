@@ -9,6 +9,7 @@ import { Lamp } from "../components/status";
 import { Banner, Button, EmptyState } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
+import { useT, type Translate } from "../lib/i18n";
 import { pageHref, sourceText, stateOf, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
 
 /** One Quayside extension's page (docs/extension-api.md), in a frame on its own origin, with what's wrong with its folder and its calls to Quayside. */
@@ -17,30 +18,31 @@ import { pageHref, sourceText, stateOf, useQuaysideExtensions, type QuaysideExte
 const CALLS_MS = 2000;
 const MAX_CALLS = 60;
 
-function callLamp(c: Call) {
-  if (c.outcome === "rejected") return { tone: "warn" as const, label: "Refused", icon: Ban };
-  if (c.outcome === "ok") return { tone: "ok" as const, label: "Allowed", icon: CircleCheck };
-  return { tone: "danger" as const, label: "Failed", icon: CircleX };
+function callLamp(c: Call, t: Translate) {
+  if (c.outcome === "rejected") return { tone: "warn" as const, label: t("quaysideExtension.calls.refused", "Refused"), icon: Ban };
+  if (c.outcome === "ok") return { tone: "ok" as const, label: t("quaysideExtension.calls.allowed", "Allowed"), icon: CircleCheck };
+  return { tone: "danger" as const, label: t("quaysideExtension.calls.failed", "Failed"), icon: CircleX };
 }
 
 /** The extension's own calls, newest first, read from the call log while the panel is open. */
 function CallsPanel({ ext }: { ext: QuaysideExtension }) {
+  const t = useT();
   const { calls } = useCalls(api.diagnosticsCalls, false, CALLS_MS);
   const prefix = `${ext.manifest.id} · `;
   const mine = useMemo(() => calls.filter((c) => c.kind === "extension" && c.detail.startsWith(prefix)).slice(-MAX_CALLS).reverse(), [calls, prefix]);
   return (
     <section className="qext-calls" aria-labelledby="qext-calls-title">
       <h2 id="qext-calls-title" className="qext-calls-title">
-        Calls to Quayside
+        {t("quaysideExtension.calls.title", "Calls to Quayside")}
       </h2>
       {mine.length === 0 ? (
-        <p className="subtle">No calls yet. Each call its page makes shows here, allowed or refused, with secrets masked.</p>
+        <p className="subtle">{t("quaysideExtension.calls.empty", "No calls yet. Each call its page makes shows here, allowed or refused, with secrets masked.")}</p>
       ) : (
         <ol className="qext-call-list">
           {mine.map((c) => (
             <li key={c.id} className="qext-call">
               <span className="num subtle qext-call-time">{new Date(c.at).toLocaleTimeString()}</span>
-              <Lamp spec={callLamp(c)} />
+              <Lamp spec={callLamp(c, t)} />
               <span className="mono truncate qext-call-what" title={c.detail}>
                 {c.detail.slice(prefix.length)}
               </span>
@@ -55,10 +57,15 @@ function CallsPanel({ ext }: { ext: QuaysideExtension }) {
 }
 
 function ProblemsBanner({ ext }: { ext: QuaysideExtension }) {
+  const t = useT();
   const n = ext.problems.length;
   return (
-    <Banner tone="danger" icon={TriangleExclamationPoint} title={`quayside-extension.json has ${n === 1 ? "a problem" : `${n} problems`}`}>
-      <p>{ext.manifest.name} runs as it was until they're fixed. Quayside reads the folder again each time it changes.</p>
+    <Banner
+      tone="danger"
+      icon={TriangleExclamationPoint}
+      title={t("quaysideExtension.problems.title", { "=1": "{{file}} has a problem", other: "{{file}} has {{count}} problems" }, { count: n, file: "quayside-extension.json" })}
+    >
+      <p>{t("quaysideExtension.problems.body", "{{name}} runs as it was until they're fixed. Quayside reads the folder again each time it changes.", { name: ext.manifest.name })}</p>
       <ul className="qext-problems">
         {ext.problems.map((p, i) => (
           <li key={i}>
@@ -76,6 +83,7 @@ function ProblemsBanner({ ext }: { ext: QuaysideExtension }) {
 }
 
 export function QuaysideExtensionPage() {
+  const t = useT();
   const { id = "", page } = useParams();
   const navigate = useNavigate();
   const quayside = useQuaysideExtensions();
@@ -85,53 +93,57 @@ export function QuaysideExtensionPage() {
   const [showCalls, setShowCalls] = useState(false);
   const pages = ext?.manifest.contributes.pages ?? [];
   const current = pages.find((p) => p.id === page) ?? (page ? undefined : pages[0]);
-  const title = current && current.title !== ext?.manifest.name ? `${ext?.manifest.name}: ${current.title}` : (ext?.manifest.name ?? "Extension");
+  const title = current && current.title !== ext?.manifest.name ? `${ext?.manifest.name}: ${current.title}` : (ext?.manifest.name ?? t("quaysideExtension.title", "Extension"));
 
   let body;
   if (!quayside.on) {
     body = (
       <EmptyState
-        title="Quayside extensions are off"
+        title={t("quaysideExtension.off.title", "Quayside extensions are off")}
         art={<FlaskConical size={40} aria-hidden="true" />}
         actions={
           <Button variant="primary" onPress={() => navigate("/settings?section=labs")}>
-            Open Labs
+            {t("quaysideExtension.off.openLabs", "Open Labs")}
           </Button>
         }
       >
-        Turn them on in Settings &gt; Labs to run extensions built for Quayside.
+        {t("quaysideExtension.off.body", "Turn them on in Settings > Labs to run extensions built for Quayside.")}
       </EmptyState>
     );
   } else if (quayside.data && !ext) {
     body = (
       <EmptyState
-        title="That extension isn't installed"
+        title={t("quaysideExtension.missing.title", "That extension isn't installed")}
         art={<Puzzle size={40} aria-hidden="true" />}
         actions={
           <Button variant="primary" onPress={() => navigate("/extensions")}>
-            Go to Extensions
+            {t("quaysideExtension.missing.goToExtensions", "Go to Extensions")}
           </Button>
         }
       >
-        Install it from a folder or an image in Extensions.
+        {t("quaysideExtension.missing.body", "Install it from a folder or an image in Extensions.")}
       </EmptyState>
     );
   } else if (ext && !ext.enabled) {
     body = (
       <EmptyState
-        title={`${ext.manifest.name} is turned off`}
+        title={t("quaysideExtension.disabled.title", "{{name}} is turned off", { name: ext.manifest.name })}
         art={<QuaysideIcon ext={ext} size={40} />}
         actions={
           <Button variant="primary" onPress={() => void actions.setEnabled(ext, true)}>
-            Turn On
+            {t("quaysideExtension.disabled.turnOn", "Turn On")}
           </Button>
         }
       >
-        Its pages, tabs, commands and tools come back when you turn it on.
+        {t("quaysideExtension.disabled.body", "Its pages, tabs, commands and tools come back when you turn it on.")}
       </EmptyState>
     );
   } else if (ext && page && !current) {
-    body = <EmptyState title={`${ext.manifest.name} has no page named ${page}`}>Its pages are in the sidebar.</EmptyState>;
+    body = (
+      <EmptyState title={t("quaysideExtension.noPage.title", "{{name}} has no page named {{page}}", { name: ext.manifest.name, page })}>
+        {t("quaysideExtension.noPage.body", "Its pages are in the sidebar.")}
+      </EmptyState>
+    );
   } else if (ext) {
     body = <ExtensionFrame key={`${ext.manifest.id}:${current?.id ?? ""}`} ext={ext} page={current?.id ?? null} context={{ kind: "page", page: current?.id ?? null }} title={title} />;
   }
@@ -141,7 +153,7 @@ export function QuaysideExtensionPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/extensions">Extensions</Link>
+            <Link href="/extensions">{t("quaysideExtension.crumbs.extensions", "Extensions")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{ext?.manifest.name ?? id}</Link>
@@ -158,8 +170,12 @@ export function QuaysideExtensionPage() {
             </span>
           )}
           {ext?.source.kind === "folder" && (
-            <span className="labs-chip stencil qext-chip" data-tone="dev" title={`Dev mode: served from ${sourceText(ext.source)}, and loaded again when its files change`}>
-              Dev
+            <span
+              className="labs-chip stencil qext-chip"
+              data-tone="dev"
+              title={t("quaysideExtension.dev.title", "Dev mode: served from {{source}}, and loaded again when its files change", { source: sourceText(ext.source) })}
+            >
+              {t("quaysideExtension.dev.label", "Dev")}
             </span>
           )}
           {ext && <Lamp spec={extensionLamp(ext)} />}
@@ -168,21 +184,21 @@ export function QuaysideExtensionPage() {
           <div className="header-actions">
             {ext.source.kind === "folder" && (
               <Button size="sm" icon={RotateCw} onPress={() => void actions.reload(ext)}>
-                Reload
+                {t("quaysideExtension.reload", "Reload")}
               </Button>
             )}
             {ext.enabled && (
               <Button size="sm" icon={Activity} aria-pressed={showCalls} onPress={() => setShowCalls((s) => !s)}>
-                {showCalls ? "Hide Calls" : "Show Calls"}
+                {showCalls ? t("quaysideExtension.calls.hide", "Hide Calls") : t("quaysideExtension.calls.show", "Show Calls")}
               </Button>
             )}
             {ext.enabled && (
               <Button size="sm" onPress={() => void actions.setEnabled(ext, false)}>
-                Turn Off
+                {t("quaysideExtension.turnOff", "Turn Off")}
               </Button>
             )}
             <Button size="sm" variant="quiet" icon={Trash} onPress={() => void actions.remove(ext).then((gone) => gone && navigate("/extensions"))}>
-              Remove
+              {t("quaysideExtension.remove", "Remove")}
             </Button>
           </div>
         )}
@@ -192,18 +208,25 @@ export function QuaysideExtensionPage() {
         <Banner
           tone="warn"
           icon={ShieldEllipsis}
-          title={`${ext.manifest.name} ${ext.pending?.version ?? ""} asks for more than you allowed`}
+          title={t("quaysideExtension.review.title", "{{name}} {{version}} asks for more than you allowed", { name: ext.manifest.name, version: ext.pending?.version ?? "" })}
           actions={
             <Button size="sm" variant="primary" onPress={() => void actions.reviewUpdate(ext)}>
-              Review Update
+              {t("quaysideExtension.review.button", "Review Update")}
             </Button>
           }
         >
-          Its folder changed and asks for {ext.more.length === 1 ? "a permission" : `${ext.more.length} permissions`} it doesn't have. It runs as it was until you review them.
+          {t(
+            "quaysideExtension.review.body",
+            {
+              "=1": "Its folder changed and asks for a permission it doesn't have. It runs as it was until you review them.",
+              other: "Its folder changed and asks for {{count}} permissions it doesn't have. It runs as it was until you review them.",
+            },
+            { count: ext.more.length },
+          )}
         </Banner>
       )}
       {ext?.enabled && pages.length > 1 && (
-        <nav className="qext-pages" aria-label={`${ext.manifest.name}'s pages`}>
+        <nav className="qext-pages" aria-label={t("quaysideExtension.pages.label", "{{name}}'s pages", { name: ext.manifest.name })}>
           {pages.map((p) => (
             <Link key={p.id} href={pageHref(ext.manifest.id, p.id)} className="qext-page-link" aria-current={p.id === current?.id ? "page" : undefined}>
               {p.title}
