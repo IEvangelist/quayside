@@ -24,6 +24,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
+pub(crate) use runner::Reader;
 pub use runner::{on_connected, on_engine_event, recent, shut_down};
 
 use crate::{

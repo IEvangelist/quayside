@@ -116,6 +116,22 @@ Until Docker Engine in a WSL distro has the toolkit, **All** gives containers Di
 
 When a container fails to start because of the toolkit, Quayside says what went wrong in plain words and keeps the toolkit's own message under it, as with "NVIDIA's container toolkit found no NVIDIA GPU in WSL" when Docker Desktop gets `--gpus all` on a computer without one. [Troubleshooting](/docs/troubleshooting#a-container-with-a-gpu-wont-start) lists the others.
 
+## From a terminal
+
+[`quayside gpus`](/docs/command-line) lists this computer's GPUs with their memory and driver, then what the engine in use can give containers, the steps left to set up and what the Run dialog offers. `--engine` asks about another engine on this computer. `quayside gpus check` runs Check GPU, printing each step as it settles; when it needs the CUDA image, it says how big it is and asks before pulling it.
+
+```text
+> quayside gpus
+GPU                      VENDOR  MEMORY        DRIVER
+NVIDIA GeForce RTX 4090  NVIDIA  24 GB         581.57
+Intel UHD Graphics 770   Intel   8.0 GB shared
+NVIDIA's driver supports CUDA 13.0, and WSL has its CUDA libraries.
+
+✓ WSL Containers: Containers can use CUDA and DirectX 12.
+Containers can use CUDA and DirectX 12 through WSL.
+The Run dialog gives a container all of them.
+```
+
 ## Agents
 
 Through the [MCP server](/docs/mcp-server), `get_gpus` tells an agent your GPUs, what the active engine can give containers or needs first, and which containers have GPUs. `run_container` takes `gpus: "all"` and asks you first, like every change.

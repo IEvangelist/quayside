@@ -96,6 +96,8 @@ Docker Engine takes mirrors for Docker Hub only, at a registry's root, so it lea
 
 Your organization can set the mirrors and lock them. A locked registry shows "Set by your organization", and its mirrors can be tested but not changed. See [Managed settings](/docs/managed-settings).
 
+From a terminal, [`quayside mirrors`](/docs/command-line) lists each registry's mirrors with their lamps, the reads each served since Quayside started, and the engine in use's row. `--refresh` checks the lamps again. `quayside mirrors test` runs **Test** on every saved mirror, one after another, and exits with code 1 when one fails; `quayside mirrors test <address>` tests a mirror before you save it, for Docker Hub unless `--registry` names another. Adding, ordering and applying mirrors stay in Settings, where you see each change first.
+
 ::engines Registry mirrors
 
 ## Images

@@ -982,6 +982,45 @@ pub async fn container_debug_options(state: State<'_, AppState>, engine: EngineK
     options(&state.backend_for(engine)?, &id).await
 }
 
+/// Gets a debug shell ready as job `job_id`, which `job_cancel` stops, for the Terminal tab or
+/// `quayside debug`: pulls the toolbox or copies BusyBox in, and records what to remove once the
+/// shell ends. Whoever runs the shell calls `finish` when it does.
+pub async fn ready(
+    state: &AppState,
+    backend: &Backend,
+    id: &str,
+    strategy: Strategy,
+    toolbox: Toolbox,
+    job_id: &str,
+    status: &mut (dyn FnMut(String) + Send),
+) -> EngineResult<Prepared> {
+    let data_dir = state.data_dir();
+    let token = state.start_job(job_id)?;
+    let prepared = prepare(backend, &data_dir, id, strategy, toolbox, &token, status).await;
+    state.finish_job(job_id);
+    let prepared = match prepared {
+        Ok(p) if token.is_cancelled() => {
+            finish(backend, &data_dir, &p.leftover).await;
+            Err(EngineError::Cancelled)
+        }
+        other => other,
+    };
+    crate::telemetry::outcome(
+        "debug.opened",
+        format_args!("Open a debug shell in {id}"),
+        &[
+            ("debug.strategy", format!("{strategy:?}").to_lowercase()),
+            ("debug.prepare_ms", prepared.as_ref().map(|p| p.session.prepare_ms.to_string()).unwrap_or_default()),
+        ],
+        &prepared,
+    );
+    let prepared = prepared?;
+    if matches!(prepared.leftover, Leftover::Toolbox { .. }) {
+        remember(&data_dir, &prepared.leftover);
+    }
+    Ok(prepared)
+}
+
 /// Opens a debug shell in a terminal registered as `session_id`, so `terminal_write`, `_resize`
 /// and `_close` reach it. Getting ready runs as job `job_id`, which `job_cancel` stops.
 #[crate::telemetry::command]
@@ -1002,33 +1041,11 @@ pub async fn container_debug_shell(
 ) -> EngineResult<DebugSession> {
     let backend = state.backend_for(engine)?;
     let data_dir = state.data_dir();
-    let token = state.start_job(&job_id)?;
     let events = on_event.clone();
     let mut status = move |text: String| {
         let _ = events.send(TerminalEvent::Status { text });
     };
-    let prepared = prepare(&backend, &data_dir, &id, strategy, toolbox.unwrap_or_default(), &token, &mut status).await;
-    state.finish_job(&job_id);
-    let prepared = match prepared {
-        Ok(p) if token.is_cancelled() => {
-            finish(&backend, &data_dir, &p.leftover).await;
-            Err(EngineError::Cancelled)
-        }
-        other => other,
-    };
-    crate::telemetry::outcome(
-        "debug.opened",
-        format_args!("Open a debug shell in {id}"),
-        &[
-            ("debug.strategy", format!("{strategy:?}").to_lowercase()),
-            ("debug.prepare_ms", prepared.as_ref().map(|p| p.session.prepare_ms.to_string()).unwrap_or_default()),
-        ],
-        &prepared,
-    );
-    let Prepared { args, session, leftover } = prepared?;
-    if matches!(leftover, Leftover::Toolbox { .. }) {
-        remember(&data_dir, &leftover);
-    }
+    let Prepared { args, session, leftover } = ready(&state, &backend, &id, strategy, toolbox.unwrap_or_default(), &job_id, &mut status).await?;
     let (cleanup_backend, cleanup_dir, cleanup) = (backend.clone(), data_dir.clone(), leftover.clone());
     let on_exit = move || {
         tauri::async_runtime::spawn(async move { finish(&cleanup_backend, &cleanup_dir, &cleanup).await });

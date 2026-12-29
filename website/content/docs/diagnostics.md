@@ -83,6 +83,8 @@ Each fix that changes something first lists what will change, and nothing change
 
 The container's checks run in a helper container from the pinned `busybox:1.37` image, about 2 MB, which the first run pulls after saying so. Helpers are removed when the run ends or you cancel it. A run is a job in [Activity](/docs/activity), so it keeps going when you leave the page, and **Copy Report** copies it as Markdown. On Apple's containers, each container runs in a VM of its own, so the doctor starts from a new container.
 
+From a terminal, [`quayside doctor [<target>]`](/docs/command-line#find-where-a-request-stops) runs the same checks, from a new container or one you give with `--from`, and prints each step as it settles, then the hops with their lamps and the verdict with its fixes. It asks before pulling the helper, `--json` gives the whole report, and it exits with code 1 when the way out is broken. The fixes that change something stay in the window, where you see what they change first.
+
 ::engines Network Doctor
 
 ## OpenTelemetry

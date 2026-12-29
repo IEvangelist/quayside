@@ -137,6 +137,19 @@ To make an image from the file, use **Import Filesystem Tarball…** on the [Ima
 
 ::engines Export a container's files
 
+## From a terminal
+
+[`quayside container`](/docs/command-line) renames, duplicates, commits and exports a container by its name or ID:
+
+```sh
+quayside container rename web web-old
+quayside container duplicate db --volumes copy
+quayside container commit web web:debug -m "With curl added"
+quayside container export web web.tar
+```
+
+`duplicate` lists what the copy gets, as the dialog shows it, and asks. It takes the copy's name with `--name`, what it does with each named volume with `--volumes share`, `copy` or `empty`, and `--start` or `--no-start`; its ports move to free ones. `commit` takes the image's name, `-m` for a message, `--author` and `--no-pause`. `export` writes to the `.tar` file you name and asks before replacing one that's there. Duplicate, commit and export print what the engine does as they go, and <kbd>Ctrl</kbd> <kbd>C</kbd> cancels them.
+
 ## Run a container
 
 The **Run a Container** dialog starts a new container from an image. Open it with **Run…** in an image's row menu or on its page in [Images](/docs/images), or on a repository in [Explore](/docs/explore).

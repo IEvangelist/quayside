@@ -75,7 +75,7 @@ fn switch(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
 }
 
 /// A remote engine by its name, in any case, or by its id.
-fn remote_named<'a>(remotes: &'a [RemoteEngine], word: &str) -> Option<&'a RemoteEngine> {
+pub(super) fn remote_named<'a>(remotes: &'a [RemoteEngine], word: &str) -> Option<&'a RemoteEngine> {
     let word = word.trim();
     remotes.iter().find(|e| e.name.eq_ignore_ascii_case(word) || e.id == word)
 }

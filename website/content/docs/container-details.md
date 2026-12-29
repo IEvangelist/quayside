@@ -71,6 +71,16 @@ As you type, the field suggests the fields the lines have, with how many entries
 
 The query runs in Quayside's backend, over every line the tab holds (the newest 50,000 by default, set in [Settings](/docs/settings#logs)) and then over each new line as it arrives, so following carries on while it filters. The footer counts the lines that match and says how long the query took: well under 100 ms for 100,000 lines on a typical PC.
 
+From a terminal, [`quayside logs <container> -q <query>`](/docs/command-line) prints the entries a query matches, each with the lines that continue it, over the lines `-n` takes from the end and then, with `-f`, over each new one. A query that doesn't read is marked where it goes wrong, and `--json` prints each line with its level and fields:
+
+```text
+> quayside logs shop-api-1 -q "level>=error @-15m"
+fail: Shop.Checkout[0]
+      Checkout failed for order 4127
+      System.TimeoutException: The operation has timed out.
+         at Shop.Payments.ChargeAsync(Order order)
+```
+
 ### Summary
 
 ::shot logs-summary | The shop app's logs from the last 15 minutes with the summary open: entries per 15 seconds stacked by level, the most common services, and the spread of responseTime with its percentiles
@@ -166,6 +176,8 @@ Nothing is downloaded until you open a debug shell. Toolbox images are pulled th
 
 ::engines Debug shell through a toolbox
 ::engines Debug shell by copying BusyBox in
+
+From a terminal, [`quayside debug <container>`](/docs/command-line) opens the same shell in the terminal you typed it in, the way that works for the container unless `--way` names one, with `--netshoot` for the network tools. It says what it does before it starts, and asks before copying BusyBox in. When you leave the shell, Quayside removes the toolbox or the copy, and `quayside` exits with the shell's exit code.
 
 ## Files
 

@@ -82,6 +82,8 @@ pub struct Out {
     color: bool,
     err_color: bool,
     width: usize,
+    /// How long the progress line on standard error is, so the next one covers it.
+    progress: usize,
 }
 
 fn colorable() -> bool {
@@ -128,6 +130,7 @@ impl Out {
             color: tty && colorable() && vt(false),
             err_color: err_tty && colorable() && vt(true),
             width: if tty { terminal_width() } else { 0 },
+            progress: 0,
         }
     }
 
@@ -135,8 +138,16 @@ impl Out {
     #[cfg(test)]
     pub fn memory() -> (Out, Captured, Captured) {
         let (stdout, stderr) = (Captured::default(), Captured::default());
-        let out =
-            Out { stdout: Box::new(stdout.clone()), stderr: Box::new(stderr.clone()), tty: false, err_tty: false, color: false, err_color: false, width: 0 };
+        let out = Out {
+            stdout: Box::new(stdout.clone()),
+            stderr: Box::new(stderr.clone()),
+            tty: false,
+            err_tty: false,
+            color: false,
+            err_color: false,
+            width: 0,
+            progress: 0,
+        };
         (out, stdout, stderr)
     }
 
@@ -150,37 +161,64 @@ impl Out {
 
     /// A line on standard output.
     pub fn say(&mut self, text: impl AsRef<str>) {
+        self.progress_done();
         let text = text.as_ref();
         put(&mut self.stdout, text.strip_suffix('\n').unwrap_or(text), true);
     }
 
     /// A line on standard error: progress, notes and hints, which never mix into what scripts read.
     pub fn tell(&mut self, text: impl AsRef<str>) {
+        self.progress_done();
         put(&mut self.stderr, text.as_ref(), true);
+    }
+
+    /// A line of progress on standard error, such as how much of an export is written, which the
+    /// next one replaces. Only a terminal shows it.
+    pub fn progress(&mut self, text: &str) {
+        if !self.err_tty {
+            return;
+        }
+        let pad = self.progress.saturating_sub(chars(text));
+        put(&mut self.stderr, &format!("\r{text}{}", " ".repeat(pad)), false);
+        self.progress = chars(text);
+    }
+
+    /// Clears the progress line, if there is one.
+    pub fn progress_done(&mut self) {
+        if self.progress > 0 {
+            let blank = " ".repeat(self.progress);
+            put(&mut self.stderr, &format!("\r{blank}\r"), false);
+            self.progress = 0;
+        }
     }
 
     /// A question on standard error, with the answer typed on the same line.
     pub fn prompt(&mut self, text: &str) {
+        self.progress_done();
         put(&mut self.stderr, text, false);
     }
 
     /// Output passed through as it came, such as a command's in a sandbox.
     pub fn raw(&mut self, text: &str, stderr: bool) {
+        self.progress_done();
         put(if stderr { &mut self.stderr } else { &mut self.stdout }, text, false);
     }
 
     /// A value as JSON: indented for a person at a terminal, one line for a script.
     pub fn json(&mut self, value: &Value) {
+        self.progress_done();
         let text = if self.tty { serde_json::to_string_pretty(value) } else { serde_json::to_string(value) }.unwrap_or_default();
         put(&mut self.stdout, &ascii(&text), true);
     }
 
     /// One value of a stream, as a line of JSON.
     pub fn json_line(&mut self, value: &Value) {
+        self.progress_done();
         put(&mut self.stdout, &ascii(&serde_json::to_string(value).unwrap_or_default()), true);
     }
 
     pub fn failure(&mut self, failure: &Failure, json: bool) {
+        self.progress_done();
         if json {
             put(&mut self.stderr, &ascii(&serde_json::to_string(&failure.to_json()).unwrap_or_default()), true);
             return;
@@ -218,6 +256,7 @@ impl Out {
     /// Rows in aligned columns under a header. On a terminal narrower than the table, the `flex`
     /// column gives up its room first, its values cut with an ellipsis.
     pub fn table(&mut self, head: &[&str], rows: &[Vec<Cell>], flex: Option<usize>) {
+        self.progress_done();
         let text = |cell: &Cell| match cell.tone {
             Some(tone) if self.tty => format!("{} {}", tone.shape(), cell.text),
             _ => cell.text.clone(),
@@ -453,6 +492,24 @@ mod tests {
         let text = stdout.text();
         assert!(text.lines().all(|l| l.chars().count() <= 40), "{text}");
         assert!(text.contains("nginx:1.27-alpine-…  ● running"), "{text}");
+    }
+
+    #[test]
+    fn a_progress_line_is_cleared_before_anything_else_prints() {
+        let rows = vec![vec![Cell::from("docker.io"), Cell::lamp(Tone::Ok, "healthy")]];
+        let (mut out, _, stderr) = Out::terminal(80);
+        out.progress("Checking each mirror…");
+        out.table(&["REGISTRY", "HEALTH"], &rows, None);
+        assert_eq!(stderr.text(), format!("\rChecking each mirror…\r{}\r", " ".repeat(21)), "cleared before the table");
+        let (mut out, _, stderr) = Out::terminal(80);
+        out.progress("Writing web.tar: 40 MB");
+        out.progress("Writing web.tar: 9 MB");
+        out.json_line(&json!({ "done": true }));
+        assert_eq!(stderr.text(), format!("\rWriting web.tar: 40 MB\rWriting web.tar: 9 MB \r{}\r", " ".repeat(21)), "a shorter line covers a longer one");
+        let (mut piped, _, stderr) = Out::memory();
+        piped.progress("Checking each mirror…");
+        piped.table(&["REGISTRY", "HEALTH"], &rows, None);
+        assert_eq!(stderr.text(), "", "only a terminal shows progress");
     }
 
     #[test]

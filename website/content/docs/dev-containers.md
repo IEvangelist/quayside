@@ -78,6 +78,27 @@ Quayside reads devcontainer.json the way VS Code does: comments and a comma befo
 
 A container that's running keeps running. Rebuild stays off until the file is fixed, since the CLI can't build from it.
 
+## From a terminal
+
+[`quayside devcontainers`](/docs/command-line) lists the dev containers with their state and folder. `quayside devcontainers rebuild` and `quayside devcontainers open` take a dev container's name or its folder, and the folder you're in when you give neither, which they open the way **Open Dev Container…** does when Quayside hasn't seen it:
+
+```text
+> quayside devcontainers rebuild
+Rebuilding api: Quayside runs the Dev Container CLI, the tool VS Code uses, to build a new container from C:\src\api\.devcontainer\devcontainer.json and start it in place of the old one.
+  Remove the old container
+  Build the image
+  Create and start the container
+  Run postCreateCommand
+Rebuild api? [y/N] y
+✓ Remove the old container        1.2 s
+✓ Build the image                 38.4 s
+✓ Create and start the container  2.1 s
+✓ Run postCreateCommand           12.7 s
+Rebuilt api.
+```
+
+`--no-cache` builds without the cache, and the CLI's output goes to standard error as it comes. `open` opens the dev container in VS Code and prints the `code` command it ran.
+
 ## Agents
 
 The [MCP server](/docs/mcp-server)'s `devcontainers` toolset has `list_dev_containers`, which lists them with what each is built from, its features, ports, lifecycle commands and any mistake in its devcontainer.json, and `rebuild_dev_container`, which always asks you first.

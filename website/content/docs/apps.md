@@ -80,6 +80,22 @@ When a check finds a problem that will likely stop the app from starting, Quaysi
 > [!TIP]
 > The app's Checks tab runs the same checks without starting anything, with a fix to copy for each finding.
 
+## From a terminal
+
+[`quayside apps`](/docs/command-line) lists the apps on the engine in use with their state, ports and compose file. `quayside apps up` starts the app in the folder you're in, or the one you name by its name, its compose file or its folder, after the same checks; when they find a problem it lists them and asks. `down`, `start`, `stop` and `restart` do what the page's buttons do, and each prints the containers' steps as they happen:
+
+```text
+> quayside apps down shop
+Removing shop deletes its containers (shop-web-1, shop-db-1) and networks. Volumes keep their data, and starting the app again recreates everything else.
+Remove shop? [y/N] y
+web | removed
+db | removed
+Network shop_default | removed
+Removed shop.
+```
+
+`down --volumes` deletes the app's volumes and their data too. <kbd>Ctrl</kbd> <kbd>C</kbd> cancels an action as **Cancel** in Activity does, and `--json` prints what the app answered for scripts.
+
 ## Running on another engine
 
 A compose file that runs on one engine can fail on another: WSL Containers refuses `privileged` and `init`, and Apple's containers run no health checks. The chips under an app's header say how it runs on each engine, such as *WSL Containers: 1 blocker* or *Docker: ready*, and its [Portability tab](/docs/app-details#portability) lists what to change, with the changes Quayside can make to the file for you.

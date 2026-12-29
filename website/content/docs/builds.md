@@ -194,6 +194,30 @@ BuildKit history needs Docker Engine with Buildx 0.23 or later, and importing ne
 
 It also needs BuildKit 0.29 or later on the builder. An older BuildKit can stop while its history is read ([moby/moby#52257](https://github.com/moby/moby/issues/52257)), and for the engine's own builder that stops the engine and the containers running in it. Docker Engine before 29.4 runs such a BuildKit, so Quayside doesn't read that builder's history and says why. Update the engine, or choose a builder of your own in the picker, as [Create a builder](#create-a-builder) makes them with a current BuildKit.
 
+## From a terminal
+
+[`quayside bake`](/docs/command-line) bakes the default group of the Bake file in the folder you're in, or the targets and groups you name, and prints each step as it settles, then a row for each target with its record in the history:
+
+```text
+> quayside bake api web
+○ api  [1/5] FROM docker.io/library/node:24-alpine  cached
+○ api  [2/5] WORKDIR /app  cached
+✓ api  [3/5] COPY package*.json ./  done 0.4 s
+✓ api  [4/5] RUN npm ci  done 14.2 s
+✓ api  [5/5] COPY . .  done 0.6 s
+○ web  [1/3] FROM docker.io/library/nginx:1.29-alpine  cached
+✓ web  [2/3] COPY site /usr/share/nginx/html  done 0.3 s
+✓ web  [3/3] COPY nginx.conf /etc/nginx/conf.d/default.conf  done 0.2 s
+
+TARGET  RESULT       BUILD
+api     ✓ succeeded  b-7f3a2c91
+web     ✓ succeeded  b-1d0e44b8
+```
+
+`-f` names the file or its folder, once for each file. `--builder`, `--no-cache` and `--pull` work as the Bake page's options do, and `--list` prints the targets and groups without building. A failed target fails the command, with code 1, and <kbd>Ctrl</kbd> <kbd>C</kbd> stops the run.
+
+`quayside builders` lists the builders with their driver, state, BuildKit version and platforms. `quayside builders create <name>` takes Create a Builder's choices (`--driver`, `--endpoint`, `--image`, the TLS files, `--namespace`, `--replicas`, `--platform` once for each, `--load` and `--use`), prints the commands it runs, asks, then shows each step as it settles. `use` makes a builder the one `docker build` uses, and `remove` asks first. `quayside builders history [<builder>]` lists what BuildKit recorded, newest first, and on a BuildKit before 0.29 says why it won't read it and exits with code 6.
+
 ## Build details
 
 Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**, and once a build succeeded, **Check Readiness**, which opens the image's [Readiness](/docs/image-details#readiness) tab, and **Compare with Previous Build** when the build before it of the same tag made a different image that's still on the engine. It opens the two images side by side, from the earlier to this one, with what changed in their settings, layers and files (see [Compare with another image](/docs/image-details#compare-with-another-image)). The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them, with the builder and cache settings when the build used them. A Bake target's build also shows its target, linked to its definition on the Bake page, and its header has **Open in Bake** and a button that bakes the target again, such as **Bake api Again**.
