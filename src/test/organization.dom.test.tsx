@@ -100,7 +100,7 @@ describe("Settings > Organization", () => {
 
     expect(org.getByRole("button", { name: "Create Offline Bundle…" })).toBeTruthy();
     expect(org.getByRole("button", { name: "Export Templates…" })).toBeTruthy();
-    expect(org.getByText((_, el) => el?.children.length === 0 && (el.textContent ?? "").includes("tools.contoso.com"))).toBeTruthy();
+    expect(org.getByText("Quayside downloads the docker CLI, the scanners, cosign and Kubernetes' tools from https://tools.contoso.com/quayside, and checks each against the checksum it ships with.")).toBeTruthy();
   }, 30_000);
 });
 
