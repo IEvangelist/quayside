@@ -232,7 +232,7 @@ A checklist of what [dev containers](/docs/dev-containers) use: the Dev Containe
 
 ## Startup
 
-**Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. It isn't available in the [Flatpak](/docs/install#flatpak), where your desktop's startup applications do the same. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
+**Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS, the system tray on Linux) when you sign in. In the [Flatpak](/docs/install#flatpak), the switch asks your desktop's Background portal, and your desktop may ask you first. The portal can't tell Quayside later what it did, so the switch shows your desktop's last answer, and after a refusal it's off and says your desktop didn't allow it. On a desktop without the Background portal the switch stays off, and its hint says where to add Quayside to your desktop's startup applications instead. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
 
 ::engines Tray icon
 

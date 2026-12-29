@@ -4428,6 +4428,7 @@ dependencies = [
  "windows-sys 0.101.0",
  "x25519-dalek",
  "xxhash-rust",
+ "zbus 5.19.1",
  "zip",
  "zstd",
 ]

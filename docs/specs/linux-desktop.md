@@ -6,7 +6,7 @@ Backlog id `linux-desktop`. See [README.md](README.md) for the definition of don
 |---|---|
 | Flag | None |
 | Depends on | [More ways to install](w4-packaging.md), [Install, upgrade and uninstall checks in CI](w4-install-tests.md) |
-| Touches | `links.rs`, `src/settings/sections/startup.tsx`, a new `flatpak` portal module, `release.yml` (SBOM), `install-tests` workflow, `install.md` |
+| Touches | `links.rs` and `links/xdg.rs`, `src/settings/sections/startup.tsx`, `src/lib/flatpakStartup.ts`, a new `flatpak` portal module (`flatpak/portal.rs`, `flatpak/startup.rs`), `release.yml` (SBOM), `ci.yml` (the portal stand-in), `install.yml` and `e2e/install.mjs`, `install.md` |
 
 Why: three Linux gaps left by the packaging work.
 
@@ -18,20 +18,20 @@ Why: three Linux gaps left by the packaging work.
 
 - Ask the Background portal (`org.freedesktop.portal.Background.RequestBackground`) with `autostart: true`, `commandline: ["quayside", "--minimized"]` (the flag `tray::MINIMIZED_FLAG` already names) and a reason ("Start Quayside when you sign in"). The portal writes the host's autostart entry and answers on a Request object's `Response` signal. Turning the switch off asks again with `autostart: false`.
 - Use zbus, which is already in the dependency tree; check the version in `Cargo.lock` and add no second D-Bus crate.
-- The switch shows what the portal answered. When the desktop has no Background portal (`org.freedesktop.portal.Desktop` lacks the interface, or the call fails), the switch stays disabled with today's hint. When the user refuses in the desktop's own dialog, the switch goes back to off and says "Your desktop didn't allow it."
+- The switch shows what the portal answered. When the desktop has no Background portal (`org.freedesktop.portal.Desktop` lacks the interface, or the call fails), the switch stays disabled with today's hint. When the user refuses in the desktop's own dialog, the switch goes back to off and says "Your desktop didn't allow it." A desktop that agrees but adds no entry (response 0 with `autostart` false) leaves the switch off with a message.
 - The portal can't be asked whether autostart is on. Quayside keeps what it last asked for in its settings, shows that, and treats a refusal as off.
 - `org.freedesktop.portal.Background` needs no extra `finish-args` in the Flatpak manifest; check that the manifest's `--talk-name` list doesn't block it.
 
 ## quayside:// links from packages
 
 - The .deb and .rpm declare the handler in the desktop file they install: `MimeType=x-scheme-handler/quayside;` in `/usr/share/applications/<name>.desktop`. Check what Tauri's bundler writes from `plugins.deep-link.desktop.schemes`, and add it through the bundler's desktop template if it's missing. The package's own scripts (or the desktop database trigger) make it the default.
-- An installed package skips `register_all()`. Tell a package from an AppImage by the path the executable runs from (`/usr/bin` or `/usr/lib`) and the `APPIMAGE` variable the AppImage runtime sets; add it to `updates::kind_of`'s facts if that's the natural place, without changing `InstallKind`'s JSON.
-- At start, an installed package removes a `quayside-handler.desktop` an earlier version wrote, and the `mimeapps.list` lines that point at it, leaving every other line as it was.
+- An installed package skips `register_all()`. Tell a package from an AppImage by the path the executable runs from (`/usr/bin` or `/usr/lib`) and the `APPIMAGE` variable the AppImage runtime sets. This lives in `links/xdg.rs` (`packaged`): `InstallKind` has no fact for it, and its JSON stays as it is.
+- At start, an installed package removes a `quayside-handler.desktop` an earlier version wrote, and the `mimeapps.list` lines that point at it, leaving every other line as it was. The same goes for the line `update-desktop-database` wrote in that folder's `mimeinfo.cache`, which `xdg-mime query default` reads too. A handler that starts another program that's still there (an AppImage kept alongside) stays.
 - The AppImage keeps registering itself, since nothing else can; install.md says how to remove its files.
 
 ## SBOM
 
-- `release.yml`'s SBOM step adds musl as a component of `quayside-wsl-relay`, with the version the target's toolchain linked (read from the build, not typed in), its licence (MIT) and a purl. Remove the note in docs/releasing.md.
+- `release.yml`'s SBOM step adds musl as a component of `quayside-wsl-relay`, with the version the target's toolchain linked (read from the build, not typed in), its licence (MIT) and a purl. The relay's crates that only Linux builds use (`libc`) go under it too, since the SBOM lists the crates of the Windows build. Remove the note in docs/releasing.md.
 
 ## Tests
 

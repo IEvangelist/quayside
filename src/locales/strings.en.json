@@ -125,6 +125,32 @@
 			"placeholder": "Search settings…"
 		},
 		"sections": "Settings sections",
+		"startup": {
+			"closeToTray": {
+				"hint": {
+					"macos": "Closing the window leaves Quayside in the menu bar, watching your containers. Quit from its menu there.",
+					"other": "Closing the window leaves Quayside in the system tray, watching your containers. Quit from its menu there.",
+					"windows": "Closing the window leaves Quayside in the notification area, watching your containers. Quit from its menu there."
+				},
+				"label": "Keep running when the window closes"
+			},
+			"startAtLogin": {
+				"failed": "Couldn't change startup",
+				"hint": {
+					"macos": "Quayside opens in the menu bar, so your engine and containers are ready without a window in the way.",
+					"other": "Quayside opens in the system tray, so your engine and containers are ready without a window in the way.",
+					"windows": "Quayside opens in the notification area, so your engine and containers are ready without a window in the way."
+				},
+				"keywords": "startup login sign in autostart boot launch windows flatpak portal background",
+				"label": "Start Quayside when you sign in",
+				"noPortal": "Not available in the Flatpak. Add Quayside to your desktop's startup applications instead, such as Autostart in KDE's System Settings or Startup Applications in GNOME Tweaks.",
+				"portal": "Quayside opens in the system tray, so your engine and containers are ready without a window in the way. Your desktop may ask you first.",
+				"refused": "Your desktop didn't allow it. Let Quayside run in the background in your desktop's app settings, then turn this on again.",
+				"refusedTitle": "Quayside won't start when you sign in",
+				"refusedToast": "Your desktop didn't allow it."
+			},
+			"title": "Startup"
+		},
 		"title": "Settings"
 	}
 }

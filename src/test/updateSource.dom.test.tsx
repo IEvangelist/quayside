@@ -12,7 +12,6 @@ configure({ asyncUtilTimeout: 5000 });
 
 const openUrl = vi.fn();
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
-vi.mock("@tauri-apps/plugin-autostart", () => ({ isEnabled: vi.fn(async () => true), enable: vi.fn(), disable: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.11.2" }));
 
 const INSTALLER: UpdateSource = { kind: "installer", selfUpdates: true, appId: null, arch: null };
@@ -56,7 +55,6 @@ const { UpdateDialog } = await import("../components/UpdateDialog");
 const { ActivityProvider } = await import("../lib/activity");
 const { PreferencesProvider } = await import("../lib/preferences");
 const updates = await import("../settings/sections/updates");
-const startup = await import("../settings/sections/startup");
 
 beforeAll(() => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -214,15 +212,5 @@ describe("Settings for a package-managed copy", () => {
     source = BUNDLE;
     render(<Section use={updates.useSection} />, { wrapper: Providers });
     expect(screen.getByRole("radiogroup", { name: "Update channel" })).toBeTruthy();
-  });
-
-  it("turns off starting at sign-in inside a Flatpak and says what to do instead", async () => {
-    source = FLATHUB;
-    render(<Section use={startup.useSection} />, { wrapper: Providers });
-    const row = screen.getByRole("region", { name: "Start Quayside when you sign in" });
-    expect(within(row).getByText(/Not available in the Flatpak/)).toBeTruthy();
-    const toggle = within(row).getByRole("switch", { name: "Start Quayside when you sign in" }) as HTMLInputElement;
-    expect(toggle.disabled).toBe(true);
-    expect(toggle.checked).toBe(false);
   });
 });

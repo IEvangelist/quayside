@@ -160,6 +160,10 @@ plist = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus-secret-service-keyring-store = { version = "1.1", features = ["crypto-rust"] }
+# The desktop's Background portal, which starts the Flatpak when you sign in (src/flatpak/portal.rs).
+# The same zbus, with the same features, that Tauri's notification, opener and single-instance
+# plugins already build.
+zbus = "5.19"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"

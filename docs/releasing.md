@@ -68,9 +68,9 @@ The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_AR
 [`.github/workflows/install.yml`](../.github/workflows/install.yml) installs Quayside on clean GitHub runners the way people do, with each installer in its own job: the setup.exe and the MSI on `windows-latest`, the `.deb` and the AppImage on `ubuntu-latest`, the `.rpm` in a `fedora:45` container and the Apple silicon DMG on `macos-latest`. [`e2e/install.mjs`](../e2e/install.mjs) runs each job's checks in order and stops at the first failure:
 
 1. It installs the release before, turns on its MCP server the way the switch on the AI page does, and starts it. The app has to answer through `quayside mcp` as that version within 30 seconds, keep running for 15 more, and its window has to load: the window looks for engines as soon as its page loads, and the check finds that in Quayside's own log.
-2. It installs the new build over it the way Quayside's updater runs installers: the setup.exe with `/P /UPDATE`, the MSI with `/passive`, and the AppImage and the app bundle replaced in place. The new version has to start the same way and keep every file the old one wrote. Releases up to 0.11.2 kept their settings in the app's config folder, so an upgrade from one of them also checks that the first launch moved everything to `.quayside` except what [`home.rs`](../src-tauri/src/home.rs) leaves.
-3. It uninstalls the way the [install docs](../website/content/docs/install.md#uninstall) say and checks that the program, its shortcuts, its entry in the Apps list, its `quayside://` registration and the package's files are gone. Then it runs the command the docs give for that OS and looks again: anything named after Quayside that's still there fails the job. A new folder Quayside starts writing fails it until the docs say how to remove it.
-4. It installs the new build on the now clean machine, starts it and uninstalls it again. The setup.exe is uninstalled with **Delete the application data**, which has to leave only `.quayside`.
+2. It installs the new build over it the way Quayside's updater runs installers: the setup.exe with `/P /UPDATE`, the MSI with `/passive`, and the AppImage and the app bundle replaced in place. The new version has to start the same way and keep every file the old one wrote. Releases up to 0.11.2 kept their settings in the app's config folder, so an upgrade from one of them also checks that the first launch moved everything to `.quayside` except what [`home.rs`](../src-tauri/src/home.rs) leaves. On Linux it checks where `quayside://` links go, as `xdg-mime query default` answers: to the desktop file the `.deb` or `.rpm` installs, with no `quayside-handler.desktop` in `~/.local/share/applications` and no line naming one in the MIME lists (releases up to 0.11.2 wrote both, and the new version's first start removes them), and to the AppImage's own `quayside-handler.desktop`.
+3. It uninstalls the way the [install docs](../website/content/docs/install.md#uninstall) say and checks that the program, its shortcuts, its entry in the Apps list, its `quayside://` registration and the package's files are gone; a `.deb` or `.rpm` also has to leave nothing about links in `~/.local/share/applications` or the MIME lists. Then it runs the command the docs give for that OS, and for the AppImage the one after it, and looks again: anything named after Quayside, or a MIME list line about its links, that's still there fails the job. A new folder Quayside starts writing fails it until the docs say how to remove it.
+4. It installs the new build on the now clean machine, starts it, checks a package's links again and uninstalls it. The setup.exe is uninstalled with **Delete the application data**, which has to leave only `.quayside`.
 
 The job summary times each step and gives the installer's size and how much it installs. The app's output, its own logs and the installers' logs are kept as artifacts for a week.
 
@@ -96,7 +96,7 @@ Once the Apple secrets are set, Tauri signs and notarizes the Mac app and the DM
 
 ## WSL relay
 
-The Windows installers carry the relay Quayside copies into WSL distros ([Docker inside WSL distros](../website/content/docs/wsl-integration.md)), as `wsl-relay\quayside-wsl-relay` beside the app. The **wsl-relay** job builds it first, natively on `ubuntu-24.04` and `ubuntu-24.04-arm`: a static musl binary from `src-tauri/wsl-relay` with the `relay` profile (optimized for size, with LTO, stripped), about 560 KB. Each Windows build downloads its own architecture's copy and adds it as a resource with `--config wsl-relay.json`. The SBOMs list the relay's crate, but not the `libc` crate and musl it links statically. CI's **wsl-relay** job builds it the same way on every change to it, lints and tests it on both architectures, and fails past 1 MiB.
+The Windows installers carry the relay Quayside copies into WSL distros ([Docker inside WSL distros](../website/content/docs/wsl-integration.md)), as `wsl-relay\quayside-wsl-relay` beside the app. The **wsl-relay** job builds it first, natively on `ubuntu-24.04` and `ubuntu-24.04-arm`: a static musl binary from `src-tauri/wsl-relay` with the `relay` profile (optimized for size, with LTO, stripped), about 560 KB. Each Windows build downloads its own architecture's copy and adds it as a resource with `--config wsl-relay.json`. The job also reads the version of the musl it linked, for the [SBOM](#sbom). CI's **wsl-relay** job builds it the same way on every change to it, lints and tests it on both architectures, and fails past 1 MiB.
 
 ## Flatpak
 
@@ -306,9 +306,18 @@ Nothing changes for people until a release is signed, so these wait for that rel
 
 ## SBOM
 
-Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
+Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`. The [WSL relay](#wsl-relay) is a library in that build, and the installers also carry it built for Linux with musl, so `scripts/sbom-relay.mjs` adds what that build links under the relay's component: the crates only Linux builds use, such as `libc` (from `cargo cyclonedx` for the relay's musl target), and musl itself, with the version the **wsl-relay** job read from the Rust toolchain's `libc.a` it linked, its MIT license and `pkg:generic/musl@<version>` as its purl. The result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
 
-To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
+To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases), add the musl targets (`rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`) and write each one's musl version where the job downloads it:
+
+```sh
+for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+  mkdir -p "relay-musl/wsl-relay-musl-$t"
+  node scripts/sbom-relay.mjs musl "$(rustc --print sysroot)/lib/rustlib/$t/lib/self-contained/libc.a" > "relay-musl/wsl-relay-musl-$t/musl-version"
+done
+```
+
+Then run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
 
 ## Package managers
 

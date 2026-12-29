@@ -202,14 +202,15 @@ jobs:
         with:
           name: installers-Linux
           path: installers
-      # A display, and the tools a desktop has for links. apt-get install of the .deb also needs the
-      # package lists.
+      # A display, and the tools a desktop has for links: xdg-utils asks which program opens them,
+      # and desktop-file-utils indexes the .deb's desktop file when it's installed. apt-get install of
+      # the .deb also needs the package lists.
       - name: A desktop for Quayside
         env:
           SYSTEM: ${{ matrix.system }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdg-utils ${SYSTEM:+"$SYSTEM"}
+          sudo apt-get install -y xvfb xauth xdg-utils desktop-file-utils ${SYSTEM:+"$SYSTEM"}
       - name: Install, start, upgrade and remove
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,8 +240,9 @@ jobs:
     timeout-minutes: 30
     steps:
       # The image is minimal: Node runs the check, and checkout needs tar to unpack the repository.
+      # xdg-utils and desktop-file-utils are what a desktop has for links.
       - name: A desktop for Quayside
-        run: dnf install -y nodejs tar gzip xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon procps-ng xdg-utils
+        run: dnf install -y nodejs tar gzip xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon procps-ng xdg-utils desktop-file-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -175,7 +175,7 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Quayside in the Flatpak runs the `docker`, `podman` and `kubectl` already on your computer, on the host, and reaches the Docker and Podman sockets, so it works with the engine you have.
 - A Flatpak bundle can't update itself. Quayside still tells you when a new version is out, and the update dialog has **Download Bundle** and the command that installs it over the copy you have, keeping your settings.
 - Settings shows how this copy updates: in the Flatpak, **Install updates** becomes **New versions**, with **Notify Me** and **Manual**.
-- **Start Quayside when you sign in** is off in the Flatpak, with how to add Quayside to your desktop's startup applications instead.
+- **Start Quayside when you sign in** works in the Flatpak: Quayside asks your desktop's Background portal, and your desktop may ask you first. On a desktop without the portal, the switch stays off and says how to add Quayside to your desktop's startup applications instead.
 
 ### Network settings
 
@@ -400,11 +400,13 @@ Dev containers from VS Code and the Dev Container CLI now show on the Apps page 
 - A table column dragged wider than its table scrolls the table sideways. The table used to grow past the window's edge, out of reach.
 - A sandbox's network allowlist lets a connection through only by a listed name, or by an address written in a listed range. Its gateway used to accept a bare address whose reverse DNS name was on the list, and a host name with any of its addresses in a listed range, which whoever controls that name or address can arrange.
 - On Windows, Quayside no longer opens a network share named in a project's `.git` file or in a devcontainer.json path. Opening one makes Windows sign in to that host with your account.
+- On Linux, uninstalling the `.deb` or `.rpm` no longer leaves `quayside://` links going to a program that's gone. The packages register links in the desktop file they install, and the first start of this version removes the handler earlier versions wrote in `~/.local/share/applications` and `~/.config/mimeapps.list`. The AppImage still registers itself, and [Install](https://ievangelist.github.io/quayside/docs/install#remove-your-settings-and-data) shows how to remove what it writes.
 
 ### Other changes
 
 - Hover hints across the app and the docs site are Quayside's own tooltips instead of the browser's: they match the theme, keep inside the window by flipping and shifting near its edges, show line breaks, and appear on keyboard focus too. Esc, a click or scrolling closes one.
 - Links from the docs that open Quayside work in copies the installer didn't register them for, such as a development build or one installed before 0.11.1: Quayside registers `quayside://` itself each time it starts, when another copy has it or nothing does.
+- Each release's SBOMs list what the WSL relay links on Linux under the relay: musl, at the version the relay's build linked, and the `libc` crate.
 - Quayside keeps its settings and data in `.quayside` in your user folder. The first launch moves them from the app's old settings folder (`%APPDATA%\dev.quayside.app` on Windows). Set `QUAYSIDE_HOME` to keep them somewhere else. Quayside's own Kubernetes cluster stays where it is.
 - The official [MCP Registry](https://registry.modelcontextprotocol.io) lists Quayside's MCP server as `io.github.IEvangelist/quayside`, starting with this release, so MCP clients and catalogs that read the registry can find it. The listing links to the [MCP server docs](https://ievangelist.github.io/quayside/docs/mcp-server), which show how to turn the server on and add it to your agent. ([#69](https://github.com/IEvangelist/quayside/issues/69))
 - [Install](https://ievangelist.github.io/quayside/docs/install#remove-your-settings-and-data) lists what uninstalling leaves on Windows, macOS and Linux, with a command for each that removes it. The setup.exe's **Delete the application data** removes Quayside's logs and what its window stored, and keeps your settings in `.quayside`. Every release's installers are now installed, upgraded from the release before and uninstalled on GitHub's runners. ([#53](https://github.com/IEvangelist/quayside/issues/53))
