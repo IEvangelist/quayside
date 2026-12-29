@@ -305,7 +305,7 @@
   "src/pages/Builds.tsx": 0,
   "src/pages/Compare.tsx": 0,
   "src/pages/Compatibility.tsx": 0,
-  "src/pages/ComposeToKube.tsx": 150,
+  "src/pages/ComposeToKube.tsx": 0,
   "src/pages/ContainerDetail.tsx": 69,
   "src/pages/Containerize.tsx": 0,
   "src/pages/Containers.tsx": 0,

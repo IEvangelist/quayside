@@ -620,6 +620,224 @@
 		"workflow": "Workflow",
 		"workflowsOnEngines": "{{workflows}} workflows on {{engines}} engines"
 	},
+	"composeToKube": {
+		"appIsntHereAnymore": "This app isn't here anymore",
+		"apps": "Apps",
+		"backApps": "Back to Apps",
+		"blocked": {
+			"deploying": "It's deploying.",
+			"noCluster": "There's no cluster to deploy to.",
+			"waiting": "Waiting for the conversion."
+		},
+		"choicesDidntConvert": "Those choices didn't convert",
+		"containersDontSayWhere": "Its containers don't say where the file is, and the conversion reads it. Open the file from the app's page, then come back.",
+		"converting": "Converting",
+		"deploy": "Deploy…",
+		"deployDialog": {
+			"apiServerCheckedEvery": "The API server checked every object with a dry run in {{namespace}}. Nothing has changed yet.",
+			"askingWhatDeployingWould": {
+				"other": "Asking {{where}} what deploying would change…",
+				"own": "Asking Quayside's cluster what deploying would change…"
+			},
+			"cancel": "Cancel",
+			"checkFirst": {
+				"one": "{{count}} thing to check first",
+				"other": "{{count}} things to check first"
+			},
+			"choicesOnPage": "Into {{namespace}}, with the choices on the page.",
+			"deploy": {
+				"other": "Deploy {{app}} to {{where}}",
+				"own": "Deploy {{app}} to Quayside's cluster"
+			},
+			"deployTo": {
+				"other": "Deploy to {{where}}",
+				"own": "Deploy to Quayside's cluster"
+			},
+			"deployed": {
+				"other": "Deployed {{app}} to {{where}}",
+				"own": "Deployed {{app}} to Quayside's cluster"
+			},
+			"didntAnswerDryRun": {
+				"other": "{{where}} didn't answer the dry run",
+				"own": "Quayside's cluster didn't answer the dry run"
+			},
+			"isntOnYetEvery": {
+				"other": "{{namespace}} isn't on {{where}} yet, so this is every object as Quayside wrote it. Deploying makes the namespace, and the API server checks each object then.",
+				"own": "{{namespace}} isn't on Quayside's cluster yet, so this is every object as Quayside wrote it. Deploying makes the namespace, and the API server checks each object then."
+			},
+			"notReady": {
+				"one": "{{workloads}} wasn't ready after 3 minutes. Their pods and events say why.",
+				"other": "{{workloads}} weren't ready after 3 minutes. Their pods and events say why."
+			},
+			"stillStarting": {
+				"one": "{{app}} is on {{where}}, and {{count}} workload is still starting",
+				"other": "{{app}} is on {{where}}, and {{count}} workloads are still starting"
+			},
+			"stillStartingOwn": {
+				"one": "{{app}} is on Quayside's cluster, and {{count}} workload is still starting",
+				"other": "{{app}} is on Quayside's cluster, and {{count}} workloads are still starting"
+			},
+			"tryAgain": "Try Again",
+			"viewApp": "View App",
+			"whatDeployingChangesOn": {
+				"other": "What deploying changes on {{where}}",
+				"own": "What deploying changes on Quayside's cluster"
+			},
+			"whatDeployingDoes": "What deploying does"
+		},
+		"deployTo": {
+			"other": "Deploy to {{cluster}}…",
+			"own": "Deploy to Quayside's cluster…"
+		},
+		"deploying": "Deploying…",
+		"file": {
+			"gitignore": "Keeps secrets.yaml out of git",
+			"kustomization": "Lists the files below and sets the namespace",
+			"readme": "What changes on the way, as this page says it"
+		},
+		"folderView": {
+			"copyKubectlCommand": "Copy the kubectl command",
+			"filesFolder": "Files in the folder",
+			"keptOutGit": "Kept out of git",
+			"savedFolderAppliesDeploy": "From the saved folder, {{command}} applies it, as Deploy does."
+		},
+		"group": {
+			"changed": "Works differently",
+			"check": "Check before deploying",
+			"kept": "Kept as it is",
+			"leftOut": "Left out"
+		},
+		"kubeconfigHasNoContexts": "Your kubeconfig has no contexts and Quayside's cluster isn't set up.",
+		"kubernetes": "{{name}} for Kubernetes",
+		"kustomizeFolder": "Kustomize folder",
+		"lamp": {
+			"cantConvert": "Can't convert",
+			"converting": "Converting…",
+			"ready": "Ready to deploy",
+			"toCheck": {
+				"one": "{{count}} to check",
+				"other": "{{count}} to check"
+			}
+		},
+		"loadingApp": "Loading app",
+		"namespaceObjectsGo": "The namespace the objects go in",
+		"noClusterDeploy": "No cluster to deploy to",
+		"objectCount": {
+			"one": "{{count}} object",
+			"other": "{{count}} objects"
+		},
+		"open": "Open {{name}}",
+		"pageShowsLastConversion": "{{message}} The page shows the last conversion that worked.",
+		"parityReport": {
+			"everythingComposeFileMeans": "Everything in this compose file means the same in Kubernetes."
+		},
+		"parityRow": {
+			"deployingTagsEachImage": "Deploying tags each image for it and pushes it there. Sign in to it first.",
+			"registry": "Registry",
+			"registryPlaceholder": "ghcr.io/you",
+			"services": "Services:",
+			"showBesideObjects": "Show {{service}} beside its objects",
+			"whatDo": "What to do: {{title}}"
+		},
+		"previewSaveKustomizeFolder": "{{problem}} The preview and Save as Kustomize Folder work without one.",
+		"quaysideCantConvert": "Quayside can't convert {{name}}",
+		"quaysideCantDeployYet": {
+			"other": "Quayside can't deploy to {{cluster}} yet",
+			"own": "Quayside can't deploy to Quayside's cluster yet"
+		},
+		"quaysideConvertsComposeApps": "Quayside converts the Compose apps on the Apps page. Open the app's compose file again to bring it back.",
+		"quaysideDoesntKnowWhere": "Quayside doesn't know where {{name}}'s compose file is",
+		"role": {
+			"init": "Runs to completion before {{services}} starts, as an init container in its pod.",
+			"sidecar": "Runs beside {{services}}, as a container in the same pod."
+		},
+		"saveFolder": {
+			"filesThereAlreadyDiffer": "These files are there already and differ from what Quayside would write. Replacing them loses any changes made to them.",
+			"folderAlreadyMatches": "The folder already matches {{app}}",
+			"quaysideCouldntSaveFolder": "Quayside couldn't save the folder",
+			"replace": {
+				"one": "Replace {{count}} file in {{folder}}?",
+				"other": "Replace {{count}} files in {{folder}}?"
+			},
+			"replaceFiles": "Replace Files",
+			"saveKustomizeFolder": "Save {{app}} as a Kustomize folder",
+			"savedKustomizeFolder": "Saved {{app}} as a Kustomize folder",
+			"showFolder": "Show in Folder",
+			"written": {
+				"one": "{{count}} file written to {{folder}}.",
+				"other": "{{count}} files written to {{folder}}."
+			}
+		},
+		"saveKustomizeFolder": "Save as Kustomize Folder…",
+		"servicePanel": {
+			"becomesPartSeeObjects": "It becomes part of {{services}}: see {{services}}'s objects.",
+			"builtHere": "Built here",
+			"comesFileComposeYaml": "It comes from a file compose.yaml includes.",
+			"composeYaml": "In compose.yaml",
+			"composeYamlWrites": "{{name}} as compose.yaml writes it",
+			"forServices": "· for {{services}}",
+			"inFile": "In {{file}}",
+			"kubernetes": "In Kubernetes",
+			"namedCluster": "named {{k8sName}} in the cluster",
+			"objects": "{{name}}'s objects",
+			"whatChanges": "What changes for {{name}}",
+			"yaml": "{{kind}} {{name}} as YAML"
+		},
+		"servicesTheirObjects": "Services and their objects",
+		"servicesView": {
+			"composeFileHasNo": "This compose file has no services.",
+			"leftOut": "left out",
+			"services": "Services"
+		},
+		"setUpQuaysidesCluster": "Set Up Quayside's Cluster",
+		"startCluster": {
+			"quaysidesClusterRunning": "Quayside's cluster is running",
+			"quaysidesClusterStopped": "Quayside's cluster is stopped",
+			"startCluster": "Start Cluster",
+			"startDeployTherePreview": "Start it to deploy there. The preview and Save as Kustomize Folder don't need it.",
+			"startQuaysidesCluster": "Start Quayside's cluster"
+		},
+		"step": {
+			"apply": {
+				"one": "Apply {{count}} object to {{namespace}} on {{cluster}}, with a server-side apply.",
+				"other": "Apply {{count}} objects to {{namespace}} on {{cluster}}, with a server-side apply."
+			},
+			"applyOwn": {
+				"one": "Apply {{count}} object to {{namespace}} on Quayside's cluster, with a server-side apply.",
+				"other": "Apply {{count}} objects to {{namespace}} on Quayside's cluster, with a server-side apply."
+			},
+			"build": {
+				"one": "Build {{images}} first: the engine doesn't have it yet.",
+				"other": "Build {{images}} first: the engine doesn't have them yet."
+			},
+			"copy": "Copy {{images}} from the engine into Quayside's cluster.",
+			"push": "Tag and push {{images}}.",
+			"remove": "Delete what an earlier deploy made that {{app}} no longer has: {{objects}}.",
+			"replace": "Delete the Job {{job}} and make it again: a Job can't change once it's made.",
+			"restart": {
+				"one": "Restart {{workloads}} so it runs the new image.",
+				"other": "Restart {{workloads}} so they run the new image."
+			},
+			"wait": "Wait up to 3 minutes for {{workloads}} to be ready."
+		},
+		"targetBar": {
+			"cluster": "Cluster",
+			"clusterPullsEveryImage": "The cluster pulls every image, so images built here need a registry it reaches.",
+			"everyObjectGoesNamespace": "Every object goes in this namespace.",
+			"imagesBuiltHereCopied": "Images built here are copied into Quayside's cluster, with no registry.",
+			"namespace": "Namespace",
+			"whereAppGoes": "Where the app goes"
+		},
+		"tryAgain": "Try Again",
+		"useQuaysidesChoices": "Use Quayside's Choices",
+		"verdict": {
+			"changed": "Changes",
+			"check": "Check",
+			"kept": "Kept",
+			"leftOut": "Left out"
+		},
+		"whatChanges": "What changes"
+	},
 	"containerize": {
 		"backBuilds": "Back to Builds",
 		"choices": {
