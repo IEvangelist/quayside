@@ -1,4 +1,4 @@
-# restart: wslc=works docker=works podman=works apple=issue
+# restart: wslc=works docker=works podman=works apple=issue remote=works
 services:
   web:
     image: nginx:1.29-alpine

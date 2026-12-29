@@ -22,8 +22,9 @@ export const scenarios = {
   [`${id}-no-docker`]: "This computer has no docker CLI, so Add Remote Engine warns when Docker Engine is chosen.",
 };
 const is = (name: string) => scenario === `${id}-${name}`;
-// remote-ports.ts's scenarios forward build-box's ports, so they add the engines too.
-const added = is("added") || is("unreachable") || scenario.startsWith("remote-ports-");
+// remote-ports.ts's scenarios forward build-box's ports, and portability-remote's check apps
+// against these two engines, so they add the engines too.
+const added = is("added") || is("unreachable") || scenario.startsWith("remote-ports-") || scenario.startsWith("portability-remote-");
 
 const HOME = onMac ? "/Users/you" : onLinux ? "/home/you" : "C:\\Users\\you";
 const SEP = onMac || onLinux ? "/" : "\\";
@@ -330,12 +331,12 @@ function play(args: Args, draft: Draft): Promise<RemoteReport> {
 
 // ───────────── Checking what Add Remote Engine sends ─────────────
 
-/** The backend's checks on a draft (`check::Draft::check`), in its words. */
-function problem(draft: Draft, editing: string | null): string | null {
+/** The backend's checks on a draft (`check::Draft::check`), in its words. A test doesn't save, so it leaves names to `remote_engine_add`. */
+function problem(draft: Draft, editing: string | null, names = true): string | null {
   const nameText = draft.name.trim();
   if (!nameText) return "Give the engine a name, like build-box.";
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(nameText)) return "Names use letters, digits, -, _ and ., and start with a letter or digit.";
-  if (remotes.some((d) => d.engine.id !== editing && d.engine.name.toLowerCase() === nameText.toLowerCase())) return `There's already a remote engine called ${nameText}. Choose another name.`;
+  if (names && remotes.some((d) => d.engine.id !== editing && d.engine.name.toLowerCase() === nameText.toLowerCase())) return `There's already a remote engine called ${nameText}. Choose another name.`;
   if (!draft.host.trim()) return "Enter the host's name or address.";
   if (draft.identity.kind === "key" && !draft.identity.path.trim()) return "Choose the key file, or use the SSH agent.";
   return null;
@@ -378,7 +379,7 @@ export const handlers: Record<string, Handler> = {
   },
   remote_engine_test: (args) => {
     const draft = args.draft as Draft;
-    const wrong = problem(draft, null);
+    const wrong = problem(draft, null, false);
     return wrong ? invalid(wrong) : play(args, draft);
   },
   remote_engine_trust: (args) => {

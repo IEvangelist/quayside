@@ -4,7 +4,7 @@ share: Logs, a shell, files and live stats for every container
 description: One page per container, with its logs, a shell, its files, networks, mounts, live usage and raw inspect output.
 ---
 
-Open any container from the [Containers](/docs/containers) list to see its details. The header tells you whether it's running, which image it came from, which ports you can open and the command it started with. The tabs below it hold the logs, a shell, the files and the rest.
+Open any container from the [Containers](/docs/containers) list to see its details. The header tells you whether it's running, which image it came from, which ports you can open and the command it started with. The tabs below it hold the logs, a shell, the files, how it runs on other engines and the rest.
 
 ::shot container-logs | The api container's details, following its logs
 
@@ -265,6 +265,18 @@ On battery, Quayside also reads every 10 seconds when no Stats tab is open, to f
 ::shot insight-engine-idle | The insight on the AI page: Docker Engine's side of WSL's VM used 6% of a CPU for 14 minutes while no container ran
 
 On Windows and macOS, where engines run in a VM, the same finding is an [insight](/docs/ai#insights) on the AI page: a warning on battery and a note on mains power. For the engine in use, it recommends turning on [Resource saver](/docs/engines#resource-saver), which stops an idle engine and starts it again when something needs it; while Resource saver is on, that engine gets no insight. For another engine, it recommends stopping the engine while you don't need it. Docker Engine and Podman in WSL share WSL's VM with your other WSL distros, so their insight says to check those distros too.
+
+## Portability
+
+::shot container-portability | The Aspire dashboard's Portability tab, with WSL Containers chosen and two remote engines among the cards
+
+The Portability tab checks the container against every engine the way an [app's Portability tab](/docs/app-details#portability) checks a compose file, with the same cards, verdicts and table. It reads the container's settings from the engine once, when the tab opens, and nothing on the page asks again until **Check Again**. Each [remote engine](/docs/engines#remote-engines) you've added has a card of its own.
+
+A container has no compose file to change. When a finding is about a setting [Duplicate](/docs/containers#duplicate) can change, the finding has **Duplicate with This Changed…**, which opens Duplicate with the change filled in under *Changed for*: its ports published on 127.0.0.1, a setting the other engine refuses taken out, such as `privileged: true`, or a restart policy WSL Containers can apply. Clear a change there to copy that setting as it is. Other findings say what to change when you create the container again.
+
+::shot container-portability-duplicate | Duplicate with This Changed on the Aspire dashboard: its copy publishes its ports on 127.0.0.1
+
+Podman's own inspect doesn't list a container's kernel parameters, so for a container made with `podman run --sysctl`, Quayside reads them from the command that made it. A container made through Podman's API keeps no command, so its `sysctls` row says *Not checked* on Podman.
 
 ## Inspect
 

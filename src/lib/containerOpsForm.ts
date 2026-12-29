@@ -1,5 +1,5 @@
 import type { Container, Image } from "./api";
-import type { DuplicatePlan, DuplicateRequest, MountMode, PlannedPort } from "./containerOps";
+import type { DuplicateChanges, DuplicatePlan, DuplicateRequest, MountMode, PlannedPort } from "./containerOps";
 import { formatBytes, pluralize } from "./format";
 import { gpusLabel } from "./gpus";
 import { restartPolicyLabel } from "./inspect";
@@ -96,8 +96,8 @@ export function keptFacts(plan: Pick<DuplicatePlan, "kept" | "networks">): { key
 
 export const portKey = (p: Pick<PlannedPort, "containerPort" | "protocol">) => `${p.containerPort}/${p.protocol}`;
 
-/** The form's starting values: the plan's name and free ports, and every named volume shared under a free name of its own. */
-export function duplicateDraft(plan: DuplicatePlan) {
+/** The form's starting values: the plan's name and free ports, every named volume shared under a free name of its own, and the changes Duplicate with This Changed offered (by id). */
+export function duplicateDraft(plan: DuplicatePlan, changes: readonly string[] = []) {
   return {
     name: plan.name,
     ports: Object.fromEntries(plan.ports.map((p) => [portKey(p), p.suggested ? String(p.suggested) : ""])) as Record<string, string>,
@@ -106,6 +106,7 @@ export function duplicateDraft(plan: DuplicatePlan) {
       { mode: MountMode; name: string }
     >,
     start: plan.running,
+    changes: [...changes],
   };
 }
 
@@ -149,6 +150,7 @@ export function duplicateProblems(plan: DuplicatePlan, draft: DuplicateDraft, co
 
 /** The request for the backend from the form. */
 export function duplicateRequest(plan: DuplicatePlan, draft: DuplicateDraft): DuplicateRequest {
+  const changes = duplicateChanges(draft.changes);
   return {
     name: draft.name.trim(),
     ports: plan.ports.map((p) => {
@@ -157,5 +159,52 @@ export function duplicateRequest(plan: DuplicatePlan, draft: DuplicateDraft): Du
     }),
     volumes: Object.entries(draft.volumes).map(([target, choice]) => ({ target, mode: choice.mode, name: choice.mode === "share" ? null : choice.name.trim() })),
     start: draft.start,
+    ...(hasChanges(changes) ? { changes } : {}),
   };
+}
+
+// ───────────── Duplicate with This Changed ─────────────
+
+/** What Duplicate can leave out of a copy (`engine::ops::duplicate::apply_changes`). */
+const DROPPABLE = ["privileged", "init", "readOnly", "securityOpt", "sysctls", "devices"];
+
+/** The changes a Portability finding's ids ask for (`loopback`, `drop:init`, `restart:always`); ids Duplicate can't make are left out. */
+export function duplicateChanges(ids: readonly string[]): DuplicateChanges {
+  const changes: DuplicateChanges = { loopback: false, drop: [], restart: null };
+  for (const id of ids) {
+    const at = id.indexOf(":");
+    const [kind, value] = at < 0 ? [id, ""] : [id.slice(0, at), id.slice(at + 1)];
+    if (id === "loopback") changes.loopback = true;
+    else if (kind === "drop" && DROPPABLE.includes(value) && !changes.drop.includes(value)) changes.drop.push(value);
+    else if (kind === "restart" && RESTART_POLICIES.includes(value)) changes.restart = value;
+  }
+  return changes;
+}
+
+const RESTART_POLICIES = ["no", "always", "unless-stopped", "on-failure"];
+
+/** The ids Duplicate can make, in the order the dialog lists them. */
+export function offeredChanges(ids: readonly string[]): string[] {
+  const changes = duplicateChanges(ids);
+  return [...(changes.loopback ? ["loopback"] : []), ...changes.drop.map((d) => `drop:${d}`), ...(changes.restart ? [`restart:${changes.restart}`] : [])];
+}
+
+export function hasChanges(changes: DuplicateChanges | null | undefined): changes is DuplicateChanges {
+  return !!changes && (changes.loopback || changes.drop.length > 0 || changes.restart !== null);
+}
+
+// i18n-ignore-start: compose keys, as a compose file spells them
+const SETTING_NAMES: Record<string, string> = {
+  privileged: "privileged: true",
+  init: "init: true",
+  readOnly: "read_only: true",
+  securityOpt: "security_opt",
+  sysctls: "sysctls",
+  devices: "devices",
+};
+// i18n-ignore-end
+
+/** A setting Duplicate leaves out, as a compose file spells it. */
+export function settingName(setting: string): string {
+  return SETTING_NAMES[setting] ?? setting;
 }

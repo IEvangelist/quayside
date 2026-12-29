@@ -1,4 +1,4 @@
-# limits: wslc=works docker=works podman=unchecked apple=works
+# limits: wslc=works docker=works podman=unchecked apple=works remote=works
 services:
   api:
     image: node:22-alpine

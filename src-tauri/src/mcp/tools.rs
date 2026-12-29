@@ -1327,7 +1327,7 @@ fn schema(name: &str) -> Value {
         ),
         "get_network_findings" => object(json!({ "container": container(), "app": app() }), &[]),
         "get_portability" => object(
-            json!({ "app": app(), "container": container(), "engine": { "type": "string", "enum": ["wslc", "docker", "podman", "apple"], "description": "Only this engine." } }),
+            json!({ "app": app(), "container": container(), "engine": { "type": "string", "description": "Only this engine: wslc, docker, podman, apple or a remote engine's name." } }),
             &[],
         ),
         "list_endpoints" => object(json!({ "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }), &[]),
@@ -2751,16 +2751,15 @@ fn known_file(app: &AppModel) -> Option<String> {
 struct PortabilityArgs {
     app: Option<String>,
     container: Option<String>,
-    engine: Option<EngineKind>,
+    engine: Option<String>,
 }
 
 /// Reads the app's compose file or the container's settings; no engine runs anything.
 async fn portability(ctx: &Ctx, a: PortabilityArgs) -> Result<Value, Stop> {
-    if a.engine == Some(EngineKind::WindowsContainers) {
-        return Err(Stop::Invalid("Portability compares the engines that run Linux images. Windows containers run Windows images only.".into()));
-    }
+    let remotes = crate::engine::remote::list();
+    let only = a.engine.as_deref().map(|word| crate::portability::column_named(word, &remotes)).transpose().map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
-    let here = crate::portability::Context::here();
+    let here = crate::portability::Context::everywhere(&[]);
     let report = match (a.app, a.container) {
         (Some(app), None) => {
             let app = find_app(ctx, &backend, &app).await?;
@@ -2773,7 +2772,7 @@ async fn portability(ctx: &Ctx, a: PortabilityArgs) -> Result<Value, Stop> {
         }
         _ => return Err(Stop::Invalid("Give exactly one of app or container.".into())),
     };
-    Ok(crate::portability::brief(&report, a.engine))
+    Ok(crate::portability::brief(&report, only.as_deref()))
 }
 
 fn no_file(app: &str) -> String {

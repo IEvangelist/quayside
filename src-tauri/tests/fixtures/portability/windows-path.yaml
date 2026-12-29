@@ -1,4 +1,4 @@
-# windows-path: wslc=works docker=works podman=works apple=blocker
+# windows-path: wslc=works docker=works podman=works apple=blocker remote=blocker
 services:
   web:
     image: nginx:1.29-alpine

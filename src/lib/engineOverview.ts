@@ -354,8 +354,6 @@ export function moveRefusal(from: EngineRow, to: EngineRow | undefined): MoveRef
   if (!to) return "noEngine";
   if (from.key === to.key) return "same";
   if (!sameImages(from, to)) return "windows";
-  // Move reaches engines on this computer; remote engines join it when Move can reach them.
-  if (from.remote || to.remote) return "remote";
   if (!from.running || !to.running) return "notRunning";
   return null;
 }

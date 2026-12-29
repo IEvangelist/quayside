@@ -457,3 +457,26 @@ fn folders_read_as_this_pc_names_them() {
     assert_eq!(shown_path(r"C:\src\site"), r"C:\src\site");
     assert_eq!(shown_path("/home/ana/site"), "/home/ana/site");
 }
+
+#[test]
+fn a_copy_gets_the_changes_a_portability_finding_asks_for() {
+    let source = duplicate::source(&first(fixture("docker-29.10.2-inspect.json")), None, EngineKind::Docker).unwrap();
+    let mut spec = source.spec.clone();
+    assert!(spec.init && !spec.security_opt.is_empty() && !spec.sysctls.is_empty(), "the fixture sets what the changes take out");
+    let changes = duplicate::Changes { loopback: true, drop: vec!["init".into(), "securityOpt".into(), "sysctls".into()], restart: Some("no".into()) };
+    duplicate::apply_changes(&mut spec, &changes).unwrap();
+    assert!(!spec.init && spec.security_opt.is_empty() && spec.sysctls.is_empty());
+    assert_eq!(spec.restart, None);
+    assert!(spec.ports.iter().all(|p| p.host_ip.as_deref() == Some("127.0.0.1")), "{:?}", spec.ports);
+    let args = backend(EngineKind::Docker).args_spec(&spec, false).unwrap();
+    assert!(!args.contains(&"--init".to_string()) && !args.iter().any(|a| a.starts_with("--sysctl")), "{args:?}");
+    // Only what Duplicate knows, and real restart policies.
+    for bad in [
+        duplicate::Changes { drop: vec!["capAdd".into()], ..Default::default() },
+        duplicate::Changes { restart: Some("sometimes".into()), ..Default::default() },
+    ] {
+        assert!(matches!(duplicate::apply_changes(&mut spec.clone(), &bad), Err(EngineError::InvalidInput(_))), "{bad:?}");
+    }
+    let request: duplicate::DuplicateRequest = serde_json::from_value(json!({ "name": "web-copy" })).unwrap();
+    assert_eq!(request.changes, duplicate::Changes::default(), "a request without changes copies as it is");
+}

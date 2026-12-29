@@ -148,6 +148,60 @@ pub struct DuplicateRequest {
     pub volumes: Vec<VolumeChoice>,
     #[serde(default)]
     pub start: bool,
+    /// What the copy has that the original doesn't, from a Portability finding.
+    #[serde(default)]
+    pub changes: Changes,
+}
+
+/// Changes a copy gets that its original doesn't have: what a container's Portability tab asks for
+/// with Duplicate with This Changed.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Changes {
+    /// Every port published on 127.0.0.1, so it opens on this computer only.
+    #[serde(default)]
+    pub loopback: bool,
+    /// Settings the copy leaves out: `privileged`, `init`, `readOnly`, `securityOpt`, `sysctls`
+    /// and `devices`.
+    #[serde(default)]
+    pub drop: Vec<String>,
+    /// The copy's restart policy instead of the original's: `no`, `always`, `unless-stopped` or
+    /// `on-failure`.
+    #[serde(default)]
+    pub restart: Option<String>,
+}
+
+/// Makes `changes` to a copy's settings, refusing any Quayside doesn't know.
+pub fn apply_changes(spec: &mut RunSpec, changes: &Changes) -> EngineResult<()> {
+    if changes.loopback {
+        for port in &mut spec.ports {
+            port.host_ip = Some("127.0.0.1".into());
+        }
+    }
+    for setting in &changes.drop {
+        match setting.as_str() {
+            "privileged" => spec.privileged = false,
+            "init" => spec.init = false,
+            "readOnly" => spec.read_only = false,
+            "securityOpt" => spec.security_opt.clear(),
+            "sysctls" => spec.sysctls.clear(),
+            "devices" => spec.devices.clear(),
+            other => {
+                let shown: String = other.chars().filter(|c| !c.is_control()).take(40).collect();
+                return Err(EngineError::InvalidInput(format!("Duplicate can't leave out {shown}.")));
+            }
+        }
+    }
+    match changes.restart.as_deref() {
+        None => {}
+        Some("no") => spec.restart = None,
+        Some(policy @ ("always" | "unless-stopped" | "on-failure")) => spec.restart = Some(policy.to_string()),
+        Some(other) => {
+            let shown: String = other.chars().filter(|c| !c.is_control()).take(40).collect();
+            return Err(EngineError::InvalidInput(format!("{shown} isn't a restart policy.")));
+        }
+    }
+    Ok(())
 }
 
 /// The original, read for copying.
@@ -781,6 +835,7 @@ impl Backend {
             let choice = request.ports.iter().find(|c| c.container_port == port.container_port && c.protocol == port.protocol);
             port.host_port = choice.and_then(|c| c.host_port).filter(|p| *p > 0);
         }
+        apply_changes(&mut spec, &request.changes)?;
         let mut seen = HashSet::new();
         for port in spec.ports.iter().filter(|p| p.host_port.is_some()) {
             if !seen.insert((port.host_port, port.protocol.clone(), port.host_ip.clone())) {

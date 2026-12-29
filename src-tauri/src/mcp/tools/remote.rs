@@ -45,7 +45,10 @@ pub(super) async fn test(ctx: &Ctx, args: TestArgs) -> Result<Value, Stop> {
         .into_iter()
         .find(|e| e.name.eq_ignore_ascii_case(wanted) || e.id == wanted)
         .ok_or_else(|| Stop::Invalid(format!("Quayside has no remote engine named {}. list_remote_engines shows them.", super::visible(wanted))))?;
-    let report = check::run(&commands::checked_of(&engine), &ctx.host.data_dir(), &CancellationToken::new(), &mut |_| {}).await;
+    let checked = commands::checked_of(&engine);
+    let report = check::run(&checked, &ctx.host.data_dir(), &CancellationToken::new(), &mut |_| {}).await;
+    // What the host said goes with the engine, for the portability check's column.
+    commands::keep_facts(&checked, &report);
     let steps: Vec<Value> = report
         .steps
         .iter()

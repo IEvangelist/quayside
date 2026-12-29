@@ -269,7 +269,7 @@ export const api = {
     return call<EngineInfo>("engine_prepare", { kind, jobId, onOutput: channel });
   },
   engineVersions: (refresh = false) => call<EngineVersions[]>("engines_versions", { refresh }),
-  movePlan: (engine: EngineKind) => call<MovePlan>("move_plan", { engine }),
+  movePlan: (engine: EngineKind, remote: string | null = null) => call<MovePlan>("move_plan", { engine, remote }),
   moveRun: (request: MoveRequest, jobId: string, onProgress: (progress: MoveProgress) => void) => {
     const channel = new Channel<MoveProgress>();
     channel.onmessage = onProgress;
@@ -661,6 +661,10 @@ export interface MovePlan {
 export interface MoveRequest {
   source: EngineKind;
   target: EngineKind;
+  /** The remote engine the move reads from, by id, when the source is on another computer. */
+  sourceRemote?: string | null;
+  /** The remote engine the move goes to, by id, when the target is on another computer. */
+  targetRemote?: string | null;
   apps: string[];
   containers: string[];
   volumes: string[];

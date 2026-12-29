@@ -70,6 +70,18 @@ export interface DuplicateRequest {
   ports: { containerPort: number; protocol: string; hostPort: number | null }[];
   volumes: { target: string; mode: MountMode; name: string | null }[];
   start: boolean;
+  /** What the copy gets that the original doesn't, from Duplicate with This Changed. */
+  changes?: DuplicateChanges;
+}
+
+/** What a copy gets that its original doesn't (`engine::ops::duplicate::Changes`). */
+export interface DuplicateChanges {
+  /** Every port published on 127.0.0.1. */
+  loopback: boolean;
+  /** Settings the copy leaves out: privileged, init, readOnly, securityOpt, sysctls, devices. */
+  drop: string[];
+  /** The copy's restart policy, instead of the original's. */
+  restart: string | null;
 }
 
 export const opsApi = {
@@ -145,15 +157,24 @@ export interface OpenOp {
   op: ContainerOp;
   container: Container;
   key: number;
+  /** Duplicate with This Changed: the changes a Portability finding asks of the copy. */
+  changes?: OfferedChanges;
+}
+
+/** The changes a container's Portability finding offers a copy, by id (`loopback`, `drop:init`, `restart:always`), and the engine they're for. */
+export interface OfferedChanges {
+  ids: string[];
+  /** The engine's name: Podman, or a remote engine's own. */
+  for: string;
 }
 
 type Listener = () => void;
 let opened: OpenOp | null = null;
 const listeners = new Set<Listener>();
 
-/** Opens an op's dialog (or, for export, the save dialog) from a menu or the palette. */
-export function openContainerOp(op: ContainerOp, container: Container) {
-  opened = { op, container, key: Date.now() };
+/** Opens an op's dialog (or, for export, the save dialog) from a menu or the palette; Duplicate with This Changed fills in the changes. */
+export function openContainerOp(op: ContainerOp, container: Container, changes?: OfferedChanges) {
+  opened = { op, container, key: Date.now(), changes };
   listeners.forEach((l) => l());
 }
 

@@ -3,7 +3,8 @@
 //! time; each step resolves with a lamp, a one-line result, its time and the command that
 //! reproduces it, then a verdict says what to do. A host key nothing trusts stops it at the second
 //! step with the key's fingerprint, and trusting it there (`commands::remote_engine_trust`) lets the
-//! test go on.
+//! test go on. The version step also reads the host's `info` once (`info`), which the engine keeps
+//! for the portability check.
 
 use std::{
     path::{Path, PathBuf},
@@ -18,6 +19,7 @@ use super::{
     Identity, RemoteKind,
     forward::Upstream,
     heartbeat::{self, Echo},
+    info::{self, HostFacts},
     ssh::{self, Agent, Failure, HostKey, Mode, Probe, Target},
     uri,
 };
@@ -176,6 +178,8 @@ pub struct Report {
     pub socket: Option<String>,
     /// What the host name resolves to in `~/.ssh/config`, for port links.
     pub host_name: Option<String>,
+    /// What the host's `info` said about it, for the portability check.
+    pub facts: Option<HostFacts>,
     /// A command that fixes a step's warning, by the step's id, for the verdict to offer.
     #[serde(skip)]
     pub snippets: Vec<(&'static str, String)>,
@@ -215,6 +219,7 @@ impl Report {
             latency_ms: None,
             socket: None,
             host_name: None,
+            facts: None,
             snippets: Vec::new(),
         }
     }
@@ -565,29 +570,53 @@ async fn steps(
     };
     let out = out.map_err(|f| fail(report.step("version"), started, &f, host, key.as_deref()))?;
     let read = read_version(kind, &out.stdout, &out.stderr, checked.user.as_deref());
-    let step = report.step("version");
-    step.elapsed_ms = ms(started);
-    step.evidence = vec![Evidence { command: shown(&target, &words), output: tail(&format!("{}\n{}", out.stdout, out.stderr)) }];
-    match read {
-        Ok(version) => {
-            step.status = StepStatus::Pass;
-            step.summary = format!("{} {version}", kind.display_name());
-            report.version = Some(version);
-        }
+    let mut evidence = vec![Evidence { command: shown(&target, &words), output: tail(&format!("{}\n{}", out.stdout, out.stderr)) }];
+    let version = match read {
+        Ok(version) => version,
         Err((message, fix)) => {
+            let step = report.step("version");
+            step.elapsed_ms = ms(started);
+            step.evidence = evidence;
             step.status = StepStatus::Fail;
             step.summary = message.clone();
             step.explanation = fix.clone();
             return Err(Verdict { status: StepStatus::Fail, summary: message, fix, snippet: None, next: None });
         }
+    };
+    // One `info` for what the host is (its processor, rootless or not, cgroups, runtimes and GPUs),
+    // kept with the engine for the portability check, which then never asks the host itself.
+    // Podman's also names its API socket.
+    let words = info::command(kind);
+    let read = tokio::select! {
+        _ = cancel.cancelled() => return Err(cancelled()),
+        out = target.run(&words, ssh::QUICK) => out,
+    };
+    if let Ok(out) = &read
+        && out.success
+    {
+        report.facts = info::read(kind, &out.stdout).map(|facts| HostFacts { read_ms: crate::engine::build::now_ms(), ..facts });
+        if kind == RemoteKind::Podman {
+            report.socket = info::podman_socket(&out.stdout).and_then(|s| crate::dockerapi::upstream::podman_socket(&s)).filter(|s| s.starts_with('/'));
+        }
     }
+    evidence.push(Evidence { command: shown(&target, &words), output: report.facts.as_ref().map(HostFacts::summary).unwrap_or_default() });
+    let summary = match &report.facts {
+        Some(facts) => format!("{} {version} on {}", kind.display_name(), facts.summary()),
+        None => format!("{} {version}", kind.display_name()),
+    };
+    let step = report.step("version");
+    step.elapsed_ms = ms(started);
+    step.evidence = evidence;
+    step.status = StepStatus::Pass;
+    step.summary = summary;
+    report.version = Some(version);
     send(report);
 
     // ── API reachable ──
     let started = Instant::now();
     report.step("api").status = StepStatus::Running;
     send(report);
-    if kind == RemoteKind::Podman {
+    if kind == RemoteKind::Podman && report.socket.is_none() && report.facts.is_none() {
         let socket = target.run(&["podman", "info", "--format", "{{.Host.RemoteSocket.Path}}"], ssh::QUICK).await.ok().map(|o| o.stdout.trim().to_string());
         report.socket = socket.and_then(|s| crate::dockerapi::upstream::podman_socket(&s)).filter(|s| s.starts_with('/'));
     }

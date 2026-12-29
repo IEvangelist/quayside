@@ -4,6 +4,17 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Portability for remote engines and containers
+
+- Each remote engine you've added has a chip, a card and a column of its own on an app's Portability tab, after this computer's engines. Its verdicts come from what its last connection test read of its host: its processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs. Checking still asks the host nothing.
+- A remote engine's column names what can't work there: folders and files an app mounts from this computer, an image that doesn't come for the host's processor, GPUs on a host without NVIDIA's runtime, and `build:` on Podman, which builds on its host. Published ports say they open on the host, such as `build-box:8080`, and that **Forward to This Computer** brings them here.
+- **Check Images** asks each image's registry which processors it comes for, when a remote host's processor isn't this computer's. A remote engine that hasn't been tested since you added it says *Not checked* for what depends on its host, with **Test Connection…**.
+- Switching to a remote engine asks first when an app on the engine in use won't start there as it's written, and names what's in the way, such as the folder it mounts.
+- Containers have a **Portability** tab too. Where a copy can fix a finding, **Duplicate with This Changed…** opens Duplicate with the change filled in: ports on 127.0.0.1, a setting another engine refuses taken out, or a restart policy WSL Containers can apply.
+- **Move** goes to and from remote engines, and **Move Here** on the Engines page offers what's on a remote engine too. Before anything moves, Move lists each image and volume that crosses SSH with its size, and folders from this computer stay a blocker there.
+- On Podman, a container's kernel parameters are read from the command that made it, so the `sysctls` row says what it found instead of *Not checked*.
+- `quayside check --engine` and the MCP server's `get_portability` take a remote engine's name.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

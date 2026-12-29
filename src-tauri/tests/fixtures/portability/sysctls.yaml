@@ -1,4 +1,4 @@
-# sysctls: wslc=blocker docker=works podman=works apple=blocker
+# sysctls: wslc=blocker docker=works podman=works apple=blocker remote=works
 services:
   proxy:
     image: haproxy:3.2-alpine

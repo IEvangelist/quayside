@@ -89,6 +89,12 @@ pub struct MovePlan {
 pub struct MoveRequest {
     pub source: EngineKind,
     pub target: EngineKind,
+    /// The remote engine the move reads from, by id, when the source is on another computer.
+    #[serde(default)]
+    pub source_remote: Option<String>,
+    /// The remote engine the move goes to, by id, when the target is on another computer.
+    #[serde(default)]
+    pub target_remote: Option<String>,
     #[serde(default)]
     pub apps: Vec<String>,
     #[serde(default)]
@@ -191,7 +197,7 @@ pub fn plan_from(
         }
         app.skip = match &app.file {
             None => Some("Its containers don't say which compose file started them, so Quayside can't start it on another engine.".into()),
-            Some(f) if !file_exists(f) => Some(format!("Its compose file, {f}, isn't on this PC anymore.")),
+            Some(f) if !file_exists(f) => Some(format!("Its compose file, {f}, isn't on this computer, so Quayside can't start it on another engine.")),
             Some(_) => None,
         };
     }
@@ -271,8 +277,9 @@ pub async fn plan(backend: &Backend) -> EngineResult<MovePlan> {
     let (containers, images, volumes, (volumes_of, details)) =
         tokio::try_join!(backend.containers(), backend.images(), backend.volumes(), volumes_by_container(backend))?;
     let mut plan = plan_from(backend.kind, &containers, &volumes_of, &images, &volumes, |f| Path::new(f).is_file());
-    // What each engine would do with a container's settings, from the inspect just read.
-    let ctx = crate::portability::Context::here();
+    // What each engine would do with a container's settings, from the inspect just read, remote
+    // engines included.
+    let ctx = crate::portability::Context::everywhere(&[]);
     for c in plan.containers.iter_mut().filter(|c| c.skip.is_none()) {
         let named = |d: &&Value| d.get("Name").and_then(Value::as_str).map(|n| n.trim_start_matches('/')) == Some(c.name.as_str());
         if let Some(detail) = details.iter().find(named) {
@@ -302,6 +309,50 @@ async fn ready(kind: EngineKind, state: Option<&AppState>) -> EngineResult<Backe
     }
     backend.keep_alive();
     Ok(backend)
+}
+
+/// An engine a move reads from or writes to: its backend, and the remote engine whose endpoint the
+/// move opened for it, which closes again when the move is done unless that engine is in use.
+struct Reached {
+    backend: Backend,
+    opened: Option<String>,
+}
+
+impl Reached {
+    fn close(&self, state: Option<&AppState>) {
+        let Some(id) = &self.opened else { return };
+        let in_use = state.and_then(AppState::active_backend).and_then(|b| b.remote()).is_some_and(|r| r.id == *id);
+        if !in_use {
+            engine::remote::forward::stop(id);
+            engine::remote::unplace(id);
+        }
+    }
+}
+
+/// An engine of `kind` on this computer, or the remote engine `remote` of that kind.
+async fn reach(kind: EngineKind, remote: Option<&str>, state: Option<&AppState>) -> EngineResult<Reached> {
+    let Some(id) = remote else { return ready(kind, state).await.map(|backend| Reached { backend, opened: None }) };
+    let engine = engine::remote::get(id).ok_or_else(|| EngineError::InvalidInput("That remote engine is gone.".into()))?;
+    if engine.kind.engine() != kind {
+        return Err(EngineError::InvalidInput(format!("{} runs {}, not {}.", engine.name, engine.kind.display_name(), kind.display_name())));
+    }
+    // The engine in use has its endpoint open already.
+    if let Some(active) = state.and_then(AppState::active_backend).filter(|b| b.remote().is_some_and(|r| r.id == engine.id)) {
+        return Ok(Reached { backend: active, opened: None });
+    }
+    let data = state.map(AppState::data_dir).unwrap_or_else(engine::remote::data_dir);
+    let backend = engine::remote::commands::backend(&engine, &data).await?;
+    let reached = Reached { backend, opened: Some(engine.id.clone()) };
+    if let Err(e) = reached.backend.containers().await {
+        reached.close(state);
+        return Err(EngineError::NotReady { engine: engine.name.clone(), detail: e.to_string() });
+    }
+    Ok(reached)
+}
+
+/// An engine's name in what Move says: a remote engine goes by its own.
+fn named(backend: &Backend) -> String {
+    backend.remote().map_or_else(|| backend.kind.display_name().to_string(), |r| r.name)
 }
 
 /// Collects a child's stderr without blocking its other pipes.
@@ -672,14 +723,31 @@ impl Tracker<'_> {
     }
 }
 
-/// Moves what `request` names from its source engine to its target, reporting each item.
+/// Moves what `request` names from its source engine to its target, reporting each item. A remote
+/// engine's endpoint the move opens closes when it ends, unless that engine is in use.
 pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &CancellationToken, emit: &(dyn Fn(&MoveProgress) + Send + Sync)) -> EngineResult<MoveProgress> {
-    if request.source == request.target {
+    if request.source == request.target && request.source_remote == request.target_remote {
         return Err(EngineError::InvalidInput("Choose a different engine to move to.".into()));
     }
-    let (source, target) = tokio::try_join!(ready(request.source, state), ready(request.target, state))?;
-    let plan = plan(&source).await?;
+    let (source, target) =
+        tokio::try_join!(reach(request.source, request.source_remote.as_deref(), state), reach(request.target, request.target_remote.as_deref(), state))?;
+    let result = run_between(&source.backend, &target.backend, request, token, emit).await;
+    source.close(state);
+    target.close(state);
+    result
+}
+
+/// Moves between two engines already reached: on this computer, or remote engines' endpoints.
+pub(crate) async fn run_between(
+    source: &Backend,
+    target: &Backend,
+    request: &MoveRequest,
+    token: &CancellationToken,
+    emit: &(dyn Fn(&MoveProgress) + Send + Sync),
+) -> EngineResult<MoveProgress> {
+    let plan = plan(source).await?;
     let (images, volumes, apps, containers) = expand(&plan, request);
+    let target_name = named(target);
 
     let mut t = Tracker { progress: MoveProgress::default(), emit };
     for i in &images {
@@ -698,7 +766,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
 
     for image in &images {
         t.set(ItemKind::Image, image, ItemStatus::Running, None);
-        let result = move_image(&source, &target, image, token).await;
+        let result = move_image(source, target, image, token).await;
         t.finish(ItemKind::Image, image, result)?;
     }
 
@@ -706,7 +774,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
     let target_names: BTreeSet<String> = target.containers().await?.into_iter().map(|c| c.name).collect();
     let mut log = |line: String| t.line(line);
     for app in apps.iter().filter(|a| a.skip.is_none() && a.running) {
-        apps::lifecycle(&source, &app.name, None, AppAction::Stop, token, &mut log).await?;
+        apps::lifecycle(source, &app.name, None, AppAction::Stop, token, &mut log).await?;
     }
     for c in containers.iter().filter(|c| c.skip.is_none() && c.running && !target_names.contains(&c.name)) {
         source.container_action(&c.name, ContainerAction::Stop).await?;
@@ -716,11 +784,16 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
     let mut failed: BTreeSet<String> = BTreeSet::new();
     for volume in &volumes {
         if existing.contains(volume) {
-            t.set(ItemKind::Volume, volume, ItemStatus::Skipped, Some(format!("{} already has a volume called {volume}; Quayside left it as it is.", target.kind.display_name())));
+            t.set(
+                ItemKind::Volume,
+                volume,
+                ItemStatus::Skipped,
+                Some(format!("{target_name} already has a volume called {volume}; Quayside left it as it is.")),
+            );
             continue;
         }
         t.set(ItemKind::Volume, volume, ItemStatus::Running, None);
-        let result = move_volume(&source, &target, volume, token).await;
+        let result = move_volume(source, target, volume, token).await;
         if result.is_err() {
             failed.insert(volume.clone());
         }
@@ -728,7 +801,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
     }
     let held_back = |needed: &[String]| {
         let missing = unmoved(needed, &failed);
-        (!missing.is_empty()).then(|| format!("Not started on {} because these volumes didn't copy: {}. Move them again first.", target.kind.display_name(), missing.join(", ")))
+        (!missing.is_empty()).then(|| format!("Not started on {target_name} because these volumes didn't copy: {}. Move them again first.", missing.join(", ")))
     };
 
     for app in &apps {
@@ -745,8 +818,8 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
         let result = async {
             let project = compose::load(Path::new(&file))?;
             let mut log = |line: String| t.line(line);
-            apps::up(&target, &project, false, token, &mut log).await?;
-            Ok(restart_note(&target, project.services.iter().filter_map(|s| s.restart.as_ref())))
+            apps::up(target, &project, false, token, &mut log).await?;
+            Ok(restart_note(target, project.services.iter().filter_map(|s| s.restart.as_ref())))
         }
         .await;
         t.finish_noted(ItemKind::App, &app.name, result)?;
@@ -758,7 +831,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
             continue;
         }
         if target_names.contains(&c.name) {
-            t.set(ItemKind::Container, &c.name, ItemStatus::Skipped, Some(format!("{} already has a container called {}.", target.kind.display_name(), c.name)));
+            t.set(ItemKind::Container, &c.name, ItemStatus::Skipped, Some(format!("{target_name} already has a container called {}.", c.name)));
             continue;
         }
         if let Some(reason) = held_back(&c.volumes) {
@@ -766,17 +839,63 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
             continue;
         }
         t.set(ItemKind::Container, &c.name, ItemStatus::Running, None);
-        let result = move_container(&source, &target, &c.name, c.running).await;
+        let result = move_container(source, target, &c.name, c.running).await;
         t.finish_noted(ItemKind::Container, &c.name, result)?;
     }
     t.progress.line = None;
     Ok(t.progress)
 }
 
-/// What's on an engine that could move to another one. The engine doesn't need to be in use.
+/// What's on an engine that could move to another one: one on this computer, or the remote engine
+/// `remote`. The engine doesn't need to be in use.
 #[crate::telemetry::command]
-pub async fn move_plan(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<MovePlan> {
-    plan(&ready(engine, Some(&state)).await?).await
+pub async fn move_plan(state: State<'_, AppState>, engine: EngineKind, remote: Option<String>) -> EngineResult<MovePlan> {
+    let reached = reach(engine, remote.as_deref(), Some(&state)).await?;
+    let result = plan(&reached.backend).await;
+    reached.close(Some(&state));
+    result
+}
+
+/// How much one volume holds, or why it couldn't be counted.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeSize {
+    pub name: String,
+    pub size_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// The most volumes one count reads.
+const MOST_COUNTED: usize = 64;
+
+/// How much each volume holds on the engine a move reads from, for the confirmation of a move that
+/// crosses SSH. Counted on request, since it reads every file: one helper container a volume, two
+/// at a time.
+#[crate::telemetry::command]
+pub async fn move_volume_sizes(state: State<'_, AppState>, engine: EngineKind, remote: Option<String>, volumes: Vec<String>) -> EngineResult<Vec<VolumeSize>> {
+    if volumes.len() > MOST_COUNTED {
+        return Err(EngineError::InvalidInput(format!("Quayside counts at most {MOST_COUNTED} volumes at once.")));
+    }
+    let names = volumes.iter().map(|v| cli::operand(v, "volume")).collect::<EngineResult<Vec<String>>>()?;
+    let reached = reach(engine, remote.as_deref(), Some(&state)).await?;
+    let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(2));
+    let mut counts = tokio::task::JoinSet::new();
+    for (n, name) in names.into_iter().enumerate() {
+        let (backend, limit) = (reached.backend.clone(), limit.clone());
+        counts.spawn(crate::telemetry::propagate(async move {
+            let _turn = limit.acquire_owned().await;
+            let size = match backend.volume_size(&name).await {
+                Ok(bytes) => VolumeSize { name, size_bytes: Some(bytes), error: None },
+                Err(e) => VolumeSize { name, size_bytes: None, error: Some(e.to_string()) },
+            };
+            (n, size)
+        }));
+    }
+    let mut sizes = counts.join_all().await;
+    sizes.sort_by_key(|(n, _)| *n);
+    reached.close(Some(&state));
+    Ok(sizes.into_iter().map(|(_, size)| size).collect())
 }
 
 /// Moves apps, containers, volumes and images to another engine as a cancellable job.
@@ -859,7 +978,16 @@ mod tests {
         ]);
         assert_eq!(plan.volumes.iter().map(|v| (v.name.as_str(), v.used_by.clone())).collect::<Vec<_>>(), [("shop_db", vec!["shop-db-1".to_string()])], "anonymous volumes stay out");
 
-        let request = MoveRequest { source: EngineKind::Docker, target: EngineKind::Podman, apps: vec!["shop".into()], containers: vec!["tool".into()], volumes: vec![], images: vec![] };
+        let request = MoveRequest {
+            source: EngineKind::Docker,
+            target: EngineKind::Podman,
+            source_remote: None,
+            target_remote: None,
+            apps: vec!["shop".into()],
+            containers: vec!["tool".into()],
+            volumes: vec![],
+            images: vec![],
+        };
         let (images, volumes, apps, containers) = expand(&plan, &request);
         assert_eq!(images, ["alpine:3.21", "postgres:17-alpine"], "images the engine has; nginx comes from its registry");
         assert_eq!(volumes, ["scratch", "shop_db"]);

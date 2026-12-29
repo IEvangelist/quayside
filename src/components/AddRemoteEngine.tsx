@@ -234,8 +234,8 @@ function TestResult({ report, running, trust }: { report: RemoteReport; running:
   );
 }
 
-/** Add Remote Engine, and Edit for one already added: who to sign in as, then a test before it's saved. */
-export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteView | null; onClose: () => void }) {
+/** Add Remote Engine, and Edit for one already added: who to sign in as, then a test before it's saved. `autoTest` tests the engine being changed as the dialog opens, as Test Connection on a Portability tab asks. */
+export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose }: { edit: RemoteView | null; autoTest?: boolean; onClose: () => void }) {
   const client = useQueryClient();
   const { notify } = useActivity();
   const { selectRemote } = useEngine();
@@ -320,6 +320,9 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
     try {
       const done = await remoteApi.test(draftOf(form), id, (r) => jobRef.current === id && setReport(r));
       if (jobRef.current === id) setReport(done);
+      // The test kept what the host said with the engine, so the remote engines' portability
+      // columns read it again.
+      if (done.facts) void client.invalidateQueries({ queryKey: REMOTE_KEY });
     } catch (e) {
       if (jobRef.current !== id) return;
       const failure = e as EngineErrorPayload;
@@ -335,6 +338,15 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
       }
     }
   };
+
+  // Test Connection from a Portability tab opens the engine's dialog already testing, once as it
+  // opens. Started after mounting settles, so a remount (React's StrictMode does one) starts it
+  // once rather than cancelling it.
+  useEffect(() => {
+    if (!autoTest) return;
+    const start = window.setTimeout(() => void test(), 0);
+    return () => window.clearTimeout(start);
+  }, [autoTest]);
 
   const stop = () => {
     if (job) void api.cancelJob(job);

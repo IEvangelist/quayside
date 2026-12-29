@@ -221,15 +221,21 @@ fn compose_files(c: &mut Criterion) {
 }
 
 /// The portability check an app page runs once its compose file is read: every service against
-/// every engine's facts, with no engine calls.
+/// every engine's facts, with no engine calls; then the same with two remote engines' columns,
+/// which come from what their connection tests read, so it asks no engine either.
 fn portability(c: &mut Criterion) {
     let source = compose_file(200);
     let (file, dir) = (Path::new("bench/compose.yaml"), Path::new("bench"));
     let parsed = compose::parse(&source, file, dir, &HashMap::new()).expect("the generated compose file parses");
     assert!(bench::portability_findings(&parsed) > 0, "the generated app waits for health checks, which Apple's containers don't run");
+    assert!(
+        bench::portability_findings_with_remotes(&parsed) > bench::portability_findings(&parsed),
+        "its folders on this computer don't reach the remote engines"
+    );
     let mut group = c.benchmark_group("portability");
     group.sample_size(30);
     group.bench_function("check_200_services", |b| b.iter(|| bench::portability_findings(black_box(&parsed))));
+    group.bench_function("check_200_services_with_2_remote_engines", |b| b.iter(|| bench::portability_findings_with_remotes(black_box(&parsed))));
     group.finish();
 }
 

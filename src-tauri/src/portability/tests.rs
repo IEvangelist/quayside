@@ -5,11 +5,11 @@ use std::{
 };
 
 use super::{facts::Cell, fix::Fix, *};
-use crate::engine::{Backend, RunSpec, error::EngineError, model::EngineKind::*};
+use crate::engine::{Backend, RunSpec, error::EngineError, model::EngineKind::*, remote::info::HostFacts};
 
 /// A Windows PC with an x64 processor, a WSL whose restart policies all apply, and no detection.
 fn windows() -> Context {
-    Context { os: Os::Windows, arch: "amd64", wslc_restart: |_| None, detected: HashMap::new() }
+    Context { os: Os::Windows, arch: "amd64", wslc_restart: |_| None, detected: HashMap::new(), remotes: Vec::new(), images: HashMap::new() }
 }
 
 fn repo(path: &str) -> PathBuf {
@@ -42,6 +42,41 @@ fn inspect(name: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(repo("tests/fixtures/container-ops").join(name)).unwrap()).unwrap()
 }
 
+/// The remote engine a fixture's second line describes (`# remote: podman linux/arm64 rootless`),
+/// else Docker Engine on an x64 Linux host that applies limits and has no GPUs. `unread` is one
+/// no test has read yet; `nvidia` lists NVIDIA's runtime; `no-limits` applies none.
+fn remote_for(text: &str) -> RemoteTarget {
+    let words: Vec<&str> = text.lines().nth(1).and_then(|l| l.strip_prefix("# remote: ")).map(|l| l.split_whitespace().collect()).unwrap_or_default();
+    let kind = if words.contains(&"podman") { Podman } else { Docker };
+    let has = |w: &str| words.contains(&w);
+    let facts = (!has("unread")).then(|| HostFacts {
+        os: "linux".into(),
+        arch: words.iter().find_map(|w| w.strip_prefix("linux/")).unwrap_or("amd64").into(),
+        rootless: has("rootless"),
+        cgroup: Some(2),
+        limits: Some(!has("no-limits")),
+        runtimes: if has("nvidia") { vec!["nvidia".into(), "runc".into()] } else { vec!["runc".into()] },
+        cdi_devices: Vec::new(),
+        lists_gpus: kind == Docker,
+        system: Some("Ubuntu 24.04.1 LTS".into()),
+        read_ms: 1,
+    });
+    RemoteTarget { id: "3f9a0c1e".into(), name: "build-box".into(), label: "dev@build-box".into(), host: "build-box".into(), kind, facts }
+}
+
+/// Image platforms as Check Images would have found them.
+fn looked_up() -> HashMap<String, Vec<String>> {
+    HashMap::from([
+        ("quayside-test/amd64-only:1".to_string(), vec!["linux/amd64".to_string()]),
+        ("nginx:1.29-alpine".to_string(), vec!["linux/amd64".to_string(), "linux/arm64".to_string()]),
+    ])
+}
+
+/// The Windows PC with a remote engine and what Check Images found.
+fn with_remote(target: RemoteTarget) -> Context {
+    Context { remotes: vec![target], images: looked_up(), ..windows() }
+}
+
 #[test]
 fn each_fixture_reads_as_its_first_line_says() {
     let mut covered = BTreeSet::new();
@@ -51,13 +86,17 @@ fn each_fixture_reads_as_its_first_line_says() {
         let header = text.lines().next().unwrap().trim_start_matches("# ");
         let (key, cells) = header.split_once(": ").unwrap();
         let project = compose::parse_lenient(&text, &path, path.parent().unwrap(), &HashMap::new()).unwrap().0;
-        let report = super::project(&project, &windows());
+        let target = remote_for(&text);
+        let column = target.column();
+        let report = super::project(&project, &with_remote(target));
+        assert_eq!(report.columns.last(), Some(&column), "{}: the remote engine's column comes last", path.display());
         let row = report.rows.iter().find(|r| r.key == key).unwrap_or_else(|| panic!("{}: no {key} row in {:?}", path.display(), report.rows));
         for cell in cells.split_whitespace() {
             let (engine, word) = cell.split_once('=').unwrap();
-            let at = facts::ENGINES.iter().position(|e| serde_json::to_value(e).unwrap() == engine).unwrap();
+            let id = if engine == "remote" { column.clone() } else { engine.to_string() };
+            let at = report.columns.iter().position(|c| *c == id).unwrap_or_else(|| panic!("{}: no {engine} column", path.display()));
             assert_eq!(row.verdicts[at], verdict(word), "{}: {engine}", path.display());
-            let found = report.engine(facts::ENGINES[at]).unwrap().findings.iter().any(|f| f.key == key);
+            let found = report.column(&id).unwrap().findings.iter().any(|f| f.key == key);
             assert_eq!(found, row.verdicts[at] != Verdict::Works, "{}: a finding on {engine} exactly when it isn't Works", path.display());
         }
         covered.insert(key.to_string());
@@ -422,6 +461,298 @@ fn podmans_inspect_leaves_kernel_parameters_unknown() {
     assert!(moving.engines.iter().flat_map(|e| &e.findings).all(|f| f.key != "sysctls"), "Move doesn't carry them either way");
 }
 
+// ───────────── Remote engines ─────────────
+
+fn recorded(name: &str) -> String {
+    fs::read_to_string(repo("tests/fixtures/remote-info").join(name)).unwrap()
+}
+
+fn target(kind: EngineKind, facts: Option<HostFacts>) -> RemoteTarget {
+    RemoteTarget { id: "3f9a0c1e".into(), name: "build-box".into(), label: "dev@build-box".into(), host: "build-box".into(), kind, facts }
+}
+
+fn on_remote<'a>(report: &'a Report, key: &str) -> Option<&'a Finding> {
+    report.column("remote:3f9a0c1e").unwrap().findings.iter().find(|f| f.key == key)
+}
+
+#[test]
+fn a_remote_engine_is_a_column_after_this_computers() {
+    let dir = temp("remote-columns");
+    let project = parse_in("services:\n  web:\n    image: nginx:1.29-alpine\n    privileged: true\n", &dir);
+    let facts = crate::engine::remote::info::from_docker(&recorded("docker-29-linux-arm64.json"));
+    let report = super::project(&project, &with_remote(target(Docker, facts)));
+    assert_eq!(report.columns, ["wslc", "docker", "podman", "apple", "remote:3f9a0c1e"]);
+    let ids: Vec<&str> = report.engines.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["wslc", "docker", "podman", "apple", "remote:3f9a0c1e"], "this computer's engines first, then each remote engine");
+    assert_eq!(report.rows[0].verdicts, [Verdict::Blocker, Verdict::Works, Verdict::Works, Verdict::Blocker, Verdict::Works]);
+    let remote = report.column("remote:3f9a0c1e").unwrap();
+    assert_eq!((remote.engine, remote.here, remote.status), (Docker, false, Status::Ready));
+    let column = remote.remote.as_ref().unwrap();
+    assert_eq!((column.name.as_str(), column.label.as_str(), column.summary.as_deref()), ("build-box", "dev@build-box", Some("linux/arm64, cgroup v2")));
+    assert_eq!(remote.caveat.as_deref(), Some("From build-box's docker info: linux/arm64, cgroup v2."));
+    assert_eq!(report.engine(Docker).map(|e| e.id.as_str()), Some("docker"), "Docker Engine here, not the one on build-box");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_a_recorded_host_said_decides_its_column() {
+    let dir = temp("remote-facts");
+    let project = parse_in(
+        "services:\n  ollama:\n    image: ollama/ollama:0.13\n    gpus: all\n    privileged: true\n    mem_limit: 512m\n  tool:\n    image: alpine:3.21\n    platform: linux/amd64\n",
+        &dir,
+    );
+    let check = |kind: EngineKind, file: &str| {
+        let facts =
+            if kind == Docker { crate::engine::remote::info::from_docker(&recorded(file)) } else { crate::engine::remote::info::from_podman(&recorded(file)) };
+        super::project(&project, &with_remote(target(kind, facts)))
+    };
+    let verdict = |report: &Report, key: &str| on_remote(report, key).map(|f| f.verdict);
+
+    // Docker Engine on an x64 host without NVIDIA's runtime.
+    let plain = check(Docker, "docker-29-linux-amd64.json");
+    assert_eq!(verdict(&plain, "gpus"), Some(Verdict::Blocker));
+    let gpus = on_remote(&plain, "gpus").unwrap();
+    assert!(gpus.detail.contains("build-box's docker info lists no NVIDIA runtime and no CDI device"), "{}", gpus.detail);
+    assert!(gpus.fix.starts_with("Install NVIDIA's Container Toolkit on build-box"), "{}", gpus.fix);
+    assert_eq!(verdict(&plain, "limits"), None, "it applies them");
+    assert_eq!(verdict(&plain, "privileged"), None, "rootful: as written");
+    assert_eq!(verdict(&plain, "platform"), None, "amd64 is its own processor");
+
+    // With NVIDIA's runtime, or a GPU it found through CDI.
+    assert_eq!(verdict(&check(Docker, "docker-29-linux-amd64-nvidia.json"), "gpus"), None);
+    assert_eq!(verdict(&check(Docker, "docker-29-linux-amd64-cdi.json"), "gpus"), None);
+
+    // On an arm64 host, an amd64 platform needs emulation, which isn't checked.
+    let arm = check(Docker, "docker-29-linux-arm64.json");
+    assert_eq!(verdict(&arm, "platform"), Some(Verdict::Unchecked));
+    assert!(
+        on_remote(&arm, "platform")
+            .unwrap()
+            .detail
+            .ends_with("It starts only if build-box emulates that processor (QEMU through binfmt_misc), which isn't checked.")
+    );
+
+    // Rootless Podman: privileged means the user's rights, and its info lists no GPUs.
+    let podman = check(Podman, "podman-5-linux-amd64-rootless.json");
+    let privileged = on_remote(&podman, "privileged").unwrap();
+    assert_eq!(privileged.verdict, Verdict::Note);
+    assert!(
+        privileged.detail.ends_with("Podman on build-box is rootless, so a privileged container gets only the rights of the user it runs as."),
+        "{}",
+        privileged.detail
+    );
+    assert_eq!(verdict(&podman, "gpus"), Some(Verdict::Unchecked));
+    assert_eq!(verdict(&podman, "limits"), None, "systemd delegated cpu and memory");
+    let mut info: Value = serde_json::from_str(&recorded("podman-5-linux-amd64-rootless.json")).unwrap();
+    info["host"]["cgroupControllers"] = serde_json::json!(["memory", "pids"]);
+    let undelegated = super::project(&project, &with_remote(target(Podman, crate::engine::remote::info::from_podman(&info.to_string()))));
+    let limits = on_remote(&undelegated, "limits").unwrap();
+    assert_eq!(limits.verdict, Verdict::Blocker, "Podman refuses what it can't apply");
+    assert!(limits.fix.contains("Delegate the cpu and memory cgroup controllers"), "{}", limits.fix);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_remote_engine_saved_before_quayside_kept_its_hosts_details_says_not_checked() {
+    let dir = crate::persist::fixtures::state_dir(&[("v0.12.0/remote-engines.json", "remote-engines.json")]);
+    let saved = crate::engine::remote::load_from(&dir);
+    let ctx = Context { images: looked_up(), ..windows() }.with_remotes(&saved);
+    assert_eq!(ctx.remotes.len(), 2);
+    let project_dir = temp("remote-unread");
+    let project = parse_in("services:\n  ollama:\n    image: ollama/ollama:0.13\n    gpus: all\n    cpus: 2\n", &project_dir);
+    let report = super::project(&project, &ctx);
+    for column in ["remote:3f9a0c1e", "remote:77c2b9d0"] {
+        let e = report.column(column).unwrap();
+        assert!(
+            e.caveat.as_deref().unwrap().contains("hasn't read") && e.caveat.as_deref().unwrap().ends_with("Test Connection reads them."),
+            "{:?}",
+            e.caveat
+        );
+        let keys: Vec<(&str, Verdict)> = e.findings.iter().map(|f| (f.key, f.verdict)).collect();
+        assert_eq!(keys, [("image-platform", Verdict::Unchecked), ("gpus", Verdict::Unchecked), ("limits", Verdict::Unchecked)], "{column}");
+        assert!(e.findings.iter().all(|f| f.fix.starts_with("Test Connection reads")), "{:#?}", e.findings);
+        assert_eq!(e.status, Status::Unchecked);
+    }
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&project_dir);
+}
+
+#[test]
+fn a_folder_on_this_computer_is_a_blocker_exactly_when_up_refuses_it() {
+    let remote = crate::engine::remote::RemoteRef { id: "3f9a0c1e".into(), name: "build-box".into(), host: "build-box".into() };
+    let ctx = with_remote(target(Docker, crate::engine::remote::info::from_docker(&recorded("docker-29-linux-amd64.json"))));
+    let mut checked = 0;
+    for entry in fs::read_dir(repo("tests/fixtures/portability")).unwrap() {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        let project = compose::parse_lenient(&text, &path, path.parent().unwrap(), &HashMap::new()).unwrap().0;
+        let report = super::project(&project, &ctx);
+        let blocked = ["local-bind", "windows-path"].iter().any(|k| on_remote(&report, k).is_some_and(|f| f.verdict == Verdict::Blocker));
+        assert_eq!(crate::engine::remote::check_project_mounts(&remote, &project).is_err(), blocked, "{}", path.display());
+        checked += 1;
+    }
+    assert!(checked > 20);
+    let dir = temp("remote-binds");
+    let on_host = parse_in(
+        "services:\n  web:\n    image: nginx\n    volumes:\n      - /srv/site:/usr/share/nginx/html\n      - /var/run/docker.sock:/var/run/docker.sock\n",
+        &dir,
+    );
+    let report = super::project(&on_host, &ctx);
+    assert!(on_remote(&report, "local-bind").is_none(), "a path on the host is the host's");
+    assert_eq!(on_remote(&report, "docker-socket").map(|f| f.verdict), Some(Verdict::Note), "build-box's own Docker");
+    let local = parse_in("services:\n  web:\n    image: nginx\n    volumes:\n      - ./site:/site:ro\n      - ./conf:/etc/nginx/conf.d\n", &dir);
+    let finding = on_remote(&super::project(&local, &ctx), "local-bind").unwrap().clone();
+    assert_eq!(finding.title, "web mounts ./site, ./conf from this computer", "the ask before switching names them");
+    assert!(finding.detail.starts_with("web mounts ./site, ./conf. Files and folders on this computer don't reach build-box"), "{}", finding.detail);
+    assert_eq!(finding.fix, "Use a named volume, or a folder on build-box like /srv/app.");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn published_ports_say_where_they_open() {
+    let path = repo("tests/fixtures/portability/ports-on-host.yaml");
+    let project = compose::parse_lenient(&fs::read_to_string(&path).unwrap(), &path, path.parent().unwrap(), &HashMap::new()).unwrap().0;
+    let report = super::project(&project, &with_remote(target(Docker, None)));
+    let ports = on_remote(&report, "ports-on-host").unwrap();
+    assert_eq!((ports.verdict, ports.title.as_str()), (Verdict::Note, "web and db publish ports on build-box"));
+    assert_eq!(ports.detail, "web publishes build-box:8080. db publishes 127.0.0.1:5432. They open on build-box, not on this computer.");
+    assert_eq!(
+        ports.fix,
+        "Open it at build-box:8080, or use Forward to This Computer on the Ports page to open it at localhost. 127.0.0.1:5432 opens on build-box's own loopback, which only build-box reaches; Forward to This Computer on the Ports page brings it here."
+    );
+    assert!(on_remote(&report, "port-default").is_none(), "one note about the ports, not two");
+    assert!(report.engine(Docker).unwrap().findings.iter().any(|f| f.key == "port-default"), "here, the note stays");
+}
+
+#[test]
+fn images_without_the_hosts_processor_block_and_unknown_ones_ask() {
+    let dir = temp("remote-images");
+    let project = parse_in(
+        "services:\n  api:\n    image: quayside-test/amd64-only:1\n  web:\n    image: nginx:1.29-alpine\n  db:\n    image: postgres:17-alpine\n  built:\n    build: ./built\n    image: shop-built:1\n",
+        &dir,
+    );
+    let arm = crate::engine::remote::info::from_docker(&recorded("docker-29-linux-arm64.json"));
+    let report = super::project(&project, &with_remote(target(Docker, arm)));
+    let e = report.column("remote:3f9a0c1e").unwrap();
+    let images: Vec<(&str, Verdict, &[String])> =
+        e.findings.iter().filter(|f| f.key == "image-platform").map(|f| (f.title.as_str(), f.verdict, f.services.as_slice())).collect();
+    assert_eq!(
+        images,
+        [
+            ("api runs an image without linux/arm64", Verdict::Blocker, &["api".to_string()][..]),
+            ("Whether db's image comes for arm64 isn't known", Verdict::Unchecked, &["db".to_string()][..]),
+        ],
+        "nginx comes for arm64, and a service built here is built there"
+    );
+    let blocker = e.findings.iter().find(|f| f.verdict == Verdict::Blocker).unwrap();
+    assert!(
+        blocker
+            .detail
+            .starts_with("api runs quayside-test/amd64-only:1 (linux/amd64). build-box runs linux/arm64, so such an image stops with exec format error"),
+        "{}",
+        blocker.detail
+    );
+    // A host with this computer's processor runs what runs here.
+    let x64 = super::project(&project, &with_remote(target(Docker, crate::engine::remote::info::from_docker(&recorded("docker-29-linux-amd64.json")))));
+    assert!(on_remote(&x64, "image-platform").is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn podman_on_another_computer_cant_build_a_folder_here() {
+    let dir = temp("remote-build");
+    let project = parse_in("services:\n  api:\n    build: ./api\n    image: shop-api:latest\n", &dir);
+    let rootful = crate::engine::remote::info::from_podman(&recorded("podman-5-linux-amd64-rootful.json"));
+    let finding = on_remote(&super::project(&project, &with_remote(target(Podman, rootful))), "build-here").unwrap().clone();
+    assert_eq!((finding.verdict, finding.title.as_str()), (Verdict::Blocker, "api builds from a folder on this computer"));
+    assert_eq!(finding.fix, "Build api here and push the image to a registry build-box pulls from, or use Docker Engine on build-box.");
+    let docker = super::project(&project, &with_remote(target(Docker, None)));
+    assert!(on_remote(&docker, "build-here").is_none(), "Docker Engine's CLI sends the folder");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn podman_containers_kernel_parameters_come_from_the_command_that_made_them() {
+    // Podman 5.8.9 applies --sysctl, but neither its inspect nor its Docker-compatible API reports it.
+    let compat = inspect("podman-5.8.9-compat-inspect-api.json");
+    assert!(compat.pointer("/HostConfig/Sysctls").is_none(), "the compatible API leaves them out too, so Quayside doesn't ask it");
+    let cli = inspect("podman-5.8.9-inspect-sysctl.json");
+    let w = subject::from_inspect(&cli[0]);
+    assert_eq!(w.sysctls, ["net.core.somaxconn", "net.ipv4.ip_unprivileged_port_start"]);
+    assert!(!w.sysctls_unread);
+    let report = container(&cli, &windows(), false);
+    assert_eq!(
+        report.engine(Wslc).unwrap().findings.iter().find(|f| f.key == "sysctls").map(|f| f.verdict),
+        Some(Verdict::Blocker),
+        "settled from the command"
+    );
+    let api = inspect("podman-5.8.9-inspect-api.json");
+    assert!(subject::from_inspect(&api[0]).sysctls_unread, "made through the API, which keeps no command");
+    let mut quoted = cli[0].clone();
+    quoted["Config"]["CreateCommand"] =
+        serde_json::json!(["podman", "run", "--sysctl=net.core.somaxconn=1024", "docker.io/library/alpine:3.21", "sh", "-c", "--sysctl kernel.x=1"]);
+    assert_eq!(subject::create_command_sysctls(&quoted).unwrap(), ["net.core.somaxconn"], "the container's own command isn't read as flags");
+}
+
+#[test]
+fn a_containers_findings_offer_duplicate_with_this_changed() {
+    let inspect = inspect("docker-29.10.2-inspect.json");
+    let report = container(&inspect, &windows(), false);
+    let wslc = report.engine(Wslc).unwrap();
+    let init = wslc.findings.iter().find(|f| f.key == "init").unwrap();
+    assert_eq!(init.duplicate, ["drop:init"]);
+    assert!(wslc.findings.iter().find(|f| f.key == "extra-hosts").unwrap().duplicate.is_empty(), "a note Duplicate can't change");
+    let docker = report.engine(Docker).unwrap();
+    if let Some(ports) = docker.findings.iter().find(|f| f.key == "port-default") {
+        assert_eq!(ports.duplicate, ["loopback"]);
+    }
+    let moving = container(&inspect, &windows(), true);
+    assert!(moving.engines.iter().flat_map(|e| &e.findings).all(|f| f.duplicate.is_empty()), "Move recreates it; it doesn't duplicate it");
+    let dir = temp("duplicate-app");
+    let app = super::project(&parse_in("services:\n  web:\n    image: nginx\n    init: true\n", &dir), &windows());
+    assert!(app.engines.iter().flat_map(|e| &e.findings).all(|f| f.duplicate.is_empty()), "an app changes its compose file instead");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_engine_is_named_by_its_id_or_a_remote_engines_name() {
+    let saved: Vec<crate::engine::remote::RemoteEngine> = serde_json::from_value(serde_json::json!([
+        { "id": "3f9a0c1e", "name": "build-box", "kind": "docker", "host": "build-box.lan", "identity": { "kind": "agent" } }
+    ]))
+    .unwrap();
+    assert_eq!(column_named("podman", &saved).unwrap(), "podman");
+    assert_eq!(column_named("Build-Box", &saved).unwrap(), "remote:3f9a0c1e");
+    assert_eq!(column_named("3f9a0c1e", &saved).unwrap(), "remote:3f9a0c1e");
+    assert!(column_named("windows", &saved).unwrap_err().contains("Windows images only"));
+    assert_eq!(column_named("nas", &saved).unwrap_err(), "nas isn't an engine. Use wslc, docker, podman or apple, or a remote engine: build-box.");
+    assert_eq!(column_named("nas", &[]).unwrap_err(), "nas isn't an engine. Use wslc, docker, podman or apple.");
+}
+
+#[test]
+fn agents_hear_remote_engines_by_name() {
+    let dir = temp("remote-brief");
+    let project = parse_in("services:\n  web:\n    image: nginx\n    volumes:\n      - ./site:/site\n", &dir);
+    let report = super::project(&project, &with_remote(target(Docker, None)));
+    let brief = brief(&report, Some("remote:3f9a0c1e"));
+    let engines = brief["engines"].as_array().unwrap();
+    assert_eq!(engines.len(), 1);
+    assert_eq!((engines[0]["name"].as_str(), engines[0]["remote"]["host"].as_str()), (Some("build-box"), Some("dev@build-box")));
+    assert_eq!(engines[0]["status"], "blockers");
+    assert_eq!(super::brief(&report, None)["engines"].as_array().unwrap().len(), 5);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn remote_cells_explain_themselves_in_one_plain_sentence() {
+    for fact in FACTS {
+        if let facts::Remote::Always(_, why) = fact.remote {
+            let why = why.replace("{host}", "build-box");
+            assert!(why.ends_with('.') && why.chars().next().is_some_and(char::is_uppercase), "{:?}: {why}", fact.key);
+            assert!(!why.contains(['—', '“', '”', '’', '…', '{']), "{:?}: plain punctuation in {why}", fact.key);
+        }
+    }
+}
+
 // ───────────── Fixes ─────────────
 
 fn plan(dir: &Path, yaml: &str, ids: &[&str]) -> (fix::Preview, Option<String>) {
@@ -520,4 +851,250 @@ fn a_fix_is_written_only_over_the_file_it_was_shown_and_undone_until_it_changes(
     assert!(fix::undo(&again.undo).unwrap_err().to_string().contains("changed since Quayside fixed it"));
     assert_eq!(fs::read_to_string(&file).unwrap(), "services:\n  web:\n    image: caddy\n", "newer text stays");
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_finding_about_many_services_names_a_few_and_counts_the_rest() {
+    let dir = temp("many");
+    let services: String = (1..=12).map(|n| format!("  svc-{n:02}:\n    image: nginx\n    volumes:\n      - ./site-{n:02}:/site\n")).collect();
+    let project = parse_in(&format!("services:\n{services}"), &dir);
+    let report = super::project(&project, &with_remote(target(Docker, None)));
+    let finding = on_remote(&report, "local-bind").unwrap();
+    assert_eq!(finding.title, "svc-01, svc-02, svc-03, svc-04, svc-05, svc-06, svc-07 and 5 more mount folders on this computer");
+    assert_eq!(finding.services.len(), 12, "every service is still in the finding");
+    assert!(finding.detail.starts_with("svc-01 mounts ./site-01. svc-02 mounts ./site-02."), "{}", finding.detail);
+    assert!(finding.detail.contains("svc-06 mounts ./site-06. 6 more services do the same. Files and folders on this computer"), "{}", finding.detail);
+    assert!(!finding.detail.contains("site-07"), "{}", finding.detail);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The demo's remote engines' columns and containers' reports (`demo/fixtures/features/portability-remote.json`)
+/// are what the check finds for the demo's compose files (read from `world.ts`) and containers, so
+/// the demo can't drift from the check. `QUAYSIDE_GOLDEN=update` writes the file again. The demo's
+/// paths are Windows paths, so it runs on Windows.
+#[cfg(windows)]
+#[test]
+fn the_demo_shows_what_the_check_finds() {
+    let world = fs::read_to_string(repo("../demo/fixtures/world.ts")).unwrap().replace("\r\n", "\n");
+    let compose = |name: &str| -> String {
+        let head = format!("export const {name} = `");
+        let start = world.find(&head).unwrap() + head.len();
+        let end = start + world[start..].find("`;").unwrap();
+        world[start..end].replace("\\$", "$")
+    };
+    let shop = compose("SHOP_COMPOSE");
+    let blog = compose("BLOG_COMPOSE");
+    let clean = shop
+        .replace(
+            "      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro\n      - ./web/public:/usr/share/nginx/html:ro\n",
+            "      - web-content:/usr/share/nginx/html:ro\n",
+        )
+        .replace("volumes:\n  pgdata:\n", "volumes:\n  web-content:\n  pgdata:\n");
+    assert_ne!(clean, shop);
+    let project =
+        |yaml: &str, dir: &str, file: &str| compose::parse_lenient(yaml, Path::new(&format!("{dir}\\{file}")), Path::new(dir), &HashMap::new()).unwrap().0;
+    let build_box = RemoteTarget {
+        id: "3f9a0c1e".into(),
+        name: "build-box".into(),
+        label: "dev@build-box".into(),
+        host: "build-box".into(),
+        kind: Docker,
+        facts: Some(HostFacts {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            rootless: false,
+            cgroup: Some(2),
+            limits: Some(true),
+            runtimes: vec!["io.containerd.runc.v2".into(), "runc".into()],
+            cdi_devices: Vec::new(),
+            lists_gpus: true,
+            system: Some("Ubuntu 24.04.1 LTS".into()),
+            read_ms: 1_767_000_000_000,
+        }),
+    };
+    let gpu_lab = |read: bool| RemoteTarget {
+        id: "b71d24a0".into(),
+        name: "gpu-lab".into(),
+        label: "ops@gpu-lab:2222".into(),
+        host: "gpu-lab".into(),
+        kind: Podman,
+        facts: read.then(|| HostFacts {
+            os: "linux".into(),
+            arch: "amd64".into(),
+            rootless: true,
+            cgroup: Some(2),
+            limits: Some(true),
+            runtimes: vec!["crun".into(), "runc".into()],
+            cdi_devices: Vec::new(),
+            lists_gpus: false,
+            system: Some("Fedora Linux 41 (Server Edition)".into()),
+            read_ms: 1_767_000_000_000,
+        }),
+    };
+    let many = |list: &[&str]| list.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    let looked = HashMap::from([
+        (
+            "nginx:1.29-alpine".to_string(),
+            many(&["linux/386", "linux/amd64", "linux/arm/v6", "linux/arm/v7", "linux/arm64/v8", "linux/ppc64le", "linux/riscv64", "linux/s390x"]),
+        ),
+        (
+            "postgres:17-alpine".to_string(),
+            many(&["linux/386", "linux/amd64", "linux/arm/v6", "linux/arm/v7", "linux/arm64/v8", "linux/ppc64le", "linux/riscv64", "linux/s390x"]),
+        ),
+        (
+            "redis:8-alpine".to_string(),
+            many(&["linux/386", "linux/amd64", "linux/arm/v6", "linux/arm/v7", "linux/arm64/v8", "linux/ppc64le", "linux/riscv64", "linux/s390x"]),
+        ),
+        ("ghost:6-alpine".to_string(), many(&["linux/amd64", "linux/arm64/v8"])),
+        ("mysql:8.4".to_string(), many(&["linux/amd64", "linux/arm64/v8"])),
+        ("mcr.microsoft.com/aspire/nightly/dashboard:latest".to_string(), many(&["linux/amd64", "linux/arm64"])),
+    ]);
+    let ctx = |read: bool, images: bool| Context {
+        remotes: vec![build_box.clone(), gpu_lab(read)],
+        images: if images { looked.clone() } else { HashMap::new() },
+        ..windows()
+    };
+    // The demo's containers as their inspect has them (world.ts): name, image, published ports
+    // (address, host port, container port), mounts (type, source, target, writable), restart
+    // policy, a health check, limits, user and folder.
+    type Def<'a> = (
+        &'a str,
+        &'a str,
+        Vec<(&'a str, u16, u16)>,
+        Vec<(&'a str, &'a str, &'a str, bool)>,
+        &'a str,
+        bool,
+        Option<(f64, u64)>,
+        Option<&'a str>,
+        Option<&'a str>,
+    );
+    let defs: Vec<Def> = vec![
+        (
+            "shop-web-1",
+            "nginx:1.29-alpine",
+            vec![("", 8080, 80)],
+            vec![
+                ("bind", "C:\\Users\\dev\\src\\shop\\web\\nginx.conf", "/etc/nginx/conf.d/default.conf", false),
+                ("bind", "C:\\Users\\dev\\src\\shop\\web\\public", "/usr/share/nginx/html", false),
+            ],
+            "unless-stopped",
+            false,
+            None,
+            None,
+            None,
+        ),
+        ("shop-api-1", "shop-api:latest", vec![("", 3000, 3000)], vec![], "unless-stopped", true, Some((1.5, 536_870_912)), Some("node"), Some("/app")),
+        ("shop-worker-1", "shop-worker:latest", vec![], vec![], "unless-stopped", false, None, Some("worker"), Some("/srv/worker")),
+        (
+            "shop-db-1",
+            "postgres:17-alpine",
+            vec![],
+            vec![("volume", "shop_pgdata", "/var/lib/postgresql/data", true)],
+            "unless-stopped",
+            true,
+            None,
+            None,
+            None,
+        ),
+        ("shop-cache-1", "redis:8-alpine", vec![], vec![("volume", "shop_redis-data", "/data", true)], "unless-stopped", true, None, None, None),
+        (
+            "aspire-dashboard",
+            "mcr.microsoft.com/aspire/nightly/dashboard:latest",
+            vec![("", 18888, 18888), ("", 4317, 18889)],
+            vec![("volume", "aspire-dashboard-keys", "/home/app/.aspnet/DataProtection-Keys", true)],
+            "always",
+            false,
+            None,
+            Some("1654"),
+            Some("/app"),
+        ),
+        ("scratchpad", "ubuntu:24.04", vec![], vec![("volume", "scratch-home", "/root", true)], "no", false, None, None, None),
+    ];
+    let inspect_of = |d: &Def| -> Value {
+        let (name, image, ports, mounts, restart, health, limits, user, workdir) = d;
+        let id = format!("{:0>64}", name.bytes().map(|b| format!("{b:02x}")).collect::<String>());
+        let id = &id[id.len() - 64..];
+        let mut bindings = serde_json::Map::new();
+        for (ip, host, container) in ports {
+            bindings.insert(format!("{container}/tcp"), serde_json::json!([{ "HostIp": ip, "HostPort": host.to_string() }]));
+        }
+        let mounts: Vec<Value> = mounts
+            .iter()
+            .map(|(kind, source, target, rw)| match *kind {
+                "bind" => serde_json::json!({ "Type": "bind", "Source": source, "Destination": target, "RW": rw }),
+                _ => serde_json::json!({ "Type": "volume", "Name": source, "Source": format!("/var/lib/docker/volumes/{source}/_data"), "Destination": target, "RW": rw }),
+            })
+            .collect();
+        let mut config = serde_json::json!({ "Image": image, "Hostname": &id[..12] });
+        if let Some(user) = user {
+            config["User"] = (*user).into();
+        }
+        if let Some(workdir) = workdir {
+            config["WorkingDir"] = (*workdir).into();
+        }
+        if *health {
+            config["Healthcheck"] = serde_json::json!({ "Test": ["CMD-SHELL", "true"], "Interval": 10_000_000_000u64 });
+        }
+        let mut host = serde_json::json!({ "RestartPolicy": { "Name": restart, "MaximumRetryCount": 0 }, "PortBindings": bindings, "NetworkMode": "bridge" });
+        if let Some((cpus, memory)) = limits {
+            host["NanoCpus"] = ((cpus * 1e9) as u64).into();
+            host["Memory"] = (*memory).into();
+        }
+        serde_json::json!({ "Id": id, "Name": format!("/{name}"), "Config": config, "HostConfig": host, "Mounts": mounts, "NetworkSettings": { "Networks": { "bridge": {} } } })
+    };
+    // A report's remote parts: each remote engine's column, its verdict on each row the report has
+    // without remote engines, and the rows only remote engines bring, whole.
+    let parts = |with: Report, without: Report| {
+        let local: BTreeSet<&str> = without.rows.iter().map(|r| r.key).collect();
+        let n = without.columns.len();
+        let rows: serde_json::Map<String, Value> =
+            with.rows.iter().filter(|r| local.contains(r.key)).map(|r| (r.key.to_string(), serde_json::to_value(&r.verdicts[n..]).unwrap())).collect();
+        let extra: Vec<&Row> = with.rows.iter().filter(|r| !local.contains(r.key)).collect();
+        serde_json::json!({
+            "columns": with.columns[n..],
+            "engines": with.engines.iter().filter(|e| e.remote.is_some()).collect::<Vec<_>>(),
+            "rows": rows,
+            "extra": extra,
+            "checked": with.checked,
+        })
+    };
+    let mut out = serde_json::Map::new();
+    for (read, images, variant) in [(true, false, "read"), (true, true, "readLooked"), (false, false, "unread"), (false, true, "unreadLooked")] {
+        let c = ctx(read, images);
+        let mut subjects = serde_json::Map::new();
+        for (name, yaml, dir, file) in [
+            ("shop", shop.as_str(), "C:\\Users\\dev\\src\\shop", "compose.yaml"),
+            ("shopClean", clean.as_str(), "C:\\Users\\dev\\src\\shop", "compose.yaml"),
+            ("blog", blog.as_str(), "C:\\Users\\dev\\src\\blog", "docker-compose.yml"),
+        ] {
+            let p = project(yaml, dir, file);
+            subjects.insert(name.into(), parts(super::project(&p, &c), super::project(&p, &windows())));
+        }
+        for d in &defs {
+            let inspect = inspect_of(d);
+            subjects.insert(format!("container:{}", d.0), parts(super::container(&inspect, &c, false), super::container(&inspect, &windows(), false)));
+        }
+        let dashboard = inspect_of(defs.iter().find(|d| d.0 == "aspire-dashboard").unwrap());
+        subjects.insert("moving:aspire-dashboard".into(), parts(super::container(&dashboard, &c, true), super::container(&dashboard, &windows(), true)));
+        out.insert(variant.into(), Value::Object(subjects));
+    }
+    // Each container's whole report as its tab gets it, with no remote engines. How long the check
+    // took varies from run to run, so the data says 0.
+    let local: serde_json::Map<String, Value> = defs
+        .iter()
+        .map(|d| {
+            let mut report = super::container(&inspect_of(d), &windows(), false);
+            report.took_us = 0;
+            (d.0.to_string(), serde_json::to_value(report).unwrap())
+        })
+        .collect();
+    out.insert("local".into(), Value::Object(local));
+    let path = repo("../demo/fixtures/features/portability-remote.json");
+    let text = serde_json::to_string_pretty(&Value::Object(out)).unwrap() + "\n";
+    if std::env::var("QUAYSIDE_GOLDEN").is_ok_and(|v| v == "update") {
+        fs::write(&path, &text).unwrap();
+        return;
+    }
+    let want = fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+    assert!(want == text, "{} is out of date with the check (QUAYSIDE_GOLDEN=update writes it)", path.display());
 }

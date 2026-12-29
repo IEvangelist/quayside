@@ -3,6 +3,7 @@ import { createElement, useCallback, useMemo } from "react";
 import type { DiffLine } from "./ai";
 import { call, engineNames, type AppModel, type EngineInfo, type EngineKind } from "./api";
 import { useEngine } from "./engine";
+import { useT } from "./i18n";
 import { useUi } from "./ui";
 
 /** What an engine does with one setting (`src-tauri/src/portability/facts.rs`). */
@@ -22,6 +23,10 @@ export interface PortabilityFinding {
   /** Changes Quayside can make to the compose file for it, by id. */
   fixes?: string[];
   fixTitle?: string;
+  /** For a container: what Duplicate changes in a copy of it for this finding (`loopback`, `drop:init`, `restart:always`). */
+  duplicate?: string[];
+  /** The images an image-platform finding is about, for Check Images. */
+  images?: string[];
 }
 
 export interface PortabilityCounts {
@@ -32,9 +37,13 @@ export interface PortabilityCounts {
 }
 
 export interface EnginePortability {
+  /** The column: the engine's kind, or `remote:<id>` for a remote engine. */
+  id?: string;
   engine: EngineKind;
-  /** Whether this computer can run the engine. */
+  /** Whether this computer can run the engine. A remote engine runs on another computer. */
   here: boolean;
+  /** Which remote engine, for a remote engine's column; its summary is what its host's info said, once a test read it. */
+  remote?: { id: string; name: string; label: string; summary?: string };
   status: PortabilityStatus;
   counts: PortabilityCounts;
   /** Most serious first. */
@@ -42,7 +51,7 @@ export interface EnginePortability {
   caveat?: string;
 }
 
-/** One setting the app uses, with each engine's verdict in `ENGINES` order (`portabilityView.ts`). */
+/** One setting the app uses, with each column's verdict in the report's `columns` order. */
 export interface PortabilityRow {
   key: string;
   setting: string;
@@ -54,8 +63,10 @@ export interface PortabilityReport {
   kind: "app" | "container";
   name: string;
   file?: string;
-  /** The engines this computer runs first. */
+  /** The engines this computer runs first, then each remote engine. */
   engines: EnginePortability[];
+  /** The columns a row's verdicts are in: `wslc`, `docker`, `podman`, `apple`, then `remote:<id>` for each remote engine. */
+  columns?: string[];
   rows: PortabilityRow[];
   /** How many settings the check looks at. */
   checked: number;
@@ -117,23 +128,30 @@ export function useDetected(): DetectedEngine[] {
   return useMemo(() => detectedOf(engines), [engines]);
 }
 
-/** Under the compose file's own key, so whatever refreshes the file refreshes this too. */
-export const portabilityKey = (file: string | null | undefined, detected: DetectedEngine[]) => ["compose", file, "portability", detectedKey(detected)] as const;
+/** Under the compose file's own key, so whatever refreshes the file refreshes this too. `remotes` is the remote engines' stamp (`remoteStamp`), so a new host reading checks again. */
+export const portabilityKey = (file: string | null | undefined, detected: DetectedEngine[], remotes = "") => ["compose", file, "portability", detectedKey(detected), remotes] as const;
 
-export function appPortabilityQuery(file: string, detected: DetectedEngine[]) {
-  return { queryKey: portabilityKey(file, detected), queryFn: () => portabilityApi.app(file, detected), staleTime: 30_000, retry: false } as const;
+export function appPortabilityQuery(file: string, detected: DetectedEngine[], remotes = "") {
+  return { queryKey: portabilityKey(file, detected, remotes), queryFn: () => portabilityApi.app(file, detected), staleTime: 30_000, retry: false } as const;
+}
+
+/** The remote engines and what their last tests read, as `portabilityKey` follows them. */
+export function useRemotesKey(): string {
+  const { remotes } = useEngine();
+  return useMemo(() => (remotes ?? []).map((r) => `${r.id}:${r.facts?.readMs ?? 0}`).join(","), [remotes]);
 }
 
 /** An app's report, read from its compose file. It reads the file only and makes no engine calls. */
 export function useAppPortability(file: string | null | undefined) {
   const detected = useDetected();
-  return useQuery({ ...appPortabilityQuery(file ?? "", detected), enabled: !!file });
+  const remotes = useRemotesKey();
+  return useQuery({ ...appPortabilityQuery(file ?? "", detected, remotes), enabled: !!file });
 }
 
-/** What stops each app on an engine, for asking before switching or moving to it. */
-export function blockersOn(reports: PortabilityReport[], engine: EngineKind): { name: string; findings: PortabilityFinding[] }[] {
+/** What stops each app on an engine (`docker`, or `remote:<id>`), for asking before switching or moving to it. */
+export function blockersOn(reports: PortabilityReport[], column: string): { name: string; findings: PortabilityFinding[] }[] {
   return reports.flatMap((r) => {
-    const findings = r.engines.find((e) => e.engine === engine)?.findings.filter((f) => f.verdict === "blocker") ?? [];
+    const findings = r.engines.find((e) => (e.id ?? e.engine) === column)?.findings.filter((f) => f.verdict === "blocker") ?? [];
     return findings.length ? [{ name: r.name, findings }] : [];
   });
 }
@@ -143,36 +161,45 @@ export function namesList(list: string[]): string {
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
+/** An engine to switch to: one of this computer's, by kind, or a remote engine. */
+export type SwitchTarget = EngineKind | { remote: string; name: string };
+
 /**
  * Before switching engines: when an app on the engine in use has something the new one refuses,
  * asks first, with what and how to fix it. It reads the apps the window already listed and their
  * compose files, so it asks no engine anything, and with nothing in the way it switches at once.
- * Resolves true to go ahead. The dialog's body loads only when it's needed.
+ * A remote engine's verdicts come from what its last connection test read of its host. Resolves
+ * true to go ahead. The dialog's body loads only when it's needed.
  */
 export function useAskBeforeSwitch() {
   const queryClient = useQueryClient();
   const { active } = useEngine();
   const { confirm } = useUi();
   const detected = useDetected();
+  const remotes = useRemotesKey();
+  const t = useT();
   return useCallback(
     /** `beforeAsk` runs only when there's something to ask about, such as closing the popover the switch came from. */
-    async (kind: EngineKind, beforeAsk?: () => void): Promise<boolean> => {
-      if (!active || active.kind === kind) return true;
+    async (target: SwitchTarget, beforeAsk?: () => void): Promise<boolean> => {
+      const column = typeof target === "string" ? target : `remote:${target.remote}`;
+      const name = typeof target === "string" ? engineNames[target] : target.name;
+      const current = active?.remote ? `remote:${active.remote.id}` : active?.kind;
+      if (!active || current === column) return true;
       const apps = queryClient.getQueryData<AppModel[]>([active.kind, "apps"]) ?? [];
       const files = [...new Set(apps.flatMap((a) => (a.file && !a.missing ? [a.file] : [])))];
       if (!files.length) return true;
-      const reports = await Promise.all(files.map((f) => queryClient.fetchQuery(appPortabilityQuery(f, detected)).catch(() => null)));
+      const reports = await Promise.all(files.map((f) => queryClient.fetchQuery(appPortabilityQuery(f, detected, remotes)).catch(() => null)));
       const blocked = blockersOn(
         reports.filter((r): r is PortabilityReport => !!r),
-        kind,
+        column,
       );
       if (!blocked.length) return true;
       const { PortabilityBlockers } = await import("../components/Portability");
       const one = blocked.length === 1;
-      const lead = `${namesList(blocked.map((b) => b.name))} won't start on ${engineNames[kind]} as ${one ? "it's" : "they're"} written. Switching changes nothing in ${one ? "its" : "their"} files; each app's Portability tab shows what to change.`;
+      const lead = `${namesList(blocked.map((b) => b.name))} won't start on ${name} as ${one ? "it's" : "they're"} written. Switching changes nothing in ${one ? "its" : "their"} files; each app's Portability tab shows what to change.`;
       beforeAsk?.();
-      return confirm({ title: `Switch to ${engineNames[kind]}?`, body: createElement(PortabilityBlockers, { lead, apps: blocked }), confirmLabel: "Switch Anyway", tone: "primary" });
+      return confirm({ title: t("portability.switch.title", "Switch to {{name}}?", { name }), body: createElement(PortabilityBlockers, { lead, apps: blocked }), confirmLabel: "Switch Anyway", tone: "primary" });
     },
-    [active, queryClient, confirm, detected],
+    [active, queryClient, confirm, detected, remotes, t],
   );
 }

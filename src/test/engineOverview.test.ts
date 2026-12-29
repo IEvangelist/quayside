@@ -174,11 +174,14 @@ describe("what's on an engine, and moving it", () => {
     ]);
   });
 
-  it("moves from a running engine on this computer to the one in use, and says why not otherwise", () => {
+  it("moves from a running engine to the one in use, over SSH for a remote one, and says why not otherwise", () => {
     expect(moveRefusal(docker, wslc)).toBeNull();
     expect(moveRefusal(wslc, wslc)).toBe("same");
     expect(moveRefusal(podman, wslc)).toBe("notRunning");
-    expect(moveRefusal(buildBox, wslc)).toBe("remote");
+    // A remote engine moves both ways, like one on this computer.
+    expect(moveRefusal(buildBox, wslc)).toBeNull();
+    expect(moveRefusal(docker, { ...buildBox, inUse: true })).toBeNull();
+    expect(moveRefusal({ ...buildBox, running: false }, wslc)).toBe("notRunning");
     expect(moveRefusal(docker, undefined)).toBe("noEngine");
     // Windows images run only on Windows Containers, and Linux images everywhere else.
     const [windows] = engineRows([info("windows", ready("29.10.2"), "Windows Containers")], [], { kind: "wslc", generation: 1 }, null);
@@ -186,15 +189,16 @@ describe("what's on an engine, and moving it", () => {
     expect(moveRefusal(docker, { ...windows, inUse: true })).toBe("windows");
     expect(moveHref(docker, wslc, { kind: "app", name: "storefront" })).toBe("/move?from=docker&to=wslc&app=storefront");
     expect(moveHref(docker, wslc, { kind: "image", name: "ghcr.io/acme/api:1.2" })).toBe("/move?from=docker&to=wslc&image=ghcr.io%2Facme%2Fapi%3A1.2");
+    expect(moveHref(buildBox, wslc, { kind: "container", name: "registry" })).toBe("/move?from=remote%3A3f9a0c1e&to=wslc&container=registry");
   });
 
-  it("opens Move with the engines and the item Move Here asked for, when Move can use them", () => {
+  it("opens Move with the engines and the item Move Here asked for", () => {
     const params = new URLSearchParams("from=docker&to=wslc&app=storefront");
-    const ask = moveAsk(params, ["wslc", "docker"]);
+    const ask = moveAsk(params);
     expect(ask).toEqual({ from: "docker", to: "wslc", app: "storefront", container: null, image: null });
-    // An engine that isn't ready, or a remote one Move doesn't reach yet, leaves Move's own choice.
-    expect(moveAsk(new URLSearchParams("from=remote:3f9a0c1e&to=podman&container=x"), ["wslc", "docker"])).toMatchObject({ from: null, to: null, container: "x" });
-    expect(moveAsk(new URLSearchParams("from=docker&to=docker"), ["docker"])).toMatchObject({ from: "docker", to: null });
+    // A remote engine by Move's key; Move uses an engine once it can, and makes its own choice until then.
+    expect(moveAsk(new URLSearchParams("from=remote:3f9a0c1e&to=podman&container=x"))).toMatchObject({ from: "remote:3f9a0c1e", to: "podman", container: "x" });
+    expect(moveAsk(new URLSearchParams("from=docker&to=docker"))).toMatchObject({ from: "docker", to: null });
 
     const plan: MovePlan = {
       source: "docker",

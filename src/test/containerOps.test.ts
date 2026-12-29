@@ -8,6 +8,7 @@ import {
   duplicateProblems,
   duplicateRequest,
   keptFacts,
+  offeredChanges,
   referenceTaken,
   suggestedReference,
   volumeNameProblem,
@@ -136,7 +137,16 @@ describe("Duplicate's form", () => {
       ports: { "80/tcp": "8081", "53/udp": "" },
       volumes: { "/data": { mode: "share", name: "web-copy-data" }, "/cache": { mode: "share", name: "web-copy-cache" } },
       start: true,
+      changes: [],
     });
+  });
+
+  it("sends the changes Duplicate with This Changed asks for, and only those Duplicate can make", () => {
+    const ids = offeredChanges(["drop:init", "restart:always", "drop:bogus", "loopback", "drop:init", "restart:sometimes"]);
+    expect(ids).toEqual(["loopback", "drop:init", "restart:always"]);
+    expect(duplicateRequest(plan, duplicateDraft(plan, ids)).changes).toEqual({ loopback: true, drop: ["init"], restart: "always" });
+    // Clearing every change sends the copy as it was.
+    expect(duplicateRequest(plan, { ...duplicateDraft(plan, ids), changes: [] })).not.toHaveProperty("changes");
   });
 
   it("finds a bad port, one the original uses, one used twice, and volume names that clash", () => {

@@ -112,6 +112,8 @@ Apple's containers use their name as their ID, so on that engine **Rename…** i
 
 **Start it after creating it** is ticked when the original is running. The copy is made in Activity, and the notification links to it. If a step fails, Quayside removes the copy and any volume it made for it. Sandboxes can't be duplicated, since a sandbox keeps to what you reviewed.
 
+From a container's [Portability tab](/docs/container-details#portability), **Duplicate with This Changed…** opens the same dialog with what another engine needs under *Changed for*: its ports published on 127.0.0.1, a setting that engine refuses taken out, or a restart policy it can apply. The copy gets the changes you leave ticked.
+
 > [!WARNING]
 > Two running containers that share a volume both write to it, and two databases on one volume corrupt it. Choose **Copy** or **Empty** for a database's volume.
 

@@ -178,9 +178,13 @@ export function PaletteBody({ close }: { close: () => void }) {
           icon: Server,
           hint: r.label,
           run: () =>
-            void selectRemote(r.id).catch((err: { message: string; detail?: string | null }) =>
-              notify({ tone: "danger", title: `Couldn't switch to ${r.name}`, description: err.detail ?? err.message }, "failure"),
-            ),
+            void askBeforeSwitch({ remote: r.id, name: r.name })
+              .then(async (go) => {
+                if (go) await selectRemote(r.id);
+              })
+              .catch((err: { message: string; detail?: string | null }) =>
+                notify({ tone: "danger", title: `Couldn't switch to ${r.name}`, description: err.detail ?? err.message }, "failure"),
+              ),
         })),
       { id: "remote-add", label: "Add a Remote Engine…", icon: Server, run: () => openAddRemote() },
       ...(themeLocked

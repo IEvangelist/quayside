@@ -1,4 +1,4 @@
-# build-platforms: wslc=issue docker=issue podman=issue apple=issue
+# build-platforms: wslc=issue docker=issue podman=issue apple=issue remote=issue
 services:
   api:
     build:

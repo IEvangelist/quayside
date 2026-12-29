@@ -173,6 +173,9 @@ export const READS = new Set([
   "otel_dashboard_status",
   "engine_reset_preview",
   "move_plan",
+  // A container's Portability tab reads its inspect; a move across SSH counts its volumes first.
+  "container_portability",
+  "move_volume_sizes",
   "templates_plan",
   "container_duplicate_plan",
   "image_update_preview",

@@ -218,9 +218,9 @@ export const flows = [
       { expect: inTile("build-box", { text: "4 of 5 running" }), timeout: 10_000 },
       { expect: inTile("gpu-lab", { text: "ollama" }) },
       { expect: inTile("build-box", { role: "button", name: "Use build-box" }) },
-      // Move reaches engines on this computer, so a remote engine's rows don't offer it.
-      { expect: inTile("build-box", { role: "button", name: /^Move Here/ }), count: 0 },
-      { expect: inTile("build-box", { text: "Move works between engines on this computer, so what's on build-box stays there." }) },
+      // Move reaches a remote engine over SSH, so its rows offer Move Here too.
+      { expect: inTile("build-box", { role: "button", name: /^Move Here/ }), count: { min: 1 } },
+      { expect: inTile("build-box", { text: /^Move works between engines on this computer/ }), count: 0 },
       { expect: { css: ".page-meta" }, text: "4 of 5 engines running" },
       { shot: "remote" },
       { type: "postgres", into: search },

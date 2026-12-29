@@ -138,6 +138,16 @@ Some findings come with a change Quayside can make to the compose file: taking o
 
 **Every engine**, at the end of the tab, lists the settings the app uses that engines treat differently, with a verdict for each engine. Apple's containers can't start on GitHub's macOS runner, so their verdicts come from Quayside's own code rather than a Mac that boots VMs, and the tab says so on that engine.
 
+### Remote engines
+
+::shot app-portability-remote | The shop app on build-box, a remote engine on an arm64 host: web mounts folders from this computer, and its images' processors aren't checked yet
+
+Each [remote engine](/docs/engines#remote-engines) you've added gets a column, a chip and a card after this computer's engines, named after it, with its REMOTE chip and host. Its verdicts are its engine's, Docker Engine or Podman, worked out for that host from what its last connection test read: the host's processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs. A check asks the host nothing, so it costs no SSH call.
+
+A remote engine has rows of its own. A folder or file the app mounts from this computer is a blocker there, since the host can't reach it; the fix is a named volume or a folder on the host. Published ports open on the host, such as `build-box:8080`, so a note gives each address, and [Forward to This Computer](/docs/engines#forward-ports-to-this-computer) brings one to `localhost` here. An image that doesn't come for the host's processor stops there with *exec format error*. Podman on another computer builds there, so a service with `build:` is a blocker on it, while Docker Engine's CLI sends the folder to its host. The Docker socket, host networking and devices act on the remote host, and a note says so. Secrets and configs with a `file:` source still work, since Quayside reads the file here and copies it into the container.
+
+When the host's processor isn't this computer's, whether each image comes for it isn't checked until **Check Images** asks each image's registry, which is the only time the tab reaches the network. A remote engine Quayside hasn't tested since you added it says *Not checked* for what depends on its host, and **Test Connection…** opens the engine's Edit dialog and tests it, which reads the host.
+
 ## Compose file
 
 ::shot app-file | The shop app's compose.yaml with syntax highlighting

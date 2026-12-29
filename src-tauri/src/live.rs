@@ -417,7 +417,7 @@ async fn move_between(from: EngineKind, to: EngineKind) {
     .unwrap();
     run(&src, &["exec", name, "sh", "-c", "echo kept > /data/file"]).await;
 
-    let request = crate::migrate::MoveRequest { source: from, target: to, apps: vec!["storefront".into()], containers: vec![name.into()], volumes: vec![], images: vec![] };
+    let request = crate::migrate::MoveRequest { source: from, target: to, source_remote: None, target_remote: None, apps: vec!["storefront".into()], containers: vec![name.into()], volumes: vec![], images: vec![] };
     let started = Instant::now();
     let report = crate::migrate::run(&request, None, &token, &|p| {
         if let Some(line) = &p.line {

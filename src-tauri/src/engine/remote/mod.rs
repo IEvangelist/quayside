@@ -24,6 +24,7 @@ pub mod config;
 pub mod contexts;
 pub mod forward;
 pub mod heartbeat;
+pub mod info;
 pub mod ports;
 pub mod ssh;
 pub mod uri;
@@ -115,6 +116,10 @@ pub struct RemoteEngine {
     /// in use (Forward This App's Ports, `ports`), by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forward_apps: Vec<String>,
+    /// What its host's `info` said the last time a test read it, for the portability check. None
+    /// until a test reads it (engines added before Quayside kept it have none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<info::HostFacts>,
 }
 
 impl RemoteEngine {
@@ -221,6 +226,17 @@ pub fn update(id: &str, change: impl FnOnce(&mut RemoteEngine)) -> EngineResult<
     let saved = engine.clone();
     save_to(&dir, &engines)?;
     Ok(saved)
+}
+
+/// Keeps what a test read of an engine's host, changing nothing else about it. False when the
+/// engine is gone.
+pub fn set_facts(id: &str, facts: Option<info::HostFacts>) -> EngineResult<bool> {
+    let _saving = SAVING.lock_safe();
+    let dir = data_dir();
+    let mut engines = load_from(&dir);
+    let Some(engine) = engines.iter_mut().find(|e| e.id == id) else { return Ok(false) };
+    engine.facts = facts;
+    save_to(&dir, &engines).map(|()| true)
 }
 
 /// A new engine's id: eight hex digits no other engine has.
@@ -366,23 +382,27 @@ pub fn mount_source(remote: &RemoteRef, source: String) -> EngineResult<String> 
     )))
 }
 
+/// Whether a bind's source is a folder on this computer rather than a path on a remote engine's
+/// host: a relative or Windows path, a network share, or one inside the app's folder (`dir`) or
+/// your home folder. Compose resolves `./data` against the compose file's folder here, so that's
+/// this computer's too. Absolute paths elsewhere are paths on the host.
+pub fn local_source(source: &str, dir: Option<&str>, home: Option<&Path>) -> bool {
+    let path = Path::new(source);
+    !source.starts_with('/')
+        || source.starts_with("//")
+        || dir.is_some_and(|dir| !dir.is_empty() && (path.starts_with(dir) || source.starts_with(dir)))
+        || home.is_some_and(|h| path.starts_with(h))
+}
+
 /// Compose resolves `./data` against the compose file's folder on this computer, so on a remote
 /// engine a bind mount from there, or from your home folder, would mount an empty folder on the
 /// host. That's refused with the reason; absolute paths elsewhere are paths on the host.
 pub fn check_project_mounts(remote: &RemoteRef, project: &Project) -> EngineResult<()> {
     let home = config::home();
-    let local = |source: &str| {
-        let path = Path::new(source);
-        !source.starts_with('/')
-            || source.starts_with("//")
-            || path.starts_with(&project.dir)
-            || source.starts_with(&project.dir)
-            || home.as_ref().is_some_and(|h| path.starts_with(h))
-    };
     for service in &project.services {
         for mount in service.mounts.iter().filter(|m| m.kind == MountKind::Bind) {
             let Some(source) = mount.source.as_deref() else { continue };
-            if local(source) {
+            if local_source(source, Some(&project.dir), home.as_deref()) {
                 return Err(EngineError::Unsupported(format!(
                     "{} mounts {source} from this computer, which {} can't reach. Use a named volume, or a folder on {}.",
                     service.name, remote.name, remote.host

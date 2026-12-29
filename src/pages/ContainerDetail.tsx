@@ -35,11 +35,14 @@ import { useAssist } from "../components/ai/Assist";
 import { useFeature } from "../lib/features";
 import { useExtensionTabs } from "../lib/quaysideExtensions";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
+import { useT } from "../lib/i18n";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
 // Loaded only while energy estimates are on in Labs.
 const EnergyStats = lazy(() => import("../components/EnergyStats"));
+// Loaded, and the container checked, only when its Portability tab opens.
+const ContainerPortability = lazy(() => import("../components/ContainerPortability"));
 
 const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
 
@@ -145,6 +148,7 @@ export function ContainerDetailPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const t = useT();
   const { data, isPending } = useContainers();
   const action = useContainerAction();
   const remove = useRemove("container");
@@ -424,6 +428,9 @@ export function ContainerDetailPage() {
           <Tab id="stats" className="tab">
             Stats
           </Tab>
+          <Tab id="portability" className="tab">
+            {t("container.tabs.portability", "Portability")}
+          </Tab>
           <Tab id="inspect" className="tab">
             Inspect
           </Tab>
@@ -476,6 +483,11 @@ export function ContainerDetailPage() {
         </TabPanel>
         <TabPanel id="stats" className="tab-panel">
           <StatsPanel container={container} />
+        </TabPanel>
+        <TabPanel id="portability" className="tab-panel">
+          <Suspense fallback={<SkeletonRows rows={4} label={t("portability.container.loading", "Checking {{name}} against every engine", { name: container.name })} />}>
+            <ContainerPortability container={container} />
+          </Suspense>
         </TabPanel>
         <TabPanel id="inspect" className="tab-panel">
           <InspectPanel id={container.id} name={container.name} />

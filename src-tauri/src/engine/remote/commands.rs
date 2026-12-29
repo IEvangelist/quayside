@@ -17,6 +17,7 @@ use super::{
     config::{self, SshHost},
     contexts, forward,
     heartbeat::{self, Latency},
+    info::HostFacts,
     ports,
     ssh::{self, KeyFile, Mode, Target},
     uri,
@@ -238,7 +239,8 @@ pub async fn remote_ssh_keys(path: Option<String>) -> EngineResult<Vec<KeyFile>>
     .map_err(|e| EngineError::Io(e.to_string()))?
 }
 
-/// The connection test, streamed: each step as it resolves, then the verdict.
+/// The connection test, streamed: each step as it resolves, then the verdict. What the host's
+/// `info` said is kept with every saved engine this connection reaches, and for adding a new one.
 #[crate::telemetry::command]
 pub async fn remote_engine_test(state: State<'_, AppState>, draft: Draft, job_id: String, on_report: Channel<Report>) -> EngineResult<Report> {
     let checked = draft.check()?;
@@ -247,6 +249,7 @@ pub async fn remote_engine_test(state: State<'_, AppState>, draft: Draft, job_id
     let mut send = |report: &Report| drop(on_report.send(report.clone()));
     let report = check::run(&checked, &data, &token, &mut send).await;
     state.finish_job(&job_id);
+    keep_facts(&checked, &report);
     crate::telemetry::event(
         crate::telemetry::Level::Info,
         "remote.tested",
@@ -257,6 +260,44 @@ pub async fn remote_engine_test(state: State<'_, AppState>, draft: Draft, job_id
         ],
     );
     Ok(report)
+}
+
+/// What the last tests read of each host's `info`, by the connection they tested, so adding the
+/// engine keeps what its test found instead of asking the host again.
+static TESTED: Mutex<Vec<(Checked, HostFacts)>> = Mutex::new(Vec::new());
+const TESTED_KEPT: usize = 8;
+
+/// Keeps what a test read of the host's `info`: with every saved engine this connection reaches,
+/// and for adding a new one.
+pub(crate) fn keep_facts(checked: &Checked, report: &Report) {
+    let Some(facts) = &report.facts else { return };
+    remember_tested(checked, facts);
+    for saved in super::list().into_iter().filter(|e| same_connection(&checked_of(e), checked)) {
+        if let Err(e) = super::set_facts(&saved.id, Some(facts.clone())) {
+            crate::telemetry::warn("Remote engine · facts", &saved.name, &e.to_string());
+        }
+    }
+}
+
+/// Whether two drafts reach the same engine the same way, whatever they're called.
+fn same_connection(a: &Checked, b: &Checked) -> bool {
+    a.kind == b.kind && a.host.eq_ignore_ascii_case(&b.host) && a.user == b.user && a.port == b.port && a.identity == b.identity
+}
+
+fn remember_tested(checked: &Checked, facts: &HostFacts) {
+    let mut tested = TESTED.lock_safe();
+    tested.retain(|(c, _)| !same_connection(c, checked));
+    tested.push((checked.clone(), facts.clone()));
+    if tested.len() > TESTED_KEPT {
+        tested.remove(0);
+    }
+}
+
+/// The facts a test of this connection read, or those the engine being changed has when its
+/// connection stays the same.
+fn facts_for(checked: &Checked, previous: Option<&RemoteEngine>) -> Option<HostFacts> {
+    let tested = TESTED.lock_safe().iter().rev().find(|(c, _)| same_connection(c, checked)).map(|(_, f)| f.clone());
+    tested.or_else(|| previous.filter(|p| same_connection(&checked_of(p), checked)).and_then(|p| p.facts.clone()))
 }
 
 /// Records the host key with this fingerprint in Quayside's own known_hosts, after asking the host
@@ -317,6 +358,7 @@ pub async fn remote_engine_add(
         terminal: None,
         added_ms: previous.as_ref().map(|p| p.added_ms).unwrap_or_else(now_ms),
         forward_apps: previous.as_ref().map(|p| p.forward_apps.clone()).unwrap_or_default(),
+        facts: facts_for(&checked, previous.as_ref()),
     };
     // A changed engine's old context goes first, so a rename doesn't leave one behind.
     if let Some(previous) = &previous {

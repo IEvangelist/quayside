@@ -180,6 +180,7 @@ async fn duplicate_with_free_ports_and_volumes(b: Backend) {
         ports: vec![PortChoice { container_port: 80, protocol: "tcp".into(), host_port: port }],
         volumes: vec![VolumeChoice { target: "/data".into(), mode, name: Some(new.into()) }],
         start: true,
+        changes: Default::default(),
     };
     let started = Instant::now();
     let copy_id = b
@@ -239,7 +240,7 @@ async fn duplicate_keeps_gpus(b: Backend) {
     }
     let plan = b.duplicate_plan(name).await.unwrap();
     assert!(plan.kept.iter().any(|k| k.key == "gpus"), "the plan lists the GPUs: {:?}", plan.kept);
-    let request = DuplicateRequest { name: copy.into(), ports: Vec::new(), volumes: Vec::new(), start: false };
+    let request = DuplicateRequest { name: copy.into(), ports: Vec::new(), volumes: Vec::new(), start: false, changes: Default::default() };
     b.duplicate(name, &request, &CancellationToken::new(), &mut |_| {}).await.unwrap();
     let copied = b.duplicate_plan(copy).await.unwrap();
     assert!(copied.kept.iter().any(|k| k.key == "gpus"), "the copy asks for GPUs too: {:?}", copied.kept);

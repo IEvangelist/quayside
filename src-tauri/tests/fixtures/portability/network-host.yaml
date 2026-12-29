@@ -1,4 +1,4 @@
-# network-host: wslc=unchecked docker=issue podman=issue apple=blocker
+# network-host: wslc=unchecked docker=issue podman=issue apple=blocker remote=note
 services:
   agent:
     image: alpine:3.21

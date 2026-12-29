@@ -51,6 +51,47 @@ pub fn portability_findings(project: &crate::engine::compose::Project) -> usize 
     report.engines.iter().map(|e| e.findings.len()).sum()
 }
 
+/// The same check with two remote engines' columns after this computer's engines, as an app page
+/// runs it once remote engines are added: a Docker Engine on a host with the other processor and a
+/// rootless Podman. Their verdicts come from what connection tests read of their hosts and kept,
+/// so it asks no engine either.
+pub fn portability_findings_with_remotes(project: &crate::engine::compose::Project) -> usize {
+    use crate::engine::{model::EngineKind, remote::info::HostFacts};
+    use crate::portability::{Context, RemoteTarget};
+    let facts = |arch: &str, rootless: bool| HostFacts {
+        os: "linux".into(),
+        arch: arch.into(),
+        rootless,
+        cgroup: Some(2),
+        limits: Some(true),
+        runtimes: vec!["runc".into()],
+        cdi_devices: Vec::new(),
+        lists_gpus: !rootless,
+        system: None,
+        read_ms: 0,
+    };
+    let remote = |id: &str, name: &str, kind: EngineKind, facts: HostFacts| RemoteTarget {
+        id: id.into(),
+        name: name.into(),
+        label: format!("dev@{name}"),
+        host: name.into(),
+        kind,
+        facts: Some(facts),
+    };
+    let ctx = Context::here();
+    // A host with the other processor, so images get checked for it wherever this runs.
+    let other = if ctx.arch == "arm64" { "amd64" } else { "arm64" };
+    let ctx = Context {
+        remotes: vec![
+            remote("3f9a0c1e", "build-box", EngineKind::Docker, facts(other, false)),
+            remote("b71d24a0", "gpu-lab", EngineKind::Podman, facts(ctx.arch, true)),
+        ],
+        ..ctx
+    };
+    let report = crate::portability::project(project, &ctx);
+    report.engines.iter().map(|e| e.findings.len()).sum()
+}
+
 /// Resource saver's idle clock through a busy stretch: `events` container starts and stops across
 /// 50 containers, each with a Docker API request begun and ended and the timer asking when the
 /// engine rests, as every engine event and request does while the flag is on. Returns whether
@@ -347,6 +388,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(portability_findings(&project), 2, "privileged blocks WSL Containers and Apple's");
+        // Rootless Podman on gpu-lab gives it only its user's rights, and nginx's processors are
+        // unknown for build-box.
+        assert_eq!(portability_findings_with_remotes(&project), 4);
     }
 
     #[test]

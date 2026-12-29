@@ -1,16 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Blocks, Boxes, Check, CircleCheck, CircleSlash, CircleX, HardDrive, Layers, LoaderCircle, RefreshCw, TriangleExclamationPoint, Truck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Checkbox } from "react-aria-components";
+import { Checkbox, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
-import { Banner, Button, EmptyState, Segmented, SkeletonRows } from "../components/ui";
+import { RemoteChip, useRemoteCheck } from "../components/RemoteEngines";
+import { Banner, Button, EmptyState, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type EngineKind, type MoveItemStatus, type MovePlan, type MoveRequest } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { askedPicks, moveAsk, moveSelection, setMoveState, useMoveState } from "../lib/move";
 import { blockersOn, namesList } from "../lib/portability";
+import { activeColumn, portabilityRemoteApi, remoteColumnId } from "../lib/portabilityRemote";
 import { useUi } from "../lib/ui";
 import { MoveReport, MoveVerdict, PortabilityBlockers, useMovePortability } from "../components/Portability";
 
@@ -82,38 +85,150 @@ const statusIcon: Record<MoveItemStatus, ReactNode> = {
 const statusLabel: Record<MoveItemStatus, string> = { pending: "Waiting", running: "Moving", done: "Moved", skipped: "Skipped", failed: "Failed" };
 const kindLabel = { app: "App", container: "Container", volume: "Volume", image: "Image" } as const;
 
+/** An engine a move reads from or writes to: one on this computer by kind, or a remote engine (`remote:<id>`). */
+interface Place {
+  id: string;
+  kind: EngineKind;
+  remote: string | null;
+  name: string;
+}
+
+/** Move from and Move to: this computer's engines, then remote engines with their REMOTE chip. */
+function PlacePicker({ label, value, places, onChange }: { label: string; value: string | null; places: Place[]; onChange: (id: string) => void }) {
+  return (
+    <ToggleButtonGroup
+      className="segmented"
+      aria-label={label}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={value ? [value] : []}
+      onSelectionChange={(keys) => {
+        const next = [...keys][0];
+        if (next) onChange(String(next));
+      }}
+    >
+      {places.map((p) => (
+        <ToggleButton key={p.id} id={p.id} className="segment" data-remote={p.remote ? "" : undefined}>
+          {p.name}
+          {p.remote && <RemoteChip />}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+/**
+ * Before a move to or from a remote engine: what crosses SSH and how much, so a large volume isn't a
+ * surprise. Image sizes come with the plan; volumes are counted as this opens, two at a time.
+ */
+function OverSsh({ source, target, plan, images, volumes }: { source: Place; target: Place; plan: MovePlan; images: string[]; volumes: string[] }) {
+  const t = useT();
+  const sizes = useQuery({
+    queryKey: ["move-volume-sizes", source.id, volumes],
+    queryFn: () => portabilityRemoteApi.volumeSizes(source.kind, source.remote, volumes),
+    enabled: volumes.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const imageBytes = new Map(plan.images.map((i) => [i.reference, i.sizeBytes]));
+  const counted = new Map((sizes.data ?? []).map((v) => [v.name, v]));
+  const counting = volumes.length > 0 && sizes.isPending;
+  const bytes = images.reduce((n, i) => n + (imageBytes.get(i) ?? 0), 0) + (sizes.data ?? []).reduce((n, v) => n + (v.sizeBytes ?? 0), 0);
+  const remote = target.remote ? target : source;
+  return (
+    <div className="move-ssh" role="group" aria-labelledby="move-ssh-title">
+      <h3 id="move-ssh-title" className="move-ssh-title">
+        {t("move.ssh.title", "Over SSH")}
+      </h3>
+      <p>
+        {source.remote && target.remote
+          ? t("move.ssh.both", "Images and volumes go from {{from}} to {{to}} through this computer, over SSH both ways, so large ones take a while.", { from: source.name, to: target.name })
+          : t("move.ssh.between", "Images and volumes cross SSH between this computer and {{name}}, so large ones take a while.", { name: remote.name })}{" "}
+        {t("move.ssh.cancel", "The move shows each one as it goes, and Cancel stops it.")}
+      </p>
+      <ul className="move-ssh-list">
+        {images.map((i) => {
+          const size = imageBytes.get(i);
+          return (
+            <li key={`image-${i}`}>
+              <Layers size={14} aria-hidden="true" />
+              <span className="mono truncate" translate="no" title={i}>
+                {i}
+              </span>
+              <span className="num subtle">{size != null ? formatBytes(size) : t("move.ssh.unknown", "Size not known")}</span>
+            </li>
+          );
+        })}
+        {volumes.map((v) => {
+          const size = counted.get(v);
+          return (
+            <li key={`volume-${v}`}>
+              <HardDrive size={14} aria-hidden="true" />
+              <span className="mono truncate" translate="no" title={v}>
+                {v}
+              </span>
+              <span className="num subtle" title={size?.error}>
+                {counting ? t("move.ssh.counting", "Counting…") : size?.sizeBytes != null ? formatBytes(size.sizeBytes) : t("move.ssh.uncounted", "Couldn't count")}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="move-ssh-total" aria-live="polite">
+        {counting
+          ? t("move.ssh.atLeast", "At least {{size}} in all, while Quayside counts the volumes.", { size: formatBytes(bytes) })
+          : t("move.ssh.total", "{{size}} in all.", { size: formatBytes(bytes) })}
+      </p>
+    </div>
+  );
+}
+
 /** Moves apps, containers, volumes and images from one engine to another, such as from Docker
- * Desktop's engine to WSL Containers or Podman. */
+ * Desktop's engine to WSL Containers or Podman, or to and from a remote engine over SSH.
+ * `?from=` and `?to=` choose the engines, by kind or `remote:<id>`, as Move Here does. */
 export function MovePage() {
-  const { engines, active, select, refresh } = useEngine();
+  const { engines, active, remotes, select, selectRemote, refresh } = useEngine();
   const { runTask } = useActivity();
   const { confirm } = useUi();
+  const t = useT();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const move = useMoveState();
+  // Remote engines' states, read once a minute at most, so one that stopped answering drops out.
+  useRemoteCheck(remotes.length > 0);
   const ready = engines.filter((e) => e.state.kind === "ready");
-  const nameOf = (kind: EngineKind | null) => engines.find((e) => e.kind === kind)?.displayName ?? "the engine";
+  const places: Place[] = [
+    ...ready.map((e) => ({ id: e.kind, kind: e.kind, remote: null, name: e.displayName })),
+    // One that hasn't been checked yet is offered too; Move reaches it, or says why it can't.
+    ...remotes.filter((r) => r.info.state.kind === "ready" || r.checkedMs == null).map((r) => ({ id: remoteColumnId(r.id), kind: r.kind, remote: r.id, name: r.name })),
+  ];
+  const placeOf = (id: string | null | undefined) => places.find((p) => p.id === id) ?? null;
+  const current = activeColumn(active);
+  const nameOf = (kind: EngineKind | null, remote?: string | null) =>
+    (remote ? remotes.find((r) => r.id === remote)?.name : engines.find((e) => e.kind === kind)?.displayName) ?? "the engine";
+
   // Move Here on the Engines page opens this page with the engines and what to move in the query.
-  const [params] = useSearchParams();
-  const [ask] = useState(() => moveAsk(params, ready.map((e) => e.kind)));
+  // From another engine into the one in use is the usual move, so start there. The engines asked
+  // for (`?to=remote:<id>`) hold while the remote engines load; one Move can't use leaves its choice.
+  const [ask] = useState(() => moveAsk(params));
   const asked = useRef(false);
+  const [askedSource, setSource] = useState<string | null>(ask.from);
+  const [askedTarget, setTarget] = useState<string | null>(ask.to);
+  const wanted = placeOf(askedTarget);
+  const source = placeOf(askedSource) ?? (wanted && wanted.id !== current ? placeOf(current) : null) ?? places.find((p) => p.id !== current && p.id !== wanted?.id) ?? places[0] ?? null;
+  const target = (wanted && wanted.id !== source?.id ? wanted : null) ?? (current !== source?.id ? placeOf(current) : null) ?? places.find((p) => p.id !== source?.id) ?? null;
 
-  // From another ready engine into the one in use is the usual move, so start there.
-  const [source, setSource] = useState<EngineKind | null>(() => ask.from ?? ready.find((e) => e.kind !== active?.kind)?.kind ?? ready[0]?.kind ?? null);
-  const [target, setTarget] = useState<EngineKind | null>(() => ask.to ?? (active && ready.some((e) => e.kind === active.kind) ? active.kind : null));
-  useEffect(() => {
-    if (source && target === source) setTarget(ready.find((e) => e.kind !== source)?.kind ?? null);
-    if (!target && source) setTarget(ready.find((e) => e.kind !== source)?.kind ?? null);
-  }, [source, target, ready]);
-
-  const plan = useQuery({ queryKey: ["move-plan", source], queryFn: () => api.movePlan(source!), enabled: !!source && !move.running, retry: false });
+  const plan = useQuery({
+    queryKey: ["move-plan", source?.id],
+    queryFn: () => api.movePlan(source!.kind, source!.remote),
+    enabled: !!source && !move.running,
+    retry: false,
+  });
   // A source that fails to list is now marked not responding; refresh so the choices drop it.
   useEffect(() => {
     if (plan.error) void refresh();
   }, [plan.error, refresh]);
-  useEffect(() => {
-    if (source && !ready.some((e) => e.kind === source)) setSource(ready.find((e) => e.kind !== active?.kind)?.kind ?? ready[0]?.kind ?? null);
-  }, [source, ready, active]);
   const [apps, setApps] = useState(new Set<string>());
   const [containers, setContainers] = useState(new Set<string>());
   const [volumes, setVolumes] = useState(new Set<string>());
@@ -123,16 +238,17 @@ export function MovePage() {
     setContainers(new Set());
     setVolumes(new Set());
     setImages(new Set());
-  }, [source]);
-  // Ticks what Move Here asked for, once a plan read since this page opened has its engine.
+  }, [source?.id]);
+  // Ticks what Move Here asked for, once a plan read since this page opened has the engine it
+  // asked to move from.
   useEffect(() => {
-    if (asked.current || !plan.data || plan.data.source !== ask.from || !plan.isFetchedAfterMount || plan.isFetching) return;
+    if (asked.current || !plan.data || !ask.from || source?.id !== ask.from || !plan.isFetchedAfterMount || plan.isFetching) return;
     asked.current = true;
     const picks = askedPicks(plan.data, ask);
     setApps(new Set(picks.apps));
     setContainers(new Set(picks.containers));
     setImages(new Set(picks.images));
-  }, [plan.data, plan.isFetchedAfterMount, plan.isFetching, ask]);
+  }, [plan.data, plan.isFetchedAfterMount, plan.isFetching, ask, source?.id]);
 
   const selection = useMemo(() => (plan.data ? moveSelection(plan.data, apps, containers, volumes, images) : null), [plan.data, apps, containers, volumes, images]);
   const total = apps.size + containers.size + (selection?.volumes.size ?? 0) + (selection?.images.size ?? 0);
@@ -148,26 +264,55 @@ export function MovePage() {
     const parts = [pluralize(apps.size, "app"), pluralize(containers.size, "container"), pluralize(selection.volumes.size, "volume"), pluralize(selection.images.size, "image")].filter(
       (p) => !p.startsWith("0 "),
     );
-    const body = `Quayside stops what moves on ${nameOf(source)} and starts it on ${nameOf(target)}. Nothing is deleted from ${nameOf(source)}: start it there again to go back.`;
+    const body = `Quayside stops what moves on ${source.name} and starts it on ${target.name}. Nothing is deleted from ${source.name}: start it there again to go back.`;
     const blocked = blockersOn(
       chosen.map((c) => ({ ...c.report, name: c.name })),
-      target,
+      target.id,
+    );
+    // Images and volumes that cross SSH, with their sizes, before anything moves.
+    const ssh = (source.remote || target.remote) && selection.images.size + selection.volumes.size > 0 && (
+      <OverSsh source={source} target={target} plan={data} images={[...selection.images]} volumes={[...selection.volumes]} />
     );
     const ok = await confirm(
       blocked.length
         ? {
-            title: `Move ${parts.join(", ")} to ${nameOf(target)}?`,
-            body: <PortabilityBlockers lead={`${namesList(blocked.map((b) => b.name))} won't start on ${nameOf(target)} as ${blocked.length === 1 ? "it's" : "they're"} written. ${body}`} apps={blocked} />,
+            title: `Move ${parts.join(", ")} to ${target.name}?`,
+            body: (
+              <>
+                <PortabilityBlockers lead={`${namesList(blocked.map((b) => b.name))} won't start on ${target.name} as ${blocked.length === 1 ? "it's" : "they're"} written. ${body}`} apps={blocked} />
+                {ssh}
+              </>
+            ),
             confirmLabel: "Move Anyway",
           }
-        : { title: `Move ${parts.join(", ")} to ${nameOf(target)}?`, body, confirmLabel: "Move" },
+        : {
+            title: `Move ${parts.join(", ")} to ${target.name}?`,
+            body: ssh ? (
+              <div className="move-confirm">
+                <p>{body}</p>
+                {ssh}
+              </div>
+            ) : (
+              body
+            ),
+            confirmLabel: "Move",
+          },
     );
     if (!ok) return;
-    const request: MoveRequest = { source, target, apps: [...apps], containers: [...containers], volumes: [...selection.volumes], images: [...selection.images] };
+    const request: MoveRequest = {
+      source: source.kind,
+      target: target.kind,
+      ...(source.remote ? { sourceRemote: source.remote } : {}),
+      ...(target.remote ? { targetRemote: target.remote } : {}),
+      apps: [...apps],
+      containers: [...containers],
+      volumes: [...selection.volumes],
+      images: [...selection.images],
+    };
     setMoveState({ request, progress: null, running: true, error: null, jobId: null });
     runTask(
-      target,
-      `Move to ${nameOf(target)}`,
+      target.kind,
+      `Move to ${target.name}`,
       async (jobId, onOutput) => {
         setMoveState({ jobId });
         try {
@@ -180,11 +325,11 @@ export function MovePage() {
           setMoveState({ running: false, error: (e as { message: string }).message });
           throw e;
         } finally {
-          void queryClient.invalidateQueries({ queryKey: [source] });
-          void queryClient.invalidateQueries({ queryKey: ["move-plan", data.source] });
+          void queryClient.invalidateQueries({ queryKey: [source.kind] });
+          void queryClient.invalidateQueries({ queryKey: ["move-plan", source.id] });
         }
       },
-      { title: `Moved to ${nameOf(target)}`, invalidate: ["containers", "apps", "images", "volumes", "networks"] },
+      { title: `Moved to ${target.name}`, invalidate: ["containers", "apps", "images", "volumes", "networks"] },
     );
   };
 
@@ -207,12 +352,13 @@ export function MovePage() {
   if (move.request) {
     const items = move.progress?.items ?? [];
     const counts = (s: MoveItemStatus) => items.filter((i) => i.status === s).length;
-    const to = move.request.target;
+    const { source: fromKind, target: to, sourceRemote, targetRemote } = move.request;
+    const toColumn = targetRemote ? remoteColumnId(targetRemote) : to;
     return (
       <div className="page">
         {header}
         <p className="move-route">
-          {nameOf(move.request.source)} <ArrowRight size={14} aria-hidden="true" /> {nameOf(to)}
+          {nameOf(fromKind, sourceRemote)} <ArrowRight size={14} aria-hidden="true" /> {nameOf(to, targetRemote)}
         </p>
         {move.error && (
           <Banner tone="danger" icon={TriangleExclamationPoint} title="The move stopped">
@@ -247,20 +393,20 @@ export function MovePage() {
             <>
               <span className="subtle">
                 {move.error ? "" : `${pluralize(counts("done"), "item")} moved${counts("failed") ? `, ${counts("failed")} failed` : ""}${counts("skipped") ? `, ${counts("skipped")} skipped` : ""}. `}
-                Everything is still on {nameOf(move.request.source)}, stopped; remove it there once you're happy.
+                Everything is still on {nameOf(fromKind, sourceRemote)}, stopped; remove it there once you're happy.
               </span>
               <Button variant="quiet" onPress={() => setMoveState({ request: null, progress: null, error: null, jobId: null })}>
                 Move More
               </Button>
-              {active?.kind !== to ? (
+              {current !== toColumn ? (
                 <Button
                   variant="primary"
                   onPress={async () => {
-                    await select(to);
+                    await (targetRemote ? selectRemote(targetRemote) : select(to));
                     navigate("/containers");
                   }}
                 >
-                  Use {nameOf(to)}
+                  Use {nameOf(to, targetRemote)}
                 </Button>
               ) : (
                 <Button variant="primary" onPress={() => navigate("/containers")}>
@@ -274,7 +420,7 @@ export function MovePage() {
     );
   }
 
-  if (ready.length < 2) {
+  if (places.length < 2) {
     return (
       <div className="page">
         {header}
@@ -287,27 +433,35 @@ export function MovePage() {
           }
         >
           Quayside moves things between engines it can reach at the same time, like Docker Desktop's engine and Podman. Start the engine you're moving from, and the one you're moving to, from Settings &gt;
-          Engines.
+          Engines. {t("move.empty.remote", "A remote engine counts too.")}
         </EmptyState>
       </div>
     );
   }
 
-  const options = ready.map((e) => ({ id: e.kind, label: e.displayName }));
   const data = plan.data;
   return (
     <div className="page">
       {header}
       <div className="move-engines">
-        <Segmented label="Move from" value={source ?? ready[0].kind} options={options} onChange={setSource} />
+        <PlacePicker label={t("move.from", "Move from")} value={source?.id ?? null} places={places} onChange={setSource} />
         <ArrowRight size={16} aria-hidden="true" />
-        <Segmented label="Move to" value={target ?? options.find((o) => o.id !== source)?.id ?? ready[0].kind} options={options.filter((o) => o.id !== source)} onChange={setTarget} />
+        <PlacePicker label={t("move.to", "Move to")} value={target?.id ?? null} places={places.filter((p) => p.id !== source?.id)} onChange={setTarget} />
       </div>
 
       {plan.isPending ? (
-        <SkeletonRows rows={5} label={`Reading what's on ${nameOf(source)}`} />
+        <SkeletonRows rows={5} label={`Reading what's on ${source?.name ?? "the engine"}`} />
       ) : plan.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${nameOf(source)}`} actions={<Button size="sm" onPress={() => void plan.refetch()}>Try Again</Button>}>
+        <Banner
+          tone="danger"
+          icon={TriangleExclamationPoint}
+          title={`Couldn't read ${source?.name ?? "the engine"}`}
+          actions={
+            <Button size="sm" onPress={() => void plan.refetch()}>
+              Try Again
+            </Button>
+          }
+        >
           {(plan.error as unknown as EngineErrorPayload).detail ?? plan.error.message}
         </Banner>
       ) : data && selection ? (
@@ -320,7 +474,7 @@ export function MovePage() {
                   name={a.name}
                   detail={`${pluralize(a.services.length, "service")}${a.running ? " · running" : ""}`}
                   note={a.skip}
-                  verdict={a.skip ? null : <MoveVerdict report={reports.get(`app:${a.name}`)} target={target} />}
+                  verdict={a.skip ? null : <MoveVerdict report={reports.get(`app:${a.name}`)} target={target?.id ?? null} />}
                   isDisabled={!!a.skip}
                   isSelected={apps.has(a.name)}
                   onChange={(on) => setApps(toggle(apps, a.name, on))}
@@ -334,7 +488,7 @@ export function MovePage() {
                   name={c.name}
                   detail={`${c.image}${c.running ? " · running" : ""}`}
                   note={c.skip}
-                  verdict={c.skip ? null : <MoveVerdict report={reports.get(`container:${c.name}`)} target={target} />}
+                  verdict={c.skip ? null : <MoveVerdict report={reports.get(`container:${c.name}`)} target={target?.id ?? null} />}
                   isDisabled={!!c.skip}
                   isSelected={containers.has(c.name)}
                   onChange={(on) => setContainers(toggle(containers, c.name, on))}
@@ -374,15 +528,15 @@ export function MovePage() {
               })}
             </Section>
           </div>
-          {target && <MoveReport items={chosen} target={target} />}
+          {target && <MoveReport items={chosen} target={target.id} name={target.name} />}
           <div className="move-footer">
             <span className="subtle">
               {total
-                ? `${pluralize(total, "item")}${selection.bytes ? `, ${formatBytes(selection.bytes)} of images` : ""}. What moves is stopped on ${nameOf(source)} and started on ${nameOf(target)}; nothing is deleted.`
+                ? `${pluralize(total, "item")}${selection.bytes ? `, ${formatBytes(selection.bytes)} of images` : ""}. What moves is stopped on ${source?.name} and started on ${target?.name}; nothing is deleted.`
                 : "Choose what to move. Volumes and images an app or container uses come with it."}
             </span>
             <Button variant="primary" icon={Truck} isDisabled={!total || !target} onPress={() => void start(data)}>
-              Move to {nameOf(target)}
+              Move to {target?.name}
             </Button>
           </div>
         </>
