@@ -326,6 +326,255 @@
 			"extension": "Extension"
 		}
 	},
+	"compare": {
+		"chooseImage": "Choose Image…",
+		"chooseImageCompare": "Choose an image to compare with",
+		"chooseImageCompareTitle": "Choose an Image to Compare",
+		"chooseTwoImagesCompare": "Choose two images to compare",
+		"compare": "Compare",
+		"compareImages": "Compare Images",
+		"compareTable": {
+			"difference": "Difference"
+		},
+		"compareTagsBuildsDigests": "Compare tags, builds or digests, on this engine or in a registry: what they run, which layers they share, and every file that differs.",
+		"comparingImages": "Comparing the images",
+		"comparisonStopped": "The comparison stopped.",
+		"comparisonViews": "Comparison views",
+		"couldntCompareImages": "Couldn't compare these images",
+		"differCount": "{{count}} differ",
+		"fileDetail": {
+			"backFiles": "Back to the files",
+			"binaryFilesDiffer": "Binary files differ",
+			"binarySizes": "{{aSize}} in {{a}}, {{bSize}} in {{b}}. Save either version to look closer.",
+			"changed": "Changed: {{what}}",
+			"changes": "Changes to {{path}}",
+			"comparingFile": "Comparing the file",
+			"contentsSameBothImages": "The contents are the same in both images.",
+			"copiedPath": "Copied path",
+			"copyPath": "Copy path",
+			"couldntCompare": "Couldn't compare {{file}}",
+			"couldntOpenIn": "Couldn't open {{file}} in {{tool}}",
+			"couldntOpenInDiffTool": "Couldn't open {{file}} in the diff tool",
+			"couldntSave": "Couldn't save {{name}}",
+			"emptyFolder": "Empty folder",
+			"emptyFolderTitle": "An empty folder",
+			"fromSide": "From {{name}}…",
+			"itsOnlyIn": "It's only in {{name}}.",
+			"link": "A link to {{target}}",
+			"linkChange": "Link {{from}} → {{to}}",
+			"only": "Only in {{name}}",
+			"onlyChanged": "Only the {{what}} changed",
+			"onlyDetailsChanged": "Only the details changed",
+			"onlyLineEndingsEnd": "Only line endings or the end of the file differ.",
+			"onlyNothingInside": "It's only in {{name}}, with nothing inside.",
+			"openIn": "Open in {{tool}}",
+			"quaysideReadsFirstMegabyte": "Quayside reads the first megabyte of each version and shows up to 5,000 lines.",
+			"save": "Save {{name}}",
+			"saveButton": "Save",
+			"saveVersion": "Save a version",
+			"saved": "Saved {{name}}",
+			"showFolder": "Show in Folder",
+			"showingStartLongChange": "Showing the start of a long change",
+			"textSame": "The text is the same",
+			"toSide": "To {{name}}…",
+			"tryAgain": "Try Again"
+		},
+		"fileList": {
+			"changes": {
+				"one": "{{count}} change",
+				"other": "{{count}} changes"
+			}
+		},
+		"filesDiffer": {
+			"one": "{{count}} file differs",
+			"other": "{{count}} files differ"
+		},
+		"filesView": {
+			"added": "{{count}} added ({{size}})",
+			"allSame": "Every file in {{a}} is in {{b}}, unchanged.",
+			"changed": "{{count}} changed ({{change}})",
+			"comparing": {
+				"one": "Comparing… {{count}} difference so far",
+				"other": "Comparing… {{count}} differences so far"
+			},
+			"comparingFiles": "Comparing files",
+			"filesSame": "The files are the same",
+			"filterPath": "Filter by path",
+			"filterPathPlaceholder": "Filter by path…",
+			"listLabel": "Files that differ between {{a}} and {{b}}, by folder",
+			"removed": "{{count}} removed ({{size}})",
+			"same": "{{count}} the same",
+			"show": "Show"
+		},
+		"filter": {
+			"added": "Added {{count}}",
+			"all": "All {{count}}",
+			"changed": "Changed {{count}}",
+			"removed": "Removed {{count}}"
+		},
+		"images": "Images",
+		"isntOnEngine": "{{image}} isn't on this engine",
+		"layerCell": {
+			"layer": "Layer {{n}}"
+		},
+		"layersView": {
+			"added": "{{count}} added",
+			"changed": "{{count}} changed",
+			"layersBothImagesBase": "Layers of both images, base first",
+			"noSharedLayers": "No shared layers",
+			"onlyIn": "Only in {{a}}: {{aSize}} · only in {{b}}: {{bSize}}",
+			"removed": "{{count}} removed",
+			"shared": {
+				"one": "{{count}} shared layer ({{size}}), identical in both",
+				"other": "{{count}} shared layers ({{size}}), identical in both"
+			},
+			"status": "Status"
+		},
+		"listPackagesPrompt": {
+			"getSyft": "Get Syft",
+			"listPackages": "List Packages",
+			"listing": "Packages in {{name}} are being listed…",
+			"notListed": "Packages in {{name}} haven't been listed yet."
+		},
+		"loadingImages": "Loading images",
+		"mark": {
+			"added": "Added",
+			"changed": "Changed",
+			"removed": "Removed",
+			"shared": "Shared"
+		},
+		"mayHaveBeenRemoved": "It may have been removed since. Choose another image, or read it from its registry instead.",
+		"packagesSection": {
+			"allSame": {
+				"one": "The same packages at the same versions in both images ({{count}} package).",
+				"other": "The same packages at the same versions in both images ({{count}} packages)."
+			},
+			"difference": "Difference",
+			"filterPackages": "Filter packages",
+			"filterPackagesPlaceholder": "Filter packages…",
+			"fromRegistry": "{{name}} is read from its registry.",
+			"hasInSbom": {
+				"one": "{{name}} has {{count}} package in its registry's SBOM.",
+				"other": "{{name}} has {{count}} packages in its registry's SBOM."
+			},
+			"hasListed": {
+				"one": "{{name}} has {{count}} package listed.",
+				"other": "{{name}} has {{count}} packages listed."
+			},
+			"loadingPackages": "Loading packages",
+			"notInstalled": "Not installed",
+			"package": "Package",
+			"packages": "Packages",
+			"packagesComparedListsSyft": "Packages are compared from the lists Syft saves on each image's Packages tab, or the SBOM a registry image's registry holds, by type and name.",
+			"packagesDifferType": "Packages that differ, by type",
+			"pullFirst": "Pull it first to compare its packages.",
+			"show": "Show",
+			"showFewer": "Show Fewer",
+			"showMore": "Show {{count}} More",
+			"unchangedNote": {
+				"one": "{{count}} package the same in both. Packages pair by type and name; one listed at several versions shows them all.",
+				"other": "{{count}} packages the same in both. Packages pair by type and name; one listed at several versions shows them all."
+			}
+		},
+		"pairSection": {
+			"differ": "{{differ}} of {{count}} differ",
+			"hideSecrets": "Hide Secrets",
+			"hideUnchanged": "Hide Unchanged",
+			"key": "Key",
+			"name": "Name",
+			"no": "No",
+			"sameEntries": {
+				"one": "The same in both images ({{count}} entry).",
+				"other": "The same in both images ({{count}} entries)."
+			},
+			"sameValues": {
+				"one": "The same in both images ({{count}} value).",
+				"other": "The same in both images ({{count}} values)."
+			},
+			"showSecrets": "Show Secrets",
+			"showUnchanged": "Show {{count}} Unchanged",
+			"yes": "Yes"
+		},
+		"read": {
+			"local": "Read the layers of {{name}} to compare",
+			"remote": "Comparing needs every layer of {{name}}",
+			"waiting": "The comparison starts as soon as both images are read."
+		},
+		"setting": {
+			"cmd": "Command",
+			"entrypoint": "Entrypoint",
+			"healthcheck": "Health check",
+			"stopSignal": "Stop signal",
+			"user": "User",
+			"workdir": "Working folder"
+		},
+		"sharedLayers": {
+			"one": "{{shared}} of {{count}} layer shared",
+			"other": "{{shared}} of {{count}} layers shared"
+		},
+		"side": {
+			"untagged": "Untagged {{id}}"
+		},
+		"sideCard": {
+			"change": "Change…",
+			"choose": "Choose…",
+			"engine": "This engine",
+			"layers": {
+				"one": "{{count}} layer",
+				"other": "{{count}} layers"
+			},
+			"noImageChosen": "No image chosen",
+			"open": "Open {{name}}",
+			"registry": "Registry"
+		},
+		"startingComparison": "Starting the comparison",
+		"summary": "Summary",
+		"summaryView": {
+			"baseOs": "Base OS",
+			"environment": "Environment",
+			"exposedPorts": "Exposed ports",
+			"files": "Files",
+			"image": "Image",
+			"imageSettings": "Image settings",
+			"labels": "Labels",
+			"layers": "Layers",
+			"neitherImageDeclaresVolumes": "Neither image declares volumes.",
+			"neitherImageExposesPorts": "Neither image exposes ports.",
+			"neitherImageHasLabels": "Neither image has labels.",
+			"neitherImageSetsEnvironment": "Neither image sets environment variables.",
+			"noOsRelease": "No os-release",
+			"notSet": "Not set",
+			"platform": "Platform",
+			"setting": "Setting",
+			"size": "Size",
+			"sizesUncompressedLayersSit": "Sizes are uncompressed, as the layers sit on disk.",
+			"someSettingsArentKnown": "Some settings aren't known",
+			"unknown": "Unknown",
+			"unknownBoth": "Quayside couldn't read the run settings of {{a}} or {{b}}, so its command, environment and labels show as not set.",
+			"unknownOne": "Quayside couldn't read the run settings of {{name}}, so its command, environment and labels show as not set.",
+			"volumes": "Volumes"
+		},
+		"swap": "Swap",
+		"tab": {
+			"files": {
+				"one": "Files ({{count}} differs)",
+				"other": "Files ({{count}} differ)"
+			},
+			"filesPending": "Files…",
+			"layers": {
+				"one": "Layers ({{count}} differs)",
+				"other": "Layers ({{count}} differ)"
+			}
+		},
+		"text": "From",
+		"textLabel": "To",
+		"tryAgain": "Try Again",
+		"value": {
+			"empty": "(empty)",
+			"hiddenValue": "Hidden value",
+			"notSet": "Not set"
+		}
+	},
 	"compatibility": {
 		"all": "All",
 		"differences": "Differences",
