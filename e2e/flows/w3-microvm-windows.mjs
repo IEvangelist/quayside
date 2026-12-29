@@ -342,6 +342,9 @@ export const flows = [
 const ON = `?scenario=w3-microvm-windows&flags=microvm-sandboxes`;
 /** New Sandbox's "More" disclosure, by its place: the `pseudo` audit mode renames it. */
 const MORE = "[role=dialog] .run-more > .netc-disclosure";
+/** The runtime row's Download, then the confirmation's, by their places for the same reason. */
+const DOWNLOAD = ".microvm-setup > li:nth-child(2) button";
+const CONFIRM = "[role=alertdialog] .dialog-actions button:last-child";
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. */
 export const a11y = [
   { id: "microvm-ready", route: `${ON}#/sandboxes` },
@@ -349,7 +352,7 @@ export const a11y = [
   {
     id: "microvm-mismatch",
     route: "?scenario=w3-microvm-windows-mismatch&flags=microvm-sandboxes#/sandboxes",
-    steps: [{ wait: 600 }, { click: 'li:has-text("NVX runtime") button:has-text("Download")' }, { click: '[role=alertdialog] button:has-text("Download")' }, { wait: 4_000 }],
+    steps: [{ wait: 600 }, { click: DOWNLOAD }, { click: CONFIRM }, { wait: 4_000 }],
     probe: ".microvm-detail",
   },
   {
