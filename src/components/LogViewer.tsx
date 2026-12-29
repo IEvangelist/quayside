@@ -30,6 +30,8 @@ import { useAiOn, type AssistInput } from "../lib/ai";
 import { useAssist } from "./ai/Assist";
 import { useFeature } from "../lib/features";
 import { formatCount } from "../lib/format";
+import { T, t, useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { ruleState, rulesFor, useAlerts } from "../lib/logalerts";
 import { addTerm, fieldTerm, lex, logQueryApi, matchSet, wantedText, type FeedSpec, type MatchSet, type QueryError, type QueryMatches, type QueryScope } from "../lib/logquery";
 import {
@@ -62,36 +64,102 @@ import { Button, ButtonGroup, IconButton } from "./ui";
 const LogSummary = lazy(() => import("./logs/LogSummary"));
 const AlertRules = lazy(() => import("./logs/AlertRules"));
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
-
 /** A query's time: "0.4 ms", "12 ms", "1.2 s". */
 function formatMs(ms: number): string {
-  if (ms < 1) return `${(Math.round(ms * 10) / 10).toLocaleString()} ms`;
-  if (ms < 1_000) return `${Math.round(ms).toLocaleString()} ms`;
-  return `${(Math.round(ms / 100) / 10).toLocaleString()} s`;
+  if (ms < 1) return `${formatCount(Math.round(ms * 10) / 10)} ms`;
+  if (ms < 1_000) return `${formatCount(Math.round(ms))} ms`;
+  return `${formatCount(Math.round(ms / 100) / 10)} s`;
 }
+
+/** Log times to the millisecond, built again when the language changes the locale. */
+let times: { locale: string | undefined; format: Intl.DateTimeFormat } | null = null;
 
 function formatLogTime(ts: string | null) {
   if (!ts) return "";
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? ts : timeFormat.format(d);
+  if (Number.isNaN(d.getTime())) return ts;
+  const locale = formatLocale();
+  if (!times || times.locale !== locale) {
+    times = { locale, format: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false }) };
+  }
+  return times.format.format(d);
 }
 
 /** Levels in the one status vocabulary: a lamp shape, its signal color and the word. */
 const LEVEL_LAMPS: Record<LogLevel, LampSpec> = {
-  fatal: { tone: "danger", label: "Fatal", icon: OctagonX },
-  error: { tone: "danger", label: "Error", icon: CircleX },
-  warn: { tone: "warn", label: "Warning", icon: TriangleExclamationPoint },
-  info: { tone: "info", label: "Info", icon: Info },
-  debug: { tone: "idle", label: "Debug", icon: CircleDashed },
-  trace: { tone: "idle", label: "Trace", icon: CircleDotDashed },
+  fatal: {
+    tone: "danger",
+    icon: OctagonX,
+    get label() {
+      return t("logViewer.level.fatal", "Fatal");
+    },
+  },
+  error: {
+    tone: "danger",
+    icon: CircleX,
+    get label() {
+      return t("logViewer.level.error", "Error");
+    },
+  },
+  warn: {
+    tone: "warn",
+    icon: TriangleExclamationPoint,
+    get label() {
+      return t("logViewer.level.warn", "Warning");
+    },
+  },
+  info: {
+    tone: "info",
+    icon: Info,
+    get label() {
+      return t("logViewer.level.info", "Info");
+    },
+  },
+  debug: {
+    tone: "idle",
+    icon: CircleDashed,
+    get label() {
+      return t("logViewer.level.debug", "Debug");
+    },
+  },
+  trace: {
+    tone: "idle",
+    icon: CircleDotDashed,
+    get label() {
+      return t("logViewer.level.trace", "Trace");
+    },
+  },
 };
 
 const FILTER_INFO: Record<LevelFilter, { label: string; tone: Tone; icon: LucideIcon }> = {
-  errors: { label: "Errors", tone: "danger", icon: CircleX },
-  warnings: { label: "Warnings", tone: "warn", icon: TriangleExclamationPoint },
-  info: { label: "Info", tone: "info", icon: Info },
-  debug: { label: "Debug", tone: "idle", icon: CircleDashed },
+  errors: {
+    tone: "danger",
+    icon: CircleX,
+    get label() {
+      return t("logViewer.filter.errors", "Errors");
+    },
+  },
+  warnings: {
+    tone: "warn",
+    icon: TriangleExclamationPoint,
+    get label() {
+      return t("logViewer.filter.warnings", "Warnings");
+    },
+  },
+  info: {
+    tone: "info",
+    icon: Info,
+    get label() {
+      return t("logViewer.filter.info", "Info");
+    },
+  },
+  debug: {
+    tone: "idle",
+    icon: CircleDashed,
+    get label() {
+      return t("logViewer.filter.debug", "Debug");
+    },
+  },
 };
 
 const NO_LEVELS: ReadonlySet<LevelFilter> = new Set();
@@ -280,10 +348,11 @@ function LevelFilterControl({
   counts: Record<LevelFilter, number>;
   onChange: (levels: ReadonlySet<LevelFilter>) => void;
 }) {
+  const t = useT();
   return (
     <ToggleButtonGroup
       className="segmented log-levels"
-      aria-label="Levels to show"
+      aria-label={t("logViewer.filter.label", "Levels to show")}
       selectionMode="multiple"
       selectedKeys={levels.size ? [...levels] : ["all"]}
       onSelectionChange={(keys) => {
@@ -294,7 +363,7 @@ function LevelFilterControl({
       }}
     >
       <ToggleButton id="all" className="segment">
-        All
+        {t("logViewer.filter.all", "All")}
       </ToggleButton>
       {LEVEL_FILTERS.map((level) => {
         const info = FILTER_INFO[level];
@@ -329,9 +398,10 @@ function LogDetail({
   explainInput?: () => AssistInput;
   subject: string;
 }) {
+  const t = useT();
   const { line, more } = entry;
   const structured = isStructured(line);
-  const explain = useAssist({ label: "Explain", subject, enabled: !!explainInput, input: () => explainInput!() });
+  const explain = useAssist({ label: t("logViewer.detail.explain", "Explain"), subject, enabled: !!explainInput, input: () => explainInput!() });
   const canExplain = !!explainInput && !!explain.button;
   return (
     <div className="log-detail">
@@ -350,7 +420,13 @@ function LogDetail({
             <div key={i} className="log-field">
               <dt translate="no">{key}</dt>
               <dd>
-                <button type="button" className="log-field-value" translate="no" title={`Add ${fieldTerm(key, value)} to the query`} onClick={() => onFilter(key, value)}>
+                <button
+                  type="button"
+                  className="log-field-value"
+                  translate="no"
+                  title={t("logViewer.detail.addField", "Add {{term}} to the query", { term: fieldTerm(key, value) })}
+                  onClick={() => onFilter(key, value)}
+                >
                   <Styled text={value} needles={needles} />
                 </button>
               </dd>
@@ -358,10 +434,10 @@ function LogDetail({
           ))}
         </dl>
       )}
-      {line.fieldsTruncated && <p className="log-detail-note">Some fields aren't listed. The raw line has all of them.</p>}
+      {line.fieldsTruncated && <p className="log-detail-note">{t("logViewer.detail.truncated", "Some fields aren't listed. The raw line has all of them.")}</p>}
       {structured && (
         <p className="log-raw">
-          <span className="log-detail-note">Raw</span>
+          <span className="log-detail-note">{t("logViewer.detail.raw", "Raw")}</span>
           <code translate="no">
             <Styled text={line.text} styles={line.styles} needles={needles} />
           </code>
@@ -371,11 +447,11 @@ function LogDetail({
         {canExplain && explain.button}
         {structured && (
           <Button size="sm" variant="quiet" icon={Braces} onPress={() => onCopy("json")}>
-            Copy as JSON
+            {t("logViewer.copy.json", "Copy as JSON")}
           </Button>
         )}
         <Button size="sm" variant="quiet" icon={Copy} onPress={() => onCopy("entry")}>
-          {more.length ? "Copy Entry" : "Copy Line"}
+          {more.length ? t("logViewer.copy.entry", "Copy Entry") : t("logViewer.copy.line", "Copy Line")}
         </Button>
       </div>
       {canExplain && explain.panel}
@@ -385,10 +461,11 @@ function LogDetail({
 
 /** A container's logs: the Logs tab on a container. Its saved queries are its app's, when it's in one. */
 export function LogViewer({ containerId, containerName, state, app = null }: { containerId: string; containerName: string; state: ContainerState; app?: string | null }) {
+  const t = useT();
   const sources = useMemo(() => [{ id: containerId, name: containerName, state }], [containerId, containerName, state]);
   const saved = useMemo<QueryScope>(() => (app ? { kind: "app", name: app } : { kind: "container", name: containerName }), [app, containerName]);
   const alerts = useMemo<AlertTarget>(() => ({ kind: "container", name: containerName, app }), [containerName, app]);
-  return <Logs sources={sources} label={containerName} initialTail={1_000} emptyText="This container hasn't written any logs yet." saved={saved} alerts={alerts} />;
+  return <Logs sources={sources} label={containerName} initialTail={1_000} emptyText={t("logViewer.empty", "This container hasn't written any logs yet.")} saved={saved} alerts={alerts} />;
 }
 
 /** How long typing settles before the query runs. */
@@ -428,6 +505,7 @@ export function Logs({
   /** What the Rules button's alert rules are about (Labs flag `log-alerts`). */
   alerts?: AlertTarget;
 }) {
+  const t = useT();
   const { preferences, update, managed } = usePreferences();
   const { notify } = useActivity();
   const maxLines = preferences.logMaxLines;
@@ -477,7 +555,7 @@ export function Logs({
           setQueryError(null);
           setApplied(m.cleared ? NOTHING_APPLIED : { text, set: matchSet(m), stats: m });
         },
-        (e: { message?: string }) => ticket === asked.current && setQueryError({ message: e.message ?? "The query didn't run.", at: 0, len: 0 }),
+        (e: { message?: string }) => ticket === asked.current && setQueryError({ message: e.message ?? t("logViewer.query.failed", "The query didn't run."), at: 0, len: 0 }),
       );
       if (text !== written.current) {
         written.current = text;
@@ -490,7 +568,7 @@ export function Logs({
   }, [query, viewId]);
 
   // "The last 15 minutes" moves with the clock: a query with a time range runs again now and then.
-  const sliding = useMemo(() => lex(appliedText).some((t) => t.kind === "time"), [appliedText]);
+  const sliding = useMemo(() => lex(appliedText).some((token) => token.kind === "time"), [appliedText]);
   useEffect(() => {
     if (!sliding) return;
     const timer = window.setInterval(() => {
@@ -666,33 +744,45 @@ export function Logs({
     }
   };
 
-  const copy = async (text: string, what: string) => {
+  const copy = async (text: string, title: string) => {
     await navigator.clipboard.writeText(text);
-    notify({ tone: "ok", title: `Copied ${what}` }, "info");
+    notify({ tone: "ok", title }, "info");
   };
-  const copyEntries = (list: LogEntry[], what: string) => copy(list.map((e) => entryText(e, showTime)).join("\n"), what);
-  const copyAllLabel = filtered ? `Copy ${formatCount(view.lines)} Matching Lines` : "Copy All Lines";
+  const copyEntries = (list: LogEntry[], title: string) => copy(list.map((e) => entryText(e, showTime)).join("\n"), title);
+  const copyEntry = (entry: LogEntry) => copyEntries([entry], entry.more.length ? t("logViewer.copied.entry", "Copied log entry") : t("logViewer.copied.line", "Copied log line"));
+  const copyJson = (entry: LogEntry) => copy(entryJson(entry), t("logViewer.copied.json", "Copied entry as JSON"));
+  const copyShown = () => copyEntries(shown, t("logViewer.copied.lines", { one: "Copied {{count}} log lines", other: "Copied {{count}} log lines" }, { count: view.lines }));
+  const copyAllLabel = filtered
+    ? t("logViewer.copy.matching", { one: "Copy {{count}} Matching Lines", other: "Copy {{count}} Matching Lines" }, { count: view.lines })
+    : t("logViewer.copy.all", "Copy All Lines");
 
   const logMenu = useMenuResolver((target) => {
     const index = Number(target.closest(".log-entry")?.getAttribute("data-index"));
     const entry = Number.isNaN(index) ? undefined : shown[index];
     return {
-      label: "Logs",
+      label: t("logViewer.menu.label", "Logs"),
       actions: [
-        ...(entry ? [{ id: "line", label: entry.more.length ? "Copy Entry" : "Copy Line", icon: Copy }] : []),
-        ...(entry && isStructured(entry.line) ? [{ id: "json", label: "Copy as JSON", icon: Braces }] : []),
-        ...(entry && canOpen(entry) ? [{ id: "details", label: open.has(entry.id) ? "Hide Details" : "Show Details", icon: ChevronRight }] : []),
+        ...(entry ? [{ id: "line", label: entry.more.length ? t("logViewer.copy.entry", "Copy Entry") : t("logViewer.copy.line", "Copy Line"), icon: Copy }] : []),
+        ...(entry && isStructured(entry.line) ? [{ id: "json", label: t("logViewer.copy.json", "Copy as JSON"), icon: Braces }] : []),
+        ...(entry && canOpen(entry)
+          ? [{ id: "details", label: open.has(entry.id) ? t("logViewer.menu.hideDetails", "Hide Details") : t("logViewer.menu.showDetails", "Show Details"), icon: ChevronRight }]
+          : []),
         { id: "all", label: copyAllLabel, icon: Copy, disabled: shown.length === 0, separatorBefore: !!entry },
-        { id: "follow", label: follow ? "Stop Following" : "Follow Latest", icon: ArrowDown, separatorBefore: true },
-        { id: "time", label: showTime ? "Hide Timestamps" : "Show Timestamps", icon: Clock, disabled: "logTimestamps" in managed.locked },
-        { id: "wrap", label: wrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText, disabled: "logWrap" in managed.locked },
-        { id: "clear", label: "Clear", icon: Eraser, separatorBefore: true, disabled: entries.length === 0 },
+        { id: "follow", label: follow ? t("logViewer.menu.stopFollowing", "Stop Following") : t("logViewer.menu.followLatest", "Follow Latest"), icon: ArrowDown, separatorBefore: true },
+        {
+          id: "time",
+          label: showTime ? t("logViewer.menu.hideTimestamps", "Hide Timestamps") : t("logViewer.menu.showTimestamps", "Show Timestamps"),
+          icon: Clock,
+          disabled: "logTimestamps" in managed.locked,
+        },
+        { id: "wrap", label: wrap ? t("logViewer.menu.unwrap", "Don't Wrap Lines") : t("logViewer.menu.wrap", "Wrap Lines"), icon: WrapText, disabled: "logWrap" in managed.locked },
+        { id: "clear", label: t("logViewer.clear.label", "Clear"), icon: Eraser, separatorBefore: true, disabled: entries.length === 0 },
       ],
       onAction: (id) => {
-        if (id === "line" && entry) void copyEntries([entry], entry.more.length ? "log entry" : "log line");
-        else if (id === "json" && entry) void copy(entryJson(entry), "entry as JSON");
+        if (id === "line" && entry) void copyEntry(entry);
+        else if (id === "json" && entry) void copyJson(entry);
         else if (id === "details" && entry) toggle(entry.id);
-        else if (id === "all") void copyEntries(shown, `${formatCount(view.lines)} log lines`);
+        else if (id === "all") void copyShown();
         else if (id === "follow") setFollow(!follow);
         else if (id === "time") update({ logTimestamps: !showTime });
         else if (id === "wrap") update({ logWrap: !wrap });
@@ -706,88 +796,121 @@ export function Logs({
   let statusText: string;
   if (!multi) {
     const state = states[0];
+    const error = status[sources[0]?.id]?.error;
     statusText =
       state === "connecting"
-        ? "Connecting…"
+        ? t("logViewer.status.connecting", "Connecting…")
         : state === "live"
           ? follow
-            ? "Following"
-            : "Paused while you scroll"
+            ? t("logViewer.status.following", "Following")
+            : t("logViewer.status.paused", "Paused while you scroll")
           : state === "ended"
             ? isRunning(sources[0]?.state ?? null)
-              ? "Reconnecting…"
-              : "Stream ended. Logs resume when the container starts."
-            : `Logs unavailable: ${status[sources[0]?.id]?.error ?? "the engine didn't say why."}`;
+              ? t("logViewer.status.reconnecting", "Reconnecting…")
+              : t("logViewer.status.ended", "Stream ended. Logs resume when the container starts.")
+            : error != null
+              ? t("logViewer.status.unavailable", "Logs unavailable: {{error}}", { error })
+              : t("logViewer.status.unavailableUnknown", "Logs unavailable: the engine didn't say why.");
   } else {
     const live = states.filter((s) => s === "live").length;
     statusText = connecting
-      ? "Connecting…"
+      ? t("logViewer.status.connecting", "Connecting…")
       : live === 0
-        ? "No service is streaming. Logs resume when the app starts."
+        ? t("logViewer.status.noneStreaming", "No service is streaming. Logs resume when the app starts.")
         : !follow
-          ? "Paused while you scroll"
+          ? t("logViewer.status.paused", "Paused while you scroll")
           : live === sources.length
-            ? `Following ${sources.length} services`
-            : `Following ${live} of ${sources.length} services`;
+            ? t("logViewer.status.followingAll", { one: "Following {{count}} services", other: "Following {{count}} services" }, { count: sources.length })
+            : t("logViewer.status.followingSome", { one: "Following {{count}} of {{total}} services", other: "Following {{count}} of {{total}} services" }, { count: live, total: sources.length });
   }
   const errorPosition = currentIndex >= 0 ? errorIndexes.indexOf(currentIndex) : -1;
 
   return (
     <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown}>
       <div className="logs-querybar">
-        <QueryField label={`Query logs for ${label}`} value={query} onChange={setQuery} error={queryError} errorId={queryErrorId} view={viewId} inputRef={queryInput} />
+        <QueryField label={t("logViewer.query.label", "Query logs for {{name}}", { name: label })} value={query} onChange={setQuery} error={queryError} errorId={queryErrorId} view={viewId} inputRef={queryInput} />
         <span className="logs-querybar-actions">
           <SavedQueries scope={saved} query={query} valid={!queryError} onPick={runQuery} />
           <ToggleButton className="btn btn-sm btn-quiet" isSelected={summaryOpen} onChange={setSummary}>
             <ChartColumn size={14} aria-hidden="true" />
-            <span className="btn-label">Summary</span>
+            <span className="btn-label">{t("logViewer.summary", "Summary")}</span>
           </ToggleButton>
           {alertsOn && alerts && (
             <AriaButton className="btn btn-sm btn-quiet logs-rules" data-fired={firedRules > 0 || undefined} onPress={() => setRulesOpen(true)}>
               <BellRing size={14} aria-hidden="true" />
-              <span className="btn-label">Rules</span>
+              <span className="btn-label">{t("logViewer.rules.label", "Rules")}</span>
               {rules.length > 0 && (
                 <span className="segment-count num">
-                  {formatCount(rules.length)}
-                  {firedRules > 0 && <span className="visually-hidden">, {formatCount(firedRules)} fired in the last hour</span>}
+                  {firedRules > 0 ? (
+                    <T
+                      id="logViewer.rules.count"
+                      message={{ one: "{{rules}}{{#hidden}}, {{count}} fired in the last hour{{/hidden}}", other: "{{rules}}{{#hidden}}, {{count}} fired in the last hour{{/hidden}}" }}
+                      values={{ rules: rules.length, count: firedRules, hidden: (text) => <span className="visually-hidden">{text}</span> }}
+                    />
+                  ) : (
+                    formatCount(rules.length)
+                  )}
                 </span>
               )}
             </AriaButton>
           )}
-          <IconButton size="sm" icon={Copy} label={copyAllLabel} isDisabled={shown.length === 0} onPress={() => copyEntries(shown, `${formatCount(view.lines)} log lines`)} />
-          <IconButton size="sm" icon={Eraser} label="Clear" tooltip="Clear the lines shown so far. The engine keeps the whole log." isDisabled={entries.length === 0} onPress={clearAll} />
+          <IconButton size="sm" icon={Copy} label={copyAllLabel} isDisabled={shown.length === 0} onPress={() => copyShown()} />
+          <IconButton
+            size="sm"
+            icon={Eraser}
+            label={t("logViewer.clear.label", "Clear")}
+            tooltip={t("logViewer.clear.tooltip", "Clear the lines shown so far. The engine keeps the whole log.")}
+            isDisabled={entries.length === 0}
+            onPress={clearAll}
+          />
         </span>
       </div>
       {queryError && (
         <p className="logs-query-error" id={queryErrorId}>
           <CircleX size={14} aria-hidden="true" />
           {queryError.message}
-          {applied.text && <span className="logs-query-kept"> Showing the last query that read.</span>}
+          {applied.text && <span className="logs-query-kept"> {t("logViewer.query.kept", "Showing the last query that read.")}</span>}
         </p>
       )}
       <div className="logs-toolbar">
         <LevelFilterControl levels={levels} counts={view.counts} onChange={setLevels} />
         {formats && (
           <span className="tag log-format" title={formats.detail}>
-            <span className="visually-hidden">Format: </span>
+            <span className="visually-hidden">{t("logViewer.toolbar.format", "Format:")} </span>
             {formats.label}
           </span>
         )}
-        <InlineSwitch label="Timestamps" isSelected={showTime} isDisabled={"logTimestamps" in managed.locked} onChange={(v) => update({ logTimestamps: v })} />
-        <InlineSwitch label="Wrap Lines" isSelected={wrap} isDisabled={"logWrap" in managed.locked} onChange={(v) => update({ logWrap: v })} />
+        <InlineSwitch label={t("logViewer.toolbar.timestamps", "Timestamps")} isSelected={showTime} isDisabled={"logTimestamps" in managed.locked} onChange={(v) => update({ logTimestamps: v })} />
+        <InlineSwitch label={t("logViewer.toolbar.wrap", "Wrap Lines")} isSelected={wrap} isDisabled={"logWrap" in managed.locked} onChange={(v) => update({ logWrap: v })} />
         <span className="logs-toolbar-end">
-          <ButtonGroup label="Errors">
-            <IconButton size="sm" variant="default" icon={ChevronUp} label="Previous Error" tooltip="Previous Error (Shift+F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(-1)} />
-            <IconButton size="sm" variant="default" icon={ChevronDown} label="Next Error" tooltip="Next Error (F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(1)} />
+          <ButtonGroup label={t("logViewer.toolbar.errors", "Errors")}>
+            <IconButton
+              size="sm"
+              variant="default"
+              icon={ChevronUp}
+              label={t("logViewer.toolbar.previousError", "Previous Error")}
+              tooltip={t("logViewer.toolbar.previousErrorTooltip", "Previous Error ({{shortcut}})", { shortcut: "Shift+F8" })}
+              isDisabled={errorIndexes.length === 0}
+              onPress={() => jump(-1)}
+            />
+            <IconButton
+              size="sm"
+              variant="default"
+              icon={ChevronDown}
+              label={t("logViewer.toolbar.nextError", "Next Error")}
+              tooltip={t("logViewer.toolbar.nextErrorTooltip", "Next Error ({{shortcut}})", { shortcut: "F8" })}
+              isDisabled={errorIndexes.length === 0}
+              onPress={() => jump(1)}
+            />
           </ButtonGroup>
           <ToggleButton className="btn btn-sm" isSelected={follow} onChange={setFollow}>
-            Follow
+            {t("logViewer.toolbar.follow", "Follow")}
           </ToggleButton>
         </span>
       </div>
       {multi && (
         <div className="logs-filters">
-          <span className="suggest-row" role="group" aria-label="Services to show">
+          <span className="suggest-row" role="group" aria-label={t("logViewer.services", "Services to show")}>
             {sources.map((s) => (
               <AriaButton
                 key={s.id}
@@ -836,7 +959,7 @@ export function Logs({
           }}
           tabIndex={0}
           role={shown.length > 0 ? "treegrid" : "log"}
-          aria-label={`Logs for ${label}`}
+          aria-label={t("logViewer.label", "Logs for {{name}}", { name: label })}
           aria-rowcount={shown.length > 0 ? shown.length : undefined}
           aria-readonly={shown.length > 0 ? true : undefined}
           aria-live="off"
@@ -847,13 +970,20 @@ export function Logs({
                 <NoResults
                   what="lines"
                   query={appliedText || undefined}
+                  fact={
+                    appliedText ? (
+                      <T id="logViewer.noResults.query" message="No lines match “{{query}}”." values={{ query: <span className="no-results-query">{appliedText}</span> }} />
+                    ) : (
+                      t("logViewer.noResults.filters", "No lines match these filters.")
+                    )
+                  }
                   onClear={showEverything}
-                  clearLabel={levels.size || hidden.size ? "Show Everything" : "Clear Query"}
+                  clearLabel={levels.size || hidden.size ? t("logViewer.noResults.showEverything", "Show Everything") : t("logViewer.noResults.clearQuery", "Clear Query")}
                 />
               </div>
             ) : (
               <p className="palette-empty" style={{ fontFamily: "var(--font-ui)" }}>
-                {connecting ? "Loading logs…" : emptyText}
+                {connecting ? t("logViewer.loading", "Loading logs…") : emptyText}
               </p>
             )
           ) : (
@@ -909,7 +1039,7 @@ export function Logs({
                     >
                       {anyOpenable && (
                         // The row says whether it's open; this marker is for the eye and the mouse.
-                        <span className="log-disclose" aria-hidden="true" title={expandable ? (isOpen ? "Hide details" : "Show details") : undefined}>
+                        <span className="log-disclose" aria-hidden="true" title={expandable ? (isOpen ? t("logViewer.row.hideDetails", "Hide details") : t("logViewer.row.showDetails", "Show details")) : undefined}>
                           {expandable && <ChevronRight size={12} aria-hidden="true" />}
                         </span>
                       )}
@@ -926,7 +1056,7 @@ export function Logs({
                       )}
                       <span className="log-text" id={`${uid}-${entry.id}`} translate="no">
                         {line.message !== undefined ? <Styled text={line.message} needles={needles} /> : <Styled text={line.text} styles={line.styles} needles={needles} />}
-                        {more.length > 0 && !isOpen && <span className="log-more">+{formatCount(more.length)} {more.length === 1 ? "line" : "lines"}</span>}
+                        {more.length > 0 && !isOpen && <span className="log-more">{t("logViewer.row.more", { one: "+{{count}} line", other: "+{{count}} lines" }, { count: more.length })}</span>}
                       </span>
                     </div>
                     {isOpen && (
@@ -937,9 +1067,7 @@ export function Logs({
                           onFilter={addField}
                           explainInput={explainable(entry) ? explainInput(entry) : undefined}
                           subject={`${sourceName(entry)}: ${line.message ?? line.text}`.slice(0, 160)}
-                          onCopy={(what) =>
-                            what === "json" ? void copy(entryJson(entry), "entry as JSON") : void copyEntries([entry], more.length ? "log entry" : "log line")
-                          }
+                          onCopy={(what) => (what === "json" ? void copyJson(entry) : void copyEntry(entry))}
                         />
                       </div>
                     )}
@@ -951,24 +1079,32 @@ export function Logs({
         </div>
         {trimmed > 0 && atTop && !filtered && (
           <p className="logs-trimmed" role="status">
-            {formatCount(trimmed)} earlier {trimmed === 1 ? "line" : "lines"} trimmed · keeping the newest {formatCount(maxLines)}
+            {t(
+              "logViewer.trimmed",
+              { one: "{{count}} earlier line trimmed · keeping the newest {{max}}", other: "{{count}} earlier lines trimmed · keeping the newest {{max}}" },
+              { count: trimmed, max: maxLines },
+            )}
           </p>
         )}
         {!follow && shown.length > 0 && (
           <Button className="logs-jump" size="sm" variant="primary" icon={ArrowDown} onPress={() => setFollow(true)}>
-            Jump to Latest
+            {t("logViewer.jump", "Jump to Latest")}
           </Button>
         )}
       </div>
       {/* Only what changes because you did something is announced; line counts tick with every batch. */}
       <div className="logs-foot">
         <span className="num">
-          {filtered ? `${formatCount(view.lines)} of ${formatCount(view.total)} lines` : `${formatCount(view.total)} lines`}
-          {applied.stats && <span title="How long the query took over the lines held when it ran"> · queried in {formatMs(applied.stats.tookMs)}</span>}
-          {trimmed > 0 && ` · ${formatCount(trimmed)} earlier trimmed`}
+          {filtered
+            ? t("logViewer.foot.matching", { one: "{{count}} of {{total}} lines", other: "{{count}} of {{total}} lines" }, { count: view.lines, total: view.total })
+            : t("logViewer.foot.lines", { one: "{{count}} lines", other: "{{count}} lines" }, { count: view.total })}
+          {applied.stats && (
+            <span title={t("logViewer.foot.tookTitle", "How long the query took over the lines held when it ran")}> · {t("logViewer.foot.took", "queried in {{time}}", { time: formatMs(applied.stats.tookMs) })}</span>
+          )}
+          {trimmed > 0 && ` · ${t("logViewer.foot.trimmed", { one: "{{count}} earlier trimmed", other: "{{count}} earlier trimmed" }, { count: trimmed })}`}
           {errorPosition >= 0 && " · "}
           <span role="status">
-            {errorPosition >= 0 && `Error ${formatCount(errorPosition + 1)} of ${formatCount(errorIndexes.length)}`}
+            {errorPosition >= 0 && t("logViewer.foot.error", "Error {{position}} of {{total}}", { position: errorPosition + 1, total: errorIndexes.length })}
             {/* F8 can move while focus stays in the toolbar; this says which error it landed on. */}
             {errorPosition >= 0 && <span className="visually-hidden">: {(shown[currentIndex].line.message ?? shown[currentIndex].line.text).slice(0, 200)}</span>}
           </span>
