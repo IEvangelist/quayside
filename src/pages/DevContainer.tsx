@@ -58,7 +58,7 @@ import {
 } from "../lib/devcontainers";
 import { useActiveKind } from "../lib/engine";
 import { useFeature } from "../lib/features";
-import { pluralize } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import type { AlertTarget } from "../lib/logalerts";
 import { useConfirmedMissing } from "../lib/queries";
 import { ServicesTable } from "./Apps";
@@ -74,6 +74,7 @@ function mainContainer(dev: DevContainerApp): AppContainer | undefined {
 }
 
 export function DevContainerPage() {
+  const t = useT();
   const { key: raw = "" } = useParams();
   const key = decodeURIComponent(raw);
   const navigate = useNavigate();
@@ -99,7 +100,7 @@ export function DevContainerPage() {
   if (missing === "checking") {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading dev container" />
+        <SkeletonRows rows={3} label={t("devContainer.loadingDevContainer", "Loading dev container")} />
       </div>
     );
   }
@@ -108,19 +109,19 @@ export function DevContainerPage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This dev container isn't here anymore"
+          title={t("devContainer.devContainerIsntHere", "This dev container isn't here anymore")}
           actions={
             <>
               <Button icon={FolderOpen} onPress={() => void actions.openFolder()}>
-                Open Dev Container…
+                {t("devContainer.openDevContainer", "Open Dev Container…")}
               </Button>
               <Button variant="primary" onPress={() => navigate("/apps")}>
-                Back to Apps
+                {t("devContainer.backApps", "Back to Apps")}
               </Button>
             </>
           }
         >
-          Its container was removed, and Quayside doesn't have its folder. Open the folder to list it again.
+          {t("devContainer.containerWasRemovedQuayside", "Its container was removed, and Quayside doesn't have its folder. Open the folder to list it again.")}
         </EmptyState>
       </div>
     );
@@ -141,7 +142,7 @@ export function DevContainerPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/apps">Apps</Link>
+            <Link href="/apps">{t("devContainer.apps", "Apps")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{dev.name}</Link>
@@ -166,61 +167,61 @@ export function DevContainerPage() {
               {created ? (
                 <IconButton
                   icon={Trash}
-                  label={`Remove ${dev.name}`}
-                  tooltip={compose ? "Remove containers" : "Remove container"}
+                  label={t("devContainer.remove", "Remove {{name}}", { name: dev.name })}
+                  tooltip={compose ? t("devContainer.removeContainers", "Remove containers") : t("devContainer.removeContainer", "Remove container")}
                   isDisabled={busy}
                   onPress={() => void actions.remove(dev, info.openedMs == null ? () => navigate("/apps") : undefined)}
                 />
               ) : (
-                info.openedMs != null && <IconButton icon={Trash} label={`Forget ${dev.name}`} tooltip="Forget this folder" isDisabled={busy} onPress={() => void actions.forget(dev).then(() => navigate("/apps"))} />
+                info.openedMs != null && <IconButton icon={Trash} label={t("devContainer.forget", "Forget {{name}}", { name: dev.name })} tooltip={t("devContainer.forgetFolder", "Forget this folder")} isDisabled={busy} onPress={() => void actions.forget(dev).then(() => navigate("/apps"))} />
               )}
-              <ButtonGroup label="Dev container actions">
+              <ButtonGroup label={t("devContainer.devContainerActions", "Dev container actions")}>
                 {created &&
                   (dev.running > 0 ? (
                     <Button icon={StopIcon} isDisabled={busy} onPress={() => actions.run(dev, "stop")}>
-                      Stop
+                      {t("devContainer.stop", "Stop")}
                     </Button>
                   ) : (
                     <Button icon={PlayIcon} isDisabled={busy} onPress={() => actions.run(dev, "start")}>
-                      Start
+                      {t("devContainer.start", "Start")}
                     </Button>
                   ))}
                 <Button icon={Hammer} isDisabled={busy || !info.config} onPress={() => setRebuilding("plan")}>
-                  Rebuild…
+                  {t("devContainer.rebuild", "Rebuild…")}
                 </Button>
               </ButtonGroup>
               <Button variant="primary" icon={SquareCode} isDisabled={info.configMissing || busy} onPress={() => void actions.openInVsCode(dev)}>
-                Open in VS Code
+                {t("devContainer.openVsCode", "Open in VS Code")}
               </Button>
             </>
           }
         />
-        <Facts label={`About ${dev.name}`}>
-          <Fact icon={FolderOpen} label="Folder" wide action={<CopyButton value={info.folder} label="Copy the folder's path" />}>
+        <Facts label={t("devContainer.about", "About {{name}}", { name: dev.name })}>
+          <Fact icon={FolderOpen} label={t("devContainer.folder", "Folder")} wide action={<CopyButton value={info.folder} label={t("devContainer.copyFoldersPath", "Copy the folder's path")} />}>
             <span className="mono truncate fact-line" title={info.folder} translate="no">
               {info.folder}
             </span>
           </Fact>
-          <Fact icon={FileBraces} label="Configuration">
+          <Fact icon={FileBraces} label={t("devContainer.configuration", "Configuration")}>
             <span className="mono truncate fact-line" title={info.configFile} translate="no">
               {relativeTo(info.folder, info.configFile)}
             </span>
           </Fact>
           <SourceFact dev={dev} />
-          <Fact icon={Box} label="Workspace">
-            <span className="mono truncate fact-line" title={`${info.folder} is at ${info.workspaceFolder} inside`} translate="no">
+          <Fact icon={Box} label={t("devContainer.workspace", "Workspace")}>
+            <span className="mono truncate fact-line" title={t("devContainer.inside", "{{folder}} is at {{workspaceFolder}} inside", { folder: info.folder, workspaceFolder: info.workspaceFolder })} translate="no">
               {info.workspaceFolder}
             </span>
           </Fact>
           {main?.containerId && (
-            <Fact icon={ContainerIcon} label="Container">
+            <Fact icon={ContainerIcon} label={t("devContainer.container", "Container")}>
               <Link className="link mono truncate fact-line" href={`/containers/${encodeURIComponent(main.containerId)}`} translate="no">
                 {main.containerName ?? main.name}
               </Link>
             </Fact>
           )}
           {published.length > 0 && (
-            <Fact icon={Plug} label="Endpoints" wide>
+            <Fact icon={Plug} label={t("devContainer.endpoints", "Endpoints")} wide>
               <Endpoints ports={published} running={dev.running > 0} />
             </Fact>
           )}
@@ -229,13 +230,13 @@ export function DevContainerPage() {
 
       {info.problem && <ProblemBanner problem={info.problem} onShow={() => setTab("file")} />}
       {info.configMissing && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Its devcontainer.json isn't there anymore">
-          Quayside last found it at <span className="mono">{info.configFile}</span>.{" "}
-          {created ? "The container still works; Rebuild and Open in VS Code need the file." : "Put it back, or forget this folder."}
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("devContainer.devcontainerJsonIsntThere", "Its devcontainer.json isn't there anymore")}>
+          <T id="devContainer.lastFoundAt" message="Quayside last found it at {{file}}." values={{ file: <span className="mono">{info.configFile}</span> }} />{" "}
+          {created ? t("devContainer.containerStillWorks", "The container still works; Rebuild and Open in VS Code need the file.") : t("devContainer.putBackOrForget", "Put it back, or forget this folder.")}
         </Banner>
       )}
       {info.unreadable && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't read its devcontainer.json">
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("devContainer.quaysideCantReadDevcontainer", "Quayside can't read its devcontainer.json")}>
           {info.unreadable}
         </Banner>
       )}
@@ -243,28 +244,28 @@ export function DevContainerPage() {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setTab(String(k))}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Dev container views">
+          <TabList className="tab-list" aria-label={t("devContainer.devContainerViews", "Dev container views")}>
             <Tab id="overview" className="tab">
-              Overview
+              {t("devContainer.tab.overview", "Overview")}
             </Tab>
             {compose && (
               <Tab id="services" className="tab">
-                Services ({services.length})
+                {t("devContainer.tab.services", "Services ({{count}})", { count: services.length })}
               </Tab>
             )}
             <Tab id="logs" className="tab">
-              Logs
+              {t("devContainer.tab.logs", "Logs")}
             </Tab>
             <Tab id="terminal" className="tab">
-              Terminal
+              {t("devContainer.tab.terminal", "Terminal")}
             </Tab>
             {timeline && (
               <Tab id="timeline" className="tab">
-                Timeline
+                {t("devContainer.tab.timeline", "Timeline")}
               </Tab>
             )}
             <Tab id="file" className="tab">
-              Config File
+              {t("devContainer.tab.configFile", "Config File")}
             </Tab>
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
@@ -292,14 +293,16 @@ export function DevContainerPage() {
               open={(sessionId, cols, rows, onEvent) => devcontainersApi.terminalOpen(engine, main.containerId!, sessionId, cols, rows, onEvent)}
             />
           ) : (
-            <EmptyState title="No container yet">
-              Rebuild it, or open it in VS Code, and its terminal opens here {who(info.config)}in {info.workspaceFolder}, as in VS Code.
+            <EmptyState title={t("devContainer.noContainerYet", "No container yet")}>
+              {remoteUser(info.config)
+                ? t("devContainer.terminalAsUser", "Rebuild it, or open it in VS Code, and its terminal opens here as {{user}} in {{folder}}, as in VS Code.", { user: remoteUser(info.config)!, folder: info.workspaceFolder })
+                : t("devContainer.terminalHere", "Rebuild it, or open it in VS Code, and its terminal opens here in {{folder}}, as in VS Code.", { folder: info.workspaceFolder })}
             </EmptyState>
           )}
         </TabPanel>
         {timeline && (
           <TabPanel id="timeline" className="tab-panel">
-            <Suspense fallback={<SkeletonRows rows={4} label="Loading the timeline" />}>
+            <Suspense fallback={<SkeletonRows rows={4} label={t("devContainer.loadingTimeline", "Loading the timeline")} />}>
               <TimelinePanel
                 subject={{ kind: "app", name: info.timelineApp }}
                 label={dev.name}
@@ -324,18 +327,17 @@ export function DevContainerPage() {
   );
 }
 
-const who = (config: DevConfig | null) => {
-  const user = config?.remoteUser ?? config?.containerUser;
-  return user ? `as ${user} ` : "";
-};
+/** Who the terminal opens as, when the configuration says. */
+const remoteUser = (config: DevConfig | null) => config?.remoteUser ?? config?.containerUser ?? null;
 
 function SourceFact({ dev }: { dev: DevContainerApp }) {
+  const t = useT();
   const info = dev.devcontainer;
   const source = info.config?.source;
   switch (source?.kind) {
     case "image":
       return (
-        <Fact icon={Layers} label="Image">
+        <Fact icon={Layers} label={t("devContainer.sourceFact.image", "Image")}>
           <span className="mono truncate fact-line" title={source.image} translate="no">
             {shortImage(source.image)}
           </span>
@@ -343,7 +345,7 @@ function SourceFact({ dev }: { dev: DevContainerApp }) {
       );
     case "dockerfile":
       return (
-        <Fact icon={Hammer} label="Dockerfile">
+        <Fact icon={Hammer} label={t("devContainer.sourceFact.dockerfile", "Dockerfile")}>
           <span className="mono truncate fact-line" title={source.dockerfile} translate="no">
             {relativeTo(info.folder, source.dockerfile)}
             {source.target && <span className="subtle"> · {source.target}</span>}
@@ -352,7 +354,7 @@ function SourceFact({ dev }: { dev: DevContainerApp }) {
       );
     case "compose":
       return (
-        <Fact icon={Boxes} label="Compose">
+        <Fact icon={Boxes} label={t("devContainer.sourceFact.compose", "Compose")}>
           <span className="mono truncate fact-line" title={source.files.join("\n")} translate="no">
             {source.files.map((f) => relativeTo(info.folder, f)).join(", ")}
             {source.service && <span className="subtle"> · {source.service}</span>}
@@ -366,19 +368,20 @@ function SourceFact({ dev }: { dev: DevContainerApp }) {
 
 /** Where a devcontainer.json stops being valid: the line, a caret under the spot, and the lines around it. */
 function ProblemBanner({ problem, onShow }: { problem: ConfigProblem; onShow: () => void }) {
+  const t = useT();
   return (
     <Banner
       tone="danger"
       icon={CircleX}
-      title={`devcontainer.json has a mistake on line ${problem.line}`}
+      title={t("devContainer.problemBanner.title", "devcontainer.json has a mistake on line {{line}}", { line: String(problem.line) })}
       actions={
         <Button size="sm" icon={FileBraces} onPress={onShow}>
-          Show the File
+          {t("devContainer.problemBanner.showFile", "Show the File")}
         </Button>
       }
     >
       <p className="devc-problem-message">
-        Line {problem.line}, column {problem.column}: {problem.message}
+        {t("devContainer.problemBanner.lineColumn", "Line {{line}}, column {{column}}: {{message}}", { line: String(problem.line), column: String(problem.column), message: problem.message })}
       </p>
       <Excerpt problem={problem} />
     </Banner>
@@ -386,8 +389,9 @@ function ProblemBanner({ problem, onShow }: { problem: ConfigProblem; onShow: ()
 }
 
 function Excerpt({ problem }: { problem: ConfigProblem }) {
+  const t = useT();
   return (
-    <pre className="devc-excerpt" aria-label={`devcontainer.json around line ${problem.line}`}>
+    <pre className="devc-excerpt" aria-label={t("devContainer.excerpt.label", "devcontainer.json around line {{line}}", { line: String(problem.line) })}>
       {problem.excerpt.map((l) => {
         const marked = l.number === problem.line;
         // Tabs stay tabs, so the caret lands under the same character however wide a tab shows.
@@ -415,13 +419,14 @@ function Excerpt({ problem }: { problem: ConfigProblem }) {
 
 /** A Rebuild that's running or just ended, while its dialog is closed. */
 function RunLine({ run, onShow }: { run: DevRun; onShow: () => void }) {
+  const t = useT();
   const current = run.steps.find((s) => s.status === "running");
   const done = run.steps.filter((s) => s.status === "done" || s.status === "skipped").length;
   if (run.status === "running") {
     return (
-      <Banner tone="info" icon={Hammer} title={`Rebuilding ${run.name}`} quiet actions={<Button size="sm" onPress={onShow}>Show Progress</Button>}>
+      <Banner tone="info" icon={Hammer} title={t("devContainer.runLine.rebuilding", "Rebuilding {{name}}", { name: run.name })} quiet actions={<Button size="sm" onPress={onShow}>{t("devContainer.runLine.showProgress", "Show Progress")}</Button>}>
         {current ? `${current.title}… ` : ""}
-        {run.steps.length > 0 && `Step ${Math.min(done + 1, run.steps.length)} of ${run.steps.length}.`}
+        {run.steps.length > 0 && t("devContainer.runLine.step", "Step {{step}} of {{count}}.", { step: Math.min(done + 1, run.steps.length), count: run.steps.length })}
       </Banner>
     );
   }
@@ -430,49 +435,69 @@ function RunLine({ run, onShow }: { run: DevRun; onShow: () => void }) {
     <Banner
       tone={run.status === "cancelled" ? "info" : "danger"}
       icon={run.status === "cancelled" ? Info : CircleX}
-      title={run.status === "cancelled" ? `Rebuilding ${run.name} was cancelled` : `${run.name} didn't rebuild`}
+      title={run.status === "cancelled" ? t("devContainer.runLine.rebuildingWasCancelled", "Rebuilding {{name}} was cancelled", { name: run.name }) : t("devContainer.runLine.didntRebuild", "{{name}} didn't rebuild", { name: run.name })}
       actions={
         <>
           <Button size="sm" onPress={onShow}>
-            Show What Happened
+            {t("devContainer.runLine.showWhatHappened", "Show What Happened")}
           </Button>
           <Button size="sm" variant="quiet" onPress={() => runStore.dismiss(run.key)}>
-            Dismiss
+            {t("devContainer.runLine.dismiss", "Dismiss")}
           </Button>
         </>
       }
     >
-      {run.error && run.status !== "cancelled" ? run.error.message : "The Dev Container CLI stopped. Rebuild again to finish."}
+      {run.error && run.status !== "cancelled" ? run.error.message : t("devContainer.runLine.devContainerCliStopped", "The Dev Container CLI stopped. Rebuild again to finish.")}
     </Banner>
   );
 }
 
 // ───────────── Overview ─────────────
 
-const HOOKS: Record<string, string> = {
-  initializeCommand: "On this computer, each time before it's created or started",
-  onCreateCommand: "Once, when it's first created",
-  updateContentCommand: "Once it's created, and again when the content changes",
-  postCreateCommand: "Once, after it's created",
-  postStartCommand: "Each time it starts",
-  postAttachCommand: "Each time VS Code connects",
-};
+/** When a lifecycle command runs. */
+function hookWhen(t: Translate, hook: string): string {
+  switch (hook) {
+    case "initializeCommand":
+      return t("devContainer.hook.initialize", "On this computer, each time before it's created or started");
+    case "onCreateCommand":
+      return t("devContainer.hook.onCreate", "Once, when it's first created");
+    case "updateContentCommand":
+      return t("devContainer.hook.updateContent", "Once it's created, and again when the content changes");
+    case "postCreateCommand":
+      return t("devContainer.hook.postCreate", "Once, after it's created");
+    case "postStartCommand":
+      return t("devContainer.hook.postStart", "Each time it starts");
+    case "postAttachCommand":
+      return t("devContainer.hook.postAttach", "Each time VS Code connects");
+    default:
+      return "";
+  }
+}
 
-const SHUTDOWN: Record<string, string> = {
-  none: "Keeps running",
-  stopContainer: "Stops",
-  stopCompose: "Compose stops it",
-};
+/** What happens to the container when VS Code closes; the setting's own value when Quayside doesn't know it. */
+function shutdownWord(t: Translate, action: string): string {
+  switch (action) {
+    case "none":
+      return t("devContainer.shutdown.none", "Keeps running");
+    case "stopContainer":
+      return t("devContainer.shutdown.stopContainer", "Stops");
+    case "stopCompose":
+      return t("devContainer.shutdown.stopCompose", "Compose stops it");
+    default:
+      return action;
+  }
+}
 
 function Overview({ dev }: { dev: DevContainerApp }) {
+  const t = useT();
   const info = dev.devcontainer;
   const c = info.config;
   if (!c) {
     return (
-      <EmptyState art={<FileBraces size={22} aria-hidden="true" />} title="Nothing to read yet">
+      <EmptyState art={<FileBraces size={22} aria-hidden="true" />} title={t("devContainer.overview.nothingReadYet", "Nothing to read yet")}>
         {info.problem
-          ? "Once devcontainer.json is valid again, what it builds, the features it adds and the commands it runs show here."
-          : "Quayside reads what the dev container is made of from its devcontainer.json, which it can't read right now."}
+          ? t("devContainer.overview.onceDevcontainerJsonValid", "Once devcontainer.json is valid again, what it builds, the features it adds and the commands it runs show here.")
+          : t("devContainer.overview.quaysideReadsWhatDev", "Quayside reads what the dev container is made of from its devcontainer.json, which it can't read right now.")}
       </EmptyState>
     );
   }
@@ -480,29 +505,29 @@ function Overview({ dev }: { dev: DevContainerApp }) {
   const ports = c.forwardPorts.length + c.appPorts.length;
   const shutdown = c.shutdownAction ?? (info.composeProject ? "stopCompose" : "stopContainer");
   const fields: [string, ReactNode][] = [
-    ["Folder inside", <code className="mono">{info.workspaceFolder}</code>],
-    ["Works as", c.remoteUser ?? c.containerUser ? <code className="mono">{c.remoteUser ?? c.containerUser}</code> : "The image's user"],
-    ["When VS Code closes", SHUTDOWN[shutdown] ?? shutdown],
+    [t("devContainer.overview.folderInside", "Folder inside"), <code className="mono">{info.workspaceFolder}</code>],
+    [t("devContainer.overview.works", "Works as"), c.remoteUser ?? c.containerUser ? <code className="mono">{c.remoteUser ?? c.containerUser}</code> : t("devContainer.overview.imagesUser", "The image's user")],
+    [t("devContainer.overview.whenVsCodeCloses", "When VS Code closes"), shutdownWord(t, shutdown)],
   ];
-  if (c.remoteUser && c.containerUser && c.remoteUser !== c.containerUser) fields.push(["Container runs as", <code className="mono">{c.containerUser}</code>]);
-  if (c.env.length) fields.push(["Environment", <code className="mono">{c.env.join(", ")}</code>]);
-  if (c.mounts.length) fields.push(["Mounts", <code className="mono">{c.mounts.join("\n")}</code>]);
-  if (c.runArgs.length) fields.push(["Run arguments", <code className="mono">{c.runArgs.join(" ")}</code>]);
-  if (c.hostRequirements.length) fields.push(["Needs", c.hostRequirements.map((r) => `${r.name} ${r.value}`).join(", ")]);
-  if (c.source.kind === "dockerfile" && c.source.args.length) fields.push(["Build arguments", <code className="mono">{c.source.args.join(", ")}</code>]);
-  if (c.source.kind === "compose" && c.source.runServices.length) fields.push(["Also starts", <code className="mono">{c.source.runServices.join(", ")}</code>]);
+  if (c.remoteUser && c.containerUser && c.remoteUser !== c.containerUser) fields.push([t("devContainer.overview.containerRuns", "Container runs as"), <code className="mono">{c.containerUser}</code>]);
+  if (c.env.length) fields.push([t("devContainer.overview.environment", "Environment"), <code className="mono">{c.env.join(", ")}</code>]);
+  if (c.mounts.length) fields.push([t("devContainer.overview.mounts", "Mounts"), <code className="mono">{c.mounts.join("\n")}</code>]);
+  if (c.runArgs.length) fields.push([t("devContainer.overview.runArguments", "Run arguments"), <code className="mono">{c.runArgs.join(" ")}</code>]);
+  if (c.hostRequirements.length) fields.push([t("devContainer.overview.needs", "Needs"), c.hostRequirements.map((r) => `${r.name} ${r.value}`).join(", ")]);
+  if (c.source.kind === "dockerfile" && c.source.args.length) fields.push([t("devContainer.overview.buildArguments", "Build arguments"), <code className="mono">{c.source.args.join(", ")}</code>]);
+  if (c.source.kind === "compose" && c.source.runServices.length) fields.push([t("devContainer.overview.alsoStarts", "Also starts"), <code className="mono">{c.source.runServices.join(", ")}</code>]);
 
   return (
     <div className="summary devc-overview">
-      <Section id="devc-features" title="Features" count={c.features.length}>
+      <Section id="devc-features" title={t("devContainer.overview.features", "Features")} count={c.features.length}>
         {c.features.length === 0 ? (
-          <p className="summary-empty">No features. Features add tools such as Node.js or the Docker CLI to the image, and Rebuild installs them.</p>
+          <p className="summary-empty">{t("devContainer.overview.noFeaturesFeaturesAdd", "No features. Features add tools such as Node.js or the Docker CLI to the image, and Rebuild installs them.")}</p>
         ) : (
           <table className="kv">
             <thead className="visually-hidden">
               <tr>
-                <th>Feature</th>
-                <th>Options</th>
+                <th>{t("devContainer.overview.feature", "Feature")}</th>
+                <th>{t("devContainer.overview.options", "Options")}</th>
               </tr>
             </thead>
             <tbody>
@@ -526,7 +551,7 @@ function Overview({ dev }: { dev: DevContainerApp }) {
                         ))}
                       </span>
                     ) : (
-                      <span className="subtle">Its defaults</span>
+                      <span className="subtle">{t("devContainer.overview.defaults", "Its defaults")}</span>
                     )}
                   </td>
                 </tr>
@@ -536,9 +561,9 @@ function Overview({ dev }: { dev: DevContainerApp }) {
         )}
       </Section>
 
-      <Section id="devc-lifecycle" title="Lifecycle commands" count={hooks}>
+      <Section id="devc-lifecycle" title={t("devContainer.overview.lifecycleCommands", "Lifecycle commands")} count={hooks}>
         {hooks === 0 ? (
-          <p className="summary-empty">None. A devcontainer.json can run commands when the container is created, each time it starts, and when VS Code connects.</p>
+          <p className="summary-empty">{t("devContainer.overview.noneDevcontainerJsonCan", "None. A devcontainer.json can run commands when the container is created, each time it starts, and when VS Code connects.")}</p>
         ) : (
           <ol className="devc-hooks">
             {c.lifecycle.map((h) => (
@@ -547,10 +572,10 @@ function Overview({ dev }: { dev: DevContainerApp }) {
                   <code className="mono devc-hook-name">{h.hook}</code>
                   {h.onHost && (
                     <span className="tag" data-tone="warn">
-                      <Laptop size={12} aria-hidden="true" /> This computer
+                      <Laptop size={12} aria-hidden="true" /> {t("devContainer.overview.computer", "This computer")}
                     </span>
                   )}
-                  <span className="subtle">{HOOKS[h.hook] ?? ""}</span>
+                  <span className="subtle">{hookWhen(t, h.hook)}</span>
                 </span>
                 {h.commands.map((cmd, i) => (
                   <span key={i} className="devc-hook-command">
@@ -566,16 +591,16 @@ function Overview({ dev }: { dev: DevContainerApp }) {
         )}
       </Section>
 
-      <Section id="devc-ports" title="Ports" count={ports}>
+      <Section id="devc-ports" title={t("devContainer.overview.ports", "Ports")} count={ports}>
         {ports === 0 ? (
-          <p className="summary-empty">None. forwardPorts lists the ports VS Code forwards to this computer while it's connected.</p>
+          <p className="summary-empty">{t("devContainer.overview.noneForwardportsListsPorts", "None. forwardPorts lists the ports VS Code forwards to this computer while it's connected.")}</p>
         ) : (
           <table className="kv">
             <thead className="visually-hidden">
               <tr>
-                <th>Port</th>
-                <th>Label</th>
-                <th>How</th>
+                <th>{t("devContainer.overview.port", "Port")}</th>
+                <th>{t("devContainer.overview.label", "Label")}</th>
+                <th>{t("devContainer.overview.how", "How")}</th>
               </tr>
             </thead>
             <tbody>
@@ -584,9 +609,9 @@ function Overview({ dev }: { dev: DevContainerApp }) {
                   <th scope="row" className="mono" translate="no">
                     {p.host ? `${p.host}:${p.port}` : p.port}
                   </th>
-                  <td>{p.label ?? <span className="subtle">No label</span>}</td>
+                  <td>{p.label ?? <span className="subtle">{t("devContainer.overview.noLabel", "No label")}</span>}</td>
                   <td className="kv-action">
-                    <span className="tag">Forwarded by VS Code{p.protocol ? `, ${p.protocol}` : ""}</span>
+                    <span className="tag">{p.protocol ? t("devContainer.overview.forwardedProtocol", "Forwarded by VS Code, {{protocol}}", { protocol: p.protocol }) : t("devContainer.overview.forwarded", "Forwarded by VS Code")}</span>
                   </td>
                 </tr>
               ))}
@@ -596,10 +621,10 @@ function Overview({ dev }: { dev: DevContainerApp }) {
                     {p}
                   </th>
                   <td>
-                    <span className="subtle">No label</span>
+                    <span className="subtle">{t("devContainer.overview.noLabel", "No label")}</span>
                   </td>
                   <td className="kv-action">
-                    <span className="tag">Published</span>
+                    <span className="tag">{t("devContainer.overview.published", "Published")}</span>
                   </td>
                 </tr>
               ))}
@@ -609,7 +634,7 @@ function Overview({ dev }: { dev: DevContainerApp }) {
       </Section>
 
       {c.extensions.length > 0 && (
-        <Section id="devc-extensions" title="VS Code extensions" count={c.extensions.length}>
+        <Section id="devc-extensions" title={t("devContainer.overview.vsCodeExtensions", "VS Code extensions")} count={c.extensions.length}>
           <span className="devc-tags">
             {c.extensions.map((x) => (
               <span key={x} className="tag mono" translate="no">
@@ -620,7 +645,7 @@ function Overview({ dev }: { dev: DevContainerApp }) {
         </Section>
       )}
 
-      <Section id="devc-container" title="Container">
+      <Section id="devc-container" title={t("devContainer.overview.container", "Container")}>
         <dl className="summary-grid">
           {fields.map(([label, value]) => (
             <div key={label} className="summary-field">
@@ -635,6 +660,7 @@ function Overview({ dev }: { dev: DevContainerApp }) {
 }
 
 function DevLogs({ dev, services }: { dev: DevContainerApp; services: AppContainer[] }) {
+  const t = useT();
   const sources = useMemo(() => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.containerName ?? s.name, state: s.state, color: i % 8 }] : [])), [services]);
   // By its name rather than its container's, which every rebuild changes.
   const saved = useMemo(() => ({ kind: "app" as const, name: dev.name }), [dev.name]);
@@ -645,17 +671,18 @@ function DevLogs({ dev, services }: { dev: DevContainerApp; services: AppContain
     () => ({ kind: "devContainer", name: dev.name, folder: info.folder, config: info.configFile, key: info.key, containers: names ? names.split("\n") : [] }),
     [dev.name, info.folder, info.configFile, info.key, names],
   );
-  if (sources.length === 0) return <EmptyState title="Nothing to show yet">Rebuild it, or open it in VS Code, and its container's output streams here.</EmptyState>;
-  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText="Waiting for output…" saved={saved} alerts={rules} />;
+  if (sources.length === 0) return <EmptyState title={t("devContainer.devLogs.nothingShowYet", "Nothing to show yet")}>{t("devContainer.devLogs.rebuildOpenVsCode", "Rebuild it, or open it in VS Code, and its container's output streams here.")}</EmptyState>;
+  return <Logs sources={sources} label={dev.name} initialTail={300} emptyText={t("devContainer.devLogs.waitingOutput", "Waiting for output…")} saved={saved} alerts={rules} />;
 }
 
 function ConfigFile({ dev }: { dev: DevContainerApp }) {
+  const t = useT();
   const info = dev.devcontainer;
   const text = useQuery({ queryKey: ["devcontainers", "config", info.configFile], queryFn: () => devcontainersApi.configText(info.configFile), enabled: !info.configMissing, staleTime: 0, retry: false });
   if (info.configMissing) {
     return (
-      <EmptyState art={<FileBraces size={22} aria-hidden="true" />} title="There's no devcontainer.json to show">
-        Quayside last found it at {info.configFile}.
+      <EmptyState art={<FileBraces size={22} aria-hidden="true" />} title={t("devContainer.configFile.theresNoDevcontainerJson", "There's no devcontainer.json to show")}>
+        {t("devContainer.configFile.lastFoundAt", "Quayside last found it at {{file}}.", { file: info.configFile })}
       </EmptyState>
     );
   }
@@ -666,17 +693,17 @@ function ConfigFile({ dev }: { dev: DevContainerApp }) {
           {info.configFile}
         </span>
         <span className="toolbar-spacer" />
-        <CopyButton value={info.configFile} label="Copy the devcontainer.json path" />
+        <CopyButton value={info.configFile} label={t("devContainer.configFile.copyDevcontainerJsonPath", "Copy the devcontainer.json path")} />
         <Button size="sm" icon={FolderOpen} onPress={() => void revealItemInDir(info.configFile)}>
-          Show in Folder
+          {t("devContainer.configFile.showFolder", "Show in Folder")}
         </Button>
       </div>
       {text.error ? (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't show this file">
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("devContainer.configFile.quaysideCantShowFile", "Quayside can't show this file")}>
           {text.error.message}
         </Banner>
       ) : text.data == null ? (
-        <SkeletonRows rows={6} label="Loading devcontainer.json" />
+        <SkeletonRows rows={6} label={t("devContainer.configFile.loadingDevcontainerJson", "Loading devcontainer.json")} />
       ) : (
         <div className="build-dockerfile-body">
           <CodeView text={text.data.replace(/\r\n/g, "\n").replace(/\n$/, "")} lang="jsonc" mark={info.problem?.line ?? null} />
@@ -694,7 +721,7 @@ interface PlanItem {
   tone?: "warn" | "ok";
 }
 
-function planItems(dev: DevContainerApp, created: boolean, noCache: boolean): PlanItem[] {
+function planItems(t: Translate, dev: DevContainerApp, created: boolean, noCache: boolean): PlanItem[] {
   const info = dev.devcontainer;
   const c = info.config;
   const items: PlanItem[] = [];
@@ -704,42 +731,67 @@ function planItems(dev: DevContainerApp, created: boolean, noCache: boolean): Pl
       icon: Laptop,
       tone: "warn",
       text: (
-        <>
-          Runs initializeCommand on this computer first:{" "}
-          <code className="mono" translate="no">
-            {initialize.commands.map((x) => x.command).join(" && ")}
-          </code>
-        </>
+        <T
+          id="devContainer.plan.initialize"
+          message="Runs {{hook}} on this computer first: {{command}}"
+          values={{
+            hook: "initializeCommand",
+            command: (
+              <code className="mono" translate="no">
+                {initialize.commands.map((x) => x.command).join(" && ")}
+              </code>
+            ),
+          }}
+        />
       ),
     });
   }
   if (created) {
     items.push({
       icon: Trash,
-      text: info.composeProject ? `Removes ${dev.name}'s containers. Volumes keep their data.` : `Removes its container, with anything changed inside it outside ${info.workspaceFolder}.`,
+      text: info.composeProject
+        ? t("devContainer.plan.removesContainers", "Removes {{name}}'s containers. Volumes keep their data.", { name: dev.name })
+        : t("devContainer.plan.removesContainer", "Removes its container, with anything changed inside it outside {{folder}}.", { folder: info.workspaceFolder }),
     });
   }
   const source = c?.source;
   if (source?.kind === "image") {
-    items.push({ icon: Download, text: <>Uses <code className="mono">{shortImage(source.image)}</code>, pulling it if the engine doesn't have it.</> });
+    items.push({ icon: Download, text: <T id="devContainer.plan.uses" message="Uses {{image}}, pulling it if the engine doesn't have it." values={{ image: <code className="mono">{shortImage(source.image)}</code> }} /> });
   } else if (source?.kind === "dockerfile") {
-    items.push({ icon: Hammer, text: <>Builds <code className="mono">{relativeTo(info.folder, source.dockerfile)}</code>{noCache ? " without the cache" : ""}.</> });
+    const dockerfile = <code className="mono">{relativeTo(info.folder, source.dockerfile)}</code>;
+    items.push({
+      icon: Hammer,
+      text: noCache ? <T id="devContainer.plan.buildsNoCache" message="Builds {{dockerfile}} without the cache." values={{ dockerfile }} /> : <T id="devContainer.plan.builds" message="Builds {{dockerfile}}." values={{ dockerfile }} />,
+    });
   } else if (source?.kind === "compose") {
-    items.push({ icon: Boxes, text: <>Starts <code className="mono">{source.files.map((f) => relativeTo(info.folder, f)).join(", ")}</code> with Compose{source.service ? <>, then opens <code className="mono">{source.service}</code></> : ""}.</> });
+    const files = <code className="mono">{source.files.map((f) => relativeTo(info.folder, f)).join(", ")}</code>;
+    items.push({
+      icon: Boxes,
+      text: source.service ? (
+        <T id="devContainer.plan.startsThenOpens" message="Starts {{files}} with Compose, then opens {{service}}." values={{ files, service: <code className="mono">{source.service}</code> }} />
+      ) : (
+        <T id="devContainer.plan.starts" message="Starts {{files}} with Compose." values={{ files }} />
+      ),
+    });
   }
   if (c?.features.length) {
-    items.push({ icon: Puzzle, text: `Adds ${pluralize(c.features.length, "feature")}: ${c.features.map((f) => featureName(f.id)).join(", ")}.` });
+    items.push({
+      icon: Puzzle,
+      text: t("devContainer.plan.adds", { one: "Adds {{count}} feature: {{features}}.", other: "Adds {{count}} features: {{features}}." }, { count: c.features.length, features: c.features.map((f) => featureName(f.id)).join(", ") }),
+    });
   }
   const inside = c?.lifecycle.filter((h) => !h.onHost && h.hook !== "postAttachCommand") ?? [];
   if (inside.length) {
     const names = inside.map((h) => h.hook);
-    items.push({ icon: Workflow, text: `Runs ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} in the new container.` });
+    const hooks = names.length > 1 ? t("devContainer.plan.and", "{{rest}} and {{last}}", { rest: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names[0];
+    items.push({ icon: Workflow, text: t("devContainer.plan.runs", "Runs {{hooks}} in the new container.", { hooks }) });
   }
-  items.push({ icon: FolderOpen, tone: "ok", text: "Leaves your folder as it is." });
+  items.push({ icon: FolderOpen, tone: "ok", text: t("devContainer.plan.leavesFolder", "Leaves your folder as it is.") });
   return items;
 }
 
 function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRun: boolean; onClose: () => void }) {
+  const t = useT();
   const info = dev.devcontainer;
   const tools = useDevTools();
   const actions = useDevActions();
@@ -763,7 +815,7 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal className="modal modal-wide">
-        <Dialog className="dialog devc-dialog" aria-label={`Rebuild ${dev.name}`}>
+        <Dialog className="dialog devc-dialog" aria-label={t("devContainer.rebuildDialog.label", "Rebuild {{name}}", { name: dev.name })}>
           {shown ? (
             <RebuildProgress dev={dev} run={shown} onRetry={start} onClose={onClose} />
           ) : (
@@ -774,16 +826,19 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
                 </span>
                 <div>
                   <Heading slot="title" className="dialog-title">
-                    Rebuild {dev.name}?
+                    {t("devContainer.rebuildDialog.title", "Rebuild {{name}}?", { name: dev.name })}
                   </Heading>
                   <p className="muted">
-                    Quayside runs the Dev Container CLI, the tool VS Code uses, to build a new container from{" "}
-                    <span className="mono">{relativeTo(info.folder, info.configFile)}</span> and start it in place of the old one.
+                    <T
+                      id="devContainer.rebuildDialog.how"
+                      message="Quayside runs the Dev Container CLI, the tool VS Code uses, to build a new container from {{file}} and start it in place of the old one."
+                      values={{ file: <span className="mono">{relativeTo(info.folder, info.configFile)}</span> }}
+                    />
                   </p>
                 </div>
               </div>
-              <ul className="devc-plan" aria-label="What Rebuild does">
-                {planItems(dev, dev.workloads.some((w) => w.containers.some((c) => c.containerId)), noCache).map((item, i) => (
+              <ul className="devc-plan" aria-label={t("devContainer.rebuildDialog.whatRebuildDoes", "What Rebuild does")}>
+                {planItems(t, dev, dev.workloads.some((w) => w.containers.some((c) => c.containerId)), noCache).map((item, i) => (
                   <li key={i} className="devc-plan-item" data-tone={item.tone}>
                     <item.icon size={16} aria-hidden="true" />
                     <span>{item.text}</span>
@@ -798,37 +853,37 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
                         <span className="checkbox-box" aria-hidden="true">
                           {isSelected && <Check size={12} strokeWidth={3} />}
                         </span>
-                        Build without the cache
+                        {t("devContainer.rebuildDialog.noCache", "Build without the cache")}
                       </>
                     )}
                   </Checkbox>
-                  <p className="field-description">Slower, but picks up a newer base image and newer versions of its features.</p>
+                  <p className="field-description">{t("devContainer.rebuildDialog.slowerButPicksUp", "Slower, but picks up a newer base image and newer versions of its features.")}</p>
                 </div>
               )}
               {tools.isPending ? (
-                <SkeletonRows rows={2} label="Checking for the Dev Container CLI" />
+                <SkeletonRows rows={2} label={t("devContainer.rebuildDialog.checkingDevContainerCli", "Checking for the Dev Container CLI")} />
               ) : tools.error ? (
-                <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside couldn't check for the Dev Container CLI">
+                <Banner tone="warn" icon={TriangleExclamationPoint} title={t("devContainer.rebuildDialog.quaysideCouldntCheckDev", "Quayside couldn't check for the Dev Container CLI")}>
                   {tools.error.message}
                 </Banner>
               ) : (
                 tools.data &&
                 !canRebuild(tools.data) && (
                   <div className="devc-needs">
-                    <p className="devc-needs-title">{tools.data.cli ? "Rebuild can't reach the engine yet" : "Rebuild needs the Dev Container CLI"}</p>
-                    <ToolChecks tools={tools.data} label="What Rebuild needs" />
+                    <p className="devc-needs-title">{tools.data.cli ? t("devContainer.rebuildDialog.rebuildCantReachEngine", "Rebuild can't reach the engine yet") : t("devContainer.rebuildDialog.rebuildNeedsDevContainer", "Rebuild needs the Dev Container CLI")}</p>
+                    <ToolChecks tools={tools.data} label={t("devContainer.rebuildDialog.whatRebuildNeeds", "What Rebuild needs")} />
                   </div>
                 )
               )}
               <div className="dialog-actions">
                 {tools.data && !canRebuild(tools.data) && (
                   <Button icon={RefreshCw} isPending={tools.isFetching} onPress={() => void tools.refetch()}>
-                    Check Again
+                    {t("devContainer.rebuildDialog.checkAgain", "Check Again")}
                   </Button>
                 )}
-                <Button onPress={onClose}>Cancel</Button>
+                <Button onPress={onClose}>{t("devContainer.rebuildDialog.cancel", "Cancel")}</Button>
                 <Button variant="primary" icon={Hammer} isDisabled={!canRebuild(tools.data)} onPress={start}>
-                  Rebuild
+                  {t("devContainer.rebuildDialog.rebuild", "Rebuild")}
                 </Button>
               </div>
             </div>
@@ -840,11 +895,12 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
 }
 
 function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp; run: DevRun; onRetry: () => void; onClose: () => void }) {
+  const t = useT();
   const { cancel } = useActivity();
   const actions = useDevActions();
   const [output, setOutput] = useState(false);
   const heading =
-    run.status === "running" ? `Rebuilding ${dev.name}` : run.status === "succeeded" ? `${dev.name} is rebuilt` : run.status === "cancelled" ? "Rebuild cancelled" : `${dev.name} didn't rebuild`;
+    run.status === "running" ? t("devContainer.rebuildProgress.rebuilding", "Rebuilding {{name}}", { name: dev.name }) : run.status === "succeeded" ? t("devContainer.rebuildProgress.rebuilt", "{{name}} is rebuilt", { name: dev.name }) : run.status === "cancelled" ? t("devContainer.rebuildProgress.rebuildCancelled", "Rebuild cancelled") : t("devContainer.rebuildProgress.didntRebuild", "{{name}} didn't rebuild", { name: dev.name });
   return (
     <div className="run-form">
       <div className="tpl-dialog-head">
@@ -856,13 +912,13 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
             {heading}
           </Heading>
           <p className="muted">
-            {relativeTo(dev.devcontainer.folder, dev.devcontainer.configFile)} on {engineNames[run.engine]}
+            {t("devContainer.rebuildProgress.fileOnEngine", "{{file}} on {{engine}}", { file: relativeTo(dev.devcontainer.folder, dev.devcontainer.configFile), engine: engineNames[run.engine] })}
           </p>
         </div>
       </div>
       {run.status === "succeeded" && (
-        <Banner tone="ok" icon={CircleCheck} title={`${dev.name} is ready`} quiet>
-          Open it in VS Code to work in it.
+        <Banner tone="ok" icon={CircleCheck} title={t("devContainer.rebuildProgress.ready", "{{name}} is ready", { name: dev.name })} quiet>
+          {t("devContainer.rebuildProgress.openVsCodeWork", "Open it in VS Code to work in it.")}
         </Banner>
       )}
       {run.status === "failed" && run.error && (
@@ -871,15 +927,15 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
         </Banner>
       )}
       {run.status === "cancelled" && (
-        <Banner tone="info" icon={Info} title="Cancelled" quiet>
-          The Dev Container CLI stopped. Rebuild again to finish.
+        <Banner tone="info" icon={Info} title={t("devContainer.rebuildProgress.cancelled", "Cancelled")} quiet>
+          {t("devContainer.rebuildProgress.devContainerCliStopped", "The Dev Container CLI stopped. Rebuild again to finish.")}
         </Banner>
       )}
       <RunSteps run={run} />
       {run.log.length > 0 && (
         <div className="devc-output">
           <AriaButton className="btn btn-quiet btn-sm devc-output-toggle" aria-expanded={output} onPress={() => setOutput((o) => !o)}>
-            {output ? "Hide Output" : `Show Output (${pluralize(run.log.length, "line")})`}
+            {output ? t("devContainer.rebuildProgress.hideOutput", "Hide Output") : t("devContainer.rebuildProgress.showOutput", { one: "Show Output ({{count}} line)", other: "Show Output ({{count}} lines)" }, { count: run.log.length })}
           </AriaButton>
           {output && <OutputTail lines={run.log} />}
         </div>
@@ -888,15 +944,15 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
         {run.status === "running" ? (
           <>
             <Button onPress={() => run.jobId && cancel(run.jobId)} isDisabled={!run.jobId}>
-              Cancel
+              {t("devContainer.rebuildProgress.cancel", "Cancel")}
             </Button>
             <Button variant="primary" onPress={onClose}>
-              Run in Background
+              {t("devContainer.rebuildProgress.runBackground", "Run in Background")}
             </Button>
           </>
         ) : run.status === "succeeded" ? (
           <>
-            <Button onPress={onClose}>Done</Button>
+            <Button onPress={onClose}>{t("devContainer.rebuildProgress.done", "Done")}</Button>
             <Button
               variant="primary"
               icon={SquareCode}
@@ -905,14 +961,14 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
                 void actions.openInVsCode(dev);
               }}
             >
-              Open in VS Code
+              {t("devContainer.rebuildProgress.openVsCode", "Open in VS Code")}
             </Button>
           </>
         ) : (
           <>
-            <Button onPress={onClose}>Close</Button>
+            <Button onPress={onClose}>{t("devContainer.rebuildProgress.close", "Close")}</Button>
             <Button variant="primary" icon={Hammer} onPress={onRetry}>
-              Try Again
+              {t("devContainer.rebuildProgress.tryAgain", "Try Again")}
             </Button>
           </>
         )}
@@ -923,13 +979,14 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
 
 /** The CLI's output, following its end while it grows. */
 function OutputTail({ lines }: { lines: string[] }) {
+  const t = useT();
   const ref = useRef<HTMLPreElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines.length]);
   return (
-    <pre ref={ref} className="detail-block devc-output-lines" tabIndex={0} aria-label="The Dev Container CLI's output">
+    <pre ref={ref} className="detail-block devc-output-lines" tabIndex={0} aria-label={t("devContainer.outputTail.devContainerClisOutput", "The Dev Container CLI's output")}>
       {lines.join("\n")}
     </pre>
   );

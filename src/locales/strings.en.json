@@ -547,6 +547,191 @@
 		"whereAspireDeploys": "Where Aspire deploys",
 		"withAspire": "with Aspire"
 	},
+	"devContainer": {
+		"about": "About {{name}}",
+		"apps": "Apps",
+		"backApps": "Back to Apps",
+		"configFile": {
+			"copyDevcontainerJsonPath": "Copy the devcontainer.json path",
+			"lastFoundAt": "Quayside last found it at {{file}}.",
+			"loadingDevcontainerJson": "Loading devcontainer.json",
+			"quaysideCantShowFile": "Quayside can't show this file",
+			"showFolder": "Show in Folder",
+			"theresNoDevcontainerJson": "There's no devcontainer.json to show"
+		},
+		"configuration": "Configuration",
+		"container": "Container",
+		"containerStillWorks": "The container still works; Rebuild and Open in VS Code need the file.",
+		"containerWasRemovedQuayside": "Its container was removed, and Quayside doesn't have its folder. Open the folder to list it again.",
+		"devContainerActions": "Dev container actions",
+		"devContainerIsntHere": "This dev container isn't here anymore",
+		"devContainerViews": "Dev container views",
+		"devLogs": {
+			"nothingShowYet": "Nothing to show yet",
+			"rebuildOpenVsCode": "Rebuild it, or open it in VS Code, and its container's output streams here.",
+			"waitingOutput": "Waiting for output…"
+		},
+		"devcontainerJsonIsntThere": "Its devcontainer.json isn't there anymore",
+		"endpoints": "Endpoints",
+		"excerpt": {
+			"label": "devcontainer.json around line {{line}}"
+		},
+		"folder": "Folder",
+		"forget": "Forget {{name}}",
+		"forgetFolder": "Forget this folder",
+		"hook": {
+			"initialize": "On this computer, each time before it's created or started",
+			"onCreate": "Once, when it's first created",
+			"postAttach": "Each time VS Code connects",
+			"postCreate": "Once, after it's created",
+			"postStart": "Each time it starts",
+			"updateContent": "Once it's created, and again when the content changes"
+		},
+		"inside": "{{folder}} is at {{workspaceFolder}} inside",
+		"lastFoundAt": "Quayside last found it at {{file}}.",
+		"loadingDevContainer": "Loading dev container",
+		"loadingTimeline": "Loading the timeline",
+		"noContainerYet": "No container yet",
+		"openDevContainer": "Open Dev Container…",
+		"openVsCode": "Open in VS Code",
+		"outputTail": {
+			"devContainerClisOutput": "The Dev Container CLI's output"
+		},
+		"overview": {
+			"alsoStarts": "Also starts",
+			"buildArguments": "Build arguments",
+			"computer": "This computer",
+			"container": "Container",
+			"containerRuns": "Container runs as",
+			"defaults": "Its defaults",
+			"environment": "Environment",
+			"feature": "Feature",
+			"features": "Features",
+			"folderInside": "Folder inside",
+			"forwarded": "Forwarded by VS Code",
+			"forwardedProtocol": "Forwarded by VS Code, {{protocol}}",
+			"how": "How",
+			"imagesUser": "The image's user",
+			"label": "Label",
+			"lifecycleCommands": "Lifecycle commands",
+			"mounts": "Mounts",
+			"needs": "Needs",
+			"noFeaturesFeaturesAdd": "No features. Features add tools such as Node.js or the Docker CLI to the image, and Rebuild installs them.",
+			"noLabel": "No label",
+			"noneDevcontainerJsonCan": "None. A devcontainer.json can run commands when the container is created, each time it starts, and when VS Code connects.",
+			"noneForwardportsListsPorts": "None. forwardPorts lists the ports VS Code forwards to this computer while it's connected.",
+			"nothingReadYet": "Nothing to read yet",
+			"onceDevcontainerJsonValid": "Once devcontainer.json is valid again, what it builds, the features it adds and the commands it runs show here.",
+			"options": "Options",
+			"port": "Port",
+			"ports": "Ports",
+			"published": "Published",
+			"quaysideReadsWhatDev": "Quayside reads what the dev container is made of from its devcontainer.json, which it can't read right now.",
+			"runArguments": "Run arguments",
+			"vsCodeExtensions": "VS Code extensions",
+			"whenVsCodeCloses": "When VS Code closes",
+			"works": "Works as"
+		},
+		"plan": {
+			"adds": {
+				"one": "Adds {{count}} feature: {{features}}.",
+				"other": "Adds {{count}} features: {{features}}."
+			},
+			"and": "{{rest}} and {{last}}",
+			"builds": "Builds {{dockerfile}}.",
+			"buildsNoCache": "Builds {{dockerfile}} without the cache.",
+			"initialize": "Runs {{hook}} on this computer first: {{command}}",
+			"leavesFolder": "Leaves your folder as it is.",
+			"removesContainer": "Removes its container, with anything changed inside it outside {{folder}}.",
+			"removesContainers": "Removes {{name}}'s containers. Volumes keep their data.",
+			"runs": "Runs {{hooks}} in the new container.",
+			"starts": "Starts {{files}} with Compose.",
+			"startsThenOpens": "Starts {{files}} with Compose, then opens {{service}}.",
+			"uses": "Uses {{image}}, pulling it if the engine doesn't have it."
+		},
+		"problemBanner": {
+			"lineColumn": "Line {{line}}, column {{column}}: {{message}}",
+			"showFile": "Show the File",
+			"title": "devcontainer.json has a mistake on line {{line}}"
+		},
+		"putBackOrForget": "Put it back, or forget this folder.",
+		"quaysideCantReadDevcontainer": "Quayside can't read its devcontainer.json",
+		"rebuild": "Rebuild…",
+		"rebuildDialog": {
+			"cancel": "Cancel",
+			"checkAgain": "Check Again",
+			"checkingDevContainerCli": "Checking for the Dev Container CLI",
+			"how": "Quayside runs the Dev Container CLI, the tool VS Code uses, to build a new container from {{file}} and start it in place of the old one.",
+			"label": "Rebuild {{name}}",
+			"noCache": "Build without the cache",
+			"quaysideCouldntCheckDev": "Quayside couldn't check for the Dev Container CLI",
+			"rebuild": "Rebuild",
+			"rebuildCantReachEngine": "Rebuild can't reach the engine yet",
+			"rebuildNeedsDevContainer": "Rebuild needs the Dev Container CLI",
+			"slowerButPicksUp": "Slower, but picks up a newer base image and newer versions of its features.",
+			"title": "Rebuild {{name}}?",
+			"whatRebuildDoes": "What Rebuild does",
+			"whatRebuildNeeds": "What Rebuild needs"
+		},
+		"rebuildProgress": {
+			"cancel": "Cancel",
+			"cancelled": "Cancelled",
+			"close": "Close",
+			"devContainerCliStopped": "The Dev Container CLI stopped. Rebuild again to finish.",
+			"didntRebuild": "{{name}} didn't rebuild",
+			"done": "Done",
+			"fileOnEngine": "{{file}} on {{engine}}",
+			"hideOutput": "Hide Output",
+			"openVsCode": "Open in VS Code",
+			"openVsCodeWork": "Open it in VS Code to work in it.",
+			"ready": "{{name}} is ready",
+			"rebuildCancelled": "Rebuild cancelled",
+			"rebuilding": "Rebuilding {{name}}",
+			"rebuilt": "{{name}} is rebuilt",
+			"runBackground": "Run in Background",
+			"showOutput": {
+				"one": "Show Output ({{count}} line)",
+				"other": "Show Output ({{count}} lines)"
+			},
+			"tryAgain": "Try Again"
+		},
+		"remove": "Remove {{name}}",
+		"removeContainer": "Remove container",
+		"removeContainers": "Remove containers",
+		"runLine": {
+			"devContainerCliStopped": "The Dev Container CLI stopped. Rebuild again to finish.",
+			"didntRebuild": "{{name}} didn't rebuild",
+			"dismiss": "Dismiss",
+			"rebuilding": "Rebuilding {{name}}",
+			"rebuildingWasCancelled": "Rebuilding {{name}} was cancelled",
+			"showProgress": "Show Progress",
+			"showWhatHappened": "Show What Happened",
+			"step": "Step {{step}} of {{count}}."
+		},
+		"shutdown": {
+			"none": "Keeps running",
+			"stopCompose": "Compose stops it",
+			"stopContainer": "Stops"
+		},
+		"sourceFact": {
+			"compose": "Compose",
+			"dockerfile": "Dockerfile",
+			"image": "Image"
+		},
+		"start": "Start",
+		"stop": "Stop",
+		"tab": {
+			"configFile": "Config File",
+			"logs": "Logs",
+			"overview": "Overview",
+			"services": "Services ({{count}})",
+			"terminal": "Terminal",
+			"timeline": "Timeline"
+		},
+		"terminalAsUser": "Rebuild it, or open it in VS Code, and its terminal opens here as {{user}} in {{folder}}, as in VS Code.",
+		"terminalHere": "Rebuild it, or open it in VS Code, and its terminal opens here in {{folder}}, as in VS Code.",
+		"workspace": "Workspace"
+	},
 	"diagnostics": {
 		"callHelp": {
 			"diagnose": "Diagnose",
