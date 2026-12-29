@@ -1,0 +1,26 @@
+[
+  {
+    "file": "C:\\Users\\dev\\src\\shop-wt\\feature-cart\\compose.yaml",
+    "name": "shop-feature-cart",
+    "engine": "wslc",
+    "openedMs": 1798058400000,
+    "stack": {
+      "repo": "C:\\Users\\dev\\src\\shop",
+      "worktree": "C:\\Users\\dev\\src\\shop-wt\\feature-cart",
+      "branch": "feature/cart",
+      "base": "shop",
+      "ports": [
+        { "service": "web", "container": 80, "protocol": "tcp", "requested": 8080, "host": 43080 },
+        { "service": "api", "container": 3000, "protocol": "tcp", "requested": 3000, "host": 43000 }
+      ],
+      "networks": ["shop-feature-cart_frontend", "shop-feature-cart_backend"],
+      "volumes": ["shop-feature-cart_pgdata", "shop-feature-cart_redis-data"]
+    }
+  },
+  {
+    "file": "C:\\Users\\dev\\src\\shop\\compose.yaml",
+    "name": "shop",
+    "engine": "wslc",
+    "openedMs": 1797453600000
+  }
+]

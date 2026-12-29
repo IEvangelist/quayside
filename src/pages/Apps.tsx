@@ -9,6 +9,7 @@ import { Rocket,
   Bookmark,
   Check,
   Copy,
+  ChevronRight,
   Download,
   LoaderCircle,
   Ellipsis,
@@ -16,6 +17,7 @@ import { Rocket,
   FileStack,
   FileText,
   FolderCode,
+  FolderGit2,
   FolderOpen,
   Hammer,
   HardDrive,
@@ -26,6 +28,7 @@ import { Rocket,
   RotateCw,
   ShipWheel,
   SquareCode,
+  SquareTerminal,
   Trash,
   TriangleExclamationPoint,
 } from "lucide-react";
@@ -70,6 +73,8 @@ import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatu
 import { useFeature } from "../lib/features";
 import { DevChip } from "../components/DevContainerParts";
 import { busyLamp, devHref, devLamp, isDevContainer, sourceSummary, useDevActions, useDevContainers, useDevRuns, type DevContainerApp } from "../lib/devcontainers";
+import { bayApps } from "../lib/stacks";
+import { CheckoutLine, StackBanners, StackLine, stackPortsFact, useStackActions, WorktreeChip, worktreeFact } from "../components/Stacks";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
@@ -221,7 +226,7 @@ function ServiceDots({ services }: { services: AppContainer[] }) {
         return (
           <span key={s.name} className="app-service" data-tone={lamp.tone} data-role={s.role} title={`${s.name}${role}: ${lamp.label}`} translate="no">
             <span className="app-dot" aria-hidden="true" />
-            {s.name}
+            <span className="app-service-name">{s.name}</span>
             <span className="visually-hidden">
               {role}, {lamp.label}
             </span>
@@ -261,6 +266,319 @@ function useKubeListActions() {
     kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, `Remove ${app.name}`, `Removed ${app.name}`);
   };
   return { restart, remove };
+}
+
+type AppActions = ReturnType<typeof useAppActions>;
+
+/**
+ * One table of apps. The page shows one, or a bay per repository with stacks in it and one for the
+ * rest, all on one column layout so their columns line up.
+ */
+function AppsTable({
+  label,
+  apps,
+  inBay = false,
+  layout,
+  sort,
+  onSortChange,
+  actions,
+  kubeActions,
+  devActions,
+  devRuns,
+  stackActions,
+  insights,
+}: {
+  label: string;
+  apps: AppModel[];
+  /** A repository's bay: the main checkout's app says its branch, the way its stacks do. */
+  inBay?: boolean;
+  layout: ReturnType<typeof useColumnLayout<(typeof APP_COLUMNS)[number]>>;
+  sort: ReturnType<typeof useListState>["sort"];
+  onSortChange: ReturnType<typeof useListState>["setSort"];
+  actions: AppActions;
+  kubeActions: ReturnType<typeof useKubeListActions>;
+  devActions: ReturnType<typeof useDevActions>;
+  devRuns: ReturnType<typeof useDevRuns>;
+  stackActions: ReturnType<typeof useStackActions>;
+  insights: ReturnType<typeof useInsights>["shown"];
+}) {
+  const navigate = useNavigate();
+  const columns = layout.columns;
+  return (
+    <TableFrame {...layout.containerProps}>
+      <Table
+        aria-label={label}
+        className="table apps-table"
+        sortDescriptor={sort}
+        onSortChange={onSortChange}
+        onRowAction={(key) => {
+          const app = apps.find((a) => appKey(a) === key);
+          if (app) navigate(appHref(app));
+        }}
+      >
+        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+          {(col) => (
+            <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+              {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+            </SortableColumn>
+          )}
+        </TableHeader>
+        <TableBody items={apps.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns]}>
+          {(app) => {
+            const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
+            const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
+            const devBusy = devRun?.status === "running";
+            const working = dev ? null : actions.busy(app.name);
+            const stack = app.stack;
+            // A stack whose worktree is gone, with nothing of it running: all that's left is removing it.
+            const gone = !!stack?.missing && app.running === 0;
+            const lamp: LampSpec = dev
+              ? (busyLamp(devRun) ?? devLamp(dev))
+              : working
+                ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true }
+                : gone
+                  ? { tone: "warn", label: "Worktree missing", icon: TriangleExclamationPoint }
+                  : appLamp(app);
+            const services = appContainers(app);
+            const created = services.some((s) => s.containerId);
+            const allUp = allRunning(app);
+            const web = firstWebPort(services);
+            const kubeInfo = app.kube;
+            return (
+              <Row id={app.id} columns={columns} className="react-aria-Row row-enter">
+                {(col) => {
+                  switch (col.id) {
+                    case "name":
+                      return (
+                        <Cell textValue={app.name}>
+                          <span className="build-cell">
+                            <span className="app-name-line">
+                              <Link className="cell-title cell-link mono" href={appHref(app)} translate="no">
+                                {app.name}
+                              </Link>
+                              {stack && <WorktreeChip />}
+                              {kubeInfo && (
+                                <span className="app-origin" title={`Kubernetes, in ${kubeInfo.namespace} on ${kubeInfo.context}`}>
+                                  <ShipWheel size={11} aria-hidden="true" /> Kubernetes
+                                </span>
+                              )}
+                              {dev && <DevChip />}
+                              {isAspireOutput(app.file) && (
+                                <span className="app-origin" title="Published by Aspire">
+                                  <Rocket size={11} aria-hidden="true" /> Aspire
+                                </span>
+                              )}
+                              {!kubeInfo && <InsightMark insight={topInsightFor(insights, { app: app.name, containers: services.flatMap((s) => (s.containerId ? [s.containerId] : [])) })} />}
+                            </span>
+                            {kubeInfo ? (
+                              <span className="build-context mono" title={`${kubeInfo.context} / ${kubeInfo.namespace}`} translate="no">
+                                {kubeInfo.namespace} · {kubeInfo.context}
+                              </span>
+                            ) : stack ? (
+                              <StackLine stack={stack} />
+                            ) : inBay && app.git ? (
+                              <CheckoutLine app={app} />
+                            ) : (
+                              app.dir && (
+                                <span className="build-context mono" title={app.file ?? app.dir} translate="no">
+                                  {app.dir}
+                                </span>
+                              )
+                            )}
+                          </span>
+                        </Cell>
+                      );
+                    case "status":
+                      return (
+                        <Cell textValue={lamp.label}>
+                          <Lamp spec={lamp} />
+                        </Cell>
+                      );
+                    case "services":
+                      if (dev && !dev.devcontainer.composeProject) {
+                        // One container with a made-up name says less than what it's built from.
+                        const source = sourceSummary(dev);
+                        return (
+                          <Cell textValue={source}>
+                            <span className={dev.devcontainer.config ? "code truncate devc-source" : "subtle truncate devc-source"} title={source} translate={dev.devcontainer.config ? "no" : undefined}>
+                              {source}
+                            </span>
+                          </Cell>
+                        );
+                      }
+                      return (
+                        <Cell textValue={services.map((s) => s.name).join(", ")}>
+                          <ServiceDots services={services} />
+                        </Cell>
+                      );
+                    default:
+                      if (dev) {
+                        const info = dev.devcontainer;
+                        return (
+                          <Cell>
+                            <span className="cell-actions">
+                              <IconButton
+                                size="sm"
+                                icon={SquareCode}
+                                label={`Open ${app.name} in VS Code`}
+                                tooltip={info.configMissing ? "Its devcontainer.json is missing" : "Open in VS Code"}
+                                isDisabled={info.configMissing || devBusy}
+                                onPress={() => void devActions.openInVsCode(dev)}
+                              />
+                              <ActionMenu
+                                label={`Actions for ${app.name}`}
+                                actions={[
+                                  ...(created
+                                    ? [dev.running > 0 ? { id: "stop", label: "Stop", icon: StopIcon, disabled: devBusy } : { id: "start", label: "Start", icon: PlayIcon, disabled: devBusy }]
+                                    : []),
+                                  { id: "rebuild", label: "Rebuild…", icon: Hammer, disabled: devBusy || !info.config },
+                                  ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
+                                  { id: "copy", label: "Copy VS Code Command", icon: Copy, separatorBefore: true },
+                                  { id: "folder", label: "Show in Folder", icon: FolderOpen },
+                                  ...(created
+                                    ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: devBusy }]
+                                    : info.openedMs != null
+                                      ? [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: devBusy }]
+                                      : []),
+                                ]}
+                                onAction={(id) => {
+                                  if (id === "start" || id === "stop") devActions.run(dev, id);
+                                  else if (id === "rebuild") navigate(`${devHref(dev)}?rebuild=1`);
+                                  else if (id === "browse" && web) openPort(web);
+                                  else if (id === "copy") devActions.copyCommand(dev);
+                                  else if (id === "folder") void revealItemInDir(info.configFile);
+                                  else if (id === "remove") void devActions.remove(dev);
+                                  else if (id === "forget") void devActions.forget(dev);
+                                }}
+                                trigger={
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                    <Ellipsis size={16} aria-hidden="true" />
+                                  </AriaButton>
+                                }
+                              />
+                            </span>
+                          </Cell>
+                        );
+                      }
+                      if (kubeInfo) {
+                        const restartable = app.workloads.some(canRestart);
+                        return (
+                          <Cell>
+                            <span className="cell-actions">
+                              <IconButton
+                                size="sm"
+                                icon={RotateCw}
+                                label={`Restart ${app.name}`}
+                                tooltip={restartable ? "Restart (rolls out new pods)" : "Nothing here rolls out new pods"}
+                                isDisabled={!restartable || !!working}
+                                onPress={() => kubeActions.restart(app)}
+                              />
+                              <ActionMenu
+                                label={`Actions for ${app.name}`}
+                                actions={[
+                                  ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
+                                  { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: !!web },
+                                ]}
+                                onAction={(id) => {
+                                  if (id === "browse" && web) openPort(web);
+                                  else if (id === "remove") void kubeActions.remove(app);
+                                }}
+                                trigger={
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                    <Ellipsis size={16} aria-hidden="true" />
+                                  </AriaButton>
+                                }
+                              />
+                            </span>
+                          </Cell>
+                        );
+                      }
+                      if (gone) {
+                        return (
+                          <Cell>
+                            <span className="cell-actions">
+                              <IconButton
+                                size="sm"
+                                icon={Trash}
+                                label={`Remove ${app.name} and its volumes`}
+                                tooltip="Remove Stack and Its Volumes"
+                                isDisabled={!!working}
+                                onPress={() => void stackActions.remove(app)}
+                              />
+                              <ActionMenu
+                                label={`Actions for ${app.name}`}
+                                actions={[{ id: "remove-stack", label: "Remove Stack and Its Volumes…", icon: Trash, danger: true, disabled: !!working }]}
+                                onAction={(id) => {
+                                  if (id === "remove-stack") void stackActions.remove(app);
+                                }}
+                                trigger={
+                                  <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                    <Ellipsis size={16} aria-hidden="true" />
+                                  </AriaButton>
+                                }
+                              />
+                            </span>
+                          </Cell>
+                        );
+                      }
+                      return (
+                        <Cell>
+                          <span className="cell-actions">
+                            {allUp ? (
+                              <IconButton size="sm" icon={StopIcon} label={`Stop ${app.name}`} tooltip="Stop" isDisabled={!!working} onPress={() => actions.run(app, "stop")} />
+                            ) : (
+                              <IconButton
+                                size="sm"
+                                icon={PlayIcon}
+                                label={`Start ${app.name}`}
+                                tooltip={app.file ? "Start" : "Start (its compose file isn't known, so only existing containers start)"}
+                                isDisabled={(app.missing && !created) || !!working}
+                                onPress={() => actions.run(app, app.file ? "up" : "start")}
+                              />
+                            )}
+                            <ActionMenu
+                              label={`Actions for ${app.name}`}
+                              actions={[
+                                ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
+                                { id: "restart", label: "Restart", icon: RotateCw, disabled: !created || !!working },
+                                { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file || !!working },
+                                ...(app.dir ? [{ id: "folder", label: "Show in Folder", icon: FolderOpen }] : []),
+                                ...(app.file ? [{ id: "kubernetes", label: "Preview for Kubernetes…", icon: ShipWheel }] : []),
+                                ...(stack ? [{ id: "compose", label: "Copy Compose Command", icon: SquareTerminal, disabled: !app.file || app.missing }] : []),
+                                ...(created
+                                  ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
+                                  : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: !!working }]),
+                                ...(stack ? [{ id: "remove-stack", label: "Remove Stack and Its Volumes…", icon: Trash, danger: true, disabled: !!working }] : []),
+                              ]}
+                              onAction={(id) => {
+                                if (id === "browse" && web) openPort(web);
+                                else if (id === "restart") actions.run(app, "restart");
+                                else if (id === "pull") actions.run(app, "pull");
+                                else if (id === "folder" && app.file) void revealItemInDir(app.file);
+                                else if (id === "kubernetes") navigate(convertHref(app.name));
+                                else if (id === "compose") void stackActions.copyCommand(app);
+                                else if (id === "remove") void actions.remove(app);
+                                else if (id === "forget") void actions.forget(app);
+                                else if (id === "remove-stack") void stackActions.remove(app);
+                              }}
+                              trigger={
+                                <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                  <Ellipsis size={16} aria-hidden="true" />
+                                </AriaButton>
+                              }
+                            />
+                          </span>
+                        </Cell>
+                      );
+                  }
+                }}
+              </Row>
+            );
+          }}
+        </TableBody>
+      </Table>
+    </TableFrame>
+  );
 }
 
 export function AppsPage() {
@@ -303,7 +621,17 @@ export function AppsPage() {
   );
 
   const layout = useColumnLayout("apps", APP_COLUMNS, visible);
-  const columns = layout.columns;
+  const stackActions = useStackActions();
+  // Each repository with a stack in it gets a bay of its own, as Compose projects do on Containers.
+  const { bays, rest } = useMemo(() => bayApps(visible), [visible]);
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const fold = (key: string) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const tableProps = { layout, sort: list.sort, onSortChange: list.setSort, actions, kubeActions, devActions, devRuns, stackActions, insights };
   return (
     <div className="page apps-page">
       {dragging && (
@@ -343,7 +671,7 @@ export function AppsPage() {
 
       {kubeContext && <KubeNotices apps={kube.data} error={kube.error} context={kubeContext} />}
 
-      <div ref={layout.ref} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ display: "grid", gap: "var(--s5)", minWidth: 0 }}>
         <ListStates
           noun="apps"
           isPending={isPending}
@@ -378,237 +706,50 @@ export function AppsPage() {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
-            <Table
-              aria-label="Apps"
-              className="table apps-table"
-              sortDescriptor={list.sort}
-              onSortChange={list.setSort}
-              onRowAction={(key) => {
-                const app = visible.find((a) => appKey(a) === key);
-                if (app) navigate(appHref(app));
-              }}
-            >
-              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
-                {(col) => (
-                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
-                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
-                  </SortableColumn>
-                )}
-              </TableHeader>
-              <TableBody items={visible.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns]}>
-                {(app) => {
-                  const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
-                  const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
-                  const devBusy = devRun?.status === "running";
-                  const working = dev ? null : actions.busy(app.name);
-                  const lamp: LampSpec = dev
-                    ? (busyLamp(devRun) ?? devLamp(dev))
-                    : working
-                      ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true }
-                      : appLamp(app);
-                  const services = appContainers(app);
-                  const created = services.some((s) => s.containerId);
-                  const allUp = allRunning(app);
-                  const web = firstWebPort(services);
-                  const kubeInfo = app.kube;
-                  return (
-                    <Row id={app.id} columns={columns} className="react-aria-Row row-enter">
-                      {(col) => {
-                        switch (col.id) {
-                          case "name":
-                            return (
-                              <Cell textValue={app.name}>
-                                <span className="build-cell">
-                                  <span className="app-name-line">
-                                    <Link className="cell-title cell-link mono" href={appHref(app)} translate="no">
-                                      {app.name}
-                                    </Link>
-                                    {kubeInfo && (
-                                      <span className="app-origin" title={`Kubernetes, in ${kubeInfo.namespace} on ${kubeInfo.context}`}>
-                                        <ShipWheel size={11} aria-hidden="true" /> Kubernetes
-                                      </span>
-                                    )}
-                                    {dev && <DevChip />}
-                                    {isAspireOutput(app.file) && (
-                                      <span className="app-origin" title="Published by Aspire">
-                                        <Rocket size={11} aria-hidden="true" /> Aspire
-                                      </span>
-                                    )}
-                                    {!kubeInfo && <InsightMark insight={topInsightFor(insights, { app: app.name, containers: services.flatMap((s) => (s.containerId ? [s.containerId] : [])) })} />}
-                                  </span>
-                                  {kubeInfo ? (
-                                    <span className="build-context mono" title={`${kubeInfo.context} / ${kubeInfo.namespace}`} translate="no">
-                                      {kubeInfo.namespace} · {kubeInfo.context}
-                                    </span>
-                                  ) : (
-                                    app.dir && (
-                                      <span className="build-context mono" title={app.file ?? app.dir} translate="no">
-                                        {app.dir}
-                                      </span>
-                                    )
-                                  )}
-                                </span>
-                              </Cell>
-                            );
-                          case "status":
-                            return (
-                              <Cell textValue={lamp.label}>
-                                <Lamp spec={lamp} />
-                              </Cell>
-                            );
-                          case "services":
-                            if (dev && !dev.devcontainer.composeProject) {
-                              // One container with a made-up name says less than what it's built from.
-                              const source = sourceSummary(dev);
-                              return (
-                                <Cell textValue={source}>
-                                  <span className={dev.devcontainer.config ? "code truncate devc-source" : "subtle truncate devc-source"} title={source} translate={dev.devcontainer.config ? "no" : undefined}>
-                                    {source}
-                                  </span>
-                                </Cell>
-                              );
-                            }
-                            return (
-                              <Cell textValue={services.map((s) => s.name).join(", ")}>
-                                <ServiceDots services={services} />
-                              </Cell>
-                            );
-                          default:
-                            if (dev) {
-                              const info = dev.devcontainer;
-                              return (
-                                <Cell>
-                                  <span className="cell-actions">
-                                    <IconButton
-                                      size="sm"
-                                      icon={SquareCode}
-                                      label={`Open ${app.name} in VS Code`}
-                                      tooltip={info.configMissing ? "Its devcontainer.json is missing" : "Open in VS Code"}
-                                      isDisabled={info.configMissing || devBusy}
-                                      onPress={() => void devActions.openInVsCode(dev)}
-                                    />
-                                    <ActionMenu
-                                      label={`Actions for ${app.name}`}
-                                      actions={[
-                                        ...(created
-                                          ? [dev.running > 0 ? { id: "stop", label: "Stop", icon: StopIcon, disabled: devBusy } : { id: "start", label: "Start", icon: PlayIcon, disabled: devBusy }]
-                                          : []),
-                                        { id: "rebuild", label: "Rebuild…", icon: Hammer, disabled: devBusy || !info.config },
-                                        ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                        { id: "copy", label: "Copy VS Code Command", icon: Copy, separatorBefore: true },
-                                        { id: "folder", label: "Show in Folder", icon: FolderOpen },
-                                        ...(created
-                                          ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: devBusy }]
-                                          : info.openedMs != null
-                                            ? [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: devBusy }]
-                                            : []),
-                                      ]}
-                                      onAction={(id) => {
-                                        if (id === "start" || id === "stop") devActions.run(dev, id);
-                                        else if (id === "rebuild") navigate(`${devHref(dev)}?rebuild=1`);
-                                        else if (id === "browse" && web) openPort(web);
-                                        else if (id === "copy") devActions.copyCommand(dev);
-                                        else if (id === "folder") void revealItemInDir(info.configFile);
-                                        else if (id === "remove") void devActions.remove(dev);
-                                        else if (id === "forget") void devActions.forget(dev);
-                                      }}
-                                      trigger={
-                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
-                                          <Ellipsis size={16} aria-hidden="true" />
-                                        </AriaButton>
-                                      }
-                                    />
-                                  </span>
-                                </Cell>
-                              );
-                            }
-                            if (kubeInfo) {
-                              const restartable = app.workloads.some(canRestart);
-                              return (
-                                <Cell>
-                                  <span className="cell-actions">
-                                    <IconButton
-                                      size="sm"
-                                      icon={RotateCw}
-                                      label={`Restart ${app.name}`}
-                                      tooltip={restartable ? "Restart (rolls out new pods)" : "Nothing here rolls out new pods"}
-                                      isDisabled={!restartable || !!working}
-                                      onPress={() => kubeActions.restart(app)}
-                                    />
-                                    <ActionMenu
-                                      label={`Actions for ${app.name}`}
-                                      actions={[
-                                        ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                        { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: !!web },
-                                      ]}
-                                      onAction={(id) => {
-                                        if (id === "browse" && web) openPort(web);
-                                        else if (id === "remove") void kubeActions.remove(app);
-                                      }}
-                                      trigger={
-                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
-                                          <Ellipsis size={16} aria-hidden="true" />
-                                        </AriaButton>
-                                      }
-                                    />
-                                  </span>
-                                </Cell>
-                              );
-                            }
-                            return (
-                              <Cell>
-                                <span className="cell-actions">
-                                  {allUp ? (
-                                    <IconButton size="sm" icon={StopIcon} label={`Stop ${app.name}`} tooltip="Stop" isDisabled={!!working} onPress={() => actions.run(app, "stop")} />
-                                  ) : (
-                                    <IconButton
-                                      size="sm"
-                                      icon={PlayIcon}
-                                      label={`Start ${app.name}`}
-                                      tooltip={app.file ? "Start" : "Start (its compose file isn't known, so only existing containers start)"}
-                                      isDisabled={(app.missing && !created) || !!working}
-                                      onPress={() => actions.run(app, app.file ? "up" : "start")}
-                                    />
-                                  )}
-                                  <ActionMenu
-                                    label={`Actions for ${app.name}`}
-                                    actions={[
-                                      ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                      { id: "restart", label: "Restart", icon: RotateCw, disabled: !created || !!working },
-                                      { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file || !!working },
-                                      ...(app.dir ? [{ id: "folder", label: "Show in Folder", icon: FolderOpen }] : []),
-                                      ...(app.file ? [{ id: "kubernetes", label: "Preview for Kubernetes…", icon: ShipWheel }] : []),
-                                      ...(created
-                                        ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
-                                        : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: !!working }]),
-                                    ]}
-                                    onAction={(id) => {
-                                      if (id === "browse" && web) openPort(web);
-                                      else if (id === "restart") actions.run(app, "restart");
-                                      else if (id === "pull") actions.run(app, "pull");
-                                      else if (id === "folder" && app.file) void revealItemInDir(app.file);
-                                      else if (id === "kubernetes") navigate(convertHref(app.name));
-                                      else if (id === "remove") void actions.remove(app);
-                                      else if (id === "forget") void actions.forget(app);
-                                    }}
-                                    trigger={
-                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
-                                        <Ellipsis size={16} aria-hidden="true" />
-                                      </AriaButton>
-                                    }
-                                  />
-                                </span>
-                              </Cell>
-                            );
-                        }
-                      }}
-                    </Row>
-                  );
-                }}
-              </TableBody>
-            </Table>
-          </TableFrame>
+          {bays.length === 0 ? (
+            <AppsTable label="Apps" apps={visible} {...tableProps} />
+          ) : (
+            <>
+              {bays.map((bay, i) => {
+                const open = !folded.has(bay.key);
+                const panelId = `repo-bay-${i}`;
+                return (
+                  <section key={bay.key} className="group bay app-bay" data-open={open || undefined} aria-label={`Repository ${bay.name}`}>
+                    <div className="group-head">
+                      <AriaButton className="group-toggle" aria-expanded={open} aria-controls={panelId} onPress={() => fold(bay.key)}>
+                        <ChevronRight className="group-chevron" size={14} aria-hidden="true" />
+                        <FolderGit2 size={14} aria-hidden="true" />
+                        <span className="stencil" translate="no">
+                          {bay.name}
+                        </span>
+                      </AriaButton>
+                      <span className="group-meta">
+                        {pluralize(bay.stacks, "worktree stack")}
+                        {bay.running > 0 && ` · ${bay.running} running`}
+                      </span>
+                      <span className="app-bay-repo mono" title={bay.repo} translate="no">
+                        {bay.repo}
+                      </span>
+                    </div>
+                    <div id={panelId} hidden={!open}>
+                      {open && <AppsTable label={`Apps in ${bay.name}`} apps={bay.apps} inBay {...tableProps} />}
+                    </div>
+                  </section>
+                );
+              })}
+              {rest.length > 0 && (
+                <section className="group bay" data-open aria-label="Other apps">
+                  <div className="group-head">
+                    <span className="stencil" style={{ paddingLeft: "var(--s2)" }}>
+                      Other apps
+                    </span>
+                    <span className="group-meta">{pluralize(rest.length, "app")}</span>
+                  </div>
+                  <AppsTable label="Other apps" apps={rest} {...tableProps} />
+                </section>
+              )}
+            </>
+          )}
         </ListStates>
       </div>
     </div>
@@ -821,7 +962,14 @@ export function AppDetailPage() {
   }
 
   const working = actions.busy(name);
-  const lamp: LampSpec = working ? { tone: "info", label: `${working.title.replace(` ${name}`, "")}…`, icon: LoaderCircle, spin: true } : appLamp(app);
+  // A stack whose worktree is gone can't start again: its compose file and folders went with it.
+  // The banner under the facts offers to remove it.
+  const gone = !!app.stack?.missing && app.running === 0;
+  const lamp: LampSpec = working
+    ? { tone: "info", label: `${working.title.replace(` ${name}`, "")}…`, icon: LoaderCircle, spin: true }
+    : gone
+      ? { tone: "warn", label: "Worktree missing", icon: TriangleExclamationPoint }
+      : appLamp(app);
   const created = services.some((s) => s.containerId);
   const allUp = allRunning(app);
   const web = firstWebPort(services);
@@ -849,6 +997,14 @@ export function AppDetailPage() {
           status={
             <>
               <Lamp spec={lamp} />
+              {app.stack && (
+                <MetaItem title={app.stack.worktree}>
+                  <span className="stack-meta">
+                    <WorktreeChip />
+                    <span translate="no">{app.stack.branch}</span>
+                  </span>
+                </MetaItem>
+              )}
               {watching && (
                 <MetaItem>
                   <Link className="app-watch-lamp" href={`/apps/${encodeURIComponent(name)}?tab=watch`} aria-label={`${watching.label}. Open the Watch tab`}>
@@ -887,17 +1043,17 @@ export function AppDetailPage() {
             <>
               {created && <IconButton icon={Trash} label={`Remove ${name}`} tooltip="Remove app" isDisabled={!!working} onPress={() => void actions.remove(app)} />}
               {created && appVolumes.length > 0 && <IconButton icon={Bookmark} label={`Take a save point of ${name}`} tooltip="Take save point" isDisabled={!!working} onPress={() => setSaving(true)} />}
-              {app.file && <IconButton icon={ShipWheel} label={`Preview ${name} for Kubernetes`} tooltip="Preview for Kubernetes" onPress={() => navigate(convertHref(name))} />}
+              {app.file && !gone && <IconButton icon={ShipWheel} label={`Preview ${name} for Kubernetes`} tooltip="Preview for Kubernetes" onPress={() => navigate(convertHref(name))} />}
               {hasWatchRules(app.watch) && <WatchToggle app={app} status={watchStatus} />}
               <ButtonGroup label="App lifecycle">
                 <Button icon={StopIcon} isDisabled={app.running === 0 || !!working} onPress={() => actions.run(app, "stop")}>
                   Stop
                 </Button>
-                <Button icon={RotateCw} isDisabled={!created || !!working} onPress={() => actions.run(app, "restart")}>
+                <Button icon={RotateCw} isDisabled={!created || gone || !!working} onPress={() => actions.run(app, "restart")}>
                   Restart
                 </Button>
                 {/* Before anything exists, the primary Start does the same job. */}
-                {app.file && created && (
+                {app.file && created && !gone && (
                   <Button icon={RefreshCw} isDisabled={!!working} onPress={() => actions.run(app, "up")}>
                     Apply Changes
                   </Button>
@@ -908,7 +1064,7 @@ export function AppDetailPage() {
                   Open in Browser
                 </Button>
               ) : (
-                <Button variant="primary" icon={PlayIcon} isDisabled={allUp || (!app.file && !created) || !!working} onPress={() => actions.run(app, app.file ? "up" : "start")}>
+                <Button variant="primary" icon={PlayIcon} isDisabled={allUp || gone || (!app.file && !created) || !!working} onPress={() => actions.run(app, app.file ? "up" : "start")}>
                   Start
                 </Button>
               )}
@@ -933,9 +1089,11 @@ export function AppDetailPage() {
               </span>
             </Fact>
           )}
+          {app.stack && worktreeFact(app.stack)}
           <Fact icon={Blocks} label="Services">
             {app.workloads.map((w) => w.name).join(", ")}
           </Fact>
+          {app.stack && stackPortsFact(app, app.stack, app.running > 0)}
           {p && (
             <Fact icon={NetworkIcon} label="Networks">
               <span className="mono truncate fact-line" translate="no">
@@ -953,6 +1111,7 @@ export function AppDetailPage() {
         </Facts>
       </Collapsible>
 
+      <StackBanners app={app} />
       {project.error && (
         <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't read this app's compose file">
           {project.error.message} Running containers still work; Start, Pull and Apply Changes need the file.

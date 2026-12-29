@@ -73,6 +73,7 @@ mod remote;
 mod sandbox;
 mod savepoints;
 mod saver;
+mod stacks;
 mod templates;
 mod wsl;
 
@@ -134,6 +135,10 @@ pub trait Host: Send + Sync + 'static {
     /// an engine that has no docker CLI of its own.
     fn docker_reach(&self) -> crate::devcontainers::tool::Reach {
         crate::devcontainers::tool::Reach { api: None, docker_cli: None }
+    }
+    /// Whether a Labs feature is on now.
+    fn feature(&self, id: crate::features::FeatureId) -> bool {
+        crate::features::enabled(id)
     }
 }
 
@@ -639,6 +644,11 @@ pub const SPECS: &[Spec] = &[
         "Model servers on this computer (Ollama, Docker Model Runner, LM Studio, Foundry Local, Podman AI Lab, llama.cpp), each with its models and OpenAI-style address.",
     ),
     changer("pull_model", "Pull Model", "Pulls a model into Ollama or Docker Model Runner on this computer. Asks the user first.", true),
+    reader(
+        "get_stack",
+        "Get Stack",
+        "The stack a git worktree's compose file runs as: its app name, state and the ports its services listen on. Give a path in the worktree.",
+    ),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -764,6 +774,7 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset { name: "organization", summary: "the registries the organization's policy allows", tools: &["check_image_allowed"] },
     Toolset { name: "models", summary: "model servers on this computer, their models and pulls", tools: &["list_models", "pull_model"] },
+    Toolset { name: "stacks", summary: "the stack a git worktree runs as", tools: &["get_stack"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -780,6 +791,7 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("get_energy", crate::features::FeatureId::Energy),
     ("list_models", crate::features::FeatureId::LocalModels),
     ("pull_model", crate::features::FeatureId::LocalModels),
+    ("get_stack", crate::features::FeatureId::ParallelStacks),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1174,7 +1186,11 @@ fn schema(name: &str) -> Value {
             }),
             &["query"],
         ),
-        "get_app" | "get_app_notes" | "get_preflight" | "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
+        "get_app" | "get_app_notes" | "get_preflight" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
+        "start_app" => {
+            object(json!({ "app": { "type": "string", "description": format!("{APP} Or a path in a git worktree, for that worktree's stack.") } }), &["app"])
+        }
+        "get_stack" => object(json!({ "path": { "type": "string", "description": "A folder or compose file in the worktree, as a full path." } }), &["path"]),
         "add_app_note" => object(json!({ "app": app(), "text": { "type": "string", "maxLength": crate::notes::MAX_TEXT } }), &["app", "text"]),
         "remove_app" => object(
             json!({ "app": app(), "remove_volumes": { "type": "boolean", "description": "Also delete the app's volumes and all data in them. Default false." } }),
@@ -2011,6 +2027,9 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             if is_kube(&a.app) {
                 return kube_action(ctx, spec, &a.app, None, None, false, consent).await;
             }
+            if name == "start_app" && stacks::is_path(&a.app) {
+                return stacks::start_at(ctx, spec, &a.app, consent).await;
+            }
             app_action(ctx, spec, &a.app, false, consent).await
         }),
         "remove_app" => boxed(move || async move {
@@ -2103,6 +2122,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             models::list(ctx).await.map(render)
         }),
         "pull_model" => boxed(move || async move { models::pull(ctx, spec, parse(args)?, consent).await }),
+        "get_stack" => boxed(move || async move { stacks::get_stack(ctx, parse(args)?).await.map(render) }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -2304,7 +2324,7 @@ async fn list_apps(ctx: &Ctx) -> Result<Value, Stop> {
             .await?
             .into_iter()
             .map(|a| {
-                json!({
+                let mut app = json!({
                     "name": a.name,
                     "provider": a.provider,
                     "file": a.file,
@@ -2313,7 +2333,13 @@ async fn list_apps(ctx: &Ctx) -> Result<Value, Stop> {
                     "services": a.workloads.len(),
                     "running": a.running,
                     "fileMissing": a.missing,
-                })
+                });
+                // A stack, so an agent finds the one for its worktree: get_stack has the rest.
+                if let (Some(s), Some(fields)) = (&a.stack, app.as_object_mut()) {
+                    let ports: Vec<String> = s.ports.iter().map(|p| format!("{} {}->{}", p.service, p.requested, p.host)).collect();
+                    fields.insert("stack".into(), json!({ "worktree": s.worktree, "branch": s.branch, "ports": ports, "worktreeMissing": s.missing }));
+                }
+                app
             })
             .collect(),
         None => Vec::new(),
@@ -3257,31 +3283,48 @@ async fn app_action(ctx: &Ctx, spec: &Spec, app: &str, remove_volumes: bool, con
         return Ok(format!("{} isn't running.", model.name));
     }
     if action == AppAction::Up && let Some(file) = known_file(&model) {
-        let report = crate::preflight::run(&backend, Path::new(&file)).await;
-        let problems: Vec<&str> = report.findings.iter().filter(|f| f.severity == netdiag::findings::Severity::Problem).map(|f| f.title.as_str()).collect();
-        if !problems.is_empty() {
-            detail.push_str(&format!(" Preflight found {} that may stop it from starting: {}.", if problems.len() == 1 { "a problem".into() } else { format!("{} problems", problems.len()) }, problems.join("; ")));
-        }
+        detail.push_str(&preflight_note(&backend, &file).await);
     }
     ask(ctx, spec, engine, title, detail, consent).await?;
-    let backend = still_active(ctx, engine)?;
     let op = AppOp { action, name: model.name.clone(), file: known_file(&model), remove_volumes };
-    let job = Job::start(ctx, engine, "task", format!("{verb} {}", model.name), format!("{done} {}", model.name))?;
+    run_app_op(ctx, spec, engine, op, verb, done).await
+}
+
+/// What preflight found that may stop an app from starting, as a sentence for a prompt.
+async fn preflight_note(backend: &Backend, file: &str) -> String {
+    let report = crate::preflight::run(backend, Path::new(file)).await;
+    let problems: Vec<&str> = report.findings.iter().filter(|f| f.severity == netdiag::findings::Severity::Problem).map(|f| f.title.as_str()).collect();
+    if problems.is_empty() {
+        return String::new();
+    }
+    format!(
+        " Preflight found {} that may stop it from starting: {}.",
+        if problems.len() == 1 { "a problem".into() } else { format!("{} problems", problems.len()) },
+        problems.join("; ")
+    )
+}
+
+/// Runs an app action the user allowed, as a job in Quayside's Activity, on the engine they allowed it on.
+async fn run_app_op(ctx: &Ctx, spec: &Spec, engine: EngineKind, op: AppOp, verb: &str, done: &str) -> Result<String, Stop> {
+    let backend = still_active(ctx, engine)?;
+    let on = engine.display_name();
+    let (action, name) = (op.action, op.name.clone());
+    let job = Job::start(ctx, engine, "task", format!("{verb} {name}"), format!("{done} {name}"))?;
     ctx.host.app_action(engine, &op, AppStage::Before);
     let mut log = job.logger();
     let scope = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).tool(spec.name);
     let work = crate::apps::run(&backend, &op, &job.token, &mut log);
     // Changes an agent applies get a save point of the data a recreated service mounts.
     let work: std::pin::Pin<Box<dyn Future<Output = EngineResult<()>> + Send + '_>> = if action == AppAction::Up {
-        Box::pin(crate::savepoints::guarding(engine, crate::savepoints::Trigger::Agent { app: model.name.clone(), client: ctx.client.clone() }, work))
+        Box::pin(crate::savepoints::guarding(engine, crate::savepoints::Trigger::Agent { app: name.clone(), client: ctx.client.clone() }, work))
     } else {
         Box::pin(work)
     };
-    let result = crate::timeline::app_op(engine, &model.name, action, remove_volumes, scope, work).await;
+    let result = crate::timeline::app_op(engine, &name, action, op.remove_volumes, scope, work).await;
     job.finish(&result);
     result?;
     ctx.host.app_action(engine, &op, AppStage::Succeeded);
-    Ok(format!("{done} {} on {on}.", model.name))
+    Ok(format!("{done} {name} on {on}."))
 }
 
 async fn network_trace(ctx: &Ctx, spec: &Spec, a: TraceArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {

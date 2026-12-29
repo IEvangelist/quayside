@@ -1,0 +1,27 @@
+# The shop: a page and an API, small enough to run from several git worktrees at once.
+# With Parallel stacks on (Settings > Labs), each worktree's copy runs as its own stack, named
+# shop-<branch>, on ports of its own. Outside a stack it runs on 8080 and 3000.
+name: shop
+services:
+  web:
+    image: busybox:1.37
+    # Writes the API's address and the port the page is on into it, then serves it. API_URL is set
+    # when the file is read; QUAYSIDE_PORT_WEB comes from the container's own environment.
+    command: ["sh", "-c", "mkdir -p /www && sed -e \"s#__API_URL__#$$API_URL#g\" -e \"s#__WEB_PORT__#$${QUAYSIDE_PORT_WEB:-8080}#g\" /src/index.html > /www/index.html && exec httpd -f -p 8080 -h /www"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./web:/src:ro
+    environment:
+      # In a stack, QUAYSIDE_PORT_API is the port the stack gave the API; elsewhere it's 3000.
+      API_URL: http://localhost:${QUAYSIDE_PORT_API:-3000}
+    depends_on: [api]
+  api:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /data/www && echo '{\"ok\":true}' > /data/www/health && exec httpd -f -p 3000 -h /data/www"]
+    ports:
+      - "3000:3000"
+    volumes:
+      - data:/data
+volumes:
+  data: {}

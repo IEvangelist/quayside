@@ -427,6 +427,8 @@ fn single_model(name: &str, containers: &[&Container], config: Option<&DevConfig
         watch: WatchSpec::default(),
         kube: None,
         models: Vec::new(),
+        git: None,
+        stack: None,
     }
 }
 

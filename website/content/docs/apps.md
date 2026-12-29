@@ -38,6 +38,7 @@ The status lamp reads the whole app:
 | Unhealthy | A service is failing its health check |
 | Init failed | An init container exited with an error |
 | File missing | The compose file isn't where it was |
+| Worktree missing | A [stack's](#parallel-stacks) git worktree was deleted, and nothing of it runs |
 
 ## Starting, stopping and applying changes
 
@@ -94,6 +95,64 @@ An app counts as running once its other services are up and every init container
 ## Apps from Aspire
 
 **Publish from Aspire…** opens [Deploy](/docs/deploy), which publishes an Aspire AppHost to Docker Compose. Aspire writes the compose file to an `aspire-output` folder, and apps opened from there carry the *Aspire* mark in the list and run like any other app.
+
+## Parallel stacks
+
+People and coding agents often work on several branches at once, each in its own git worktree (`git worktree add`). Every worktree has its own copy of the compose.yaml, and every copy asks for the same project name and the same host ports, so only one of them can run at a time. With **Parallel stacks** on in [Labs](/docs/labs), a compose file in a linked worktree runs as a stack of its own, beside the main checkout's app:
+
+| | The main checkout | A worktree on `feature/cart` |
+|---|---|---|
+| Project name | `shop` | `shop-feature-cart` |
+| Host ports | 8080 and 3000 | 43080 and 43000, on 127.0.0.1 |
+| Networks and volumes | `shop_default`, `shop_data` | `shop-feature-cart_default`, `shop-feature-cart_data` |
+| A `container_name` the file sets | `shop-api` | `shop-api-feature-cart` |
+
+The project name is the one the file gives, then the branch. A file at the top of a worktree that doesn't set `name:` takes the repository's name, since Compose would otherwise name it after the worktree's folder. A worktree with a detached HEAD uses git's name for the worktree instead of a branch. A stack keeps the name it was made with when its worktree changes branch.
+
+::shot apps-stacks | The shop's repository on the Apps page: the main checkout, then two worktree stacks with their branches and ports, and one whose worktree is gone
+
+### Ports
+
+Each stack gets a block of 100 ports between 40000 and 48999, picked from its repository and worktree, and each port keeps its last two digits where it can: in the block that starts at 43000, web's 8080 becomes 43080 and api's 3000 becomes 43000. Quayside keeps what each stack was given with the app, so a stack has the same ports every time it starts, on every engine, and no two stacks get the same port. A port the file publishes without an address opens on 127.0.0.1, so a stack answers on this computer only. A port with no host port in the file is left for the engine to pick, as before.
+
+When a stack starts and another program holds one of its ports, or Windows reserved it, that port moves to a free one in the same block and the stack's other ports stay where they are. The start's output names the port, what holds it and where it moved.
+
+### Services that need each other's ports
+
+Every service in a stack gets a variable for each service's host port: `QUAYSIDE_PORT_<SERVICE>` for the first port the service publishes, and `QUAYSIDE_PORT_<SERVICE>_<PORT>` for each of its ports, with `_UDP` after a UDP one. A page that calls its API from the browser can build the API's address from them. The compose file can use the same names, with a default for when it runs outside a stack:
+
+```yaml
+services:
+  web:
+    environment:
+      API_URL: http://localhost:${QUAYSIDE_PORT_API:-3000}
+```
+
+### On the Apps page
+
+A repository with a stack gets a bay of its own on the Apps page: its main checkout's app first, with its branch, then a row for each stack with a **WORKTREE** chip, its branch and each port with the port it moved to. Other apps stay below, under **Other apps**. A stack's page adds **Worktree**, its branch and repository, and **Stack ports** to its facts. While the stack runs, each port opens in your browser from there.
+
+::shot app-stack | shop-feature-cart's page: the WORKTREE chip and branch beside its lamp, then its branch and repository and its ports with the ports they moved to
+
+A stack whose worktree was deleted reads **Worktree missing** and can't start again, since its compose file went with the worktree. **Remove Stack and Its Volumes** deletes its containers, networks and volumes, with the data in them, and forgets the stack and its ports. Quayside finds what to delete from what it kept about the stack, since the compose file went with the worktree. The same item is in the **More actions** menu of every stack.
+
+### From a terminal
+
+The terminal button on **Stack ports** (**Copy Compose Command**) writes the stack's changes into a Compose override file in Quayside's data folder, then copies the command that merges it after the app's own files:
+
+```sh
+docker compose -p shop-feature-cart -f compose.yaml -f ~/.quayside/stacks/shop-feature-cart.yaml up -d
+```
+
+The override replaces the stack's ports with `!override`, which needs Docker Compose 2.24 or later. A stack started this way is the same one the Apps page lists.
+
+### Agents
+
+An agent working in a worktree can give [`start_app`](/docs/mcp-server) a path in it, such as the folder it works in, and Quayside starts that worktree's stack. You're asked first, as for any start, and the question names the stack and its ports. With the flag on, the `stacks` toolset's `get_stack` tells an agent which app a worktree runs as and where each of its services listens.
+
+### With the flag off
+
+Turning Parallel stacks off stops new stacks. A compose file in a worktree then runs under the name and ports its file gives, as the main checkout's app does, so the two can't run at once; its page says so, with **Turn On in Labs**. A stack you already have keeps its name and ports until you remove it, so nothing it made is left behind under a name Quayside no longer uses.
 
 ## Kubernetes apps
 

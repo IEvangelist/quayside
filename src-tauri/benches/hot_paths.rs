@@ -1,14 +1,14 @@
 //! Benches for the hot paths that run on a user's data: reading log lines and querying them,
-//! parsing a Compose file, indexing an image layer, checking a Dockerfile, reading a project folder
-//! to containerize it, recording and reading the change timeline, and following a Bake run and
-//! reading its definition.
+//! parsing a Compose file and making a git worktree's copy of one its own stack, indexing an image
+//! layer, checking a Dockerfile, reading a project folder to containerize it, recording and reading
+//! the change timeline, and following a Bake run and reading its definition.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
 
 use std::{collections::HashMap, fmt::Write as _, hint::black_box, path::Path, time::Duration};
 
-use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use quayside_lib::{bench, engine::compose, engine::logs::LogStream};
 
 // ───────────── Inputs ─────────────
@@ -230,6 +230,28 @@ fn portability(c: &mut Criterion) {
     group.sample_size(30);
     group.bench_function("check_200_services", |b| b.iter(|| bench::portability_findings(black_box(&parsed))));
     group.finish();
+}
+
+/// What Parallel stacks adds to reading a compose file: for a file in a git worktree, finding the
+/// worktree, reading apps.json, placing 200 host ports and renaming what the stack makes; for any
+/// other file, looking for a worktree and finding none.
+fn stacks(c: &mut Criterion) {
+    let root = std::env::temp_dir().join(format!("quayside-bench-stacks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let tree = bench::stack_worktree(&root);
+    let (data, plain) = (root.join("data"), root.join("plain"));
+    std::fs::create_dir_all(&plain).expect("a folder outside the worktree");
+    let source = compose_file(200);
+    let in_tree = compose::parse(&source, &tree.join("compose.yaml"), &tree, &HashMap::new()).expect("the generated compose file parses");
+    let outside = compose::parse(&source, &plain.join("compose.yaml"), &plain, &HashMap::new()).expect("the generated compose file parses");
+    assert_eq!(bench::stack_adopt(&data, in_tree.clone()), 200, "every service's port gets a place");
+    assert_eq!(bench::stack_adopt(&data, outside.clone()), 0, "a file outside a worktree isn't a stack");
+    let mut group = c.benchmark_group("stacks");
+    group.sample_size(30);
+    group.bench_function("adopt_200_services", |b| b.iter_batched(|| in_tree.clone(), |p| bench::stack_adopt(&data, p), BatchSize::SmallInput));
+    group.bench_function("outside_a_worktree", |b| b.iter_batched(|| outside.clone(), |p| bench::stack_adopt(&data, p), BatchSize::SmallInput));
+    group.finish();
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 fn layers(c: &mut Criterion) {
@@ -456,7 +478,7 @@ fn sandbox_recorder(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, logs, log_queries, compose_files, portability, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers, sandbox_recorder);
+criterion_group!(benches, logs, log_queries, compose_files, portability, stacks, layers, dockerfiles, containerize, subnets, timelines, bake, saver, devcontainers, sandbox_recorder);
 criterion_main!(benches);
 
 /// A Bake run's plain output, as BuildKit prints it: `targets` targets of `steps` steps each,

@@ -11,6 +11,8 @@
       <dict>
         <key>resource-saver</key>
         <string>off</string>
+        <key>parallel-stacks</key>
+        <string>off</string>
         <key>change-timeline</key>
         <string>off</string>
         <key>log-alerts</key>

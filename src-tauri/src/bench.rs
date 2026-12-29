@@ -69,6 +69,31 @@ pub fn saver_idle(events: usize) -> bool {
     idle.due(now)
 }
 
+/// A repository under `root` with one linked worktree, laid out as `git worktree add` leaves them,
+/// and the worktree's folder.
+pub fn stack_worktree(root: &Path) -> std::path::PathBuf {
+    let meta = root.join("repo").join(".git").join("worktrees").join("feature-x");
+    let tree = root.join("wt").join("feature-x");
+    for (path, text) in [
+        (meta.join("HEAD"), "ref: refs/heads/feature/x\n".to_string()),
+        (meta.join("commondir"), "../..\n".to_string()),
+        (tree.join(".git"), format!("gitdir: {}\n", meta.display())),
+    ] {
+        std::fs::create_dir_all(path.parent().expect("a parent folder")).expect("a folder for git's file");
+        std::fs::write(path, text).expect("git's file");
+    }
+    tree
+}
+
+/// What reading a compose file does after parsing it with Parallel stacks on: looks for the git
+/// worktree it's in, reads the stacks apps.json in `data_dir` keeps, and for a worktree's file gives
+/// the stack its ports and renames what it makes. Returns how many ports the stack published.
+pub fn stack_adopt(data_dir: &Path, project: crate::engine::compose::Project) -> usize {
+    let place = crate::stacks::Place { data_dir: data_dir.to_path_buf(), on: true, domains: false };
+    let stacked = crate::stacks::adopt(Some(&place), project, |_| Err(crate::engine::error::EngineError::InvalidInput("no variables to read again".into())));
+    stacked.stack.map(|s| s.ports.len()).unwrap_or(0)
+}
+
 /// The `n`th of a run of change timeline entries, as one line of its file: engine events on the
 /// shop app's containers, with an Apply Changes now and then. `at` is in milliseconds since 1970.
 pub fn timeline_line(at: i64, n: u64) -> Vec<u8> {

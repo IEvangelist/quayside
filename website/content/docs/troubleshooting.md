@@ -87,6 +87,10 @@ On Windows, an engine can refuse a port with an error such as `bind: An attempt 
 
 On Podman the line under it can read *Nothing listens inside the container*: Podman's port forwarder accepted the connection, and the container's own TCP tables show nothing listening on that port.
 
+## A worktree's stack won't start from a terminal
+
+**Copy Compose Command** on a [stack's](/docs/apps#parallel-stacks) page copies a `docker compose` command that merges an override file after the app's own files. The override replaces the stack's ports with Compose's `!override` tag, which Docker Compose reads from version 2.24, so an older Compose stops before it starts anything. `docker compose version` shows which one you have. Update it, or start the stack from the Apps page, which doesn't use the override.
+
 ## Corporate networks and VPNs
 
 When containers can't reach something your computer can, run [Network Doctor](/docs/diagnostics#network-doctor) from **Diagnostics** > **Network Doctor**, or select **Run Network Doctor** on the pull or Explore error. It follows the way out from a container to the host and stops at the hop that breaks:

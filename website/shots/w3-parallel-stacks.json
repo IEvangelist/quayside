@@ -1,0 +1,14 @@
+[
+  {
+    "id": "apps-stacks",
+    "alt": "The Apps page with the shop repository in a bay of its own: the main checkout shop on main, then shop-feature-cart with a WORKTREE chip, running on feature/cart with web's 8080 moved to 43080 and api's 3000 moved to 43000, shop-fix-login not started on fix/login, and shop-spike-search reading Worktree missing because its worktree is gone. The blog app sits below under Other apps.",
+    "route": "?scenario=w3-parallel-stacks-missing&flags=parallel-stacks#/apps",
+    "steps": [{ "waitFor": ".app-bay .worktree-chip" }, { "wait": 400 }]
+  },
+  {
+    "id": "app-stack",
+    "alt": "shop-feature-cart's page: its lamp reads Running beside a WORKTREE chip and feature/cart, and its facts list the compose file in the worktree, the worktree as feature/cart in shop, its five services, and Stack ports with web's 8080 moved to 43080 and api's 3000 moved to 43000, with a button that copies the compose command.",
+    "route": "?scenario=w3-parallel-stacks-side-by-side&flags=parallel-stacks#/apps/shop-feature-cart",
+    "steps": [{ "waitFor": ".stack-ports" }, { "wait": 400 }]
+  }
+]

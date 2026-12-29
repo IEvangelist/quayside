@@ -117,6 +117,19 @@ pub fn parse_bytes(raw: &str) -> Option<u64> {
     Some((n * factor) as u64)
 }
 
+/// What a service's container gets in its environment: the file's variables, and in a worktree's
+/// stack the `QUAYSIDE_PORT_…` ones the file doesn't set. Those are added here rather than when the
+/// file is read, so reading a large stack's file stays as quick as any other.
+fn environment(project: &Project, service: &Service) -> Vec<crate::engine::EnvVar> {
+    let mut env: Vec<crate::engine::EnvVar> = service.environment.iter().map(|(k, v)| crate::engine::EnvVar { key: k.clone(), value: v.clone() }).collect();
+    if let Some(stack) = &project.stack {
+        let set: HashSet<&str> = service.environment.iter().map(|(k, _)| k.as_str()).collect();
+        let vars = crate::stacks::apply::port_vars(&stack.ports).into_iter().filter(|(k, _)| !set.contains(k.as_str()));
+        env.extend(vars.map(|(key, value)| crate::engine::EnvVar { key, value }));
+    }
+    env
+}
+
 /// The engine command that creates and starts a service's container.
 pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
     let first = service.networks.first();
@@ -186,7 +199,7 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
             .iter()
             .map(|p| PortSpec { host_ip: p.host_ip.clone(), host_port: p.host, container_port: p.container, protocol: p.protocol.clone() })
             .collect(),
-        env: service.environment.iter().map(|(k, v)| crate::engine::EnvVar { key: k.clone(), value: v.clone() }).collect(),
+        env: environment(project, service),
         volumes,
         command: None,
         restart: service.restart.clone(),
@@ -459,9 +472,11 @@ async fn pull_service(backend: &Backend, project: &Project, service: &Service, t
 }
 
 /// Brings the app up: networks and volumes, images, then each service in dependency order.
-/// Containers whose settings haven't changed are kept; changed ones are recreated.
+/// Containers whose settings haven't changed are kept; changed ones are recreated. A stack's port
+/// that another program took since it was given moves first (`crate::stacks::settle`).
 pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    converge(backend, project, None, force_build, token, log).await.map(drop)
+    let settled = Box::pin(crate::stacks::settle(backend, project, log)).await?;
+    converge(backend, settled.as_ref().unwrap_or(project), None, force_build, token, log).await.map(drop)
 }
 
 /// Recreates only these services from their current images (and the sidecars sharing their
@@ -740,7 +755,8 @@ pub async fn rebuild_service(backend: &Backend, project: &Project, service: &str
     recreate(backend, project, &[service.to_string()], token, log).await.map(drop)
 }
 
-/// Stops and removes the app's containers and networks; volumes too when asked.
+/// Stops and removes the app's containers and networks; volumes too when asked. Without its compose
+/// file, a stack's networks and volumes come from what Quayside recorded about it.
 pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remove_volumes: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let all = backend.containers().await?;
     for c in project_containers(&all, name) {
@@ -749,9 +765,11 @@ pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remo
         backend.remove(ObjectType::Container, &c.id, true).await?;
         log(format!("{} | removed", c.compose_service.as_deref().unwrap_or(&c.name)));
     }
-    let networks: Vec<String> = match project {
-        Some(p) => p.networks.iter().filter(|n| !n.external).map(|n| n.name.clone()).collect(),
-        None => vec![format!("{name}_default")],
+    let recorded = if project.is_none() { crate::stacks::leftovers(backend.kind, name) } else { None };
+    let networks: Vec<String> = match (project, &recorded) {
+        (Some(p), _) => p.networks.iter().filter(|n| !n.external).map(|n| n.name.clone()).collect(),
+        (None, Some((networks, _))) => networks.clone(),
+        (None, None) => vec![format!("{name}_default")],
     };
     let existing: HashSet<String> = backend.networks().await?.into_iter().map(|n| n.name).collect();
     for net in networks.into_iter().filter(|n| existing.contains(n)) {
@@ -759,7 +777,11 @@ pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remo
         log(format!("Network {net} | removed"));
     }
     if remove_volumes {
-        let names: Vec<String> = project.map(|p| p.volumes.iter().filter(|v| !v.external).map(|v| v.name.clone()).collect()).unwrap_or_default();
+        let names: Vec<String> = match (project, &recorded) {
+            (Some(p), _) => p.volumes.iter().filter(|v| !v.external).map(|v| v.name.clone()).collect(),
+            (None, Some((_, volumes))) => volumes.clone(),
+            (None, None) => Vec::new(),
+        };
         let existing: HashSet<String> = backend.volumes().await?.into_iter().map(|v| v.name).collect();
         for vol in names.into_iter().filter(|v| existing.contains(v)) {
             backend.remove(ObjectType::Volume, &vol, false).await?;

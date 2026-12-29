@@ -673,6 +673,8 @@ fn build(
             events: kept,
             forwards: forwards.iter().map(|f| (*f).clone()).collect(),
         }),
+        git: None,
+        stack: None,
     }
 }
 

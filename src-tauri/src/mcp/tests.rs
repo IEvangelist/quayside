@@ -38,6 +38,8 @@ struct FakeHost {
     policy: Mutex<Level>,
     sandbox_policy: Mutex<Level>,
     dir: Mutex<std::path::PathBuf>,
+    /// Parallel stacks, on or off for this connection.
+    stacks: Mutex<bool>,
 }
 
 impl Host for FakeHost {
@@ -89,6 +91,10 @@ impl Host for FakeHost {
     }
 
     fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
+
+    fn feature(&self, id: crate::features::FeatureId) -> bool {
+        if id == crate::features::FeatureId::ParallelStacks { *self.stacks.lock_safe() } else { crate::features::enabled(id) }
+    }
 }
 
 fn host(engine: Option<Backend>) -> Arc<FakeHost> {
@@ -101,6 +107,7 @@ fn host(engine: Option<Backend>) -> Arc<FakeHost> {
         policy: Mutex::default(),
         sandbox_policy: Mutex::default(),
         dir: Mutex::new(std::env::temp_dir().join("quayside-mcp-test")),
+        stacks: Mutex::new(false),
     })
 }
 
@@ -457,6 +464,52 @@ async fn registries_the_policy_leaves_out_are_refused_before_the_user_is_asked()
     let (_, text) = call(&client, "check_image_allowed", json!({ "image": "mcr.microsoft.com/dotnet/sdk:9.0" })).await;
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["allowed"], true);
     stop.cancel();
+}
+
+/// An agent working in a git worktree names a folder in it, and start_app starts that worktree's
+/// stack under a name and ports of its own, never the main checkout's app.
+#[tokio::test(flavor = "multi_thread")]
+async fn start_app_with_a_path_in_a_worktree_starts_its_stack() {
+    use crate::stacks::git::testing::{fake_repo, temp};
+    let root = temp("mcp-start");
+    fake_repo(&root, &[("feature-cart", "ref: refs/heads/feature/cart")]);
+    let tree = root.join("wt").join("feature-cart");
+    std::fs::write(tree.join("compose.yaml"), "name: shop\nservices:\n  web:\n    image: nginx:1.29-alpine\n    ports: [\"8080:80\"]\n").unwrap();
+    let host = host(Some(missing_engine()));
+    *host.dir.lock_safe() = root.join("data");
+    *host.stacks.lock_safe() = true;
+    let (client, stop) = connect(host.clone(), "stack-start").await;
+
+    // A folder deep in the worktree finds the compose file at its top.
+    let (failed, text) = call(&client, "start_app", json!({ "app": tree.join("deploy").to_string_lossy() })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    {
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts[0].title, "Start shop-feature-cart?");
+        let detail = &prompts[0].detail;
+        assert!(detail.contains("the stack for the worktree feature/cart of shop") && detail.contains("web on 127.0.0.1:4"), "{detail}");
+    }
+    assert!(crate::stacks::recorded(&root.join("data")).is_empty(), "nothing is kept until the user allows it");
+
+    // Off, the same folder is the app its file names, and the agent's user hears why.
+    *host.stacks.lock_safe() = false;
+    let (failed, _) = call(&client, "start_app", json!({ "app": tree.to_string_lossy() })).await;
+    assert!(failed);
+    {
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts[1].title, "Start shop?");
+        assert!(prompts[1].detail.contains("Parallel stacks is off"), "{}", prompts[1].detail);
+    }
+
+    // A relative path, or a folder with no compose file up to its worktree's top, never reaches the user.
+    let (failed, text) = call(&client, "start_app", json!({ "app": "wt/feature-cart" })).await;
+    assert!(failed && text.contains("Give a full path"), "{text}");
+    std::fs::remove_file(tree.join("compose.yaml")).unwrap();
+    let (failed, text) = call(&client, "start_app", json!({ "app": tree.join("deploy").to_string_lossy() })).await;
+    assert!(failed && text.contains("There's no compose.yaml"), "{text}");
+    assert_eq!(host.prompts.lock_safe().len(), 2);
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[tokio::test(flavor = "multi_thread")]

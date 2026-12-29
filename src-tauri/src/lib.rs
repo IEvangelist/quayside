@@ -57,6 +57,7 @@ mod pty;
 mod sandbox;
 mod savepoints;
 mod saver;
+mod stacks;
 mod state;
 mod storage;
 mod streams;
@@ -244,6 +245,8 @@ pub fn run() {
             engine::remote::init(&data);
             places::init(data.clone(), app.path().app_cache_dir()?);
             engine::compose::init_profiles(&data);
+            // So a compose file in a git worktree runs as a stack of its own (Labs: Parallel stacks).
+            stacks::init(&data);
             // So Compose finds the passwords of stacks launched from Templates in the credential store.
             templates::init(&data);
             let settings = data.join("settings.json");
@@ -461,6 +464,8 @@ pub fn run() {
             commands::app_load,
             commands::app_forget,
             commands::app_job,
+            stacks::commands::stack_override,
+            stacks::commands::stack_remove,
             notes::app_notes,
             notes::app_note_add,
             notes::app_note_delete,

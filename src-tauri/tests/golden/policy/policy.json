@@ -2,6 +2,7 @@
   "version": 1,
   "features": {
     "resource-saver": "off",
+    "parallel-stacks": "off",
     "change-timeline": "off",
     "log-alerts": "off",
     "local-models": "off",

@@ -10868,9 +10868,18 @@ button.step-row[data-focus-visible] {
   display: inline-flex;
   align-items: center;
   gap: var(--s1-5);
+  /* Never wider than its cell: a name too long for it ends in an ellipsis, and the title has it whole. */
+  min-width: 0;
+  max-width: 100%;
   color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+.app-service-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-dot {
@@ -14340,6 +14349,77 @@ a.graph-node[data-hovered] {
   display: grid;
   justify-items: stretch;
   gap: var(--s2);
+}
+
+/* ───────────── Parallel stacks ───────────── */
+
+/* WORKTREE: painted on an app that runs from a git worktree as a stack of its own, in neutral ink. */
+.worktree-chip {
+  flex: none;
+}
+
+/* A stack's line under its name: the branch, then where each port moved, wrapping between ports
+   in a narrow window. */
+.stack-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  min-width: 0;
+}
+
+.stack-line > svg {
+  flex: none;
+}
+
+.stack-line[data-missing] {
+  color: var(--warn);
+}
+
+.stack-line-port {
+  flex: none;
+}
+
+.stack-line-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stack-port .mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A repository's bay on the Apps page: its folder trails the count and gives way first. */
+.app-bay-repo {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+}
+
+.stack-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stack-port-static {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.625rem;
 }
 
 /* Top-level page titles carry their sidebar icon in a soft accent tile. */

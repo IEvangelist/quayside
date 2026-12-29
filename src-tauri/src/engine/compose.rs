@@ -57,6 +57,9 @@ pub struct Project {
     pub models: Vec<ModelDef>,
     /// The file as written, for showing it.
     pub source: String,
+    /// Set when the file is in a linked git worktree and runs as a stack of its own (`crate::stacks`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack: Option<crate::stacks::Stack>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Hash)]
@@ -1642,16 +1645,38 @@ fn default_name(dir: &Path) -> String {
     named(dir)
 }
 
-/// Reads and normalizes a compose file.
+/// Reads and normalizes a compose file. One in a linked git worktree comes back as its stack, when
+/// it has one or Parallel stacks makes one (`crate::stacks`).
 pub fn load(file: &Path) -> EngineResult<Project> {
+    load_at(file, crate::stacks::Place::current().as_ref())
+}
+
+/// `load`, with stacks kept at `place`; none reads the file as it's written.
+pub fn load_at(file: &Path, place: Option<&crate::stacks::Place>) -> EngineResult<Project> {
     let (text, file, dir) = read(file)?;
-    parse(&text, &file, &dir, &variables(&dir))
+    let vars = variables(&dir);
+    let project = parse(&text, &file, &dir, &vars)?;
+    Ok(crate::stacks::adopt(place, project, |extra| parse(&text, &file, &dir, &with(&vars, extra))))
 }
 
 /// Reads a compose file for preflight: problems `load` refuses come back as issues instead.
 pub fn load_lenient(file: &Path) -> EngineResult<(Project, Vec<Issue>)> {
     let (text, file, dir) = read(file)?;
-    parse_lenient(&text, &file, &dir, &variables(&dir))
+    let vars = variables(&dir);
+    let (project, issues) = parse_lenient(&text, &file, &dir, &vars)?;
+    let mut issues = Some(issues);
+    let project = crate::stacks::adopt(crate::stacks::Place::current().as_ref(), project, |extra| {
+        let (again, found) = parse_lenient(&text, &file, &dir, &with(&vars, extra))?;
+        issues = Some(found);
+        Ok(again)
+    });
+    Ok((project, issues.unwrap_or_default()))
+}
+
+fn with(vars: &HashMap<String, String>, extra: &[(String, String)]) -> HashMap<String, String> {
+    let mut all = vars.clone();
+    all.extend(extra.iter().cloned());
+    all
 }
 
 fn read(file: &Path) -> EngineResult<(String, PathBuf, PathBuf)> {
@@ -1895,6 +1920,7 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
         warnings,
         models,
         source: source.to_string(),
+        stack: None,
     };
     if let Err(e) = order(&project) {
         issues.push(Issue::Invalid { service: None, message: e.to_string(), fix: "Remove one depends_on entry from the loop.".into() })?;
@@ -2001,6 +2027,11 @@ impl Project {
         self.image(service).hash(&mut h);
         for n in &service.networks {
             self.network(&n.key).map(|d| &d.name).hash(&mut h);
+        }
+        // Every service in a stack hears every port it has (`apps::run_spec`), so a port that moves
+        // changes each one's hash, and each is recreated with the new value.
+        if let Some(stack) = &self.stack {
+            stack.ports.hash(&mut h);
         }
         format!("{:016x}", h.finish())
     }

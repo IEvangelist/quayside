@@ -651,7 +651,20 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             }
         }
         "pull_image" => verb("Pulling", "Pulled", &image),
-        "start_app" => verb("Starting", "Started", &app),
+        // A path rather than an app: the stack of the git worktree it's in.
+        "start_app" | "get_stack" => {
+            let worktree = args.get(if name == "start_app" { "app" } else { "path" }).and_then(Value::as_str).filter(|p| p.contains(['\\', '/'])).map(|p| {
+                let mut parts = p.rsplit(['\\', '/']).filter(|s| !s.is_empty());
+                let last = parts.next().unwrap_or(p);
+                let folder = if last.ends_with(".yaml") || last.ends_with(".yml") { parts.next().unwrap_or(last) } else { last };
+                folder.chars().take(80).collect::<String>()
+            });
+            match (name, worktree) {
+                ("start_app", None) => verb("Starting", "Started", &app),
+                ("start_app", Some(w)) => verb("Starting", "Started", &format!("the stack for {w}")),
+                (_, w) => verb("Looking up", "Looked up", &format!("the stack for {}", w.as_deref().unwrap_or("the worktree"))),
+            }
+        }
         "apply_app_changes" => verb("Applying changes to", "Applied changes to", &app),
         "stop_app" => verb("Stopping", "Stopped", &app),
         "restart_app" => verb("Restarting", "Restarted", &app),
@@ -1002,6 +1015,9 @@ mod tests {
         assert_eq!(describe("pull_model", &json!({ "model": "llama3.2:1b", "server": "ollama" })).1, "Pulled llama3.2:1b into Ollama");
         assert_eq!(describe("expose_port", &json!({ "sandbox": "claude-shop", "port": 5173 })).1, "Opened port 5173 of claude-shop");
         assert_eq!(describe("get_flight_record", &json!({ "sandbox": "claude-shop" })).1, "Read what happened in claude-shop");
+        assert_eq!(describe("start_app", &json!({ "app": "shop" })).1, "Started shop");
+        assert_eq!(describe("start_app", &json!({ "app": "C:\\src\\shop-wt\\feature-cart\\compose.yaml" })).1, "Started the stack for feature-cart");
+        assert_eq!(describe("get_stack", &json!({ "path": "/home/dev/shop-wt/feature-cart/" })).0, "Looking up the stack for feature-cart");
         for spec in tools::SPECS {
             let (doing, done) = describe(spec.name, &json!({}));
             assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);

@@ -64,6 +64,12 @@ pub struct AppModel {
     /// Where a Kubernetes app lives and what else belongs to it: Services, claims and events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kube: Option<crate::kube::KubeInfo>,
+    /// The git checkout its compose file is in: the repository, and the worktree and branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git: Option<crate::stacks::CheckoutView>,
+    /// The stack it runs as, for a compose file in a linked git worktree (`crate::stacks`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack: Option<crate::stacks::Stack>,
 }
 
 /// An app's watch rules, per workload, in a shape every provider can fill.
@@ -367,6 +373,16 @@ struct Recent {
     name: String,
     engine: EngineKind,
     opened_ms: u64,
+    /// For a stack: its worktree, ports, networks and volumes (`crate::stacks`). Versions before
+    /// 0.12.0 don't write it and skip it when they read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stack: Option<crate::stacks::StackRecord>,
+}
+
+/// Every stack `apps.json` keeps, on every engine, with its app's name and compose file.
+pub fn recorded_stacks(data_dir: &Path) -> Vec<crate::stacks::Recorded> {
+    let list: Vec<Recent> = crate::persist::load_json(&data_dir.join("apps.json")).unwrap_or_default();
+    list.into_iter().filter_map(|r| Some(crate::stacks::Recorded { record: r.stack?, engine: r.engine, name: r.name, file: r.file })).collect()
 }
 
 pub struct ComposeProvider<'a> {
@@ -393,11 +409,16 @@ impl ComposeProvider<'_> {
         }
     }
 
-    /// Remembers a compose file you opened, so its app is listed even while nothing runs.
+    /// Remembers a compose file you opened, so its app is listed even while nothing runs. A stack's
+    /// record goes with it.
     pub fn remember(&self, project: &Project) {
         let mut list = self.recents();
         list.retain(|r| !(r.engine == self.engine && (r.file.eq_ignore_ascii_case(&project.file) || r.name == project.name)));
-        list.insert(0, Recent { file: project.file.clone(), name: project.name.clone(), engine: self.engine, opened_ms: crate::engine::build::now_ms() });
+        let stack = project.stack.as_ref().map(|s| s.record(project));
+        list.insert(
+            0,
+            Recent { file: project.file.clone(), name: project.name.clone(), engine: self.engine, opened_ms: crate::engine::build::now_ms(), stack },
+        );
         list.truncate(MAX_RECENTS);
         self.write_recents(&list);
     }
@@ -423,11 +444,21 @@ impl AppProvider for ComposeProvider<'_> {
             from_recent: bool,
             /// The file the user opened this app from, if they did.
             recent_file: Option<String>,
+            /// What apps.json keeps about it, when it's a stack.
+            stack: Option<crate::stacks::StackRecord>,
         }
         let mut found: BTreeMap<String, Found> = BTreeMap::new();
         for c in containers {
             let Some(project) = &c.compose_project else { continue };
-            let entry = found.entry(project.clone()).or_insert_with(|| Found { file: None, dir: None, containers: Vec::new(), opened_ms: None, from_recent: false, recent_file: None });
+            let entry = found.entry(project.clone()).or_insert_with(|| Found {
+                file: None,
+                dir: None,
+                containers: Vec::new(),
+                opened_ms: None,
+                from_recent: false,
+                recent_file: None,
+                stack: None,
+            });
             // Compose lists every file it merged, comma-separated; the first is the project's own.
             entry.file = entry.file.take().or_else(|| c.compose_file.as_deref().and_then(|f| crate::engine::parse::compose_files(f).into_iter().next()));
             entry.dir = entry.dir.take().or_else(|| c.compose_dir.clone());
@@ -441,10 +472,12 @@ impl AppProvider for ComposeProvider<'_> {
                 opened_ms: None,
                 from_recent: true,
                 recent_file: None,
+                stack: None,
             });
             entry.opened_ms = Some(recent.opened_ms);
             entry.file.get_or_insert(recent.file.clone());
             entry.from_recent = true;
+            entry.stack = recent.stack;
         }
         let mut list: Vec<AppModel> = found
             .into_iter()
@@ -460,6 +493,15 @@ impl AppProvider for ComposeProvider<'_> {
                 model.file = f.file;
                 model.dir = model.dir.or(f.dir);
                 model.opened_ms = f.opened_ms;
+                // A stack whose file can't be read is still a stack, shown with what apps.json kept.
+                if model.stack.is_none() && project.is_none() {
+                    model.stack = f.stack.as_ref().map(crate::stacks::Stack::recorded);
+                }
+                model.git = match (&model.stack, model.dir.as_deref()) {
+                    (Some(stack), _) => Some(crate::stacks::CheckoutView::of_stack(stack)),
+                    (None, Some(dir)) if project.is_some() => crate::stacks::checkout(dir),
+                    _ => None,
+                };
                 model
             })
             .collect();
@@ -597,6 +639,8 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
         watch: project.map(WatchSpec::from_compose).unwrap_or_default(),
         models,
         kube: None,
+        git: None,
+        stack: project.and_then(|p| p.stack.clone()),
     }
 }
 
@@ -608,6 +652,12 @@ mod tests {
     fn reads_the_app_list_written_by_0_1_0() {
         let list: Vec<Recent> = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/apps.json")).unwrap();
         assert_eq!((list[0].name.as_str(), list[0].engine), ("storefront", EngineKind::Wslc));
+    }
+
+    #[test]
+    fn reads_the_app_list_written_by_0_12_0() {
+        let list: Vec<Recent> = crate::persist::fixtures::load("v0.12.0/apps.json");
+        assert_eq!(list.iter().map(|r| (r.name.as_str(), r.stack.is_some())).collect::<Vec<_>>(), [("shop-feature-cart", true), ("shop", false)]);
     }
 
     fn project(yaml: &str) -> Project {

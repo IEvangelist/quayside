@@ -4,6 +4,7 @@ import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } fro
 import type { CloudLink, CloudNetworks, ConnectOutcome, LinkDraft, MemberResult } from "./cloudnet";
 import type { FeedSpec } from "./logquery";
 import type { AppModelInfo } from "./models";
+import type { Checkout, Stack } from "./stacks";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
@@ -1060,6 +1061,10 @@ export interface AppModel {
   models?: AppModelInfo[];
   /** Where a Kubernetes app lives, and its Services, claims, events and port-forwards. */
   kube?: KubeInfo;
+  /** The git checkout its compose file is in. */
+  git?: Checkout;
+  /** The stack it runs as, when its compose file is in a linked git worktree (`src/lib/stacks.ts`). */
+  stack?: Stack;
 }
 
 export interface KubeServicePort {
@@ -1397,6 +1402,8 @@ export interface ComposeProject {
   files: string[];
   warnings: string[];
   source: string;
+  /** Set when the file runs as a stack of its own (`src/lib/stacks.ts`). */
+  stack?: Stack;
 }
 
 export type BuildStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";

@@ -55,6 +55,18 @@ For organizations that manage Quayside, and for computers without internet.
 - `tools.mirror` sends Quayside's own downloads to an internal mirror, still checked against their checksums.
 - **Export Templates…** and `quayside policy templates` write Group Policy's ADMX and ADML, a macOS profile, a Linux policy file and the MSI's properties for every key, and the MSI now takes them: `msiexec /i Quayside.msi QUAYSIDE_UPDATES_CHANNEL=stable`.
 
+### Parallel stacks
+
+Several branches of one app can run at the same time, each from its own git worktree. Turn on **Parallel stacks** in **Settings** > **Labs**.
+
+- A compose file in a linked git worktree runs as a stack of its own, named after its project and branch, such as `shop-feature-cart`, beside the main checkout's `shop`. It gets its own networks and volumes, and a `container_name` in the file gets the branch added.
+- Each stack gets host ports of its own between 40000 and 48999 that keep their last two digits where they can, so web's 8080 runs on 43080. A stack keeps its ports every time it starts, no two stacks get the same one, and they open on 127.0.0.1. When another program holds one as the stack starts, only that port moves, and the output says to where.
+- Services hear where the others listen through `QUAYSIDE_PORT_<SERVICE>` variables, which the compose file can use too, such as `${QUAYSIDE_PORT_API:-3000}`.
+- The Apps page groups a repository's stacks under it, after its main checkout, each with a **WORKTREE** chip, its branch and each port with the one it moved to. A stack's page lists its worktree, repository and ports, and **Copy Compose Command** copies a `docker compose` command that runs the same stack from a terminal.
+- A stack whose worktree was deleted reads **Worktree missing**, and **Remove Stack and Its Volumes** deletes everything it made.
+- Agents can give `start_app` a path in their worktree to start its stack, and the new `get_stack` tool, in the `stacks` toolset, says where a worktree's stack listens.
+- `samples/shop` is a small app to try it with.
+
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

@@ -5,11 +5,13 @@
  */
 import type {
   ActiveEngine,
+  AppModel,
   AppNote,
   AppOp,
   BuildProgress,
   BuildSpec,
   CompareEvent,
+  ComposeProject,
   DataDisk,
   DataPlace,
   DockerApiStatus,
@@ -1292,12 +1294,12 @@ export const handlers: Record<string, Handler> = {
   },
   kube_forward_start: (a) => kubeForwardStart(a.context, a.namespace, a.target, a.remotePort),
   kube_forward_stop: (a) => kubeForwardStop(a.id),
-  // Apps and watch
-  apps_list: () => (activeKind ? [shopApp(), blogApp(), ...featureApps.flatMap((f) => f.app() ?? [])] : []),
+  // Apps and watch. Features add apps (`apps`), change the list (`appList`) and answer for compose files of their own (`projects`).
+  apps_list: () => (activeKind ? appHooks.reduce((list, hook) => hook(list), [shopApp(), blogApp(), ...featureApps.flatMap((f) => f.app() ?? [])]) : []),
   app_preflight: (a) => preflight(a.file),
-  app_open: (a) => featureApps.find((f) => f.file === a.path)?.project() ?? (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
-  app_load: (a) => featureApps.find((f) => f.file === a.path)?.project() ?? (a.path === BLOG_FILE ? blogProject() : shopProject()),
-  app_profiles_set: (a) => ({ ...(a.path === BLOG_FILE ? blogProject() : shopProject()), activeProfiles: a.profiles as string[] }),
+  app_open: (a) => featureProject(String(a.path)) ?? featureApps.find((f) => f.file === a.path)?.project() ?? (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
+  app_load: (a) => featureProject(String(a.path)) ?? featureApps.find((f) => f.file === a.path)?.project() ?? (a.path === BLOG_FILE ? blogProject() : shopProject()),
+  app_profiles_set: (a) => ({ ...(featureProject(String(a.path)) ?? (a.path === BLOG_FILE ? blogProject() : shopProject())), activeProfiles: a.profiles as string[] }),
   app_forget: noop,
   app_job: (a) => {
     const send = sender<string>(a.onOutput);
@@ -1537,6 +1539,10 @@ const featureModules = import.meta.glob<{
   assists?: Record<string, FeatureAssist>;
   wraps?: Record<string, (base: Handler) => Handler>;
   apps?: FeatureApp[];
+  /** Changes the app list `apps_list` answers: adds apps, or adds to the ones it has. */
+  appList?: (list: AppModel[]) => AppModel[];
+  /** The project for a compose file the shared fixtures don't know; undefined for theirs. */
+  projects?: (path: string) => ComposeProject | undefined;
 }>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
@@ -1546,7 +1552,19 @@ export const undeclaredScenarioPrefixes: string[] = [];
 /** What the open dialog returns, by its title; a picker no feature answers is cancelled. */
 const dialogAnswers: Record<string, () => unknown> = {};
 const featureAssists: Record<string, FeatureAssist> = {};
+const appHooks: ((list: AppModel[]) => AppModel[])[] = [];
+const projectHooks: ((path: string) => ComposeProject | undefined)[] = [];
+/** A feature's project for a compose file, when one answers for it. */
+function featureProject(path: string): ComposeProject | undefined {
+  for (const hook of projectHooks) {
+    const project = hook(path);
+    if (project) return project;
+  }
+  return undefined;
+}
 for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
+  if (mod.appList) appHooks.push(mod.appList);
+  if (mod.projects) projectHooks.push(mod.projects);
   for (const [cmd, handler] of Object.entries(mod.handlers ?? {})) {
     if (cmd in handlers) featureConflicts.push(`${path}: ${cmd}`);
     else handlers[cmd] = handler;
