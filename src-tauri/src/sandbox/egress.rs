@@ -132,11 +132,16 @@ pub fn squid_config(hosts: &[String]) -> EngineResult<Vec<String>> {
     .map(|s| s.to_string())
     .collect();
     if !domains.is_empty() {
-        lines.push(format!("acl allowed_domains dstdomain {}", domains.join(" ")));
+        // -n: a CONNECT to a bare address would otherwise match by its reverse DNS name, which
+        // whoever owns the address chooses.
+        lines.push(format!("acl allowed_domains dstdomain -n {}", domains.join(" ")));
         lines.push("http_access allow allowed_domains".into());
     }
     if !ranges.is_empty() {
-        lines.push(format!("acl allowed_addresses dst {}", ranges.join(" ")));
+        // -n: a range matches only a request that names an address in it. Without it, Squid
+        // resolves a host name and lets it through when any of its addresses is in the range,
+        // then may connect to another of them.
+        lines.push(format!("acl allowed_addresses dst -n {}", ranges.join(" ")));
         lines.push("http_access allow allowed_addresses".into());
     }
     lines.push("http_access deny all".into());
@@ -298,8 +303,8 @@ mod tests {
     fn the_gateway_allows_only_the_list_on_web_ports() {
         let hosts = ["example.com", "www.pypi.org", "*.pypi.org", "*.files.pypi.org", "1.1.1.1/32"].map(String::from);
         let config = squid_config(&hosts).unwrap();
-        assert!(config.contains(&"acl allowed_domains dstdomain example.com .pypi.org".to_string()), "{config:?}");
-        assert!(config.contains(&"acl allowed_addresses dst 1.1.1.1/32".to_string()));
+        assert!(config.contains(&"acl allowed_domains dstdomain -n example.com .pypi.org".to_string()), "{config:?}");
+        assert!(config.contains(&"acl allowed_addresses dst -n 1.1.1.1/32".to_string()));
         assert!(config.contains(&"http_access deny CONNECT !tls_ports".to_string()));
         assert_eq!(config.last().map(String::as_str), Some("http_access deny all"), "anything not listed is refused");
         let deny = config.iter().position(|l| l == "http_access deny !safe_ports").unwrap();

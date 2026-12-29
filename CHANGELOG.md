@@ -358,6 +358,7 @@ Dev containers from VS Code and the Dev Container CLI now show on the Apps page 
 - A link to a Settings section, such as **Settings > Registries** from another page, lands on that section when the sections above it finish loading after the page scrolled. On a busy computer it used to stop short, partway through **About**.
 - **Trust and Test Again** in **Add a Remote Engine** always tests again. Pressed while the first test was still finishing, it trusted the host key and then did nothing more.
 - A table column dragged wider than its table scrolls the table sideways. The table used to grow past the window's edge, out of reach.
+- A sandbox's network allowlist lets a connection through only by a listed name, or by an address written in a listed range. Its gateway used to accept a bare address whose reverse DNS name was on the list, and a host name with any of its addresses in a listed range, which whoever controls that name or address can arrange.
 
 ### Other changes
 

@@ -2211,7 +2211,7 @@ pub(crate) mod tests {
         let gateway = backend.args_spec(&gateway_spec(&s).unwrap().unwrap(), false).unwrap();
         assert_eq!(gateway[0], "create");
         assert!(gateway.windows(2).any(|w| w == ["--network", outer_network(&s.id).as_str()]));
-        assert!(gateway.iter().any(|a| a == "acl allowed_domains dstdomain github.com"), "{gateway:?}");
+        assert!(gateway.iter().any(|a| a == "acl allowed_domains dstdomain -n github.com"), "{gateway:?}");
         assert!(!gateway.iter().any(|a| a == "--runtime"), "the gateway runs outside the sandbox's kernel");
 
         let apple = Sandbox { engine: EngineKind::Apple, runtime: None, isolation: IsolationKind::AppleVm, network: Network::Off, ..s.clone() };
