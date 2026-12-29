@@ -98,6 +98,7 @@ fn container(name: &str, app: Option<(&str, &str)>, upstream: SocketAddr) -> Con
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     }
 }
 
