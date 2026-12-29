@@ -32,11 +32,11 @@ import { api, type OciEntry, type Referrer, type ReferrerCategory, type Referrer
 import { useActivity } from "../lib/activity";
 import { type ColumnSpec, useColumnLayout } from "../lib/columns";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, pluralize, shortId } from "../lib/format";
+import { formatBytes, shortId } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { Lamp } from "../components/status";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { buildOf, fit, fitLamp, fitWord, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
 
 /** Blobs the view opens whole; matches `MAX_BLOB` in layers/oci.rs. */
@@ -51,6 +51,8 @@ export function parseReference(reference: string) {
   return colon > slash ? { repository: reference.slice(0, colon), tag: reference.slice(colon + 1), digest: null } : { repository: reference, tag: "latest", digest: null };
 }
 
+// Registries by their names.
+// i18n-ignore-start
 const REGISTRY_LABELS: [string, string][] = [
   ["quay.io/", "Quay"],
   ["mcr.microsoft.com/", "Microsoft"],
@@ -61,48 +63,98 @@ function registryLabel(repository: string) {
   const host = repository.split("/")[0];
   return known ?? (repository.includes("/") && /[.:]/.test(host) && host !== "docker.io" ? host : "Docker Hub");
 }
+// i18n-ignore-end
 const shortName = (repository: string) => repository.replace(/^(quay\.io|mcr\.microsoft\.com|ghcr\.io|docker\.io)\//, "").replace(/^library\//, "");
 
-const MEDIA_LABELS: Record<string, string> = {
-  "application/vnd.oci.image.index.v1+json": "OCI index",
-  "application/vnd.docker.distribution.manifest.list.v2+json": "Docker manifest list",
-  "application/vnd.oci.image.manifest.v1+json": "OCI manifest",
-  "application/vnd.docker.distribution.manifest.v2+json": "Docker manifest",
-  "application/vnd.oci.image.config.v1+json": "OCI config",
-  "application/vnd.docker.container.image.v1+json": "Docker config",
-  "application/vnd.oci.empty.v1+json": "Empty",
-  "application/vnd.in-toto+json": "in-toto statement",
+type MediaKind = "ociIndex" | "dockerList" | "ociManifest" | "dockerManifest" | "ociConfig" | "dockerConfig" | "empty" | "statement";
+
+const MEDIA_KINDS: Partial<Record<string, MediaKind>> = {
+  "application/vnd.oci.image.index.v1+json": "ociIndex",
+  "application/vnd.docker.distribution.manifest.list.v2+json": "dockerList",
+  "application/vnd.oci.image.manifest.v1+json": "ociManifest",
+  "application/vnd.docker.distribution.manifest.v2+json": "dockerManifest",
+  "application/vnd.oci.image.config.v1+json": "ociConfig",
+  "application/vnd.docker.container.image.v1+json": "dockerConfig",
+  "application/vnd.oci.empty.v1+json": "empty",
+  "application/vnd.in-toto+json": "statement",
 };
 
 /** A short, readable name for a media type; the full type goes in a tooltip. */
-export function mediaLabel(mediaType: string) {
-  if (MEDIA_LABELS[mediaType]) return MEDIA_LABELS[mediaType];
+export function mediaLabel(t: Translate, mediaType: string) {
+  switch (MEDIA_KINDS[mediaType]) {
+    case "ociIndex":
+      return t("explore.manifest.media.ociIndex", "OCI index");
+    case "dockerList":
+      return t("explore.manifest.media.dockerList", "Docker manifest list");
+    case "ociManifest":
+      return t("explore.manifest.media.ociManifest", "OCI manifest");
+    case "dockerManifest":
+      return t("explore.manifest.media.dockerManifest", "Docker manifest");
+    case "ociConfig":
+      return t("explore.manifest.media.ociConfig", "OCI config");
+    case "dockerConfig":
+      return t("explore.manifest.media.dockerConfig", "Docker config");
+    case "empty":
+      return t("explore.manifest.media.empty", "Empty");
+    case "statement":
+      return t("explore.manifest.media.statement", "in-toto statement");
+  }
   const layer = /^application\/vnd\.(?:oci\.image\.layer\.v1\.tar|docker\.image\.rootfs\.(?:foreign\.)?diff\.tar)(?:[.+](\w+))?/.exec(mediaType);
-  if (layer) return layer[1] ? `Layer (${layer[1]})` : "Layer (tar)";
-  return mediaType || "Unknown";
+  if (layer) return t("explore.manifest.media.layer", "Layer ({{format}})", { format: layer[1] ?? "tar" });
+  return mediaType || t("explore.manifest.media.unknown", "Unknown");
 }
 
 /** A manifest for a runnable image, rather than an artifact such as a signature or attestation. */
 const isImage = (m: RegistryManifest) => m.kind === "index" || (m.config?.kind === "config" && !m.artifactType && m.layers.every((l) => l.kind === "layer"));
 
-function kindLabel(m: RegistryManifest) {
-  if (m.kind === "index") return m.mediaType.includes("docker") ? "Manifest list" : "Image index";
-  return isImage(m) ? "Image manifest" : "Artifact";
+/** What a document is, for the messages that name it: a manifest list, an image index or manifest, or an artifact. */
+type DocumentKind = "list" | "index" | "image" | "artifact" | "manifest";
+function documentKind(m: RegistryManifest | undefined): DocumentKind {
+  if (!m) return "manifest";
+  if (m.kind === "index") return m.mediaType.includes("docker") ? "list" : "index";
+  return isImage(m) ? "image" : "artifact";
 }
 
-const CATEGORIES: Record<ReferrerCategory, { label: string; icon: LucideIcon }> = {
-  signature: { label: "Signature", icon: Signature },
-  sbom: { label: "SBOM", icon: ScrollText },
-  attestation: { label: "Attestation", icon: BadgeCheck },
-  other: { label: "Artifact", icon: File },
-};
+function kindLabel(t: Translate, m: RegistryManifest) {
+  switch (documentKind(m)) {
+    case "list":
+      return t("explore.manifest.kind.list", "Manifest list");
+    case "index":
+      return t("explore.manifest.kind.index", "Image index");
+    case "image":
+      return t("explore.manifest.kind.image", "Image manifest");
+    default:
+      return t("explore.manifest.kind.artifact", "Artifact");
+  }
+}
 
-const FOUND: Record<ReferrerFound, string> = {
-  api: "Referrers API",
-  tagSchema: "Referrers tag",
-  cosignTag: "Cosign tag",
-  index: "Image index",
-};
+const CATEGORY_ICONS: Record<ReferrerCategory, LucideIcon> = { signature: Signature, sbom: ScrollText, attestation: BadgeCheck, other: File };
+
+function categoryLabel(t: Translate, category: ReferrerCategory) {
+  switch (category) {
+    case "signature":
+      return t("explore.manifest.category.signature", "Signature");
+    case "sbom":
+      return "SBOM"; // i18n-ignore: an abbreviation, the same in every language
+    case "attestation":
+      return t("explore.manifest.category.attestation", "Attestation");
+    default:
+      return t("explore.manifest.category.artifact", "Artifact");
+  }
+}
+
+function foundLabel(t: Translate, found: ReferrerFound) {
+  switch (found) {
+    case "api":
+      return t("explore.manifest.found.api", "Referrers API");
+    case "tagSchema":
+      return t("explore.manifest.found.tagSchema", "Referrers tag");
+    case "cosignTag":
+      return t("explore.manifest.found.cosignTag", "Cosign tag");
+    case "index":
+      return t("explore.manifest.found.index", "Image index");
+  }
+}
 
 // ───────────── Links between documents ─────────────
 
@@ -113,16 +165,20 @@ const blobHref = (reference: string, digest: string, mediaType: string) =>
 const filesHref = (repository: string, digest: string, layer: number) => `/explore/files?ref=${encodeURIComponent(`${repository}@${digest}`)}&layer=${layer}`;
 
 /** Where each digest in a document leads: manifests to their view, configs and small blobs to theirs, layers to their files. */
-function documentLinks(m: RegistryManifest, repository: string): Map<string, { href: string; label: string }> {
+function documentLinks(t: Translate, m: RegistryManifest, repository: string): Map<string, { href: string; label: string }> {
   const links = new Map<string, { href: string; label: string }>();
   const pinned = `${repository}@${m.digest}`;
-  for (const e of m.manifests) links.set(e.digest, { href: manifestHref(repository, e.digest, m.kind === "index" ? m.digest : null), label: e.platform ? `Open the ${e.platform} manifest` : "Open this manifest" });
-  if (m.subject) links.set(m.subject.digest, { href: manifestHref(repository, m.subject.digest), label: "Open the subject" });
-  if (m.config) links.set(m.config.digest, { href: blobHref(pinned, m.config.digest, m.config.mediaType), label: "Open the config" });
+  for (const e of m.manifests)
+    links.set(e.digest, {
+      href: manifestHref(repository, e.digest, m.kind === "index" ? m.digest : null),
+      label: e.platform ? t("explore.manifest.link.platform", "Open the {{platform}} manifest", { platform: e.platform }) : t("explore.manifest.link.manifest", "Open this manifest"),
+    });
+  if (m.subject) links.set(m.subject.digest, { href: manifestHref(repository, m.subject.digest), label: t("explore.manifest.link.subject", "Open the subject") });
+  if (m.config) links.set(m.config.digest, { href: blobHref(pinned, m.config.digest, m.config.mediaType), label: t("explore.manifest.link.config", "Open the config") });
   const image = isImage(m);
   m.layers.forEach((l, i) => {
-    if (l.kind === "layer" && image) links.set(l.digest, { href: filesHref(repository, m.digest, i + 1), label: `Browse the files in layer ${i + 1}` });
-    else if (l.kind !== "layer" && l.size <= MAX_BLOB) links.set(l.digest, { href: blobHref(pinned, l.digest, l.mediaType), label: "Open this blob" });
+    if (l.kind === "layer" && image) links.set(l.digest, { href: filesHref(repository, m.digest, i + 1), label: t("explore.manifest.link.layerFiles", "Browse the files in layer {{n}}", { n: i + 1 }) });
+    else if (l.kind !== "layer" && l.size <= MAX_BLOB) links.set(l.digest, { href: blobHref(pinned, l.digest, l.mediaType), label: t("explore.manifest.link.blob", "Open this blob") });
   });
   return links;
 }
@@ -130,6 +186,7 @@ function documentLinks(m: RegistryManifest, repository: string): Map<string, { h
 const LINKED_KEYS = new Set(["digest", "vnd.docker.reference.digest"]);
 
 function DigestLink({ digest, href, label }: { digest: string; href: string | null; label?: string }) {
+  const t = useT();
   return (
     <span className="oci-digest">
       {href ? (
@@ -141,20 +198,21 @@ function DigestLink({ digest, href, label }: { digest: string; href: string | nu
           {shortId(digest)}
         </span>
       )}
-      <CopyButton value={digest} label="Copy digest" />
+      <CopyButton value={digest} label={t("explore.manifest.digestLink.copyDigest", "Copy digest")} />
     </span>
   );
 }
 
 function Verified({ verified }: { verified: boolean }) {
+  const t = useT();
   return verified ? (
-    <MetaItem title="Quayside checked that the SHA-256 of what the registry sent matches its digest.">
+    <MetaItem title={t("explore.manifest.verified.quaysideCheckedSha256", "Quayside checked that the SHA-256 of what the registry sent matches its digest.")}>
       <span className="oci-verified">
-        <ShieldCheck size={14} aria-hidden="true" /> Verified
+        <ShieldCheck size={14} aria-hidden="true" /> {t("explore.manifest.verified.verified", "Verified")}
       </span>
     </MetaItem>
   ) : (
-    <MetaItem title="The registry didn't name a digest to check against, so Quayside computed it from what it sent.">Digest computed</MetaItem>
+    <MetaItem title={t("explore.manifest.verified.registryDidntNameDigest", "The registry didn't name a digest to check against, so Quayside computed it from what it sent.")}>{t("explore.manifest.verified.digestComputed", "Digest computed")}</MetaItem>
   );
 }
 
@@ -202,44 +260,56 @@ interface PlatformRow {
   attestations: number;
 }
 
-const PLATFORM_COLUMNS: readonly Column<PlatformRow>[] = [
+const platformColumnsFor = (t: Translate): readonly Column<PlatformRow>[] => [
   {
     id: "platform",
-    label: "Platform",
+    label: t("explore.manifest.platforms.column.platform", "Platform"),
     min: 120,
     max: 240,
     grow: 1,
-    text: (r) => (r.platform ? `${r.platform}${r.entry.osVersion ? ` ${r.entry.osVersion}` : ""}` : "No platform"),
+    text: (r) => (r.platform ? `${r.platform}${r.entry.osVersion ? ` ${r.entry.osVersion}` : ""}` : t("explore.manifest.platforms.none", "No platform")),
     render: (r) => (
       <span className="cell-primary">
-        <span className="cell-title mono">{r.platform ?? <span className="subtle">No platform</span>}</span>
+        <span className="cell-title mono">{r.platform ?? <span className="subtle">{t("explore.manifest.platforms.none", "No platform")}</span>}</span>
         {r.entry.osVersion && <OsVersion version={r.entry.osVersion} />}
       </span>
     ),
   },
-  { id: "digest", label: "Digest", min: 150, keep: true, text: (r) => r.entry.digest, render: (r) => <DigestLink digest={r.entry.digest} href={r.href} label={r.platform ? `Open the ${r.platform} manifest` : undefined} /> },
+  {
+    id: "digest",
+    label: t("explore.manifest.platforms.column.digest", "Digest"),
+    min: 150,
+    keep: true,
+    text: (r) => r.entry.digest,
+    render: (r) => <DigestLink digest={r.entry.digest} href={r.href} label={r.platform ? t("explore.manifest.link.platform", "Open the {{platform}} manifest", { platform: r.platform }) : undefined} />,
+  },
   {
     id: "type",
-    label: "Type",
+    label: t("explore.manifest.platforms.column.type", "Type"),
     min: 110,
     max: 220,
     hide: 2,
     text: (r) => r.entry.mediaType,
     render: (r) => (
       <span className="muted truncate" title={r.entry.mediaType}>
-        {r.entry.artifactType ? mediaLabel(r.entry.artifactType) : mediaLabel(r.entry.mediaType)}
+        {r.entry.artifactType ? mediaLabel(t, r.entry.artifactType) : mediaLabel(t, r.entry.mediaType)}
       </span>
     ),
   },
   {
     id: "attested",
-    label: "Attestations",
+    label: t("explore.manifest.platforms.column.attestations", "Attestations"),
     min: 96,
     hide: 1,
     keep: true,
-    render: (r) => (r.attestations ? <span className="muted">{pluralize(r.attestations, "attestation")}</span> : <span className="subtle">—</span>),
+    render: (r) =>
+      r.attestations ? (
+        <span className="muted">{t("explore.manifest.platforms.attestations", { one: "{{count}} attestation", other: "{{count}} attestations" }, { count: r.attestations })}</span>
+      ) : (
+        <span className="subtle">—</span>
+      ),
   },
-  { id: "size", label: "Manifest", className: "col-size", min: 72, hide: 3, keep: true, render: (r) => <span className="muted num">{formatBytes(r.entry.size)}</span> },
+  { id: "size", label: t("explore.manifest.platforms.column.size", "Manifest"), className: "col-size", min: 72, hide: 3, keep: true, render: (r) => <span className="muted num">{formatBytes(r.entry.size)}</span> },
 ];
 
 /** A Windows platform's build, under its name. */
@@ -281,7 +351,8 @@ function withFit(h: HostFit, t: Translate): readonly Column<PlatformRow>[] {
       );
     },
   };
-  return [PLATFORM_COLUMNS[0], column, ...PLATFORM_COLUMNS.slice(1)];
+  const columns = platformColumnsFor(t);
+  return [columns[0], column, ...columns.slice(1)];
 }
 
 interface PartRow {
@@ -291,12 +362,12 @@ interface PartRow {
   entry: OciEntry;
 }
 
-const PART_COLUMNS: readonly Column<PartRow>[] = [
-  { id: "role", label: "Part", min: 96, max: 160, keep: true, text: (r) => r.role, render: (r) => <span className="cell-title">{r.role}</span> },
-  { id: "digest", label: "Digest", min: 150, keep: true, text: (r) => r.entry.digest, render: (r) => <DigestLink digest={r.entry.digest} href={r.href} label={r.role} /> },
+const partColumnsFor = (t: Translate): readonly Column<PartRow>[] => [
+  { id: "role", label: t("explore.manifest.parts.column.part", "Part"), min: 96, max: 160, keep: true, text: (r) => r.role, render: (r) => <span className="cell-title">{r.role}</span> },
+  { id: "digest", label: t("explore.manifest.parts.column.digest", "Digest"), min: 150, keep: true, text: (r) => r.entry.digest, render: (r) => <DigestLink digest={r.entry.digest} href={r.href} label={r.role} /> },
   {
     id: "type",
-    label: "Type",
+    label: t("explore.manifest.parts.column.type", "Type"),
     min: 110,
     max: 320,
     grow: 1,
@@ -306,13 +377,13 @@ const PART_COLUMNS: readonly Column<PartRow>[] = [
       const predicate = r.entry.annotations["in-toto.io/predicate-type"];
       return (
         <span className="muted truncate" title={predicate ? `${r.entry.mediaType} · ${predicate}` : r.entry.mediaType}>
-          {mediaLabel(r.entry.mediaType)}
+          {mediaLabel(t, r.entry.mediaType)}
           {predicate && ` · ${predicate.replace(/^https?:\/\//, "")}`}
         </span>
       );
     },
   },
-  { id: "size", label: "Size", className: "col-size", min: 72, keep: true, render: (r) => <span className="muted num">{formatBytes(r.entry.size)}</span> },
+  { id: "size", label: t("explore.manifest.parts.column.size", "Size"), className: "col-size", min: 72, keep: true, render: (r) => <span className="muted num">{formatBytes(r.entry.size)}</span> },
 ];
 
 interface ReferrerRow {
@@ -321,39 +392,39 @@ interface ReferrerRow {
   referrer: Referrer;
 }
 
-const REFERRER_COLUMNS: readonly Column<ReferrerRow>[] = [
+const referrerColumnsFor = (t: Translate): readonly Column<ReferrerRow>[] => [
   {
     id: "kind",
-    label: "Kind",
+    label: t("explore.manifest.referrers.column.kind", "Kind"),
     min: 120,
     keep: true,
-    text: (r) => CATEGORIES[r.referrer.category].label,
+    text: (r) => categoryLabel(t, r.referrer.category),
     render: (r) => {
-      const { label, icon: Icon } = CATEGORIES[r.referrer.category];
+      const Icon = CATEGORY_ICONS[r.referrer.category];
       return (
         <span className="cell-title oci-category">
           <Icon size={14} aria-hidden="true" />
-          {label}
+          {categoryLabel(t, r.referrer.category)}
         </span>
       );
     },
   },
   {
     id: "type",
-    label: "Artifact type",
+    label: t("explore.manifest.referrers.column.type", "Artifact type"),
     min: 140,
     max: 380,
     grow: 1,
     text: (r) => r.referrer.artifactType ?? r.referrer.mediaType,
     render: (r) => (
       <span className="mono muted truncate" title={r.referrer.artifactType ?? r.referrer.mediaType}>
-        {r.referrer.artifactType ?? r.referrer.tag ?? mediaLabel(r.referrer.mediaType)}
+        {r.referrer.artifactType ?? r.referrer.tag ?? mediaLabel(t, r.referrer.mediaType)}
       </span>
     ),
   },
   {
     id: "created",
-    label: "Created",
+    label: t("explore.manifest.referrers.column.created", "Created"),
     className: "col-created",
     min: 96,
     hide: 2,
@@ -364,32 +435,58 @@ const REFERRER_COLUMNS: readonly Column<ReferrerRow>[] = [
       </span>
     ),
   },
-  { id: "digest", label: "Digest", min: 150, keep: true, text: (r) => r.referrer.digest, render: (r) => <DigestLink digest={r.referrer.digest} href={r.href} label={`Open this ${CATEGORIES[r.referrer.category].label.toLowerCase()}`} /> },
-  { id: "found", label: "Found in", min: 110, hide: 1, keep: true, render: (r) => <span className="muted">{FOUND[r.referrer.found]}</span> },
+  {
+    id: "digest",
+    label: t("explore.manifest.referrers.column.digest", "Digest"),
+    min: 150,
+    keep: true,
+    text: (r) => r.referrer.digest,
+    render: (r) => (
+      <DigestLink
+        digest={r.referrer.digest}
+        href={r.href}
+        label={t("explore.manifest.referrers.open", { signature: "Open this signature", sbom: "Open this sbom", attestation: "Open this attestation", other: "Open this artifact" }, { select: r.referrer.category })}
+      />
+    ),
+  },
+  { id: "found", label: t("explore.manifest.referrers.column.found", "Found in"), min: 110, hide: 1, keep: true, render: (r) => <span className="muted">{foundLabel(t, r.referrer.found)}</span> },
 ];
 
 // ───────────── Referrers ─────────────
 
-function ReferrersPanel({ repository, digest, index, what }: { repository: string; digest: string; index: string | null; what: string }) {
+function ReferrersPanel({ repository, digest, index, kind }: { repository: string; digest: string; index: string | null; kind: DocumentKind }) {
+  const t = useT();
   const referrers = useReferrers(repository, digest, index);
-  if (referrers.isPending) return <SkeletonRows rows={3} label="Looking for signatures, SBOMs and attestations" />;
+  const columns = useMemo(() => referrerColumnsFor(t), [t]);
+  if (referrers.isPending) return <SkeletonRows rows={3} label={t("explore.manifest.referrersPanel.lookingSignaturesSbomsAttestations", "Looking for signatures, SBOMs and attestations")} />;
   if (referrers.error)
     return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't list what refers to this">
+      <Banner tone="danger" icon={TriangleExclamationPoint} title={t("explore.manifest.referrersPanel.couldntListWhatRefers", "Couldn't list what refers to this")}>
         {referrers.error.message}
       </Banner>
     );
   const { source, items } = referrers.data;
   const how =
     source === "api"
-      ? "The registry listed these through its referrers API."
+      ? t("explore.manifest.referrersPanel.registryListedThroughReferrers", "The registry listed these through its referrers API.")
       : source === "tagSchema"
-        ? `This registry has no referrers API, so these come from its ${digest.replace(":", "-").slice(0, 19)}… tag, as the OCI spec describes.`
+        ? t("explore.manifest.referrersPanel.registryHasNoReferrersApi", "This registry has no referrers API, so these come from its {{tag}}… tag, as the OCI spec describes.", { tag: digest.replace(":", "-").slice(0, 19) })
         : null;
   if (items.length === 0)
     return (
-      <EmptyState art={<Signature size={36} className="subtle" />} title="Nothing refers to this yet">
-        {`No signatures, SBOMs or attestations point at this ${what}.`} {source === null && "The registry has no referrers API, and no fallback tag or cosign tags either."}
+      <EmptyState art={<Signature size={36} className="subtle" />} title={t("explore.manifest.referrersPanel.nothingRefersYet", "Nothing refers to this yet")}>
+        {t(
+          "explore.manifest.referrersPanel.none",
+          {
+            list: "No signatures, SBOMs or attestations point at this manifest list.",
+            index: "No signatures, SBOMs or attestations point at this image index.",
+            image: "No signatures, SBOMs or attestations point at this image manifest.",
+            artifact: "No signatures, SBOMs or attestations point at this artifact.",
+            other: "No signatures, SBOMs or attestations point at this manifest.",
+          },
+          { select: kind },
+        )}{" "}
+        {source === null && t("explore.manifest.referrersPanel.registryHasNoReferrers", "The registry has no referrers API, and no fallback tag or cosign tags either.")}
       </EmptyState>
     );
   const rows = items.map((r) => ({ id: r.digest, href: manifestHref(repository, r.digest), referrer: r }));
@@ -399,11 +496,34 @@ function ReferrersPanel({ repository, digest, index, what }: { repository: strin
       {how && <p className="muted oci-note">{how}</p>}
       {signed && (
         <p className="muted oci-note">
-          Quayside lists and shows signatures but doesn't check them against a key or identity. To verify one, run <code className="mono">cosign verify</code> or{" "}
-          <code className="mono">notation verify</code> with the signer's key or certificate identity.
+          <T
+            id="explore.manifest.referrersPanel.unverified"
+            message="Quayside lists and shows signatures but doesn't check them against a key or identity. To verify one, run {{cosign}} or {{notation}} with the signer's key or certificate identity."
+            values={{
+              // i18n-ignore-start: commands
+              cosign: <code className="mono">cosign verify</code>,
+              notation: <code className="mono">notation verify</code>,
+              // i18n-ignore-end
+            }}
+          />
         </p>
       )}
-      <DataTable name="explore-referrers" label={`Signatures, SBOMs and attestations for ${what}`} columns={REFERRER_COLUMNS} rows={rows} />
+      <DataTable
+        name="explore-referrers"
+        label={t(
+          "explore.manifest.referrersPanel.tableFor",
+          {
+            list: "Signatures, SBOMs and attestations for manifest list",
+            index: "Signatures, SBOMs and attestations for image index",
+            image: "Signatures, SBOMs and attestations for image manifest",
+            artifact: "Signatures, SBOMs and attestations for artifact",
+            other: "Signatures, SBOMs and attestations for manifest",
+          },
+          { select: kind },
+        )}
+        columns={columns}
+        rows={rows}
+      />
     </div>
   );
 }
@@ -422,13 +542,14 @@ function useReferrers(repository: string, digest: string, index: string | null) 
 
 /** A registry document by tag or digest: an index, a manifest, or (with `blob`) a config or other small blob. */
 export function ExploreManifestPage() {
+  const t = useT();
   const [params] = useSearchParams();
   const reference = params.get("ref") ?? "";
   const blob = params.get("blob");
   if (!reference) {
     return (
       <div className="page">
-        <EmptyState title="Choose an image to inspect">Open a repository in Explore, then choose View Manifest on one of its tags.</EmptyState>
+        <EmptyState title={t("explore.manifest.chooseImageInspect", "Choose an image to inspect")}>{t("explore.manifest.openRepositoryExploreChoose", "Open a repository in Explore, then choose View Manifest on one of its tags.")}</EmptyState>
       </div>
     );
   }
@@ -437,11 +558,12 @@ export function ExploreManifestPage() {
 }
 
 function Crumbs({ repository, current, parent }: { repository: string; current: string; parent?: { label: string; href: string } }) {
+  const t = useT();
   return (
     <div className="detail-crumbs">
       <Breadcrumbs className="breadcrumbs">
         <Breadcrumb>
-          <Link href="/explore">Explore</Link>
+          <Link href="/explore">{t("explore.manifest.crumbs.explore", "Explore")}</Link>
         </Breadcrumb>
         <Breadcrumb>
           <Link href={`/explore/repo?name=${encodeURIComponent(repository)}&tab=tags`}>{shortName(repository)}</Link>
@@ -489,7 +611,8 @@ function ManifestPage({ reference }: { reference: string }) {
     retry: false,
   });
   const m = manifest.data;
-  const links = useMemo(() => (m ? documentLinks(m, repository) : new Map<string, { href: string; label: string }>()), [m, repository]);
+  const t = useT();
+  const links = useMemo(() => (m ? documentLinks(t, m, repository) : new Map<string, { href: string; label: string }>()), [t, m, repository]);
   const linker = useCallback<JsonLinker>(
     (value, key) => {
       const target = key && LINKED_KEYS.has(key) ? links.get(value) : undefined;
@@ -505,8 +628,8 @@ function ManifestPage({ reference }: { reference: string }) {
   const referrers = useReferrers(repository, m?.digest ?? "", index);
   const referrerCount = m && referrers.data ? referrers.data.items.length : null;
   const windowsHost = useWindowsHost(useWindowsOn()).data;
-  const t = useT();
-  const platformColumns = useMemo(() => (windowsHost ? withFit(windowsHost, t) : PLATFORM_COLUMNS), [windowsHost, t]);
+  const platformColumns = useMemo(() => (windowsHost ? withFit(windowsHost, t) : platformColumnsFor(t)), [windowsHost, t]);
+  const partColumns = useMemo(() => partColumnsFor(t), [t]);
 
   const crumb = tag ?? shortId(asked ?? "");
   if (manifest.error)
@@ -516,7 +639,11 @@ function ManifestPage({ reference }: { reference: string }) {
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={`Couldn't read ${shortName(repository)}${tag ? `:${tag}` : ""} from the registry`}
+          title={
+            tag
+              ? t("explore.manifest.manifestPage.couldntReadTag", "Couldn't read {{repository}}:{{tag}} from the registry", { repository: shortName(repository), tag })
+              : t("explore.manifest.manifestPage.couldntRead", "Couldn't read {{repository}} from the registry", { repository: shortName(repository) })
+          }
           actions={<RunDoctorButton target={imageTarget(repository)} message={manifest.error.message} />}
         >
           {manifest.error.message}
@@ -529,7 +656,7 @@ function ManifestPage({ reference }: { reference: string }) {
   const pinned = m ? `${repository}@${m.digest}` : reference;
   const defaultView = isIndex ? "platforms" : "contents";
   const view = params.get("view") ?? defaultView;
-  const what = m ? kindLabel(m).toLowerCase() : "manifest";
+  const kind = documentKind(m);
   const created = m?.annotations["org.opencontainers.image.created"];
   const source = m?.annotations["org.opencontainers.image.source"];
   const revision = m?.annotations["org.opencontainers.image.revision"];
@@ -538,8 +665,13 @@ function ManifestPage({ reference }: { reference: string }) {
   const platformRows: PlatformRow[] = (m?.manifests ?? []).filter((e) => !e.describes).map((e) => ({ id: e.digest, href: links.get(e.digest)?.href ?? null, platform: e.platform, entry: e, attestations: attestationsFor(e.digest) }));
   const partRows: PartRow[] = m
     ? [
-        ...(m.config ? [{ id: `config:${m.config.digest}`, href: links.get(m.config.digest)?.href ?? null, role: "Config", entry: m.config }] : []),
-        ...m.layers.map((l, i) => ({ id: `layer:${i}`, href: links.get(l.digest)?.href ?? null, role: `${l.kind === "layer" ? "Layer" : "Blob"} ${i + 1}`, entry: l })),
+        ...(m.config ? [{ id: `config:${m.config.digest}`, href: links.get(m.config.digest)?.href ?? null, role: t("explore.manifest.manifestPage.config", "Config"), entry: m.config }] : []),
+        ...m.layers.map((l, i) => ({
+          id: `layer:${i}`,
+          href: links.get(l.digest)?.href ?? null,
+          role: l.kind === "layer" ? t("explore.manifest.manifestPage.layerN", "Layer {{n}}", { n: i + 1 }) : t("explore.manifest.manifestPage.blobN", "Blob {{n}}", { n: i + 1 }),
+          entry: l,
+        })),
       ]
     : [];
 
@@ -557,10 +689,16 @@ function ManifestPage({ reference }: { reference: string }) {
           status={
             <>
               <span>{registryLabel(repository)}</span>
-              {m && <MetaItem>{kindLabel(m)}</MetaItem>}
-              {m && isIndex && <MetaItem>{pluralize(platformRows.length, "platform")}</MetaItem>}
-              {m && !isIndex && <MetaItem>{pluralize(m.layers.length, image ? "layer" : "blob")}</MetaItem>}
-              {m && !isIndex && m.layersSize > 0 && <MetaItem>{image ? `${formatBytes(m.layersSize)} compressed` : formatBytes(m.layersSize)}</MetaItem>}
+              {m && <MetaItem>{kindLabel(t, m)}</MetaItem>}
+              {m && isIndex && <MetaItem>{t("explore.manifest.manifestPage.platformCount", { one: "{{count}} platform", other: "{{count}} platforms" }, { count: platformRows.length })}</MetaItem>}
+              {m && !isIndex && (
+                <MetaItem>
+                  {image
+                    ? t("explore.manifest.manifestPage.layerCount", { one: "{{count}} layer", other: "{{count}} layers" }, { count: m.layers.length })
+                    : t("explore.manifest.manifestPage.blobCount", { one: "{{count}} blob", other: "{{count}} blobs" }, { count: m.layers.length })}
+                </MetaItem>
+              )}
+              {m && !isIndex && m.layersSize > 0 && <MetaItem>{image ? t("explore.manifest.manifestPage.compressed", "{{size}} compressed", { size: formatBytes(m.layersSize) }) : formatBytes(m.layersSize)}</MetaItem>}
               {m && <Verified verified={m.verified} />}
             </>
           }
@@ -568,57 +706,63 @@ function ManifestPage({ reference }: { reference: string }) {
             m && image ? (
               <>
                 <Button icon={FolderTree} onPress={() => navigate(`/explore/files?ref=${encodeURIComponent(isIndex ? reference : pinned)}`)}>
-                  Browse Files
+                  {t("explore.manifest.manifestPage.browseFiles", "Browse Files")}
                 </Button>
                 <Button variant="primary" icon={Download} onPress={() => (pull(engine, tag ? reference : pinned), setActivityOpen(true))}>
-                  Pull
+                  {t("explore.manifest.manifestPage.pull", "Pull")}
                 </Button>
               </>
             ) : null
           }
         />
         {m ? (
-          <Facts label={`About this ${what}`}>
-            <Fact icon={Fingerprint} label="Digest" wide action={<CopyButton value={m.digest} label="Copy digest" />}>
+          <Facts
+            label={t(
+              "explore.manifest.manifestPage.about",
+              { list: "About this manifest list", index: "About this image index", image: "About this image manifest", artifact: "About this artifact", other: "About this manifest" },
+              { select: kind },
+            )}
+          >
+            <Fact icon={Fingerprint} label={t("explore.manifest.manifestPage.digest", "Digest")} wide action={<CopyButton value={m.digest} label={t("explore.manifest.manifestPage.copyDigest", "Copy digest")} />}>
               <span className="mono truncate fact-line" title={m.digest} translate="no">
                 {m.digest}
               </span>
             </Fact>
-            <Fact icon={Braces} label="Media type" wide={m.mediaType.length > 36}>
+            <Fact icon={Braces} label={t("explore.manifest.manifestPage.mediaType", "Media type")} wide={m.mediaType.length > 36}>
               <span className="mono truncate fact-line" title={m.mediaType} translate="no">
                 {m.mediaType}
               </span>
             </Fact>
             {m.artifactType && (
-              <Fact icon={Package} label="Artifact type" wide={m.artifactType.length > 36}>
+              <Fact icon={Package} label={t("explore.manifest.manifestPage.artifactType", "Artifact type")} wide={m.artifactType.length > 36}>
                 <span className="mono truncate fact-line" title={m.artifactType} translate="no">
                   {m.artifactType}
                 </span>
               </Fact>
             )}
             {m.subject && (
-              <Fact icon={Link2} label="Refers to" action={<CopyButton value={m.subject.digest} label="Copy digest" />}>
+              <Fact icon={Link2} label={t("explore.manifest.manifestPage.refers", "Refers to")} action={<CopyButton value={m.subject.digest} label={t("explore.manifest.manifestPage.copyDigest", "Copy digest")} />}>
                 <Link className="cell-link mono" href={manifestHref(repository, m.subject.digest)}>
                   {shortId(m.subject.digest)}
                 </Link>
               </Fact>
             )}
             {created && (
-              <Fact icon={Calendar} label="Created">
+              <Fact icon={Calendar} label={t("explore.manifest.manifestPage.created", "Created")}>
                 <span title={created}>{new Date(created).toLocaleString()}</span>
               </Fact>
             )}
             {base && (
-              <Fact icon={Package} label="Based on" wide={base.length > 28}>
+              <Fact icon={Package} label={t("explore.manifest.manifestPage.basedOn", "Based on")} wide={base.length > 28}>
                 <span className="mono truncate fact-line" title={base} translate="no">
                   {base}
                 </span>
               </Fact>
             )}
             {source && (
-              <Fact icon={Code} label="Source" wide={source.length > 36}>
+              <Fact icon={Code} label={t("explore.manifest.manifestPage.source", "Source")} wide={source.length > 36}>
                 {/^https?:\/\//.test(source) ? (
-                  <Link className="link truncate fact-line" onPress={() => void openUrl(source.split("#")[0])} aria-label={`Open source at ${source}`}>
+                  <Link className="link truncate fact-line" onPress={() => void openUrl(source.split("#")[0])} aria-label={t("explore.manifest.manifestPage.openSource", "Open source at {{source}}", { source })}>
                     {source.replace(/^https?:\/\/(www\.)?/, "")}
                   </Link>
                 ) : (
@@ -627,7 +771,7 @@ function ManifestPage({ reference }: { reference: string }) {
               </Fact>
             )}
             {revision && (
-              <Fact icon={GitCommitHorizontal} label="Revision" action={<CopyButton value={revision} label="Copy revision" />}>
+              <Fact icon={GitCommitHorizontal} label={t("explore.manifest.manifestPage.revision", "Revision")} action={<CopyButton value={revision} label={t("explore.manifest.manifestPage.copyRevision", "Copy revision")} />}>
                 <span className="mono" title={revision}>
                   {revision.slice(0, 12)}
                 </span>
@@ -635,27 +779,28 @@ function ManifestPage({ reference }: { reference: string }) {
             )}
           </Facts>
         ) : (
-          <SkeletonRows rows={2} label="Reading from the registry" />
+          <SkeletonRows rows={2} label={t("explore.manifest.manifestPage.readingRegistry", "Reading from the registry")} />
         )}
       </Collapsible>
 
       {m && (
         <Tabs className="tabs" selectedKey={view} onSelectionChange={(k: Key) => setParams((p) => (p.set("view", String(k)), p), { replace: true })}>
           <div className="tabs-bar">
-            <TabList className="tab-list" aria-label="Manifest views">
+            <TabList className="tab-list" aria-label={t("explore.manifest.manifestPage.manifestViews", "Manifest views")}>
               {isIndex ? (
                 <Tab key="platforms" id="platforms" className="tab">
-                  Platforms
+                  {t("explore.manifest.manifestPage.tab.platforms", "Platforms")}
                 </Tab>
               ) : (
                 <Tab key="contents" id="contents" className="tab">
-                  {image ? "Layers" : "Contents"}
+                  {image ? t("explore.manifest.manifestPage.layers", "Layers") : t("explore.manifest.manifestPage.contents", "Contents")}
                 </Tab>
               )}
               <Tab id="referrers" className="tab">
-                Referrers{referrerCount ? ` (${referrerCount})` : ""}
+                {referrerCount ? t("explore.manifest.manifestPage.tab.referrersCount", "Referrers ({{count}})", { count: referrerCount }) : t("explore.manifest.manifestPage.tab.referrers", "Referrers")}
               </Tab>
               <Tab id="json" className="tab">
+                {/* i18n-ignore: a format's name */}
                 JSON
               </Tab>
             </TabList>
@@ -664,25 +809,53 @@ function ManifestPage({ reference }: { reference: string }) {
           {isIndex ? (
             <TabPanel key="platforms" id="platforms" className="tab-panel">
               {platformRows.length ? (
-                <DataTable name="explore-platforms" label={`Platforms in ${shortName(repository)}`} columns={platformColumns} rows={platformRows} />
+                <DataTable name="explore-platforms" label={t("explore.manifest.manifestPage.platformsIn", "Platforms in {{repository}}", { repository: shortName(repository) })} columns={platformColumns} rows={platformRows} />
               ) : (
-                <EmptyState title="No platforms listed">This index doesn't list any manifests.</EmptyState>
+                <EmptyState title={t("explore.manifest.manifestPage.noPlatformsListed", "No platforms listed")}>{t("explore.manifest.manifestPage.indexDoesntListAny", "This index doesn't list any manifests.")}</EmptyState>
               )}
             </TabPanel>
           ) : (
             <TabPanel key="contents" id="contents" className="tab-panel">
               {partRows.length ? (
-                <DataTable name="explore-parts" label={`What this ${what} is made of`} columns={PART_COLUMNS} rows={partRows} />
+                <DataTable
+                  name="explore-parts"
+                  label={t(
+                    "explore.manifest.manifestPage.madeOf",
+                    {
+                      list: "What this manifest list is made of",
+                      index: "What this image index is made of",
+                      image: "What this image manifest is made of",
+                      artifact: "What this artifact is made of",
+                      other: "What this manifest is made of",
+                    },
+                    { select: kind },
+                  )}
+                  columns={partColumns}
+                  rows={partRows}
+                />
               ) : (
-                <EmptyState title="Nothing listed">This manifest has no config or layers.</EmptyState>
+                <EmptyState title={t("explore.manifest.manifestPage.nothingListed", "Nothing listed")}>{t("explore.manifest.manifestPage.manifestHasNoConfig", "This manifest has no config or layers.")}</EmptyState>
               )}
             </TabPanel>
           )}
           <TabPanel id="referrers" className="tab-panel">
-            <ReferrersPanel repository={repository} digest={m.digest} index={index} what={what} />
+            <ReferrersPanel repository={repository} digest={m.digest} index={index} kind={kind} />
           </TabPanel>
           <TabPanel id="json" className="tab-panel">
-            <JsonView text={m.text} label={`The ${what} as JSON`} link={linker} copied={`Copied the ${what} as JSON`} />
+            <JsonView
+              text={m.text}
+              label={t(
+                "explore.manifest.manifestPage.json",
+                { list: "The manifest list as JSON", index: "The image index as JSON", image: "The image manifest as JSON", artifact: "The artifact as JSON", other: "The manifest as JSON" },
+                { select: kind },
+              )}
+              link={linker}
+              copied={t(
+                "explore.manifest.manifestPage.copiedJson",
+                { list: "Copied the manifest list as JSON", index: "Copied the image index as JSON", image: "Copied the image manifest as JSON", artifact: "Copied the artifact as JSON", other: "Copied the manifest as JSON" },
+                { select: kind },
+              )}
+            />
           </TabPanel>
         </Tabs>
       )}
@@ -713,6 +886,7 @@ export function decodeStatement(text: string): string | null {
 }
 
 function BlobPage({ reference, digest, mediaType }: { reference: string; digest: string; mediaType: string }) {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const { repository, tag, digest: parent } = parseReference(reference);
   const blob = useQuery({
@@ -723,8 +897,24 @@ function BlobPage({ reference, digest, mediaType }: { reference: string; digest:
   });
   const b = blob.data;
   const config = mediaType.includes("config") || mediaType.includes("container.image");
-  const label = config ? "Config" : (MEDIA_LABELS[mediaType] ?? "Blob");
+  // What the blob is, for the messages that name it.
+  const kind = config ? "config" : (MEDIA_KINDS[mediaType] ?? "blob");
+  const label = config ? t("explore.manifest.blobPage.config", "Config") : MEDIA_KINDS[mediaType] ? mediaLabel(t, mediaType) : t("explore.manifest.blobPage.blob", "Blob");
   const statement = useMemo(() => (b?.text ? decodeStatement(b.text) : null), [b]);
+  const blobJson = t(
+    "explore.manifest.blobPage.json",
+    {
+      config: "The config as JSON",
+      ociIndex: "The oci index as JSON",
+      dockerList: "The docker manifest list as JSON",
+      ociManifest: "The oci manifest as JSON",
+      dockerManifest: "The docker manifest as JSON",
+      empty: "The empty as JSON",
+      statement: "The in-toto statement as JSON",
+      other: "The blob as JSON",
+    },
+    { select: kind },
+  );
   const view = params.get("view") ?? (statement ? "statement" : "json");
   const json = useMemo(() => {
     if (!b?.text) return false;
@@ -751,20 +941,35 @@ function BlobPage({ reference, digest, mediaType }: { reference: string; digest:
         }
         status={
           <>
-            <span title={mediaType}>{config ? "Config" : mediaLabel(mediaType)}</span>
+            <span title={mediaType}>{config ? t("explore.manifest.blobPage.config", "Config") : mediaLabel(t, mediaType)}</span>
             {b && <MetaItem>{formatBytes(b.size)}</MetaItem>}
             {b && <Verified verified={b.verified} />}
           </>
         }
       />
-      <Facts label={`About this ${label.toLowerCase()}`}>
-        <Fact icon={Fingerprint} label="Digest" wide action={<CopyButton value={digest} label="Copy digest" />}>
+      <Facts
+        label={t(
+          "explore.manifest.blobPage.about",
+          {
+            config: "About this config",
+            ociIndex: "About this oci index",
+            dockerList: "About this docker manifest list",
+            ociManifest: "About this oci manifest",
+            dockerManifest: "About this docker manifest",
+            empty: "About this empty",
+            statement: "About this in-toto statement",
+            other: "About this blob",
+          },
+          { select: kind },
+        )}
+      >
+        <Fact icon={Fingerprint} label={t("explore.manifest.blobPage.digest", "Digest")} wide action={<CopyButton value={digest} label={t("explore.manifest.blobPage.copyDigest", "Copy digest")} />}>
           <span className="mono truncate fact-line" title={digest} translate="no">
             {digest}
           </span>
         </Fact>
         {mediaType && (
-          <Fact icon={Braces} label="Media type" wide={mediaType.length > 36}>
+          <Fact icon={Braces} label={t("explore.manifest.blobPage.mediaType", "Media type")} wide={mediaType.length > 36}>
             <span className="mono truncate fact-line" title={mediaType} translate="no">
               {mediaType}
             </span>
@@ -772,38 +977,75 @@ function BlobPage({ reference, digest, mediaType }: { reference: string; digest:
         )}
       </Facts>
       {blob.error ? (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read this blob">
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("explore.manifest.blobPage.couldntReadBlob", "Couldn't read this blob")}>
           {blob.error.message}
         </Banner>
       ) : !b ? (
-        <SkeletonRows rows={8} label="Reading from the registry" />
+        <SkeletonRows rows={8} label={t("explore.manifest.blobPage.readingRegistry", "Reading from the registry")} />
       ) : b.text === null ? (
-        <EmptyState art={<File size={36} className="subtle" />} title="This blob isn't text">
-          {`It's ${formatBytes(b.size)} of binary data${mediaType ? ` (${mediaType})` : ""}, so there's nothing to show here. Its digest is verified.`}
+        <EmptyState art={<File size={36} className="subtle" />} title={t("explore.manifest.blobPage.blobIsntText", "This blob isn't text")}>
+          {mediaType
+            ? t("explore.manifest.blobPage.binaryOfType", "It's {{size}} of binary data ({{mediaType}}), so there's nothing to show here. Its digest is verified.", { size: formatBytes(b.size), mediaType })
+            : t("explore.manifest.blobPage.binary", "It's {{size}} of binary data, so there's nothing to show here. Its digest is verified.", { size: formatBytes(b.size) })}
         </EmptyState>
       ) : statement ? (
         <Tabs className="tabs" selectedKey={view} onSelectionChange={(k: Key) => setParams((p) => (p.set("view", String(k)), p), { replace: true })}>
           <div className="tabs-bar">
-            <TabList className="tab-list" aria-label="Blob views">
+            <TabList className="tab-list" aria-label={t("explore.manifest.blobPage.blobViews", "Blob views")}>
               <Tab id="statement" className="tab">
-                Statement
+                {t("explore.manifest.blobPage.statement", "Statement")}
               </Tab>
               <Tab id="json" className="tab">
-                Envelope
+                {t("explore.manifest.blobPage.envelope", "Envelope")}
               </Tab>
             </TabList>
           </div>
           <TabPanel id="statement" className="tab-panel">
-            <JsonView text={statement} label="The decoded statement as JSON" copied="Copied the statement as JSON" />
+            <JsonView text={statement} label={t("explore.manifest.blobPage.decodedStatementJson", "The decoded statement as JSON")} copied={t("explore.manifest.blobPage.copiedStatementJson", "Copied the statement as JSON")} />
           </TabPanel>
           <TabPanel id="json" className="tab-panel">
-            <JsonView text={b.text} label={`The ${label.toLowerCase()} as JSON`} copied="Copied the envelope as JSON" />
+            <JsonView text={b.text} label={blobJson} copied={t("explore.manifest.blobPage.copiedEnvelopeJson", "Copied the envelope as JSON")} />
           </TabPanel>
         </Tabs>
       ) : json ? (
-        <JsonView text={b.text} label={`The ${label.toLowerCase()} as JSON`} copied={`Copied the ${label.toLowerCase()} as JSON`} />
+        <JsonView
+          text={b.text}
+          label={blobJson}
+          copied={t(
+            "explore.manifest.blobPage.copiedJson",
+            {
+              config: "Copied the config as JSON",
+              ociIndex: "Copied the oci index as JSON",
+              dockerList: "Copied the docker manifest list as JSON",
+              ociManifest: "Copied the oci manifest as JSON",
+              dockerManifest: "Copied the docker manifest as JSON",
+              empty: "Copied the empty as JSON",
+              statement: "Copied the in-toto statement as JSON",
+              other: "Copied the blob as JSON",
+            },
+            { select: kind },
+          )}
+        />
       ) : (
-        <pre className="json" tabIndex={0} aria-label={`The ${label.toLowerCase()} as text`} translate="no">
+        <pre
+          className="json"
+          tabIndex={0}
+          aria-label={t(
+            "explore.manifest.blobPage.text",
+            {
+              config: "The config as text",
+              ociIndex: "The oci index as text",
+              dockerList: "The docker manifest list as text",
+              ociManifest: "The oci manifest as text",
+              dockerManifest: "The docker manifest as text",
+              empty: "The empty as text",
+              statement: "The in-toto statement as text",
+              other: "The blob as text",
+            },
+            { select: kind },
+          )}
+          translate="no"
+        >
           {b.text}
         </pre>
       )}
