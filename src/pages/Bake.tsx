@@ -52,14 +52,16 @@ import {
 } from "../lib/buildkit";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { useActiveKind, useEngine } from "../lib/engine";
-import { pluralize } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { SelectCheckbox, SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 
 /** "Read in 0.8 s", "Read in 120 ms". */
 const readTime = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-const words = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+/** "web, api and worker". */
+const words = (t: Translate, items: string[]) =>
+  items.length < 2 ? (items[0] ?? "") : t("bake.words", "{{rest}} and {{last}}", { rest: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 
 /**
  * Which targets a run asks for: nothing for the default group, a group's name when the choice is
@@ -74,32 +76,34 @@ export function askedFor(def: BakeDefinition, chosen: string[] | null): string[]
 }
 
 function RunBanner({ run, report, folder }: { run: { status: string; error: { message: string } | null; startedMs: number }; report: RunReport | null; folder: string }) {
+  const t = useT();
   const navigate = useNavigate();
   if (run.status === "running" || !report) return null;
-  const built = report.targets.filter((t) => t.status === "succeeded");
-  const failed = report.targets.filter((t) => t.status === "failed");
-  const steps = report.targets.reduce((sum, t) => sum + trackWords(t.progress).total, 0);
-  const cached = report.targets.reduce((sum, t) => sum + trackWords(t.progress).cached, 0);
+  const built = report.targets.filter((target) => target.status === "succeeded");
+  const failed = report.targets.filter((target) => target.status === "failed");
+  const steps = report.targets.reduce((sum, target) => sum + trackWords(target.progress).total, 0);
+  const cached = report.targets.reduce((sum, target) => sum + trackWords(target.progress).cached, 0);
   if (run.status === "succeeded") {
     return (
       <Banner
         tone="ok"
         icon={CircleCheck}
-        title={`Baked ${words(built.map((t) => t.name))}`}
+        title={t("bake.runBanner.baked", "Baked {{targets}}", { targets: words(t, built.map((target) => target.name)) })}
         actions={
           <Button size="sm" icon={Hammer} onPress={() => navigate("/builds")}>
-            View Builds
+            {t("bake.runBanner.viewBuilds", "View Builds")}
           </Button>
         }
       >
-        {steps > 0 ? `${cached} of ${pluralize(steps, "step")} came from the cache.` : null} Each target is in the build history with its steps and log.
+        {steps > 0 && t("bake.runBanner.cached", { one: "{{cached}} of {{count}} step came from the cache.", other: "{{cached}} of {{count}} steps came from the cache." }, { cached, count: steps })}{" "}
+        {t("bake.runBanner.inHistory", "Each target is in the build history with its steps and log.")}
       </Banner>
     );
   }
   if (run.status === "cancelled") {
     return (
-      <Banner tone="info" icon={CircleSlash} title="The bake was stopped">
-        Targets that finished first kept their images. Each target's build in the history says how far it got.
+      <Banner tone="info" icon={CircleSlash} title={t("bake.runBanner.bakeWasStopped", "The bake was stopped")}>
+        {t("bake.runBanner.targetsFinishedFirstKept", "Targets that finished first kept their images. Each target's build in the history says how far it got.")}
       </Banner>
     );
   }
@@ -109,84 +113,96 @@ function RunBanner({ run, report, folder }: { run: { status: string; error: { me
     <Banner
       tone="danger"
       icon={CircleX}
-      title={first ? `${first.name} failed` : `Bake couldn't build ${baseName(folder)}`}
+      title={first ? t("bake.runBanner.targetFailed", "{{name}} failed", { name: first.name }) : t("bake.runBanner.bakeCouldntBuild", "Bake couldn't build {{folder}}", { folder: baseName(folder) })}
       actions={
         first && (
           <Button size="sm" icon={Hammer} onPress={() => navigate(`/builds/${first.build}`)}>
-            View the Build of {first.name}
+            {t("bake.runBanner.viewBuild", "View the Build of {{name}}", { name: first.name })}
           </Button>
         )
       }
     >
       {why && !/[.!?]$/.test(why) ? `${why}.` : why}
-      {built.length > 0 && ` ${words(built.map((t) => t.name))} built before it failed.`}
+      {built.length > 0 && <> {t("bake.runBanner.builtBeforeFailed", "{{targets}} built before it failed.", { targets: words(t, built.map((target) => target.name)) })}</>}
     </Banner>
   );
 }
 
-const TARGET_COLUMNS: (ColumnSpec & { label: string; className: string })[] = [
-  { id: "check", label: "Choose", className: "col-check", fixed: true },
-  { id: "name", label: "Target", className: "", min: 140, max: 320, grow: 1 },
-  { id: "dockerfile", label: "Dockerfile", className: "", min: 120, max: 280, hide: 3 },
-  { id: "image", label: "Image", className: "", min: 120, max: 300, hide: 2 },
-  { id: "platforms", label: "Platforms", className: "", min: 96, max: 220, hide: 4 },
-  { id: "groups", label: "Groups", className: "", min: 80, max: 180, hide: 5 },
-  { id: "run", label: "Last run", className: "col-status", min: 96, max: 200, keep: true },
+const TARGET_COLUMNS: (ColumnSpec & { className: string })[] = [
+  { id: "check", className: "col-check", fixed: true },
+  { id: "name", className: "", min: 140, max: 320, grow: 1 },
+  { id: "dockerfile", className: "", min: 120, max: 280, hide: 3 },
+  { id: "image", className: "", min: 120, max: 300, hide: 2 },
+  { id: "platforms", className: "", min: 96, max: 220, hide: 4 },
+  { id: "groups", className: "", min: 80, max: 180, hide: 5 },
+  { id: "run", className: "col-status", min: 96, max: 200, keep: true },
 ];
 
+/** The targets table's headers; the check column shows its checkbox instead. */
+const targetColumnLabels = (t: Translate): Record<string, string> => ({
+  name: t("bake.column.target", "Target"),
+  dockerfile: "Dockerfile", // i18n-ignore: a file's name
+  image: t("bake.column.image", "Image"),
+  platforms: t("bake.column.platforms", "Platforms"),
+  groups: t("bake.column.groups", "Groups"),
+  run: t("bake.column.lastRun", "Last run"),
+});
+
 function TargetsTable({ def, chosen, inRun, runs, onChange }: { def: BakeDefinition; chosen: Set<string>; inRun: Set<string>; runs: Map<string, TargetRun>; onChange: (next: Set<string>) => void }) {
+  const t = useT();
+  const labels = useMemo(() => targetColumnLabels(t), [t]);
   const layout = useColumnLayout("bake-targets", TARGET_COLUMNS, [def.targets, runs]);
   const columns = layout.columns;
   return (
     <div ref={layout.ref} style={{ minWidth: 0 }}>
       <TableFrame {...layout.containerProps}>
         <Table
-          aria-label="Bake targets"
+          aria-label={t("bake.targetsTable.bakeTargets", "Bake targets")}
           className="table bake-table"
           selectionMode="multiple"
           selectionBehavior="toggle"
           selectedKeys={chosen}
-          onSelectionChange={(keys) => onChange(keys === "all" ? new Set(def.targets.map((t) => t.name)) : new Set([...keys].map(String)))}
+          onSelectionChange={(keys) => onChange(keys === "all" ? new Set(def.targets.map((target) => target.name)) : new Set([...keys].map(String)))}
         >
-          <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+          <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
             {(col) =>
               col.id === "check" ? (
                 <SortableColumn id="check" {...layout.columnProps("check")} className={col.className}>
-                  <SelectCheckbox label="Choose every target" />
+                  <SelectCheckbox label={t("bake.targetsTable.chooseEveryTarget", "Choose every target")} />
                 </SortableColumn>
               ) : (
                 <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} isRowHeader={col.id === "name"}>
-                  {col.label}
+                  {labels[col.id]}
                 </SortableColumn>
               )
             }
           </TableHeader>
-          <TableBody items={def.targets.map((t) => ({ ...t, id: t.name }))} dependencies={[columns, runs, chosen, inRun]}>
-            {(t) => {
-              const run = runs.get(t.name);
+          <TableBody items={def.targets.map((target) => ({ ...target, id: target.name }))} dependencies={[columns, runs, chosen, inRun, t]}>
+            {(target) => {
+              const run = runs.get(target.name);
               const lamp = targetLamp(run);
               return (
-                <Row id={t.name} columns={columns} className="react-aria-Row" dependencies={[runs, chosen, inRun]}>
+                <Row id={target.name} columns={columns} className="react-aria-Row" dependencies={[runs, chosen, inRun, t]}>
                   {(col) => {
                     switch (col.id) {
                       case "check":
                         return (
                           <Cell className="col-check">
-                            <SelectCheckbox label={`Bake ${t.name}`} />
+                            <SelectCheckbox label={t("bake.targetsTable.bake", "Bake {{name}}", { name: target.name })} />
                           </Cell>
                         );
                       case "name":
                         return (
-                          <Cell textValue={t.name}>
+                          <Cell textValue={target.name}>
                             <span className="bake-cell">
-                              <span className="mono cell-title truncate" title={t.name} translate="no">
-                                {t.name}
+                              <span className="mono cell-title truncate" title={target.name} translate="no">
+                                {target.name}
                               </span>
-                              {t.dependsOn.length > 0 && <span className="subtle truncate">Builds on {t.dependsOn.join(", ")}</span>}
-                              {!chosen.has(t.name) && inRun.has(t.name) && <span className="subtle truncate">Built first, for what's chosen</span>}
-                              {t.description && (
-                                <span className="subtle truncate" title={t.description}>
-                                  {t.description}
+                              {target.dependsOn.length > 0 && <span className="subtle truncate">{t("bake.targetsTable.buildsOn", "Builds on {{targets}}", { targets: target.dependsOn.join(", ") })}</span>}
+                              {!chosen.has(target.name) && inRun.has(target.name) && <span className="subtle truncate">{t("bake.targetsTable.builtFirstWhatsChosen", "Built first, for what's chosen")}</span>}
+                              {target.description && (
+                                <span className="subtle truncate" title={target.description}>
+                                  {target.description}
                                 </span>
                               )}
                             </span>
@@ -194,45 +210,45 @@ function TargetsTable({ def, chosen, inRun, runs, onChange }: { def: BakeDefinit
                         );
                       case "dockerfile":
                         return (
-                          <Cell textValue={dockerfileWords(t, def.folder)}>
-                            <span className="mono truncate" title={t.dockerfilePath ?? undefined} translate="no">
-                              {dockerfileWords(t, def.folder)}
-                              {t.stage && <span className="subtle"> · {t.stage}</span>}
+                          <Cell textValue={dockerfileWords(target, def.folder)}>
+                            <span className="mono truncate" title={target.dockerfilePath ?? undefined} translate="no">
+                              {dockerfileWords(target, def.folder)}
+                              {target.stage && <span className="subtle"> · {target.stage}</span>}
                             </span>
                           </Cell>
                         );
                       case "image":
                         return (
-                          <Cell textValue={t.tags.join(", ") || "No tag"}>
-                            <span className="mono truncate" title={t.tags.join("\n") || undefined} translate="no">
-                              {t.tags[0] ?? <span className="subtle">No tag</span>}
-                              {t.tags.length > 1 && <span className="subtle"> +{t.tags.length - 1}</span>}
+                          <Cell textValue={target.tags.join(", ") || t("bake.targetsTable.noTag", "No tag")}>
+                            <span className="mono truncate" title={target.tags.join("\n") || undefined} translate="no">
+                              {target.tags[0] ?? <span className="subtle">{t("bake.targetsTable.noTag", "No tag")}</span>}
+                              {target.tags.length > 1 && <span className="subtle"> +{target.tags.length - 1}</span>}
                             </span>
                           </Cell>
                         );
                       case "platforms":
                         return (
-                          <Cell textValue={t.platforms.join(", ") || "The builder's own"}>
+                          <Cell textValue={target.platforms.join(", ") || t("bake.targetsTable.buildersOwn", "The builder's own")}>
                             <span className="mono subtle truncate" translate="no">
-                              {t.platforms.length ? t.platforms.join(", ") : "The builder's own"}
+                              {target.platforms.length ? target.platforms.join(", ") : t("bake.targetsTable.buildersOwn", "The builder's own")}
                             </span>
                           </Cell>
                         );
                       case "groups":
                         return (
-                          <Cell textValue={t.groups.join(", ") || "None"}>
-                            <span className="subtle truncate">{t.groups.join(", ") || "None"}</span>
+                          <Cell textValue={target.groups.join(", ") || t("bake.targetsTable.none", "None")}>
+                            <span className="subtle truncate">{target.groups.join(", ") || t("bake.targetsTable.none", "None")}</span>
                           </Cell>
                         );
                       default:
                         return (
-                          <Cell textValue={lamp?.label ?? "Not run here yet"}>
+                          <Cell textValue={lamp?.label ?? t("bake.targetsTable.notRunHereYet", "Not run here yet")}>
                             {run && lamp ? (
-                              <Link className="cell-link bake-run-link" href={`/builds/${run.build}`} aria-label={`${lamp.label}. View the build of ${t.name}`}>
+                              <Link className="cell-link bake-run-link" href={`/builds/${run.build}`} aria-label={t("bake.targetsTable.viewBuild", "{{label}}. View the build of {{name}}", { label: lamp.label, name: target.name })}>
                                 <Lamp spec={lamp} />
                               </Link>
                             ) : (
-                              <span className="subtle">Not run here yet</span>
+                              <span className="subtle">{t("bake.targetsTable.notRunHereYet", "Not run here yet")}</span>
                             )}
                           </Cell>
                         );
@@ -249,13 +265,14 @@ function TargetsTable({ def, chosen, inRun, runs, onChange }: { def: BakeDefinit
 }
 
 function BuilderPicker({ engine, value, onChange, isDisabled }: { engine: EngineKind; value: string; onChange: (v: string) => void; isDisabled?: boolean }) {
+  const t = useT();
   const builders = useQuery({ queryKey: [engine, "builders"], queryFn: () => api.buildxBuilders(engine), staleTime: 30_000, retry: false });
   const current = builders.data?.find((b) => b.current);
-  const items = [{ id: "", label: current ? `The one in use (${current.name})` : "The one in use" }, ...(builders.data ?? []).filter((b) => !b.current).map((b) => ({ id: b.name, label: b.name }))];
+  const items = [{ id: "", label: current ? t("bake.builderPicker.inUseNamed", "The one in use ({{name}})", { name: current.name }) : t("bake.builderPicker.inUse", "The one in use") }, ...(builders.data ?? []).filter((b) => !b.current).map((b) => ({ id: b.name, label: b.name }))];
   return (
-    <Select className="bake-builder" aria-label="Builder" selectedKey={value} onSelectionChange={(k: Key | null) => onChange(String(k ?? ""))} isDisabled={isDisabled}>
+    <Select className="bake-builder" aria-label={t("bake.builderPicker.builder", "Builder")} selectedKey={value} onSelectionChange={(k: Key | null) => onChange(String(k ?? ""))} isDisabled={isDisabled}>
       <AriaButton className="input select-trigger">
-        <SelectValue>{({ selectedText }) => <span className="truncate">Builder: {selectedText}</span>}</SelectValue>
+        <SelectValue>{({ selectedText }) => <span className="truncate">{t("bake.builderPicker.selected", "Builder: {{builder}}", { builder: selectedText })}</span>}</SelectValue>
         <ChevronDown size={14} aria-hidden="true" className="subtle" />
       </AriaButton>
       <Popover className="popover" placement="bottom start">
@@ -288,13 +305,15 @@ function Toggle({ label, isSelected, onChange, isDisabled }: { label: string; is
 
 /** Choosing what to bake: a group, every target, or nothing for Bake's default. */
 function GroupChips({ def, chosen, onChoose }: { def: BakeDefinition; chosen: string[] | null; onChoose: (targets: string[] | null) => void }) {
+  const t = useT();
   const same = (a: string[]) => chosen !== null && a.length === chosen.length && a.every((x) => chosen.includes(x));
   const hasDefault = def.groups.some((g) => g.name === "default");
   return (
-    <div className="suggest-row bake-groups" role="group" aria-label="Groups">
-      <span className="subtle">Groups</span>
+    <div className="suggest-row bake-groups" role="group" aria-label={t("bake.groupChips.groups", "Groups")}>
+      <span className="subtle">{t("bake.groupChips.groups", "Groups")}</span>
       {hasDefault && (
         <AriaButton className="suggest-chip mono" aria-pressed={chosen === null} onPress={() => onChoose(null)}>
+          {/* i18n-ignore: the name Bake gives the group */}
           default <span className="subtle">· {def.defaultTargets.length}</span>
         </AriaButton>
       )}
@@ -311,14 +330,15 @@ function GroupChips({ def, chosen, onChoose }: { def: BakeDefinition; chosen: st
             {g.name} <span className="subtle">· {g.targets.length}</span>
           </AriaButton>
         ))}
-      <AriaButton className="suggest-chip" aria-pressed={same(def.targets.map((t) => t.name))} onPress={() => onChoose(def.targets.map((t) => t.name))}>
-        Every target
+      <AriaButton className="suggest-chip" aria-pressed={same(def.targets.map((target) => target.name))} onPress={() => onChoose(def.targets.map((target) => target.name))}>
+        {t("bake.groupChips.everyTarget", "Every target")}
       </AriaButton>
     </div>
   );
 }
 
 export function BakePage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const engine = useActiveKind();
@@ -353,7 +373,7 @@ export function BakePage() {
   const chosenSet = useMemo(() => new Set(chosen ?? d?.defaultTargets ?? []), [chosen, d]);
   const asked = d ? askedFor(d, chosen) : [];
   const building = useMemo(() => new Set(d ? runTargets(d, chosen ?? []) : []), [d, chosen]);
-  const runs = useMemo(() => new Map((run?.report?.targets ?? []).map((t) => [t.name, t])), [run?.report]);
+  const runs = useMemo(() => new Map((run?.report?.targets ?? []).map((target) => [target.name, target])), [run?.report]);
 
   const setTab = (k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true });
   const toggle = (name: string) => {
@@ -366,43 +386,43 @@ export function BakePage() {
   const bake = () => {
     if (!d || !source) return;
     const request: BakeRequest = { source, targets: asked, options: { builder: builder || null, noCache, pull } };
-    startBake(engine, request, asked.length === 0 ? "the default group" : words(asked));
+    startBake(engine, request, asked.length === 0 ? t("bake.defaultGroup", "the default group") : words(t, asked));
   };
 
-  const reveal = () => void revealItemInDir(source?.files[0] ?? d?.files[0] ?? folder).catch((e: Error) => notify({ tone: "danger", title: "Couldn't show the folder", description: e.message }, "failure"));
+  const reveal = () => void revealItemInDir(source?.files[0] ?? d?.files[0] ?? folder).catch((e: Error) => notify({ tone: "danger", title: t("bake.couldntShowFolder", "Couldn't show the folder"), description: e.message }, "failure"));
 
   if (!source) {
     return (
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="Choose a Bake file"
+          title={t("bake.chooseBakeFile", "Choose a Bake file")}
           actions={
             <>
               <Button icon={FolderOpen} onPress={() => void chooseBake(true, navigate)}>
-                Open Folder…
+                {t("bake.openFolder", "Open Folder…")}
               </Button>
               <Button variant="primary" icon={FileCode} onPress={() => void chooseBake(false, navigate)}>
-                Open Bake File…
+                {t("bake.openBakeFile", "Open Bake File…")}
               </Button>
             </>
           }
         >
-          Bake builds every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run, and each one joins the build history.
+          {t("bake.bakeBuildsEveryImage", "Bake builds every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run, and each one joins the build history.")}
         </EmptyState>
       </div>
     );
   }
 
-  const title = `Bake ${baseName(folder)}`;
+  const title = t("bake.pageTitle", "Bake {{folder}}", { folder: baseName(folder) });
   const shownFiles = d?.files.length ? d.files : files;
   const primary = running ? (
     <Button icon={Square} onPress={() => run && cancel(run.jobId)}>
-      Cancel Bake
+      {t("bake.cancelBake", "Cancel Bake")}
     </Button>
   ) : (
     <Button variant="primary" icon={Layers} isDisabled={!!unsupported || !d || chosenSet.size === 0} onPress={bake}>
-      {chosen === null ? "Bake Default Group" : asked.length === 1 ? `Bake ${asked[0]}` : `Bake ${pluralize(chosenSet.size, "Target")}`}
+      {chosen === null ? t("bake.bakeDefaultGroup", "Bake Default Group") : asked.length === 1 ? t("bake.bakeOne", "Bake {{target}}", { target: asked[0] }) : t("bake.bakeTargets", { one: "Bake {{count}} Target", other: "Bake {{count}} Targets" }, { count: chosenSet.size })}
     </Button>
   );
 
@@ -411,7 +431,7 @@ export function BakePage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/builds">Builds</Link>
+            <Link href="/builds">{t("bake.crumbBuilds", "Builds")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{title}</Link>
@@ -424,9 +444,9 @@ export function BakePage() {
           status={
             <>
               {running ? (
-                <Lamp spec={{ tone: "info", label: `Baking ${pluralize(run?.report?.targets.length ?? building.size, "target")}`, icon: RotateCw, spin: true }} />
+                <Lamp spec={{ tone: "info", label: t("bake.baking", { one: "Baking {{count}} target", other: "Baking {{count}} targets" }, { count: run?.report?.targets.length ?? building.size }), icon: RotateCw, spin: true }} />
               ) : d ? (
-                <Lamp spec={{ tone: "ok", label: `${pluralize(d.targets.length, "target")} · ${pluralize(d.groups.length, "group")}`, icon: Layers }} />
+                <Lamp spec={{ tone: "ok", label: `${t("bake.targetCount", { one: "{{count}} target", other: "{{count}} targets" }, { count: d.targets.length })} · ${t("bake.groupCount", { one: "{{count}} group", other: "{{count}} groups" }, { count: d.groups.length })}`, icon: Layers }} />
               ) : null}
               {shownFiles.map((f) => (
                 <MetaItem key={f} title={f}>
@@ -435,14 +455,14 @@ export function BakePage() {
                   </span>
                 </MetaItem>
               ))}
-              {d && !running && <MetaItem>Read in {readTime(d.tookMs)}</MetaItem>}
+              {d && !running && <MetaItem>{t("bake.readIn", "Read in {{time}}", { time: readTime(d.tookMs) })}</MetaItem>}
             </>
           }
           actions={
             <>
-              <CopyButton value={shownFiles[0] ?? folder} label="Copy the Bake file's path" />
-              <IconButton icon={FolderOpen} label="Show in folder" onPress={reveal} />
-              <IconButton icon={RotateCw} label="Read the Bake file again" tooltip="Read again" isDisabled={!!unsupported || def.isFetching} onPress={() => void def.refetch()} />
+              <CopyButton value={shownFiles[0] ?? folder} label={t("bake.copyBakeFilesPath", "Copy the Bake file's path")} />
+              <IconButton icon={FolderOpen} label={t("bake.showFolder", "Show in folder")} onPress={reveal} />
+              <IconButton icon={RotateCw} label={t("bake.readBakeFileAgain", "Read the Bake file again")} tooltip={t("bake.readAgain", "Read again")} isDisabled={!!unsupported || def.isFetching} onPress={() => void def.refetch()} />
               {primary}
             </>
           }
@@ -452,13 +472,17 @@ export function BakePage() {
             <GroupChips def={d} chosen={chosen} onChoose={setChosen} />
             <div className="bake-options">
               <BuilderPicker engine={engine} value={builder} onChange={setBuilder} isDisabled={running} />
-              <Toggle label="Don't use the cache" isSelected={noCache} onChange={setNoCache} isDisabled={running} />
-              <Toggle label="Pull newer base images" isSelected={pull} onChange={setPull} isDisabled={running} />
+              <Toggle label={t("bake.dontUseCache", "Don't use the cache")} isSelected={noCache} onChange={setNoCache} isDisabled={running} />
+              <Toggle label={t("bake.pullNewerBaseImages", "Pull newer base images")} isSelected={pull} onChange={setPull} isDisabled={running} />
             </div>
             <p className="subtle bake-plan" role="status">
               {chosenSet.size === 0
-                ? "Choose a target or a group to bake."
-                : `Builds ${words([...building])}${building.size > chosenSet.size ? `, with what ${chosenSet.size === 1 ? "it builds" : "they build"} on first` : ""}.`}
+                ? t("bake.chooseTargetGroupBake", "Choose a target or a group to bake.")
+                : building.size > chosenSet.size
+                  ? chosenSet.size === 1
+                    ? t("bake.plan.withItsBase", "Builds {{targets}}, with what it builds on first.", { targets: words(t, [...building]) })
+                    : t("bake.plan.withTheirBase", "Builds {{targets}}, with what they build on first.", { targets: words(t, [...building]) })
+                  : t("bake.plan.builds", "Builds {{targets}}.", { targets: words(t, [...building]) })}
             </p>
           </div>
         )}
@@ -466,7 +490,7 @@ export function BakePage() {
 
       {run && run.status !== "running" && <RunBanner run={run} report={run.report} folder={folder} />}
       {d?.notes.map((n) => (
-        <Banner key={n} tone="info" icon={Info} title="Only part of the definition is shown" quiet>
+        <Banner key={n} tone="info" icon={Info} title={t("bake.onlyPartDefinitionShown", "Only part of the definition is shown")} quiet>
           {n}
         </Banner>
       ))}
@@ -474,12 +498,12 @@ export function BakePage() {
       {unsupported ? (
         <EmptyState
           art={<Ban size={40} aria-hidden="true" className="subtle" />}
-          title={`Bake isn't available on ${engineNames[engine]}`}
+          title={t("bake.unavailable", "Bake isn't available on {{engine}}", { engine: engineNames[engine] })}
           actions={
             <>
-              <Button onPress={() => navigate("/settings?section=engines")}>Engines in Settings</Button>
+              <Button onPress={() => navigate("/settings?section=engines")}>{t("bake.enginesSettings", "Engines in Settings")}</Button>
               <Button variant="primary" icon={Hammer} onPress={() => openBuild()}>
-                Build an Image…
+                {t("bake.buildImage", "Build an Image…")}
               </Button>
             </>
           }
@@ -487,15 +511,15 @@ export function BakePage() {
           {unsupported}
         </EmptyState>
       ) : def.isPending ? (
-        <SkeletonRows rows={5} label="Reading the Bake file" />
+        <SkeletonRows rows={5} label={t("bake.readingBakeFile", "Reading the Bake file")} />
       ) : def.error ? (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={`Bake couldn't read ${shownFiles.map(baseName).join(", ") || baseName(folder)}`}
+          title={t("bake.couldntRead", "Bake couldn't read {{files}}", { files: shownFiles.map(baseName).join(", ") || baseName(folder) })}
           actions={
             <Button size="sm" icon={RotateCw} onPress={() => void def.refetch()}>
-              Read Again
+              {t("bake.readAgainButton", "Read Again")}
             </Button>
           }
         >
@@ -503,21 +527,21 @@ export function BakePage() {
           {(def.error as { detail?: string | null }).detail && <pre className="detail-block bake-error">{(def.error as { detail?: string | null }).detail}</pre>}
         </Banner>
       ) : d && d.targets.length === 0 ? (
-        <EmptyState art={<ContainerArt />} title="No targets here">
-          {shownFiles.map(baseName).join(", ")} defines no targets for Bake to build. A docker-bake.hcl needs a target block; a Compose file needs a service with build.
+        <EmptyState art={<ContainerArt />} title={t("bake.noTargetsHere", "No targets here")}>
+          {t("bake.noTargetsBody", "{{files}} defines no targets for Bake to build. A docker-bake.hcl needs a target block; a Compose file needs a service with build.", { files: shownFiles.map(baseName).join(", ") })}
         </EmptyState>
       ) : d ? (
         <Tabs className="tabs" selectedKey={tab} onSelectionChange={setTab}>
           <div className="tabs-bar">
-            <TabList className="tab-list" aria-label="Bake views">
+            <TabList className="tab-list" aria-label={t("bake.bakeViews", "Bake views")}>
               <Tab id="graph" className="tab">
-                Graph
+                {t("bake.tab.graph", "Graph")}
               </Tab>
               <Tab id="targets" className="tab">
-                Targets ({d.targets.length})
+                {t("bake.tab.targets", "Targets ({{count}})", { count: d.targets.length })}
               </Tab>
               <Tab id="variables" className="tab">
-                Variables{d.variables.length ? ` (${d.variables.length})` : ""}
+                {d.variables.length ? t("bake.tab.variablesCount", "Variables ({{count}})", { count: d.variables.length }) : t("bake.tab.variables", "Variables")}
               </Tab>
             </TabList>
             <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
@@ -528,13 +552,13 @@ export function BakePage() {
           <TabPanel id="targets" className="tab-panel">
             <TargetsTable def={d} chosen={chosenSet} inRun={building} runs={runs} onChange={(next) => setChosen([...next])} />
             {running && run?.report && (
-              <ul className="bake-progress" aria-label="Progress by target">
-                {run.report.targets.map((t) => (
-                  <li key={t.name} className="bake-progress-row">
+              <ul className="bake-progress" aria-label={t("bake.progressTarget", "Progress by target")}>
+                {run.report.targets.map((target) => (
+                  <li key={target.name} className="bake-progress-row">
                     <span className="mono" translate="no">
-                      {t.name}
+                      {target.name}
                     </span>
-                    <StepTrack progress={t.progress} status={t.status} />
+                    <StepTrack progress={target.progress} status={target.status} />
                   </li>
                 ))}
               </ul>
@@ -542,13 +566,20 @@ export function BakePage() {
           </TabPanel>
           <TabPanel id="variables" className="tab-panel">
             {d.variables.length === 0 ? (
-              <EmptyState title="No variables">The definition sets no variables.</EmptyState>
+              <EmptyState title={t("bake.noVariables", "No variables")}>{t("bake.definitionSetsNoVariables", "The definition sets no variables.")}</EmptyState>
             ) : (
               <>
                 <p className="subtle bake-vars-note">
-                  Values as Bake reads them now. Set one with an environment variable of the same name, or <span className="mono">--var</span> on the command line.
+                  <T
+                    id="bake.variablesNote"
+                    message="Values as Bake reads them now. Set one with an environment variable of the same name, or {{flag}} on the command line."
+                    values={{
+                      // i18n-ignore: a command line flag
+                      flag: <span className="mono">--var</span>,
+                    }}
+                  />
                 </p>
-                <ul className="storage-rows bake-vars" aria-label="Bake variables">
+                <ul className="storage-rows bake-vars" aria-label={t("bake.bakeVariables", "Bake variables")}>
                   {d.variables.map((v) => (
                     <li key={v.name} className="storage-row">
                       <span className="storage-row-text">
@@ -558,7 +589,7 @@ export function BakePage() {
                         {v.description && <span className="subtle">{v.description}</span>}
                       </span>
                       <span className="mono bake-var-value truncate" title={v.value ?? undefined} translate="no">
-                        {v.value ?? <span className="subtle">Not set</span>}
+                        {v.value ?? <span className="subtle">{t("bake.notSet", "Not set")}</span>}
                       </span>
                     </li>
                   ))}

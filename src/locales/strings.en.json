@@ -1,4 +1,113 @@
 {
+	"bake": {
+		"bakeBuildsEveryImage": "Bake builds every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run, and each one joins the build history.",
+		"bakeDefaultGroup": "Bake Default Group",
+		"bakeOne": "Bake {{target}}",
+		"bakeTargets": {
+			"one": "Bake {{count}} Target",
+			"other": "Bake {{count}} Targets"
+		},
+		"bakeVariables": "Bake variables",
+		"bakeViews": "Bake views",
+		"baking": {
+			"one": "Baking {{count}} target",
+			"other": "Baking {{count}} targets"
+		},
+		"buildImage": "Build an Image…",
+		"builderPicker": {
+			"builder": "Builder",
+			"inUse": "The one in use",
+			"inUseNamed": "The one in use ({{name}})",
+			"selected": "Builder: {{builder}}"
+		},
+		"cancelBake": "Cancel Bake",
+		"chooseBakeFile": "Choose a Bake file",
+		"chooseTargetGroupBake": "Choose a target or a group to bake.",
+		"column": {
+			"groups": "Groups",
+			"image": "Image",
+			"lastRun": "Last run",
+			"platforms": "Platforms",
+			"target": "Target"
+		},
+		"copyBakeFilesPath": "Copy the Bake file's path",
+		"couldntRead": "Bake couldn't read {{files}}",
+		"couldntShowFolder": "Couldn't show the folder",
+		"crumbBuilds": "Builds",
+		"defaultGroup": "the default group",
+		"definitionSetsNoVariables": "The definition sets no variables.",
+		"dontUseCache": "Don't use the cache",
+		"enginesSettings": "Engines in Settings",
+		"groupChips": {
+			"everyTarget": "Every target",
+			"groups": "Groups"
+		},
+		"groupCount": {
+			"one": "{{count}} group",
+			"other": "{{count}} groups"
+		},
+		"noTargetsBody": "{{files}} defines no targets for Bake to build. A docker-bake.hcl needs a target block; a Compose file needs a service with build.",
+		"noTargetsHere": "No targets here",
+		"noVariables": "No variables",
+		"notSet": "Not set",
+		"onlyPartDefinitionShown": "Only part of the definition is shown",
+		"openBakeFile": "Open Bake File…",
+		"openFolder": "Open Folder…",
+		"pageTitle": "Bake {{folder}}",
+		"plan": {
+			"builds": "Builds {{targets}}.",
+			"withItsBase": "Builds {{targets}}, with what it builds on first.",
+			"withTheirBase": "Builds {{targets}}, with what they build on first."
+		},
+		"progressTarget": "Progress by target",
+		"pullNewerBaseImages": "Pull newer base images",
+		"readAgain": "Read again",
+		"readAgainButton": "Read Again",
+		"readBakeFileAgain": "Read the Bake file again",
+		"readIn": "Read in {{time}}",
+		"readingBakeFile": "Reading the Bake file",
+		"runBanner": {
+			"bakeCouldntBuild": "Bake couldn't build {{folder}}",
+			"bakeWasStopped": "The bake was stopped",
+			"baked": "Baked {{targets}}",
+			"builtBeforeFailed": "{{targets}} built before it failed.",
+			"cached": {
+				"one": "{{cached}} of {{count}} step came from the cache.",
+				"other": "{{cached}} of {{count}} steps came from the cache."
+			},
+			"inHistory": "Each target is in the build history with its steps and log.",
+			"targetFailed": "{{name}} failed",
+			"targetsFinishedFirstKept": "Targets that finished first kept their images. Each target's build in the history says how far it got.",
+			"viewBuild": "View the Build of {{name}}",
+			"viewBuilds": "View Builds"
+		},
+		"showFolder": "Show in folder",
+		"tab": {
+			"graph": "Graph",
+			"targets": "Targets ({{count}})",
+			"variables": "Variables",
+			"variablesCount": "Variables ({{count}})"
+		},
+		"targetCount": {
+			"one": "{{count}} target",
+			"other": "{{count}} targets"
+		},
+		"targetsTable": {
+			"bake": "Bake {{name}}",
+			"bakeTargets": "Bake targets",
+			"buildersOwn": "The builder's own",
+			"buildsOn": "Builds on {{targets}}",
+			"builtFirstWhatsChosen": "Built first, for what's chosen",
+			"chooseEveryTarget": "Choose every target",
+			"noTag": "No tag",
+			"none": "None",
+			"notRunHereYet": "Not run here yet",
+			"viewBuild": "{{label}}. View the build of {{name}}"
+		},
+		"unavailable": "Bake isn't available on {{engine}}",
+		"variablesNote": "Values as Bake reads them now. Set one with an environment variable of the same name, or {{flag}} on the command line.",
+		"words": "{{rest}} and {{last}}"
+	},
 	"calls": {
 		"kind": {
 			"extension": "Extension"
@@ -360,11 +469,148 @@
 		"withAspire": "with Aspire"
 	},
 	"diagnostics": {
+		"callHelp": {
+			"diagnose": "Diagnose",
+			"reportBug": "Report Bug"
+		},
+		"callLog": {
+			"agents": "Agents",
+			"all": "All",
+			"app": "App",
+			"callsAppearHereQuayside": "Calls appear here as Quayside works.",
+			"clearFilters": "Clear Filters",
+			"dockerClients": "Docker clients",
+			"duration": "Duration",
+			"engine": "Engine",
+			"everything": "Everything",
+			"failed": "Failed",
+			"filterCalls": "Filter calls",
+			"filterCommandUrlError": "Filter by command, URL or error…",
+			"kind": "Kind",
+			"live": "Live",
+			"narrowFilters": "Narrow the filters, or open the log folder for everything.",
+			"network": "Network",
+			"operation": "Operation",
+			"result": "Result",
+			"show": "Show",
+			"showMore": "Show More",
+			"showNew": "Show {{count}} New",
+			"showingLatest": "Showing the latest {{shown}} of {{matching}}.",
+			"slow": "Slow",
+			"streams": "Streams",
+			"time": "Time",
+			"title": "Call log"
+		},
 		"calls": {
 			"kind": {
 				"extensions": "Extensions"
 			}
-		}
+		},
+		"couldntRunChecks": "Couldn't run the checks",
+		"diagnosticsViews": "Diagnostics views",
+		"engineCompatibility": "Engine Compatibility",
+		"followsWayOutContainer": "Follows the way out from a container to a host on the internet: the container, where the engine runs, this computer, the proxy and the host. Each step shows what it found and how to check it yourself, and the verdict says what to fix.",
+		"health": {
+			"error": "Failing",
+			"info": "Info",
+			"ok": "Healthy",
+			"title": "Health",
+			"warn": "Needs attention"
+		},
+		"loadingNetworkDoctor": "Loading Network Doctor",
+		"logRow": {
+			"calledBy": "Called by",
+			"callsMade": "Calls it made",
+			"command": "Command",
+			"commandLine": "Command line",
+			"copy": "Copy",
+			"duration": "{{ms}} ms",
+			"durationStream": "{{ms}} ms, the whole time the stream was open",
+			"error": "Error",
+			"exitCode": "Exit code",
+			"request": "Request",
+			"started": "Started",
+			"status": "Status",
+			"took": "Took",
+			"traceId": "Trace ID"
+		},
+		"meta": {
+			"calls": {
+				"one": "{{count}} call since {{since}}",
+				"other": "{{count}} calls since {{since}}"
+			},
+			"callsFailed": {
+				"one": "{{count}} call since {{since}} · {{failed}} failed",
+				"other": "{{count}} calls since {{since}} · {{failed}} failed"
+			}
+		},
+		"networkDoctor": "Network Doctor",
+		"openLogFolder": "Open Log Folder",
+		"openTrace": {
+			"couldntOpenTrace": "Couldn't open the trace",
+			"openDashboard": "Open in Dashboard"
+		},
+		"output": {
+			"details": "Details",
+			"output": "Output",
+			"stack": "Stack trace"
+		},
+		"performance": {
+			"calls": "Calls",
+			"failed": "Failed",
+			"median": "Median",
+			"operation": "Operation",
+			"p95": "95th pct",
+			"slowest": "Slowest",
+			"streamsLeftOutThey": "As of {{at}}. Streams are left out; they run as long as you watch them.",
+			"timingsAppearHereQuayside": "Timings appear here as Quayside works.",
+			"title": "Performance",
+			"trend": "Trend",
+			"upToDate": "Up to Date",
+			"updateNew": "Update ({{count}} New)"
+		},
+		"recording": "Recording",
+		"runChecks": "Run Checks",
+		"tab": {
+			"calls": "Calls",
+			"failed": "{{count}} failed",
+			"overview": "Overview",
+			"performance": "Performance",
+			"sending": "Sending"
+		},
+		"title": "Diagnostics",
+		"trend": {
+			"summary": "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}",
+			"summaryFailures": {
+				"one": "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}, {{count}} failure",
+				"other": "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}, {{count}} failures"
+			}
+		},
+		"troubleshoot": {
+			"callLogOnPage": "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected.",
+			"clearLogs": "Clear Logs",
+			"clearQuaysidesLogs": "Clear Quayside's logs?",
+			"couldntResetQuayside": "Couldn't reset Quayside",
+			"couldntSaveDiagnostics": "Couldn't save diagnostics",
+			"diagnosticsBundle": "Diagnostics bundle",
+			"diagnosticsSaved": "Diagnostics saved",
+			"export": "Export…",
+			"logsCleared": "Logs cleared",
+			"quaysidesAppearanceNotificationsStartup": "Quayside's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched.",
+			"quaysidesLogs": "Quayside's logs",
+			"reset": "Reset…",
+			"resetQuayside": "Reset Quayside",
+			"resetQuaysideTitle": "Reset Quayside?",
+			"saveDiagnostics": "Save diagnostics",
+			"secretsMaskedAttachBug": "Secrets are masked. Attach it to a bug report or share it with someone helping you.",
+			"settingsRememberedChoicesBack": "Settings and remembered choices back to defaults. Your containers and data stay put.",
+			"showFolder": "Show in Folder",
+			"startFreshBeforeReproducing": "Start fresh before reproducing a problem.",
+			"title": "Troubleshoot",
+			"zipArchive": "Zip archive",
+			"zipVersionsEngineDetails": "A zip with versions, engine details, health checks and recent calls, secrets masked, for a bug report."
+		},
+		"whatQuaysideDoingUnder": "What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It stays on this computer unless you send it to an OpenTelemetry collector."
 	},
 	"dockerApi": {
 		"endpoint": {

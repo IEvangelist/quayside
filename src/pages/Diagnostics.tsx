@@ -37,11 +37,11 @@ import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";
-import { useT } from "../lib/i18n";
+import { useT, type Translate } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { removeKeys } from "../lib/storage";
 import { useUi } from "../lib/ui";
-import { formatCount, formatDateTime, pluralize } from "../lib/format";
+import { formatCount, formatDateTime } from "../lib/format";
 import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
 import { Section } from "../components/Section";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -54,12 +54,26 @@ const PERF_COLUMNS: ColumnSpec[] = [
   { id: "trend", min: 96, max: 220, hide: 1 },
 ];
 
-const HEALTH: Record<HealthStatus, { icon: LucideIcon; tone: string; word: string }> = {
-  ok: { icon: CircleCheck, tone: "ok", word: "Healthy" },
-  warn: { icon: TriangleExclamationPoint, tone: "warn", word: "Needs attention" },
-  error: { icon: CircleX, tone: "danger", word: "Failing" },
-  info: { icon: Info, tone: "info", word: "Info" },
+const HEALTH: Record<HealthStatus, { icon: LucideIcon; tone: string }> = {
+  ok: { icon: CircleCheck, tone: "ok" },
+  warn: { icon: TriangleExclamationPoint, tone: "warn" },
+  error: { icon: CircleX, tone: "danger" },
+  info: { icon: Info, tone: "info" },
 };
+
+/** A health check's status in words, for screen readers. */
+function healthWord(t: Translate, status: HealthStatus): string {
+  switch (status) {
+    case "ok":
+      return t("diagnostics.health.ok", "Healthy");
+    case "warn":
+      return t("diagnostics.health.warn", "Needs attention");
+    case "error":
+      return t("diagnostics.health.error", "Failing");
+    case "info":
+      return t("diagnostics.health.info", "Info");
+  }
+}
 
 const LOG_LIMIT = 250;
 /** Rows the call log shows before Show More. */
@@ -84,6 +98,7 @@ const NetworkDoctorPanel = lazy(() => import("../components/NetworkDoctor"));
  * call log. Network Doctor reads `target`, `from` and `run=1` (Run Network Doctor elsewhere).
  */
 export function DiagnosticsPage() {
+  const t = useT();
   const { activeInfo } = useEngine();
   const { calls, clear } = useCalls(api.diagnosticsCalls, false);
   const otel = useOtelStatus();
@@ -106,21 +121,25 @@ export function DiagnosticsPage() {
     <div className="page diag">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Diagnostics</PageHeading>
+          <PageHeading>{t("diagnostics.title", "Diagnostics")}</PageHeading>
           <span className="page-meta">
-            {calls.length ? `${pluralize(calls.length, "call")} since ${formatDateTime(since / 1000)}${failures ? ` · ${formatCount(failures)} failed` : ""}` : "Recording"}
+            {calls.length
+              ? failures
+                ? t("diagnostics.meta.callsFailed", { one: "{{count}} call since {{since}} · {{failed}} failed", other: "{{count}} calls since {{since}} · {{failed}} failed" }, { count: calls.length, since: formatDateTime(since / 1000), failed: failures })
+                : t("diagnostics.meta.calls", { one: "{{count}} call since {{since}}", other: "{{count}} calls since {{since}}" }, { count: calls.length, since: formatDateTime(since / 1000) })
+              : t("diagnostics.recording", "Recording")}
           </span>
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={ListChecks} onPress={() => navigate("/compatibility")}>
-            Engine Compatibility
+            {t("diagnostics.engineCompatibility", "Engine Compatibility")}
           </Button>
           <Button variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
-            Open Log Folder
+            {t("diagnostics.openLogFolder", "Open Log Folder")}
           </Button>
         </div>
       </header>
-      <p className="diag-intro">What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It stays on this computer unless you send it to an OpenTelemetry collector.</p>
+      <p className="diag-intro">{t("diagnostics.whatQuaysideDoingUnder", "What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It stays on this computer unless you send it to an OpenTelemetry collector.")}</p>
 
       <Tabs
         className="tabs diag-tabs"
@@ -138,26 +157,27 @@ export function DiagnosticsPage() {
         }
       >
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Diagnostics views">
+          <TabList className="tab-list" aria-label={t("diagnostics.diagnosticsViews", "Diagnostics views")}>
             <Tab id="overview" className="tab">
-              Overview
+              {t("diagnostics.tab.overview", "Overview")}
             </Tab>
             <Tab id="calls" className="tab">
-              Calls
-              {failures > 0 && <span className="tab-count diag-bad">{formatCount(failures)} failed</span>}
+              {t("diagnostics.tab.calls", "Calls")}
+              {failures > 0 && <span className="tab-count diag-bad">{t("diagnostics.tab.failed", "{{count}} failed", { count: failures })}</span>}
             </Tab>
             <Tab id="performance" className="tab">
-              Performance
+              {t("diagnostics.tab.performance", "Performance")}
             </Tab>
             <Tab id="network" className="tab">
-              Network Doctor
+              {t("diagnostics.networkDoctor", "Network Doctor")}
             </Tab>
             <Tab id="opentelemetry" className="tab">
+              {/* i18n-ignore: a product name */}
               OpenTelemetry
               {sending && (
                 <span className="tab-count diag-sending">
                   <Radio size={12} aria-hidden="true" />
-                  Sending
+                  {t("diagnostics.tab.sending", "Sending")}
                 </span>
               )}
             </Tab>
@@ -168,15 +188,15 @@ export function DiagnosticsPage() {
             className="diag-section"
             id="health"
             titleId="diag-health"
-            title="Health"
+            title={t("diagnostics.health.title", "Health")}
             actions={
               <Button size="sm" variant="quiet" icon={RefreshCw} isPending={health.isFetching} onPress={() => void health.refetch()}>
-                Run Checks
+                {t("diagnostics.runChecks", "Run Checks")}
               </Button>
             }
           >
             {health.error ? (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't run the checks">
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={t("diagnostics.couldntRunChecks", "Couldn't run the checks")}>
                 {health.error.message}
               </Banner>
             ) : (
@@ -206,12 +226,11 @@ export function DiagnosticsPage() {
           <Performance calls={calls} />
         </TabPanel>
         <TabPanel id="network" className="tab-panel diag-panel">
-          <Section className="diag-section" id="network-doctor" titleId="diag-network-doctor" title="Network Doctor">
+          <Section className="diag-section" id="network-doctor" titleId="diag-network-doctor" title={t("diagnostics.networkDoctor", "Network Doctor")}>
             <p className="diag-intro">
-              Follows the way out from a container to a host on the internet: the container, where the engine runs, this computer, the proxy and the host. Each step shows what it found and how
-              to check it yourself, and the verdict says what to fix.
+              {t("diagnostics.followsWayOutContainer", "Follows the way out from a container to a host on the internet: the container, where the engine runs, this computer, the proxy and the host. Each step shows what it found and how to check it yourself, and the verdict says what to fix.")}
             </p>
-            <Suspense fallback={<SkeletonRows rows={3} label="Loading Network Doctor" />}>
+            <Suspense fallback={<SkeletonRows rows={3} label={t("diagnostics.loadingNetworkDoctor", "Loading Network Doctor")} />}>
               <NetworkDoctorPanel
                 panelKey="diagnostics"
                 href="/diagnostics?tab=network"
@@ -239,6 +258,7 @@ export function DiagnosticsPage() {
   );
 }
 function HealthTile({ check, stale }: { check: HealthCheck; stale: boolean }) {
+  const t = useT();
   const h = HEALTH[check.status];
   const Icon = h.icon;
   return (
@@ -247,7 +267,7 @@ function HealthTile({ check, stale }: { check: HealthCheck; stale: boolean }) {
         <span className="lamp" data-tone={h.tone}>
           <Icon className="lamp-icon" size={15} aria-hidden="true" />
           <span className="diag-check-label">{check.label}</span>
-          <span className="visually-hidden">: {h.word}</span>
+          <span className="visually-hidden">: {healthWord(t, check.status)}</span>
         </span>
         {check.durationMs != null && <span className="diag-check-ms num">{formatDuration(check.durationMs)}</span>}
       </span>
@@ -263,6 +283,7 @@ function HealthTile({ check, stale }: { check: HealthCheck; stale: boolean }) {
 
 /** A sparkline of one operation's 95th percentile over time, with a mark where calls failed. */
 function TrendLine({ trend, label }: { trend: Trend; label: string }) {
+  const t = useT();
   const values = trend.p95.filter((v): v is number => v != null);
   if (values.length < 2) return <span className="subtle">-</span>;
   const max = Math.max(...values, 1);
@@ -274,7 +295,17 @@ function TrendLine({ trend, label }: { trend: Trend; label: string }) {
   const lastIndex = trend.p95.findLastIndex((v) => v != null);  const first = values[0];
   const last = values[values.length - 1];
   const failures = trend.failures.reduce((a, b) => a + b, 0);
-  const summary = `${label}: 95th percentile ${formatDuration(first)} at first, ${formatDuration(last)} lately, slowest ${formatDuration(max)}${failures ? `, ${pluralize(failures, "failure")}` : ""}`;
+  const times = { operation: label, first: formatDuration(first), last: formatDuration(last), slowest: formatDuration(max) };
+  const summary = failures
+    ? t(
+        "diagnostics.trend.summaryFailures",
+        {
+          one: "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}, {{count}} failure",
+          other: "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}, {{count}} failures",
+        },
+        { ...times, count: failures },
+      )
+    : t("diagnostics.trend.summary", "{{operation}}: 95th percentile {{first}} at first, {{last}} lately, slowest {{slowest}}", times);
   return (
     <svg className="diag-trend" viewBox="0 0 100 20" preserveAspectRatio="none" role="img" aria-label={summary}>
       <title>{summary}</title>
@@ -290,6 +321,7 @@ function TrendLine({ trend, label }: { trend: Trend; label: string }) {
  * doesn't reorder under you as Quayside works.
  */
 function Performance({ calls: live }: { calls: Call[] }) {
+  const t = useT();
   const [snapshot, setSnapshot] = useState<{ calls: Call[]; at: number }>(() => ({ calls: live, at: Date.now() }));
   useEffect(() => {
     // The first calls arrive a beat after the view opens; take them rather than an empty table.
@@ -321,48 +353,48 @@ function Performance({ calls: live }: { calls: Call[] }) {
       className="diag-section"
       id="performance"
       titleId="diag-perf"
-      title="Performance"
+      title={t("diagnostics.performance.title", "Performance")}
       count={stats.length}
       actions={
         <span className="diag-live">
-          <span className="subtle diag-hint">As of {callTime.format(snapshot.at)}. Streams are left out; they run as long as you watch them.</span>
+          <span className="subtle diag-hint">{t("diagnostics.performance.streamsLeftOutThey", "As of {{at}}. Streams are left out; they run as long as you watch them.", { at: callTime.format(snapshot.at) })}</span>
           <Button size="sm" variant={newer > 0 ? "default" : "quiet"} icon={RefreshCw} isDisabled={newer <= 0} onPress={() => setSnapshot({ calls: live, at: Date.now() })}>
-            {newer > 0 ? `Update (${formatCount(newer)} New)` : "Up to Date"}
+            {newer > 0 ? t("diagnostics.performance.updateNew", "Update ({{count}} New)", { count: newer }) : t("diagnostics.performance.upToDate", "Up to Date")}
           </Button>
         </span>
       }
     >
       {rows.length === 0 ? (
-        <p className="summary-empty">Timings appear here as Quayside works.</p>
+        <p className="summary-empty">{t("diagnostics.performance.timingsAppearHereQuayside", "Timings appear here as Quayside works.")}</p>
       ) : (
         <TableFrame ref={layout.ref} className="diag-perf" {...layout.containerProps}>
           <Table aria-labelledby="diag-perf" className="table" sortDescriptor={sort} onSortChange={setSort}>
             <TableHeader>
               <SortableColumn id="operation" isRowHeader {...layout.columnProps("operation")} className="diag-col-operation">
-                Operation
+                {t("diagnostics.performance.operation", "Operation")}
               </SortableColumn>
               <SortableColumn id="count" {...layout.columnProps("count")} className="diag-col-stat">
-                Calls
+                {t("diagnostics.performance.calls", "Calls")}
               </SortableColumn>
               <SortableColumn id="failed" {...layout.columnProps("failed")} className="diag-col-stat">
-                Failed
+                {t("diagnostics.performance.failed", "Failed")}
               </SortableColumn>
               <SortableColumn id="median" {...layout.columnProps("median")} className="diag-col-stat">
-                Median
+                {t("diagnostics.performance.median", "Median")}
               </SortableColumn>
               <SortableColumn id="p95" {...layout.columnProps("p95")} className="diag-col-stat">
-                95th pct
+                {t("diagnostics.performance.p95", "95th pct")}
               </SortableColumn>
               <SortableColumn id="slowest" {...layout.columnProps("slowest")} className="diag-col-stat">
-                Slowest
+                {t("diagnostics.performance.slowest", "Slowest")}
               </SortableColumn>
               {showTrend ? (
                 <Column id="trend" {...layout.columnProps("trend")} className="react-aria-Column diag-col-trend">
-                  <span className="column-head">Trend</span>
+                  <span className="column-head">{t("diagnostics.performance.trend", "Trend")}</span>
                 </Column>
               ) : null}
             </TableHeader>
-            <TableBody items={rows.map((r) => ({ ...r, id: `${r.kind}:${r.operation}` }))} dependencies={[showTrend, trends]}>
+            <TableBody items={rows.map((r) => ({ ...r, id: `${r.kind}:${r.operation}` }))} dependencies={[showTrend, trends, t]}>
               {(s) => {
                 const Icon = KIND[s.kind].icon;
                 const trend = trends.get(operationKey(s));
@@ -387,7 +419,7 @@ function Performance({ calls: live }: { calls: Call[] }) {
                         {formatDuration(s.slowest)}
                       </span>
                     </Cell>
-                    {showTrend ? <Cell textValue="Trend">{trend ? <TrendLine trend={trend} label={s.operation} /> : null}</Cell> : null}
+                    {showTrend ? <Cell textValue={t("diagnostics.performance.trend", "Trend")}>{trend ? <TrendLine trend={trend} label={s.operation} /> : null}</Cell> : null}
                   </Row>
                 );
               }}
@@ -477,47 +509,47 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
       id="call-log"
       elementId="diag-call-log"
       titleId="diag-log"
-      title="Call log"
+      title={t("diagnostics.callLog.title", "Call log")}
       count={formatCount(matching.length)}
       actions={
         <span className="diag-live">
           {!live && waiting > 0 && (
             <Button size="sm" icon={ArrowUp} onPress={catchUp}>
-              {`Show ${formatCount(waiting)} New`}
+              {t("diagnostics.callLog.showNew", "Show {{count}} New", { count: waiting })}
             </Button>
           )}
           <span className="diag-live-switch">
-            <SwitchControl label="Live" isSelected={live} onChange={setLive} />
-            <span aria-hidden="true">Live</span>
+            <SwitchControl label={t("diagnostics.callLog.live", "Live")} isSelected={live} onChange={setLive} />
+            <span aria-hidden="true">{t("diagnostics.callLog.live", "Live")}</span>
           </span>
         </span>
       }
     >
       <div className="toolbar diag-toolbar">
-        <SearchFilter label="Filter calls" value={query} onChange={setQuery} placeholder="Filter by command, URL or error…" />
+        <SearchFilter label={t("diagnostics.callLog.filterCalls", "Filter calls")} value={query} onChange={setQuery} placeholder={t("diagnostics.callLog.filterCommandUrlError", "Filter by command, URL or error…")} />
         <Segmented<KindFilter>
-          label="Kind"
+          label={t("diagnostics.callLog.kind", "Kind")}
           value={kind}
           onChange={setKind}
           options={[
-            { id: "all", label: "All" },
-            { id: "command", label: "Engine" },
-            { id: "stream", label: "Streams" },
-            { id: "http", label: "Network" },
-            { id: "ipc", label: "App" },
-            { id: "mcp", label: "Agents" },
-            { id: "dockerApi", label: "Docker clients" },
+            { id: "all", label: t("diagnostics.callLog.all", "All") },
+            { id: "command", label: t("diagnostics.callLog.engine", "Engine") },
+            { id: "stream", label: t("diagnostics.callLog.streams", "Streams") },
+            { id: "http", label: t("diagnostics.callLog.network", "Network") },
+            { id: "ipc", label: t("diagnostics.callLog.app", "App") },
+            { id: "mcp", label: t("diagnostics.callLog.agents", "Agents") },
+            { id: "dockerApi", label: t("diagnostics.callLog.dockerClients", "Docker clients") },
             ...(extensionsOn ? [{ id: "extension" as const, label: t("diagnostics.calls.kind.extensions", "Extensions") }] : []),
           ]}
         />
         <Segmented<Show>
-          label="Show"
+          label={t("diagnostics.callLog.show", "Show")}
           value={show}
           onChange={setShow}
           options={[
-            { id: "all", label: "Everything" },
-            { id: "failed", label: "Failed" },
-            { id: "slow", label: "Slow" },
+            { id: "all", label: t("diagnostics.callLog.everything", "Everything") },
+            { id: "failed", label: t("diagnostics.callLog.failed", "Failed") },
+            { id: "slow", label: t("diagnostics.callLog.slow", "Slow") },
           ]}
         />
       </div>
@@ -532,10 +564,10 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
               setKind("all");
               setShow("all");
             }}
-            clearLabel="Clear Filters"
+            clearLabel={t("diagnostics.callLog.clearFilters", "Clear Filters")}
           />
         ) : (
-          <p className="summary-empty">Calls appear here as Quayside works.</p>
+          <p className="summary-empty">{t("diagnostics.callLog.callsAppearHereQuayside", "Calls appear here as Quayside works.")}</p>
         )
       ) : (
         <div className="table-frame">
@@ -543,14 +575,14 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
             <thead>
               <tr>
                 <th scope="col" className="diag-col-time">
-                  Time
+                  {t("diagnostics.callLog.time", "Time")}
                 </th>
-                <th scope="col">Operation</th>
+                <th scope="col">{t("diagnostics.callLog.operation", "Operation")}</th>
                 <th scope="col" className="diag-col-ms">
-                  Duration
+                  {t("diagnostics.callLog.duration", "Duration")}
                 </th>
                 <th scope="col" className="diag-col-result">
-                  Result
+                  {t("diagnostics.callLog.result", "Result")}
                 </th>
               </tr>
             </thead>
@@ -574,11 +606,12 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
             <p className="diag-more subtle">
               {shown.length < LOG_LIMIT ? (
                 <Button size="sm" variant="quiet" icon={ChevronDown} onPress={() => setLimit((l) => Math.min(LOG_LIMIT, l + PAGE))}>
-                  Show More
+                  {t("diagnostics.callLog.showMore", "Show More")}
                 </Button>
               ) : null}
               <span>
-                Showing the latest {formatCount(shown.length)} of {formatCount(matching.length)}.{shown.length >= LOG_LIMIT ? " Narrow the filters, or open the log folder for everything." : ""}
+                {t("diagnostics.callLog.showingLatest", "Showing the latest {{shown}} of {{matching}}.", { shown: shown.length, matching: matching.length })}
+                {shown.length >= LOG_LIMIT && <> {t("diagnostics.callLog.narrowFilters", "Narrow the filters, or open the log folder for everything.")}</>}
               </span>
             </p>
           )}
@@ -589,9 +622,9 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
 }
 
 /** What a failure's full text is: a command's output, a stack trace from the UI, or an error's details. */
-function outputLabel(c: Call) {
-  if (c.kind === "command" || c.kind === "stream") return "Output";
-  return /^\s+at\s|@\S+:\d+:\d+$|^Component stack:/m.test(c.output ?? "") ? "Stack trace" : "Details";
+function outputLabel(t: Translate, c: Call) {
+  if (c.kind === "command" || c.kind === "stream") return t("diagnostics.output.output", "Output");
+  return /^\s+at\s|@\S+:\d+:\d+$|^Component stack:/m.test(c.output ?? "") ? t("diagnostics.output.stack", "Stack trace") : t("diagnostics.output.details", "Details");
 }
 
 /**
@@ -599,12 +632,13 @@ function outputLabel(c: Call) {
  * Report Bug opens a GitHub issue with the masked details filled in.
  */
 function CallHelp({ call: c }: { call: Call }) {
+  const t = useT();
   const { active, activeInfo } = useEngine();
   const version = useAppVersion();
-  const diagnose = useAssist({ label: "Diagnose", subject: c.operation, enabled: !!active, input: () => ({ assist: "failure", engine: active!.kind, job: callFacts(c) }) });
+  const diagnose = useAssist({ label: t("diagnostics.callHelp.diagnose", "Diagnose"), subject: c.operation, enabled: !!active, input: () => ({ assist: "failure", engine: active!.kind, job: callFacts(c) }) });
   const report = () => {
     const engineVersion = activeInfo && "version" in activeInfo.state ? activeInfo.state.version : null;
-    const engine = activeInfo ? `${activeInfo.displayName}${engineVersion ? ` ${engineVersion}` : ""}` : "no engine selected";
+    const engine = activeInfo ? `${activeInfo.displayName}${engineVersion ? ` ${engineVersion}` : ""}` : "no engine selected"; // i18n-ignore: the issue is for the maintainers, in English
     const { title, body } = callIssue(c, { version, engine, platform: osName });
     void openUrl(`${REPO_URL}/issues/new?${new URLSearchParams({ title, body })}`);
   };
@@ -613,7 +647,7 @@ function CallHelp({ call: c }: { call: Call }) {
       <div className="diag-help-actions">
         {diagnose.button}
         <Button size="sm" variant="quiet" icon={Bug} onPress={report}>
-          Report Bug
+          {t("diagnostics.callHelp.reportBug", "Report Bug")}
         </Button>
       </div>
       {diagnose.panel}
@@ -654,12 +688,13 @@ function TraceWaterfall({ parent, children, onOpen }: { parent: Call; children: 
 
 /** Opens the trace in the Aspire dashboard (signed in) or the trace viewer from the settings. */
 function OpenTrace({ traceId, spanId }: { traceId: string; spanId: string | null }) {
+  const t = useT();
   const { notify } = useActivity();
   const open = () =>
-    api.otelOpen(traceId, spanId).catch((e: { message?: string }) => notify({ tone: "danger", title: "Couldn't open the trace", description: e.message ?? String(e) }, "failure"));
+    api.otelOpen(traceId, spanId).catch((e: { message?: string }) => notify({ tone: "danger", title: t("diagnostics.openTrace.couldntOpenTrace", "Couldn't open the trace"), description: e.message ?? String(e) }, "failure"));
   return (
     <Button size="sm" variant="quiet" icon={ExternalLink} onPress={() => void open()}>
-      Open in Dashboard
+      {t("diagnostics.openTrace.openDashboard", "Open in Dashboard")}
     </Button>
   );
 }
@@ -697,6 +732,7 @@ function LogRow({
   onOpen: (c: Call) => void;
   canOpen: boolean;
 }) {
+  const t = useT();
   const k = KIND[c.kind];
   const Icon = k.icon;
   const result = outcomeLabel(c);
@@ -737,45 +773,47 @@ function LogRow({
         <tr className="diag-detail-row">
           <td colSpan={4} id={detailId}>
             <dl className="diag-detail">
-              <dt>{c.kind === "http" || c.kind === "mcp" || c.kind === "dockerApi" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
+              <dt>{c.kind === "http" || c.kind === "mcp" || c.kind === "dockerApi" ? t("diagnostics.logRow.request", "Request") : c.kind === "ipc" ? t("diagnostics.logRow.command", "Command") : t("diagnostics.logRow.commandLine", "Command line")}</dt>
               <dd className="diag-detail-code">
                 <code className="mono">{c.detail}</code>
-                <CopyButton value={c.detail} label="Copy" />
+                <CopyButton value={c.detail} label={t("diagnostics.logRow.copy", "Copy")} />
               </dd>
               {c.error && (
                 <>
-                  <dt>Error</dt>
+                  <dt>{t("diagnostics.logRow.error", "Error")}</dt>
                   <dd className="diag-bad">{c.error}</dd>
                 </>
               )}
               {c.status && c.outcome !== "ok" && (
                 <>
-                  <dt>{c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"}</dt>
+                  <dt>{c.kind === "command" || c.kind === "stream" ? t("diagnostics.logRow.exitCode", "Exit code") : t("diagnostics.logRow.status", "Status")}</dt>
                   <dd className="num">{c.status}</dd>
                 </>
               )}
               {c.output && (
                 <>
-                  <dt>{outputLabel(c)}</dt>
+                  <dt>{outputLabel(t, c)}</dt>
                   <dd className="diag-detail-code">
-                    <pre className="detail-block diag-output" tabIndex={0} aria-label={outputLabel(c)}>
+                    <pre className="detail-block diag-output" tabIndex={0} aria-label={outputLabel(t, c)}>
                       {c.output}
                     </pre>
-                    <CopyButton value={c.output} label="Copy" />
+                    <CopyButton value={c.output} label={t("diagnostics.logRow.copy", "Copy")} />
                   </dd>
                 </>
               )}
-              <dt>Started</dt>
+              <dt>{t("diagnostics.logRow.started", "Started")}</dt>
               <dd className="num">
                 {formatDateTime(c.at / 1000)} ({time.format(c.at)})
               </dd>
-              <dt>Took</dt>
+              <dt>{t("diagnostics.logRow.took", "Took")}</dt>
               <dd className="num">
-                {c.durationMs.toLocaleString()} ms{c.kind === "stream" ? ", the whole time the stream was open" : ""}
+                {c.kind === "stream"
+                  ? t("diagnostics.logRow.durationStream", "{{ms}} ms, the whole time the stream was open", { ms: c.durationMs })
+                  : t("diagnostics.logRow.duration", "{{ms}} ms", { ms: c.durationMs })}
               </dd>
               {family?.parent && (
                 <>
-                  <dt>Called by</dt>
+                  <dt>{t("diagnostics.logRow.calledBy", "Called by")}</dt>
                   <dd>
                     <TraceLink call={family.parent} onOpen={onOpen} />
                   </dd>
@@ -783,7 +821,7 @@ function LogRow({
               )}
               {family && family.children.length > 0 && (
                 <>
-                  <dt>Calls it made</dt>
+                  <dt>{t("diagnostics.logRow.callsMade", "Calls it made")}</dt>
                   <dd>
                     <TraceWaterfall parent={c} children={family.children} onOpen={onOpen} />
                   </dd>
@@ -791,10 +829,10 @@ function LogRow({
               )}
               {c.traceId && (
                 <>
-                  <dt>Trace ID</dt>
+                  <dt>{t("diagnostics.logRow.traceId", "Trace ID")}</dt>
                   <dd className="diag-detail-code">
                     <code className="mono">{c.traceId}</code>
-                    <CopyButton value={c.traceId} label="Copy" />
+                    <CopyButton value={c.traceId} label={t("diagnostics.logRow.copy", "Copy")} />
                     {canOpen && <OpenTrace traceId={c.traceId} spanId={c.spanId ?? null} />}
                   </dd>
                 </>
@@ -811,6 +849,7 @@ function LogRow({
 
 /** Getting help: a shareable bundle, a clean log, or Quayside's own settings back to defaults. */
 function Troubleshoot({ onCleared }: { onCleared: () => void }) {
+  const t = useT();
   const { activeInfo } = useEngine();
   const { preferences } = usePreferences();
   const { notify } = useActivity();
@@ -819,29 +858,29 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
 
   const exportBundle = async () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
-    const path = await save({ title: "Save diagnostics", defaultPath: `quayside-diagnostics-${stamp}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+    const path = await save({ title: t("diagnostics.troubleshoot.saveDiagnostics", "Save diagnostics"), defaultPath: `quayside-diagnostics-${stamp}.zip`, filters: [{ name: t("diagnostics.troubleshoot.zipArchive", "Zip archive"), extensions: ["zip"] }] });
     if (!path) return;
     setBusy("export");
     try {
       const saved = await api.diagnosticsExport(path, activeInfo?.kind ?? null, { preferences, userAgent: navigator.userAgent, screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
       notify(
-        { tone: "ok", title: "Diagnostics saved", description: "Secrets are masked. Attach it to a bug report or share it with someone helping you.", action: { label: "Show in Folder", run: () => void revealItemInDir(saved) } },
+        { tone: "ok", title: t("diagnostics.troubleshoot.diagnosticsSaved", "Diagnostics saved"), description: t("diagnostics.troubleshoot.secretsMaskedAttachBug", "Secrets are masked. Attach it to a bug report or share it with someone helping you."), action: { label: t("diagnostics.troubleshoot.showFolder", "Show in Folder"), run: () => void revealItemInDir(saved) } },
         "success",
       );
     } catch (e) {
-      notify({ tone: "danger", title: "Couldn't save diagnostics", description: (e as Error).message }, "failure");
+      notify({ tone: "danger", title: t("diagnostics.troubleshoot.couldntSaveDiagnostics", "Couldn't save diagnostics"), description: (e as Error).message }, "failure");
     } finally {
       setBusy(null);
     }
   };
 
   const clearLogs = async () => {
-    const ok = await confirm({ title: "Clear Quayside's logs?", body: "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected.", confirmLabel: "Clear Logs" });
+    const ok = await confirm({ title: t("diagnostics.troubleshoot.clearQuaysidesLogs", "Clear Quayside's logs?"), body: t("diagnostics.troubleshoot.callLogOnPage", "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected."), confirmLabel: t("diagnostics.troubleshoot.clearLogs", "Clear Logs") });
     if (!ok) return;
     setBusy("clear");
     try {
       await api.diagnosticsClearLogs();
-      notify({ tone: "ok", title: "Logs cleared" }, "info");
+      notify({ tone: "ok", title: t("diagnostics.troubleshoot.logsCleared", "Logs cleared") }, "info");
       onCleared();
     } finally {
       setBusy(null);
@@ -850,9 +889,9 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
 
   const reset = async () => {
     const ok = await confirm({
-      title: "Reset Quayside?",
-      body: "Quayside's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched.",
-      confirmLabel: "Reset Quayside",
+      title: t("diagnostics.troubleshoot.resetQuaysideTitle", "Reset Quayside?"),
+      body: t("diagnostics.troubleshoot.quaysidesAppearanceNotificationsStartup", "Quayside's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched."),
+      confirmLabel: t("diagnostics.troubleshoot.resetQuayside", "Reset Quayside"),
     });
     if (!ok) return;
     setBusy("reset");
@@ -862,38 +901,38 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
       window.location.reload();
     } catch (e) {
       setBusy(null);
-      notify({ tone: "danger", title: "Couldn't reset Quayside", description: (e as Error).message }, "failure");
+      notify({ tone: "danger", title: t("diagnostics.troubleshoot.couldntResetQuayside", "Couldn't reset Quayside"), description: (e as Error).message }, "failure");
     }
   };
 
   return (
-    <Section className="diag-section" id="troubleshoot" titleId="diag-troubleshoot" title="Troubleshoot">
+    <Section className="diag-section" id="troubleshoot" titleId="diag-troubleshoot" title={t("diagnostics.troubleshoot.title", "Troubleshoot")}>
       <ul className="diag-tools">
         <li className="diag-tool">
           <span className="diag-tool-text">
-            <strong>Diagnostics bundle</strong>
-            <span>A zip with versions, engine details, health checks and recent calls, secrets masked, for a bug report.</span>
+            <strong>{t("diagnostics.troubleshoot.diagnosticsBundle", "Diagnostics bundle")}</strong>
+            <span>{t("diagnostics.troubleshoot.zipVersionsEngineDetails", "A zip with versions, engine details, health checks and recent calls, secrets masked, for a bug report.")}</span>
           </span>
           <Button icon={PackageOpen} isPending={busy === "export"} isDisabled={busy !== null} onPress={() => void exportBundle()}>
-            Export…
+            {t("diagnostics.troubleshoot.export", "Export…")}
           </Button>
         </li>
         <li className="diag-tool">
           <span className="diag-tool-text">
-            <strong>Quayside's logs</strong>
-            <span>Start fresh before reproducing a problem.</span>
+            <strong>{t("diagnostics.troubleshoot.quaysidesLogs", "Quayside's logs")}</strong>
+            <span>{t("diagnostics.troubleshoot.startFreshBeforeReproducing", "Start fresh before reproducing a problem.")}</span>
           </span>
           <Button icon={Eraser} isPending={busy === "clear"} isDisabled={busy !== null} onPress={() => void clearLogs()}>
-            Clear Logs
+            {t("diagnostics.troubleshoot.clearLogs", "Clear Logs")}
           </Button>
         </li>
         <li className="diag-tool">
           <span className="diag-tool-text">
-            <strong>Reset Quayside</strong>
-            <span>Settings and remembered choices back to defaults. Your containers and data stay put.</span>
+            <strong>{t("diagnostics.troubleshoot.resetQuayside", "Reset Quayside")}</strong>
+            <span>{t("diagnostics.troubleshoot.settingsRememberedChoicesBack", "Settings and remembered choices back to defaults. Your containers and data stay put.")}</span>
           </span>
           <Button icon={RotateCcw} isPending={busy === "reset"} isDisabled={busy !== null} onPress={() => void reset()}>
-            Reset…
+            {t("diagnostics.troubleshoot.reset", "Reset…")}
           </Button>
         </li>
       </ul>
