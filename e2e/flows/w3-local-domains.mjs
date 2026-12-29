@@ -18,7 +18,7 @@ const stepButton = (title) => ({ role: "button", name: new RegExp(title), within
 const names = { role: "list", name: "Names" };
 const table = { role: "grid", name: "Published ports" };
 /** A row by its address, whole: localhost:80 doesn't match localhost:8080. */
-const row = (address) => ({ role: "row", hasText: new RegExp(`${address.replace(/[.:]/g, "\\$&")}(?!\\d)`), within: table });
+const row = (address) => ({ role: "row", hasText: new RegExp(`${address.replace(/[\\^$.*+?()[\]{}|:]/g, "\\$&")}(?!\\d)`), within: table });
 const trustDialog = { role: "dialog", name: "Trust Quayside's certificate authority?" };
 const hostsDialog = { role: "dialog", name: "Names for other programs" };
 const opener = "plugin:opener|open_url";
