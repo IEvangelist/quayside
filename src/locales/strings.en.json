@@ -1,4 +1,230 @@
 {
+	"apps": {
+		"appActions": {
+			"composeFile": "Compose file",
+			"containersNetworksDeletedVolumes": "Its containers and networks are deleted. Volumes keep their data, and starting the app again recreates everything else.",
+			"containersNetworksVolumesDeleted": "Its containers, networks and volumes are deleted, including any data in those volumes. Images and the compose file stay. This can't be undone.",
+			"couldntForget": "Couldn't forget {{name}}",
+			"hasFixFirst": {
+				"one": "{{app}} has {{count}} problem to fix first",
+				"other": "{{app}} has {{count}} problems to fix first"
+			},
+			"openComposeFile": "Open a compose file",
+			"quaysideCantOpenApp": "Quayside can't open that as an app",
+			"removeApp": "Remove App",
+			"removeAppData": "Remove App and Data",
+			"removeData": "Remove {{name}} and its data?",
+			"removeTitle": "Remove {{name}}?",
+			"startAnyway": "Start Anyway",
+			"viewApp": "View App"
+		},
+		"appLogs": {
+			"nothingShowYet": "Nothing to show yet",
+			"startAppEveryServices": "Start the app, and every service's output streams here together.",
+			"waitingOutput": "Waiting for output…"
+		},
+		"appSetServicesDescribed": "An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. No compose.yaml yet? Containerize a project folder and Quayside drafts one. Building with Aspire? Publish your AppHost from Deploy and run it here. Dev containers from VS Code show here on their own, and Open Dev Container lists a folder's before it's built. Apps on a Kubernetes cluster show here once you pick its kubectl context.",
+		"appsIn": "Apps in {{name}}",
+		"appsTable": {
+			"actions": "Actions for {{name}}",
+			"copyComposeCommand": "Copy Compose Command",
+			"copyVsCodeCommand": "Copy VS Code Command",
+			"delete": "Delete…",
+			"devcontainerJsonMissing": "Its devcontainer.json is missing",
+			"forget": "Forget",
+			"kubernetesOn": "Kubernetes, in {{namespace}} on {{context}}",
+			"moreActions": "More actions for {{name}}",
+			"nothingHereRollsOut": "Nothing here rolls out new pods",
+			"openBrowser": "Open in Browser",
+			"openVsCode": "Open in VS Code",
+			"openVsCodeLabel": "Open {{name}} in VS Code",
+			"previewKubernetes": "Preview for Kubernetes…",
+			"publishedAspire": "Published by Aspire",
+			"pullImages": "Pull Images",
+			"rebuild": "Rebuild…",
+			"remove": "Remove…",
+			"removeStackVolumes": "Remove Stack and Its Volumes…",
+			"removeStackVolumesTooltip": "Remove Stack and Its Volumes",
+			"removeVolumes": "Remove {{name}} and its volumes",
+			"restart": "Restart",
+			"restartLabel": "Restart {{name}}",
+			"restartRollsOutNew": "Restart (rolls out new pods)",
+			"showFolder": "Show in Folder",
+			"start": "Start",
+			"startComposeFileIsnt": "Start (its compose file isn't known, so only existing containers start)",
+			"startLabel": "Start {{name}}",
+			"stop": "Stop",
+			"stopLabel": "Stop {{name}}",
+			"worktreeMissing": "Worktree missing"
+		},
+		"bay": {
+			"running": {
+				"one": "{{count}} running",
+				"other": "{{count}} running"
+			},
+			"stacks": {
+				"one": "{{count}} worktree stack",
+				"other": "{{count}} worktree stacks"
+			}
+		},
+		"busy": {
+			"build": "Build…",
+			"check": "Checking…",
+			"pull": "Pull images for…",
+			"remove": "Remove…",
+			"restart": "Restart…",
+			"start": "Start…",
+			"stop": "Stop…"
+		},
+		"column": {
+			"actions": "Actions",
+			"app": "App",
+			"image": "Image",
+			"ports": "Ports",
+			"service": "Service",
+			"services": "Services",
+			"status": "Status"
+		},
+		"composeYamlDevcontainerJson": "A compose.yaml or devcontainer.json, or a folder with one in it.",
+		"containerizeFolder": "Containerize a Folder…",
+		"count": {
+			"one": "{{count}} app",
+			"other": "{{count}} apps"
+		},
+		"detail": {
+			"about": "About {{name}}",
+			"appIsntHereAnymore": "This app isn't here anymore",
+			"appLifecycle": "App lifecycle",
+			"appViews": "App views",
+			"applyChanges": "Apply Changes",
+			"apps": "Apps",
+			"backApps": "Back to Apps",
+			"checks": "Checks",
+			"composeFile": "Compose file",
+			"composeFile2": "Compose File",
+			"containersDontSayWhere": "Its containers don't say where the compose file is. Open it to apply changes or pull images from here.",
+			"containersWereRemovedQuayside": "Its containers were removed and Quayside doesn't know its compose file. Open the file again to bring it back.",
+			"diagnose": "Diagnose",
+			"fixBeforeStarting": {
+				"one": "{{count}} problem to fix before starting",
+				"other": "{{count}} problems to fix before starting"
+			},
+			"graph": "Graph",
+			"hardenApp": "Harden This App",
+			"initContainersRunOnce": "Init containers run once, before what waits on them.",
+			"initsDone": {
+				"one": "{{done}} of {{count}} init step done",
+				"other": "{{done}} of {{count}} init steps done"
+			},
+			"loadingApp": "Loading app",
+			"loadingTimeline": "Loading the timeline",
+			"logs": "Logs",
+			"network": "Network",
+			"networks": "Networks",
+			"none": "None",
+			"notes": "Notes",
+			"openBrowser": "Open in Browser",
+			"openComposeFile": "Open Compose File…",
+			"openWatchTab": "{{label}}. Open the Watch tab",
+			"portability": "Portability",
+			"previewKubernetes": "Preview {{name}} for Kubernetes",
+			"previewKubernetesTooltip": "Preview for Kubernetes",
+			"problemsWord": {
+				"one": "problem",
+				"other": "problems"
+			},
+			"quaysideCantReadApps": "Quayside can't read this app's compose file",
+			"quaysideSkipsFile": {
+				"one": "Quayside skips {{count}} setting in this file",
+				"other": "Quayside skips {{count}} settings in this file"
+			},
+			"remove": "Remove {{name}}",
+			"removeApp": "Remove app",
+			"restart": "Restart",
+			"runningContainersStillWork": "{{message}} Running containers still work; Start, Pull and Apply Changes need the file.",
+			"serviceCount": {
+				"one": "{{count}} service",
+				"other": "{{count}} services"
+			},
+			"services": "Services",
+			"servicesTab": "Services ({{count}})",
+			"showFolder": "Show in Folder",
+			"skipped": {
+				"one": "{{count}} profile service skipped",
+				"other": "{{count}} profile services skipped"
+			},
+			"start": "Start",
+			"startedOutsideQuayside": "Started outside Quayside",
+			"stop": "Stop",
+			"storage": "Storage",
+			"takeSavePoint": "Take a save point of {{name}}",
+			"takeSavePointTooltip": "Take save point",
+			"timeline": "Timeline",
+			"volumes": "Volumes",
+			"watch": "Watch",
+			"worktreeMissing": "Worktree missing"
+		},
+		"devContainer": "dev container",
+		"dropOpenApp": "Drop to open the app",
+		"filterAppFolderNamespace": "Filter by app, folder, namespace or service…",
+		"filterApps": "Filter apps",
+		"kubeListActions": {
+			"deleteApp": "Delete App",
+			"deleteBody": "Deletes its {{workloads}} and {{services}} from {{namespace}} on {{context}}. Its claims and their data stay.",
+			"deleteTitle": "Delete {{name}}?",
+			"services": {
+				"one": "{{count}} Service",
+				"other": "{{count}} Services"
+			},
+			"workloads": {
+				"one": "{{count}} workload",
+				"other": "{{count}} workloads"
+			}
+		},
+		"noAppsYet": "No apps yet",
+		"openComposeFile": "Open Compose File…",
+		"openDevContainer": "Open Dev Container…",
+		"otherApps": "Other apps",
+		"profilePicker": {
+			"couldntChangeProfiles": "Couldn't change the profiles",
+			"noProfiles": "No profiles",
+			"profiles": "Profiles: {{profiles}}",
+			"profilesTurnOn": "Profiles to turn on",
+			"skipped": {
+				"one": "{{count}} skipped",
+				"other": "{{count}} skipped"
+			},
+			"skippedChooseProfiles": {
+				"one": "{{label}}. {{count}} service skipped. Choose profiles",
+				"other": "{{label}}. {{count}} services skipped. Choose profiles"
+			}
+		},
+		"publishAspire": "Publish from Aspire…",
+		"quaysideCantOpenApp": "Quayside can't open that as an app",
+		"repository": "Repository {{name}}",
+		"servicesTable": {
+			"after": "After {{services}}",
+			"builtSource": "Built from source",
+			"services": "Services in {{name}}",
+			"uses": "Uses {{service}}'s"
+		},
+		"tableLabel": "Apps",
+		"task": {
+			"build": "Build {{app}}",
+			"built": "Built {{app}}",
+			"pull": "Pull images for {{app}}",
+			"pulled": "Pulled images for {{app}}",
+			"remove": "Remove {{app}}",
+			"removed": "Removed {{app}}",
+			"restart": "Restart {{app}}",
+			"restarted": "Restarted {{app}}",
+			"start": "Start {{app}}",
+			"started": "Started {{app}}",
+			"stop": "Stop {{app}}",
+			"stopped": "Stopped {{app}}"
+		},
+		"title": "Apps"
+	},
 	"bake": {
 		"bakeBuildsEveryImage": "Bake builds every image a docker-bake.hcl, docker-bake.json or Compose file defines, in one run, and each one joins the build history.",
 		"bakeDefaultGroup": "Bake Default Group",
@@ -953,8 +1179,6 @@
 			"quaysideCantOpenApp": "Quayside can't open that as an app",
 			"quaysideCheckedChangedDockerfile": "Quayside checked the changed Dockerfile again; its findings are below.",
 			"refineAi": "Refine with AI",
-			"start": "Start {{app}}",
-			"started": "Started {{app}}",
 			"tickFileReplaceKeep": "Tick a file to replace it, or keep yours.",
 			"usingChanges": "Using the changes to {{files}}",
 			"usingRefined": "Using Refine with AI's changes to {{files}}",
