@@ -54,7 +54,8 @@ import {
 } from "../lib/compare";
 import { useActiveKind } from "../lib/engine";
 import { fileType } from "../lib/fileTypes";
-import { formatBytes, formatCount, pluralize, shortId } from "../lib/format";
+import { formatBytes, formatCount, shortId } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { KIND, modeString } from "../lib/layers";
 import { packageType } from "../lib/packages";
 import { useImages } from "../lib/queries";
@@ -72,6 +73,7 @@ interface Side {
 }
 
 function useSide(ref: CompareRef | null, images: Image[] | undefined): Side {
+  const t = useT();
   const kind = ref?.kind;
   const value = ref?.ref;
   const platform = ref?.kind === "remote" ? ref.platform : null;
@@ -84,11 +86,11 @@ function useSide(ref: CompareRef | null, images: Image[] | undefined): Side {
     return {
       ref,
       source: { kind: "local", imageId: image.id, reference: reference ?? image.id, sizeBytes: image.sizeBytes },
-      name: reference ?? `Untagged ${shortId(image.id)}`,
+      name: reference ?? t("compare.side.untagged", "Untagged {{id}}", { id: shortId(image.id) }),
       missing: false,
       image,
     };
-  }, [kind, value, platform, images]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, value, platform, images, t]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ───────────── Running a comparison ─────────────
@@ -170,16 +172,13 @@ function useComparison(a: CompareSide | null, b: CompareSide | null) {
 
 type MarkKind = "added" | "removed" | "modified" | "shared";
 
-const MARK: Record<MarkKind, { icon: typeof SquarePlus; label: string }> = {
-  added: { icon: SquarePlus, label: "Added" },
-  removed: { icon: SquareMinus, label: "Removed" },
-  modified: { icon: SquareDot, label: "Changed" },
-  shared: { icon: SquareEqual, label: "Shared" },
-};
+const MARK_ICONS: Record<MarkKind, typeof SquarePlus> = { added: SquarePlus, removed: SquareMinus, modified: SquareDot, shared: SquareEqual };
 
 /** Added, removed, changed or shared: a shape and a word, tinted, never color alone. */
 function Mark({ kind }: { kind: MarkKind }) {
-  const { icon: Icon, label } = MARK[kind];
+  const t = useT();
+  const Icon = MARK_ICONS[kind];
+  const label = { added: t("compare.mark.added", "Added"), removed: t("compare.mark.removed", "Removed"), modified: t("compare.mark.changed", "Changed"), shared: t("compare.mark.shared", "Shared") }[kind];
   return (
     <span className="change-mark" data-change={kind}>
       <Icon size={12} aria-hidden="true" />
@@ -193,22 +192,34 @@ const rowMark = (row: CompareRow): MarkKind => (row[R.change] === CHANGE.added ?
 
 // ───────────── Summary ─────────────
 
-const SETTING_LABELS: Record<string, string> = {
-  entrypoint: "Entrypoint",
-  cmd: "Command",
-  user: "User",
-  workdir: "Working folder",
-  stopSignal: "Stop signal",
-  healthcheck: "Health check",
-};
+/** A run setting's name; the key itself for one Quayside doesn't know. */
+function settingLabel(t: Translate, key: string): string {
+  switch (key) {
+    case "entrypoint":
+      return t("compare.setting.entrypoint", "Entrypoint");
+    case "cmd":
+      return t("compare.setting.cmd", "Command");
+    case "user":
+      return t("compare.setting.user", "User");
+    case "workdir":
+      return t("compare.setting.workdir", "Working folder");
+    case "stopSignal":
+      return t("compare.setting.stopSignal", "Stop signal");
+    case "healthcheck":
+      return t("compare.setting.healthcheck", "Health check");
+    default:
+      return key;
+  }
+}
 
 const SENSITIVE = /(pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key|credential|auth)/i;
 const MASK = "••••••••";
 
-function Value({ value, empty = "Not set", hidden, mono = true }: { value: string | null; empty?: string; hidden?: boolean; mono?: boolean }) {
-  if (value == null) return <span className="subtle">{empty}</span>;
-  if (hidden) return <span aria-label="Hidden value">{MASK}</span>;
-  if (value === "") return <span className="subtle">(empty)</span>;
+function Value({ value, empty, hidden, mono = true }: { value: string | null; empty?: string; hidden?: boolean; mono?: boolean }) {
+  const t = useT();
+  if (value == null) return <span className="subtle">{empty ?? t("compare.value.notSet", "Not set")}</span>;
+  if (hidden) return <span aria-label={t("compare.value.hiddenValue", "Hidden value")}>{MASK}</span>;
+  if (value === "") return <span className="subtle">{t("compare.value.empty", "(empty)")}</span>;
   if (!mono) return <span>{value}</span>;
   return (
     <code className="mono" translate="no">
@@ -219,6 +230,7 @@ function Value({ value, empty = "Not set", hidden, mono = true }: { value: strin
 
 /** Rows of `[label, a, b]`, changed ones marked. */
 function CompareTable({ names, head, rows, caption }: { names: [string, string]; head: string; rows: { key: string; label: ReactNode; a: ReactNode; b: ReactNode; mark: MarkKind | null }[]; caption: string }) {
+  const t = useT();
   return (
     <div className="cmp-table-frame">
       <table className="kv cmp-table">
@@ -237,7 +249,7 @@ function CompareTable({ names, head, rows, caption }: { names: [string, string];
               </span>
             </th>
             <th scope="col" className="cmp-mark-col">
-              <span className="visually-hidden">Difference</span>
+              <span className="visually-hidden">{t("compare.compareTable.difference", "Difference")}</span>
             </th>
           </tr>
         </thead>
@@ -262,22 +274,23 @@ function CompareTable({ names, head, rows, caption }: { names: [string, string];
 
 /** A list of keyed values (environment, labels, ports, volumes): what differs, then the rest on request. */
 function PairSection({ id, title, pairs, names, sets = false, secrets = false, empty }: { id: string; title: string; pairs: ComparePair[]; names: [string, string]; sets?: boolean; secrets?: boolean; empty: string }) {
+  const t = useT();
   const [showSame, setShowSame] = useState(false);
   const [reveal, setReveal] = useState(false);
   const changed = pairs.filter((p) => p.a !== p.b);
   const same = pairs.length - changed.length;
   const shown = showSame ? [...changed, ...pairs.filter((p) => p.a === p.b)] : changed;
   const hasSecret = secrets && pairs.some((p) => SENSITIVE.test(p.key));
-  const present = (v: string | null) => (v == null ? <span className="subtle">No</span> : <span>Yes</span>);
+  const present = (v: string | null) => (v == null ? <span className="subtle">{t("compare.pairSection.no", "No")}</span> : <span>{t("compare.pairSection.yes", "Yes")}</span>);
   return (
     <Section
       id={`compare-${id}`}
       title={title}
-      count={changed.length ? `${formatCount(changed.length)} of ${formatCount(pairs.length)} differ` : pairs.length || undefined}
+      count={changed.length ? t("compare.pairSection.differ", "{{differ}} of {{count}} differ", { differ: changed.length, count: pairs.length }) : pairs.length || undefined}
       actions={
         hasSecret && (
           <Button size="sm" variant="quiet" onPress={() => setReveal((v) => !v)}>
-            {reveal ? "Hide Secrets" : "Show Secrets"}
+            {reveal ? t("compare.pairSection.hideSecrets", "Hide Secrets") : t("compare.pairSection.showSecrets", "Show Secrets")}
           </Button>
         )
       }
@@ -287,11 +300,15 @@ function PairSection({ id, title, pairs, names, sets = false, secrets = false, e
       ) : (
         <>
           {changed.length === 0 && !showSame ? (
-            <p className="eff-empty subtle">{`The same in both images (${pluralize(pairs.length, sets ? "entry" : "value", sets ? "entries" : "values")}).`}</p>
+            <p className="eff-empty subtle">
+              {sets
+                ? t("compare.pairSection.sameEntries", { one: "The same in both images ({{count}} entry).", other: "The same in both images ({{count}} entries)." }, { count: pairs.length })
+                : t("compare.pairSection.sameValues", { one: "The same in both images ({{count}} value).", other: "The same in both images ({{count}} values)." }, { count: pairs.length })}
+            </p>
           ) : (
             <CompareTable
               names={names}
-              head={sets ? "Name" : "Key"}
+              head={sets ? t("compare.pairSection.name", "Name") : t("compare.pairSection.key", "Key")}
               caption={title}
               rows={shown.map((p) => {
                 const hidden = secrets && !reveal && SENSITIVE.test(p.key);
@@ -311,7 +328,7 @@ function PairSection({ id, title, pairs, names, sets = false, secrets = false, e
           )}
           {same > 0 && changed.length > 0 && (
             <Button size="sm" variant="quiet" className="eff-more" onPress={() => setShowSame((v) => !v)}>
-              {showSame ? "Hide Unchanged" : `Show ${formatCount(same)} Unchanged`}
+              {showSame ? t("compare.pairSection.hideUnchanged", "Hide Unchanged") : t("compare.pairSection.showUnchanged", "Show {{count}} Unchanged", { count: same })}
             </Button>
           )}
         </>
@@ -321,9 +338,10 @@ function PairSection({ id, title, pairs, names, sets = false, secrets = false, e
 }
 
 function SummaryView({ s, totals, names, sides }: { s: CompareSemantic; totals: CompareTotals | null; names: [string, string]; sides: [Side, Side] }) {
+  const t = useT();
   const os = s.os.map((o) => o && (o.pretty || [o.name || o.id, o.version].filter(Boolean).join(" "))) as [string | null, string | null];
   const mark = (a: string | null, b: string | null): MarkKind | null => (a === b ? null : a == null ? "added" : b == null ? "removed" : "modified");
-  const text = (a: string | null, b: string | null, empty = "Unknown", mono = true) => ({ a: <Value value={a} empty={empty} mono={mono} />, b: <Value value={b} empty={empty} mono={mono} />, mark: mark(a, b) });
+  const text = (a: string | null, b: string | null, empty = t("compare.summaryView.unknown", "Unknown"), mono = true) => ({ a: <Value value={a} empty={empty} mono={mono} />, b: <Value value={b} empty={empty} mono={mono} />, mark: mark(a, b) });
   const number = (a: number, b: number, format: (n: number) => string) => ({
     a: <span className="num">{format(a)}</span>,
     b: (
@@ -335,30 +353,32 @@ function SummaryView({ s, totals, names, sides }: { s: CompareSemantic; totals: 
     mark: a === b ? null : ("modified" as MarkKind),
   });
   const rows = [
-    { key: "os", label: "Base OS", ...text(os[0], os[1], "No os-release", false) },
-    { key: "platform", label: "Platform", ...text(s.platform[0], s.platform[1]) },
-    { key: "bytes", label: "Size", ...number(s.bytes[0], s.bytes[1], formatBytes) },
-    { key: "layers", label: "Layers", ...number(s.layers[0], s.layers[1], formatCount) },
-    ...(totals ? [{ key: "files", label: "Files", ...number(totals.files[0], totals.files[1], formatCount) }] : []),
-    ...s.settings.map((p) => ({ key: p.key, label: SETTING_LABELS[p.key] ?? p.key, ...text(p.a, p.b, "Not set") })),
+    { key: "os", label: t("compare.summaryView.baseOs", "Base OS"), ...text(os[0], os[1], t("compare.summaryView.noOsRelease", "No os-release"), false) },
+    { key: "platform", label: t("compare.summaryView.platform", "Platform"), ...text(s.platform[0], s.platform[1]) },
+    { key: "bytes", label: t("compare.summaryView.size", "Size"), ...number(s.bytes[0], s.bytes[1], formatBytes) },
+    { key: "layers", label: t("compare.summaryView.layers", "Layers"), ...number(s.layers[0], s.layers[1], formatCount) },
+    ...(totals ? [{ key: "files", label: t("compare.summaryView.files", "Files"), ...number(totals.files[0], totals.files[1], formatCount) }] : []),
+    ...s.settings.map((p) => ({ key: p.key, label: settingLabel(t, p.key), ...text(p.a, p.b, t("compare.summaryView.notSet", "Not set")) })),
   ];
   const unknown = !s.config[0] || !s.config[1];
   return (
     <div className="summary compare-summary">
       {unknown && (
-        <Banner tone="info" icon={TriangleExclamationPoint} title="Some settings aren't known">
-          {`Quayside couldn't read the run settings of ${[!s.config[0] && names[0], !s.config[1] && names[1]].filter(Boolean).join(" or ")}, so its command, environment and labels show as not set.`}
+        <Banner tone="info" icon={TriangleExclamationPoint} title={t("compare.summaryView.someSettingsArentKnown", "Some settings aren't known")}>
+          {!s.config[0] && !s.config[1]
+            ? t("compare.summaryView.unknownBoth", "Quayside couldn't read the run settings of {{a}} or {{b}}, so its command, environment and labels show as not set.", { a: names[0], b: names[1] })
+            : t("compare.summaryView.unknownOne", "Quayside couldn't read the run settings of {{name}}, so its command, environment and labels show as not set.", { name: s.config[0] ? names[1] : names[0] })}
         </Banner>
       )}
-      <Section id="compare-image" title="Image" count={rows.filter((r) => r.mark).length ? `${rows.filter((r) => r.mark).length} differ` : undefined}>
-        <CompareTable names={names} head="Setting" caption="Image settings" rows={rows} />
-        <p className="eff-note subtle">Sizes are uncompressed, as the layers sit on disk.</p>
+      <Section id="compare-image" title={t("compare.summaryView.image", "Image")} count={rows.filter((r) => r.mark).length ? t("compare.differCount", "{{count}} differ", { count: rows.filter((r) => r.mark).length }) : undefined}>
+        <CompareTable names={names} head={t("compare.summaryView.setting", "Setting")} caption={t("compare.summaryView.imageSettings", "Image settings")} rows={rows} />
+        <p className="eff-note subtle">{t("compare.summaryView.sizesUncompressedLayersSit", "Sizes are uncompressed, as the layers sit on disk.")}</p>
       </Section>
       <PackagesSection sides={sides} names={names} />
-      <PairSection id="env" title="Environment" pairs={s.env} names={names} secrets empty="Neither image sets environment variables." />
-      <PairSection id="ports" title="Exposed ports" pairs={s.ports} names={names} sets empty="Neither image exposes ports." />
-      <PairSection id="volumes" title="Volumes" pairs={s.volumes} names={names} sets empty="Neither image declares volumes." />
-      <PairSection id="labels" title="Labels" pairs={s.labels} names={names} empty="Neither image has labels." />
+      <PairSection id="env" title={t("compare.summaryView.environment", "Environment")} pairs={s.env} names={names} secrets empty={t("compare.summaryView.neitherImageSetsEnvironment", "Neither image sets environment variables.")} />
+      <PairSection id="ports" title={t("compare.summaryView.exposedPorts", "Exposed ports")} pairs={s.ports} names={names} sets empty={t("compare.summaryView.neitherImageExposesPorts", "Neither image exposes ports.")} />
+      <PairSection id="volumes" title={t("compare.summaryView.volumes", "Volumes")} pairs={s.volumes} names={names} sets empty={t("compare.summaryView.neitherImageDeclaresVolumes", "Neither image declares volumes.")} />
+      <PairSection id="labels" title={t("compare.summaryView.labels", "Labels")} pairs={s.labels} names={names} empty={t("compare.summaryView.neitherImageHasLabels", "Neither image has labels.")} />
     </div>
   );
 }
@@ -370,25 +390,26 @@ const PACKAGE_ROWS = 300;
 
 /** Asks to list a local image's packages, with the same Syft job the Packages tab runs. */
 function ListPackagesPrompt({ name, reference, imageId }: { name: string; reference: string; imageId: string }) {
+  const t = useT();
   const tool = useSbomTool();
   const { install, getting } = useSyftInstall();
   const { generate, busy } = useListPackages(reference, imageId);
   return (
     <li className="cmp-package-prompt">
       <span>
-        {"Packages in "}
-        <span className="mono" translate="no">
-          {name}
-        </span>
-        {busy ? " are being listed…" : " haven't been listed yet."}
+        {busy ? (
+          <T id="compare.listPackagesPrompt.listing" message="Packages in {{name}} are being listed…" values={{ name: <span className="mono" translate="no">{name}</span> }} />
+        ) : (
+          <T id="compare.listPackagesPrompt.notListed" message="Packages in {{name}} haven't been listed yet." values={{ name: <span className="mono" translate="no">{name}</span> }} />
+        )}
       </span>
       {tool.data || tool.isPending ? (
         <Button size="sm" icon={PackageSearch} isPending={busy} isDisabled={busy || !tool.data} onPress={generate}>
-          List Packages
+          {t("compare.listPackagesPrompt.listPackages", "List Packages")}
         </Button>
       ) : (
         <Button size="sm" icon={PackageSearch} isPending={getting} isDisabled={getting} onPress={() => void install()}>
-          Get Syft
+          {t("compare.listPackagesPrompt.getSyft", "Get Syft")}
         </Button>
       )}
     </li>
@@ -397,6 +418,7 @@ function ListPackagesPrompt({ name, reference, imageId }: { name: string; refere
 
 /** Packages added, removed or at another version, paired by type and name, from both images' saved lists. */
 function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string, string] }) {
+  const t = useT();
   const engine = useActiveKind();
   const ids = sides.map((s) => (s.source?.kind === "local" ? s.source.imageId : null)) as [string | null, string | null];
   const remotes = sides.map((s) => (s.source && s.source.kind !== "local" ? s.source.reference : null)) as [string | null, string | null];
@@ -417,21 +439,30 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
   }, [diff]);
 
   const body = () => {
-    if (result.isPending) return <SkeletonRows rows={2} label="Loading packages" />;
+    if (result.isPending) return <SkeletonRows rows={2} label={t("compare.packagesSection.loadingPackages", "Loading packages")} />;
     if (result.error) return <p className="eff-empty subtle">{result.error.message}</p>;
     if (!diff) {
       return (
         <>
-          <p className="eff-note subtle">{"Packages are compared from the lists Syft saves on each image's Packages tab, or the SBOM a registry image's registry holds, by type and name."}</p>
+          <p className="eff-note subtle">{t("compare.packagesSection.packagesComparedListsSyft", "Packages are compared from the lists Syft saves on each image's Packages tab, or the SBOM a registry image's registry holds, by type and name.")}</p>
           <ul className="cmp-package-prompts">
             {sides.map((side, i) =>
               result.data?.lists[i] ? (
                 <li key={i} className="cmp-package-prompt">
                   <span>
-                    <span className="mono" translate="no">
-                      {side.name}
-                    </span>
-                    {` has ${pluralize(result.data.lists[i]!.packages, "package")} ${result.data.lists[i]!.fromRegistry ? "in its registry's SBOM" : "listed"}.`}
+                    {result.data.lists[i]!.fromRegistry ? (
+                      <T
+                        id="compare.packagesSection.hasInSbom"
+                        message={{ one: "{{name}} has {{count}} package in its registry's SBOM.", other: "{{name}} has {{count}} packages in its registry's SBOM." }}
+                        values={{ name: <span className="mono" translate="no">{side.name}</span>, count: result.data.lists[i]!.packages }}
+                      />
+                    ) : (
+                      <T
+                        id="compare.packagesSection.hasListed"
+                        message={{ one: "{{name}} has {{count}} package listed.", other: "{{name}} has {{count}} packages listed." }}
+                        values={{ name: <span className="mono" translate="no">{side.name}</span>, count: result.data.lists[i]!.packages }}
+                      />
+                    )}
                   </span>
                 </li>
               ) : side.source?.kind === "local" ? (
@@ -439,10 +470,8 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
               ) : (
                 <li key={i} className="cmp-package-prompt">
                   <span>
-                    <span className="mono" translate="no">
-                      {side.name}
-                    </span>
-                    {` is read from its registry. ${result.data?.notes[i] ?? "Pull it first to compare its packages."}`}
+                    <T id="compare.packagesSection.fromRegistry" message="{{name}} is read from its registry." values={{ name: <span className="mono" translate="no">{side.name}</span> }} />{" "}
+                    {result.data?.notes[i] ?? t("compare.packagesSection.pullFirst", "Pull it first to compare its packages.")}
                   </span>
                 </li>
               ),
@@ -451,7 +480,12 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
         </>
       );
     }
-    if (diff.changes.length === 0) return <p className="eff-empty subtle">{`The same packages at the same versions in both images (${pluralize(diff.unchanged, "package")}).`}</p>;
+    if (diff.changes.length === 0)
+      return (
+        <p className="eff-empty subtle">
+          {t("compare.packagesSection.allSame", { one: "The same packages at the same versions in both images ({{count}} package).", other: "The same packages at the same versions in both images ({{count}} packages)." }, { count: diff.unchanged })}
+        </p>
+      );
     let left = showAll ? Infinity : PACKAGE_ROWS;
     const shownGroups = groups.map((g) => {
       const take = g.changes.slice(0, Math.max(0, left));
@@ -463,27 +497,27 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
       <>
         <div className="layer-files-bar" role="search">
           <Segmented<PackageFilter>
-            label="Show"
+            label={t("compare.packagesSection.show", "Show")}
             value={filter}
             onChange={setFilter}
             options={[
-              { id: "all", label: `All ${formatCount(counts.all)}` },
-              { id: "added", label: `Added ${formatCount(counts.added)}` },
-              { id: "removed", label: `Removed ${formatCount(counts.removed)}` },
-              { id: "changed", label: `Changed ${formatCount(counts.changed)}` },
+              { id: "all", label: t("compare.filter.all", "All {{count}}", { count: counts.all }) },
+              { id: "added", label: t("compare.filter.added", "Added {{count}}", { count: counts.added }) },
+              { id: "removed", label: t("compare.filter.removed", "Removed {{count}}", { count: counts.removed }) },
+              { id: "changed", label: t("compare.filter.changed", "Changed {{count}}", { count: counts.changed }) },
             ]}
           />
-          <SearchFilter label="Filter packages" value={query} onChange={setQuery} placeholder="Filter packages…" />
+          <SearchFilter label={t("compare.packagesSection.filterPackages", "Filter packages")} value={query} onChange={setQuery} placeholder={t("compare.packagesSection.filterPackagesPlaceholder", "Filter packages…")} />
         </div>
         {total === 0 ? (
           <NoResults query={query || undefined} what="packages" onClear={() => (setQuery(""), setFilter("all"))} compact />
         ) : (
           <div className="cmp-table-frame">
             <table className="kv cmp-table cmp-packages">
-              <caption className="visually-hidden">Packages that differ, by type</caption>
+              <caption className="visually-hidden">{t("compare.packagesSection.packagesDifferType", "Packages that differ, by type")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Package</th>
+                  <th scope="col">{t("compare.packagesSection.package", "Package")}</th>
                   <th scope="col" className="cmp-col">
                     <span className="truncate mono" title={names[0]} translate="no">
                       {names[0]}
@@ -495,7 +529,7 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
                     </span>
                   </th>
                   <th scope="col" className="cmp-mark-col">
-                    <span className="visually-hidden">Difference</span>
+                    <span className="visually-hidden">{t("compare.packagesSection.difference", "Difference")}</span>
                   </th>
                 </tr>
               </thead>
@@ -518,10 +552,10 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
                             </code>
                           </th>
                           <td>
-                            <Value value={c.a} empty="Not installed" />
+                            <Value value={c.a} empty={t("compare.packagesSection.notInstalled", "Not installed")} />
                           </td>
                           <td>
-                            <Value value={c.b} empty="Not installed" />
+                            <Value value={c.b} empty={t("compare.packagesSection.notInstalled", "Not installed")} />
                           </td>
                           <td className="cmp-mark-col">
                             <Mark kind={kind === "changed" ? "modified" : kind} />
@@ -536,16 +570,25 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
         )}
         {total > PACKAGE_ROWS && (
           <Button size="sm" variant="quiet" className="eff-more" onPress={() => setShowAll((v) => !v)}>
-            {showAll ? "Show Fewer" : `Show ${formatCount(total - PACKAGE_ROWS)} More`}
+            {showAll ? t("compare.packagesSection.showFewer", "Show Fewer") : t("compare.packagesSection.showMore", "Show {{count}} More", { count: total - PACKAGE_ROWS })}
           </Button>
         )}
-        <p className="eff-note subtle">{`${pluralize(diff.unchanged, "package")} the same in both. Packages pair by type and name; one listed at several versions shows them all.`}</p>
+        <p className="eff-note subtle">
+          {t(
+            "compare.packagesSection.unchangedNote",
+            {
+              one: "{{count}} package the same in both. Packages pair by type and name; one listed at several versions shows them all.",
+              other: "{{count}} packages the same in both. Packages pair by type and name; one listed at several versions shows them all.",
+            },
+            { count: diff.unchanged },
+          )}
+        </p>
       </>
     );
   };
 
   return (
-    <Section id="compare-packages" elementId="compare-packages" title="Packages" count={diff ? (diff.changes.length ? `${formatCount(diff.changes.length)} differ` : undefined) : undefined}>
+    <Section id="compare-packages" elementId="compare-packages" title={t("compare.packagesSection.packages", "Packages")} count={diff ? (diff.changes.length ? t("compare.differCount", "{{count}} differ", { count: diff.changes.length }) : undefined) : undefined}>
       {body()}
     </Section>
   );
@@ -561,8 +604,9 @@ function layerHref(side: Side, index: number) {
 }
 
 function LayerCell({ layer, side }: { layer: CompareLayers["pairs"][number]["a"]; side: Side }) {
+  const t = useT();
   if (!layer) return <span className="subtle">—</span>;
-  const label = layer.instruction || `Layer ${layer.index + 1}`;
+  const label = layer.instruction || t("compare.layerCell.layer", "Layer {{n}}", { n: layer.index + 1 });
   return (
     <Link className="cmp-layer" href={layerHref(side, layer.index)}>
       <span className="eff-layer-index num">{layer.index + 1}</span>
@@ -575,27 +619,30 @@ function LayerCell({ layer, side }: { layer: CompareLayers["pairs"][number]["a"]
 }
 
 function LayersView({ layers, sides }: { layers: CompareLayers; sides: [Side, Side] }) {
-  const t = layers.totals;
+  const t = useT();
+  const totals = layers.totals;
   const parts = [
-    t.shared ? `${pluralize(t.shared, "shared layer")} (${formatBytes(t.sharedBytes)}), identical in both` : "No shared layers",
-    t.changed && `${formatCount(t.changed)} changed`,
-    t.added && `${formatCount(t.added)} added`,
-    t.removed && `${formatCount(t.removed)} removed`,
+    totals.shared
+      ? t("compare.layersView.shared", { one: "{{count}} shared layer ({{size}}), identical in both", other: "{{count}} shared layers ({{size}}), identical in both" }, { count: totals.shared, size: formatBytes(totals.sharedBytes) })
+      : t("compare.layersView.noSharedLayers", "No shared layers"),
+    totals.changed && t("compare.layersView.changed", "{{count}} changed", { count: totals.changed }),
+    totals.added && t("compare.layersView.added", "{{count}} added", { count: totals.added }),
+    totals.removed && t("compare.layersView.removed", "{{count}} removed", { count: totals.removed }),
   ].filter(Boolean);
   const status: Record<string, MarkKind> = { shared: "shared", changed: "modified", added: "added", removed: "removed" };
   return (
     <div className="summary compare-layers">
       <p className="layer-totals">
         <span>{parts.join(" · ")}</span>
-        <span className="num">{`Only in ${sides[0].name}: ${formatBytes(t.onlyBytes[0])} · only in ${sides[1].name}: ${formatBytes(t.onlyBytes[1])}`}</span>
+        <span className="num">{t("compare.layersView.onlyIn", "Only in {{a}}: {{aSize}} · only in {{b}}: {{bSize}}", { a: sides[0].name, aSize: formatBytes(totals.onlyBytes[0]), b: sides[1].name, bSize: formatBytes(totals.onlyBytes[1]) })}</span>
       </p>
       <div className="cmp-table-frame">
         <table className="kv cmp-table cmp-layers">
-          <caption className="visually-hidden">Layers of both images, base first</caption>
+          <caption className="visually-hidden">{t("compare.layersView.layersBothImagesBase", "Layers of both images, base first")}</caption>
           <thead>
             <tr>
               <th scope="col" className="cmp-mark-col">
-                <span className="visually-hidden">Status</span>
+                <span className="visually-hidden">{t("compare.layersView.status", "Status")}</span>
               </th>
               <th scope="col" className="cmp-col">
                 <span className="truncate mono" title={sides[0].name} translate="no">
@@ -654,6 +701,7 @@ function FileList({
   onToggle: (folder: string) => void;
   onOpen: (row: number) => void;
 }) {
+  const t = useT();
   const id = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: items.length, getScrollElement: () => scroller.current, estimateSize: () => ROW_HEIGHT, overscan: 16 });
@@ -726,7 +774,7 @@ function FileList({
                 <span className="tree-name truncate mono" translate="no" title={item.folder}>
                   {item.folder}
                 </span>
-                <span className="tree-size">{pluralize(item.count, "change")}</span>
+                <span className="tree-size">{t("compare.fileList.changes", { one: "{{count}} change", other: "{{count}} changes" }, { count: item.count })}</span>
               </div>
             );
           }
@@ -785,6 +833,7 @@ function entryFor(path: string, kind: number, size: number, mode: number): FileE
 
 /** One differing path, open in place of the list: the change, then a text diff or the file itself. */
 function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Side, Side]; infos: [ImageLayers, ImageLayers]; onBack: () => void }) {
+  const t = useT();
   const { notify } = useActivity();
   const path = row[R.path];
   const kind = row[R.kind];
@@ -817,34 +866,45 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
 
   const download = async (diffId: string) => {
     const name = nameOf(path) || "file";
-    const destination = await save({ defaultPath: name, title: `Save ${name}` });
+    const destination = await save({ defaultPath: name, title: t("compare.fileDetail.save", "Save {{name}}", { name }) });
     if (!destination) return;
     await api.layerFileSave(diffId, path, destination).then(
-      () => notify({ tone: "ok", title: `Saved ${name}`, description: destination, action: { label: "Show in Folder", run: () => void revealItemInDir(destination) } }, "success"),
-      (e: { message: string }) => notify({ tone: "danger", title: `Couldn't save ${name}`, description: e.message }, "failure"),
+      () => notify({ tone: "ok", title: t("compare.fileDetail.saved", "Saved {{name}}", { name }), description: destination, action: { label: t("compare.fileDetail.showFolder", "Show in Folder"), run: () => void revealItemInDir(destination) } }, "success"),
+      (e: { message: string }) => notify({ tone: "danger", title: t("compare.fileDetail.couldntSave", "Couldn't save {{name}}", { name }), description: e.message }, "failure"),
     );
   };
   const openInTool = () =>
     void api
       .layersDiffOpen(diffA!, diffB!, path, [sides[0].name, sides[1].name])
-      .catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't open ${nameOf(path)} in ${tool.data ?? "the diff tool"}`, description: e.message }, "failure"));
+      .catch((e: { message: string }) =>
+        notify(
+          {
+            tone: "danger",
+            title: tool.data
+              ? t("compare.fileDetail.couldntOpenIn", "Couldn't open {{file}} in {{tool}}", { file: nameOf(path), tool: tool.data })
+              : t("compare.fileDetail.couldntOpenInDiffTool", "Couldn't open {{file}} in the diff tool", { file: nameOf(path) }),
+            description: e.message,
+          },
+          "failure",
+        ),
+      );
 
   const what = change === CHANGE.changed ? describeWhat(row[R.what]) : "";
   const facts: string[] = [];
-  if (change === CHANGE.added) facts.push(`Only in ${sides[1].name}`, kind === KIND.dir ? "Empty folder" : formatBytes(row[R.sizeB]));
-  else if (change === CHANGE.removed) facts.push(`Only in ${sides[0].name}`, kind === KIND.dir ? "Empty folder" : formatBytes(row[R.sizeA]));
+  if (change === CHANGE.added) facts.push(t("compare.fileDetail.only", "Only in {{name}}", { name: sides[1].name }), kind === KIND.dir ? t("compare.fileDetail.emptyFolder", "Empty folder") : formatBytes(row[R.sizeB]));
+  else if (change === CHANGE.removed) facts.push(t("compare.fileDetail.only", "Only in {{name}}", { name: sides[0].name }), kind === KIND.dir ? t("compare.fileDetail.emptyFolder", "Empty folder") : formatBytes(row[R.sizeA]));
   else {
     if (row[R.what] & (WHAT.size | WHAT.content)) facts.push(`${formatBytes(row[R.sizeA])} → ${formatBytes(row[R.sizeB])}`);
     if (row[R.what] & WHAT.mode) facts.push(`${modeString(kind, row[R.modeA])} → ${modeString(kind, row[R.modeB])}`);
-    if (row[R.what] & WHAT.link) facts.push(`Link ${row[R.linkA] || "—"} → ${row[R.linkB] || "—"}`);
+    if (row[R.what] & WHAT.link) facts.push(t("compare.fileDetail.linkChange", "Link {{from}} → {{to}}", { from: row[R.linkA] || "—", to: row[R.linkB] || "—" }));
   }
 
   const body = () => {
     if (change !== CHANGE.changed) {
       const side = change === CHANGE.added ? 1 : 0;
       const diffId = side ? diffB : diffA;
-      if (kind === KIND.dir) return <PaneNote title="An empty folder">{`It's only in ${sides[side].name}, with nothing inside.`}</PaneNote>;
-      if (kind === KIND.symlink) return <PaneNote title={`A link to ${row[side ? R.linkB : R.linkA]}`}>{`It's only in ${sides[side].name}.`}</PaneNote>;
+      if (kind === KIND.dir) return <PaneNote title={t("compare.fileDetail.emptyFolderTitle", "An empty folder")}>{t("compare.fileDetail.onlyNothingInside", "It's only in {{name}}, with nothing inside.", { name: sides[side].name })}</PaneNote>;
+      if (kind === KIND.symlink) return <PaneNote title={t("compare.fileDetail.link", "A link to {{target}}", { target: row[side ? R.linkB : R.linkA] })}>{t("compare.fileDetail.itsOnlyIn", "It's only in {{name}}.", { name: sides[side].name })}</PaneNote>;
       if (!diffId) return null;
       return (
         <FilePreview
@@ -857,24 +917,24 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
       );
     }
     if (!contentChanged) {
-      return <PaneNote title={`Only the ${what || "details"} changed`}>{bothFiles ? "The contents are the same in both images." : facts.join(" · ")}</PaneNote>;
+      return <PaneNote title={what ? t("compare.fileDetail.onlyChanged", "Only the {{what}} changed", { what }) : t("compare.fileDetail.onlyDetailsChanged", "Only the details changed")}>{bothFiles ? t("compare.fileDetail.contentsSameBothImages", "The contents are the same in both images.") : facts.join(" · ")}</PaneNote>;
     }
-    if (diff.isPending) return <SkeletonRows rows={8} label="Comparing the file" />;
+    if (diff.isPending) return <SkeletonRows rows={8} label={t("compare.fileDetail.comparingFile", "Comparing the file")} />;
     if (diff.error) {
       return (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't compare ${nameOf(path)}`} actions={<Button size="sm" onPress={() => void diff.refetch()}>Try Again</Button>}>
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("compare.fileDetail.couldntCompare", "Couldn't compare {{file}}", { file: nameOf(path) })} actions={<Button size="sm" onPress={() => void diff.refetch()}>{t("compare.fileDetail.tryAgain", "Try Again")}</Button>}>
           {diff.error.message}
         </Banner>
       );
     }
     const d = diff.data;
-    if (d.binary) return <PaneNote title="Binary files differ">{`${formatBytes(row[R.sizeA])} in ${sides[0].name}, ${formatBytes(row[R.sizeB])} in ${sides[1].name}. Save either version to look closer.`}</PaneNote>;
-    if (d.lines.length === 0) return <PaneNote title="The text is the same">Only line endings or the end of the file differ.</PaneNote>;
+    if (d.binary) return <PaneNote title={t("compare.fileDetail.binaryFilesDiffer", "Binary files differ")}>{t("compare.fileDetail.binarySizes", "{{aSize}} in {{a}}, {{bSize}} in {{b}}. Save either version to look closer.", { aSize: formatBytes(row[R.sizeA]), a: sides[0].name, bSize: formatBytes(row[R.sizeB]), b: sides[1].name })}</PaneNote>;
+    if (d.lines.length === 0) return <PaneNote title={t("compare.fileDetail.textSame", "The text is the same")}>{t("compare.fileDetail.onlyLineEndingsEnd", "Only line endings or the end of the file differ.")}</PaneNote>;
     return (
       <div className="cmp-diff">
         {d.truncated && (
-          <Banner tone="info" icon={TriangleExclamationPoint} title="Showing the start of a long change">
-            Quayside reads the first megabyte of each version and shows up to 5,000 lines.
+          <Banner tone="info" icon={TriangleExclamationPoint} title={t("compare.fileDetail.showingStartLongChange", "Showing the start of a long change")}>
+            {t("compare.fileDetail.quaysideReadsFirstMegabyte", "Quayside reads the first megabyte of each version and shows up to 5,000 lines.")}
           </Banner>
         )}
         <DiffView file={path} diff={d.lines} />
@@ -883,9 +943,9 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
   };
 
   return (
-    <section className="cmp-detail" aria-label={`Changes to ${path}`}>
+    <section className="cmp-detail" aria-label={t("compare.fileDetail.changes", "Changes to {{path}}", { path })}>
       <header className="cmp-detail-head" ref={back}>
-        <IconButton size="sm" icon={ArrowLeft} label="Back to the files" onPress={onBack} />
+        <IconButton size="sm" icon={ArrowLeft} label={t("compare.fileDetail.backFiles", "Back to the files")} onPress={onBack} />
         <Mark kind={rowMark(row)} />
         <h3 className="cmp-detail-path mono truncate" title={path} translate="no">
           {path}
@@ -893,21 +953,21 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
         <span className="toolbar-spacer" />
         {contentChanged && tool.data && (
           <Button size="sm" icon={ExternalLink} onPress={openInTool}>
-            Open in {tool.data}
+            {t("compare.fileDetail.openIn", "Open in {{tool}}", { tool: tool.data })}
           </Button>
         )}
         {bothFiles && (
           <ActionMenu
-            label="Save a version"
+            label={t("compare.fileDetail.saveVersion", "Save a version")}
             actions={[
-              { id: "a", label: `From ${sides[0].name}…`, icon: Download },
-              { id: "b", label: `To ${sides[1].name}…`, icon: Download },
+              { id: "a", label: t("compare.fileDetail.fromSide", "From {{name}}…", { name: sides[0].name }), icon: Download },
+              { id: "b", label: t("compare.fileDetail.toSide", "To {{name}}…", { name: sides[1].name }), icon: Download },
             ]}
             onAction={(id) => void download(id === "a" ? diffA! : diffB!)}
             trigger={
-              <AriaButton className="btn btn-sm btn-quiet" aria-label="Save a version">
+              <AriaButton className="btn btn-sm btn-quiet" aria-label={t("compare.fileDetail.saveVersion", "Save a version")}>
                 <Download size={16} aria-hidden="true" />
-                <span className="btn-label">Save</span>
+                <span className="btn-label">{t("compare.fileDetail.saveButton", "Save")}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </AriaButton>
             }
@@ -916,17 +976,18 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
         <IconButton
           size="sm"
           icon={Copy}
-          label="Copy path"
-          onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: "Copied path" }, "info"))}
+          label={t("compare.fileDetail.copyPath", "Copy path")}
+          onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: t("compare.fileDetail.copiedPath", "Copied path") }, "info"))}
         />
       </header>
-      {facts.length > 0 && <p className="layer-totals">{[what && `Changed: ${what}`, ...facts].filter(Boolean).join(" · ")}</p>}
+      {facts.length > 0 && <p className="layer-totals">{[what && t("compare.fileDetail.changed", "Changed: {{what}}", { what }), ...facts].filter(Boolean).join(" · ")}</p>}
       <div className="cmp-detail-body">{body()}</div>
     </section>
   );
 }
 
 function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides: [Side, Side]; infos: [ImageLayers, ImageLayers] }) {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const filter = (["added", "removed", "changed"].includes(params.get("files") ?? "") ? params.get("files") : "all") as FileFilter;
   const [query, setQuery] = useState("");
@@ -944,48 +1005,48 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
     setOpen(null);
     requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(".tree")?.focus({ preventScroll: true }));
   }, []);
-  const t = comparison.totals;
+  const totals = comparison.totals;
   const running = comparison.status === "running";
   // Once it's done, the chips count files like the header; the list also shows the folders they're in.
-  const chips = t ? { all: t.added + t.removed + t.changed, added: t.added, removed: t.removed, changed: t.changed } : counts;
+  const chips = totals ? { all: totals.added + totals.removed + totals.changed, added: totals.added, removed: totals.removed, changed: totals.changed } : counts;
 
   if (open !== null && rows[open]) return <FileDetail row={rows[open]} sides={sides} infos={infos} onBack={back} />;
 
-  const summary = t
+  const summary = totals
     ? [
-        t.added && `${formatCount(t.added)} added (${formatBytes(t.addedBytes)})`,
-        t.removed && `${formatCount(t.removed)} removed (${formatBytes(t.removedBytes)})`,
-        t.changed && `${formatCount(t.changed)} changed (${sizeChange(t.changedBytes[0], t.changedBytes[1], formatBytes)})`,
-        `${formatCount(t.unchanged)} the same`,
+        totals.added && t("compare.filesView.added", "{{count}} added ({{size}})", { count: totals.added, size: formatBytes(totals.addedBytes) }),
+        totals.removed && t("compare.filesView.removed", "{{count}} removed ({{size}})", { count: totals.removed, size: formatBytes(totals.removedBytes) }),
+        totals.changed && t("compare.filesView.changed", "{{count}} changed ({{change}})", { count: totals.changed, change: sizeChange(totals.changedBytes[0], totals.changedBytes[1], formatBytes) }),
+        t("compare.filesView.same", "{{count}} the same", { count: totals.unchanged }),
       ]
         .filter(Boolean)
         .join(" · ")
-    : `Comparing… ${pluralize(rows.length, "difference")} so far`;
+    : t("compare.filesView.comparing", { one: "Comparing… {{count}} difference so far", other: "Comparing… {{count}} differences so far" }, { count: rows.length });
 
   return (
     <div className="cmp-files-pane" ref={list}>
       <div className="layer-files-bar" role="search">
         <Segmented<FileFilter>
-          label="Show"
+          label={t("compare.filesView.show", "Show")}
           value={filter}
           onChange={(f) => (setParams((p) => (f === "all" ? p.delete("files") : p.set("files", f), p), { replace: true }), setActive(0))}
           options={[
-            { id: "all", label: `All ${formatCount(chips.all)}` },
-            { id: "added", label: `Added ${formatCount(chips.added)}` },
-            { id: "removed", label: `Removed ${formatCount(chips.removed)}` },
-            { id: "changed", label: `Changed ${formatCount(chips.changed)}` },
+            { id: "all", label: t("compare.filter.all", "All {{count}}", { count: chips.all }) },
+            { id: "added", label: t("compare.filter.added", "Added {{count}}", { count: chips.added }) },
+            { id: "removed", label: t("compare.filter.removed", "Removed {{count}}", { count: chips.removed }) },
+            { id: "changed", label: t("compare.filter.changed", "Changed {{count}}", { count: chips.changed }) },
           ]}
         />
-        <SearchFilter label="Filter by path" value={query} onChange={(v) => (setQuery(v), setActive(0))} placeholder="Filter by path…" />
+        <SearchFilter label={t("compare.filesView.filterPath", "Filter by path")} value={query} onChange={(v) => (setQuery(v), setActive(0))} placeholder={t("compare.filesView.filterPathPlaceholder", "Filter by path…")} />
       </div>
       <p className="layer-totals" aria-live="polite">
         <span className="num">{summary}</span>
       </p>
       {items.length === 0 ? (
         running ? (
-          <SkeletonRows rows={8} label="Comparing files" />
+          <SkeletonRows rows={8} label={t("compare.filesView.comparingFiles", "Comparing files")} />
         ) : rows.length === 0 ? (
-          <PaneNote title="The files are the same">{`Every file in ${sides[0].name} is in ${sides[1].name}, unchanged.`}</PaneNote>
+          <PaneNote title={t("compare.filesView.filesSame", "The files are the same")}>{t("compare.filesView.allSame", "Every file in {{a}} is in {{b}}, unchanged.", { a: sides[0].name, b: sides[1].name })}</PaneNote>
         ) : (
           <NoResults query={deferred || undefined} what="differences" onClear={() => (setQuery(""), setParams((p) => (p.delete("files"), p), { replace: true }))} />
         )
@@ -995,7 +1056,7 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
           items={items}
           active={active}
           collapsed={collapsed}
-          label={`Files that differ between ${sides[0].name} and ${sides[1].name}, by folder`}
+          label={t("compare.filesView.listLabel", "Files that differ between {{a}} and {{b}}, by folder", { a: sides[0].name, b: sides[1].name })}
           onActive={setActive}
           onToggle={toggle}
           onOpen={setOpen}
@@ -1008,6 +1069,7 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
 // ───────────── The page ─────────────
 
 function SideCard({ label, side, read, onChange }: { label: string; side: Side; read: LayerRead; onChange: () => void }) {
+  const t = useT();
   const info = read.info;
   const size = side.image?.sizeBytes ?? (info ? info.layers.reduce((n, l) => n + l.size, 0) : null);
   const href = side.source?.kind === "local" ? `/images/${encodeURIComponent(side.source.reference)}` : side.source?.kind === "remote" ? layerHref(side, 0)?.replace(/&layer=1&files=layer$/, "") : undefined;
@@ -1018,7 +1080,7 @@ function SideCard({ label, side, read, onChange }: { label: string; side: Side; 
         <>
           <span className="cmp-side-name">
             {href ? (
-              <Link className="cell-link mono truncate" href={href} translate="no" aria-label={`Open ${side.name}`}>
+              <Link className="cell-link mono truncate" href={href} translate="no" aria-label={t("compare.sideCard.open", "Open {{name}}", { name: side.name })}>
                 {side.name}
               </Link>
             ) : (
@@ -1028,31 +1090,34 @@ function SideCard({ label, side, read, onChange }: { label: string; side: Side; 
             )}
           </span>
           <span className="cmp-side-meta subtle">
-            {[side.ref.kind === "remote" ? "Registry" : "This engine", info?.platform, info && pluralize(info.layers.length, "layer"), side.ref.kind === "local" && size != null ? formatBytes(size) : null]
+            {[
+              side.ref.kind === "remote" ? t("compare.sideCard.registry", "Registry") : t("compare.sideCard.engine", "This engine"),
+              info?.platform,
+              info && t("compare.sideCard.layers", { one: "{{count}} layer", other: "{{count}} layers" }, { count: info.layers.length }),
+              side.ref.kind === "local" && size != null ? formatBytes(size) : null,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
         </>
       ) : (
-        <span className="cmp-side-name subtle">No image chosen</span>
+        <span className="cmp-side-name subtle">{t("compare.sideCard.noImageChosen", "No image chosen")}</span>
       )}
       <Button size="sm" className="cmp-side-change" onPress={onChange}>
-        {side.ref ? "Change…" : "Choose…"}
+        {side.ref ? t("compare.sideCard.change", "Change…") : t("compare.sideCard.choose", "Choose…")}
       </Button>
     </div>
   );
 }
 
-/** "1 file differs", "3 differ". */
-const differ = (n: number, noun?: string) => `${noun ? pluralize(n, noun) : formatCount(n)} ${n === 1 ? "differs" : "differ"}`;
-
-const readCopy = (name: string): ReadCopy => ({
-  waiting: "The comparison starts as soon as both images are read.",
-  remote: `Comparing needs every layer of ${name}`,
-  local: `Read the layers of ${name} to compare`,
+const readCopy = (t: Translate, name: string): ReadCopy => ({
+  waiting: t("compare.read.waiting", "The comparison starts as soon as both images are read."),
+  remote: t("compare.read.remote", "Comparing needs every layer of {{name}}", { name }),
+  local: t("compare.read.local", "Read the layers of {{name}} to compare", { name }),
 });
 
 export function ComparePage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const engine = useActiveKind();
@@ -1085,20 +1150,24 @@ export function ComparePage() {
     if (!side.ref) return null;
     if (side.missing) {
       return (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title={`${side.ref.ref} isn't on this engine`}>
-          It may have been removed since. Choose another image, or read it from its registry instead.
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("compare.isntOnEngine", "{{image}} isn't on this engine", { image: side.ref.ref })}>
+          {t("compare.mayHaveBeenRemoved", "It may have been removed since. Choose another image, or read it from its registry instead.")}
         </Banner>
       );
     }
-    if (!side.source) return <SkeletonRows rows={2} label="Loading images" />;
+    if (!side.source) return <SkeletonRows rows={2} label={t("compare.loadingImages", "Loading images")} />;
     if (read.complete) return null;
-    return <ReadPending read={read} source={side.source} copy={readCopy(side.name)} />;
+    return <ReadPending read={read} source={side.source} copy={readCopy(t, side.name)} />;
   };
 
   const meta = comparison?.layers && comparison.semantic && (
     <>
-      <span>{`${formatCount(comparison.layers.totals.shared)} of ${pluralize(Math.max(comparison.semantic.layers[0], comparison.semantic.layers[1]), "layer")} shared`}</span>
-      {comparison.totals && <MetaItem>{`${differ(comparison.totals.added + comparison.totals.removed + comparison.totals.changed, "file")}`}</MetaItem>}
+      <span>
+        {t("compare.sharedLayers", { one: "{{shared}} of {{count}} layer shared", other: "{{shared}} of {{count}} layers shared" }, { shared: comparison.layers.totals.shared, count: Math.max(comparison.semantic.layers[0], comparison.semantic.layers[1]) })}
+      </span>
+      {comparison.totals && (
+        <MetaItem>{t("compare.filesDiffer", { one: "{{count}} file differs", other: "{{count}} files differ" }, { count: comparison.totals.added + comparison.totals.removed + comparison.totals.changed })}</MetaItem>
+      )}
     </>
   );
 
@@ -1106,14 +1175,14 @@ export function ComparePage() {
     if (!refA || !refB) {
       return (
         <EmptyState
-          title={refA ? "Choose an image to compare with" : "Choose two images to compare"}
+          title={refA ? t("compare.chooseImageCompare", "Choose an image to compare with") : t("compare.chooseTwoImagesCompare", "Choose two images to compare")}
           actions={
             <Button variant="primary" onPress={() => setPicking(refA ? "b" : "a")}>
-              Choose Image…
+              {t("compare.chooseImage", "Choose Image…")}
             </Button>
           }
         >
-          Compare tags, builds or digests, on this engine or in a registry: what they run, which layers they share, and every file that differs.
+          {t("compare.compareTagsBuildsDigests", "Compare tags, builds or digests, on this engine or in a registry: what they run, which layers they share, and every file that differs.")}
         </EmptyState>
       );
     }
@@ -1126,34 +1195,34 @@ export function ComparePage() {
         </div>
       );
     }
-    if (!comparison) return <SkeletonRows rows={6} label="Starting the comparison" />;
+    if (!comparison) return <SkeletonRows rows={6} label={t("compare.startingComparison", "Starting the comparison")} />;
     if (comparison.status === "failed" || comparison.status === "cancelled") {
       return (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't compare these images" actions={<Button size="sm" onPress={retry}>Try Again</Button>}>
-          {comparison.error?.message ?? "The comparison stopped."}
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("compare.couldntCompareImages", "Couldn't compare these images")} actions={<Button size="sm" onPress={retry}>{t("compare.tryAgain", "Try Again")}</Button>}>
+          {comparison.error?.message ?? t("compare.comparisonStopped", "The comparison stopped.")}
         </Banner>
       );
     }
-    if (!comparison.semantic || !comparison.layers) return <SkeletonRows rows={6} label="Comparing the images" />;
-    const t = comparison.totals;
-    const differing = t ? t.added + t.removed + t.changed : comparison.rows.length;
+    if (!comparison.semantic || !comparison.layers) return <SkeletonRows rows={6} label={t("compare.comparingImages", "Comparing the images")} />;
+    const totals = comparison.totals;
+    const differing = totals ? totals.added + totals.removed + totals.changed : comparison.rows.length;
     return (
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Comparison views">
+          <TabList className="tab-list" aria-label={t("compare.comparisonViews", "Comparison views")}>
             <Tab id="summary" className="tab">
-              Summary
+              {t("compare.summary", "Summary")}
             </Tab>
             <Tab id="layers" className="tab">
-              {`Layers (${differ(comparison.layers.pairs.filter((p) => p.status !== "shared").length)})`}
+              {t("compare.tab.layers", { one: "Layers ({{count}} differs)", other: "Layers ({{count}} differ)" }, { count: comparison.layers.pairs.filter((p) => p.status !== "shared").length })}
             </Tab>
             <Tab id="files" className="tab">
-              {t ? `Files (${differ(differing)})` : "Files…"}
+              {totals ? t("compare.tab.files", { one: "Files ({{count}} differs)", other: "Files ({{count}} differ)" }, { count: differing }) : t("compare.tab.filesPending", "Files…")}
             </Tab>
           </TabList>
         </div>
         <TabPanel id="summary" className="tab-panel">
-          <SummaryView s={comparison.semantic} totals={t} names={names} sides={sides} />
+          <SummaryView s={comparison.semantic} totals={totals} names={names} sides={sides} />
         </TabPanel>
         <TabPanel id="layers" className="tab-panel">
           <LayersView layers={comparison.layers} sides={sides} />
@@ -1170,32 +1239,32 @@ export function ComparePage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/images">Images</Link>
+            <Link href="/images">{t("compare.images", "Images")}</Link>
           </Breadcrumb>
           <Breadcrumb>
-            <Link aria-current="page">Compare</Link>
+            <Link aria-current="page">{t("compare.compare", "Compare")}</Link>
           </Breadcrumb>
         </Breadcrumbs>
       </div>
       <DetailHeader
-        title="Compare Images"
+        title={t("compare.compareImages", "Compare Images")}
         status={meta}
         actions={
           <Button icon={ArrowLeftRight} isDisabled={!refA || !refB} onPress={swap}>
-            Swap
+            {t("compare.swap", "Swap")}
           </Button>
         }
       />
       <div className="cmp-sides">
-        <SideCard label="From" side={a} read={readA} onChange={() => setPicking("a")} />
+        <SideCard label={t("compare.text", "From")} side={a} read={readA} onChange={() => setPicking("a")} />
         <ArrowRight size={18} className="cmp-sides-arrow subtle" aria-hidden="true" />
-        <SideCard label="To" side={b} read={readB} onChange={() => setPicking("b")} />
+        <SideCard label={t("compare.textLabel", "To")} side={b} read={readB} onChange={() => setPicking("b")} />
       </div>
       {body()}
       <CompareDialog
         isOpen={picking !== null}
-        title="Choose an Image to Compare"
-        submitLabel="Compare"
+        title={t("compare.chooseImageCompareTitle", "Choose an Image to Compare")}
+        submitLabel={t("compare.compare", "Compare")}
         initial={picking === "a" ? refA : picking === "b" ? refB : null}
         excludeId={(picking === "a" ? b.image?.id : a.image?.id) ?? undefined}
         onClose={() => setPicking(null)}
