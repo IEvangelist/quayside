@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Languages
+
+- With **Preview languages** on in **Settings** > **Labs**, the **Pseudo-locale** and the machine-translated languages now cover Images, Kubernetes, Linux machines, Models, Pods, Ports, Security, Storage, Templates, Tests, Volumes, Networks, Windows containers, extensions' pages and the welcome screen. Switching languages changes them without a reload.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

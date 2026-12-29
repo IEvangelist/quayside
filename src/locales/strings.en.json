@@ -525,6 +525,180 @@
 			"pod": "Pod"
 		}
 	},
+	"kubeApp": {
+		"busy": {
+			"delete": "Delete…",
+			"remove": "Remove…",
+			"restart": "Restart…",
+			"scale": "Scale…"
+		},
+		"claims": {
+			"empty": {
+				"body": "This app keeps no data in PersistentVolumeClaims; anything it writes goes when its pods do.",
+				"title": "No claims"
+			},
+			"mountedBy": "Mounted by {{workloads}}",
+			"unknown": "Unknown"
+		},
+		"crumbs": {
+			"apps": "Apps"
+		},
+		"deleteApp": {
+			"body": "Deletes {{objects}} from {{namespace}} on {{context}}.",
+			"claims": "Its claims ({{claims}}) and their data stay.",
+			"confirm": "Delete App",
+			"title": "Delete {{name}}?"
+		},
+		"deleteWorkload": {
+			"body": "Its pods stop and are deleted from {{namespace}} on {{context}}. Services and claims stay. Applying its manifest again brings it back.",
+			"confirm": "Delete {{kind}}",
+			"title": "Delete {{kind}} {{name}}?"
+		},
+		"diagnose": "Diagnose",
+		"events": {
+			"empty": {
+				"body": "Kubernetes hasn't reported anything wrong with this app's objects lately.",
+				"title": "No warnings"
+			},
+			"label": "Warning events, newest first"
+		},
+		"facts": {
+			"context": "Context",
+			"groupedBy": "Grouped by",
+			"label": "About {{name}}",
+			"namespace": "Namespace",
+			"none": "None",
+			"services": "Services"
+		},
+		"forward": {
+			"failed": "Couldn't forward to {{target}}",
+			"started": "Forwarding {{address}} to {{target}}",
+			"stopFailed": "Couldn't stop the port-forward"
+		},
+		"groupedBy": {
+			"helm": "Helm release",
+			"label": "{{key}} label",
+			"namespace": "Namespace (no app label)"
+		},
+		"header": {
+			"delete": "Delete {{name}}",
+			"deleteTooltip": "Delete app…",
+			"restart": "Restart"
+		},
+		"jobs": {
+			"deleteWorkload": "Delete {{workload}} in {{app}}",
+			"deletedWorkload": "Deleted {{workload}} in {{app}}",
+			"remove": "Remove {{name}}",
+			"removed": "Removed {{name}}",
+			"restart": "Restart {{name}}",
+			"restartWorkload": "Restart {{workload}} in {{app}}",
+			"restarted": "Restarted {{name}}",
+			"restartedWorkload": "Restarted {{workload}} in {{app}}",
+			"scale": "Scale {{workload}} in {{app}}",
+			"scaled": "Scaled {{workload}} in {{app}} to {{replicas}}"
+		},
+		"loading": "Loading app",
+		"logs": {
+			"empty": {
+				"body": "Once the app has pods, every container's output streams here together.",
+				"title": "Nothing to show yet"
+			},
+			"showAll": "Show All Containers",
+			"showing": "Showing {{container}}",
+			"unavailable": "Logs aren't available",
+			"waiting": "Waiting for output…"
+		},
+		"meta": {
+			"inits": {
+				"one": "{{done}} of {{count}} init step done",
+				"other": "{{done}} of {{count}} init steps done"
+			},
+			"initsHint": "Init containers and Jobs run once, before what waits on them.",
+			"workloads": {
+				"one": "{{count}} workload",
+				"other": "{{count}} workloads"
+			}
+		},
+		"missing": {
+			"back": "Back to Apps",
+			"body": "Nothing in {{namespace}} on {{context}} belongs to it now.",
+			"noContext": "Choose a Kubernetes context on the Apps page first.",
+			"title": "This app isn't here anymore"
+		},
+		"openInBrowser": "Open in Browser",
+		"origin": {
+			"context": "kubectl context {{context}}"
+		},
+		"scale": {
+			"hint": "0 stops every pod; the {{kind}} stays, ready to scale up again.",
+			"hintWorkload": "0 stops every pod; the workload stays, ready to scale up again.",
+			"replicas": "Replicas",
+			"submit": "Scale",
+			"title": "Scale {{name}}",
+			"titleNone": "Scale"
+		},
+		"services": {
+			"empty": {
+				"body": "Nothing in {{namespace}} selects this app's pods, so other pods reach them only by pod address.",
+				"title": "No Services"
+			},
+			"forward": "Forward to This PC",
+			"forwards": "Port-forwards",
+			"headless": "headless",
+			"nodePort": "node port {{port}}",
+			"open": "Open",
+			"stop": "Stop"
+		},
+		"shell": {
+			"name": "{{container}} in {{pod}}"
+		},
+		"tabs": {
+			"events": "Events ({{count}})",
+			"graph": "Graph",
+			"label": "App views",
+			"logs": "Logs",
+			"notes": "Notes",
+			"notesCount": "Notes ({{count}})",
+			"services": "Services ({{count}})",
+			"shell": "Shell: {{name}}",
+			"storage": "Storage ({{count}})",
+			"workloads": "Workloads ({{count}})"
+		},
+		"usage": {
+			"cpu": "CPU",
+			"cpuOf": "CPU of {{name}}",
+			"memory": "Memory",
+			"memoryOf": "Memory of {{name}}"
+		},
+		"warning": {
+			"title": "{{reason}} on {{kind}} {{name}}"
+		},
+		"workloads": {
+			"completed": "{{done}} of {{total}} completed",
+			"containers": "Containers in {{name}}",
+			"delete": "Delete {{name}}",
+			"deleteTooltip": "Delete…",
+			"forward": "Forward {{port}}",
+			"forwardLabel": "Forward {{port}} of {{pod}} to this PC",
+			"logs": "Logs of {{name}}",
+			"logsTooltip": "Logs",
+			"noContainers": "No containers",
+			"podReady": "{{ready}} of {{total}} ready",
+			"pods": "Pods of {{name}}",
+			"ready": "{{ready}} of {{total}} ready",
+			"restart": "Restart {{name}}",
+			"restartTooltip": "Restart (rolls out new pods)",
+			"restarts": {
+				"one": "{{count}} restart",
+				"other": "{{count}} restarts"
+			},
+			"scale": "Scale {{name}}",
+			"scaleTooltip": "Scale…",
+			"shell": "Open a shell in {{name}}",
+			"shellStopped": "Open Shell (it isn't running)",
+			"shellTooltip": "Open Shell"
+		}
+	},
 	"kubeBrowser": {
 		"categories": {
 			"access": "Access",
@@ -1211,6 +1385,326 @@
 		"go": {
 			"devices": "Go to Devices",
 			"engines": "Go to Engines"
+		}
+	},
+	"pods": {
+		"page": {
+			"action": {
+				"done": {
+					"other": "Killed pod {{name}}",
+					"pause": "Paused pod {{name}}",
+					"restart": "Restarted pod {{name}}",
+					"start": "Started pod {{name}}",
+					"stop": "Stopped pod {{name}}",
+					"unpause": "Resumed pod {{name}}"
+				},
+				"failed": {
+					"other": "Couldn't kill pod {{name}}",
+					"pause": "Couldn't pause pod {{name}}",
+					"restart": "Couldn't restart pod {{name}}",
+					"start": "Couldn't start pod {{name}}",
+					"stop": "Couldn't stop pod {{name}}",
+					"unpause": "Couldn't unpause pod {{name}}"
+				}
+			},
+			"count": {
+				"one": "{{count}} pod",
+				"other": "{{count}} pods"
+			},
+			"createPod": "Create Pod…",
+			"detail": {
+				"containers": {
+					"empty": {
+						"body": "Run one with {{command}}, or play Kubernetes YAML that names this pod.",
+						"title": "No containers yet"
+					},
+					"infra": "Infra: holds the pod's namespaces and ports"
+				},
+				"crumbs": {
+					"pods": "Pods"
+				},
+				"details": {
+					"cgroup": "Cgroup",
+					"command": "The command that made {{name}}",
+					"copyCommand": "Copy the command",
+					"dns": "DNS servers",
+					"dnsDefault": "The network's",
+					"hosts": "Extra hosts",
+					"hostsNone": "None",
+					"madeWith": "Made with"
+				},
+				"error": {
+					"retry": "Try Again",
+					"title": "Couldn't read pod {{name}}"
+				},
+				"facts": {
+					"copyId": "Copy pod ID",
+					"created": "Created",
+					"endpoints": "Endpoints",
+					"exit": "When containers exit",
+					"exitPolicy": {
+						"other": "Pod: keeps running",
+						"stop": "Pod: stops with the last one"
+					},
+					"hostname": "Host name",
+					"infra": "Infra container",
+					"infraHolds": "Holds the pod's network and ports",
+					"infraHoldsAs": "Holds the pod's network and ports, as {{name}}",
+					"label": "About {{name}}",
+					"networks": "Networks",
+					"noInfra": "None: each container keeps its own network",
+					"podId": "Pod ID",
+					"restartPolicy": "Restart: {{policy}}",
+					"shared": "Shared",
+					"sharedNothing": "Nothing"
+				},
+				"gone": {
+					"back": "Back to Pods",
+					"body": "It may have been removed from another window or the terminal.",
+					"title": "This pod no longer exists"
+				},
+				"kept": {
+					"body": {
+						"one": "{{names}}, stopped, in case the pod needs a change. Remove it once the pod works.",
+						"other": "{{names}}, stopped, in case the pod needs a change. Remove them once the pod works."
+					},
+					"title": {
+						"one": "Quayside kept the container this pod was made from",
+						"other": "Quayside kept the containers this pod was made from"
+					},
+					"what": "They're stopped copies of what now runs in the pod."
+				},
+				"kubeYaml": "Kubernetes YAML…",
+				"lifecycle": {
+					"label": "Lifecycle",
+					"restart": "Restart",
+					"start": "Start",
+					"stop": "Stop"
+				},
+				"loading": "Loading pod",
+				"logs": {
+					"empty": {
+						"body": "A pod's containers write the logs; this one has none of its own yet.",
+						"title": "No logs yet"
+					},
+					"emptyText": "The pod's containers haven't written any logs yet."
+				},
+				"meta": {
+					"created": "Created {{when}}"
+				},
+				"podActions": "Pod actions",
+				"remove": {
+					"label": "Remove pod {{name}}",
+					"tooltip": "Remove pod"
+				},
+				"tabs": {
+					"containers": "Containers ({{count}})",
+					"details": "Details",
+					"label": "Pod views",
+					"logs": "Logs"
+				}
+			},
+			"kept": {
+				"remove": {
+					"body": "{{names}}. {{what}} Their named volumes and images are kept.",
+					"confirm": {
+						"one": "Remove Original",
+						"other": "Remove Originals"
+					},
+					"done": {
+						"one": "Removed {{count}} original",
+						"other": "Removed {{count}} originals"
+					},
+					"label": {
+						"one": "Remove the Original",
+						"other": "Remove the Originals"
+					},
+					"partial": {
+						"one": "Removed {{removed}} of {{count}} original",
+						"other": "Removed {{removed}} of {{count}} originals"
+					},
+					"title": {
+						"one": "Remove {{count}} original?",
+						"other": "Remove {{count}} originals?"
+					}
+				}
+			},
+			"list": {
+				"columns": {
+					"actions": "Actions",
+					"containers": "Containers",
+					"created": "Created",
+					"infra": "Infra",
+					"name": "Name",
+					"ports": "Ports",
+					"status": "Status"
+				},
+				"copied": "Copied pod ID",
+				"empty": {
+					"body": "A pod runs containers that share one network, so they reach each other on localhost, and Podman starts and stops them together. Make one from containers you have, or play Kubernetes YAML.",
+					"title": "No pods yet"
+				},
+				"filter": {
+					"label": "Filter pods",
+					"placeholder": "Filter by pod or container…"
+				},
+				"members": {
+					"none": "None yet"
+				},
+				"menu": {
+					"copyId": "Copy Pod ID",
+					"generateYaml": "Generate Kubernetes YAML…",
+					"remove": "Remove…",
+					"restart": "Restart",
+					"start": "Start",
+					"stop": "Stop"
+				},
+				"noun": "pods",
+				"row": {
+					"actions": "Actions for {{name}}",
+					"more": "More actions for {{name}}",
+					"noInfra": "None",
+					"view": "View details for {{name}}"
+				},
+				"table": "Pods"
+			},
+			"playYaml": "Play Kubernetes YAML…",
+			"remove": {
+				"body": {
+					"=0": "It has no containers of its own. Volumes and images are kept.",
+					"one": "Its {{count}} container goes with it. Volumes and images are kept.",
+					"other": "Its {{count}} containers go with it. Volumes and images are kept."
+				},
+				"bodyRunning": {
+					"=0": "It has no containers of its own. Volumes and images are kept.",
+					"one": "Its {{count}} container goes with it, stopped first. Volumes and images are kept.",
+					"other": "Its {{count}} containers go with it, stopped first. Volumes and images are kept."
+				},
+				"confirm": "Remove Pod",
+				"done": "Removed pod {{name}}",
+				"failed": "Couldn't remove pod {{name}}",
+				"stopAndRemove": "Stop and Remove",
+				"title": "Remove pod {{name}}?"
+			},
+			"secrets": {
+				"columns": {
+					"actions": "Actions",
+					"created": "Created",
+					"driver": "Driver",
+					"name": "Name"
+				},
+				"empty": {
+					"body": "A secret keeps a password or key out of images, compose files and inspect output. A container gets it as a file in {{path}} or as an environment variable, from the Run dialog.",
+					"title": "No secrets yet"
+				},
+				"filter": {
+					"label": "Filter secrets",
+					"placeholder": "Filter by name…"
+				},
+				"new": "New Secret…",
+				"noun": "secrets",
+				"remove": {
+					"body": "Podman deletes its value. Containers that use it may not start again without it.",
+					"confirm": "Remove Secret",
+					"done": "Removed secret {{name}}",
+					"failed": "Couldn't remove secret {{name}}",
+					"title": "Remove secret {{name}}?"
+				},
+				"row": {
+					"remove": "Remove secret {{name}}"
+				},
+				"table": "Secrets",
+				"unsupported": "Secrets aren't available here"
+			},
+			"tabs": {
+				"label": "Podman views",
+				"pods": "Pods",
+				"secrets": "Secrets",
+				"units": "systemd Units"
+			},
+			"title": "Pods",
+			"units": {
+				"action": {
+					"done": {
+						"other": "Restarted {{service}}",
+						"start": "Started {{service}}",
+						"stop": "Stopped {{service}}"
+					},
+					"failed": {
+						"other": "Couldn't restart {{service}}",
+						"start": "Couldn't start {{service}}",
+						"stop": "Couldn't stop {{service}}"
+					}
+				},
+				"check": {
+					"failed": "Couldn't check for systemd",
+					"loading": "Checking for systemd",
+					"retry": "Try Again"
+				},
+				"columns": {
+					"actions": "Actions",
+					"runs": "Runs",
+					"starts": "Starts",
+					"state": "State",
+					"unit": "Unit"
+				},
+				"empty": {
+					"body": "Turn a container into a unit and systemd runs it from then on: it starts {{when}} and restarts the way its restart policy says, whether Quayside is open or not.",
+					"title": "No units yet"
+				},
+				"kept": {
+					"body": {
+						"one": "{{names}}, stopped. Remove it once the service works.",
+						"other": "{{names}}, stopped. Remove them once the service works."
+					},
+					"title": {
+						"one": "Quayside kept the container a unit replaced",
+						"other": "Quayside kept the containers a unit replaced"
+					},
+					"what": "Their units run them now."
+				},
+				"menu": {
+					"remove": "Remove…",
+					"restart": "Restart",
+					"start": "Start",
+					"stop": "Stop",
+					"viewFile": "View Unit File…"
+				},
+				"new": "New Unit from a Container…",
+				"noun": "units",
+				"refresh": "Refresh",
+				"remove": {
+					"body": {
+						"container": "systemd stops {{service}}, which removes the container it runs, and Quayside deletes the unit file. Volumes and images are kept.",
+						"other": "systemd stops {{service}}, and Quayside deletes the unit file. Volumes and images are kept."
+					},
+					"confirm": "Remove Unit",
+					"done": "Removed {{file}}",
+					"failed": "Couldn't remove {{file}}",
+					"title": "Remove {{file}}?"
+				},
+				"row": {
+					"actions": "Actions for {{file}}",
+					"byHand": "By hand",
+					"byQuayside": "by Quayside",
+					"more": "More actions for {{file}}"
+				},
+				"table": "systemd units",
+				"unsupported": {
+					"checkAgain": "Check Again",
+					"title": "systemd units aren't available here"
+				},
+				"view": {
+					"close": "Close",
+					"code": "{{file}} as it is",
+					"runsAs": "systemd runs it as {{service}}, from {{dir}}."
+				}
+			},
+			"unsupported": {
+				"chooseEngine": "Choose Another Engine",
+				"switch": "Switch to Podman",
+				"title": "Pods are Podman's"
+			}
 		}
 	},
 	"ports": {
@@ -2287,6 +2781,234 @@
 	"tests": {
 		"containers": {
 			"trace": "Trace"
+		},
+		"page": {
+			"ago": {
+				"days": {
+					"one": "{{count}} day ago",
+					"other": "{{count}} days ago"
+				},
+				"hours": {
+					"one": "{{count}} hour ago",
+					"other": "{{count}} hours ago"
+				},
+				"justNow": "just now",
+				"minutes": "{{count}} min ago"
+			},
+			"check": {
+				"failed": "Couldn't check the sessions",
+				"label": "Check Again"
+			},
+			"clear": {
+				"confirmBody": "Every session that ended is forgotten. Running sessions stay, and no container is touched.",
+				"confirmTitle": "Clear the test session history?",
+				"failed": "Couldn't clear the history",
+				"label": "Clear History"
+			},
+			"connect": {
+				"copy": "Copy DOCKER_HOST",
+				"off": "Turn on the Docker API in Settings to give Testcontainers an address."
+			},
+			"containers": {
+				"approx": "about then",
+				"columns": {
+					"container": "Container",
+					"image": "Image",
+					"readyIn": "Ready in",
+					"removed": "Removed"
+				},
+				"removedBy": {
+					"other": "By something else",
+					"quayside": "By Quayside",
+					"ryuk": "By Ryuk",
+					"test": "By the tests"
+				},
+				"stillThere": "Still there"
+			},
+			"keep": {
+				"held": {
+					"one": "{{count}} removal held. The tests wait until you release them.",
+					"other": "{{count}} removals held. The tests wait until you release them."
+				},
+				"inLabs": "Keep Containers holds back removals so you can look inside, and Stable Ports gives containers fixed ports. Both are in Labs.",
+				"label": "Keep containers",
+				"locked": "Your organization keeps this off.",
+				"off": "Off. Turn it on before a run to stop its containers being removed.",
+				"offTitle": "Keep containers after a run",
+				"on": "On. A test run stops at its first removal and waits, so its containers stay for you to look inside.",
+				"turnOn": "Turn On in Labs"
+			},
+			"leftovers": {
+				"action": "Remove Leftovers…",
+				"confirmBody": {
+					"one": "{{count}} container from this test run is removed, with its anonymous volumes. The session stays in the history.",
+					"other": "{{count}} containers from this test run are removed, with their anonymous volumes. The session stays in the history."
+				},
+				"confirmLabel": "Remove Leftovers",
+				"confirmTitle": "Remove what {{session}} left behind?",
+				"done": {
+					"one": "Removed {{count}} container",
+					"other": "Removed {{count}} containers"
+				},
+				"failed": "Couldn't remove the leftovers"
+			},
+			"list": {
+				"columns": {
+					"actions": "Actions",
+					"containers": "Containers",
+					"duration": "Duration",
+					"outcome": "Outcome",
+					"session": "Session",
+					"started": "Started"
+				},
+				"count": {
+					"one": "{{count}} session",
+					"other": "{{count}} sessions"
+				},
+				"empty": {
+					"body": "Run tests that use Testcontainers with DOCKER_HOST set to Quayside's Docker API, and each run shows up here with every container it made.",
+					"title": "No test sessions yet"
+				},
+				"error": {
+					"retry": "Try Again",
+					"title": "Couldn't read the test sessions"
+				},
+				"filter": {
+					"label": "Filter test sessions",
+					"placeholder": "Filter by folder, image or outcome…"
+				},
+				"label": "Test sessions",
+				"lede": "Every run of Testcontainers through Quayside's Docker API: the containers it made, how long each took to be ready, and whether anything was left behind.",
+				"noun": "test sessions",
+				"row": {
+					"actions": "Actions for {{session}}",
+					"containers": {
+						"one": "{{count}} container",
+						"other": "{{count}} containers"
+					},
+					"copiedFolder": "Copied folder path",
+					"copiedId": "Copied session ID",
+					"left": "{{left}} of {{total}} left",
+					"menu": {
+						"copyFolder": "Copy Folder Path",
+						"copyId": "Copy Session ID",
+						"logs": "Logs",
+						"open": "Open"
+					},
+					"moreActions": "More actions for {{session}}"
+				},
+				"running": "{{count}} running"
+			},
+			"logs": {
+				"gone": {
+					"body": "None of this session's containers is still there, and logs stay only while a container does. Turn on Keep Containers before a run to read them after its tests finish.",
+					"title": "The logs went with the containers"
+				},
+				"loading": "Loading logs",
+				"waiting": "Waiting for output…"
+			},
+			"ports": {
+				"cantListen": "{{port}} can't listen",
+				"columns": {
+					"container": "Container",
+					"port": "Port",
+					"published": "Published",
+					"stable": "Stable port"
+				},
+				"elsewhere": "Stable ports need an engine on this computer; the one in use runs elsewhere.",
+				"empty": {
+					"body": "The tests didn't publish a port from any container in this session.",
+					"title": "No ports"
+				},
+				"inLabs": "Stable Ports, in Labs, gives a container port a fixed address on this computer for every run.",
+				"keep": "Keep at a Fixed Port…",
+				"notPublished": "not published",
+				"opening": "Opening {{port}}…",
+				"removeFailed": "Couldn't remove the stable port",
+				"removed": "{{port}} · removed",
+				"stopKeeping": "Stop Keeping",
+				"whenRuns": "{{port}} when it runs"
+			},
+			"recording": {
+				"offBody": "Sessions it recorded before stay here. Settings > Test sessions turns recording on and off.",
+				"offTitle": "Quayside isn't recording test sessions",
+				"turnOn": "Turn On Recording"
+			},
+			"release": {
+				"all": "Release All",
+				"done": "Released {{session}}",
+				"doneAll": "Released every test session",
+				"doneBody": "Held removals went on to the engine, and Ryuk cleans up the rest.",
+				"failed": "Couldn't release the session",
+				"label": "Release"
+			},
+			"session": {
+				"facts": {
+					"containers": "Containers",
+					"copyFolder": "Copy folder path",
+					"copyId": "Copy session ID",
+					"duration": "Duration",
+					"engine": "Engine",
+					"folder": "Folder",
+					"fromDistro": "from {{distro}}",
+					"label": "About {{session}}",
+					"library": "Library",
+					"session": "Session",
+					"started": "Started"
+				},
+				"holds": {
+					"label": "Held removals",
+					"op": {
+						"kill": "Kill {{name}}",
+						"other": "Prune {{name}}",
+						"remove": "Remove {{name}}",
+						"stop": "Stop {{name}}"
+					},
+					"stoppedWaiting": "the tests stopped waiting, so Release removes it",
+					"waiting": "the tests wait for it"
+				},
+				"kept": {
+					"finishing": "The tests can finish; their containers stay until you release them.",
+					"ryuk": "Quayside holds Ryuk too, so it removes nothing meanwhile.",
+					"waiting": "The tests wait at their first removal until you release them."
+				},
+				"leftBehind": {
+					"body": "They keep using memory and ports until they're removed.",
+					"noRyuk": "The tests ran without Ryuk, Testcontainers' reaper, and ended without removing them.",
+					"ryuk": "Ryuk finished without removing them.",
+					"title": {
+						"one": "{{count}} container left behind",
+						"other": "{{count}} containers left behind"
+					}
+				},
+				"loading": "Loading test session",
+				"missing": {
+					"back": "Back to Tests",
+					"body": "Quayside keeps the last 50 test sessions. It may have been cleared, or a newer run pushed it out.",
+					"title": "This session is no longer in the history"
+				},
+				"ryukElsewhere": "Ryuk runs on another computer with this engine, so Keep Containers holds only the removals the tests ask for.",
+				"soFar": "{{span}} so far",
+				"started": "Started {{when}}",
+				"tabs": {
+					"label": "Session views",
+					"logs": "Logs",
+					"ports": "Ports",
+					"timeline": "Timeline"
+				},
+				"timeline": {
+					"empty": {
+						"body": "The tests haven't made a container. Their containers show up here as they're created.",
+						"title": "No containers yet"
+					},
+					"readyNote": "Ready marks the last time the tests checked on a container before moving on."
+				},
+				"took": "Took {{span}}"
+			},
+			"settings": {
+				"failed": "Couldn't change test sessions"
+			},
+			"title": "Tests"
 		},
 		"trace": {
 			"copy": "Copy trace ID",

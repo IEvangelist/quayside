@@ -42,8 +42,8 @@ import { useDockerApi } from "../lib/dockerApi";
 import { clientHosts } from "../lib/dockerClients";
 import { useActiveKind } from "../lib/engine";
 import { useFeatures } from "../lib/features";
-import { formatDateTime, pluralize } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { formatDateTime } from "../lib/format";
+import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import { useOtelStatus } from "../lib/otel";
 import { useContainers } from "../lib/queries";
@@ -73,21 +73,23 @@ import {
 } from "../lib/tests";
 import { useUi } from "../lib/ui";
 
-const COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "session", label: "Session", className: "", min: 200, max: 420, grow: 1 },
-  { id: "status", label: "Outcome", className: "col-status", min: 110, max: 220, keep: true },
-  { id: "containers", label: "Containers", className: "col-count", min: 96, hide: 2 },
-  { id: "duration", label: "Duration", className: "col-duration", min: 80, hide: 1, keep: true },
-  { id: "started", label: "Started", className: "col-created", min: 96, hide: 3, keep: true },
-  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
-];
+function sessionColumns(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
+  return [
+    { id: "session", label: t("tests.page.list.columns.session", "Session"), className: "", min: 200, max: 420, grow: 1 },
+    { id: "status", label: t("tests.page.list.columns.outcome", "Outcome"), className: "col-status", min: 110, max: 220, keep: true },
+    { id: "containers", label: t("tests.page.list.columns.containers", "Containers"), className: "col-count", min: 96, hide: 2 },
+    { id: "duration", label: t("tests.page.list.columns.duration", "Duration"), className: "col-duration", min: 80, hide: 1, keep: true },
+    { id: "started", label: t("tests.page.list.columns.started", "Started"), className: "col-created", min: 96, hide: 3, keep: true },
+    { id: "actions", label: t("tests.page.list.columns.actions", "Actions"), className: "col-actions", fixed: true },
+  ];
+}
 
-function relative(ms: number, now: number) {
+function relative(ms: number, now: number, t: Translate) {
   const s = Math.round((now - ms) / 1000);
-  if (s < 45) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86_400) return pluralize(Math.round(s / 3600), "hour") + " ago";
-  return pluralize(Math.round(s / 86_400), "day") + " ago";
+  if (s < 45) return t("tests.page.ago.justNow", "just now");
+  if (s < 3600) return t("tests.page.ago.minutes", "{{count}} min ago", { count: Math.round(s / 60) });
+  if (s < 86_400) return t("tests.page.ago.hours", { one: "{{count}} hour ago", other: "{{count}} hours ago" }, { count: Math.round(s / 3600) });
+  return t("tests.page.ago.days", { one: "{{count}} day ago", other: "{{count}} days ago" }, { count: Math.round(s / 86_400) });
 }
 
 const absolute = (ms: number) => formatDateTime(ms / 1000);
@@ -105,6 +107,7 @@ function useNow(live: boolean) {
 
 /** Release, Remove Leftovers and Clear History, shared by the list and a session's page. */
 function useTestActions() {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const { confirm } = useUi();
@@ -117,34 +120,49 @@ function useTestActions() {
     release: (s: SessionView | null) =>
       void testsApi.release(s?.id ?? null).then((view) => {
         settle(view);
-        notify({ tone: "ok", title: s ? `Released ${sessionTitle(s)}` : "Released every test session", description: "Held removals went on to the engine, and Ryuk cleans up the rest." }, "info");
-      }, failed("Couldn't release the session")),
+        notify(
+          {
+            tone: "ok",
+            title: s ? t("tests.page.release.done", "Released {{session}}", { session: sessionTitle(s) }) : t("tests.page.release.doneAll", "Released every test session"),
+            description: t("tests.page.release.doneBody", "Held removals went on to the engine, and Ryuk cleans up the rest."),
+          },
+          "info",
+        );
+      }, failed(t("tests.page.release.failed", "Couldn't release the session"))),
     removeLeftovers: async (s: SessionView) => {
       const ok = await confirm({
-        title: `Remove what ${sessionTitle(s)} left behind?`,
-        body: `${pluralize(s.left, "container")} from this test run ${s.left === 1 ? "is" : "are"} removed, with ${s.left === 1 ? "its" : "their"} anonymous volumes. The session stays in the history.`,
-        confirmLabel: "Remove Leftovers",
+        title: t("tests.page.leftovers.confirmTitle", "Remove what {{session}} left behind?", { session: sessionTitle(s) }),
+        body: t(
+          "tests.page.leftovers.confirmBody",
+          {
+            one: "{{count}} container from this test run is removed, with its anonymous volumes. The session stays in the history.",
+            other: "{{count}} containers from this test run are removed, with their anonymous volumes. The session stays in the history.",
+          },
+          { count: s.left },
+        ),
+        confirmLabel: t("tests.page.leftovers.confirmLabel", "Remove Leftovers"),
       });
       if (!ok) return;
       await testsApi.removeLeftovers(s.id).then((view) => {
         settle(view);
-        notify({ tone: "ok", title: `Removed ${pluralize(s.left, "container")}` }, "info");
-      }, failed("Couldn't remove the leftovers"));
+        notify({ tone: "ok", title: t("tests.page.leftovers.done", { one: "Removed {{count}} container", other: "Removed {{count}} containers" }, { count: s.left }) }, "info");
+      }, failed(t("tests.page.leftovers.failed", "Couldn't remove the leftovers")));
     },
     clear: async () => {
       const ok = await confirm({
-        title: "Clear the test session history?",
-        body: "Every session that ended is forgotten. Running sessions stay, and no container is touched.",
-        confirmLabel: "Clear History",
+        title: t("tests.page.clear.confirmTitle", "Clear the test session history?"),
+        body: t("tests.page.clear.confirmBody", "Every session that ended is forgotten. Running sessions stay, and no container is touched."),
+        confirmLabel: t("tests.page.clear.label", "Clear History"),
       });
-      if (ok) await testsApi.clear().then(settle, failed("Couldn't clear the history"));
+      if (ok) await testsApi.clear().then(settle, failed(t("tests.page.clear.failed", "Couldn't clear the history")));
     },
-    settings: (change: { record?: boolean; keep?: boolean }) => void testsApi.settings(change).then(settle, failed("Couldn't change test sessions")),
+    settings: (change: { record?: boolean; keep?: boolean }) => void testsApi.settings(change).then(settle, failed(t("tests.page.settings.failed", "Couldn't change test sessions"))),
   };
 }
 
 /** Keep Containers' switch and what it holds, or where to turn it on. */
 function KeepBar({ view }: { view: TestsView }) {
+  const t = useT();
   const { data } = useFeatures();
   const navigate = useNavigate();
   const actions = useTestActions();
@@ -156,14 +174,16 @@ function KeepBar({ view }: { view: TestsView }) {
       <div className="tests-keep" data-state="off">
         <FlaskConical className="tests-keep-icon" size={18} aria-hidden="true" />
         <div className="tests-keep-text">
-          <span className="tests-keep-title">Keep containers after a run</span>
+          <span className="tests-keep-title">{t("tests.page.keep.offTitle", "Keep containers after a run")}</span>
           <span className="muted">
-            {locked ? "Your organization keeps this off." : "Keep Containers holds back removals so you can look inside, and Stable Ports gives containers fixed ports. Both are in Labs."}
+            {locked
+              ? t("tests.page.keep.locked", "Your organization keeps this off.")
+              : t("tests.page.keep.inLabs", "Keep Containers holds back removals so you can look inside, and Stable Ports gives containers fixed ports. Both are in Labs.")}
           </span>
         </div>
         {!locked && (
           <Button size="sm" icon={FlaskConical} onPress={() => navigate(`/settings?section=labs&confirm=${FLAG}`)}>
-            Turn On in Labs
+            {t("tests.page.keep.turnOn", "Turn On in Labs")}
           </Button>
         )}
       </div>
@@ -171,20 +191,20 @@ function KeepBar({ view }: { view: TestsView }) {
   }
   return (
     <div className="tests-keep" data-state={view.keep ? "on" : "idle"} data-held={view.held > 0 || undefined}>
-      <SwitchControl label="Keep containers" isSelected={view.keep} onChange={(keep) => actions.settings({ keep })} />
+      <SwitchControl label={t("tests.page.keep.label", "Keep containers")} isSelected={view.keep} onChange={(keep) => actions.settings({ keep })} />
       <div className="tests-keep-text">
-        <span className="tests-keep-title">Keep containers</span>
+        <span className="tests-keep-title">{t("tests.page.keep.label", "Keep containers")}</span>
         <span className="muted">
           {view.keep
             ? view.held > 0
-              ? `${pluralize(view.held, "removal")} held. The tests wait until you release them.`
-              : "On. A test run stops at its first removal and waits, so its containers stay for you to look inside."
-            : "Off. Turn it on before a run to stop its containers being removed."}
+              ? t("tests.page.keep.held", { one: "{{count}} removal held. The tests wait until you release them.", other: "{{count}} removals held. The tests wait until you release them." }, { count: view.held })
+              : t("tests.page.keep.on", "On. A test run stops at its first removal and waits, so its containers stay for you to look inside.")
+            : t("tests.page.keep.off", "Off. Turn it on before a run to stop its containers being removed.")}
         </span>
       </div>
       {view.held > 0 && (
         <Button size="sm" variant="primary" icon={Hand} onPress={() => actions.release(null)}>
-          Release All
+          {t("tests.page.release.all", "Release All")}
         </Button>
       )}
     </div>
@@ -193,21 +213,23 @@ function KeepBar({ view }: { view: TestsView }) {
 
 /** How to point Testcontainers at Quayside, with the address each library reads to copy. */
 function Connect() {
+  const t = useT();
   const status = useDockerApi();
   const own = status.data?.endpoints.find((e) => e.state === "listening");
   return (
     <div className="tests-connect">
       {!own ? (
-        <span className="muted">Turn on the Docker API in Settings to give Testcontainers an address.</span>
+        <span className="muted">{t("tests.page.connect.off", "Turn on the Docker API in Settings to give Testcontainers an address.")}</span>
       ) : clientHosts(own) ? (
         <ClientHostList endpoint={own} status={status.data} />
       ) : (
         <span className="tests-connect-line">
+          {/* i18n-ignore: an environment variable's name */}
           <span className="muted">DOCKER_HOST</span>
           <code className="mono" translate="no">
             {own.dockerHost}
           </code>
-          <CopyButton value={own.dockerHost} label="Copy DOCKER_HOST" />
+          <CopyButton value={own.dockerHost} label={t("tests.page.connect.copy", "Copy DOCKER_HOST")} />
         </span>
       )}
     </div>
@@ -234,6 +256,7 @@ function SessionCell({ s }: { s: SessionView }) {
 }
 
 export function TestsPage() {
+  const t = useT();
   const navigate = useNavigate();
   const client = useQueryClient();
   const actions = useTestActions();
@@ -254,7 +277,7 @@ export function TestsPage() {
       .check(engine)
       .then(
         (view) => client.setQueryData(TESTS_KEY, view),
-        (e: EngineErrorPayload) => !quiet && notify({ tone: "danger", title: "Couldn't check the sessions", description: e.message }, "failure"),
+        (e: EngineErrorPayload) => !quiet && notify({ tone: "danger", title: t("tests.page.check.failed", "Couldn't check the sessions"), description: e.message }, "failure"),
       )
       .finally(() => !quiet && setChecking(false));
   };
@@ -265,6 +288,7 @@ export function TestsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // t: it filters and sorts by each outcome's label, which follows the window's language.
   const visible = useMemo(
     () =>
       sortBy(
@@ -278,9 +302,10 @@ export function TestsPage() {
           started: (s) => s.started,
         },
       ),
-    [all, list.query, list.sort, now],
+    [all, list.query, list.sort, now, t],
   );
-  const layout = useColumnLayout("tests", COLUMNS, visible);
+  const specs = useMemo(() => sessionColumns(t), [t]);
+  const layout = useColumnLayout("tests", specs, visible);
   const columns = layout.columns;
   const running = all.filter((s) => s.ended == null).length;
 
@@ -288,44 +313,51 @@ export function TestsPage() {
     <div className="page tests-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Tests</PageHeading>
+          <PageHeading>{t("tests.page.title", "Tests")}</PageHeading>
           {data && (
             <span className="page-meta">
-              {pluralize(all.length, "session")}
-              {running > 0 && ` · ${running} running`}
+              {t("tests.page.list.count", { one: "{{count}} session", other: "{{count}} sessions" }, { count: all.length })}
+              {running > 0 && ` · ${t("tests.page.list.running", "{{count}} running", { count: running })}`}
             </span>
           )}
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((s) => s.ended != null)} onPress={() => void actions.clear()}>
-            Clear History
+            {t("tests.page.clear.label", "Clear History")}
           </Button>
           <Button icon={RefreshCw} isPending={checking} onPress={() => check(false)}>
-            Check Again
+            {t("tests.page.check.label", "Check Again")}
           </Button>
         </div>
       </header>
-      <p className="muted page-lede">Every run of Testcontainers through Quayside's Docker API: the containers it made, how long each took to be ready, and whether anything was left behind.</p>
+      <p className="muted page-lede">
+        {t("tests.page.list.lede", "Every run of Testcontainers through Quayside's Docker API: the containers it made, how long each took to be ready, and whether anything was left behind.")}
+      </p>
 
       {data && !data.record && (
         <Banner
           tone="info"
           icon={Pause}
-          title="Quayside isn't recording test sessions"
+          title={t("tests.page.recording.offTitle", "Quayside isn't recording test sessions")}
           actions={
             <Button size="sm" onPress={() => actions.settings({ record: true })}>
-              Turn On Recording
+              {t("tests.page.recording.turnOn", "Turn On Recording")}
             </Button>
           }
         >
-          Sessions it recorded before stay here. Settings &gt; Test sessions turns recording on and off.
+          {t("tests.page.recording.offBody", "Sessions it recorded before stay here. Settings > Test sessions turns recording on and off.")}
         </Banner>
       )}
       {data && <KeepBar view={data} />}
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter test sessions" value={list.query} onChange={list.setQuery} placeholder="Filter by folder, image or outcome…" />
+          <SearchFilter
+            label={t("tests.page.list.filter.label", "Filter test sessions")}
+            value={list.query}
+            onChange={list.setQuery}
+            placeholder={t("tests.page.list.filter.placeholder", "Filter by folder, image or outcome…")}
+          />
         </div>
       )}
 
@@ -334,10 +366,10 @@ export function TestsPage() {
           <Banner
             tone="danger"
             icon={TriangleExclamationPoint}
-            title="Couldn't read the test sessions"
+            title={t("tests.page.list.error.title", "Couldn't read the test sessions")}
             actions={
               <Button size="sm" isPending={isRefetching} onPress={() => void refetch()}>
-                Try Again
+                {t("tests.page.list.error.retry", "Try Again")}
               </Button>
             }
           >
@@ -345,7 +377,7 @@ export function TestsPage() {
           </Banner>
         ) : (
           <ListStates
-            noun="test sessions"
+            noun={t("tests.page.list.noun", "test sessions")}
             isPending={isPending}
             error={null}
             refetch={() => void refetch()}
@@ -355,27 +387,33 @@ export function TestsPage() {
             onClearFilters={list.clear}
             query={list.query}
             empty={
-              <EmptyState art={<ContainerArt />} title="No test sessions yet">
-                <p>Run tests that use Testcontainers with DOCKER_HOST set to Quayside's Docker API, and each run shows up here with every container it made.</p>
+              <EmptyState art={<ContainerArt />} title={t("tests.page.list.empty.title", "No test sessions yet")}>
+                <p>{t("tests.page.list.empty.body", "Run tests that use Testcontainers with DOCKER_HOST set to Quayside's Docker API, and each run shows up here with every container it made.")}</p>
                 <Connect />
               </EmptyState>
             }
           >
             <TableFrame {...layout.containerProps}>
-              <Table aria-label="Test sessions" className="table tests-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/tests/${encodeURIComponent(String(key))}`)}>
-                <TableHeader columns={columns} dependencies={[layout.columnProps]}>
+              <Table
+                aria-label={t("tests.page.list.label", "Test sessions")}
+                className="table tests-table"
+                sortDescriptor={list.sort}
+                onSortChange={list.setSort}
+                onRowAction={(key) => navigate(`/tests/${encodeURIComponent(String(key))}`)}
+              >
+                <TableHeader columns={columns} dependencies={[layout.columnProps, t]}>
                   {(col) => (
                     <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "session"}>
                       {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                     </SortableColumn>
                   )}
                 </TableHeader>
-                <TableBody items={visible} dependencies={[columns, now]}>
+                <TableBody items={visible} dependencies={[columns, now, t]}>
                   {(s) => {
                     const lamp = sessionLamp(s);
                     const title = sessionTitle(s);
                     return (
-                      <Row id={s.id} columns={columns} className="react-aria-Row row-enter" dependencies={[now]}>
+                      <Row id={s.id} columns={columns} className="react-aria-Row row-enter" dependencies={[now, t]}>
                         {(col) => {
                           switch (col.id) {
                             case "session":
@@ -395,11 +433,9 @@ export function TestsPage() {
                               );
                             case "containers":
                               return (
-                                <Cell textValue={pluralize(s.containers, "container")}>
+                                <Cell textValue={t("tests.page.list.row.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count: s.containers })}>
                                   {s.ended != null && s.left > 0 ? (
-                                    <span className="num tests-left">
-                                      {s.left} of {s.containers} left
-                                    </span>
+                                    <span className="num tests-left">{t("tests.page.list.row.left", "{{left}} of {{total}} left", { left: s.left, total: s.containers })}</span>
                                   ) : (
                                     <span className="num">{s.containers}</span>
                                   )}
@@ -415,7 +451,7 @@ export function TestsPage() {
                               return (
                                 <Cell textValue={absolute(s.started)}>
                                   <span className="num muted" title={absolute(s.started)}>
-                                    {relative(s.started, now)}
+                                    {relative(s.started, now, t)}
                                   </span>
                                 </Cell>
                               );
@@ -424,25 +460,26 @@ export function TestsPage() {
                                 <Cell>
                                   <span className="cell-actions">
                                     <ActionMenu
-                                      label={`Actions for ${title}`}
+                                      label={t("tests.page.list.row.actions", "Actions for {{session}}", { session: title })}
                                       actions={[
-                                        { id: "open", label: "Open", icon: Activity },
-                                        { id: "logs", label: "Logs", icon: ScrollText, disabled: s.left === 0 },
-                                        ...(s.held > 0 || s.ryukHeld ? [{ id: "release", label: "Release", icon: Hand }] : []),
-                                        ...(s.outcome === "leftBehind" && s.left > 0 ? [{ id: "leftovers", label: "Remove Leftovers…", icon: Trash, danger: true }] : []),
-                                        { id: "copy", label: "Copy Session ID", icon: Copy, separatorBefore: true },
-                                        ...(s.folder ? [{ id: "folder", label: "Copy Folder Path", icon: FolderOpen }] : []),
+                                        { id: "open", label: t("tests.page.list.row.menu.open", "Open"), icon: Activity },
+                                        { id: "logs", label: t("tests.page.list.row.menu.logs", "Logs"), icon: ScrollText, disabled: s.left === 0 },
+                                        ...(s.held > 0 || s.ryukHeld ? [{ id: "release", label: t("tests.page.release.label", "Release"), icon: Hand }] : []),
+                                        ...(s.outcome === "leftBehind" && s.left > 0 ? [{ id: "leftovers", label: t("tests.page.leftovers.action", "Remove Leftovers…"), icon: Trash, danger: true }] : []),
+                                        { id: "copy", label: t("tests.page.list.row.menu.copyId", "Copy Session ID"), icon: Copy, separatorBefore: true },
+                                        ...(s.folder ? [{ id: "folder", label: t("tests.page.list.row.menu.copyFolder", "Copy Folder Path"), icon: FolderOpen }] : []),
                                       ]}
                                       onAction={(id) => {
                                         if (id === "open") navigate(`/tests/${encodeURIComponent(s.id)}`);
                                         else if (id === "logs") navigate(`/tests/${encodeURIComponent(s.id)}?tab=logs`);
                                         else if (id === "release") actions.release(s);
                                         else if (id === "leftovers") void actions.removeLeftovers(s);
-                                        else if (id === "copy") void navigator.clipboard.writeText(s.id).then(() => notify({ tone: "ok", title: "Copied session ID" }, "info"));
-                                        else if (id === "folder" && s.folder) void navigator.clipboard.writeText(s.folder).then(() => notify({ tone: "ok", title: "Copied folder path" }, "info"));
+                                        else if (id === "copy") void navigator.clipboard.writeText(s.id).then(() => notify({ tone: "ok", title: t("tests.page.list.row.copiedId", "Copied session ID") }, "info"));
+                                        else if (id === "folder" && s.folder)
+                                          void navigator.clipboard.writeText(s.folder).then(() => notify({ tone: "ok", title: t("tests.page.list.row.copiedFolder", "Copied folder path") }, "info"));
                                       }}
                                       trigger={
-                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${title}`}>
+                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("tests.page.list.row.moreActions", "More actions for {{session}}", { session: title })}>
                                           <Ellipsis size={16} aria-hidden="true" />
                                         </AriaButton>
                                       }
@@ -473,37 +510,38 @@ export function TestSessionPage() {
 }
 
 /** A port's stable port, as a lamp: listening, waiting for its container, or why it can't. */
-function bindingLamp(b: Binding | undefined): LampSpec | null {
+function bindingLamp(b: Binding | undefined, t: Translate): LampSpec | null {
   if (!b) return null;
   if (b.state === "listening") return { tone: "ok", label: `localhost:${b.stable}`, icon: Pin };
-  if (b.state === "starting") return { tone: "idle", label: `Opening ${b.stable}…`, icon: Pin };
-  return { tone: "warn", label: `${b.stable} can't listen`, icon: TriangleExclamationPoint };
+  if (b.state === "starting") return { tone: "idle", label: t("tests.page.ports.opening", "Opening {{port}}…", { port: String(b.stable) }), icon: Pin };
+  return { tone: "warn", label: t("tests.page.ports.cantListen", "{{port}} can't listen", { port: String(b.stable) }), icon: TriangleExclamationPoint };
 }
 
 function PortsTab({ s, view }: { s: SessionDetail; view: TestsView | undefined }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [keepAt, setKeepAt] = useState<StablePortTarget | null>(null);
   const labs = !!view?.labs;
   const rows = s.lanes.filter((c) => !c.ryuk).flatMap((c) => (c.ports ?? []).map((p) => ({ c, p, binding: s.bindings.find((b) => b.container === c.id && b.port === p.port) })));
-  if (rows.length === 0) return <EmptyState title="No ports">The tests didn't publish a port from any container in this session.</EmptyState>;
+  if (rows.length === 0) return <EmptyState title={t("tests.page.ports.empty.title", "No ports")}>{t("tests.page.ports.empty.body", "The tests didn't publish a port from any container in this session.")}</EmptyState>;
   const rule = (image: string | undefined, port: number) => view?.stablePorts.find((r) => image && imageMatches(r.image, image) && r.containerPort === port);
   return (
     <>
-      {!labs && <p className="muted tests-ports-note">Stable Ports, in Labs, gives a container port a fixed address on this computer for every run.</p>}
-      {labs && view && !view.here && <p className="muted tests-ports-note">Stable ports need an engine on this computer; the one in use runs elsewhere.</p>}
+      {!labs && <p className="muted tests-ports-note">{t("tests.page.ports.inLabs", "Stable Ports, in Labs, gives a container port a fixed address on this computer for every run.")}</p>}
+      {labs && view && !view.here && <p className="muted tests-ports-note">{t("tests.page.ports.elsewhere", "Stable ports need an engine on this computer; the one in use runs elsewhere.")}</p>}
       <table className="kv tests-grid tests-ports">
         <thead>
           <tr>
-            <th scope="col">Container</th>
-            <th scope="col">Port</th>
-            <th scope="col">Published</th>
-            <th scope="col">Stable port</th>
+            <th scope="col">{t("tests.page.ports.columns.container", "Container")}</th>
+            <th scope="col">{t("tests.page.ports.columns.port", "Port")}</th>
+            <th scope="col">{t("tests.page.ports.columns.published", "Published")}</th>
+            <th scope="col">{t("tests.page.ports.columns.stable", "Stable port")}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ c, p, binding }) => {
-            const lamp = bindingLamp(binding);
+            const lamp = bindingLamp(binding, t);
             const kept = rule(c.image, p.port);
             const live = !c.removed && p.hostPort != null;
             return (
@@ -516,7 +554,17 @@ function PortsTab({ s, view }: { s: SessionDetail; view: TestsView | undefined }
                 <td className="mono num">
                   {p.port}/{p.protocol}
                 </td>
-                <td className="mono num">{p.hostPort ? (live ? `localhost:${p.hostPort}` : <span className="subtle">{p.hostPort} · removed</span>) : <span className="subtle">not published</span>}</td>
+                <td className="mono num">
+                  {p.hostPort ? (
+                    live ? (
+                      `localhost:${p.hostPort}`
+                    ) : (
+                      <span className="subtle">{t("tests.page.ports.removed", "{{port}} · removed", { port: String(p.hostPort) })}</span>
+                    )
+                  ) : (
+                    <span className="subtle">{t("tests.page.ports.notPublished", "not published")}</span>
+                  )}
+                </td>
                 <td>
                   <span className="tests-stable">
                     {lamp ? (
@@ -524,11 +572,11 @@ function PortsTab({ s, view }: { s: SessionDetail; view: TestsView | undefined }
                         <Lamp spec={lamp} />
                       </span>
                     ) : kept ? (
-                      <span className="subtle">{`${kept.hostPort} when it runs`}</span>
+                      <span className="subtle">{t("tests.page.ports.whenRuns", "{{port}} when it runs", { port: String(kept.hostPort) })}</span>
                     ) : null}
                     {labs && p.protocol === "tcp" && c.image && !kept && (
                       <Button size="sm" variant="quiet" icon={Pin} onPress={() => setKeepAt({ image: c.image!, port: p.port })}>
-                        Keep at a Fixed Port…
+                        {t("tests.page.ports.keep", "Keep at a Fixed Port…")}
                       </Button>
                     )}
                     {labs && kept && (
@@ -538,11 +586,11 @@ function PortsTab({ s, view }: { s: SessionDetail; view: TestsView | undefined }
                         onPress={() =>
                           void testsApi.stablePort(kept.image, kept.containerPort, null).then(
                             (v) => (client.setQueryData(TESTS_KEY, v), void client.invalidateQueries({ queryKey: TESTS_KEY })),
-                            (e: EngineErrorPayload) => notify({ tone: "danger", title: "Couldn't remove the stable port", description: e.message }, "failure"),
+                            (e: EngineErrorPayload) => notify({ tone: "danger", title: t("tests.page.ports.removeFailed", "Couldn't remove the stable port"), description: e.message }, "failure"),
                           )
                         }
                       >
-                        Stop Keeping
+                        {t("tests.page.ports.stopKeeping", "Stop Keeping")}
                       </Button>
                     )}
                   </span>
@@ -559,6 +607,7 @@ function PortsTab({ s, view }: { s: SessionDetail; view: TestsView | undefined }
 }
 
 function LogsTab({ s }: { s: SessionDetail }) {
+  const t = useT();
   const containers = useContainers();
   // Only what the engine still lists: a container it no longer has can't be followed, and the viewer would keep trying.
   const present = s.lanes.flatMap((c) => {
@@ -571,15 +620,18 @@ function LogsTab({ s }: { s: SessionDetail }) {
     [present.map(({ c, state }) => `${c.id}:${state}`).join(",")],
   );
   const scope = useMemo(() => ({ kind: "container" as const, name: sources[0]?.name ?? s.id }), [sources, s.id]);
-  if (containers.isPending) return <SkeletonRows rows={3} label="Loading logs" />;
+  if (containers.isPending) return <SkeletonRows rows={3} label={t("tests.page.logs.loading", "Loading logs")} />;
   if (sources.length === 0) {
     return (
-      <EmptyState title="The logs went with the containers">
-        None of this session's containers is still there, and logs stay only while a container does. Turn on Keep Containers before a run to read them after its tests finish.
+      <EmptyState title={t("tests.page.logs.gone.title", "The logs went with the containers")}>
+        {t(
+          "tests.page.logs.gone.body",
+          "None of this session's containers is still there, and logs stay only while a container does. Turn on Keep Containers before a run to read them after its tests finish.",
+        )}
       </EmptyState>
     );
   }
-  return <Logs sources={sources} label={sessionTitle(s)} initialTail={500} emptyText="Waiting for output…" saved={scope} />;
+  return <Logs sources={sources} label={sessionTitle(s)} initialTail={500} emptyText={t("tests.page.logs.waiting", "Waiting for output…")} saved={scope} />;
 }
 
 /** The trace a container's tests created it in, to copy or open in the dashboard. */
@@ -608,10 +660,10 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
     <table className="kv tests-grid tests-containers">
       <thead>
         <tr>
-          <th scope="col">Container</th>
-          <th scope="col">Image</th>
-          <th scope="col">Ready in</th>
-          <th scope="col">Removed</th>
+          <th scope="col">{t("tests.page.containers.columns.container", "Container")}</th>
+          <th scope="col">{t("tests.page.containers.columns.image", "Image")}</th>
+          <th scope="col">{t("tests.page.containers.columns.readyIn", "Ready in")}</th>
+          <th scope="col">{t("tests.page.containers.columns.removed", "Removed")}</th>
           {traced && <th scope="col">{t("tests.containers.trace", "Trace")}</th>}
         </tr>
       </thead>
@@ -622,6 +674,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
             <tr key={c.id}>
               <th scope="row">
                 <span className="mono truncate" translate="no">
+                  {/* i18n-ignore: a product name */}
                   {c.ryuk ? "Ryuk" : (c.name ?? c.id.slice(0, 12))}
                 </span>
               </th>
@@ -632,11 +685,11 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
               <td>
                 {c.removed ? (
                   <span>
-                    {{ test: "By the tests", ryuk: "By Ryuk", quayside: "By Quayside", other: "By something else" }[c.removedBy ?? "other"]}
-                    {c.approx && <span className="subtle"> · about then</span>}
+                    {t("tests.page.containers.removedBy", { test: "By the tests", ryuk: "By Ryuk", quayside: "By Quayside", other: "By something else" }, { select: c.removedBy ?? "other" })}
+                    {c.approx && <span className="subtle"> · {t("tests.page.containers.approx", "about then")}</span>}
                   </span>
                 ) : (
-                  <span className="tests-left">Still there</span>
+                  <span className="tests-left">{t("tests.page.containers.stillThere", "Still there")}</span>
                 )}
               </td>
               {traced && <td>{c.traceId ? <TraceCell traceId={c.traceId} canOpen={!!otel.data?.canOpen} /> : <span className="subtle">—</span>}</td>}
@@ -649,6 +702,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
 }
 
 function TestSession({ id }: { id: string }) {
+  const t = useT();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const actions = useTestActions();
@@ -661,7 +715,7 @@ function TestSession({ id }: { id: string }) {
   if (detail.isPending) {
     return (
       <div className="page">
-        <SkeletonRows rows={4} label="Loading test session" />
+        <SkeletonRows rows={4} label={t("tests.page.session.loading", "Loading test session")} />
       </div>
     );
   }
@@ -670,14 +724,14 @@ function TestSession({ id }: { id: string }) {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This session is no longer in the history"
+          title={t("tests.page.session.missing.title", "This session is no longer in the history")}
           actions={
             <Button variant="primary" onPress={() => navigate("/tests")}>
-              Back to Tests
+              {t("tests.page.session.missing.back", "Back to Tests")}
             </Button>
           }
         >
-          Quayside keeps the last 50 test sessions. It may have been cleared, or a newer run pushed it out.
+          {t("tests.page.session.missing.body", "Quayside keeps the last 50 test sessions. It may have been cleared, or a newer run pushed it out.")}
         </EmptyState>
       </div>
     );
@@ -687,12 +741,15 @@ function TestSession({ id }: { id: string }) {
   const lamp = sessionLamp(s);
   const kept = s.held > 0 || s.ryukHeld;
   const work = s.lanes.filter((c) => !c.ryuk);
+  // The catalog's scanner reads an `action` prop as code and doesn't extract a t() inside one, so these are translated here.
+  const copyFolderLabel = t("tests.page.session.facts.copyFolder", "Copy folder path");
+  const copyIdLabel = t("tests.page.session.facts.copyId", "Copy session ID");
   return (
     <div className="page page-detail tests-session">
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/tests">Tests</Link>
+            <Link href="/tests">{t("tests.page.title", "Tests")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{title}</Link>
@@ -710,20 +767,24 @@ function TestSession({ id }: { id: string }) {
           <>
             <Lamp spec={lamp} />
             <MetaItem>{library(s)}</MetaItem>
-            <MetaItem title={absolute(s.started)}>Started {relative(s.started, now)}</MetaItem>
-            <MetaItem>{s.ended == null ? `${formatSpan(duration(s, now))} so far` : `Took ${formatSpan(duration(s, now))}`}</MetaItem>
+            <MetaItem title={absolute(s.started)}>{t("tests.page.session.started", "Started {{when}}", { when: relative(s.started, now, t) })}</MetaItem>
+            <MetaItem>
+              {s.ended == null
+                ? t("tests.page.session.soFar", "{{span}} so far", { span: formatSpan(duration(s, now)) })
+                : t("tests.page.session.took", "Took {{span}}", { span: formatSpan(duration(s, now)) })}
+            </MetaItem>
           </>
         }
         actions={
           <>
             {s.outcome === "leftBehind" && s.left > 0 && (
               <Button icon={Trash} onPress={() => void actions.removeLeftovers(s)}>
-                Remove Leftovers…
+                {t("tests.page.leftovers.action", "Remove Leftovers…")}
               </Button>
             )}
             {kept && (
               <Button variant="primary" icon={Hand} onPress={() => actions.release(s)}>
-                Release
+                {t("tests.page.release.label", "Release")}
               </Button>
             )}
           </>
@@ -732,20 +793,32 @@ function TestSession({ id }: { id: string }) {
       {kept ? (
         <Banner tone="info" icon={Pause} title={heldText(s)} quiet>
           <p className="tests-kept-text">
-            {s.held > 0 ? "The tests wait at their first removal until you release them." : "The tests can finish; their containers stay until you release them."}
-            {s.ryukHeld && " Quayside holds Ryuk too, so it removes nothing meanwhile."}
+            {s.held > 0
+              ? t("tests.page.session.kept.waiting", "The tests wait at their first removal until you release them.")
+              : t("tests.page.session.kept.finishing", "The tests can finish; their containers stay until you release them.")}
+            {s.ryukHeld && ` ${t("tests.page.session.kept.ryuk", "Quayside holds Ryuk too, so it removes nothing meanwhile.")}`}
           </p>
           {s.holds.length > 0 && (
-            <ul className="tests-holds" aria-label="Held removals">
+            <ul className="tests-holds" aria-label={t("tests.page.session.holds.label", "Held removals")}>
               {s.holds.map((h) => (
                 <li key={`${h.container}-${h.op}-${h.at}`}>
                   {h.waiting ? <Hand size={14} aria-hidden="true" /> : <Unplug size={14} aria-hidden="true" />}
                   <span>
-                    {{ remove: "Remove", kill: "Kill", stop: "Stop", prune: "Prune" }[h.op]}{" "}
-                    <span className="mono" translate="no">
-                      {h.name ?? h.container.slice(0, 12)}
-                    </span>
-                    {h.waiting ? " · the tests wait for it" : " · the tests stopped waiting, so Release removes it"}
+                    <T
+                      id="tests.page.session.holds.op"
+                      message={{ remove: "Remove {{name}}", kill: "Kill {{name}}", stop: "Stop {{name}}", other: "Prune {{name}}" }}
+                      values={{
+                        select: h.op,
+                        name: (
+                          <span className="mono" translate="no">
+                            {h.name ?? h.container.slice(0, 12)}
+                          </span>
+                        ),
+                      }}
+                    />
+                    {h.waiting
+                      ? ` · ${t("tests.page.session.holds.waiting", "the tests wait for it")}`
+                      : ` · ${t("tests.page.session.holds.stoppedWaiting", "the tests stopped waiting, so Release removes it")}`}
                   </span>
                 </li>
               ))}
@@ -753,35 +826,43 @@ function TestSession({ id }: { id: string }) {
           )}
         </Banner>
       ) : s.outcome === "leftBehind" ? (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title={`${pluralize(s.left, "container")} left behind`} quiet>
-          {s.ryuk ? "Ryuk finished without removing them." : "The tests ran without Ryuk, Testcontainers' reaper, and ended without removing them."} They keep using memory and ports until they're removed.
+        <Banner
+          tone="warn"
+          icon={TriangleExclamationPoint}
+          title={t("tests.page.session.leftBehind.title", { one: "{{count}} container left behind", other: "{{count}} containers left behind" }, { count: s.left })}
+          quiet
+        >
+          {s.ryuk
+            ? t("tests.page.session.leftBehind.ryuk", "Ryuk finished without removing them.")
+            : t("tests.page.session.leftBehind.noRyuk", "The tests ran without Ryuk, Testcontainers' reaper, and ended without removing them.")}{" "}
+          {t("tests.page.session.leftBehind.body", "They keep using memory and ports until they're removed.")}
         </Banner>
       ) : null}
-      <Facts label={`About ${title}`}>
-        <Fact icon={TestTubeDiagonal} label="Library">
+      <Facts label={t("tests.page.session.facts.label", "About {{session}}", { session: title })}>
+        <Fact icon={TestTubeDiagonal} label={t("tests.page.session.facts.library", "Library")}>
           {library(s)}
         </Fact>
         {s.folder && (
-          <Fact icon={FolderOpen} label="Folder" wide action={<CopyButton value={s.folder} label="Copy folder path" />}>
+          <Fact icon={FolderOpen} label={t("tests.page.session.facts.folder", "Folder")} wide action={<CopyButton value={s.folder} label={copyFolderLabel} />}>
             <span className="mono truncate fact-line" title={s.folder} translate="no">
               {s.folder}
             </span>
           </Fact>
         )}
-        <Fact icon={Server} label="Engine">
+        <Fact icon={Server} label={t("tests.page.session.facts.engine", "Engine")}>
           {s.engine ? engineNames[s.engine] : "—"}
-          {s.distro && <span className="subtle"> · from {s.distro}</span>}
+          {s.distro && <span className="subtle"> · {t("tests.page.session.facts.fromDistro", "from {{distro}}", { distro: s.distro })}</span>}
         </Fact>
-        <Fact icon={CalendarClock} label="Started">
+        <Fact icon={CalendarClock} label={t("tests.page.session.facts.started", "Started")}>
           <span title={absolute(s.started)}>{absolute(s.started)}</span>
         </Fact>
-        <Fact icon={Timer} label="Duration">
+        <Fact icon={Timer} label={t("tests.page.session.facts.duration", "Duration")}>
           <span className="num">{formatSpan(duration(s, now))}</span>
         </Fact>
-        <Fact icon={Box} label="Containers">
+        <Fact icon={Box} label={t("tests.page.session.facts.containers", "Containers")}>
           {countsText(s)}
         </Fact>
-        <Fact icon={LockKeyhole} label="Session" action={<CopyButton value={s.id} label="Copy session ID" />}>
+        <Fact icon={LockKeyhole} label={t("tests.page.session.facts.session", "Session")} action={<CopyButton value={s.id} label={copyIdLabel} />}>
           <span className="mono truncate fact-line" title={s.id} translate="no">
             {s.id}
           </span>
@@ -790,26 +871,28 @@ function TestSession({ id }: { id: string }) {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Session views">
+          <TabList className="tab-list" aria-label={t("tests.page.session.tabs.label", "Session views")}>
             <Tab id="timeline" className="tab">
-              Timeline
+              {t("tests.page.session.tabs.timeline", "Timeline")}
             </Tab>
             <Tab id="logs" className="tab">
-              Logs
+              {t("tests.page.session.tabs.logs", "Logs")}
             </Tab>
             <Tab id="ports" className="tab">
-              Ports
+              {t("tests.page.session.tabs.ports", "Ports")}
             </Tab>
           </TabList>
         </div>
         <TabPanel id="timeline" className="tab-panel">
           {s.lanes.length === 0 ? (
-            <EmptyState title="No containers yet">The tests haven't made a container. Their containers show up here as they're created.</EmptyState>
+            <EmptyState title={t("tests.page.session.timeline.empty.title", "No containers yet")}>
+              {t("tests.page.session.timeline.empty.body", "The tests haven't made a container. Their containers show up here as they're created.")}
+            </EmptyState>
           ) : (
             <>
               <p className="muted tests-outcome">
                 <Lamp spec={sessionLamp({ outcome: s.outcome, held: 0, ryukHeld: false })} hideLabel /> {outcomeText(s, false)}
-                {work.some((c) => c.readyBy === "wait") && " Ready marks the last time the tests checked on a container before moving on."}
+                {work.some((c) => c.readyBy === "wait") && ` ${t("tests.page.session.timeline.readyNote", "Ready marks the last time the tests checked on a container before moving on.")}`}
               </p>
               <Swimlane session={s} containers={s.lanes} now={now} />
               <ContainersTable lanes={s.lanes} />
@@ -823,7 +906,9 @@ function TestSession({ id }: { id: string }) {
           <PortsTab s={s} view={list.data} />
         </TabPanel>
       </Tabs>
-      {list.data && !list.data.here && list.data.keeping && <p className="muted">Ryuk runs on another computer with this engine, so Keep Containers holds only the removals the tests ask for.</p>}
+      {list.data && !list.data.here && list.data.keeping && (
+        <p className="muted">{t("tests.page.session.ryukElsewhere", "Ryuk runs on another computer with this engine, so Keep Containers holds only the removals the tests ask for.")}</p>
+      )}
     </div>
   );
 }
