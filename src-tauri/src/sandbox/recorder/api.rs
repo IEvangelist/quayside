@@ -253,7 +253,24 @@ fn slow(conn: &Conn) -> ApiError {
 /// whole line to `line` until the log ends, as it does when the container stops or the engine goes
 /// away, or until `token` is cancelled.
 pub async fn follow(conn: &mut Conn, container: &str, since: Option<u64>, token: &CancellationToken, line: &mut impl FnMut(&str)) -> Result<(), ApiError> {
-    let mut path = format!("/containers/{}/logs?follow=1&stdout=1&stderr=1", checked(container)?);
+    logs(conn, container, since, true, token, line).await
+}
+
+/// Reads a container's log from `since` (seconds since 1970), or from its start, up to now, once:
+/// how an MCP server's recorder reads its gateway after a call.
+pub async fn read(conn: &mut Conn, container: &str, since: Option<u64>, token: &CancellationToken, line: &mut impl FnMut(&str)) -> Result<(), ApiError> {
+    logs(conn, container, since, false, token, line).await
+}
+
+async fn logs(
+    conn: &mut Conn,
+    container: &str,
+    since: Option<u64>,
+    follow: bool,
+    token: &CancellationToken,
+    line: &mut impl FnMut(&str),
+) -> Result<(), ApiError> {
+    let mut path = format!("/containers/{}/logs?follow={}&stdout=1&stderr=1", checked(container)?, u8::from(follow));
     if let Some(since) = since {
         path.push_str(&format!("&since={since}"));
     }

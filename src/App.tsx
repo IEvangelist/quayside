@@ -78,6 +78,7 @@ const pages = {
   machines: () => import("./pages/Machines"),
   windowsContainers: () => import("./pages/WindowsContainers"),
   engines: () => import("./pages/Engines"),
+  mcpServer: () => import("./pages/McpServer"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -127,6 +128,7 @@ const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
 const PodsPage = page(pages.pods, (m) => m.PodsPage);
 const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
 const ModelsPage = page(pages.models, (m) => m.ModelsPage);
+const McpServerPage = page(pages.mcpServer, (m) => m.McpServerPage);
 /** Models' sidebar glyph loads with its code, so the Labs page adds only its route to startup. */
 const TestsPage = page(pages.tests, (m) => m.TestsPage);
 const TestSessionPage = page(pages.tests, (m) => m.TestSessionPage);
@@ -424,6 +426,7 @@ function Workspace() {
               <Route path="/extensions/:id" element={<ExtensionViewPage />} />
               <Route path="/ext/:id/:page?" element={<QuaysideExtensionPage />} />
               <Route path="/ai" element={<AiPage />} />
+              <Route path="/ai/mcp/:id" element={<McpServerPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />
               <Route path="/explore/files" element={<ExploreFilesPage />} />

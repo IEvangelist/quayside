@@ -1930,8 +1930,10 @@ export interface McpAgentSetup {
   /** For VS Code: VS Code Insiders' settings folder exists too. */
   insiders: boolean;
   path: string | null;
-  /** yes runs this copy of Quayside; outdated runs another path; unreadable isn't valid JSON. */
+  /** yes runs this copy of Quayside; outdated runs another path, or not `mcp --gateway` while the gateway is on; unreadable isn't valid JSON. */
   added: "no" | "yes" | "outdated" | "unreadable";
+  /** The entry should run `mcp --gateway`: the MCP gateway is on. Absent before the gateway shipped. */
+  gateway?: boolean;
 }
 
 /** Where Quayside's agent skill goes for an agent that reads skills from a folder, and whether it's there. */
@@ -1987,6 +1989,18 @@ export interface McpPrompt {
    * mount outside the project, a command run here). Such a request is asked every time.
    */
   host?: string[];
+  /** For a tool of an MCP server in the gateway: the server, and the arguments it will be sent (secrets masked). */
+  server?: McpPromptServer | null;
+}
+
+export interface McpPromptServer {
+  /** Its toolset name. */
+  name: string;
+  title: string;
+  publisher: string;
+  arguments: string;
+  /** It runs on this computer in a sandbox, rather than elsewhere. */
+  local: boolean;
 }
 
 /** An agent's action in the Activity panel. */
@@ -1996,7 +2010,8 @@ export type McpJobEvent =
   | { phase: "progress"; jobId: string; progress: PullProgress }
   | { phase: "finished"; jobId: string; engine: EngineKind; status: "succeeded" | "failed" | "cancelled"; title: string; client: string; error: EngineErrorPayload | null };
 
-export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm" | "microVm";
+/** `plain` is only an MCP server's sandbox, on the engine's own kernel when nothing isolating passed its check. */
+export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm" | "microVm" | "plain";
 
 export interface IsolationCheck {
   ok: boolean;
@@ -2100,6 +2115,8 @@ export interface Sandbox {
   unsupported: { ports: string | null; snapshots: string | null; keys: string | null };
   /** Its microVM, for a sandbox that runs in one rather than on an engine. */
   vm: SandboxVm | null;
+  /** The MCP server it runs for the gateway, by the gateway's id; the gateway starts and stops it. */
+  server?: string | null;
 }
 
 /** A microVM sandbox's machine (`src-tauri/src/sandbox/microvm`). */

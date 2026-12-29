@@ -913,6 +913,19 @@ fn attributes(call: &Call, source: Source, details: bool) -> Vec<Value> {
             if let Some(status) = &call.status {
                 a.push(attr("quayside.call.status", status.clone()));
             }
+            // An agent's tool call names the tool and, through the MCP gateway, the server it went to.
+            if call.kind == CallKind::Mcp
+                && let Some(tool) = call.operation.strip_prefix("MCP · ").filter(|t| !t.contains(' '))
+            {
+                a.push(attr("mcp.method.name", "tools/call"));
+                match tool.split_once('.') {
+                    Some((server, name)) => {
+                        a.push(attr("gen_ai.tool.name", name));
+                        a.push(attr("quayside.mcp.server", server));
+                    }
+                    None => a.push(attr("gen_ai.tool.name", tool)),
+                }
+            }
         }
     }
     match call.outcome {
@@ -1508,6 +1521,21 @@ mod tests {
         );
         assert_eq!(api["kind"], 2);
         assert_eq!(attrs(&api)["http.route"]["stringValue"], "/containers/{id}/start");
+    }
+
+    #[test]
+    fn an_agents_tool_call_names_its_tool_and_any_gateway_server() {
+        let gateway =
+            span(&call(CallKind::Mcp, "MCP · github.create_issue", "VS Code · github.create_issue {}", Outcome::Ok, Some("Allowed by you")), Source::Mcp, true);
+        let a = attrs(&gateway);
+        assert_eq!(a["mcp.method.name"]["stringValue"], "tools/call");
+        assert_eq!(a["gen_ai.tool.name"]["stringValue"], "create_issue");
+        assert_eq!(a["quayside.mcp.server"]["stringValue"], "github");
+        let own = attrs(&span(&call(CallKind::Mcp, "MCP · list_containers", "VS Code · list_containers {}", Outcome::Ok, None), Source::Mcp, true));
+        assert_eq!(own["gen_ai.tool.name"]["stringValue"], "list_containers");
+        assert!(!own.contains_key("quayside.mcp.server"));
+        let prompt = attrs(&span(&call(CallKind::Mcp, "MCP · prompt explain", "x", Outcome::Ok, None), Source::Mcp, true));
+        assert!(!prompt.contains_key("gen_ai.tool.name"), "a prompt isn't a tool call");
     }
 
     #[test]

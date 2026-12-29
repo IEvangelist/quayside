@@ -18,7 +18,7 @@ pub mod flight;
 pub mod isolation;
 pub mod keys;
 #[cfg(test)]
-mod live;
+pub(crate) mod live;
 pub mod microvm;
 pub mod ports;
 pub mod presets;
@@ -234,6 +234,25 @@ pub struct DevSource {
     pub features: Vec<String>,
 }
 
+/// A sandbox that runs an MCP server for the gateway (`crate::gateway`): its container's first
+/// process is the server, with its input kept open for the gateway to attach to, and its keys come
+/// from that server's own place in the credential store, so no other sandbox or server gets them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Serves {
+    /// The gateway's id for the server.
+    pub server: String,
+    /// Replaces the image's entrypoint, when set (`npx`, `uvx`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<String>,
+    /// The command after the entrypoint. Empty, with no entrypoint, runs the image's own command.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Why it runs on the engine's kernel rather than one of its own, when it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Sandbox {
@@ -290,6 +309,9 @@ pub struct Sandbox {
     /// A microVM's disk, for a sandbox that runs in one Quayside starts itself (`microvm`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vm: Option<microvm::VmSettings>,
+    /// The MCP server it runs for the gateway, when it runs one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serves: Option<Serves>,
 }
 
 impl Sandbox {
@@ -350,6 +372,11 @@ fn wider(s: &Sandbox) -> Value {
     if let Some(dev) = s.devcontainer.as_ref().filter(|d| d.dockerfile.is_some()) {
         extra.insert("build".into(), serde_json::json!([dev.dockerfile, dev.context, dev.sha256, dev.build_args]));
     }
+    if let Some(serves) = &s.serves {
+        let mut env = s.env.clone();
+        env.sort_by(|a, b| a.key.cmp(&b.key));
+        extra.insert("serves".into(), serde_json::json!([serves.server, serves.entrypoint, serves.args, env]));
+    }
     if extra.is_empty() { Value::Null } else { Value::Object(extra) }
 }
 
@@ -378,6 +405,10 @@ pub fn reach(s: &Sandbox) -> Vec<String> {
             microvm::release::USERLAND
         ),
         (IsolationKind::AppleVm, _) => "Runs in its own VM with its own kernel, like every Apple container.".to_string(),
+        (IsolationKind::Plain, _) => format!(
+            "Runs on {engine}'s own kernel, like an ordinary container, with no kernel of its own: {}",
+            s.serves.as_ref().and_then(|v| v.plain.as_deref()).unwrap_or("the engine offered no runtime that gives it one.")
+        ),
         (kind, Some(runtime)) => format!("Runs on its own kernel through {} ({runtime}), not on {engine}'s.", kind.label()),
         (kind, None) => format!("Runs on its own kernel through {}.", kind.label()),
     }];
@@ -436,9 +467,10 @@ pub fn reach(s: &Sandbox) -> Vec<String> {
     } else if let Some(limits) = s.limits.sentence() {
         lines.push(limits);
     }
-    lines.push(match &s.handoff {
-        Some(_) => "One agent holds a key to it: it can start and stop it, run commands in it, open its ports and read its flight record, and nothing else in Quayside.".into(),
-        None => "No agent has been given a key to it.".into(),
+    lines.push(match (&s.serves, &s.handoff) {
+        (Some(_), _) => "Its first process is an MCP server. Agents reach it only through Quayside's MCP gateway, one tool call at a time, as you allow each tool.".into(),
+        (None, Some(_)) => "One agent holds a key to it: it can start and stop it, run commands in it, open its ports and read its flight record, and nothing else in Quayside.".into(),
+        (None, None) => "No agent has been given a key to it.".into(),
     });
     lines
 }
@@ -485,6 +517,10 @@ pub struct NewSandbox {
     /// The devcontainer.json as Quayside read it, filled in before checking (never from the window).
     #[serde(skip)]
     pub plan: Option<devcontainer::Plan>,
+    /// The MCP server it's made to run, filled in by the gateway (never from the window). With it,
+    /// a sandbox may run on the engine's own kernel when nothing gives it one (`Serves::plain`).
+    #[serde(skip)]
+    pub serves: Option<Serves>,
 }
 
 impl NewSandbox {
@@ -506,6 +542,7 @@ impl NewSandbox {
             devcontainer: None,
             microvm: None,
             plan: None,
+            serves: None,
         }
     }
 }
@@ -569,8 +606,11 @@ pub fn validate(
         crate::mcp::tools::image_reference(new.image.trim()).map_err(EngineError::InvalidInput)?
     };
     let runtime = new.runtime.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).filter(|_| vm.is_none());
+    // An MCP server's sandbox may run on the engine's own kernel when the engine has nothing better.
+    let plain_ok = new.serves.as_ref().is_some_and(|s| s.plain.is_some());
     let isolation = match (engine, runtime.as_deref()) {
         _ if vm.is_some() => IsolationKind::MicroVm,
+        (EngineKind::Wslc | EngineKind::Docker | EngineKind::Podman, None) if plain_ok => IsolationKind::Plain,
         (EngineKind::Wslc, _) => return Err(EngineError::Unsupported(isolation::offer(engine, &[], &Default::default()).reason.unwrap_or_default())),
         (EngineKind::Apple, None) => IsolationKind::AppleVm,
         (EngineKind::Apple, Some(_)) => return Err(EngineError::InvalidInput("Apple containers are VMs already; there's no runtime to choose.".into())),
@@ -582,7 +622,7 @@ pub fn validate(
             kind
         }
     };
-    if vm.is_none() && !verified(runtime.as_deref()) {
+    if vm.is_none() && isolation != IsolationKind::Plain && !verified(runtime.as_deref()) {
         return Err(EngineError::InvalidInput(format!(
             "Check {} on {} first, so Quayside knows it starts a container with its own kernel here.",
             runtime.as_deref().unwrap_or("isolation"),
@@ -716,6 +756,7 @@ pub fn validate(
         snapshots: Vec::new(),
         restored: None,
         vm,
+        serves: new.serves,
     })
 }
 
@@ -759,6 +800,12 @@ pub fn hand_off(list: &mut [Sandbox], id: &str, agent: &str) -> EngineResult<Str
         return Err(EngineError::InvalidInput("Choose VS Code, Copilot CLI or Claude.".into()));
     }
     let s = list.iter_mut().find(|s| s.id == id).ok_or_else(|| EngineError::InvalidInput("That sandbox was deleted.".into()))?;
+    if s.serves.is_some() {
+        return Err(EngineError::InvalidInput(format!(
+            "{} runs an MCP server, which agents reach through Quayside's MCP gateway, so it isn't handed to one.",
+            s.name
+        )));
+    }
     if needs_review(s) {
         return Err(EngineError::InvalidInput(format!("Review and start {} before handing it to an agent.", s.name)));
     }
@@ -807,7 +854,19 @@ pub fn sandbox_spec(s: &Sandbox, gateway_ip: Option<&str>, keys: &[String]) -> R
     let network = if networked { inner_network(&s.id) } else { "none".into() };
     let mut env: Vec<EnvVar> = s.env.iter().map(|e| EnvVar { key: e.key.clone(), value: e.value.clone() }).collect();
     if allow {
-        env.extend(egress::proxy_env().into_iter().map(|(key, value)| EnvVar { key, value }));
+        // WSL Containers writes the gateway's name into the hosts file only after the container
+        // starts, too late for a server that reaches out as it starts, so it gets the address.
+        let host = match (&s.serves, s.engine, gateway_ip) {
+            (Some(_), EngineKind::Wslc, Some(ip)) => Some(ip),
+            _ => None,
+        };
+        env.extend(egress::proxy_env().into_iter().map(|(key, value)| EnvVar {
+            key,
+            value: match host {
+                Some(ip) => value.replace(egress::GATEWAY_HOST, ip),
+                None => value,
+            },
+        }));
     }
     let mut spec = RunSpec {
         image: base_image(s),
@@ -825,6 +884,12 @@ pub fn sandbox_spec(s: &Sandbox, gateway_ip: Option<&str>, keys: &[String]) -> R
         extra_hosts: gateway_ip.map(|ip| vec![(egress::GATEWAY_HOST.to_string(), ip.to_string())]).unwrap_or_default(),
         ..Default::default()
     };
+    if let Some(serves) = &s.serves {
+        // The server is the first process, with its input kept open for the gateway.
+        spec.entrypoint = serves.entrypoint.clone();
+        spec.args = (serves.entrypoint.is_some() || !serves.args.is_empty()).then(|| serves.args.clone());
+        spec.interactive = true;
+    }
     s.limits.apply(&mut spec);
     spec
 }
@@ -927,6 +992,16 @@ pub fn address_on(inspect: &Value, network: &str) -> Option<String> {
 pub fn points_at(inspect: &Value, ip: &str) -> bool {
     let want = format!("{}:{ip}", egress::GATEWAY_HOST);
     inspect.pointer("/HostConfig/ExtraHosts").and_then(Value::as_array).is_some_and(|hosts| hosts.iter().any(|h| h.as_str() == Some(want.as_str())))
+}
+
+/// `points_at`, or for a container that reaches the gateway by its address (an MCP server's on WSL
+/// Containers, which keeps its hosts in a label), whether its proxy variables or that label still name it.
+pub fn reaches_gateway(inspect: &Value, ip: &str) -> bool {
+    let proxy = format!("HTTPS_PROXY=http://{ip}:{}", egress::GATEWAY_PORT);
+    let labelled = inspect.pointer("/Config/Labels").and_then(|labels| labels.get(crate::engine::hosts::LABEL_HOSTS)).and_then(Value::as_str);
+    points_at(inspect, ip)
+        || inspect.pointer("/Config/Env").and_then(Value::as_array).is_some_and(|env| env.iter().any(|e| e.as_str() == Some(proxy.as_str())))
+        || crate::engine::hosts::from_label(labelled).iter().any(|(host, at)| host == egress::GATEWAY_HOST && at == ip)
 }
 
 /// Gives a running gateway a new list without restarting it.
@@ -1113,32 +1188,46 @@ async fn bring_up(backend: &Backend, s: &Sandbox, keys: &[(String, String)], pro
         start_gateway(backend, s, &containers).await?
     };
     step(progress, StepKind::Container, async {
+        // An MCP server's container is made, not started: the gateway starts it attached to its
+        // input and output (`crate::gateway::launch`).
+        let serving = s.serves.is_some();
+        let create = |spec: &RunSpec| if serving { backend.args_spec(spec, false) } else { backend.args_run(spec) };
+        let names: Vec<String> = keys.iter().map(|(n, _)| n.clone()).collect();
         match &existing {
             None => {
-                let spec = sandbox_spec(s, ip.as_deref(), &keys.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
+                let spec = sandbox_spec(s, ip.as_deref(), &names);
                 // Its image's signature, when the organization requires one, as any start checks it.
                 crate::org::signed::before_start(backend, &spec.image).await?;
-                let args = backend.args_run(&spec)?;
-                keys::run_with(backend, args, keys, ACTION_TIMEOUT).await?;
-                crate::engine::hosts::write_soon(backend, &name);
+                keys::run_with(backend, create(&spec)?, keys, ACTION_TIMEOUT).await?;
+                if !serving {
+                    crate::engine::hosts::write_soon(backend, &name);
+                }
             }
             Some(c) => {
                 if let Some(ip) = &ip
-                    && !points_at(&backend.inspect(ObjectType::Container, &name).await?, ip)
+                    && !reaches_gateway(&backend.inspect(ObjectType::Container, &name).await?, ip)
                 {
-                    return Err(EngineError::Command {
-                        message: format!(
-                            "{}'s egress gateway came back on a new address ({ip}), so the sandbox can't reach it. Delete the sandbox and make it again.",
-                            s.name
-                        ),
-                        detail: None,
-                    });
+                    if !serving {
+                        return Err(EngineError::Command {
+                            message: format!(
+                                "{}'s egress gateway came back on a new address ({ip}), so the sandbox can't reach it. Delete the sandbox and make it again.",
+                                s.name
+                            ),
+                            detail: None,
+                        });
+                    }
+                    // A server keeps nothing it needs in its container, so it's made again.
+                    backend.remove(ObjectType::Container, &name, true).await?;
+                    keys::run_with(backend, create(&sandbox_spec(s, Some(ip), &names))?, keys, ACTION_TIMEOUT).await?;
+                    return Ok(());
                 }
                 if c.state != ContainerState::Running {
                     if s.limits_pending && !s.limits.is_empty() {
                         backend.run(s.limits.update_args(&name), ACTION_TIMEOUT).await?;
                     }
-                    backend.container_action(&name, ContainerAction::Start).await?;
+                    if !serving {
+                        backend.container_action(&name, ContainerAction::Start).await?;
+                    }
                 }
             }
         }
@@ -1177,10 +1266,44 @@ pub struct Started {
     pub install_error: Option<String>,
 }
 
+/// The values of a sandbox's keys: an MCP server's sandbox reads its server's own, and any other
+/// the shared ones.
+pub fn key_values(s: &Sandbox) -> Vec<(String, String)> {
+    match &s.serves {
+        Some(serves) => keys::values_in(&crate::gateway::secrets::env_prefix(&serves.server), &s.keys),
+        None => keys::values(&s.keys),
+    }
+}
+
+/// Gets an MCP server's sandbox ready for the gateway: its image, its egress gateway and its
+/// container, made with its keys but not started. The gateway starts it attached to the server's
+/// input and output (`crate::gateway::launch`).
+pub async fn prepare_server(backend: &Backend, s: &Sandbox, progress: Progress<'_>, cancel: &CancellationToken) -> EngineResult<()> {
+    engine_of(backend, s)?;
+    if s.serves.is_none() {
+        return Err(EngineError::InvalidInput(format!("{} doesn't run an MCP server.", s.name)));
+    }
+    if needs_review(s) {
+        return Err(EngineError::InvalidInput(format!("{} changed since you added it. Review it again on its MCP server's page.", s.name)));
+    }
+    if !s.keys.is_empty()
+        && let Some(reason) = keys::refusal(backend)
+    {
+        return Err(EngineError::Unsupported(reason));
+    }
+    bring_up(backend, s, &key_values(s), progress, cancel).await
+}
+
 /// Starts a reviewed sandbox all the way: it builds a devcontainer's Dockerfile the first time,
 /// passes its keys, opens its ports, runs its install command once, and records who started it.
 pub async fn start_with(backend: &Backend, dir: &Path, s: &Sandbox, by: &str, progress: Progress<'_>, cancel: &CancellationToken) -> EngineResult<Started> {
     engine_of(backend, s)?;
+    if s.serves.is_some() {
+        return Err(EngineError::InvalidInput(format!(
+            "{} runs an MCP server, which starts when an agent first uses it. Start it from MCP servers on the AI page instead.",
+            s.name
+        )));
+    }
     if needs_review(s) {
         return Err(EngineError::InvalidInput(format!("{} hasn't been reviewed. Review it on Quayside's Sandboxes page first.", s.name)));
     }
@@ -1455,7 +1578,7 @@ pub struct Ran<'a> {
 
 /// Records a command that ran in the sandbox, masked.
 pub fn record_command(dir: &Path, s: &Sandbox, ran: Ran<'_>) {
-    let masker = Masker::new(keys::values(&s.keys).into_iter().map(|(_, v)| v));
+    let masker = Masker::new(key_values(s).into_iter().map(|(_, v)| v));
     let shown = ran.command.iter().map(|w| shown_word(w)).collect::<Vec<_>>().join(" ");
     let elapsed = ran.began.elapsed().as_millis() as u64;
     let event = Event::Command {
@@ -1548,6 +1671,8 @@ pub struct View {
     pub unsupported: Unsupported,
     /// Its microVM: CPUs, memory, disk and last boot, for a sandbox that runs in one.
     pub vm: Option<microvm::VmView>,
+    /// The MCP server it runs for the gateway, by the gateway's id, when it runs one.
+    pub server: Option<String>,
 }
 
 pub fn view(dir: &Path, s: &Sandbox, status: Status, containers: &[Container], backend: Option<&Backend>) -> View {
@@ -1583,7 +1708,17 @@ pub fn view(dir: &Path, s: &Sandbox, status: Status, containers: &[Container], b
         agent: s.handoff.as_ref().map(|h| AgentView { agent: h.agent.clone(), since_ms: h.since_ms }),
         preset: s.preset.clone(),
         command: s.preset.as_deref().and_then(presets::preset).map(|p| p.command.to_string()),
-        keys: s.keys.iter().map(|k| KeyView { name: k.clone(), saved: keys::saved_cached(k) }).collect(),
+        keys: s
+            .keys
+            .iter()
+            .map(|k| KeyView {
+                name: k.clone(),
+                saved: match &s.serves {
+                    Some(serves) => crate::gateway::secrets::env_saved(&serves.server, k),
+                    None => keys::saved_cached(k),
+                },
+            })
+            .collect(),
         env: s.env.clone(),
         install: s.install.clone(),
         installed: s.installed_ms.is_some(),
@@ -1597,6 +1732,7 @@ pub fn view(dir: &Path, s: &Sandbox, status: Status, containers: &[Container], b
         recording: recorder::recording(&s.id),
         unsupported,
         vm: vm.then(|| microvm::view(dir, s)),
+        server: s.serves.as_ref().map(|v| v.server.clone()),
     }
 }
 
@@ -1775,8 +1911,10 @@ pub async fn sandbox_install(state: State<'_, AppState>, engine: EngineKind, id:
     let progress = move |s: Step| {
         let _ = on_progress.send(s);
     };
-    let names = s.keys.clone();
-    let values = tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default();
+    let values = {
+        let s = s.clone();
+        tokio::task::spawn_blocking(move || key_values(&s)).await.unwrap_or_default()
+    };
     let result = run_install(backend.as_ref(), &dir, &s, &install, &values, &progress, &cancel).await;
     state.finish_job(&job_id);
     result?;
@@ -1798,6 +1936,12 @@ pub async fn sandbox_stop(state: State<'_, AppState>, engine: EngineKind, id: St
 pub async fn sandbox_remove(app: AppHandle, state: State<'_, AppState>, engine: EngineKind, id: String) -> EngineResult<()> {
     let dir = state.data_dir();
     let s = find(&load(&dir), &id)?.clone();
+    if s.serves.is_some() {
+        return Err(EngineError::InvalidInput(format!(
+            "{} runs an MCP server. Remove the server from MCP servers on the AI page, which deletes its sandbox too.",
+            s.name
+        )));
+    }
     let backend = backend_for(&state, engine, &s)?;
     remove_on(backend.as_ref(), &dir, &s).await?;
     change(&dir, |list| {
@@ -2287,10 +2431,11 @@ pub async fn sandbox_terminal_open(
         Some(program) => format!("{program}; {}", crate::terminal::SHELL_PICKER),
         None => crate::terminal::SHELL_PICKER.to_string(),
     };
-    // The keys saved now: a key saved or replaced since the container was made reaches the agent this way.
+    // The keys saved now: a key saved or replaced since the container was made reaches the agent
+    // this way. An MCP server's sandbox gets its server's own, as when it was made.
     let values = if backend.as_ref().is_none_or(|b| keys::refusal(b).is_none()) {
-        let names = s.keys.clone();
-        tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default()
+        let s = s.clone();
+        tokio::task::spawn_blocking(move || key_values(&s)).await.unwrap_or_default()
     } else {
         Vec::new()
     };
@@ -2357,6 +2502,60 @@ pub(crate) mod tests {
         let apple = make(EngineKind::Apple, NewSandbox { runtime: None, ..new("a") }).unwrap();
         assert_eq!((apple.isolation, apple.runtime), (IsolationKind::AppleVm, None));
         assert!(make(EngineKind::Apple, new("a")).is_err(), "Apple has no runtime flag");
+    }
+
+    fn server_sandbox(engine: EngineKind) -> Sandbox {
+        let serves = Serves {
+            server: "1a2b3c4d".into(),
+            entrypoint: Some("npx".into()),
+            args: vec!["-y".into(), "pkg@1.0.0".into()],
+            plain: Some("Nothing gives it a kernel of its own.".into()),
+        };
+        let n =
+            NewSandbox { runtime: None, network: Network::Allow { hosts: vec!["registry.npmjs.org".into()] }, serves: Some(serves), ..new("mcp everything") };
+        validate(engine, n, &[], |_| false, |_| true).unwrap()
+    }
+
+    #[test]
+    fn an_mcp_servers_sandbox_runs_the_server_first_and_may_share_the_kernel() {
+        let s = server_sandbox(EngineKind::Wslc);
+        assert_eq!(
+            (s.isolation, s.runtime.as_deref()),
+            (IsolationKind::Plain, None),
+            "WSL Containers has no isolating runtime, so the server gets a plain container"
+        );
+        assert!(reach(&s)[0].contains("Nothing gives it a kernel of its own."), "the review says why");
+        assert!(reach(&s).last().unwrap().contains("MCP gateway"));
+        let spec = sandbox_spec(&s, Some("10.89.0.2"), &[]);
+        assert_eq!(
+            (spec.entrypoint.as_deref(), spec.args.clone(), spec.interactive),
+            (Some("npx"), Some(vec!["-y".to_string(), "pkg@1.0.0".to_string()]), true)
+        );
+        assert!(
+            spec.env.iter().any(|e| e.key == "HTTPS_PROXY" && e.value == "http://10.89.0.2:3128"),
+            "WSL Containers gets the gateway by address: {:?}",
+            spec.env
+        );
+        assert!(spec.env.iter().any(|e| e.key == "NODE_USE_ENV_PROXY" && e.value == "1"));
+        let docker = server_sandbox(EngineKind::Docker);
+        assert!(
+            sandbox_spec(&docker, Some("10.89.0.2"), &[]).env.iter().any(|e| e.key == "HTTPS_PROXY" && e.value.contains(egress::GATEWAY_HOST)),
+            "elsewhere, by name"
+        );
+        let image_own = Sandbox { serves: Some(Serves { entrypoint: None, args: Vec::new(), ..s.serves.clone().unwrap() }), ..s.clone() };
+        assert_eq!(
+            (sandbox_spec(&image_own, None, &[]).entrypoint, sandbox_spec(&image_own, None, &[]).args),
+            (None, None),
+            "an image's own entrypoint and command"
+        );
+        let mut changed = s.clone();
+        changed.serves.as_mut().unwrap().args.push("--extra".into());
+        assert_ne!(fingerprint(&s), fingerprint(&changed), "approving one command never approves another");
+        let mut list = vec![s.clone()];
+        assert!(hand_off(&mut list, &s.id, "vscode").unwrap_err().to_string().contains("MCP gateway"));
+        assert!(make(EngineKind::Wslc, new("a")).is_err(), "other sandboxes still need a kernel of their own");
+        let inspect = serde_json::json!({ "Config": { "Env": ["HTTPS_PROXY=http://10.89.0.2:3128"] } });
+        assert!(reaches_gateway(&inspect, "10.89.0.2") && !reaches_gateway(&inspect, "10.89.0.3"));
     }
 
     #[test]

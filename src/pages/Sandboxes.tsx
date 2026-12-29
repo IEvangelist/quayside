@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FlaskConical, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FlaskConical, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ServerCog, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Link, Modal, ModalOverlay, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -829,6 +829,7 @@ function SandboxRow({
   const here = sandbox.status !== "otherEngine";
   const running = sandbox.status === "running";
   const href = `/sandboxes/${encodeURIComponent(sandbox.id)}`;
+  const serverHref = sandbox.server ? `/ai/mcp/${encodeURIComponent(sandbox.server)}` : null;
 
   const act = async (work: () => Promise<void>) => {
     setPending(true);
@@ -867,6 +868,7 @@ function SandboxRow({
         </Link>
         <span className="sandbox-tags">
           {agentName && <span className="agent-chip">{agentName}</span>}
+          {sandbox.server && <span className="labs-chip stencil">{t("sandboxes.row.serverChip", "MCP server")}</span>}
           <span className="mono subtle truncate sandbox-image" translate="no" title={sandbox.image}>
             {sandbox.image}
           </span>
@@ -893,6 +895,7 @@ function SandboxRow({
       {running && sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
       <Lamp spec={sandboxLamp(sandbox)} />
       {here &&
+        !sandbox.server &&
         (sandbox.needsReview ? (
           <Button size="sm" variant="primary" icon={ShieldCheck} onPress={onReview}>
             Review and Start
@@ -906,18 +909,26 @@ function SandboxRow({
             Start
           </Button>
         ))}
+      {serverHref && (
+        <Link className="btn btn-sm" href={serverHref}>
+          <ServerCog size={14} aria-hidden="true" />
+          <span className="btn-label">{t("sandboxes.row.openServer", "Open MCP Server")}</span>
+        </Link>
+      )}
       <ActionMenu
         label={`${sandbox.name} actions`}
         actions={[
           { id: "open", label: "Open Sandbox", icon: Box },
+          ...(serverHref ? [{ id: "server", label: t("sandboxes.row.openServer", "Open MCP Server"), icon: ServerCog }] : []),
           { id: "terminal", label: agentName ? `Run ${agentName}` : "Open Terminal", icon: SquareTerminal, disabled: !running },
           { id: "snapshots", label: "Snapshots", icon: Camera, disabled: !here },
           { id: "review", label: "What It Can Reach", icon: ShieldCheck },
           { id: "agent", label: "Hand to Agent", icon: KeyRound, disabled: !here || sandbox.needsReview },
           { id: "delete", label: "Delete Sandbox", icon: Trash2, danger: true, disabled: !here, separatorBefore: true },
-        ]}
+        ].filter((a) => !serverHref || !["snapshots", "agent", "delete"].includes(a.id) /* the gateway's to snapshot, hand over and delete */)}
         onAction={(id) => {
           if (id === "open") navigate(href);
+          else if (id === "server" && serverHref) navigate(serverHref);
           else if (id === "terminal") navigate(agentName ? `${href}?tab=terminal&run=agent` : `${href}?tab=terminal`);
           else if (id === "snapshots") navigate(`${href}?tab=snapshots`);
           else if (id === "review") onReview();

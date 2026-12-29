@@ -1,4 +1,13 @@
 {
+	"ai": {
+		"gateway": {
+			"loading": "Loading MCP servers",
+			"locked": "Your organization turned off the MCP gateway.",
+			"off": "With the MCP gateway on in Labs, Quayside runs servers from the MCP Registry in sandboxes and offers their tools to agents, each tool off, asking first or allowed.",
+			"title": "MCP servers",
+			"turnOn": "Turn On in Labs"
+		}
+	},
 	"calls": {
 		"kind": {
 			"extension": "Extension"
@@ -227,6 +236,9 @@
 			"pod": "Pod"
 		}
 	},
+	"isolation": {
+		"plain": "Shared kernel"
+	},
 	"logs": {
 		"alerts": {
 			"count": {
@@ -308,7 +320,15 @@
 				"label": "Reaches this computer"
 			},
 			"note": {
-				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers."
+				"engine": "Engine: {{engine}}.",
+				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers.",
+				"server": "Set {{tool}} to Allow or Off on the server's page to stop being asked."
+			},
+			"server": {
+				"arguments": "Arguments it will be sent",
+				"remote": "Remote",
+				"sandbox": "Sandbox",
+				"who": "{{tool}} from {{server}}, published by {{publisher}}"
 			}
 		}
 	},
@@ -524,6 +544,13 @@
 			"container": "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
 			"vm": "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
 		},
+		"detail": {
+			"openServer": "Open MCP Server",
+			"server": {
+				"body": "The gateway starts it when an agent first calls one of the server's tools, and stops it when it sits idle. Start, stop and remove it on its MCP server's page.",
+				"title": "It runs an MCP server for Quayside's gateway"
+			}
+		},
 		"empty": {
 			"make": "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty.",
 			"needs": "Sandboxes need a runtime that gives containers their own kernel.",
@@ -584,6 +611,10 @@
 			"vmImage": "A microVM starts from NVX's {{userland}} with {{kernel}}, and keeps what it writes on a disk of its own.",
 			"vmKernel": "A small VM of its own on Windows Hypervisor Platform, with its own disk and no container engine.",
 			"vmRefused": "{{kernel}} isn't offered: {{reason}}"
+		},
+		"row": {
+			"openServer": "Open MCP Server",
+			"serverChip": "MCP server"
 		},
 		"steps": {
 			"boot": "Boot its microVM",

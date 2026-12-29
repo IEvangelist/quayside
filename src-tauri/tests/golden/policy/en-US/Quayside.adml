@@ -22,6 +22,8 @@
       <string id="features_resource_saver_Help">Stops an engine after it sits idle and starts it again when a container, the Docker API or Quayside needs it. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.resource-saver.</string>
       <string id="features_local_domains">Local domains and HTTPS</string>
       <string id="features_local_domains_Help">Opens containers at names such as web.shop.localhost over HTTPS, with a certificate authority that signs only .localhost names. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.local-domains.</string>
+      <string id="features_mcp_gateway">MCP gateway</string>
+      <string id="features_mcp_gateway_Help">Runs MCP servers from the MCP Registry in sandboxes and offers their tools to agents through Quayside, each tool off, asking first or allowed. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.mcp-gateway.</string>
       <string id="features_microvm_sandboxes">microVM sandboxes</string>
       <string id="features_microvm_sandboxes_Help">Runs each sandbox in its own small virtual machine on Windows. On turns it on and holds it there, Off holds it off, and Hidden also leaves it out of Labs. JSON key: features.microvm-sandboxes.</string>
       <string id="features_windows_containers">Windows containers</string>
@@ -224,6 +226,7 @@
     <presentationTable>
       <presentation id="features_resource_saver"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_local_domains"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
+      <presentation id="features_mcp_gateway"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_microvm_sandboxes"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_windows_containers"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>
       <presentation id="features_usb_devices"><dropdownList refId="Rule" noSort="true">Rule</dropdownList></presentation>

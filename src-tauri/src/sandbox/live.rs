@@ -212,6 +212,7 @@ fn agent(b: &Backend, runtime: Option<String>, folder: &Path, host_port: u16) ->
         snapshots: Vec::new(),
         restored: None,
         vm: None,
+        serves: None,
     };
     s.approved = Some(fingerprint(&s));
     s
@@ -379,11 +380,17 @@ async fn agent_sandbox(b: Backend) {
 
 /// CPU time used so far by this process and the processes it starts.
 #[cfg(windows)]
-struct CpuMeter(windows_sys::Win32::Foundation::HANDLE);
+pub(crate) struct CpuMeter(windows_sys::Win32::Foundation::HANDLE);
+
+// SAFETY: a job object's handle works from any thread, and the meter only queries it.
+#[cfg(windows)]
+unsafe impl Send for CpuMeter {}
+#[cfg(windows)]
+unsafe impl Sync for CpuMeter {}
 
 #[cfg(windows)]
 impl CpuMeter {
-    fn new() -> CpuMeter {
+    pub(crate) fn new() -> CpuMeter {
         use windows_sys::Win32::System::{JobObjects::*, Threading::GetCurrentProcess};
         // SAFETY: plain Win32 calls; the job has no limits and lives as long as the test process.
         unsafe {
@@ -413,7 +420,7 @@ impl CpuMeter {
         }
     }
 
-    fn used(&self) -> Duration {
+    pub(crate) fn used(&self) -> Duration {
         let info = self.accounting();
         Duration::from_nanos((info.TotalUserTime + info.TotalKernelTime) as u64 * 100)
     }
@@ -424,7 +431,7 @@ impl CpuMeter {
     }
 
     /// CPU time used so far by this process alone.
-    fn own(&self) -> Duration {
+    pub(crate) fn own(&self) -> Duration {
         use windows_sys::Win32::{Foundation::FILETIME, System::Threading::*};
         let mut times = [FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }; 4];
         let [created, exited, kernel, user] = &mut times;
@@ -436,20 +443,20 @@ impl CpuMeter {
 }
 
 #[cfg(unix)]
-struct CpuMeter;
+pub(crate) struct CpuMeter;
 
 #[cfg(unix)]
 impl CpuMeter {
-    fn new() -> CpuMeter {
+    pub(crate) fn new() -> CpuMeter {
         CpuMeter
     }
 
-    fn used(&self) -> Duration {
+    pub(crate) fn used(&self) -> Duration {
         Self::of(libc::RUSAGE_SELF) + Self::of(libc::RUSAGE_CHILDREN)
     }
 
     /// CPU time used so far by this process alone.
-    fn own(&self) -> Duration {
+    pub(crate) fn own(&self) -> Duration {
         Self::of(libc::RUSAGE_SELF)
     }
 
