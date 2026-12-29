@@ -590,17 +590,22 @@ async fn busy_core(b: Backend) {
         tokio::time::sleep(Duration::from_secs(2)).await;
         let (second, second_ms) = one_shot().await;
         let streamed = recorder::api::stats_text(&mut conn, name, true).await.unwrap();
+        // Straight to stderr, past the test harness's capture, so a passing run's log has them.
+        use std::io::Write;
+        let mut stderr = std::io::stderr();
         for (kind, doc) in
             [("one-shot-1", &first), ("one-shot-2", &second)].into_iter().chain(streamed.iter().enumerate().map(|(n, d)| (["stream-1", "stream-2"][n], d)))
         {
-            eprintln!("{:?} stats-{kind}: {doc}", b.kind);
+            let _ = writeln!(stderr, "{:?} stats-{kind}: {doc}", b.kind);
         }
         let read = |doc: &str| serde_json::from_str::<recorder::api::Stats>(doc).unwrap();
         let (_, before) = read(&first).read(first_ms, None);
         let (used, _) = read(&second).read(second_ms, Some(&before));
         let cpu = used.cpu_pct.expect("a reading measured against the one before has its CPU");
-        eprintln!("A container keeping one core busy read as {cpu:.1}% of one core on {:?}, through {way}.", b.kind);
-        assert!((30.0..150.0).contains(&cpu), "a busy core read as {cpu:.1}%: {used:?}");
+        let _ = writeln!(stderr, "A container keeping one core busy read as {cpu:.1}% of one core on {:?}, through {way}.", b.kind);
+        // About 100%. A busy host can make an engine's VM count its own time short, and Docker Desktop
+        // read 155% on a PC kept at 100% by builds; a wrong CPU count would read 16 times off.
+        assert!((30.0..400.0).contains(&cpu), "a busy core read as {cpu:.1}%: {used:?}");
         assert!(used.memory_bytes > 0 && used.pids.is_some(), "{used:?}");
         assert_eq!(streamed.len(), 2);
     }

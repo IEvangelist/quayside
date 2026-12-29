@@ -421,8 +421,9 @@ pub fn read_through_commands(id: &str) -> Option<String> {
 }
 
 /// From now until the sandbox next starts, its recording reads through the engine's commands: said
-/// once in the log, with why.
+/// once in the log, with why. The next recording looks for the way to the engine's API again.
 fn fall_back(backend: &Backend, s: &Sandbox, why: &str) {
+    api::forget(backend);
     if THROUGH_COMMANDS.lock_safe().insert(s.id.clone(), why.to_string()).is_none() {
         let engine = backend.kind.display_name();
         let line =

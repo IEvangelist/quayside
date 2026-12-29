@@ -5,7 +5,7 @@
 //! it lasts, the way the Docker API endpoint reaches the engine (`dockerapi::upstream`). Never through
 //! Quayside's own endpoint, whose hooks would wake, record and screen these reads.
 
-use std::{collections::HashMap, fmt, io, time::Duration};
+use std::{collections::HashMap, fmt, io, path::PathBuf, sync::Mutex, time::Duration};
 
 use bytes::Bytes;
 use http::{HeaderMap, Request, Response, header};
@@ -23,6 +23,7 @@ use crate::{
         error::{EngineError, EngineResult},
         model::EngineKind,
     },
+    locks::LockExt,
 };
 
 /// How long the engine has to start answering, and to finish a reading.
@@ -61,6 +62,7 @@ impl fmt::Display for Way {
 /// The way to `backend`'s daemon. Docker Engine on this computer is reached at the pipe or socket
 /// its CLI's context names, rather than through `docker system dial-stdio`, unless that's
 /// Quayside's own endpoint; every other engine the way the Docker API endpoint reaches it.
+/// Podman's socket comes from `podman info`, so it's kept once found, for the recordings after.
 pub async fn way(backend: &Backend) -> EngineResult<Way> {
     if backend.kind == EngineKind::Docker && backend.remote().is_none() && !backend.in_wsl() {
         let endpoint = crate::engine::proxy::containers::docker_endpoint(&backend.prefix).unwrap_or_else(|| DEFAULT_HOST.to_string());
@@ -71,7 +73,30 @@ pub async fn way(backend: &Backend) -> EngineResult<Way> {
             return Ok(Way::Direct(path));
         }
     }
-    upstream::route_for(backend).await.map(Way::Upstream)
+    let keeps = backend.kind == EngineKind::Podman && backend.remote().is_none();
+    let key = (backend.exe.clone(), backend.prefix.clone());
+    if keeps && let Some((_, way)) = KEPT.lock_safe().iter().find(|(k, _)| *k == key) {
+        return Ok(way.clone());
+    }
+    let way = upstream::route_for(backend).await.map(Way::Upstream)?;
+    if keeps {
+        let mut kept = KEPT.lock_safe();
+        kept.retain(|(k, _)| *k != key);
+        kept.push((key, way.clone()));
+    }
+    Ok(way)
+}
+
+/// A backend's program and the arguments before its commands, which tell its engine apart.
+type BackendKey = (PathBuf, Vec<String>);
+
+/// Podman's ways found, by backend.
+static KEPT: Mutex<Vec<(BackendKey, Way)>> = Mutex::new(Vec::new());
+
+/// Forgets the way kept for `backend`, so the next recording looks for it again: a recording that
+/// couldn't use it reads through the engine's commands.
+pub fn forget(backend: &Backend) {
+    KEPT.lock_safe().retain(|((exe, prefix), _)| !(*exe == backend.exe && *prefix == backend.prefix));
 }
 
 /// The pipe or socket an endpoint names on this computer: `npipe:////./pipe/x` is `\\.\pipe\x`.
@@ -789,6 +814,37 @@ pub(super) mod tests {
         )
         .unwrap();
         assert_eq!(nulls.read(1, None).0.memory_bytes, 5, "an engine's nulls read as nothing");
+    }
+
+    #[tokio::test]
+    async fn podmans_socket_is_asked_for_once_and_again_once_forgotten() {
+        let runs = std::env::temp_dir().join(format!("quayside-test-podman-way-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&runs);
+        // A stand-in for `podman info` that notes each run and names a socket.
+        #[cfg(windows)]
+        let (podman, socket) = {
+            let runs = runs.display().to_string();
+            let prefix = ["/d", "/c", "echo", "run>>", &runs, "&", "echo", "npipe:////./pipe/quayside-test-podman", "&", "rem"];
+            (
+                Backend { kind: EngineKind::Podman, exe: r"C:\Windows\System32\cmd.exe".into(), prefix: prefix.map(String::from).to_vec() },
+                r"\\.\pipe\quayside-test-podman",
+            )
+        };
+        #[cfg(unix)]
+        let (podman, socket) = {
+            let script = format!("echo run >> '{}'; echo unix:///tmp/quayside-test-podman.sock", runs.display());
+            (Backend { kind: EngineKind::Podman, exe: "/bin/sh".into(), prefix: vec!["-c".into(), script, "sh".into()] }, "/tmp/quayside-test-podman.sock")
+        };
+        let asked = || std::fs::read_to_string(&runs).map_or(0, |text| text.lines().count());
+        let found = Way::Upstream(Route::Socket(socket.into()));
+        assert_eq!(way(&podman).await.unwrap(), found);
+        assert_eq!(way(&podman).await.unwrap(), found);
+        assert_eq!(asked(), 1, "the second recording uses the socket the first found");
+        forget(&podman);
+        assert_eq!(way(&podman).await.unwrap(), found);
+        assert_eq!(asked(), 2, "a recording that couldn't use it has the next one ask again");
+        forget(&podman);
+        let _ = std::fs::remove_file(&runs);
     }
 
     #[test]
