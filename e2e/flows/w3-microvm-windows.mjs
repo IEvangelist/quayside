@@ -340,6 +340,8 @@ export const flows = [
 ];
 
 const ON = `?scenario=w3-microvm-windows&flags=microvm-sandboxes`;
+/** New Sandbox's "More" disclosure, by its place: the `pseudo` audit mode renames it. */
+const MORE = "[role=dialog] .run-more > .netc-disclosure";
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. */
 export const a11y = [
   { id: "microvm-ready", route: `${ON}#/sandboxes` },
@@ -353,7 +355,7 @@ export const a11y = [
   {
     id: "microvm-new",
     route: `${ON}#/sandboxes`,
-    steps: [{ wait: 600 }, { click: { role: "button", name: "New Sandbox" } }, { click: { role: "button", name: "Next" } }, { click: { role: "radio", name: "OpenVMM microVM" } }, { click: { role: "button", name: /^More: ports, its machine/ } }, { wait: 300 }],
+    steps: [{ wait: 600 }, { click: { role: "button", name: "New Sandbox" } }, { click: { role: "button", name: "Next" } }, { click: { role: "radio", name: "OpenVMM microVM" } }, { click: MORE }, { wait: 300 }],
   },
   { id: "microvm-detail", route: `${ON}#/sandboxes/${PR}` },
   { id: "microvm-detail-settings", route: `${ON}#/sandboxes/${PR}?tab=settings` },

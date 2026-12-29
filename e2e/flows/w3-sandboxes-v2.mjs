@@ -406,13 +406,15 @@ export const flows = [
 const W3 = "?scenario=w3-sandboxes-v2";
 /** The audit's steps take a role or a CSS string: a choice card and a row's button by their text. */
 const startCardCss = (name) => `.sandbox-starts .choice:has-text("${name}")`;
+/** New Sandbox's "More" disclosure, by its place: the `pseudo` audit mode renames it. */
+const moreCss = "[role=dialog] .run-more > .netc-disclosure";
 export const a11y = [
   { id: "sandboxes-agents", route: `${W3}#/sandboxes` },
   { id: "sandbox-start-from", route: `${W3}#/sandboxes`, steps: [{ wait: 600 }, { click: { role: "button", name: "New Sandbox" } }, { wait: 400 }] },
   {
     id: "sandbox-new-agent",
     route: `${W3}#/sandboxes`,
-    steps: [{ wait: 600 }, { click: { role: "button", name: "New Sandbox" } }, { click: startCardCss("Claude Code") }, { click: { role: "button", name: "Next" } }, { click: { role: "button", name: /^More: ports, limits/ } }, { wait: 300 }],
+    steps: [{ wait: 600 }, { click: { role: "button", name: "New Sandbox" } }, { click: startCardCss("Claude Code") }, { click: { role: "button", name: "Next" } }, { click: moreCss }, { wait: 300 }],
   },
   {
     id: "sandbox-new-devcontainer",

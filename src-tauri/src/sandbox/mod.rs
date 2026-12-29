@@ -979,6 +979,7 @@ pub enum StepKind {
     Build,
     Pull,
     /// A microVM sandbox's disk, made the first time it starts.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Disk,
     Gateway,
     Container,

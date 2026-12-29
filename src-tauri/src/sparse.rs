@@ -83,6 +83,7 @@ mod ntfs {
 }
 
 /// Makes an empty sparse file of `length` bytes.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn create(path: &Path, length: u64) -> io::Result<()> {
     let file = fs::File::create(path)?;
     #[cfg(windows)]

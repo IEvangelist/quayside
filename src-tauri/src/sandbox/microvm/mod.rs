@@ -33,10 +33,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{State, ipc::Channel};
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;
 
-use super::{Limits, Sandbox, Share, Status, egress, flight::Event, now_ms};
+use super::{Limits, Sandbox, Share, Status, egress, flight::Event};
 use crate::{
     engine::{
         cli,
@@ -445,7 +445,9 @@ async fn start_inner(_: &Path, _: &Sandbox, _: Progress<'_>, _: &CancellationTok
 
 #[cfg(windows)]
 async fn start_inner(data_dir: &Path, s: &Sandbox, progress: Progress<'_>, cancel: &CancellationToken) -> EngineResult<()> {
-    use super::{StepKind, step};
+    use tokio::sync::mpsc::unbounded_channel;
+
+    use super::{StepKind, now_ms, step};
     if !VERIFIED.load(Ordering::SeqCst) {
         let dir = data_dir.to_path_buf();
         tokio::task::spawn_blocking(move || release::verify(&dir)).await.map_err(|e| EngineError::Io(e.to_string()))??;
@@ -979,7 +981,7 @@ pub fn sample(id: &str, memory_limit_bytes: u64) -> Option<Event> {
         };
         let (sent, received) = live.proxy.as_ref().map(proxy::Proxy::bytes).unwrap_or((0, 0));
         Some(Event::Sample {
-            at_ms: now_ms(),
+            at_ms: super::now_ms(),
             cpu_pct: (pct * 10.0).round() / 10.0,
             memory_bytes: private,
             memory_limit_bytes: Some(memory_limit_bytes),

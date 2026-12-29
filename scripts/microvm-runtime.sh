@@ -6,14 +6,15 @@
 # Release dry runs and CI run it too, without publishing anything.
 #
 # Usage: scripts/microvm-runtime.sh <NVX checkout at the pinned commit> <output folder>
-# Needs curl, jq, unzip, git, python3, patch, tar, gzip and Docker, and runs from the repository root.
+# Needs curl, jq, unzip, git, python3, patch, tar, gzip and Docker.
 #
 # Writes <output>/sign/openvmm.exe and, for the release, <output>/release/:
 #   microvm-linux-source-<kernel>.tar.gz, microvm-alpine-source-<tag>.tar.gz,
 #   microvm-runtime-NOTICES.md and the package lists of the initramfs and the userland.
 set -euo pipefail
 
-pins="src-tauri/src/sandbox/microvm/nvx-release.json"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+pins="$root/src-tauri/src/sandbox/microvm/nvx-release.json"
 pin() { jq -er ".$1" "$pins"; }
 fail() {
   echo "::error title=microVM runtime::$1"
@@ -43,7 +44,7 @@ release="$work/$(pin root)"
 openvmm="$release/$(pin openvmm)"
 actual="$(sha256sum "$openvmm" | cut -d' ' -f1)"
 [ "$actual" = "$(pin openvmmSha256)" ] || fail "openvmm.exe didn't match its pin: expected $(pin openvmmSha256), got $actual."
-digest="$(python3 scripts/pe-digest.py "$openvmm")"
+digest="$(python3 "$root/scripts/pe-digest.py" "$openvmm")"
 [ "$digest" = "$(pin openvmmPeSha256)" ] || fail "openvmm.exe's PE digest is $digest, not the pinned $(pin openvmmPeSha256)."
 mkdir -p "$out/sign" "$out/release"
 cp "$openvmm" "$out/sign/openvmm.exe"
@@ -56,12 +57,14 @@ expected="$(jq -er .linux.config_sha256 "$release/SOURCE-MANIFEST.json")"
 
 linux="microvm-linux-source-$kernel.tar.gz"
 alpine="microvm-alpine-source-$tag.tar.gz"
+initramfs_packages="$release/$(pin initramfsPackages)"
+userland_packages="$release/$(pin userlandPackages)"
 echo "Building the Linux $kernel source archive"
 (cd "$nvx" && python3 scripts/nvx.py create-linux-source-archive --config "$config" --output "$out/release/$linux")
 echo "Collecting the Alpine sources"
-(cd "$nvx" && python3 scripts/nvx.py collect-alpine-sources "$release/$(pin initramfsPackages)" --output "$work/alpine")
+(cd "$nvx" && python3 scripts/nvx.py collect-alpine-sources "$initramfs_packages" --output "$work/alpine")
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - alpine | gzip -9 -n > "$out/release/$alpine"
-cp "$release/$(pin initramfsPackages)" "$release/$(pin userlandPackages)" "$out/release/"
+cp "$initramfs_packages" "$userland_packages" "$out/release/"
 
 notices="$out/release/microvm-runtime-NOTICES.md"
 {
