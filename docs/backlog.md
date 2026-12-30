@@ -72,7 +72,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
 | Finishing | [Startup without what the first paint doesn't use](specs/startup-diet.md) |  | Done |
 | Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Done |
-| Finishing | [Dialogs that fit their content and the window](specs/dialogs.md) |  | Planned |
+| Finishing | [Dialogs that fit their content and the window](specs/dialogs.md) |  | Done |
 | Finishing | [Networks and volumes that say where they came from, and live tests that leave nothing behind](specs/leftovers.md) |  | Planned |
 | Finishing | [Filters for the Templates page](specs/templates-filters.md) |  | Planned |
 | Finishing | [A cluster Quayside can't reach says why, and gets back](specs/kube-recovery.md) |  | Planned |

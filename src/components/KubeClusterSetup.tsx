@@ -27,7 +27,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Popover, Radio, RadioGroup, Select, SelectValue, Text, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, IconButton, Segmented, SwitchControl } from "./ui";
+import { Banner, Button, DialogBody, IconButton, Segmented, SwitchControl } from "./ui";
 import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type KubeClusterStatus, type KubeStatus } from "../lib/api";
 import {
@@ -432,7 +432,7 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
         submit();
       }}
     >
-      <div className="kcs-head">
+      <div className="dialog-header kcs-head">
         <span className="fact-icon" aria-hidden="true">
           <ShipWheel size={16} />
         </span>
@@ -444,6 +444,7 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
         </div>
       </div>
 
+      <DialogBody>
       <RadioGroup className="choice-list" value={form.kind} onChange={(kind) => set({ kind: kind as ClusterKind })} aria-labelledby={runtimeId}>
         <span id={runtimeId} className="field-label">
           {t("kubeClusterSetup.runtime.label", "Where it runs")}
@@ -567,6 +568,7 @@ function SetupForm({ status, form, setForm, onStarted, onClose }: { status: Kube
           {problems.length > 1 ? problems.slice(1).join(" ") : null}
         </Banner>
       )}
+      </DialogBody>
 
       <div className="dialog-actions">
         <Button onPress={onClose}>{t("kubeClusterSetup.cancel", "Cancel")}</Button>
@@ -598,7 +600,9 @@ export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
               <Heading slot="title" className="dialog-title">
                 {run.status === "running" ? t("kubeClusterSetup.setup.running", "Setting up Quayside's cluster") : t("kubeClusterSetup.setup.finished", "Quayside's cluster")}
               </Heading>
+              <DialogBody>
               <ClusterRunSteps run={run} />
+              </DialogBody>
               <RunVerdict
                 run={run}
                 onClose={onClose}
@@ -611,9 +615,11 @@ export function ClusterSetupDialog({ onClose }: { onClose: () => void }) {
           ) : status && form ? (
             <SetupForm status={status} form={form} setForm={setForm} onStarted={() => setShowRun(true)} onClose={onClose} />
           ) : (
+            <DialogBody>
             <p className="muted" role="status">
               {t("kubeClusterSetup.checking", "Checking what's here…")}
             </p>
+            </DialogBody>
           )}
         </Dialog>
       </Modal>
@@ -663,7 +669,9 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
                   ? t("kubeClusterSetup.upgrade.running", "Upgrading to k3s {{version}}", { version: chosen ?? "" })
                   : t("kubeClusterSetup.upgrade.finished", "Upgrading Quayside's cluster")}
               </Heading>
+              <DialogBody>
               <ClusterRunSteps run={run} />
+              </DialogBody>
               <RunVerdict
                 run={run}
                 onClose={onClose}
@@ -691,6 +699,7 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
               <Heading slot="title" className="dialog-title">
                 {t("kubeClusterSetup.upgrade.title", "Upgrade Quayside's cluster")}
               </Heading>
+              <DialogBody>
               {current && (
                 <p className="kcs-current">
                   <span>
@@ -719,6 +728,7 @@ export function ClusterUpgradeDialog({ onClose }: { onClose: () => void }) {
               <p className="subtle">
                 {t("kubeClusterSetup.upgrade.oneMinor", "Kubernetes moves one minor version at a time and can't go back, so only newer versions of this one or the next are offered.")}
               </p>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button onPress={onClose}>{t("kubeClusterSetup.cancel", "Cancel")}</Button>
                 <Button type="submit" variant="primary" isDisabled={!chosen}>

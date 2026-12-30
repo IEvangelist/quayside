@@ -9,6 +9,7 @@ import { importMenu, useImageActions } from "../components/ImageActions";
 import { ActionMenu, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
 import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api";
+import { imageItems, inShownOrder } from "../lib/dialogs";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
@@ -17,7 +18,7 @@ import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useImages, usePrune, useRemove } from "../lib/queries";
+import { containersQuery, useImages, usePrune, useRemove } from "../lib/queries";
 import { imageReference } from "../lib/compare";
 import { PinMark, pinMenuItem, usePinAction } from "../components/Pins";
 import { useNavigate } from "react-router";
@@ -57,12 +58,6 @@ const displayName = (i: Image, t: Translate) => {
   const short = i.id.replace(/^sha256:/, "").slice(0, 12);
   return reference(i) ?? (i.repository ? t("images.name.untaggedRepository", "{{repository}} (untagged {{id}})", { repository: i.repository, id: short }) : t("images.name.untagged", "Untagged {{id}}", { id: short }));
 };
-
-/** The first four names, then how many more: "a, b, c, d, and 3 more". */
-function nameList(images: Image[], t: Translate) {
-  const names = images.slice(0, 4).map((i) => displayName(i, t)).join(", ");
-  return images.length > 4 ? t("images.bulk.names", "{{names}}, and {{count}} more", { names, count: images.length - 4 }) : names;
-}
 
 type ColumnId = "select" | "name" | "tag" | "fit" | "update" | "id" | "size" | "created" | "used" | "actions";
 
@@ -109,10 +104,11 @@ export function ImagesPage() {
     const ok = await confirm({
       title: t("images.bulk.update.confirmTitle", { one: "Update {{count}} image?", other: "Update {{count}} images?" }, { count: targets.length }),
       body: t(
-        "images.bulk.update.confirmBody",
-        "{{names}}. Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.",
-        { names: nameList(targets, t) },
+        "images.bulk.update.lead",
+        "Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.",
       ),
+      items: targets.map((i) => ({ name: reference(i)! })),
+      itemsLabel: t("images.bulk.update.items", "Images"),
       confirmLabel: t("images.bulk.update.confirmLabel", { one: "Update {{count}} Image", other: "Update {{count}} Images" }, { count: targets.length }),
       tone: "primary",
     });
@@ -125,23 +121,31 @@ export function ImagesPage() {
   };
 
   const bulkRemove = async () => {
-    const targets = chosen().filter((i) => !i.pin);
-    const pinned = chosen().length - targets.length;
+    const picked = inShownOrder(chosen(), visible);
+    // The containers list says which container uses an image; a press before it has loaded waits for it.
+    const items = imageItems(
+      picked.map((image) => ({ image, name: reference(image) ?? image.id })),
+      await queryClient.ensureQueryData(containersQuery(engine)).catch(() => []),
+      t,
+    );
+    const kept = new Set(items.filter((i) => i.skip).map((i) => i.name));
+    const targets = picked.filter((i) => !kept.has(reference(i) ?? i.id));
     if (targets.length === 0) {
-      notify({ tone: "warn", title: t("images.bulk.remove.allPinned.title", "Pinned images can't be removed"), description: t("images.bulk.remove.allPinned.description", "Unpin them first.") }, "info");
+      notify(
+        {
+          tone: "warn",
+          title: t("images.bulk.remove.noneRemovable.title", { one: "That image can't be removed", other: "None of those images can be removed" }, { count: picked.length }),
+          description: t("images.bulk.remove.noneRemovable.description", "Pinned images stay, and so do images a container uses. Unpin them, or remove those containers, first."),
+        },
+        "info",
+      );
       return;
     }
-    const inUse = targets.filter((i) => (i.containers ?? 0) > 0);
     const ok = await confirm({
       title: t("images.bulk.remove.confirmTitle", { one: "Remove {{count}} image?", other: "Remove {{count}} images?" }, { count: targets.length }),
-      body: [
-        t("images.bulk.remove.confirmBody.names", "{{names}}.", { names: nameList(targets, t) }),
-        inUse.length ? t("images.bulk.remove.confirmBody.inUse", { one: "{{count}} image still in use will be refused by the engine.", other: "{{count}} images still in use will be refused by the engine." }, { count: inUse.length }) : "",
-        pinned ? t("images.bulk.remove.confirmBody.pinned", { one: "{{count}} pinned image stays.", other: "{{count}} pinned images stay." }, { count: pinned }) : "",
-        t("images.bulk.remove.confirmBody.pullAgain", "You can pull them again later."),
-      ]
-        .filter(Boolean)
-        .join(" "),
+      body: t("images.bulk.remove.lead", { one: "The image is deleted. You can pull it again later.", other: "These images are deleted. You can pull them again later." }, { count: targets.length }),
+      items,
+      itemsLabel: t("images.bulk.remove.items", "Images"),
       confirmLabel: t("images.bulk.remove.confirmLabel", { one: "Remove {{count}} Image", other: "Remove {{count}} Images" }, { count: targets.length }),
     });
     if (!ok) return;

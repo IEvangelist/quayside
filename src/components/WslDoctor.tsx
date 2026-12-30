@@ -51,7 +51,7 @@ import {
 import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp } from "./status";
-import { Banner, Button, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, SkeletonRows } from "./ui";
 import { WslConfigRows } from "./WslConfig";
 
 const GB = 1_000_000_000;
@@ -263,7 +263,7 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
               <Heading slot="title" className="dialog-title">
                 {heading}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 {plan.isPending ? (
                   <SkeletonRows rows={4} label={t("wslDoctor.plan.loading", "Working out what will change")} />
                 ) : plan.error ? (
@@ -273,7 +273,7 @@ function PlanDialog({ target, onClose }: { target: { disk: WslDisk; action: Disk
                 ) : p ? (
                   <PlanBody plan={p} />
                 ) : null}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
                   {t("wslDoctor.plan.cancel", "Cancel")}

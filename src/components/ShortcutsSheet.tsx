@@ -5,7 +5,7 @@ import { Dialog, Heading, Link, Modal, ModalOverlay, RouterProvider } from "reac
 import { useHref, useLocation, useNavigate } from "react-router";
 import { T, useT, type Translate } from "../lib/i18n";
 import { contextShortcuts, helpKeys, shortcutKeys, shortcutList, useSingleKeys, type ShortcutGroup } from "../lib/shortcuts";
-import { Button, Kbd, SearchFilter } from "./ui";
+import { Button, DialogBody, Kbd, SearchFilter } from "./ui";
 
 const titles = (t: Translate): [RegExp, string][] => [
   [/^\/containers\/./, t("shortcutsSheet.where.container", "on a container")],
@@ -72,8 +72,9 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
         }}
         isDismissable
       >
-        <Modal className="modal modal-wide shortcuts-modal">
+        <Modal className="modal modal-full">
           <Dialog className="dialog">
+            <div className="dialog-header">
             <div className="shortcuts-head">
               <Keyboard size={18} className="subtle" aria-hidden="true" />
               <Heading slot="title" className="dialog-title">
@@ -82,7 +83,8 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
               {where && <span className="subtle shortcuts-where">{where}</span>}
             </div>
             <SearchFilter label={t("shortcutsSheet.search.label", "Search shortcuts")} value={query} onChange={setQuery} placeholder={t("shortcutsSheet.search.placeholder", "Search shortcuts…")} />
-            <div className="shortcuts-groups" tabIndex={0} role="region" aria-label={t("shortcutsSheet.groups", "Shortcuts")}>
+            </div>
+            <DialogBody className="shortcuts-groups" tabIndex={0} role="region" aria-label={t("shortcutsSheet.groups", "Shortcuts")}>
               {groups.length === 0 ? (
                 <NoResults what="shortcuts" fact={query.trim() ? <T id="shortcutsSheet.noResults.query" message="No shortcuts match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("shortcutsSheet.noResults.filters", "No shortcuts match these filters.")} query={query} onClear={() => setQuery("")} clearLabel={t("shortcutsSheet.clearSearch", "Clear Search")} />
               ) : (
@@ -104,7 +106,7 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
                   </section>
                 ))
               )}
-            </div>
+            </DialogBody>
             <div className="dialog-actions">
               <span className="subtle shortcuts-hint">
                 {singleKeys ? (

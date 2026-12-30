@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
@@ -14,9 +14,9 @@ declare module "@tanstack/react-query" {
 
 const LIST_STALE = 5_000;
 
-export function useContainers() {
-  const engine = useActiveKind();
-  return useQuery({
+/** The containers list's query, for reading it outside a component: a bulk action asks it which containers use what. */
+export const containersQuery = (engine: EngineKind) =>
+  queryOptions({
     queryKey: [engine, "containers"],
     // Quayside's short-lived volume helpers aren't the user's containers.
     queryFn: () => api.containers(engine).then((list) => list.filter((c) => !c.name.startsWith("quayside-helper-"))),
@@ -27,6 +27,10 @@ export function useContainers() {
         ? 2_000
         : 15_000,
   });
+
+export function useContainers() {
+  const engine = useActiveKind();
+  return useQuery(containersQuery(engine));
 }
 
 export function useImages() {

@@ -52,7 +52,7 @@ import {
 import { CopyButton, Fact, Facts } from "./DetailLayout";
 import { Section } from "./Section";
 import { Lamp } from "./status";
-import { Banner, Button, EmptyState, FormDialog, Segmented, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, EmptyState, FormDialog, Segmented, SkeletonRows } from "./ui";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
 
@@ -568,7 +568,7 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
                 <Heading slot="title" className="dialog-title">
                   {t("imageUpdatesPanel.rollBack.title", "Roll back {{reference}}?", { reference: a.reference })}
                 </Heading>
-                <div className="dialog-body upd-rollback">
+                <DialogBody className="upd-rollback">
                   <p>
                     {a.containers.length
                       ? t("imageUpdatesPanel.rollBack.bodyRecreate", "Quayside tags the previous image as {{reference}} again and recreates {{containers}} on it. The newer image stays until you remove it.", {
@@ -596,7 +596,7 @@ function RollBackDialog({ applied, onClose, onRollBack }: { applied: AppliedUpda
                       )}
                     </Checkbox>
                   )}
-                </div>
+                </DialogBody>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
                     {t("imageUpdatesPanel.rollBack.cancel", "Cancel")}

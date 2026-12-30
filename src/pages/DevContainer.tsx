@@ -35,7 +35,7 @@ import { Logs } from "../components/LogViewer";
 import { Section } from "../components/Section";
 import { Lamp } from "../components/status";
 import { ContainerTerminal } from "../components/Terminal";
-import { Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
+import { Banner, Button, ButtonGroup, DialogBody, EmptyState, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { engineNames, type AppContainer } from "../lib/api";
 import { appContainers } from "../lib/apps";
@@ -820,7 +820,7 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
             <RebuildProgress dev={dev} run={shown} onRetry={start} onClose={onClose} />
           ) : (
             <div className="run-form">
-              <div className="tpl-dialog-head">
+              <div className="dialog-header tpl-dialog-head">
                 <span className="fact-icon" aria-hidden="true">
                   <Hammer size={16} />
                 </span>
@@ -837,6 +837,7 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
                   </p>
                 </div>
               </div>
+              <DialogBody>
               <ul className="devc-plan" aria-label={t("devContainer.rebuildDialog.whatRebuildDoes", "What Rebuild does")}>
                 {planItems(t, dev, dev.workloads.some((w) => w.containers.some((c) => c.containerId)), noCache).map((item, i) => (
                   <li key={i} className="devc-plan-item" data-tone={item.tone}>
@@ -875,6 +876,7 @@ function RebuildDialog({ dev, showRun, onClose }: { dev: DevContainerApp; showRu
                   </div>
                 )
               )}
+              </DialogBody>
               <div className="dialog-actions">
                 {tools.data && !canRebuild(tools.data) && (
                   <Button icon={RefreshCw} isPending={tools.isFetching} onPress={() => void tools.refetch()}>
@@ -903,7 +905,7 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
     run.status === "running" ? t("devContainer.rebuildProgress.rebuilding", "Rebuilding {{name}}", { name: dev.name }) : run.status === "succeeded" ? t("devContainer.rebuildProgress.rebuilt", "{{name}} is rebuilt", { name: dev.name }) : run.status === "cancelled" ? t("devContainer.rebuildProgress.rebuildCancelled", "Rebuild cancelled") : t("devContainer.rebuildProgress.didntRebuild", "{{name}} didn't rebuild", { name: dev.name });
   return (
     <div className="run-form">
-      <div className="tpl-dialog-head">
+      <div className="dialog-header tpl-dialog-head">
         <span className="fact-icon" aria-hidden="true">
           <Hammer size={16} />
         </span>
@@ -916,6 +918,7 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
           </p>
         </div>
       </div>
+      <DialogBody>
       {run.status === "succeeded" && (
         <Banner tone="ok" icon={CircleCheck} title={t("devContainer.rebuildProgress.ready", "{{name}} is ready", { name: dev.name })} quiet>
           {t("devContainer.rebuildProgress.openVsCodeWork", "Open it in VS Code to work in it.")}
@@ -940,6 +943,7 @@ function RebuildProgress({ dev, run, onRetry, onClose }: { dev: DevContainerApp;
           {output && <OutputTail lines={run.log} />}
         </div>
       )}
+      </DialogBody>
       <div className="dialog-actions">
         {run.status === "running" ? (
           <>

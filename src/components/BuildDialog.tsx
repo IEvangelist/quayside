@@ -12,7 +12,7 @@ import { validateNewReference } from "./ImageActions";
 import { useNavigate } from "react-router";
 import { craftApi, findingCounts, workbenchHref } from "../lib/craft";
 import { BuildAdvanced, advancedOf, advancedProblems, advancedSpec, advancedUsed, emptyAdvanced, type Advanced } from "./BuildAdvanced";
-import { Banner, Button, IconButton } from "./ui";
+import { Banner, Button, DialogBody, IconButton } from "./ui";
 
 type ArgRow = { id: number; key: string; value: string };
 type SecretRow = { id: number; name: string; file: string };
@@ -197,7 +197,7 @@ export function BuildDialog({
               submit();
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("buildDialog.title", "Build an Image")}
               </Heading>
@@ -213,6 +213,7 @@ export function BuildDialog({
               </p>
             </div>
 
+            <DialogBody>
             {contextUnsupported && (
               <Banner
                 tone="warn"
@@ -434,6 +435,7 @@ export function BuildDialog({
             </div>
 
             <BuildAdvanced value={advanced} onChange={setAdvanced} info={activeInfo} submitted={submitted} isOpen={advancedOpen} onOpenChange={setAdvancedOpen} />
+            </DialogBody>
 
             <div className="dialog-actions">
               <Button onPress={onClose}>{t("buildDialog.cancel", "Cancel")}</Button>

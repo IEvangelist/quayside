@@ -1,8 +1,9 @@
 import { Play, Search, Square, X, type LucideIcon, type LucideProps } from "lucide-react";
-import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType, type HTMLAttributes, type ReactNode } from "react";
 import { registerMenu } from "../lib/contextMenu";
 import { useT } from "../lib/i18n";
 import { shortcutKeys, shortcutText } from "../lib/platform";
+import { afterStartup } from "./afterStartup";
 import {
   Button as AriaButton,
   Dialog,
@@ -210,12 +211,98 @@ export function SwitchControl({ label, isSelected, isDisabled, onChange }: { lab
   );
 }
 
+/** Anything in a dialog's body the keyboard reaches on its own. */
+const CONTROL = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/**
+ * A dialog's body: the one part of a dialog that scrolls, between its header and its footer. While it
+ * scrolls and holds no control, it takes focus itself, named after its dialog, so the keyboard can
+ * scroll it. A body given its own tabIndex or name keeps them.
+ */
+export function DialogBody({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const own = props.tabIndex !== undefined || props["aria-label"] !== undefined || props["aria-labelledby"] !== undefined;
+  const [name, setName] = useState<{ by: string | null; label: string | null } | null>(null);
+  useLayoutEffect(() => {
+    const body = ref.current;
+    if (!body || own) return;
+    let shown = "";
+    const check = () => {
+      const dialog = body.closest("[role=dialog], [role=alertdialog]");
+      const reach = body.scrollHeight > body.clientHeight + 1 && !body.querySelector(CONTROL);
+      const by = dialog?.getAttribute("aria-labelledby") ?? null;
+      const label = dialog?.getAttribute("aria-label") ?? null;
+      const next = reach ? `${by}|${label}` : "";
+      if (next === shown) return;
+      shown = next;
+      setName(reach ? { by, label } : null);
+    };
+    // Its size and its content's, read after layout, so a check forces none: nothing here listens to scroll.
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    const watch = () => {
+      resized?.disconnect();
+      resized?.observe(body);
+      for (const child of body.children) resized?.observe(child);
+    };
+    // A child coming or going is watched in turn; without ResizeObserver (tests) it's checked at once.
+    const changed = new MutationObserver(() => (resized ? watch() : check()));
+    watch();
+    changed.observe(body, { childList: true });
+    if (!resized) check();
+    return () => {
+      resized?.disconnect();
+      changed.disconnect();
+    };
+  }, [own]);
+  return (
+    <div
+      ref={ref}
+      className={cx("dialog-body", className)}
+      tabIndex={name ? 0 : undefined}
+      role={name ? "region" : undefined}
+      aria-labelledby={name?.by ?? undefined}
+      aria-label={name && !name.by ? (name.label ?? undefined) : undefined}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A dialog's width: compact for confirmations and one field, wide for forms, full for explorers, diffs, logs and release notes. */
+export type DialogSize = "compact" | "wide" | "full";
+
+export const modalClass = (size: DialogSize = "compact") => cx("modal", size !== "compact" && `modal-${size}`);
+
+/** One thing a bulk confirmation affects. */
+export interface ConfirmItem {
+  /** The whole name: shown in mono, or in the tooltip and the accessible name when `short` shows instead. */
+  name: string;
+  /** A short form to show in its place, such as a 12-character id. */
+  short?: string;
+  /** A quiet detail, where it matters: the driver, the size. */
+  detail?: string;
+  /** Why the action leaves this one alone, said in its row: "In use by shop-api-1, so it stays". */
+  skip?: string;
+  /** What taking this one costs beyond itself, said in its row in warn ink: "Quayside's Kubernetes cluster can't start without it". */
+  warn?: string;
+}
+
 export interface ConfirmOptions {
   title: string;
   body: ReactNode;
   confirmLabel: string;
   tone?: "danger" | "primary";
+  /** What the action affects, one row each, under the sentence in `body`. The title keeps the count. */
+  items?: ConfirmItem[];
+  /** The list's name for screen readers; the title when not given. */
+  itemsLabel?: string;
+  /** Compact unless the body needs the room, as findings with snippets do. */
+  size?: DialogSize;
 }
+
+/** The list a bulk confirmation shows loads after first paint (ConfirmItems.tsx), or the moment one asks for it. */
+const confirmItems = afterStartup(() => import("./ConfirmItems").then((m) => m.ConfirmItems));
 
 /** A blocking confirmation. Used only for destructive actions, which need protected focus. */
 export function ConfirmDialog({
@@ -230,9 +317,10 @@ export function ConfirmDialog({
   onConfirm: () => void;
 }) {
   const t = useT();
+  const Items = confirmItems.useLoaded(!!options?.items);
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
-      <Modal className="modal">
+      <Modal className={modalClass(options?.size)}>
         <Dialog className="dialog" role="alertdialog">
           {({ close }) =>
             options && (
@@ -240,7 +328,10 @@ export function ConfirmDialog({
                 <Heading slot="title" className="dialog-title">
                   {options.title}
                 </Heading>
-                <div className="dialog-body">{options.body}</div>
+                <DialogBody>
+                  {options.body}
+                  {options.items && Items && <Items items={options.items} label={options.itemsLabel ?? options.title} />}
+                </DialogBody>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
                     {t("ui.dialog.cancel", "Cancel")}
@@ -273,6 +364,7 @@ export function FormDialog({
   onSubmit,
   isPending,
   hideSubmit,
+  size,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -283,16 +375,16 @@ export function FormDialog({
   isPending?: boolean;
   /** Leaves only Cancel, while the dialog waits on something outside it. */
   hideSubmit?: boolean;
+  /** Compact unless the form needs the room. */
+  size?: DialogSize;
 }) {
   const t = useT();
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
-      <Modal className="modal">
+      <Modal className={modalClass(size)}>
         <Dialog className="dialog">
           {({ close }) => (
             <form
-              className="dialog"
-              style={{ padding: 0 }}
               onSubmit={async (event) => {
                 event.preventDefault();
                 const result = await onSubmit();
@@ -302,7 +394,7 @@ export function FormDialog({
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              <div className="dialog-body">{children}</div>
+              <DialogBody>{children}</DialogBody>
               <div className="dialog-actions">
                 <Button onPress={close}>{t("ui.dialog.cancel", "Cancel")}</Button>
                 {!hideSubmit && (

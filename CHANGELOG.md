@@ -48,6 +48,14 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - **Pause Live Updates**, in the command palette and beside the Stats tab's charts and the Engines page's tiles, holds lists, lamps and charts still until **Resume**, and nothing reads an engine on its own meanwhile. The status bar says they're paused.
 - A terminal's cursor stops blinking when **Motion** is **Reduce** in Settings, not only when your OS asks for reduced motion.
 - The command palette has **Go to Sandboxes**, and **Go to Windows Containers** while Windows containers is on in Labs.
+
+### Dialogs that fit their content and the window
+
+- Dialogs use more of a large window and fit a small one. Confirmations stay compact, forms such as **Run** and **Pull** get more room, and explorers, diffs and logs take most of the window. A dialog taller than the window scrolls only its body, and its title and buttons stay in view. While a dialog is open, notifications appear at the top of the window, clear of its buttons.
+- Deleting or removing several containers, images, volumes or networks lists each one in its own row, with the first 12 characters of a 64-character id, and keeps any it leaves alone in the list with the reason, such as "In use by shop-db-1, so it stays". A part of Quayside's Kubernetes cluster says in its row that the cluster can't start without it. The title and the button count only what goes. Before the volumes confirmation opens, Quayside asks the engine which containers use each volume.
+- The Networks list has checkboxes, and **Remove…** removes the selected networks together, leaving built-in networks and ones in use.
+- Opening a dialog over a list of hundreds of rows no longer renders the whole list again. With 500 volumes that took about 4 seconds, and the confirmation now opens in about a quarter of a second.
+
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.

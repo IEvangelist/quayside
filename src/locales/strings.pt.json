@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "Todos já estão em execução",
 			"noneRunning": "Nenhum deles está em execução",
-			"removeBody": "{{names}}. Os que estão em execução são parados antes. A camada gravável de cada contêiner é excluída; volumes nomeados e imagens são mantidos.",
 			"removeConfirm": {
 				"one": "Remover {{count}} contêiner",
 				"other": "Remover {{count}} contêineres"
 			},
-			"removeNamesMore": "{{names}} e mais {{count}}",
 			"removeTitle": {
 				"one": "Remover {{count}} contêiner?",
 				"other": "Remover {{count}} contêineres?"
@@ -8594,25 +8592,8 @@
 	"images": {
 		"build": "Compilar…",
 		"bulk": {
-			"names": "{{names}} e mais {{count}}",
 			"remove": {
-				"allPinned": {
-					"description": "Desafixe-as primeiro.",
-					"title": "Imagens fixadas não podem ser removidas"
-				},
 				"button": "Remover…",
-				"confirmBody": {
-					"inUse": {
-						"one": "{{count}} imagem ainda em uso será recusada pelo mecanismo.",
-						"other": "{{count}} imagens ainda em uso serão recusadas pelo mecanismo."
-					},
-					"names": "{{names}}.",
-					"pinned": {
-						"one": "{{count}} imagem fixada permanece.",
-						"other": "{{count}} imagens fixadas permanecem."
-					},
-					"pullAgain": "Você pode efetuar pull delas de novo depois."
-				},
 				"confirmLabel": {
 					"one": "Remover {{count}} imagem",
 					"other": "Remover {{count}} imagens"
@@ -8645,7 +8626,6 @@
 			},
 			"update": {
 				"button": "Atualizar…",
-				"confirmBody": "{{names}}. O Quayside efetua pull de cada imagem nova e mantém a anterior por 7 dias para você poder reverter. Os contêineres continuam em execução na imagem atual até você recriá-los na guia Atualizações de cada imagem.",
 				"confirmLabel": {
 					"one": "Atualizar {{count}} imagem",
 					"other": "Atualizar {{count}} imagens"
@@ -15447,10 +15427,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}. Todos os dados deste volume serão excluídos permanentemente. Isso não pode ser desfeito. Volumes em uso por um contêiner não podem ser excluídos.",
-					"other": "{{names}}. Todos os dados destes volumes serão excluídos permanentemente. Isso não pode ser desfeito. Volumes em uso por um contêiner não podem ser excluídos."
-				},
 				"confirm": {
 					"one": "Excluir {{count}} volume",
 					"other": "Excluir {{count}} volumes"
@@ -15460,7 +15436,6 @@
 					"other": "{{count}} volumes excluídos"
 				},
 				"label": "Excluir…",
-				"more": "{{names}} e mais {{count}}",
 				"partial": {
 					"one": "{{deleted}} de {{count}} volume excluído",
 					"other": "{{deleted}} de {{count}} volumes excluídos"

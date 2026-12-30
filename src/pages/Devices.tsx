@@ -35,7 +35,7 @@ import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, type LampSpec } from "../components/status";
-import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, SkeletonRows, SwitchControl, type ConfirmOptions } from "../components/ui";
+import { ActionMenu, Banner, Button, ConfirmDialog, type ConfirmOptions, DialogBody, EmptyState, IconButton, SkeletonRows, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { engineNames, supportOf, toEngineError, type EngineKind } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -596,7 +596,7 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
               <Heading slot="title" className="dialog-title">
                 {t("devices.shareDialog.title", "Share {{name}}?", { name: device.name })}
               </Heading>
-              <div className="dialog-body device-share">
+              <DialogBody className="device-share">
                 <ul className="labs-effects" aria-label={t("devices.shareDialog.whatSharingChanges", "What sharing changes")}>
                   <li>
                     <ShieldCheck size={16} aria-hidden="true" />
@@ -629,7 +629,7 @@ function ShareDialog({ device, onClose, onShare }: { device: UsbDevice; onClose:
                 <p className="field-description">{t("devices.shareDialog.deviceWindowsWontLet", "For a device Windows won't let go of. Windows can't use it at all until you stop sharing it and restart Windows.")}</p>
                 {/* i18n-ignore: a command */}
                 <Snippet text={`usbipd bind --busid ${device.busId}${force ? " --force" : ""}`} label={t("devices.shareDialog.commandQuaysideRuns", "The command Quayside runs")} lang="powershell" />
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
                   {t("devices.shareDialog.cancel", "Cancel")}

@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "Ils sont déjà tous en cours d'exécution",
 			"noneRunning": "Aucun n'est en cours d'exécution",
-			"removeBody": "{{names}}. Ceux en cours d'exécution sont d'abord arrêtés. La couche accessible en écriture de chaque conteneur est supprimée ; les volumes nommés et les images sont conservés.",
 			"removeConfirm": {
 				"one": "Supprimer {{count}} conteneur",
 				"other": "Supprimer {{count}} conteneurs"
 			},
-			"removeNamesMore": "{{names}} et {{count}} autres",
 			"removeTitle": {
 				"one": "Supprimer {{count}} conteneur ?",
 				"other": "Supprimer {{count}} conteneurs ?"
@@ -8598,25 +8596,8 @@
 	"images": {
 		"build": "Construire…",
 		"bulk": {
-			"names": "{{names}} et {{count}} de plus",
 			"remove": {
-				"allPinned": {
-					"description": "Désépinglez-les d'abord.",
-					"title": "Les images épinglées ne peuvent pas être supprimées"
-				},
 				"button": "Supprimer…",
-				"confirmBody": {
-					"inUse": {
-						"one": "{{count}} image encore utilisée sera refusée par le moteur.",
-						"other": "{{count}} images encore utilisées seront refusées par le moteur."
-					},
-					"names": "{{names}}.",
-					"pinned": {
-						"one": "{{count}} image épinglée est conservée.",
-						"other": "{{count}} images épinglées sont conservées."
-					},
-					"pullAgain": "Vous pourrez les tirer à nouveau plus tard."
-				},
 				"confirmLabel": {
 					"one": "Supprimer {{count}} image",
 					"other": "Supprimer {{count}} images"
@@ -8649,7 +8630,6 @@
 			},
 			"update": {
 				"button": "Mettre à jour…",
-				"confirmBody": "{{names}}. Quayside tire chaque nouvelle image et conserve la précédente pendant 7 jours pour que vous puissiez revenir en arrière. Les conteneurs continuent de s'exécuter sur l'image actuelle jusqu'à ce que vous les recréiez depuis l'onglet Mises à jour de chaque image.",
 				"confirmLabel": {
 					"one": "Mettre à jour {{count}} image",
 					"other": "Mettre à jour {{count}} images"
@@ -15451,10 +15431,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}. Toutes les données de ce volume sont définitivement supprimées. Cette action est irréversible. Les volumes utilisés par un conteneur ne peuvent pas être supprimés.",
-					"other": "{{names}}. Toutes les données de ces volumes sont définitivement supprimées. Cette action est irréversible. Les volumes utilisés par un conteneur ne peuvent pas être supprimés."
-				},
 				"confirm": {
 					"one": "Supprimer {{count}} volume",
 					"other": "Supprimer {{count}} volumes"
@@ -15464,7 +15440,6 @@
 					"other": "{{count}} volumes supprimés"
 				},
 				"label": "Supprimer…",
-				"more": "{{names}} et {{count}} de plus",
 				"partial": {
 					"one": "Volume supprimé : {{deleted}} sur {{count}}",
 					"other": "Volumes supprimés : {{deleted}} sur {{count}}"

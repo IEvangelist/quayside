@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "Ya están todos en ejecución",
 			"noneRunning": "Ninguno está en ejecución",
-			"removeBody": "{{names}}. Los que están en ejecución se detienen primero. Se elimina la capa grabable de cada contenedor; los volúmenes con nombre y las imágenes se conservan.",
 			"removeConfirm": {
 				"one": "Quitar {{count}} contenedor",
 				"other": "Quitar {{count}} contenedores"
 			},
-			"removeNamesMore": "{{names}} y {{count}} más",
 			"removeTitle": {
 				"one": "¿Quitar {{count}} contenedor?",
 				"other": "¿Quitar {{count}} contenedores?"
@@ -8594,25 +8592,8 @@
 	"images": {
 		"build": "Compilar…",
 		"bulk": {
-			"names": "{{names}} y {{count}} más",
 			"remove": {
-				"allPinned": {
-					"description": "Desánclalas primero.",
-					"title": "Las imágenes ancladas no se pueden quitar"
-				},
 				"button": "Quitar…",
-				"confirmBody": {
-					"inUse": {
-						"one": "El motor rechazará {{count}} imagen que aún está en uso.",
-						"other": "El motor rechazará {{count}} imágenes que aún están en uso."
-					},
-					"names": "{{names}}.",
-					"pinned": {
-						"one": "{{count}} imagen anclada se conserva.",
-						"other": "{{count}} imágenes ancladas se conservan."
-					},
-					"pullAgain": "Puedes volver a extraerlas más tarde."
-				},
 				"confirmLabel": {
 					"one": "Quitar {{count}} imagen",
 					"other": "Quitar {{count}} imágenes"
@@ -8645,7 +8626,6 @@
 			},
 			"update": {
 				"button": "Actualizar…",
-				"confirmBody": "{{names}}. Quayside extrae cada imagen nueva y conserva la anterior durante 7 días para que puedas revertir. Los contenedores siguen ejecutándose con la imagen actual hasta que los vuelvas a crear desde la pestaña Actualizaciones de cada imagen.",
 				"confirmLabel": {
 					"one": "Actualizar {{count}} imagen",
 					"other": "Actualizar {{count}} imágenes"
@@ -15447,10 +15427,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}. Todos los datos de este volumen se eliminan de forma permanente. No se puede deshacer. Los volúmenes que usa un contenedor no se pueden eliminar.",
-					"other": "{{names}}. Todos los datos de estos volúmenes se eliminan de forma permanente. No se puede deshacer. Los volúmenes que usa un contenedor no se pueden eliminar."
-				},
 				"confirm": {
 					"one": "Eliminar {{count}} volumen",
 					"other": "Eliminar {{count}} volúmenes"
@@ -15460,7 +15436,6 @@
 					"other": "Se eliminaron {{count}} volúmenes"
 				},
 				"label": "Eliminar…",
-				"more": "{{names}} y {{count}} más",
 				"partial": {
 					"one": "Se eliminaron {{deleted}} de {{count}} volumen",
 					"other": "Se eliminaron {{deleted}} de {{count}} volúmenes"

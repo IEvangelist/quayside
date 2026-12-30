@@ -12,7 +12,7 @@ import { StepRow } from "./NetDiag";
 import { WaitingNames } from "./RemotePorts";
 import { Snippet } from "./Snippet";
 import { openPort } from "./status";
-import { Banner, Button } from "./ui";
+import { Banner, Button, DialogBody } from "./ui";
 
 /** Where the authority's key is kept, as each system calls it. */
 export const KEY_STORE = {
@@ -223,7 +223,7 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
               <Heading slot="title" className="dialog-title">
                 {t("localDomainsPanel.trust.title", "Trust Quayside's certificate authority?")}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 <p>
                   <T
                     id="localDomainsPanel.trust.body"
@@ -262,7 +262,7 @@ export function TrustDialog({ status, plan, isOpen, onOpenChange }: { status: Do
                     {error}
                   </p>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={busy}>
                   {t("localDomainsPanel.cancel", "Cancel")}
@@ -319,7 +319,7 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
               <Heading slot="title" className="dialog-title">
                 {t("localDomainsPanel.remove.title", "Remove {{name}}?", { name: authority.name })}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 {linux ? (
                   <p>{t("localDomainsPanel.remove.linux", "Run these first, to take it out of the places you trusted it. Quayside can't change Linux's certificate stores itself.")}</p>
                 ) : (
@@ -365,7 +365,7 @@ export function RemoveAuthorityDialog({ status, isOpen, onOpenChange }: { status
                     {error}
                   </p>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={busy}>
                   {t("localDomainsPanel.cancel", "Cancel")}
@@ -549,7 +549,7 @@ export function HostsDialog({ status, isOpen, onOpenChange }: { status: DomainsS
               <Heading slot="title" className="dialog-title">
                 {t("localDomainsPanel.hosts.title", "Names for other programs")}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 <p>
                   <T
                     id="localDomainsPanel.hosts.intro"
@@ -622,7 +622,7 @@ export function HostsDialog({ status, isOpen, onOpenChange }: { status: DomainsS
                     </details>
                   </>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button variant="primary" autoFocus onPress={close}>
                   {t("localDomainsPanel.hosts.done", "Done")}

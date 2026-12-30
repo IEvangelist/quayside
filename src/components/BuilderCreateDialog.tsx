@@ -10,7 +10,7 @@ import { useActiveKind } from "../lib/engine";
 import { t, useT, type Translate } from "../lib/i18n";
 import { useUi } from "../lib/ui";
 import { StepRow } from "./NetDiag";
-import { Banner, Button } from "./ui";
+import { Banner, Button, DialogBody } from "./ui";
 
 type DriverId = "dockerContainer" | "remote" | "kubernetes";
 
@@ -341,13 +341,14 @@ export function BuilderCreateDialog({ isOpen, onClose, existing }: { isOpen: boo
               if (!job) create();
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("builderCreateDialog.title", "Create a Builder")}
               </Heading>
               <p className="muted">{t("builderCreateDialog.lede", "A BuildKit builder for docker buildx and Quayside's builds.")}</p>
             </div>
 
+            <DialogBody>
             {job ? (
               <>
                 {failure && (
@@ -509,6 +510,7 @@ export function BuilderCreateDialog({ isOpen, onClose, existing }: { isOpen: boo
                 <WhatWillChange spec={spec} ready={ready} />
               </>
             )}
+            </DialogBody>
 
             <div className="dialog-actions">
               {running ? (

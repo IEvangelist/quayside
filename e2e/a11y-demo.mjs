@@ -415,6 +415,12 @@ function inPageAudit(checks) {
   }
 
   if (checks.includes("spill")) {
+    // A dialog never scrolls sideways (docs/specs/dialogs.md): its modal and its body are as wide
+    // as their content. Long ids wrap or shorten; a code block, diff or log inside scrolls on its own.
+    for (const el of document.querySelectorAll(".modal, .modal .dialog-body")) {
+      if (hiddenFromUser(el)) continue;
+      if (el.scrollWidth > el.clientWidth + 1) issues.push({ check: "spill", target: path(el), detail: `the dialog scrolls sideways: ${el.scrollWidth}px of content in ${el.clientWidth}px` });
+    }
     // Content running past a parent that neither scrolls nor clips it: the window-edge `clip` check,
     // one container in. This is what a grid track or flex item sized to its longest word does (#93).
     const reported = [];

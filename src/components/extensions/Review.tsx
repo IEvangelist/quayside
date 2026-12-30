@@ -6,7 +6,7 @@ import { t, useT } from "../../lib/i18n";
 import { digestGroups, trustLamp } from "../../lib/imageUpdates";
 import { contributionSummary, type PermissionKind, type Review } from "../../lib/quaysideExtensions";
 import { Lamp } from "../status";
-import { Button } from "../ui";
+import { Button, DialogBody } from "../ui";
 
 /**
  * What installing an extension gives it, before it gets anything: where it's from (and for an
@@ -106,7 +106,7 @@ function ReviewBody({ review }: { review: Review }) {
   const t = useT();
   const m = review.manifest;
   return (
-    <div className="dialog-body qext-review">
+    <DialogBody className="qext-review">
       <p className="qext-review-who">
         {m.description ? `${m.description} ` : ""}
         {review.replaces
@@ -171,7 +171,7 @@ function ReviewBody({ review }: { review: Review }) {
           <span>{review.signature.reason ?? t("extensionReview.signature.failed", "Its signature didn't verify. Install it only if you trust where it came from.")}</span>
         </p>
       )}
-    </div>
+    </DialogBody>
   );
 }
 
@@ -184,7 +184,7 @@ export function ReviewDialog({ review, onClose }: { review: Review | null; onClo
         <Dialog className="dialog" role="alertdialog" aria-label={words?.title}>
           {review && words && (
             <>
-              <div className="qext-review-head">
+              <div className="dialog-header qext-review-head">
                 <span className="qext-review-icon" aria-hidden="true">
                   <Puzzle size={20} />
                 </span>

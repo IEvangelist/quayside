@@ -3746,12 +3746,12 @@
 		"bulk": {
 			"allRunning": "They're all running already",
 			"noneRunning": "None of them are running",
-			"removeBody": "{{names}}. Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept.",
 			"removeConfirm": {
 				"one": "Remove {{count}} Container",
 				"other": "Remove {{count}} Containers"
 			},
-			"removeNamesMore": "{{names}}, and {{count}} more",
+			"removeItems": "Containers",
+			"removeLead": "Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept.",
 			"removeTitle": {
 				"one": "Remove {{count}} container?",
 				"other": "Remove {{count}} containers?"
@@ -4906,6 +4906,21 @@
 			"componentStack": "Component stack:"
 		},
 		"whatQuaysideDoingUnder": "What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It stays on this computer unless you send it to an OpenTelemetry collector."
+	},
+	"dialogs": {
+		"confirm": {
+			"builtIn": "Built-in, so it stays",
+			"cluster": "Quayside's Kubernetes cluster can't start without it",
+			"inUse": "In use by {{containers}}, so it stays",
+			"inUseCount": {
+				"one": "In use by {{count}} container, so it stays",
+				"other": "In use by {{count}} containers, so it stays"
+			},
+			"names": {
+				"more": "{{names}}, and {{count}} more"
+			},
+			"pinned": "Pinned, so it stays"
+		}
 	},
 	"dictation": {
 		"mic": {
@@ -8599,25 +8614,8 @@
 	"images": {
 		"build": "Build…",
 		"bulk": {
-			"names": "{{names}}, and {{count}} more",
 			"remove": {
-				"allPinned": {
-					"description": "Unpin them first.",
-					"title": "Pinned images can't be removed"
-				},
 				"button": "Remove…",
-				"confirmBody": {
-					"inUse": {
-						"one": "{{count}} image still in use will be refused by the engine.",
-						"other": "{{count}} images still in use will be refused by the engine."
-					},
-					"names": "{{names}}.",
-					"pinned": {
-						"one": "{{count}} pinned image stays.",
-						"other": "{{count}} pinned images stay."
-					},
-					"pullAgain": "You can pull them again later."
-				},
 				"confirmLabel": {
 					"one": "Remove {{count}} Image",
 					"other": "Remove {{count}} Images"
@@ -8629,6 +8627,18 @@
 				"done": {
 					"one": "Removed {{count}} image",
 					"other": "Removed {{count}} images"
+				},
+				"items": "Images",
+				"lead": {
+					"one": "The image is deleted. You can pull it again later.",
+					"other": "These images are deleted. You can pull them again later."
+				},
+				"noneRemovable": {
+					"description": "Pinned images stay, and so do images a container uses. Unpin them, or remove those containers, first.",
+					"title": {
+						"one": "That image can't be removed",
+						"other": "None of those images can be removed"
+					}
 				},
 				"partial": {
 					"one": "Removed {{removed}} of {{count}} image",
@@ -8650,7 +8660,6 @@
 			},
 			"update": {
 				"button": "Update…",
-				"confirmBody": "{{names}}. Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab.",
 				"confirmLabel": {
 					"one": "Update {{count}} Image",
 					"other": "Update {{count}} Images"
@@ -8658,7 +8667,9 @@
 				"confirmTitle": {
 					"one": "Update {{count}} image?",
 					"other": "Update {{count}} images?"
-				}
+				},
+				"items": "Images",
+				"lead": "Quayside pulls each new image and keeps the previous one for 7 days so you can roll back. Containers keep running on the current image until you recreate them from each image's Updates tab."
 			}
 		},
 		"check": {
@@ -9981,12 +9992,6 @@
 		}
 	},
 	"leftovers": {
-		"bulkDelete": {
-			"cluster": {
-				"one": "Quayside's Kubernetes cluster uses {{names}}. Without it, the cluster can't start.",
-				"other": "Quayside's Kubernetes cluster uses {{names}}. Without them, the cluster can't start."
-			}
-		},
 		"networks": {
 			"prune": {
 				"body": {
@@ -15459,13 +15464,43 @@
 				"none": "No network"
 			},
 			"builtIn": "Built-in",
+			"bulkRemove": {
+				"confirm": {
+					"one": "Remove {{count}} Network",
+					"other": "Remove {{count}} Networks"
+				},
+				"done": {
+					"one": "Removed {{count}} network",
+					"other": "Removed {{count}} networks"
+				},
+				"items": "Networks",
+				"label": "Remove…",
+				"lead": {
+					"one": "The network is removed. A container can't join it again until you create it again.",
+					"other": "These networks are removed. A container can't join one again until you create it again."
+				},
+				"noneRemovable": {
+					"one": "That network can't be removed",
+					"other": "None of those networks can be removed"
+				},
+				"noneRemovableHint": "Built-in networks stay, and so do networks a container is connected to.",
+				"partial": {
+					"one": "Removed {{removed}} of {{count}} network",
+					"other": "Removed {{removed}} of {{count}} networks"
+				},
+				"title": {
+					"one": "Remove {{count}} network?",
+					"other": "Remove {{count}} networks?"
+				}
+			},
 			"columns": {
 				"access": "Access",
 				"actions": "Actions",
 				"created": "Created",
 				"driver": "Driver",
 				"id": "ID",
-				"name": "Name"
+				"name": "Name",
+				"select": "Select"
 			},
 			"copied": "Copied network name",
 			"count": {
@@ -15509,8 +15544,10 @@
 			"row": {
 				"actions": "Actions for {{name}}",
 				"more": "More actions for {{name}}",
+				"select": "Select {{name}}",
 				"view": "View details for {{name}}"
 			},
+			"selectAll": "Select all networks",
 			"table": "Networks",
 			"title": "Networks",
 			"trace": "Trace a Request…",
@@ -15522,10 +15559,11 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-					"other": "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted."
+				"allInUse": {
+					"one": "That volume is in use, so it can't be deleted",
+					"other": "Those volumes are all in use, so none can be deleted"
 				},
+				"allInUseHint": "Remove the containers that use them first.",
 				"confirm": {
 					"one": "Delete {{count}} Volume",
 					"other": "Delete {{count}} Volumes"
@@ -15534,7 +15572,12 @@
 					"one": "Deleted {{count}} volume",
 					"other": "Deleted {{count}} volumes"
 				},
+				"items": "Volumes",
 				"label": "Delete…",
+				"lead": {
+					"one": "All data in this volume is deleted. This can't be undone.",
+					"other": "All data in these volumes is deleted. This can't be undone."
+				},
 				"more": "{{names}}, and {{count}} more",
 				"partial": {
 					"one": "Deleted {{deleted}} of {{count}} volume",
@@ -16952,6 +16995,10 @@
 				"one": "Actions for {{count}} selected image",
 				"other": "Actions for {{count}} selected images"
 			},
+			"network": {
+				"one": "Actions for {{count}} selected network",
+				"other": "Actions for {{count}} selected networks"
+			},
 			"volume": {
 				"one": "Actions for {{count}} selected volume",
 				"other": "Actions for {{count}} selected volumes"
@@ -16967,6 +17014,10 @@
 			"image": {
 				"one": "{{count}} image selected",
 				"other": "{{count}} images selected"
+			},
+			"network": {
+				"one": "{{count}} network selected",
+				"other": "{{count}} networks selected"
 			},
 			"volume": {
 				"one": "{{count}} volume selected",

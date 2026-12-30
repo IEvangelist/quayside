@@ -109,6 +109,19 @@ Typing was already cheap; opening and closing were not, because every overlay's 
 
 Keep new state that flips often out of `useUi()`, or every consumer re-renders with it.
 
+## Dialogs over long lists
+
+Measured on the production demo build in headless Chromium, with 501 volumes selected on the Volumes page: the time from the engine saying which volumes are in use to the frame that shows the confirmation listing all 501.
+
+| | Before | After |
+|---|---|---|
+| Confirmation for 501 volumes | 4.3 s | 190 to 360 ms, median about 230 ms |
+
+- **Tables measured themselves again whenever `<html>`'s style changed,** to catch a new font or text size. React Aria writes `overflow: hidden` and `scrollbar-gutter` there while any dialog is open, and the selection bar writes its height there, so the list rendered all its rows again when a dialog opened or closed: two passes of about 2 s each with 501 rows. `useColumnLayout` now compares the text size, density and fonts, and measures again only when one of them changed.
+- **What's left** is mostly React Aria making everything outside the dialog `inert`, which restyles the page behind it (about 12,000 elements with 501 rows). Rows of a confirmation out of view skip layout and paint (`content-visibility: auto`), which saves about 30 ms.
+
+Keep `:has()` off selectors whose subject could be any element. Chromium then restyles the whole page after any change to it: with 501 rows behind a dialog, 13,000 elements and about 140 ms each time a button showed its spinner.
+
 ## Reading an image's layers again
 
 The report: reading node:22-alpine's files again after its layers were cleared from the cache took 1.3 to 1.7 s, against about 0.6 s the first time. Measured with timing logs around each phase of a read (the engine's `save` stream, decompressing and indexing, writing the tar, committing it to the cache) in a temporary test, on an optimized build, node:22-alpine (170 MB, 4 layers) read read-only from WSL Containers 3.1.0 and from saved archives:
@@ -219,6 +232,8 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Startup JavaScript | 900 KB | 879 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull, Build and Sign In dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB), and the Preview languages' load as chunks of their own ([Languages](#languages)). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately. In December 2026, with startup at 900 KB, Sign In (which brought all of `Registries.tsx` along), the update dialog and Engine Resources (which App took one hook from) left startup: 922,199 bytes to 877,259. On 29 December 2026, with startup at 907 KB once the localization sweep's last shards were in, the Activity panel with React Aria's tabs (20 KB), the no-results illustration and quips (6 KB) and the MCP confirmation dialog (4 KB) left it too ([startup-diet](specs/startup-diet.md)). Each loads once Quayside is idle or the moment it's needed (`src/components/afterStartup.ts`), and the lists of chunks the lazy pages preload grew by 1 KB. Measured on d03033f0 with `scripts/check-bundle.mjs`, and each part with `vite build --sourcemap` and `source-map-explorer`: 928,498 bytes to 899,925 |
 | Containers page with 200 containers, commits per stats sample | 2, one render that React Aria's table commits twice | 2, checked in CI by the render budget test |
 | Log viewer at 1,000 lines a second, commits per 100 ms batch | 2 | 1.6, checked in CI by the render budget test |
+| Volumes page with 200 volumes, commits while a confirmation opens over it | 0 | 0, checked in CI by the render budget test |
+| Confirmation for 500 volumes, from knowing its rows to showing them | One frame, with every row | The first frame, median about 230 ms ([Dialogs over long lists](#dialogs-over-long-lists)); the `dialogs-bulk-many` flow checks every row arrives with the dialog and fails past 2 s |
 
 ## Finding the proxy
 

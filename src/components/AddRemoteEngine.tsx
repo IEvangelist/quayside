@@ -46,7 +46,7 @@ import {
 import { reportMarkdown } from "../lib/remoteReport";
 import { StepRow } from "./NetDiag";
 import { Snippet } from "./Snippet";
-import { Banner, Button } from "./ui";
+import { Banner, Button, DialogBody } from "./ui";
 
 // i18n-ignore-start: product names, the same in every language.
 const KINDS: { id: RemoteKind; label: string }[] = [
@@ -443,7 +443,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
 
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && !busy && onClose()} isDismissable={!busy}>
-      <Modal className="modal modal-wide remote-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="dialog" aria-describedby={ids.about}>
           <form
             className="run-form remote-form"
@@ -454,14 +454,14 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
               else void save(!edit);
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
               <p id={ids.about} className="muted">{t("addRemoteEngine.about", "Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, and never asks for a password.")}</p>
             </div>
 
-            <div className="remote-body">
+            <DialogBody className="remote-body">
               {noClient && (
                 <Banner tone="danger" icon={Plug} title={t("addRemoteEngine.noClient.title", "This computer has no SSH client")}>
                   {noClientHelp(t)}
@@ -647,7 +647,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                   </p>
                 )}
               </section>
-            </div>
+            </DialogBody>
 
             <div className="dialog-actions">
               <Button onPress={onClose} isDisabled={busy}>

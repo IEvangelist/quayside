@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "すべて既に実行中です",
 			"noneRunning": "どれも実行されていません",
-			"removeBody": "{{names}}。実行中のものは先に停止されます。各コンテナーの書き込み可能レイヤーは削除され、名前付きボリュームとイメージは保持されます。",
 			"removeConfirm": {
 				"one": "{{count}} 個のコンテナーを削除",
 				"other": "{{count}} 個のコンテナーを削除"
 			},
-			"removeNamesMore": "{{names}}、ほか {{count}} 個",
 			"removeTitle": {
 				"one": "{{count}} 個のコンテナーを削除しますか?",
 				"other": "{{count}} 個のコンテナーを削除しますか?"
@@ -8594,25 +8592,8 @@
 	"images": {
 		"build": "ビルド…",
 		"bulk": {
-			"names": "{{names}}、ほか {{count}} 個",
 			"remove": {
-				"allPinned": {
-					"description": "先にピン留めを外してください。",
-					"title": "ピン留めされたイメージは削除できません"
-				},
 				"button": "削除…",
-				"confirmBody": {
-					"inUse": {
-						"one": "使用中の {{count}} 個のイメージは、エンジンによって削除を拒否されます。",
-						"other": "使用中の {{count}} 個のイメージは、エンジンによって削除を拒否されます。"
-					},
-					"names": "{{names}}。",
-					"pinned": {
-						"one": "ピン留めされた {{count}} 個のイメージは残ります。",
-						"other": "ピン留めされた {{count}} 個のイメージは残ります。"
-					},
-					"pullAgain": "後でもう一度プルできます。"
-				},
 				"confirmLabel": {
 					"one": "{{count}} 個のイメージを削除",
 					"other": "{{count}} 個のイメージを削除"
@@ -8645,7 +8626,6 @@
 			},
 			"update": {
 				"button": "更新…",
-				"confirmBody": "{{names}}。Quayside は新しいイメージをそれぞれプルし、ロールバックできるように以前のイメージを 7 日間保持します。各イメージの更新タブから再作成するまで、コンテナーは現在のイメージで実行され続けます。",
 				"confirmLabel": {
 					"one": "{{count}} 個のイメージを更新",
 					"other": "{{count}} 個のイメージを更新"
@@ -15446,10 +15426,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}。このボリューム内のすべてのデータが完全に削除されます。この操作は元に戻せません。コンテナーで使用中のボリュームは削除できません。",
-					"other": "{{names}}。これらのボリューム内のすべてのデータが完全に削除されます。この操作は元に戻せません。コンテナーで使用中のボリュームは削除できません。"
-				},
 				"confirm": {
 					"one": "{{count}} 個のボリュームを削除",
 					"other": "{{count}} 個のボリュームを削除"
@@ -15459,7 +15435,6 @@
 					"other": "{{count}} 個のボリュームを削除しました"
 				},
 				"label": "削除…",
-				"more": "{{names}}、ほか {{count}} 個",
 				"partial": {
 					"one": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました",
 					"other": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました"

@@ -61,7 +61,7 @@ import { CopyButton } from "./DetailLayout";
 import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, Segmented, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, Segmented, SkeletonRows } from "./ui";
 import { useAssist } from "./ai/Assist";
 import { traceFacts } from "../lib/ai";
 
@@ -821,12 +821,13 @@ export function TraceDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         <Dialog className="dialog">
           {({ close }) => (
             <>
-              <div>
+              <div className="dialog-header">
                 <Heading slot="title" className="dialog-title">
                   {t("netDiagPanel.trace.title", "Trace a Request")}
                 </Heading>
                 <Text className="muted">{t("netDiagPanel.dialog.intro", "Find out why one container can't reach another, step by step, from inside the source's network.")}</Text>
               </div>
+              <DialogBody>
               <OverviewState query={query}>
                 {(overview) =>
                   overview.endpoints.some((e) => e.running) ? (
@@ -836,6 +837,7 @@ export function TraceDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                   )
                 }
               </OverviewState>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button onPress={close}>{t("netDiagPanel.dialog.close", "Close")}</Button>
               </div>

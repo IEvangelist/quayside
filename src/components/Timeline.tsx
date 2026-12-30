@@ -69,7 +69,7 @@ import { useUi } from "../lib/ui";
 import { DiffView } from "./ai/DiffView";
 import { NoResults } from "./NoResults";
 import { Lamp } from "./status";
-import { ActionMenu, Banner, Button, EmptyState, SearchFilter, Segmented, SkeletonRows, type MenuAction } from "./ui";
+import { ActionMenu, Banner, Button, DialogBody, EmptyState, type MenuAction, SearchFilter, Segmented, SkeletonRows } from "./ui";
 
 /** A container that's here now, so Logs Around This can read its logs. */
 export interface LiveContainer {
@@ -837,17 +837,19 @@ function LogsAround({ engine, entry, id, onClose }: { engine: EngineKind; entry:
     void navigator.clipboard.writeText(lines.map((l) => `${l.at ? clock(l.at) : ""} ${l.text}`.trim()).join("\n")).then(() => notify({ tone: "ok", title: t("timelinePanel.logs.copied", { one: "Copied {{count}} log line", other: "Copied {{count}} log lines" }, { count: lines.length }) }, "info"));
   return (
     <ModalOverlay className="modal-overlay" isOpen isDismissable onOpenChange={(o) => !o && onClose()}>
-      <Modal className="modal modal-wide">
+      <Modal className="modal modal-full">
         <Dialog className="dialog timeline-logs-dialog">
           {({ close }) => (
             <>
+              <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("timelinePanel.logs.title", "Logs around {{time}}", { time: clock(entry.at) })}
               </Heading>
               <p className="timeline-logs-what subtle">
                 <T id="timelinePanel.logs.what" message="{{container}}, from a minute before this entry to a minute after it" values={{ container: <span className="mono" translate="no">{entry.container}</span> }} />
               </p>
-              <div className="dialog-body timeline-logs-body">
+              </div>
+              <DialogBody className="timeline-logs-body">
                 {state.error ? (
                   <Banner tone="danger" icon={TriangleExclamationPoint} title={t("timelinePanel.logs.error", "Quayside couldn't read those logs")}>
                     {state.error}
@@ -881,7 +883,7 @@ function LogsAround({ engine, entry, id, onClose }: { engine: EngineKind; entry:
                   </div>
                 )}
                 {state.window && state.window.cut > 0 && <p className="subtle">{t("timelinePanel.logs.cut", { one: "{{count}} line further from the moment left out.", other: "{{count}} lines further from the moment left out." }, { count: state.window.cut })}</p>}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button icon={Copy} isDisabled={lines.length === 0} onPress={copy}>
                   {t("timelinePanel.logs.copy", "Copy")}

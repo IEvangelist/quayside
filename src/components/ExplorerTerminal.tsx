@@ -132,7 +132,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
 
   return (
     <ModalOverlay className="modal-overlay" isOpen isDismissable={false} isKeyboardDismissDisabled onOpenChange={(open) => !open && onClose()}>
-      <Modal className="modal explorer-modal">
+      <Modal className="modal modal-full explorer-modal">
         <Dialog className="explorer-dialog" aria-label={t("explorerTerminal.label", "{{name}}: {{reference}}", { name, reference: target.reference })}>
           <header className="explorer-head">
             <span className="terminal-dot" data-tone={state.kind === "open" ? "ok" : state.kind === "preparing" || state.kind === "starting" ? "busy" : "idle"} aria-hidden="true" />

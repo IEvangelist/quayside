@@ -33,7 +33,7 @@ import { SortableColumn, TableFrame } from "../lib/list";
 import { formatLocale } from "../lib/locale";
 import { useUi } from "../lib/ui";
 import { Lamp, type LampSpec } from "./status";
-import { ActionMenu, Banner, Button, IconButton, SkeletonRows } from "./ui";
+import { ActionMenu, Banner, Button, DialogBody, IconButton, SkeletonRows } from "./ui";
 
 function lampOf(status: string): LampSpec {
   switch (status) {
@@ -87,6 +87,7 @@ function DetailDialog({ id, builder, onClose }: { id: string | null; builder: st
           <Heading slot="title" className="dialog-title">
             {d?.name ?? t("buildkitHistory.detail.title", "Build record")}
           </Heading>
+          <DialogBody>
           {detail.isPending ? (
             <SkeletonRows rows={5} label={t("buildkitHistory.detail.reading", "Reading the build record")} />
           ) : detail.error ? (
@@ -96,6 +97,7 @@ function DetailDialog({ id, builder, onClose }: { id: string | null; builder: st
           ) : d ? (
             <DetailBody d={d} />
           ) : null}
+          </DialogBody>
           <div className="dialog-actions">
             <Button variant="primary" onPress={onClose}>
               {t("buildkitHistory.detail.close", "Close")}

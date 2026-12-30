@@ -12,7 +12,7 @@ export function AssistDialog({ request }: { request: AssistRequest & { key: numb
   const input = useMemo(() => request.input(), [request.key]);
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && closeAssist()} isDismissable>
-      <Modal className="modal assist-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="assist-dialog" aria-label={t("assistDialog.label", "{{assist}}: {{subject}}", { assist: request.label, subject: request.subject })}>
           <AssistPanel key={request.key} title={request.label} subject={request.subject} input={input} onClose={closeAssist} />
         </Dialog>

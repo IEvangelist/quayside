@@ -31,7 +31,7 @@ import { Logs } from "../components/LogViewer";
 import { PageHeading } from "../components/PageHeading";
 import { Snippet } from "../components/Snippet";
 import { containerLamp, IdCode, Lamp, Ports } from "../components/status";
-import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
+import { ActionMenu, Banner, Button, ButtonGroup, DialogBody, EmptyState, IconButton, type MenuAction, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
 import { api, type Container, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
@@ -1263,6 +1263,7 @@ function UnitsTab() {
             {({ close }) =>
               viewing && (
                 <>
+                  <div className="dialog-header">
                   <Heading slot="title" className="dialog-title mono">
                     {viewing.file}
                   </Heading>
@@ -1273,9 +1274,12 @@ function UnitsTab() {
                       values={{ service: <span className="mono">{viewing.service}</span>, dir: units.data?.dir ?? status.data.dir }}
                     />
                   </p>
+                  </div>
+                  <DialogBody>
                   <div className="podman-code" role="region" aria-label={t("pods.page.units.view.code", "{{file}} as it is", { file: viewing.file })} tabIndex={0}>
                     <CodeView text={viewing.text} lang="ini" />
                   </div>
+                  </DialogBody>
                   <div className="dialog-actions">
                     <Button onPress={close}>{t("pods.page.units.view.close", "Close")}</Button>
                   </div>

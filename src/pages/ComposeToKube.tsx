@@ -56,7 +56,7 @@ import { CodeView } from "../components/FilePreview";
 import { ObjectDiffs } from "../components/HelmDialogs";
 import { Section, slug } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
-import { Banner, Button, EmptyState, SkeletonRows } from "../components/ui";
+import { Banner, Button, DialogBody, EmptyState, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import {
@@ -1019,10 +1019,10 @@ function DeployDialog({
 
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
-      <Modal className="modal modal-wide c2k-modal">
+      <Modal className="modal modal-full">
         <Dialog className="dialog" aria-label={heading}>
           <div className="run-form">
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {heading}
               </Heading>
@@ -1041,6 +1041,7 @@ function DeployDialog({
                   : t("composeToKube.deployDialog.choicesOnPage", "Into {{namespace}}, with the choices on the page.", { namespace: conversion.namespace })}
               </p>
             </div>
+            <DialogBody>
             {run.status === "running" && (
               <div className="helm-preview-wait" role="status">
                 <LoaderCircle className="lamp-spin" size={16} aria-hidden="true" />
@@ -1104,6 +1105,7 @@ function DeployDialog({
                 />
               </>
             )}
+            </DialogBody>
             <div className="dialog-actions">
               <Button onPress={onClose}>{t("composeToKube.deployDialog.cancel", "Cancel")}</Button>
               <Button variant="primary" icon={Rocket} isDisabled={run.status !== "done"} onPress={() => run.status === "done" && deploy(run.plan)}>

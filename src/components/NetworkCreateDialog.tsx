@@ -38,7 +38,7 @@ import {
   type UsedRange,
 } from "../lib/networkCreate";
 import { useNetworks } from "../lib/queries";
-import { Banner, Button, IconButton } from "./ui";
+import { Banner, Button, DialogBody, IconButton } from "./ui";
 
 // i18n-ignore-start: the drivers' own names, as the engines call them
 const DRIVERS: { id: NetworkDriver; label: string }[] = [
@@ -509,13 +509,14 @@ export function NetworkCreateDialog({ isOpen, onClose }: { isOpen: boolean; onCl
               void submit();
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("networkCreateDialog.title", "Create a Network")}
               </Heading>
               <p className="muted">{t("networkCreateDialog.on", "On {{engine}}", { engine: engineName })}</p>
             </div>
 
+            <DialogBody>
             {error && (
               <Banner tone="danger" icon={TriangleExclamationPoint} title={t("networkCreateDialog.failed", "The network wasn't created")}>
                 {error.message}
@@ -772,6 +773,7 @@ export function NetworkCreateDialog({ isOpen, onClose }: { isOpen: boolean; onCl
                 {t("networkCreateDialog.labels.add", "Add Label")}
               </Button>
             </fieldset>
+            </DialogBody>
 
             <div className="dialog-actions">
               <Button onPress={onClose} isDisabled={create.isPending}>

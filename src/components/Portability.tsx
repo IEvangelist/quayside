@@ -515,6 +515,7 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
   const count = (data?.fixes.length ?? 0) - refused.length;
   return (
     <FormDialog
+      size="full"
       isOpen={!!fixes}
       onOpenChange={(open) => !open && onClose()}
       title={fixes && fixes.length > 1 ? t("portability.fix.titleMany", "Make {{count}} changes to {{file}}?", { count: fixes.length, file: fileName(file) }) : t("portability.fix.titleOne", "Change {{file}}?", { file: fileName(file) })}

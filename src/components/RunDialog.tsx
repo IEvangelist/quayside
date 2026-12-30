@@ -21,7 +21,7 @@ import { buildOf, fit as windowsFit, useWindowsHost, windowsContainerPath } from
 import { GpuField, type GpuMode } from "./Gpus";
 import { RefusalBanner } from "./RefusalBanner";
 import { SecretsField, type SecretRow } from "./podman/SecretsField";
-import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
+import { Banner, Button, DialogBody, IconButton, PlayIcon, Segmented } from "./ui";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
@@ -358,7 +358,7 @@ export function RunDialog({
               void submit();
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {edit ? t("run.editTitle", "Edit {{name}}", { name: edit.spec.name ?? "" }) : t("run.title", "Run a Container")}
               </Heading>
@@ -367,6 +367,7 @@ export function RunDialog({
               </p>
             </div>
 
+            <DialogBody>
             {error && (
               <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? t("run.failed.edit", "The changes weren't applied") : t("run.failed.run", "The container didn't start")}>
                 {error.message}
@@ -725,6 +726,7 @@ export function RunDialog({
                 ]}
               />
             </div>
+            </DialogBody>
 
             <div className="dialog-actions">
               <p className="dialog-progress" role="status" aria-live="polite">

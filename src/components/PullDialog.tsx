@@ -11,7 +11,7 @@ import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
 import { validateReference } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
-import { Button, IconButton } from "./ui";
+import { Button, DialogBody, IconButton } from "./ui";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
@@ -169,6 +169,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               {t("pullDialog.title", "Pull an Image")}
             </Heading>
 
+            <DialogBody>
             <TextField
               className="field"
               value={reference}
@@ -271,6 +272,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 onSelect={(tag) => setReference(`${tagRepository}:${tag}`)}
               />
             )}
+            </DialogBody>
             <div className="dialog-actions">
               <Button onPress={onClose}>{t("pullDialog.cancel", "Cancel")}</Button>
               <Button type="submit" variant="primary" icon={Download} isDisabled={!target || !!refusal}>

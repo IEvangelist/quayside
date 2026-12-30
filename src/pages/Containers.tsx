@@ -13,7 +13,7 @@ import { api, engineCli, supportOf, type Container, type ContainerAction, type C
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
-import { T, useLanguage, useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SelectCheckbox, SortableColumn, sortBy, TableFrame, useListState, useSelection } from "../lib/list";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { readJson, writeJson } from "../lib/storage";
@@ -379,7 +379,6 @@ function useCollapsed() {
 
 export function ContainersPage() {
   const t = useT();
-  const { tag } = useLanguage();
   const { data, isPending, error, refetch, isRefetching } = useContainers();
   const anyRunning = (data ?? []).some((c) => c.state === "running");
   const stats = useStats(anyRunning);
@@ -473,11 +472,11 @@ export function ContainersPage() {
       return;
     }
     if (verb === "remove") {
-      const shown = new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(targets.slice(0, 4).map((c) => c.name));
-      const names = targets.length > 4 ? t("containers.bulk.removeNamesMore", "{{names}}, and {{count}} more", { names: shown, count: targets.length - 4 }) : shown;
       const ok = await confirm({
         title: t("containers.bulk.removeTitle", { one: "Remove {{count}} container?", other: "Remove {{count}} containers?" }, { count: targets.length }),
-        body: t("containers.bulk.removeBody", "{{names}}. Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept.", { names }),
+        body: t("containers.bulk.removeLead", "Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept."),
+        items: targets.map((c) => ({ name: c.name, detail: c.image })),
+        itemsLabel: t("containers.bulk.removeItems", "Containers"),
         confirmLabel: t("containers.bulk.removeConfirm", { one: "Remove {{count}} Container", other: "Remove {{count}} Containers" }, { count: targets.length }),
       });
       if (!ok) return;

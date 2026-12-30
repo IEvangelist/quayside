@@ -99,7 +99,7 @@ Saving, loading and importing run in Activity, where you can cancel them.
 
 ## Remove and clean up
 
-**Remove…** asks first and reminds you that you can pull the image again later. An image a container uses can't be removed, so its menu item is disabled and marked *In use*. Removing several selected images lists them in the confirmation and warns that the engine refuses any still in use.
+**Remove…** asks first and reminds you that you can pull the image again later. An image a container uses can't be removed, so its menu item is disabled and marked *In use*. Removing several selected images lists each one with its size. Pinned images and images a container uses stay in that list with the reason, such as *In use by shop-api-1, so it stays*, and aren't removed. If none of the selection can go, a notification says so instead.
 
 **Clean Up** in the header removes images in bulk:
 

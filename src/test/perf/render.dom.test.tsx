@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 /**
  * Render budgets from docs/performance.md, counted as React commits: the Containers page with 200
- * containers commits once per stats sample, and the log viewer taking 1,000 lines a second commits at
- * most once per batch the backend sends (it sends one every 100 ms).
+ * containers commits once per stats sample, the log viewer taking 1,000 lines a second commits at
+ * most once per batch the backend sends (it sends one every 100 ms), and the Volumes page with 200
+ * volumes doesn't commit at all while a confirmation opens over it.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Profiler, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Handler } from "../../../demo/fixtures/handlers";
-import type { Container, ContainerStats, LogLine } from "../../lib/api";
+import type { Container, ContainerStats, LogLine, Volume } from "../../lib/api";
 
 let handlers: Record<string, Handler>;
 let Providers: (props: { children: ReactNode; entry?: string }) => ReactNode;
@@ -27,6 +28,8 @@ async function run(ms: number, step = 100) {
 
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
+// Engines take a moment to answer, so a fetch starting and ending are separate moments, as in the app.
+const later = <T,>(value: T, ms: number) => new Promise<T>((done) => setTimeout(() => done(value), ms));
 
 beforeAll(async () => {
   class Inert {
@@ -86,8 +89,6 @@ describe("render budgets", () => {
     const template = (handlers.containers_list({}) as Container[]).find((c) => c.state === "running")!;
     const many: Container[] = Array.from({ length: 200 }, (_, i) => ({ ...template, id: `${i.toString(16).padStart(4, "0")}${"ab".repeat(30)}`, name: `load-${i}`, composeProject: i < 100 ? "load" : null, composeService: i < 100 ? `svc-${i}` : null }));
     let sample = 0;
-    // Engines take a moment to answer, so a fetch starting and ending are separate moments, as in the app.
-    const later = <T,>(value: T, ms: number) => new Promise<T>((done) => setTimeout(() => done(value), ms));
     handlers.containers_list = () => later(many.map((c) => ({ ...c })), 300);
     handlers.containers_stats = () => {
       sample++;
@@ -122,6 +123,36 @@ describe("render budgets", () => {
     const allowed = 2 * (samples + 2 * lists);
     expect(committed, `${committed} commits of the Containers page for ${samples} stats samples and ${lists} list refreshes; ${allowed} allowed`).toBeLessThanOrEqual(allowed);
     expect(committed, "The Containers page should show every sample").toBeGreaterThanOrEqual(samples);
+  }, 60_000);
+
+  // A dialog locks the page's scroll on <html> while it's open. The table behind must not take that
+  // for a change in text size and render its rows again, which took seconds with hundreds of them.
+  it("doesn't commit the Volumes page while a confirmation for 200 volumes opens over it", async () => {
+    const { VolumesPage } = await import("../../pages/Resources");
+    const many: Volume[] = Array.from({ length: 200 }, (_, i) => ({ name: `${i.toString(16).padStart(4, "0")}${"cd".repeat(30)}`, driver: "local", mountpoint: `/var/lib/docker/volumes/${i}/_data`, createdAt: null }));
+    handlers.volumes_list = () => later(many.map((v) => ({ ...v })), 300);
+    let commits = 0;
+    let atAnswer = -1;
+    // Counted from the read's answer: pressing Delete… is the button's own work.
+    handlers.volumes_used_by = () => later({ [many[0].name]: [{ id: "db", name: "shop-db-1", running: true, destination: "/data", readOnly: false }] }, 120).then((users) => ((atAnswer = commits), users));
+    render(
+      <Providers entry="/volumes">
+        <Profiler id="volumes" onRender={() => void commits++}>
+          <VolumesPage />
+        </Profiler>
+      </Providers>,
+    );
+    await run(2_000, 250);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all volumes" }));
+    await run(500);
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    await run(1_000);
+    await act(() => vi.dynamicImportSettled());
+    await run(500);
+    const dialog = screen.getByRole("alertdialog", { name: "Delete 199 volumes?" });
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(200);
+    expect(atAnswer, "the confirmation reads which volumes are in use").toBeGreaterThanOrEqual(0);
+    expect(commits - atAnswer, `${commits - atAnswer} commits of the Volumes page while the confirmation opened over it`).toBe(0);
   }, 60_000);
 
   // With a query, every line also comes marked with whether it matches, as the backend's view sends

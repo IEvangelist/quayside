@@ -516,6 +516,8 @@
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.25);
   --shadow-swatch: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 1px 2px rgb(0 0 0 / 0.25);
   --shadow-sticky: 0 1px 0 var(--line), 0 10px 18px -16px rgb(0 0 0 / 0.45);
+  /* The soft shade at a dialog body's edge while there's more to scroll that way. */
+  --edge-shade: light-dark(rgb(16 24 32 / 0.14), rgb(0 0 0 / 0.5));
   --shadow-mark-lg: 0 10px 30px -10px color-mix(in oklab, var(--brand-container), transparent 50%), 0 2px 6px rgb(0 0 0 / 0.15);
   --shadow-mark: 0 12px 28px -12px color-mix(in oklab, var(--brand-container), transparent 45%), 0 2px 6px rgb(0 0 0 / 0.12);
   --glow-brand: color-mix(in oklab, var(--brand-container), transparent 93%);

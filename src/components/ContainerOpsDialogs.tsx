@@ -58,7 +58,7 @@ import { useT, type Translate } from "../lib/i18n";
 import { restartPolicyLabel } from "../lib/inspect";
 import { useContainers, useImages, useVolumes } from "../lib/queries";
 import { validateNewReference } from "./ImageActions";
-import { Banner, Button, FormDialog, Segmented, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, FormDialog, Segmented, SkeletonRows } from "./ui";
 
 /**
  * The Rename, Duplicate and Commit dialogs (docs/specs/w1-container-ops.md), loaded the first time
@@ -312,7 +312,7 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
       <Modal className="modal modal-wide">
         <Dialog className="dialog">
           <form className="run-form ops-duplicate" onSubmit={submit} noValidate>
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("containerOpsDialogs.duplicate.title", "Duplicate {{name}}", { name: container.name })}
               </Heading>
@@ -320,6 +320,7 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
                 {plan.data?.image ?? container.image}
               </p>
             </div>
+            <DialogBody>
             {plan.isError && (
               <Banner tone="danger" icon={TriangleExclamationPoint} title={t("containerOpsDialogs.duplicate.readFailed", "Couldn't read {{name}}'s settings", { name: container.name })}>
                 {(plan.error as unknown as EngineErrorPayload).message}
@@ -335,6 +336,7 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
                 onChange={(patch) => setDraft((current) => (current ? { ...current, ...patch } : current))}
               />
             )}
+            </DialogBody>
             <div className="dialog-actions">
               <Button onPress={onClose}>{t("containerOpsDialogs.duplicate.cancel", "Cancel")}</Button>
               <Button type="submit" variant="primary" icon={CopyPlus} isDisabled={!ready}>

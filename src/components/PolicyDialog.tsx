@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useT } from "../lib/i18n";
 import { loadPolicy, policyGroups, policyValue, scopeText, usePolicy, type PolicyIssue } from "../lib/policy";
-import { Button } from "./ui";
+import { Button, DialogBody } from "./ui";
 
 function Skipped({ issues }: { issues: PolicyIssue[] }) {
   const t = useT();
@@ -49,14 +49,14 @@ export function PolicyDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
   const skipped = policy ? [...policy.unknown, ...policy.issues] : [];
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
-      <Modal className="modal modal-wide policy-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="dialog">
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
                 {t("policyDialog.title", "Managed settings")}
               </Heading>
-              <div className="dialog-body policy-body" tabIndex={0} role="region" aria-label={t("policyDialog.keysRegion", "Policy keys")}>
+              <DialogBody className="policy-body" tabIndex={0} role="region" aria-label={t("policyDialog.keysRegion", "Policy keys")}>
                 {!policy || !policy.managed ? (
                   <p>{t("policyDialog.none", "Your organization hasn't set a policy for Quayside on this computer.")}</p>
                 ) : (
@@ -125,7 +125,7 @@ export function PolicyDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
                 )}
                 {skipped.length > 0 && <Skipped issues={skipped} />}
                 {policy && policy.sources.length > 0 && <p className="policy-note">{policy.readMs < 0.1 ? t("policyDialog.readFast", "Read in under 0.1 ms. Quayside reads it again when it starts.") : t("policyDialog.read", "Read in {{ms}} ms. Quayside reads it again when it starts.", { ms: policy.readMs.toFixed(1) })}</p>}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button icon={RefreshCw} isPending={reading} onPress={() => void readAgain()}>
                   {t("policyDialog.readAgain", "Read Again")}

@@ -68,7 +68,7 @@ import {
 } from "../lib/savepoints";
 import { useUi } from "../lib/ui";
 import { Lamp } from "./status";
-import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, FormDialog, IconButton, Segmented, SkeletonRows } from "./ui";
+import { ActionMenu, Banner, Button, ButtonGroup, DialogBody, EmptyState, FormDialog, IconButton, Segmented, SkeletonRows } from "./ui";
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const seconds = (ms: number) => Math.round(ms / 1000);
@@ -241,7 +241,7 @@ export function RestoreDialog({ target, onClose }: { target: RestoreTarget | nul
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              <div className="dialog-body sp-restore">
+              <DialogBody className="sp-restore">
                 {plan.isPending ? (
                   <SkeletonRows rows={2} label={t("savePoints.restore.checking", "Checking what the restore replaces")} />
                 ) : plan.error ? (
@@ -272,7 +272,7 @@ export function RestoreDialog({ target, onClose }: { target: RestoreTarget | nul
                     </Tick>
                   </>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
                   {t("savePoints.restore.cancel", "Cancel")}
@@ -623,6 +623,7 @@ function BackUpDialog({ volume, users, isOpen, onClose }: { volume: string; user
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(o) => !o && onClose()}
+      size="wide"
       title={t("savePoints.backUp.title", "Back Up a Volume")}
       submitLabel={t("savePoints.backUp.submit", "Back Up")}
       onSubmit={() => {
@@ -793,6 +794,7 @@ function ImportDialog({ volume, start, isOpen, onClose }: { volume: string | nul
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(o) => !o && onClose()}
+      size="wide"
       title={t("savePoints.import.title", "Import a Backup")}
       submitLabel={t("savePoints.import.submit", "Import")}
       onSubmit={() => {
@@ -937,6 +939,7 @@ function ScheduleDialog({ volume, users, editing, isOpen, onClose }: { volume: s
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(o) => !o && onClose()}
+      size="wide"
       title={editing ? t("savePoints.schedule.titleEdit", "Change the Schedule") : t("savePoints.schedule.title", "Back Up on a Schedule")}
       submitLabel={editing ? t("savePoints.schedule.save", "Save Schedule") : t("savePoints.schedule.start", "Start Schedule")}
       isPending={pending}
@@ -1253,6 +1256,7 @@ export function AppSavePointDialog({ app, volumes, running, isOpen, onClose }: {
     <FormDialog
       isOpen={isOpen}
       onOpenChange={(o) => !o && onClose()}
+      size="wide"
       title={t("savePoints.app.title", "Take a Save Point of an App")}
       submitLabel={t("savePoints.take.submit", "Take Save Point")}
       onSubmit={() => {

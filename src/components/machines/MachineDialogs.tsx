@@ -38,7 +38,7 @@ import {
   type RestoreMode,
 } from "../../lib/machines";
 import { Lamp } from "../status";
-import { Banner, Button, Segmented } from "../ui";
+import { Banner, Button, DialogBody, Segmented } from "../ui";
 
 export type MachineDialog =
   | { kind: "create"; provider?: Provider }
@@ -252,7 +252,7 @@ function Frame({ isOpen, onClose, title, children, actions, onSubmit }: { isOpen
       <Heading slot="title" className="dialog-title">
         {title}
       </Heading>
-      <div className="dialog-body">{children}</div>
+      <DialogBody>{children}</DialogBody>
       {actions && <div className="dialog-actions">{actions}</div>}
     </>
   );
@@ -262,8 +262,6 @@ function Frame({ isOpen, onClose, title, children, actions, onSubmit }: { isOpen
         <Dialog className="dialog machine-dialog">
           {onSubmit ? (
             <form
-              className="dialog"
-              style={{ padding: 0 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 onSubmit();
@@ -950,7 +948,7 @@ export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: 
           <Heading slot="title" className="dialog-title">
             {t("machineDialogs.delete.title", "Delete {{name}}?", { name: machine.name })}
           </Heading>
-          <div className="dialog-body">
+          <DialogBody>
             <p>
               {machine.provider === "lima"
                 ? disk
@@ -969,7 +967,7 @@ export function DeleteDialog({ isOpen, onClose, machine, onDeleted }: { isOpen: 
                 onChange={setSnapshots}
               />
             )}
-          </div>
+          </DialogBody>
           <div className="dialog-actions">
             <Button autoFocus onPress={onClose}>
               {t("machineDialogs.common.cancel", "Cancel")}

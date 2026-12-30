@@ -32,7 +32,7 @@ import {
 import { T, useT } from "../../lib/i18n";
 import { hostProblem, parseHosts } from "../../lib/sandboxes";
 import { NoResults } from "../NoResults";
-import { Banner, Button, SearchFilter, SkeletonRows } from "../ui";
+import { Banner, Button, DialogBody, SearchFilter, SkeletonRows } from "../ui";
 
 function useDebounced<T>(value: T, ms: number) {
   const [settled, setSettled] = useState(value);
@@ -111,7 +111,7 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
       <Heading slot="title" className="dialog-title">
         {t("gateway.add.browse.title", "Add an MCP Server")}
       </Heading>
-      <div className="dialog-body mcp-add-body">
+      <DialogBody className="mcp-add-body">
         <p className="muted">
           {t(
             "gateway.add.browse.intro",
@@ -176,7 +176,7 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
             {t("gateway.add.browse.more", "More Results")}
           </Button>
         )}
-      </div>
+      </DialogBody>
       <div className="dialog-actions">
         <Button onPress={onClose}>{t("gateway.add.cancel", "Cancel")}</Button>
       </div>
@@ -316,7 +316,7 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
       <Heading slot="title" className="dialog-title">
         {t("gateway.add.review.title", "Add {{title}}", { title })}
       </Heading>
-      <div className="dialog-body mcp-add-body">
+      <DialogBody className="mcp-add-body">
         <div className="mcp-review-about">
           <p className="mcp-review-who">
             <T
@@ -457,7 +457,7 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
             )}
           </>
         )}
-      </div>
+      </DialogBody>
       <div className="dialog-actions">
         <Button icon={ArrowLeft} onPress={onBack}>
           {t("gateway.add.review.back", "Back")}
@@ -476,7 +476,7 @@ export default function AddServerDialog({ taken, onClose }: { taken: string[]; o
   const [picked, setPicked] = useState<CatalogEntry | null>(null);
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
-      <Modal className="modal modal-wide mcp-add-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="dialog mcp-add-dialog">
           {picked ? <Review entry={picked} taken={taken} onBack={() => setPicked(null)} onClose={onClose} /> : <Browse onPick={setPicked} onClose={onClose} />}
         </Dialog>

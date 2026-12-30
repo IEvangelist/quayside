@@ -26,12 +26,13 @@ Why: a dialog is 30rem wide (44rem with `modal-wide`) at every window size, so a
 - Nothing scrolls sideways. Long ids, digests and paths wrap (`overflow-wrap: anywhere`), or show a short form with the whole value in a tooltip and in the accessible name. A code block, diff or log inside a body scrolls sideways on its own; the body never does.
 - A body that scrolls and holds no control is focusable and named after the dialog, so the keyboard can scroll it (axe's `scrollable-region-focusable`).
 - `ConfirmDialog` and `FormDialog` get the structure from `ui.tsx`. Dialogs that build their own `ModalOverlay` use the same classes, or a shared frame component, so no dialog keeps a layout of its own.
+- While a dialog is open, toasts stack from the window's top corner, so a toast never covers its footer. Toasts sit above dialogs, and with wide and full dialogs reaching the bottom right corner, a toast at the bottom covered their primary button.
 
 ## Bulk confirmations
 
 - `ConfirmOptions` takes `items`: what the action affects, one row each, in a list under one sentence that says what happens ("All data in these volumes is deleted. This can't be undone.").
 - A row holds the name in mono, as its short form where one exists (a 12-character id) with the full name in a tooltip, and a quiet detail where it matters (the driver, the size).
-- An item the action will skip says so in its own row ("In use by shop-api-1, so it stays"), instead of a sentence about all of them.
+- An item the action will skip says so in its own row ("In use by shop-api-1, so it stays"), instead of a sentence about all of them. An item it takes at a cost beyond itself says that in its row in warn ink: a part of Quayside's Kubernetes cluster reads "Quayside's Kubernetes cluster can't start without it".
 - The list shows every item. With many, the body scrolls between the header and the buttons. The title keeps the count.
 - Every bulk action from the selection bar uses it: Containers, Images, Volumes, Networks and any other.
 

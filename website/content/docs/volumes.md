@@ -19,6 +19,10 @@ Volumes keep data when the containers that use them are removed or recreated. Th
 
 The filter box matches names, drivers and mount points, and every column sorts. Each row's **More actions** menu, also on right-click, has **Copy Name**, **Take Save Point…**, **Back Up…** and **Delete…**. Deleting asks first, and the engine refuses to delete a volume a container still uses. Select a row to open the volume.
 
+Tick the checkboxes to delete several volumes at once. **Delete…** first checks which containers use each volume, then lists every selected volume, an anonymous volume's 64-character name by its first 12 characters. A volume in use stays in the list with the containers using it, such as *In use by shop-db-1, so it stays*, and isn't deleted. A part of Quayside's Kubernetes cluster that nothing uses is deleted if you go ahead, and its row says the cluster can't start without it. If every selected volume is in use, a notification says so instead.
+
+::shot volumes-bulk-delete | Deleting eight anonymous volumes, with shop_pgdata kept because shop-db-1 uses it
+
 **Create Volume** asks for a name that starts with a letter or number and continues with letters, numbers, `_`, `.` or `-`, up to 128 characters. Mount the new volume with `-v name:/path`, or pick it under Volumes in the [Run a Container](/docs/containers) dialog.
 
 **Remove Unused** lists the anonymous volumes no container uses and deletes them, with their data, once you confirm. Named volumes stay until you delete them, even when nothing uses them, and so do the parts of Quayside's Kubernetes cluster. Every engine works this way in Quayside, though Podman's own `volume prune` also takes named volumes.

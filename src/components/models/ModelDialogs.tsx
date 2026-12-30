@@ -33,7 +33,7 @@ import {
   type Server,
   type TestResult,
 } from "../../lib/models";
-import { Banner, Button } from "../ui";
+import { Banner, Button, DialogBody } from "../ui";
 
 export interface ModelTarget {
   server: Server;
@@ -98,6 +98,7 @@ export function PullModelDialog({ isOpen, targets, initial, onClose }: { isOpen:
             <Heading slot="title" className="dialog-title">
               {t("modelDialogs.pull.title", "Pull a Model")}
             </Heading>
+            <DialogBody>
             {targets.length === 0 ? (
               <p className="muted">
                 {t(
@@ -156,6 +157,7 @@ export function PullModelDialog({ isOpen, targets, initial, onClose }: { isOpen:
                 )}
               </>
             )}
+            </DialogBody>
             <div className="dialog-actions">
               <Button onPress={onClose}>{targets.length === 0 ? t("modelDialogs.close", "Close") : t("modelDialogs.cancel", "Cancel")}</Button>
               {targets.length > 0 && (
@@ -230,7 +232,7 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
               <Heading slot="title" className="dialog-title">
                 <T id="modelDialogs.test.title" message="Test {{model}}" values={{ model: <span className="mono">{target.model.id}</span> }} />
               </Heading>
-              <div className="dialog-body models-test-body">
+              <DialogBody className="models-test-body">
                 <p className="subtle">
                   <T
                     id="modelDialogs.test.intro"
@@ -281,7 +283,7 @@ export function TestModelDialog({ target, canUse, onClose, onUse }: { target: Mo
                     )}
                   </dl>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 {state.phase === "running" ? (
                   <Button icon={CircleStop} onPress={stop}>
@@ -375,7 +377,7 @@ export function UseForAiDialog({ target, onClose }: { target: ModelTarget | null
                 <Heading slot="title" className="dialog-title">
                   <T id="modelDialogs.use.title" message="Use {{model}} for Quayside AI?" values={{ model: <span className="mono">{target.model.id}</span> }} />
                 </Heading>
-                <div className="dialog-body models-use">
+                <DialogBody className="models-use">
                   <p>
                     {t("modelDialogs.use.body", "Diagnose, Explain, the other assists and Ask Quayside send their questions to this model on {{server}}, on this computer.", {
                       server: target.server.name,
@@ -424,7 +426,7 @@ export function UseForAiDialog({ target, onClose }: { target: ModelTarget | null
                     </Banner>
                   ) : null}
                   {view && !view.runtime.installed && !blocked && <p className="subtle">{t("modelDialogs.use.runtime", "AI setup also downloads the Copilot runtime the assists run on, once.")}</p>}
-                </div>
+                </DialogBody>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>
                     {t("modelDialogs.cancel", "Cancel")}

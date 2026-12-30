@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "它们都已在运行",
 			"noneRunning": "它们都未在运行",
-			"removeBody": "{{names}}。正在运行的容器会先停止。每个容器的可写层都会被删除；命名卷和镜像会保留。",
 			"removeConfirm": {
 				"one": "删除 {{count}} 个容器",
 				"other": "删除 {{count}} 个容器"
 			},
-			"removeNamesMore": "{{names}} 以及另外 {{count}} 个",
 			"removeTitle": {
 				"one": "删除 {{count}} 个容器？",
 				"other": "删除 {{count}} 个容器？"
@@ -8594,25 +8592,8 @@
 	"images": {
 		"build": "构建…",
 		"bulk": {
-			"names": "{{names}} 以及另外 {{count}} 个",
 			"remove": {
-				"allPinned": {
-					"description": "请先取消固定。",
-					"title": "无法删除已固定的镜像"
-				},
 				"button": "删除…",
-				"confirmBody": {
-					"inUse": {
-						"one": "引擎会拒绝删除仍在使用的 {{count}} 个镜像。",
-						"other": "引擎会拒绝删除仍在使用的 {{count}} 个镜像。"
-					},
-					"names": "{{names}}。",
-					"pinned": {
-						"one": "{{count}} 个已固定的镜像会保留。",
-						"other": "{{count}} 个已固定的镜像会保留。"
-					},
-					"pullAgain": "你以后可以重新拉取它们。"
-				},
 				"confirmLabel": {
 					"one": "删除 {{count}} 个镜像",
 					"other": "删除 {{count}} 个镜像"
@@ -8645,7 +8626,6 @@
 			},
 			"update": {
 				"button": "更新…",
-				"confirmBody": "{{names}}。Quayside 会拉取每个新镜像，并将之前的镜像保留 7 天，以便你回滚。在你从每个镜像的更新选项卡重新创建容器之前，容器会继续使用当前镜像运行。",
 				"confirmLabel": {
 					"one": "更新 {{count}} 个镜像",
 					"other": "更新 {{count}} 个镜像"
@@ -15446,10 +15426,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}。此卷中的所有数据将被永久删除。此操作无法撤消。正被容器使用的卷无法删除。",
-					"other": "{{names}}。这些卷中的所有数据将被永久删除。此操作无法撤消。正被容器使用的卷无法删除。"
-				},
 				"confirm": {
 					"one": "删除 {{count}} 个卷",
 					"other": "删除 {{count}} 个卷"
@@ -15459,7 +15435,6 @@
 					"other": "已删除 {{count}} 个卷"
 				},
 				"label": "删除…",
-				"more": "{{names}}，以及另外 {{count}} 个",
 				"partial": {
 					"one": "已删除 {{count}} 个卷中的 {{deleted}} 个",
 					"other": "已删除 {{count}} 个卷中的 {{deleted}} 个"

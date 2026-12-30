@@ -1,0 +1,20 @@
+[
+  {
+    "id": "volumes-bulk-delete",
+    "alt": "Delete 8 volumes? over the Volumes page in a 1920 by 1080 window. The sentence All data in these volumes is deleted. This can't be undone. sits above a list of the nine selected volumes: eight anonymous volumes, each shown by the first 12 characters of its 64-character name with the driver local beside it, then shop_pgdata, which says In use by shop-db-1, so it stays. Cancel and the red Delete 8 Volumes button are at the bottom.",
+    "route": "?scenario=dialogs-volumes#/volumes",
+    "steps": [{ "wait": 600 }, { "click": "th.col-select .checkbox-box" }, { "wait": 300 }, { "click": ".selection-bar button:has-text(\"Delete\")" }, { "wait": 600 }],
+    "width": 1920,
+    "height": 1080,
+    "settle": 600
+  },
+  {
+    "id": "volumes-bulk-delete-small",
+    "alt": "The same Delete 8 volumes? confirmation in a 960 by 640 window, the smallest Quayside allows. The dialog is narrower, so shop_pgdata's reason, In use by shop-db-1, so it stays, wraps under its name, and all nine rows fit above Cancel and Delete 8 Volumes.",
+    "route": "?scenario=dialogs-volumes#/volumes",
+    "steps": [{ "wait": 600 }, { "click": "th.col-select .checkbox-box" }, { "wait": 300 }, { "click": ".selection-bar button:has-text(\"Delete\")" }, { "wait": 600 }],
+    "width": 960,
+    "height": 640,
+    "settle": 600
+  }
+]

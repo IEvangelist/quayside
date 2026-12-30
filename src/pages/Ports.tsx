@@ -39,7 +39,7 @@ import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, openPort, type LampSpec } from "../components/status";
-import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows, type MenuAction } from "../components/ui";
+import { ActionMenu, Banner, Button, DialogBody, EmptyState, IconButton, type MenuAction, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
 import { RemoteAddress, RemoteHolder, remoteStatus, useForwarding } from "../components/RemotePorts";
 import { useActivity } from "../lib/activity";
 import { engineCli, engineNames } from "../lib/api";
@@ -1087,7 +1087,7 @@ function CheckPortDialog({ open, initial, endpoints, onClose }: { open: boolean;
           <Heading slot="title" className="dialog-title">
             {t("ports.check.title", "Check a Port")}
           </Heading>
-          <div className="dialog-body ports-check">
+          <DialogBody className="ports-check">
             <form className="ports-check-form" onSubmit={submit} aria-label={t("ports.check.formLabel", "Check a port")}>
               <TextField className="field" value={text} onChange={setText} autoFocus name="port">
                 <Label className="field-label">{t("ports.check.port", "Port")}</Label>
@@ -1131,7 +1131,7 @@ function CheckPortDialog({ open, initial, endpoints, onClose }: { open: boolean;
                 </>
               )}
             </div>
-          </div>
+          </DialogBody>
           <div className="dialog-actions">
             <Button onPress={onClose}>{t("ports.check.close", "Close")}</Button>
           </div>

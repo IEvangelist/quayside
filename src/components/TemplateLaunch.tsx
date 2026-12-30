@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { TemplateIconWell, ConnectionPanel, LaunchSteps } from "./TemplateParts";
-import { Banner, Button, SwitchControl } from "./ui";
+import { Banner, Button, DialogBody, SwitchControl } from "./ui";
 import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
@@ -159,7 +159,7 @@ function LaunchForm({
   }, [plan.data, form, tpl, setForm]);
 
   const head = (
-    <div className="tpl-dialog-head">
+    <div className="dialog-header tpl-dialog-head">
       <TemplateIconWell icon={tpl.icon} />
       <div>
         <Heading slot="title" className="dialog-title">
@@ -174,9 +174,11 @@ function LaunchForm({
     return (
       <div className="run-form">
         {head}
+        <DialogBody>
         <p className="muted" role="status">
           {t("templateLaunch.plan.finding", "Finding a free name and ports on {{engine}}…", { engine: engineNames[engine] })}
         </p>
+        </DialogBody>
       </div>
     );
   }
@@ -184,9 +186,11 @@ function LaunchForm({
     return (
       <div className="run-form">
         {head}
+        <DialogBody>
         <Banner tone="danger" icon={CircleX} title={t("templateLaunch.plan.failed", "Quayside couldn't get {{name}} ready to launch", { name: tpl.name })}>
           {(plan.error as EngineErrorPayload | null)?.message ?? t("templateLaunch.plan.tryAgain", "Try again.")}
         </Banner>
+        </DialogBody>
         <div className="dialog-actions">
           <Button onPress={onClose}>{t("templateLaunch.close", "Close")}</Button>
           <Button variant="primary" onPress={() => void plan.refetch()}>
@@ -237,6 +241,7 @@ function LaunchForm({
       }}
     >
       {head}
+      <DialogBody>
       <p className="tpl-facts">
         <span>{t("templateLaunch.facts.engine", "On {{engine}}", { engine: engineNames[engine] })}</span>
         <span className="mono" translate="no">
@@ -427,6 +432,7 @@ function LaunchForm({
         </div>
       )}
 
+      </DialogBody>
       <div className="dialog-actions">
         <Button onPress={onClose}>{t("templateLaunch.cancel", "Cancel")}</Button>
         <Button type="submit" variant="primary" icon={Play} isDisabled={(tpl.accept && !form.accept) || (submitted && problems.any)}>
@@ -448,7 +454,7 @@ function LaunchProgress({ template: tpl, flight, engine, onRetry, onClose }: { t
   };
   return (
     <div className="run-form">
-      <div className="tpl-dialog-head">
+      <div className="dialog-header tpl-dialog-head">
         <TemplateIconWell icon={tpl.icon} />
         <div>
           <Heading slot="title" className="dialog-title">
@@ -459,6 +465,7 @@ function LaunchProgress({ template: tpl, flight, engine, onRetry, onClose }: { t
           </p>
         </div>
       </div>
+      <DialogBody>
       {flight.status === "succeeded" && launch && (
         <Banner
           tone={launch.ready === false ? "warn" : "ok"}
@@ -482,6 +489,7 @@ function LaunchProgress({ template: tpl, flight, engine, onRetry, onClose }: { t
       )}
       <LaunchSteps flight={flight} />
       {flight.status === "succeeded" && launch && <ConnectionPanel launch={launch} engine={engine} />}
+      </DialogBody>
       <div className="dialog-actions">
         {flight.status === "running" ? (
           <>

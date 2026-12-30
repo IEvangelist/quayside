@@ -212,6 +212,7 @@ export function useAppActions() {
         title: t("apps.appActions.hasFixFirst", { one: "{{app}} has {{count}} problem to fix first", other: "{{app}} has {{count}} problems to fix first" }, { count: problems.length, app: app.name }),
         body: <PreflightProblems name={app.name} findings={report.findings} />,
         confirmLabel: t("apps.appActions.startAnyway", "Start Anyway"),
+        size: "wide",
       });
       if (!ok) return;
     }

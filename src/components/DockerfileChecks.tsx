@@ -315,6 +315,7 @@ export function FixReviewDialog({ check, fixes, onClose, onApplied }: { check: D
   const data: FixPreview | undefined = preview.data;
   return (
     <FormDialog
+      size="full"
       isOpen={!!fixes}
       onOpenChange={(open) => !open && onClose()}
       title={fixes && fixes.length > 1 ? t("dockerfileChecks.fixes.title.several", "Make {{count}} fixes?", { count: fixes.length }) : t("dockerfileChecks.fixes.title.single", "Make this fix?")}

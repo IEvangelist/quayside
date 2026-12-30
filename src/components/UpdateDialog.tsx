@@ -7,7 +7,7 @@ import { formatBytes } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
 import { useUpdates, type ManagedUpdate } from "../lib/updates";
-import { Banner, Button } from "./ui";
+import { Banner, Button, DialogBody } from "./ui";
 
 // Markdown rendering (marked and DOMPurify) isn't needed until there are notes to show.
 const MarkdownView = lazy(() => import("./FilePreview").then((m) => ({ default: m.MarkdownView })));
@@ -81,14 +81,14 @@ export function UpdateDialog() {
 
   return (
     <ModalOverlay className="modal-overlay" isOpen={u.dialogOpen} onOpenChange={u.setDialogOpen} isDismissable={u.status !== "installing"}>
-      <Modal className="modal update-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="dialog update-dialog" aria-describedby="update-versions">
           {({ close }) => (
             <>
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              <div className="dialog-body update-body">
+              <DialogBody className="update-body">
                 <p id="update-versions" className="update-versions">
                   <span className="update-version num">{info.currentVersion}</span>
                   <ArrowRight size={14} aria-label={t("updateDialog.versions.to", "to")} />
@@ -152,7 +152,7 @@ export function UpdateDialog() {
                     {u.error.detail ?? t("updateDialog.error.nothingInstalled", "Nothing was installed; you're still on {{version}}.", { version: info.currentVersion })}
                   </Banner>
                 )}
-              </div>
+              </DialogBody>
               {u.managed ? (
                 <ManagedActions managed={u.managed} close={close} />
               ) : (

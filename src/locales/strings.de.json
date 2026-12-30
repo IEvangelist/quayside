@@ -3743,12 +3743,10 @@
 		"bulk": {
 			"allRunning": "Alle laufen bereits",
 			"noneRunning": "Keiner davon läuft",
-			"removeBody": "{{names}}. Laufende werden zuerst beendet. Der beschreibbare Layer jedes Containers wird gelöscht; benannte Volumes und Images bleiben erhalten.",
 			"removeConfirm": {
 				"one": "{{count}} Container entfernen",
 				"other": "{{count}} Container entfernen"
 			},
-			"removeNamesMore": "{{names}} und {{count}} weitere",
 			"removeTitle": {
 				"one": "{{count}} Container entfernen?",
 				"other": "{{count}} Container entfernen?"
@@ -8594,25 +8592,8 @@
 	"images": {
 		"build": "Erstellen…",
 		"bulk": {
-			"names": "{{names}} und {{count}} weitere",
 			"remove": {
-				"allPinned": {
-					"description": "Heben Sie zuerst die Anheftung auf.",
-					"title": "Angeheftete Images können nicht entfernt werden"
-				},
 				"button": "Entfernen…",
-				"confirmBody": {
-					"inUse": {
-						"one": "{{count}} noch verwendetes Image wird von der Engine abgelehnt.",
-						"other": "{{count}} noch verwendete Images werden von der Engine abgelehnt."
-					},
-					"names": "{{names}}.",
-					"pinned": {
-						"one": "{{count}} angeheftetes Image bleibt.",
-						"other": "{{count}} angeheftete Images bleiben."
-					},
-					"pullAgain": "Sie können sie später erneut pullen."
-				},
 				"confirmLabel": {
 					"one": "{{count}} Image entfernen",
 					"other": "{{count}} Images entfernen"
@@ -8645,7 +8626,6 @@
 			},
 			"update": {
 				"button": "Aktualisieren…",
-				"confirmBody": "{{names}}. Quayside pullt jedes neue Image und behält das vorherige 7 Tage lang, damit Sie ein Rollback durchführen können. Container laufen mit dem aktuellen Image weiter, bis Sie sie auf der Registerkarte Updates des jeweiligen Images neu erstellen.",
 				"confirmLabel": {
 					"one": "{{count}} Image aktualisieren",
 					"other": "{{count}} Images aktualisieren"
@@ -15447,10 +15427,6 @@
 		},
 		"volumes": {
 			"bulkDelete": {
-				"body": {
-					"one": "{{names}}. Alle Daten in diesem Volume werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden. Volumes, die ein Container verwendet, können nicht gelöscht werden.",
-					"other": "{{names}}. Alle Daten in diesen Volumes werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden. Volumes, die ein Container verwendet, können nicht gelöscht werden."
-				},
 				"confirm": {
 					"one": "{{count}} Volume löschen",
 					"other": "{{count}} Volumes löschen"
@@ -15460,7 +15436,6 @@
 					"other": "{{count}} Volumes gelöscht"
 				},
 				"label": "Löschen…",
-				"more": "{{names}} und {{count}} weitere",
 				"partial": {
 					"one": "{{deleted}} von {{count}} Volume gelöscht",
 					"other": "{{deleted}} von {{count}} Volumes gelöscht"

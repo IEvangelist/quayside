@@ -9,7 +9,7 @@ import { useActiveKind } from "../lib/engine";
 import { T, useT } from "../lib/i18n";
 import { applyStep, sandboxApi, sandboxesKey, useSandboxPresets, type RunStep } from "../lib/sandboxes";
 import { ReachList, StartSteps } from "./SandboxParts";
-import { Banner, Button, PlayIcon } from "./ui";
+import { Banner, Button, DialogBody, PlayIcon } from "./ui";
 
 type Phase = { kind: "review" } | { kind: "running" } | { kind: "done"; installError: string | null } | { kind: "failed"; message: string };
 
@@ -81,7 +81,7 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
           <Heading slot="title" className="dialog-title">
             {title}
           </Heading>
-          <div className="dialog-body">
+          <DialogBody>
             {phase.kind === "review" ? (
               <>
                 <p className="muted">
@@ -117,7 +117,7 @@ export function ReviewDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: 
                 )}
               </>
             )}
-          </div>
+          </DialogBody>
           <div className="dialog-actions">
             {phase.kind === "review" &&
               (sandbox.needsReview ? (

@@ -5,7 +5,7 @@ import { api, engineNames, type McpDecision, type McpPrompt, type McpPromptServe
 import { T, useT } from "../lib/i18n";
 import { timeLimitsApi, type TimeLimit } from "../lib/timeLimits";
 import { TimeLimitWarning } from "./TimeLimit";
-import { Button } from "./ui";
+import { Button, DialogBody } from "./ui";
 /** Only file edits show a diff, so it loads when one does. */
 const DiffView = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.DiffView })));
 const FileDiffs = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.FileDiffs })));
@@ -124,7 +124,7 @@ export function McpConfirmDialog({
               <Heading slot="title" className="dialog-title">
                 {current.title}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 <p className="mcp-confirm-who">
                   <Bot size={16} aria-hidden="true" />
                   <span>
@@ -160,8 +160,8 @@ export function McpConfirmDialog({
                 {queue.length > 1 && (
                   <p className="mcp-confirm-note">{t("mcp.confirm.waiting", { one: "{{count}} more waiting after this one.", other: "{{count}} more waiting after this one." }, { count: queue.length - 1 })}</p>
                 )}
-                <TimeLimitWarning limit={current} onMoreTime={moreTime} />
-              </div>
+              </DialogBody>
+              <TimeLimitWarning limit={current} onMoreTime={moreTime} />
               <div className="dialog-actions">
                 <Button autoFocus isDisabled={busy} onPress={() => void answer("deny")}>
                   {t("mcp.confirm.deny", "Deny")}

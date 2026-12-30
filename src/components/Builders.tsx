@@ -12,7 +12,7 @@ import { t, useT } from "../lib/i18n";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { Lamp, type LampSpec } from "./status";
-import { ActionMenu, Button, SkeletonRows } from "./ui";
+import { ActionMenu, Button, DialogBody, SkeletonRows } from "./ui";
 
 /** The dialog loads when someone opens it. */
 const BuilderCreateDialog = lazy(() => import("./BuilderCreateDialog").then((m) => ({ default: m.BuilderCreateDialog })));
@@ -94,7 +94,7 @@ export function BuilderInspect({ builder, onClose }: { builder: Builder | null; 
         <Dialog className="dialog bk-detail">
           {b && (
             <>
-              <div>
+              <div className="dialog-header">
                 <Heading slot="title" className="dialog-title mono" translate="no">
                   {b.name}
                 </Heading>
@@ -103,6 +103,7 @@ export function BuilderInspect({ builder, onClose }: { builder: Builder | null; 
                   <span className="subtle">{[builderDetail(b), b.current && t("builders.inspect.inUse", "in use"), lastBuilt(b)].filter(Boolean).join(" · ")}</span>
                 </p>
               </div>
+              <DialogBody className="bk-detail-body">
               {ownedByContext(b) && <p className="subtle">{t("builders.inspect.ownedByContext", "This builder belongs to a Docker context, so it runs as long as its engine does and can't be stopped or removed on its own.")}</p>}
               {(b.details ?? []).map((n) => (
                 <section key={n.name} className="bk-pairs" aria-label={t("builders.inspect.node", "Node {{name}}", { name: n.name })}>
@@ -165,6 +166,7 @@ export function BuilderInspect({ builder, onClose }: { builder: Builder | null; 
                   </dl>
                 </section>
               ))}
+              </DialogBody>
               <div className="dialog-actions">
                 <Button variant="primary" onPress={onClose}>
                   {t("builders.inspect.close", "Close")}

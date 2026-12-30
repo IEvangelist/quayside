@@ -51,7 +51,7 @@ import { DiffView } from "./ai/DiffView";
 import { CodeView } from "./FilePreview";
 import { NoResults } from "./NoResults";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, IconButton, Segmented, SwitchControl } from "./ui";
+import { Banner, Button, DialogBody, IconButton, Segmented, SwitchControl } from "./ui";
 
 /**
  * Changing Helm releases (docs/kubernetes.md#helm): upgrading, rolling back and installing, each
@@ -378,7 +378,7 @@ function ValuesEditor({ chart, version, values, onChange, onValidity }: { chart:
 function HelmModal({ label, children, onClose }: { label: string; children: ReactNode; onClose: () => void }) {
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
-      <Modal className="modal modal-wide helm-modal">
+      <Modal className="modal modal-full">
         <Dialog className="dialog" aria-label={label}>
           {children}
         </Dialog>
@@ -432,7 +432,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
             if (chart && version && valid !== false) review();
           }}
         >
-          <div>
+          <div className="dialog-header">
             <Heading slot="title" className="dialog-title">
               {title}
             </Heading>
@@ -448,6 +448,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
               )}
             </p>
           </div>
+          <DialogBody>
           <TextField className="field" value={typed ?? suggested} onChange={setTyped} autoFocus={!suggested}>
             <Label className="field-label">{t("helmDialogs.chart.label", "Chart")}</Label>
             <Input className="input mono" spellCheck={false} placeholder={t("helmDialogs.upgrade.chartPlaceholder", "{{repoChart}}, {{oci}} or a URL", { repoChart: "repo/chart", oci: "oci://…" })} />
@@ -457,6 +458,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
           </TextField>
           {chart && <VersionSelect chart={chart} value={version} onChange={setVersion} current={release.chartVersion} />}
           {chart && version && <ValuesEditor chart={chart} version={version} values={values} onChange={setValues} onValidity={setValid} />}
+          </DialogBody>
           <div className="dialog-actions">
             <Button onPress={onClose}>{t("helmDialogs.cancel", "Cancel")}</Button>
             <Button type="submit" variant="primary" isDisabled={!chart || !version || valid === false}>
@@ -466,7 +468,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
         </form>
       ) : (
         <div className="run-form">
-          <div>
+          <div className="dialog-header">
             <Heading slot="title" className="dialog-title">
               {t("helmDialogs.upgrade.reviewTitle", "Review the upgrade of {{name}}", { name: release.name })}
             </Heading>
@@ -482,6 +484,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
               )}
             </p>
           </div>
+          <DialogBody>
           <PreviewPane
             run={preview.run}
             label={t("helmDialogs.upgrade.diffLabel", "What upgrading {{name}} changes", { name: release.name })}
@@ -489,6 +492,7 @@ export function HelmUpgradeDialog({ context, release, onClose }: { context: stri
             onCancel={() => setStep("edit")}
             onRetry={review}
           />
+          </DialogBody>
           <div className="dialog-actions">
             <Button
               variant="quiet"
@@ -543,12 +547,13 @@ export function HelmRollbackDialog({ context, release, revision, onClose }: { co
   return (
     <HelmModal label={title} onClose={onClose}>
       <div className="run-form">
-        <div>
+        <div className="dialog-header">
           <Heading slot="title" className="dialog-title">
             {title}
           </Heading>
           <p className="muted">{t("helmDialogs.rollback.intro", "Helm makes a new revision with an earlier one's chart and values. Revision {{revision}} stays in the history.", { revision: String(release.revision) })}</p>
         </div>
+        <DialogBody>
         <RadioGroup className="choice-list helm-revisions" value={to === null ? null : String(to)} onChange={(v) => setTo(Number(v))} aria-label={t("helmDialogs.rollback.revisions", "Revision to roll back to")}>
           {earlier.map((h) => (
             <Radio key={h.revision} value={String(h.revision)} className="choice helm-revision">
@@ -578,6 +583,7 @@ export function HelmRollbackDialog({ context, release, revision, onClose }: { co
         ) : preview.data ? (
           <ObjectDiffs objects={preview.data.objects} label={t("helmDialogs.rollback.diffLabel", "What rolling back to revision {{revision}} changes", { revision: String(to) })} />
         ) : null}
+        </DialogBody>
         <div className="dialog-actions">
           <Button onPress={onClose}>{t("helmDialogs.cancel", "Cancel")}</Button>
           <Button
@@ -706,6 +712,7 @@ function FindChart({ onPick, onClose }: { onPick: (p: Picked) => void; onClose: 
       <Heading slot="title" className="dialog-title">
         {t("helmDialogs.install.title", "Install a chart")}
       </Heading>
+      <DialogBody>
       <TextField className="field" value={term} onChange={setTerm} autoFocus>
         <Label className="field-label">{t("helmDialogs.chart.label", "Chart")}</Label>
         <div className="pull-search">
@@ -729,6 +736,7 @@ function FindChart({ onPick, onClose }: { onPick: (p: Picked) => void; onClose: 
           />
         </div>
       )}
+      </DialogBody>
       <div className="dialog-actions">
         <Button onPress={onClose}>{t("helmDialogs.cancel", "Cancel")}</Button>
         <Button type="submit" variant="primary" isDisabled={!reference}>
@@ -829,7 +837,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
             if (ready && version && !nameProblem && ns.trim() && valid !== false) review();
           }}
         >
-          <div>
+          <div className="dialog-header">
             <Heading slot="title" className="dialog-title">
               <T id="helmDialogs.install.heading" message="Install {{name}}" values={{ name: <span className="mono">{picked.name}</span> }} />
             </Heading>
@@ -838,6 +846,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
               {picked.description ? `: ${picked.description}` : ""}
             </p>
           </div>
+          <DialogBody>
           {picked.repo && <RepoNeeded repo={picked.repo} onReady={onRepoReady} />}
           <div className="helm-install-names">
             <TextField className="field" value={name} onChange={setName} isInvalid={!!name && !!nameProblem}>
@@ -858,6 +867,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
           </div>
           {ready && <VersionSelect chart={picked.chart} value={version} onChange={setVersion} />}
           {ready && version && <ValuesEditor chart={picked.chart} version={version} values={values} onChange={setValues} onValidity={setValid} />}
+          </DialogBody>
           <div className="dialog-actions">
             <Button variant="quiet" icon={ArrowLeft} onPress={() => setStep("find")}>
               {t("helmDialogs.back", "Back")}
@@ -871,7 +881,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
         </form>
       ) : (
         <div className="run-form">
-          <div>
+          <div className="dialog-header">
             <Heading slot="title" className="dialog-title">
               {t("helmDialogs.install.reviewTitle", "Review installing {{name}}", { name })}
             </Heading>
@@ -891,6 +901,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
               />
             </p>
           </div>
+          <DialogBody>
           <PreviewPane
             run={preview.run}
             label={t("helmDialogs.install.diffLabel", "What installing {{name}} makes", { name })}
@@ -898,6 +909,7 @@ export function HelmInstallDialog({ context, namespace, onClose }: { context: st
             onCancel={() => setStep("edit")}
             onRetry={review}
           />
+          </DialogBody>
           <div className="dialog-actions">
             <Button
               variant="quiet"
@@ -967,12 +979,13 @@ export function HelmReposDialog({ onClose }: { onClose: () => void }) {
   return (
     <HelmModal label={title} onClose={onClose}>
       <div className="run-form">
-        <div>
+        <div className="dialog-header">
           <Heading slot="title" className="dialog-title">
             {title}
           </Heading>
           <p className="muted">{t("helmDialogs.repos.intro", "Where Helm finds charts by {{repoChart}}. Charts in OCI registries need none.", { repoChart: "repo/chart" })}</p>
         </div>
+        <DialogBody>
         {repos.isPending ? (
           <p className="subtle" role="status">
             {t("helmDialogs.repos.reading", "Reading Helm's repositories…")}
@@ -1023,6 +1036,7 @@ export function HelmReposDialog({ onClose }: { onClose: () => void }) {
             <span className="helm-error">{error}</span>
           </Banner>
         )}
+        </DialogBody>
         <div className="dialog-actions">
           <Button
             variant="quiet"

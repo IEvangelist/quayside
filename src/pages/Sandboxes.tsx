@@ -11,7 +11,7 @@ import { ReviewDialog, useStartSandbox, useStopSandbox } from "../components/San
 import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, type LampSpec } from "../components/status";
-import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { ActionMenu, Banner, Button, DialogBody, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxIsolation, type SandboxLimits } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -447,7 +447,7 @@ function NewSandboxDialog({
               else void submit();
             }}
           >
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
@@ -456,6 +456,7 @@ function NewSandboxDialog({
                 {step === "pick" ? t("sandboxes.new.pickHint", "Start from an agent, a devcontainer.json or nothing.") : t("sandboxes.new.reviewHint", "You review what it can reach before it starts.")}
               </p>
             </div>
+            <DialogBody>
             {step === "pick" ? (
               presets.isPending ? (
                 <SkeletonRows rows={3} label={t("sandboxes.new.loadingPresets", "Reading the agent presets")} />
@@ -723,6 +724,7 @@ function NewSandboxDialog({
                 )}
               </>
             )}
+            </DialogBody>
             <div className="dialog-actions">
               {step === "details" && (
                 <Button variant="quiet" onPress={() => setStep("pick")} isDisabled={pending}>
@@ -799,7 +801,7 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
           <Heading slot="title" className="dialog-title">
             {t("sandboxes.handOff.title", "Hand {{name}} to an Agent", { name: sandbox.name })}
           </Heading>
-          <div className="dialog-body sandbox-handoff">
+          <DialogBody className="sandbox-handoff">
             <p className="muted">
               {t(
                 "sandboxes.handOff.intro",
@@ -848,7 +850,7 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
                 {t("sandboxes.handOff.changesHint", "Allow Changes lets the agent start, stop, open ports and run commands without a dialog. It applies to this sandbox only.")}
               </Text>
             </div>
-          </div>
+          </DialogBody>
           <div className="dialog-actions">
             {sandbox.agent && (
               <Button variant="danger" onPress={() => void revoke()}>

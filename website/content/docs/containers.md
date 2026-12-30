@@ -56,7 +56,7 @@ Type in the filter box (<kbd>Ctrl</kbd> <kbd>F</kbd>) to match containers by nam
 
 Tick a row's checkbox, or press <kbd>Space</kbd> on a focused row, to select it. The checkbox in a table's header selects every container in that table. A bar appears at the bottom of the page with **Start**, **Stop**, **Restart** and **Remove…** for the selection, and <kbd>Esc</kbd> clears it.
 
-Each bulk action skips containers it doesn't apply to, so **Start** leaves running containers alone. **Remove…** names the containers and asks first, then stops the running ones before removing them. If some fail, the notification lists each with the engine's error.
+Each bulk action skips containers it doesn't apply to, so **Start** leaves running containers alone. **Remove…** lists the selected containers, one row each with its image, and asks first, then stops the running ones before removing them. If some fail, the notification lists each with the engine's error.
 
 ::engines Start, stop, restart
 

@@ -47,6 +47,8 @@ The app comes from the label Compose puts on everything it makes, `com.docker.co
 
 Removing one of the cluster's networks by hand asks first, and says that Quayside's Kubernetes cluster uses it and can't start without it. **Repair** on the [Kubernetes page](/docs/kubernetes) makes it again.
 
+Tick the checkboxes in the list to remove several networks at once. The confirmation lists each selected network with its driver. Built-in networks and networks with containers connected stay in that list with the reason, and aren't removed.
+
 ## Creating a network
 
 **Create Network** in the page header, or **Create a Network…** in the command palette, asks for a name and the network's options. Only the name is needed: leave the rest and you get a bridge network on a subnet the engine picks, where containers reach each other by name.

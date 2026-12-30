@@ -59,7 +59,7 @@ import { useUi } from "../lib/ui";
 import { JsonView } from "./Inspect";
 import { LockTag } from "./LockTag";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, FormDialog } from "./ui";
+import { Banner, Button, DialogBody, FormDialog } from "./ui";
 
 // ───────────── Registries ─────────────
 
@@ -304,14 +304,17 @@ function PreviewDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange
   const preview = useQuery({ queryKey: [...ORG_KEY, "preview"], queryFn: orgApi.previewReport, enabled: isOpen, staleTime: 0, gcTime: 0 });
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
-      <Modal className="modal modal-wide org-preview-modal">
+      <Modal className="modal modal-wide">
         <Dialog className="dialog org-preview">
           {({ close }) => (
             <>
+              <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {t("organization.preview.title", "The Next Report")}
               </Heading>
               <p className="muted">{t("organization.preview.intro", "Exactly what Quayside would send now, as OpenTelemetry metrics. Nothing is sent from here.")}</p>
+              </div>
+              <DialogBody>
               {preview.isPending ? (
                 <p className="subtle" role="status">
                   <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {t("organization.preview.gathering", "Gathering…")}
@@ -325,6 +328,7 @@ function PreviewDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange
                   <JsonView value={preview.data} label={t("organization.preview.json", "The next report")} copied={t("organization.reporting.copied", "Copied the report as JSON")} />
                 </div>
               )}
+              </DialogBody>
               <div className="dialog-actions">
                 <Button onPress={close}>{t("organization.preview.close", "Close")}</Button>
               </div>
@@ -649,6 +653,7 @@ function CreateBundleDialog({
     <FormDialog
       isOpen={isOpen}
       onOpenChange={close}
+      size="wide"
       title={t("organization.bundles.create.title", "Create an Offline Bundle")}
       submitLabel={t("organization.bundles.create.submit", "Create Bundle…")}
       onSubmit={submit}
@@ -823,6 +828,7 @@ function InstallBundleDialog({ isOpen, onOpenChange, engine }: { isOpen: boolean
     <FormDialog
       isOpen={isOpen}
       onOpenChange={close}
+      size="wide"
       title={t("organization.bundles.install.title", "Install from an Offline Bundle")}
       submitLabel={t("organization.bundles.install.submit", "Install")}
       onSubmit={install}

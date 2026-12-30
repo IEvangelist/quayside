@@ -29,7 +29,7 @@ import {
 } from "../../lib/logalerts";
 import { logQueryApi, type QueryError, type QueryScope } from "../../lib/logquery";
 import { Lamp } from "../status";
-import { Button, IconButton, Segmented } from "../ui";
+import { Button, DialogBody, IconButton, Segmented } from "../ui";
 import { QueryField } from "./QueryField";
 
 export type { AlertTarget } from "../../lib/logalerts";
@@ -249,6 +249,7 @@ function Editor({
         void save();
       }}
     >
+      <DialogBody>
       <TextField className="field" value={e.name} onChange={(name) => set({ name })} maxLength={80} autoFocus isRequired>
         <Label className="field-label">{t("logs.alerts.editor.name.label", "Name")}</Label>
         <Input className="input" placeholder={t("logs.alerts.editor.name.placeholder", "Checkout errors")} autoComplete="off" />
@@ -377,6 +378,7 @@ function Editor({
           {error}
         </p>
       )}
+      </DialogBody>
       <div className="dialog-actions alert-editor-actions">
         <Button onPress={onCancel}>{t("logs.alerts.editor.back", "Back to Rules")}</Button>
         <Button type="submit" variant="primary" isDisabled={!ready} isPending={saving}>
@@ -601,6 +603,7 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
                 />
               ) : (
                 <>
+                  <DialogBody>
                   <p className="alert-rules-lead">
                     <Lead target={target} />
                   </p>
@@ -630,6 +633,7 @@ export default function AlertRules({ target, view, query, onClose }: { target: A
                       ))}
                     </ul>
                   )}
+                  </DialogBody>
                   <div className="dialog-actions">
                     <Button onPress={close}>{t("logs.alerts.close", "Close")}</Button>
                     <Button variant="primary" icon={Plus} autoFocus={rules.length === 0} onPress={() => setEditing(fresh(startQuery))}>

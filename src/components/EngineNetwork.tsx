@@ -25,7 +25,7 @@ import { DiffView } from "./ai/DiffView";
 import { CopyButton } from "./DetailLayout";
 import { LockNote } from "./NetworkSettings";
 import { Lamp, type LampSpec } from "./status";
-import { Button, ConfirmDialog, IconButton, SwitchControl } from "./ui";
+import { Button, ConfirmDialog, DialogBody, IconButton, SwitchControl } from "./ui";
 
 /** An engine's lamp, per the Lamp Rule: a shape and a word. */
 export function engineLamp(row: ApplyRow | undefined, checking: boolean): LampSpec {
@@ -153,7 +153,7 @@ export function EngineApplyDialog({
               <Heading slot="title" className="dialog-title">
                 {t("engineNetwork.applyDialog.title", "Apply to {{name}}?", { name: row.name })}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 <p className="muted">
                   {asRoot
                     ? t("engineNetwork.applyDialog.intro.asRoot", "Quayside makes these changes as root. Nothing changes until you apply.")
@@ -185,7 +185,7 @@ export function EngineApplyDialog({
                     {error}
                   </p>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={!!busy}>
                   {t("engineNetwork.applyDialog.cancel", "Cancel")}

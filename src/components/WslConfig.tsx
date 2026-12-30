@@ -10,7 +10,7 @@ import { BREAKDOWN_KEY, CONFIG_KEY, changeOf, draftOf, listText, memoryText, onW
 import { Choice, NumberChoice } from "../settings/controls";
 import type { SettingRow } from "../settings/types";
 import { DiffView } from "./ai/DiffView";
-import { Button, SkeletonRows, SwitchControl } from "./ui";
+import { Button, DialogBody, SkeletonRows, SwitchControl } from "./ui";
 
 const GIB = 2 ** 30;
 
@@ -196,7 +196,7 @@ function ConfigReview({ change, onClose, onSaved }: { change: ConfigChange; onCl
               <Heading slot="title" className="dialog-title">
                 {t("wslConfig.review.title", "Save .wslconfig?")}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 {preview.isPending ? (
                   <SkeletonRows rows={3} label={t("wslConfig.review.loading", "Working out the change")} />
                 ) : preview.error ? (
@@ -230,7 +230,7 @@ function ConfigReview({ change, onClose, onSaved }: { change: ConfigChange; onCl
                     {error}
                   </p>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={save.isPending}>
                   {t("wslConfig.cancel", "Cancel")}
@@ -281,7 +281,7 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
               <Heading slot="title" className="dialog-title">
                 {t("wslConfig.restart.title", "Restart WSL?")}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 {plan.isPending ? (
                   <SkeletonRows rows={2} label={t("wslConfig.restart.loading", "Finding what's running")} />
                 ) : plan.error ? (
@@ -307,7 +307,7 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
                     )}
                   </>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close}>
                   {t("wslConfig.cancel", "Cancel")}

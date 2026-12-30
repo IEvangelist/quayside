@@ -71,7 +71,7 @@ import { useContainers } from "../../lib/queries";
 import { useUi } from "../../lib/ui";
 import { CodeView, textHash } from "../FilePreview";
 import { containerLamp, Lamp } from "../status";
-import { Banner, Button, FormDialog, IconButton, Segmented, SkeletonRows } from "../ui";
+import { Banner, Button, cx, DialogBody, type DialogSize, FormDialog, IconButton, modalClass, Segmented, SkeletonRows } from "../ui";
 
 /**
  * Podman's dialogs (docs/specs/w2-podman-extras.md), loaded the first time one opens. Each reads
@@ -166,20 +166,20 @@ function Problems({ title, list }: { title: string; list: string[] }) {
   );
 }
 
-/** A wide dialog whose buttons stay in view while its body scrolls. */
-function WideDialog({ title, sub, onClose, onSubmit, children, actions, className }: { title: string; sub?: ReactNode; onClose: () => void; onSubmit: (e: FormEvent) => void; children: ReactNode; actions: ReactNode; className?: string }) {
+/** A dialog whose buttons stay in view while its body scrolls: wide, or full for YAML. */
+function WideDialog({ title, sub, onClose, onSubmit, children, actions, className, size = "wide" }: { title: string; sub?: ReactNode; onClose: () => void; onSubmit: (e: FormEvent) => void; children: ReactNode; actions: ReactNode; className?: string; size?: DialogSize }) {
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
-      <Modal className={`modal modal-wide ${className ?? ""}`}>
+      <Modal className={cx(modalClass(size), className)}>
         <Dialog className="dialog">
           <form className="run-form podman-form" onSubmit={onSubmit} noValidate>
-            <div>
+            <div className="dialog-header">
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
               {sub && <p className="muted podman-sub">{sub}</p>}
             </div>
-            {children}
+            <DialogBody>{children}</DialogBody>
             <div className="dialog-actions">{actions}</div>
           </form>
         </Dialog>
@@ -254,6 +254,7 @@ function PlayDialog({ engine, initial, onClose }: Props & { initial?: string }) 
     <WideDialog
       title={t("podmanDialogs.play.title", "Play Kubernetes YAML")}
       className="podman-play"
+      size="full"
       sub={t(
         "podmanDialogs.play.description",
         "Podman runs Pods, Deployments, DaemonSets and Jobs as pods, with the volumes, ConfigMaps and Secrets they use. Quayside reads the YAML first and says what it makes; nothing runs until you press Play.",
@@ -488,6 +489,7 @@ function GenerateDialog({ engine, names, title, onClose }: Props & { names: stri
       // i18n-ignore: a command
       sub={t("podmanDialogs.generate.description", "What {{command}} writes, to keep, share or play on another computer or a cluster.", { command: "podman kube generate" })}
       className="podman-generate"
+      size="full"
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();

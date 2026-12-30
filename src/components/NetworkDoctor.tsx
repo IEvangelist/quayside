@@ -69,7 +69,7 @@ import { EngineApplyDialog } from "./EngineNetwork";
 import { StepRow, stepLamp } from "./NetDiag";
 import { Snippet } from "./Snippet";
 import { Lamp } from "./status";
-import { Banner, Button, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, SkeletonRows } from "./ui";
 
 /** A container the doctor can start from. */
 export interface DoctorSource {
@@ -611,7 +611,7 @@ function ApprovalDialog({
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              <div className="dialog-body">
+              <DialogBody>
                 <p className="muted">{t("networkDoctor.approval.intro", "{{intro}} Nothing changes until you approve.", { intro })}</p>
                 {children}
                 <ol className="engine-changes" aria-label={t("networkDoctor.approval.changes", "What will change")}>
@@ -630,7 +630,7 @@ function ApprovalDialog({
                     {error}
                   </p>
                 )}
-              </div>
+              </DialogBody>
               <div className="dialog-actions">
                 <Button autoFocus onPress={close} isDisabled={busy}>
                   {t("networkDoctor.cancel", "Cancel")}

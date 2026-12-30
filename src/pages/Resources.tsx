@@ -1,11 +1,11 @@
 import { Bookmark, Copy, DatabaseBackup, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button as AriaButton, Cell, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
-import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter, Segmented } from "../components/ui";
+import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter, Segmented, type IconType } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
 import { NetworkMap } from "../components/Graphs";
 import { TraceDialog } from "../components/NetDiag";
@@ -18,13 +18,14 @@ import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelec
 import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContainers, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { containersQuery, useContainers, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { inShownOrder, networkItems, volumeItems } from "../lib/dialogs";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { NetworkCreateDialog } from "../components/NetworkCreateDialog";
 import { OriginSub, clusterWarning, originTarget } from "../components/ResourceOrigin";
-import { isAnonymous, networkOrigin, shortVolumeName, unusedNetworks, unusedVolumes, useVolumesUsedBy, volumeOrigin } from "../lib/leftovers";
+import { isAnonymous, leftoversApi, networkOrigin, shortVolumeName, unusedNetworks, unusedVolumes, useVolumesUsedBy, volumeOrigin } from "../lib/leftovers";
 
 function volumeColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
@@ -39,6 +40,7 @@ function volumeColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: str
 
 function networkColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
+    { id: "select", label: t("resources.networks.columns.select", "Select"), className: "col-select", fixed: true },
     { id: "name", label: t("resources.networks.columns.name", "Name"), className: "", min: 140, max: 320, grow: 1 },
     { id: "driver", label: t("resources.networks.columns.driver", "Driver"), className: "col-driver", min: 72, hide: 2 },
     { id: "flags", label: t("resources.networks.columns.access", "Access"), className: "col-flags", min: 96, max: 220, hide: 3 },
@@ -84,6 +86,20 @@ function NameField({ noun, value, onChange, error, description }: { noun: string
   );
 }
 
+/**
+ * A selection bar button whose action reads something before it asks to confirm. It shows it's
+ * busy itself, so a list of hundreds behind it doesn't render again while it waits.
+ */
+function ReadingButton({ icon, isPending, onPress, children }: { icon: IconType; isPending: boolean; onPress: (reading: (busy: boolean) => void) => Promise<void>; children: ReactNode }) {
+  const [reading, setReading] = useState(false);
+  const busy = isPending || reading;
+  return (
+    <Button size="sm" icon={icon} isPending={busy} isDisabled={busy} onPress={() => void onPress(setReading)}>
+      {children}
+    </Button>
+  );
+}
+
 export function VolumesPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -110,39 +126,41 @@ export function VolumesPage() {
   const usedBy = useVolumesUsedBy(all.some((v) => isAnonymous(v.name)));
   const unused = useMemo(() => (usedBy.data ? unusedVolumes(all, usedBy.data) : []), [all, usedBy.data]);
 
-  const bulkRemove = async () => {
-    const chosen = all.filter((v) => selection.selected.has(v.name));
-    const targets = chosen.map((v) => v.name);
-    const names = someNames(targets.map(shortVolumeName), t);
-    const cluster = chosen.filter((v) => v.cluster).map((v) => v.name);
+  /** `reading` marks the Delete… button busy while Quayside reads which volumes are in use, without redrawing the list. */
+  const bulkRemove = async (reading: (busy: boolean) => void) => {
+    const chosen = inShownOrder(
+      all.filter((v) => selection.selected.has(v.name)),
+      visible,
+    );
+    // Busy shows only if the read is slow, so a quick confirmation opens without a flicker.
+    const slow = window.setTimeout(() => reading(true), 200);
+    // Without the read, the engine still refuses a volume in use; the rows just can't say which.
+    const users = await leftoversApi.volumesUsedBy(engine).catch(() => ({}));
+    window.clearTimeout(slow);
+    reading(false);
+    const items = volumeItems(chosen, users, t);
+    const kept = new Set(items.filter((i) => i.skip).map((i) => i.name));
+    const targets = chosen.filter((v) => !kept.has(v.name)).map((v) => v.name);
+    if (targets.length === 0) {
+      notify(
+        {
+          tone: "warn",
+          title: t("resources.volumes.bulkDelete.allInUse", { one: "That volume is in use, so it can't be deleted", other: "Those volumes are all in use, so none can be deleted" }, { count: chosen.length }),
+          description: t("resources.volumes.bulkDelete.allInUseHint", "Remove the containers that use them first."),
+        },
+        "info",
+      );
+      return;
+    }
     const ok = await confirm({
       title: t("resources.volumes.bulkDelete.title", { one: "Delete {{count}} volume?", other: "Delete {{count}} volumes?" }, { count: targets.length }),
-      body: (
-        <>
-          {cluster.length > 0 && (
-            <p>
-              {t(
-                "leftovers.bulkDelete.cluster",
-                {
-                  one: "Quayside's Kubernetes cluster uses {{names}}. Without it, the cluster can't start.",
-                  other: "Quayside's Kubernetes cluster uses {{names}}. Without them, the cluster can't start.",
-                },
-                { names: someNames(cluster, t), count: cluster.length },
-              )}
-            </p>
-          )}
-          <p>
-            {t(
-              "resources.volumes.bulkDelete.body",
-              {
-                one: "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-                other: "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-              },
-              { names, count: targets.length },
-            )}
-          </p>
-        </>
+      body: t(
+        "resources.volumes.bulkDelete.lead",
+        { one: "All data in this volume is deleted. This can't be undone.", other: "All data in these volumes is deleted. This can't be undone." },
+        { count: targets.length },
       ),
+      items,
+      itemsLabel: t("resources.volumes.bulkDelete.items", "Volumes"),
       confirmLabel: t("resources.volumes.bulkDelete.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: targets.length }),
     });
     if (!ok) return;
@@ -404,9 +422,9 @@ export function VolumesPage() {
       </div>
 
       <SelectionBar count={selection.count} noun="volume" onClear={selection.clear}>
-        <Button size="sm" icon={Trash} isPending={bulkPending} isDisabled={bulkPending} onPress={() => void bulkRemove()}>
+        <ReadingButton icon={Trash} isPending={bulkPending} onPress={bulkRemove}>
           {t("resources.volumes.bulkDelete.label", "Delete…")}
-        </Button>
+        </ReadingButton>
       </SelectionBar>
 
       <FormDialog
@@ -464,6 +482,66 @@ export function NetworksPage() {
   const all = data ?? [];
   const custom = all.filter((n) => !n.builtin).length;
   const unused = useMemo(() => unusedNetworks(all, containers.data ?? []), [all, containers.data]);
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const selection = useSelection(all.map((n) => n.id || n.name));
+  const [bulkPending, setBulkPending] = useState(false);
+
+  const bulkRemove = async () => {
+    const chosen = inShownOrder(
+      all.filter((n) => selection.selected.has(n.id || n.name)),
+      visible,
+    );
+    // Which containers use which network comes from the containers list; a press before it has loaded waits for it.
+    const users = await queryClient.ensureQueryData(containersQuery(engine)).catch(() => []);
+    const items = networkItems(chosen, users, t);
+    const kept = new Set(items.filter((i) => i.skip).map((i) => i.name));
+    const targets = chosen.filter((n) => !kept.has(n.name)).map((n) => n.name);
+    if (targets.length === 0) {
+      notify(
+        {
+          tone: "warn",
+          title: t("resources.networks.bulkRemove.noneRemovable", { one: "That network can't be removed", other: "None of those networks can be removed" }, { count: chosen.length }),
+          description: t("resources.networks.bulkRemove.noneRemovableHint", "Built-in networks stay, and so do networks a container is connected to."),
+        },
+        "info",
+      );
+      return;
+    }
+    const ok = await confirm({
+      title: t("resources.networks.bulkRemove.title", { one: "Remove {{count}} network?", other: "Remove {{count}} networks?" }, { count: targets.length }),
+      body: t(
+        "resources.networks.bulkRemove.lead",
+        { one: "The network is removed. A container can't join it again until you create it again.", other: "These networks are removed. A container can't join one again until you create it again." },
+        { count: targets.length },
+      ),
+      items,
+      itemsLabel: t("resources.networks.bulkRemove.items", "Networks"),
+      confirmLabel: t("resources.networks.bulkRemove.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: targets.length }),
+    });
+    if (!ok) return;
+    setBulkPending(true);
+    const results = await Promise.allSettled(targets.map((name) => api.remove(engine, "network", name)));
+    setBulkPending(false);
+    void queryClient.invalidateQueries({ queryKey: [engine, "networks"] });
+    const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${targets[n]}: ${(r.reason as EngineErrorPayload).message}`] : []));
+    if (failed.length === 0) {
+      notify({ tone: "ok", title: t("resources.networks.bulkRemove.done", { one: "Removed {{count}} network", other: "Removed {{count}} networks" }, { count: targets.length }) }, "success");
+      selection.clear();
+    } else
+      notify(
+        {
+          tone: "danger",
+          title: t(
+            "resources.networks.bulkRemove.partial",
+            { one: "Removed {{removed}} of {{count}} network", other: "Removed {{removed}} of {{count}} networks" },
+            { removed: targets.length - failed.length, count: targets.length },
+          ),
+          description: failed.join("\n"),
+        },
+        "failure",
+      );
+  };
 
   const visible = useMemo(
     () =>
@@ -575,13 +653,19 @@ export function NetworksPage() {
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
+              {...selection.tableProps(visible.map((n) => n.id || n.name))}
               onRowAction={(key) => {
                 const n = all.find((x) => x.id === key || x.name === key);
                 if (n) navigate(`/networks/${encodeURIComponent(n.name)}`);
               }}
             >
               <TableHeader columns={columns} dependencies={[layout.columnProps]}>
-                {(col) => (
+                {(col) =>
+                  col.id === "select" ? (
+                    <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className}>
+                      <SelectCheckbox label={t("resources.networks.selectAll", "Select all networks")} />
+                    </SortableColumn>
+                  ) : (
                   <SortableColumn
                     id={col.id} {...layout.columnProps(col.id)}
                     className={col.className}
@@ -590,13 +674,20 @@ export function NetworksPage() {
                   >
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
-                )}
+                  )
+                }
               </TableHeader>
               <TableBody items={visible.map((n) => ({ ...n, key: n.id || n.name }))} dependencies={[columns, containers.data]}>
                 {(n) => (
                   <Row id={n.key} columns={columns} className="react-aria-Row row-enter" dependencies={[containers.data, t]}>
                     {(col) => {
                       switch (col.id) {
+                        case "select":
+                          return (
+                            <Cell>
+                              <SelectCheckbox label={t("resources.networks.row.select", "Select {{name}}", { name: n.name })} />
+                            </Cell>
+                          );
                         case "name":
                           return (
                             <Cell textValue={n.name}>
@@ -693,6 +784,12 @@ export function NetworksPage() {
           )}
         </ListStates>
       </div>
+
+      <SelectionBar count={selection.count} noun="network" onClear={selection.clear}>
+        <Button size="sm" icon={Trash} isPending={bulkPending} isDisabled={bulkPending} onPress={() => void bulkRemove()}>
+          {t("resources.networks.bulkRemove.label", "Remove…")}
+        </Button>
+      </SelectionBar>
 
       <TraceDialog isOpen={params.has("trace")} onClose={() => setParams((p) => (p.delete("trace"), p), { replace: true })} />
 
