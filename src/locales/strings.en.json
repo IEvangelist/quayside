@@ -1019,7 +1019,9 @@
 		},
 		"devContainer": "dev container",
 		"dropOpenApp": "Drop to open the app",
-		"filterAppFolderNamespace": "Filter by app, folder, namespace or service…",
+		"filter": {
+			"placeholder": "Filter by app, folder or service…"
+		},
 		"filterApps": "Filter apps",
 		"kubeListActions": {
 			"deleteApp": "Delete App",
@@ -4026,6 +4028,7 @@
 			"filters": "No containers match these filters.",
 			"query": "No containers match “{{query}}”."
 		},
+		"noneStopped": "No stopped containers",
 		"pending": {
 			"kill": "Killing…",
 			"pause": "Pausing…",
@@ -6094,7 +6097,7 @@
 			"updateTo": "Update {{engine}} to {{version}}"
 		},
 		"notice": {
-			"detail": "Update it from Settings, under Engines.",
+			"open": "Open Settings",
 			"title": "{{engine}} {{version}} is available"
 		},
 		"releaseNotes": "Release Notes",
@@ -6147,7 +6150,6 @@
 				"started": "{{name}} started",
 				"stopped": "{{name}} stopped"
 			},
-			"checkAgain": "Check Again",
 			"checkFailed": "Couldn't check the engines",
 			"cpuHint": "What its running containers use, added up: 100% is one CPU",
 			"cpuTrend": "CPU on {{engine}}",
@@ -8489,6 +8491,23 @@
 			"rollBack": "Roll back {{reference}}",
 			"update": "Update {{reference}}"
 		},
+		"leftOut": {
+			"address": "the fixed address {{address}} on {{network}}",
+			"groups": "the extra groups {{groups}}",
+			"links": "links to {{containers}}",
+			"mount": "the {{kind}} mount at {{target}}",
+			"pidHost": "the host's processes",
+			"publishAll": "every port the image exposes, on a random host port",
+			"restartLimit": {
+				"one": "the limit of {{count}} restart",
+				"other": "the limit of {{count}} restarts"
+			},
+			"sentence": "Leaves out {{settings}}",
+			"tuning": "resource settings",
+			"userns": "the user namespace mode {{mode}}",
+			"vmFolders": "folders from WSL Containers' VM",
+			"withFlag": "{{setting}} ({{flag}})"
+		},
 		"outcomeToast": {
 			"kept": "The previous image is kept until {{date}} in case you roll back.",
 			"recreated": "Recreated {{names}}.",
@@ -8499,12 +8518,12 @@
 			"rolledBack": "Rolled back {{reference}}",
 			"rolledBackPartly": {
 				"one": "Rolled back {{reference}}, but {{count}} container wasn't recreated",
-				"other": "Rolled back {{reference}}, but {{count}} containers wasn't recreated"
+				"other": "Rolled back {{reference}}, but {{count}} containers weren't recreated"
 			},
 			"updated": "Updated {{reference}}",
 			"updatedPartly": {
 				"one": "Updated {{reference}}, but {{count}} container wasn't recreated",
-				"other": "Updated {{reference}}, but {{count}} containers wasn't recreated"
+				"other": "Updated {{reference}}, but {{count}} containers weren't recreated"
 			},
 			"view": "View"
 		},
@@ -8554,10 +8573,17 @@
 		},
 		"updateConfirm": {
 			"action": "Update and Recreate",
-			"body": {
-				"other": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.",
-				"saves": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too. The previous image is kept for 7 days so you can roll back."
+			"app": "Through {{app}}'s Apply Changes",
+			"items": "Containers it recreates",
+			"keeps": {
+				"named": "Each keeps the settings, networks and volumes it was created with, anonymous volumes included, except what's named below.",
+				"other": "Each keeps the settings, networks and volumes it was created with, anonymous volumes included."
 			},
+			"keptImage": "The previous image is kept for 7 days so you can roll back.",
+			"lost": "Anything they wrote outside a volume is lost.",
+			"refused": "Stays on the current image: {{reason}}",
+			"replaces": "Quayside pulls the new image, then replaces {{names}} with new containers on it.",
+			"savePoints": "Before each one goes, Quayside takes a save point of the named volumes it mounts, so a roll back can put the data back too.",
 			"title": {
 				"one": "Update {{reference}} and recreate {{count}} container?",
 				"other": "Update {{reference}} and recreate {{count}} containers?"
@@ -8632,6 +8658,21 @@
 		"preview": {
 			"failed": "Couldn't read the update",
 			"retry": "Try Again"
+		},
+		"recreate": {
+			"all": "It keeps every setting, network, alias and volume it was created with, anonymous volumes included.",
+			"app": "{{app}}'s Apply Changes recreates it from the compose file, and it keeps its anonymous volumes.",
+			"lampAll": "Keeps everything",
+			"lampApp": "Through its app",
+			"lampRefused": "Not recreated",
+			"lampSome": {
+				"one": "{{count}} setting left out",
+				"other": "{{count}} settings left out"
+			},
+			"leftOut": "Left out of {{name}}",
+			"refused": "It stays on the current image: {{reason}}",
+			"some": "It keeps its settings, networks, aliases and volumes, anonymous volumes included, except:",
+			"title": "Containers it recreates"
 		},
 		"rollBack": {
 			"action": "Roll Back",
@@ -8809,15 +8850,18 @@
 		},
 		"check": {
 			"label": "Check for Updates",
+			"noneTagged": "No tagged images to check",
 			"progress": "Checking {{done}} of {{total}}…",
 			"started": "Checking…"
 		},
 		"cleanUp": {
 			"button": "Clean Up",
 			"dangling": {
-				"menu": "Remove Untagged Images…"
+				"menu": "Remove Untagged Images…",
+				"none": "None untagged"
 			},
 			"label": "Clean up images",
+			"none": "No images to clean up",
 			"unused": {
 				"menu": "Remove Unused Images…"
 			}
@@ -12326,7 +12370,6 @@
 			"reading": "Reading what's on {{name}}",
 			"retry": "Try Again"
 		},
-		"refresh": "Refresh",
 		"running": "Moving. You can leave this page; the move continues in Activity.",
 		"ssh": {
 			"atLeast": "At least {{size}} in all, while Quayside counts the volumes.",
@@ -14623,8 +14666,7 @@
 			"title": "Check a Port"
 		},
 		"checkAgain": {
-			"error": "Couldn't check the ports",
-			"label": "Check Again"
+			"error": "Couldn't check the ports"
 		},
 		"columns": {
 			"actions": "Actions",
@@ -14647,7 +14689,7 @@
 		},
 		"filter": {
 			"label": "Filter ports",
-			"placeholder": "Filter by port, address or container…"
+			"placeholder": "Filter by port or container…"
 		},
 		"forward": {
 			"error": "Couldn't stop the port-forward",
@@ -15608,8 +15650,10 @@
 				"filters": "No networks match these filters.",
 				"query": "No networks match “{{query}}”."
 			},
+			"noneRunning": "No running container to trace from",
 			"prune": {
-				"label": "Remove Unused"
+				"label": "Remove Unused",
+				"none": "No unused networks"
 			},
 			"remove": {
 				"body": "Containers connected to it must be disconnected or removed first.",
@@ -15714,7 +15758,9 @@
 				"query": "No volumes match “{{query}}”."
 			},
 			"prune": {
-				"label": "Remove Unused"
+				"checking": "Checking which volumes are in use…",
+				"label": "Remove Unused",
+				"none": "No anonymous volumes are unused. Named volumes stay until you delete them."
 			},
 			"row": {
 				"actions": "Actions for {{name}}",
@@ -16501,7 +16547,6 @@
 				"other": "{{count}} sandboxes"
 			},
 			"new": "New Sandbox",
-			"refresh": "Refresh",
 			"title": "Sandboxes"
 		},
 		"picker": {
@@ -18377,7 +18422,6 @@
 			"reclaimable": "Reclaimable"
 		},
 		"reclaimable": "{{size}} reclaimable",
-		"refresh": "Refresh",
 		"row": {
 			"sizeUnknown": "Size not reported"
 		},
@@ -18882,8 +18926,7 @@
 				"minutes": "{{count}} min ago"
 			},
 			"check": {
-				"failed": "Couldn't check the sessions",
-				"label": "Check Again"
+				"failed": "Couldn't check the sessions"
 			},
 			"clear": {
 				"confirmBody": "Every session that ended is forgotten. Running sessions stay, and no container is touched.",

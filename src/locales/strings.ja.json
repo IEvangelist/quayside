@@ -9962,6 +9962,12 @@
 		"clearFilters": "フィルターをクリア",
 		"retry": "再試行"
 	},
+	"lists": {
+		"more": {
+			"one": "ほか {{count}} 件",
+			"other": "ほか {{count}} 件"
+		}
+	},
 	"liveUpdates": {
 		"enginesPaused": "{{time}} に一時停止しました。再開するまで、Quayside がエンジンを自動で読み取ることはありません。",
 		"pause": "リアルタイム更新を一時停止",

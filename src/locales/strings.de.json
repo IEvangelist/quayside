@@ -9962,6 +9962,12 @@
 		"clearFilters": "Filter zurücksetzen",
 		"retry": "Erneut versuchen"
 	},
+	"lists": {
+		"more": {
+			"one": "{{count}} weitere",
+			"other": "{{count}} weitere"
+		}
+	},
 	"liveUpdates": {
 		"enginesPaused": "Um {{time}} angehalten. Bis zum Fortsetzen liest Quayside keine Engine selbstständig.",
 		"pause": "Live-Aktualisierung anhalten",

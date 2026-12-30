@@ -9962,6 +9962,12 @@
 		"clearFilters": "清除筛选器",
 		"retry": "重试"
 	},
+	"lists": {
+		"more": {
+			"one": "其他 {{count}} 个",
+			"other": "其他 {{count}} 个"
+		}
+	},
 	"liveUpdates": {
 		"enginesPaused": "已于 {{time}} 暂停。在你恢复之前，Quayside 不会自行读取任何引擎。",
 		"pause": "暂停实时更新",
