@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Info, Plus, ShieldCheck, TriangleExclamationPoint, X } from "lucide-react";
+import { Check, ChevronRight, Info, LoaderCircle, Plus, ShieldCheck, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
+import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { api, supportOf, type EngineErrorPayload, type RecreatePhase, type RunSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -17,6 +17,7 @@ import { useFeature } from "../lib/features";
 import { deviceParts, deviceProblem, deviceSpec } from "../lib/usbDevices";
 import { DevicesField, type DeviceRow } from "./DevicesField";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { buildOf, fit as windowsFit, useWindowsHost, windowsContainerPath } from "../lib/windowsContainers";
 import { GpuField, type GpuMode } from "./Gpus";
 import { RefusalBanner } from "./RefusalBanner";
@@ -30,6 +31,8 @@ type EnvRow = { id: number; key: string; value: string };
 type VolumeRow = { id: number; source: string; target: string; readOnly: boolean };
 type Restart = NonNullable<RunSpec["restart"]>;
 type Isolation = NonNullable<RunSpec["isolation"]>;
+/** The sections More Options holds, in the order the dialog shows them. Name and Ports are always open. */
+type MoreSection = "env" | "volumes" | "secrets" | "command" | "limits" | "gpus" | "devices" | "isolation" | "kernel" | "restart";
 
 let nextId = 1;
 const newId = () => nextId++;
@@ -91,15 +94,24 @@ function normalize(spec: RunSpec, withoutRestart = false) {
  * command override, limits and a restart policy. Ports the image exposes are pre-filled. Given an
  * `edit` target, it edits that container instead: restart-policy-only changes apply in place where
  * the engine allows it, and anything else recreates the container with the same name.
+ *
+ * Name and Ports are always open; the other sections wait under More Options until it's opened,
+ * except one that holds something (an edited container's settings, a warning, or the field an edit
+ * was opened at), which shows on its own and stays while the dialog has this image.
+ *
+ * `pulling` is a pull Pull and Run started for this image: the dialog says how it's going, and Run
+ * Container waits for it rather than have the engine pull the image a second time.
  */
 export function RunDialog({
   image,
   edit = null,
+  pulling = null,
   onClose,
   onRecreated,
 }: {
   image: string | null;
   edit?: EditTarget | null;
+  pulling?: Promise<boolean> | null;
   onClose: () => void;
   onRecreated?: (id: string) => void;
 }) {
@@ -139,12 +151,22 @@ export function RunDialog({
   // Podman's secrets: the section shows only where the engine has them.
   const secretsOk = podmanSupport(activeInfo, "secrets").ok;
   const secretNames = useSecrets(secretsOk && target !== null).data?.map((s) => s.name);
-  const isolation = useSandboxIsolation(edit ? null : engine);
+  const isolation = useSandboxIsolation(edit || target === null ? null : engine);
   const isolating = (isolation.data?.runtimes ?? []).filter((r) => r.name && r.check?.ok);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [phase, setPhase] = useState<RecreatePhase | null>(null);
   const [error, setError] = useState<EngineErrorPayload | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Sections shown for what they held when the dialog loaded, or when More Options closed over them.
+  const [kept, setKept] = useState<ReadonlySet<MoreSection>>(() => new Set());
+  // Counts loads, so the sections to keep are read once the loaded values have rendered.
+  const [loads, setLoads] = useState(0);
+  const moreId = useId();
+  const [pull, setPull] = useState<"pulling" | "pulled" | "failed" | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  // Closing the dialog while Run Container waits for the pull means not running it after all.
+  const leftWhileWaiting = useRef(false);
 
   const config = (inspect.data as ImageConfig | undefined)?.Config;
   // Windows containers: how the image's build runs on this PC, and whether Hyper-V is there to run older ones.
@@ -175,8 +197,24 @@ export function RunDialog({
     setDeviceRows((s?.devices ?? []).map((d) => ({ id: newId(), ...deviceParts(d) })));
     setSubmitted(false);
     setError(null);
+    setMoreOpen(false);
+    setLoads((n) => n + 1);
     setPorts((s?.ports ?? []).map((p) => ({ id: newId(), host: p.hostPort == null ? "" : String(p.hostPort), container: String(p.containerPort), protocol: p.protocol })));
   }, [target, edit]);
+
+  useEffect(() => {
+    if (!pulling) {
+      setPull(null);
+      return;
+    }
+    let current = true;
+    setPull("pulling");
+    // Activity refreshes the engine's image reads when a pull ends, so the image's ports and command fill in then.
+    void pulling.then((ok) => current && setPull(ok ? "pulled" : "failed"));
+    return () => {
+      current = false;
+    };
+  }, [pulling]);
 
   useEffect(() => {
     const exposed = Object.keys(config?.ExposedPorts ?? {});
@@ -290,6 +328,62 @@ export function RunDialog({
   const limitsSupport = supportOf(activeInfo, "containers.limits");
   const limitsUnsupported = limitsSupport?.support === "unsupported" ? limitsSupport.reason : null;
   const defaultCommand = [...(config?.Entrypoint ?? []), ...(config?.Cmd ?? [])].join(" ");
+  const isolationWarning = imageFit && (imageFit.fit === "no" || (imageFit.fit === "hyperv" && isolationChoice !== "hyperv")) ? imageFit.reason : null;
+
+  // What each section under More Options holds: a value, or something it has to say.
+  const filled: Record<MoreSection, boolean> = {
+    env: env.length > 0,
+    volumes: mounts.length > 0,
+    secrets: secretRows.length > 0,
+    command: command.trim() !== "",
+    limits: cpus.trim() !== "" || memory.trim() !== "",
+    gpus: gpuMode !== "none",
+    devices: deviceRows.length > 0,
+    isolation: isolationChoice !== "process" || !!isolationWarning || !!isolationProblem,
+    kernel: runtime !== "",
+    restart: restart !== "no",
+  };
+  const offered: MoreSection[] = [
+    "env",
+    "volumes",
+    ...(secretsOk ? (["secrets"] as const) : []),
+    "command",
+    "limits",
+    "gpus",
+    ...(showDevices ? (["devices"] as const) : []),
+    ...(onWindows ? (["isolation"] as const) : []),
+    ...(isolating.length > 0 ? (["kernel"] as const) : []),
+    "restart",
+  ];
+  const onItsOwn = (s: MoreSection) => kept.has(s) || filled[s] || edit?.focus === s;
+  const shown = new Set(offered.filter((s) => moreOpen || onItsOwn(s)));
+  const folded = offered.filter((s) => !onItsOwn(s));
+  const sectionName: Record<MoreSection, string> = {
+    env: t("run.env.label", "Environment variables"),
+    volumes: t("run.volumes.label", "Volumes"),
+    secrets: t("secretsField.label", "Secrets"),
+    command: t("run.command.label", "Command"),
+    limits: t("run.limits.label", "Limits"),
+    gpus: t("gpusPanel.field.label", "GPUs"),
+    devices: t("devicesField.legend", "Devices"),
+    isolation: t("run.isolation.label", "Isolation"),
+    kernel: t("run.kernel.label", "Kernel"),
+    restart: t("run.restart.label", "Restart"),
+  };
+  // Once the loaded values have rendered, the sections holding them stay open for this image.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per load, not on every keystroke.
+  useEffect(() => {
+    setKept(new Set(offered.filter((s) => filled[s])));
+  }, [loads]);
+  const toggleMore = () => {
+    // Closing keeps what was filled in on screen, so nothing typed goes out of sight.
+    if (moreOpen) setKept(new Set([...kept, ...offered.filter((s) => filled[s])]));
+    setMoreOpen(!moreOpen);
+  };
+  const close = () => {
+    if (waiting) leftWhileWaiting.current = true;
+    onClose();
+  };
 
   const submit = async () => {
     setSubmitted(true);
@@ -316,6 +410,13 @@ export function RunDialog({
     if (edit && normalize(spec) === normalize(edit.spec)) {
       onClose();
       return;
+    }
+    if (pulling && pull === "pulling") {
+      leftWhileWaiting.current = false;
+      setWaiting(true);
+      await pulling;
+      setWaiting(false);
+      if (leftWhileWaiting.current) return;
     }
     setPending(true);
     setError(null);
@@ -347,7 +448,7 @@ export function RunDialog({
     }
   };
   return (
-    <ModalOverlay className="modal-overlay" isOpen={target !== null} onOpenChange={(open) => !open && !pending && onClose()} isDismissable={!pending}>
+    <ModalOverlay className="modal-overlay" isOpen={target !== null} onOpenChange={(open) => !open && !pending && close()} isDismissable={!pending}>
       <Modal className="modal modal-wide">
         <Dialog className="dialog">
           <form
@@ -365,6 +466,24 @@ export function RunDialog({
               <p className="muted mono" translate="no">
                 {target}
               </p>
+              {pull && (
+                <p className="run-pull" role="status" data-state={pull}>
+                  {pull === "pulling" ? (
+                    <LoaderCircle className="pull-spinner" size={14} aria-hidden="true" />
+                  ) : pull === "pulled" ? (
+                    <Check size={14} aria-hidden="true" />
+                  ) : (
+                    <TriangleExclamationPoint size={14} aria-hidden="true" />
+                  )}
+                  <span>
+                    {pull === "pulling"
+                      ? t("run.pull.pulling", "Pulling the image. Run Container waits for it to finish.")
+                      : pull === "pulled"
+                        ? t("run.pull.pulled", "Pulled the image.")
+                        : t("run.pull.failed", "The pull didn't finish, so Run Container pulls the image again. Activity says why it stopped.")}
+                  </span>
+                </p>
+              )}
             </div>
 
             <DialogBody>
@@ -478,7 +597,17 @@ export function RunDialog({
               </Button>
             </fieldset>
 
-            <fieldset className="run-section">
+            {(moreOpen || folded.length > 0) && (
+              <AriaButton className="netc-disclosure run-more-toggle" aria-expanded={moreOpen} aria-controls={moreOpen ? moreId : undefined} onPress={toggleMore}>
+                <ChevronRight size={14} className="netc-chevron" aria-hidden="true" />
+                <span className="run-more-label">{t("run.more.toggle", "More Options")}</span>
+                {!moreOpen && <span className="subtle truncate">{formatList(folded.map((s) => sectionName[s]), "unit")}</span>}
+              </AriaButton>
+            )}
+
+            <div id={moreId} className="run-more">
+            {shown.has("env") && (
+            <fieldset className="run-section" data-section="env">
               <legend className="field-label">{t("run.env.label", "Environment variables")}</legend>
               {!edit && passed && (
                 <p className="run-passed" role="note">
@@ -545,8 +674,10 @@ export function RunDialog({
                 {t("run.env.add", "Add Variable")}
               </Button>
             </fieldset>
+            )}
 
-            <fieldset className="run-section">
+            {shown.has("volumes") && (
+            <fieldset className="run-section" data-section="volumes">
               <legend className="field-label">{t("run.volumes.label", "Volumes")}</legend>
               <Text className="field-description">{mountsElsewhere ?? t("run.volumes.hint", "Mount a named volume, or a folder like {{example}}.", { example: FOLDER_EXAMPLE })}</Text>
               <datalist id={volumeListId}>
@@ -621,9 +752,11 @@ export function RunDialog({
                 {t("run.volumes.add", "Add Volume")}
               </Button>
             </fieldset>
+            )}
 
-            {secretsOk && <SecretsField rows={secretRows} names={secretNames} submitted={submitted} onChange={setSecretRows} newRow={() => ({ id: newId(), name: "", env: false, target: null })} />}
+            {shown.has("secrets") && <SecretsField rows={secretRows} names={secretNames} submitted={submitted} onChange={setSecretRows} newRow={() => ({ id: newId(), name: "", env: false, target: null })} />}
 
+            {shown.has("command") && (
             <TextField className="field" value={command} onChange={setCommand} name="command">
               <Label className="field-label">{t("run.command.label", "Command")}</Label>
               <Input className="input mono" placeholder={config?.Cmd?.length ? `${config.Cmd.join(" ")}…` : t("run.command.placeholder", "Arguments after the image…")} spellCheck={false} autoComplete="off" />
@@ -635,7 +768,9 @@ export function RunDialog({
                 )}
               </Text>
             </TextField>
+            )}
 
+            {shown.has("limits") && (
             <fieldset className="run-section" data-section="limits">
               <legend className="field-label">{t("run.limits.label", "Limits")}</legend>
               <div className="run-row run-row-limits">
@@ -651,10 +786,11 @@ export function RunDialog({
               {limitsUnsupported && <p className="field-description">{limitsUnsupported}</p>}
               {(submitted || cpus || memory) && limitProblem && <p className="field-error">{limitProblem}</p>}
             </fieldset>
+            )}
 
-            <GpuField engine={engine} mode={gpuMode} chosen={gpuChosen} onMode={setGpuMode} onChosen={setGpuChosen} problem={submitted ? gpuProblem : null} />
+            {shown.has("gpus") && <GpuField engine={engine} mode={gpuMode} chosen={gpuChosen} onMode={setGpuMode} onChosen={setGpuChosen} problem={submitted ? gpuProblem : null} />}
 
-            {showDevices && (
+            {shown.has("devices") && (
               <DevicesField
                 engine={engine}
                 rows={deviceRows}
@@ -664,7 +800,7 @@ export function RunDialog({
               />
             )}
 
-            {onWindows && (
+            {shown.has("isolation") && (
               <div className="field" data-section="isolation">
                 <span className="field-label">{t("run.isolation.label", "Isolation")}</span>
                 <Segmented<Isolation>
@@ -687,18 +823,18 @@ export function RunDialog({
                         "Process isolation shares this PC's kernel. Hyper-V isolation gives the container a small VM with the image's own kernel, so images built for older Windows run too.",
                       )}
                 </Text>
-                {imageFit && (imageFit.fit === "no" || (imageFit.fit === "hyperv" && isolationChoice !== "hyperv")) && (
+                {isolationWarning && (
                   <p className="field-warning" role="status">
                     <TriangleExclamationPoint size={14} aria-hidden="true" />
-                    <span>{imageFit.reason}</span>
+                    <span>{isolationWarning}</span>
                   </p>
                 )}
                 {isolationProblem && <p className="field-error">{isolationProblem}</p>}
               </div>
             )}
 
-            {isolating.length > 0 && (
-              <div className="field">
+            {shown.has("kernel") && (
+              <div className="field" data-section="kernel">
                 <span className="field-label">{t("run.kernel.label", "Kernel")}</span>
                 <Segmented
                   label={t("run.kernel.label", "Kernel")}
@@ -710,6 +846,7 @@ export function RunDialog({
               </div>
             )}
 
+            {shown.has("restart") && (
             <div className="field" data-section="restart">
               <span className="field-label" id="restart-label">
                 {t("run.restart.label", "Restart")}
@@ -726,16 +863,18 @@ export function RunDialog({
                 ]}
               />
             </div>
+            )}
+            </div>
             </DialogBody>
 
             <div className="dialog-actions">
               <p className="dialog-progress" role="status" aria-live="polite">
-                {phase ? phaseText(t)[phase] : ""}
+                {phase ? phaseText(t)[phase] : waiting ? t("run.pull.waiting", "Waiting for the pull to finish…") : ""}
               </p>
-              <Button onPress={onClose} isDisabled={pending}>
+              <Button onPress={close} isDisabled={pending}>
                 {t("run.cancel", "Cancel")}
               </Button>
-              <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending} isDisabled={!!refusal}>
+              <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending || waiting} isDisabled={!!refusal}>
                 {edit ? t("run.apply", "Apply Changes") : t("run.submit", "Run Container")}
               </Button>
             </div>

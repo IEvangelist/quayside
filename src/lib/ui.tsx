@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SIGN_IN_EVENT } from "./registry";
+import { RUN_EVENT } from "./runRequest";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
@@ -11,6 +12,8 @@ import { usePreferences } from "./preferences";
 /** Actions and settings that rarely change, so reading them doesn't re-render on every dialog toggle. */
 interface UiContextValue {
   openPull: (prefill?: string) => void;
+  /** Opens the Run dialog for `image`, or, without one, the picker that finds an image here or in a registry first. */
+  openRun: (image?: string) => void;
   setPaletteOpen: (open: boolean) => void;
   setActivityOpen: (open: boolean) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -30,9 +33,10 @@ interface UiFlags {
   shortcutsOpen: boolean;
 }
 
-// Pull, Build, Sign In and the shortcuts sheet load after startup, keeping first paint small, and are mounted long before anyone opens them.
+// Pull, Run, Build, Sign In and the shortcuts sheet load after startup, keeping first paint small, and are mounted long before anyone opens them.
 type Dialogs = {
   Pull: typeof import("../components/PullDialog").PullDialog;
+  Run: typeof import("../components/RunDialog").RunDialog;
   Build: typeof import("../components/BuildDialog").BuildDialog;
   SignIn: typeof import("../components/Registries").SignInDialog;
   Shortcuts: typeof import("../components/ShortcutsSheet").ShortcutsSheet;
@@ -41,14 +45,16 @@ let dialogs: Promise<Dialogs> | null = null;
 function loadDialogs() {
   dialogs ??= Promise.all([
     import("../components/PullDialog"),
+    import("../components/RunDialog"),
     import("../components/BuildDialog"),
     import("../components/Registries"),
     import("../components/ShortcutsSheet"),
-  ]).then(([p, b, r, s]) => ({
+  ]).then(([p, r, b, s, h]) => ({
     Pull: p.PullDialog,
+    Run: r.RunDialog,
     Build: b.BuildDialog,
-    SignIn: r.SignInDialog,
-    Shortcuts: s.ShortcutsSheet,
+    SignIn: s.SignInDialog,
+    Shortcuts: h.ShortcutsSheet,
   }));
   return dialogs;
 }
@@ -107,6 +113,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const { pull } = useActivity();
   const [pullOpen, setPullOpen] = useState(false);
   const [reference, setReference] = useState("");
+  // The Pull dialog either pulls, or, opened by Run…, picks the image to run.
+  const [pullIntent, setPullIntent] = useState<"pull" | "run">("pull");
+  // The image the Run dialog runs, and the pull Pull and Run started for it.
+  const [running, setRunning] = useState<{ image: string; pulling: Promise<boolean> | null } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
@@ -153,9 +163,29 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const openPull = useCallback((prefill = "") => {
     setReference(prefill);
+    setPullIntent("pull");
     setPullOpen(true);
     showDialogs();
   }, [showDialogs]);
+
+  const openRun = useCallback(
+    (image = "") => {
+      if (image) setRunning({ image, pulling: null });
+      else {
+        setReference("");
+        setPullIntent("run");
+        setPullOpen(true);
+      }
+      showDialogs();
+    },
+    [showDialogs],
+  );
+
+  useEffect(() => {
+    const onRequest = (e: Event) => openRun((e as CustomEvent<string>).detail ?? "");
+    window.addEventListener(RUN_EVENT, onRequest);
+    return () => window.removeEventListener(RUN_EVENT, onRequest);
+  }, [openRun]);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     resolver.current?.(false);
@@ -167,8 +197,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
-    [openPull, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen],
+    () => ({ openPull, openRun, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
+    [openPull, openRun, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen],
   );
   const flags = useMemo(() => ({ sidebarRail, paletteOpen, activityOpen, shortcutsOpen }), [sidebarRail, paletteOpen, activityOpen, shortcutsOpen]);
 
@@ -179,13 +209,16 @@ export function UiProvider({ children }: { children: ReactNode }) {
         <Dialogs.Pull
           isOpen={pullOpen}
           initial={reference}
+          intent={pullIntent}
           onClose={() => setPullOpen(false)}
           onPull={(r) => {
-            pull(active.kind, r);
+            void pull(active.kind, r);
             setActivityOpen(true);
           }}
+          onRun={(r, pullFirst) => setRunning({ image: r, pulling: pullFirst ? pull(active.kind, r) : null })}
         />
       )}
+      {active && Dialogs && <Dialogs.Run image={running?.image ?? null} pulling={running?.pulling ?? null} onClose={() => setRunning(null)} />}
       {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       {Dialogs && <Dialogs.Shortcuts isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
       {active && Dialogs && <Dialogs.SignIn isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}

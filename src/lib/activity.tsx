@@ -24,6 +24,7 @@ import { doctorHref, imageTarget, isNetworkError } from "./doctorLinks";
 import { t } from "./i18n";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
+import { requestRun } from "./runRequest";
 
 export type Tone = "ok" | "danger" | "info" | "warn";
 
@@ -123,7 +124,8 @@ interface ActivityContextValue {
   jobs: Job[];
   notices: Notice[];
   runningCount: number;
-  pull: (engine: EngineKind, reference: string) => void;
+  /** Pulls an image as a job; resolves true once it's on the engine, false when the pull failed or was cancelled. */
+  pull: (engine: EngineKind, reference: string) => Promise<boolean>;
   push: (engine: EngineKind, reference: string) => void;
   /** Starts a build and returns its id, which is also its id in the build history. */
   build: (engine: EngineKind, spec: BuildSpec) => string;
@@ -267,28 +269,29 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (kind: "pull" | "push", engine: EngineKind, reference: string) => {
       const id = crypto.randomUUID();
       addJob({ id, kind, title: t("activity.transfer.title", { pull: "Pull {{reference}}", other: "Push {{reference}}" }, { select: kind, reference }), engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } });
-      (kind === "pull" ? api.pull : api.push)(engine, reference, id, (progress) => patchJob(id, { progress }))
+      return (kind === "pull" ? api.pull : api.push)(engine, reference, id, (progress) => patchJob(id, { progress }))
         .then(() => {
           finish(id, "succeeded");
           void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
           notify(
             kind === "pull"
-              ? { tone: "ok", title: t("activity.pull.done", "Pulled {{reference}}", { reference }), action: { label: t("activity.pull.viewImages", "View Images"), href: "/images" } }
+              ? { tone: "ok", title: t("activity.pull.done", "Pulled {{reference}}", { reference }), action: { label: t("activity.pull.run", "Run…"), run: () => requestRun(reference) } }
               : { tone: "ok", title: t("activity.push.done", "Pushed {{reference}}", { reference }), description: t("activity.push.available", "It's now available from {{registry}}.", { registry: registryOf(reference) }) },
             "success",
           );
+          return true;
         })
         .catch((error: EngineErrorPayload) => {
           if (error.code === "cancelled") {
             finish(id, "cancelled");
-            return;
+            return false;
           }
           finish(id, "failed", error);
           const title = t("activity.transfer.failed", { pull: "Couldn't pull {{reference}}", other: "Couldn't push {{reference}}" }, { select: kind, reference });
           // The organization's registries refused it: its reason, and where the whole list is.
           if (error.code === "blocked") {
             notify({ tone: "danger", title, description: error.message, action: { label: t("activity.transfer.allowedRegistries", "See Allowed Registries"), href: "/settings?section=organization" } }, "failure");
-            return;
+            return false;
           }
           const auth = isAuthError(error.message);
           const target = !auth && isNetworkError(error.message) ? imageTarget(reference) : null;
@@ -314,6 +317,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             },
             "failure",
           );
+          return false;
         });
     },
     [addJob, finish, notify, patchJob, queryClient],

@@ -1,8 +1,10 @@
 import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, RefreshCw, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, SkeletonRows } from "../components/ui";
 import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
+import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
 import { formatBytes } from "../lib/format";
@@ -26,6 +28,8 @@ interface UsageMeta {
   prune: PruneTarget;
   pruneLabel: string;
   confirm: { title: string; body: string };
+  /** What a cleanup the command palette asked for says when there's nothing to clean up. */
+  nothing: string;
 }
 
 function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
@@ -41,6 +45,7 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
         title: t("storage.images.confirmTitle", "Remove every unused image?"),
         body: t("storage.images.confirmBody", "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again."),
       },
+      nothing: t("storage.images.nothing", "No unused images to remove"),
     },
     containers: {
       label: t("storage.containers.label", "Containers"),
@@ -53,6 +58,7 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
         title: t("storage.containers.confirmTitle", "Remove every stopped container?"),
         body: t("storage.containers.confirmBody", "Each stopped container and its writable layer are deleted. Named volumes and images are kept."),
       },
+      nothing: t("storage.containers.nothing", "No stopped containers to remove"),
     },
     volumes: {
       label: t("storage.volumes.label", "Volumes"),
@@ -65,6 +71,7 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
         title: t("storage.volumes.confirmTitle", "Remove every unused anonymous volume?"),
         body: t("storage.volumes.confirmBody", "Anonymous volumes no container uses are deleted with their data. Named volumes stay until you delete them. This can't be undone."),
       },
+      nothing: t("storage.volumes.nothing", "No unused anonymous volumes to remove"),
     },
     buildCache: {
       label: t("storage.buildCache.label", "Build cache"),
@@ -76,13 +83,32 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
         title: t("storage.buildCache.confirmTitle", "Clear the build cache?"),
         body: t("storage.buildCache.confirmBody", "Cached build steps are deleted, so your next builds run every step again."),
       },
+      nothing: t("storage.buildCache.nothing", "The build cache is already empty"),
     },
   };
 }
 
-function PruneButton({ meta, disabled }: { meta: UsageMeta; disabled: boolean }) {
+function PruneButton({ meta, disabled, asked = false, onAsked }: { meta: UsageMeta; disabled: boolean; asked?: boolean; onAsked?: () => void }) {
   const prune = usePrune(meta.prune);
+  const { mutate } = prune;
   const { confirm } = useUi();
+  const { notify } = useActivity();
+  const ask = useCallback(async () => {
+    if (await confirm({ ...meta.confirm, confirmLabel: meta.pruneLabel })) mutate();
+  }, [confirm, meta, mutate]);
+  // The command palette's cleanups land here with ?cleanup=<kind>, and open this confirmation once.
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!asked) {
+      answered.current = false;
+      return;
+    }
+    if (answered.current) return;
+    answered.current = true;
+    onAsked?.();
+    if (disabled) notify({ tone: "info", title: meta.nothing }, "info");
+    else void ask();
+  }, [asked, disabled, ask, meta, notify, onAsked]);
   return (
     <Button
       size="sm"
@@ -90,9 +116,7 @@ function PruneButton({ meta, disabled }: { meta: UsageMeta; disabled: boolean })
       icon={Eraser}
       isDisabled={disabled}
       isPending={prune.isPending}
-      onPress={async () => {
-        if (await confirm({ ...meta.confirm, confirmLabel: meta.pruneLabel })) prune.mutate();
-      }}
+      onPress={() => void ask()}
     >
       {meta.pruneLabel}
     </Button>
@@ -105,6 +129,11 @@ export function StoragePage() {
   const usage = useDiskUsage();
   const queryClient = useQueryClient();
   const { activeInfo } = useEngine();
+  const { notify } = useActivity();
+  const [params, setParams] = useSearchParams();
+  const cleanup = params.get("cleanup");
+  const asked = cleanup && cleanup in meta ? (cleanup as UsageKind) : null;
+  const answered = useCallback(() => setParams((p) => (p.delete("cleanup"), p), { replace: true }), [setParams]);
   const free = useAssist({
     label: t("storage.assist.label", "Free Up Space"),
     subject: activeInfo?.displayName ?? t("storage.assist.subject", "this engine"),
@@ -121,6 +150,14 @@ export function StoragePage() {
     const sizes = known.map((c) => `${meta[c.kind].label} ${formatBytes(c.sizeBytes)}`).join(", ");
     return reclaimable ? t("storage.summary.reclaimable", "{{sizes}}; {{size}} reclaimable", { sizes, size: formatBytes(reclaimable) }) : sizes;
   }, [known, reclaimable, meta, t]);
+
+  // A cleanup the palette asked for on a kind this engine doesn't report has nothing to remove.
+  const unreported = !!asked && !!usage.data && !categories.some((c) => c.kind === asked);
+  useEffect(() => {
+    if (!unreported || !asked) return;
+    answered();
+    notify({ tone: "info", title: meta[asked].nothing }, "info");
+  }, [unreported, asked, answered, notify, meta]);
 
   return (
     <div className="page">
@@ -217,7 +254,7 @@ export function StoragePage() {
                     {c.sizeBytes == null ? <span className="subtle">{t("storage.row.sizeUnknown", "Size not reported")}</span> : formatBytes(c.sizeBytes)}
                     {reclaim > 0 && <span className="storage-row-reclaim">{t("storage.reclaimable", "{{size}} reclaimable", { size: formatBytes(reclaim) })}</span>}
                   </span>
-                  <PruneButton meta={m} disabled={!canPrune} />
+                  <PruneButton meta={m} disabled={!canPrune} asked={asked === c.kind} onAsked={answered} />
                 </li>
               );
             })}

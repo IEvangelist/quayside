@@ -1,17 +1,19 @@
 import { NoResults } from "./NoResults";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
 import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
+import { isLocal, localImages, matchLocal, type LocalImage } from "../lib/localImages";
 import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
 import { validateReference } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
-import { Button, DialogBody, IconButton } from "./ui";
+import { Button, DialogBody, IconButton, PlayIcon } from "./ui";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
@@ -27,6 +29,8 @@ type Filter = SearchSource | "all";
 const FILTER_KEY = "quayside.pullSource.v1";
 /** In "All", each registry shows its best few; choosing the registry shows the rest. */
 const PREVIEW = 4;
+/** Run…'s images already here, before Show all. */
+const LOCAL_PREVIEW = 6;
 const DEBOUNCE_MS = 300;
 
 function useDebounced<T>(value: T, ms: number) {
@@ -61,7 +65,27 @@ function readFilter(): Filter {
   return saved === "hub" || saved === "quay" || saved === "mcr" ? saved : "all";
 }
 
-export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boolean; initial: string; onClose: () => void; onPull: (reference: string) => void }) {
+/**
+ * Pulls an image, searching Docker Hub, Quay and Microsoft's registry as you type. Opened by Run…
+ * (`intent: "run"`) it picks the image to run: images already on the engine come first, and the
+ * main button runs one, or pulls and runs one that isn't here. Pull and Run does the same from Pull.
+ */
+export function PullDialog({
+  isOpen,
+  initial,
+  intent = "pull",
+  onClose,
+  onPull,
+  onRun,
+}: {
+  isOpen: boolean;
+  initial: string;
+  intent?: "pull" | "run";
+  onClose: () => void;
+  onPull: (reference: string) => void;
+  /** Opens the Run dialog for the image, pulling it first when it isn't here. Without it there's no Pull and Run. */
+  onRun?: (reference: string, pullFirst: boolean) => void;
+}) {
   const t = useT();
   const [reference, setReference] = useState("");
   const [repository, setRepository] = useState<string | null>(null);
@@ -69,6 +93,13 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
   const [filter, setFilterState] = useState<Filter>(readFilter);
   const results = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const picking = intent === "run" && !!onRun;
+  const { activeInfo } = useEngine();
+  const engine = useActiveKind();
+  // The list the sidebar keeps; read here only while Run… is open, so a closed dialog never reaches the engine.
+  const images = useQuery({ queryKey: [engine, "images"], queryFn: () => api.images(engine), staleTime: 5_000, enabled: isOpen && picking });
+  const here = useMemo(() => localImages(images.data ?? []), [images.data]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -115,9 +146,13 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
   const untagged = !!term && !term.includes("@") && repositoryOf(term) === term;
   const fallbackTag = untagged && tagRepository === term && tags.data?.length && !tags.data.some((t) => t.name === "latest") ? tags.data[0].name : null;
   const target = !term || validateReference(term) ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
-  // A registry the organization's policy leaves out says so as soon as the name is whole.
+  // Run…: the images already here that match what's typed, and whether the name typed is one of them.
+  const found = picking ? matchLocal(here, term) : [];
+  const targetHere = picking && !!target && isLocal(here, target);
+  // A registry the organization's policy leaves out says so as soon as the name is whole; running an image that's here pulls nothing.
   const refusal = useRefusal(target || null);
-  const problem = error ?? refusal?.message ?? null;
+  const blocked = !!refusal && !targetHere;
+  const problem = error ?? (blocked ? refusal.message : null);
 
   const visible = SOURCES.filter((s) => filter === "all" || filter === s.id);
   const total = visible.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0);
@@ -130,18 +165,21 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
     input.current?.focus();
   };
 
-  const submit = () => {
+  const submit = (then: "pull" | "run" = picking ? "run" : "pull") => {
     const problem = validateReference(reference);
     setError(problem);
-    if (problem || refusal) return;
-    onPull(target);
+    if (problem) return;
+    if (then === "run" && targetHere) onRun?.(target, false);
+    else if (blocked) return;
+    else if (then === "run") onRun?.(target, true);
+    else onPull(target);
     onClose();
   };
 
-  /** Arrow keys move between registries' lists as if they were one. */
-  const onResultsKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+  /** Arrow keys move through the engine's images and every registry's list as if they were one. */
+  const onResultsKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const options = Array.from(results.current?.querySelectorAll<HTMLElement>("[role=option]") ?? []);
+    const options = Array.from(form.current?.querySelectorAll<HTMLElement>(".pull-picks [role=option]") ?? []);
     const at = options.indexOf(document.activeElement as HTMLElement);
     if (at === -1) return;
     const next = e.key === "ArrowDown" ? at + 1 : at - 1;
@@ -159,6 +197,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
       <Modal className="modal modal-wide">
         <Dialog className="dialog">
           <form
+            ref={form}
             className="run-form pull-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -166,7 +205,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             }}
           >
             <Heading slot="title" className="dialog-title">
-              {t("pullDialog.title", "Pull an Image")}
+              {picking ? t("pullDialog.runTitle", "Run a Container") : t("pullDialog.title", "Pull an Image")}
             </Heading>
 
             <DialogBody>
@@ -182,9 +221,10 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               autoFocus
               name="image-reference"
               onKeyDown={(e) => {
-                if (e.key === "ArrowDown" && showResults) {
+                const first = e.key === "ArrowDown" ? form.current?.querySelector<HTMLElement>(".pull-picks [role=option]") : null;
+                if (first) {
                   e.preventDefault();
-                  results.current?.querySelector<HTMLElement>("[role=option]")?.focus();
+                  first.focus();
                 } else {
                   // React Aria stops every key here unless told otherwise; Escape has to reach the dialog.
                   e.continuePropagation();
@@ -218,7 +258,16 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               <FieldError className="field-error">{problem}</FieldError>
             </TextField>
 
-            {!browsing && (
+            {picking && (found.length > 0 || !term) && (
+              <div className="pull-results pull-picks" onKeyDown={onResultsKeyDown}>
+                <LocalImages key={term} images={found} engine={activeInfo?.displayName ?? ""} loading={images.isPending} onChoose={(name) => {
+                  onRun?.(name, false);
+                  onClose();
+                }} />
+              </div>
+            )}
+
+            {!browsing && (!picking || showResults) && (
               <RadioGroup className="pull-sources" aria-label={t("pullDialog.sources.label", "Search in")} orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
                 <Radio value="all" className="radio-chip pull-source">
                   {t("pullDialog.sources.all", "All")}
@@ -236,7 +285,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             )}
 
             {browsing && ghcrOwner && (
-              <div ref={results} className="pull-results" onKeyDown={onResultsKeyDown}>
+              <div ref={results} className="pull-results pull-picks" onKeyDown={onResultsKeyDown}>
                 <GhcrResults owner={ghcrOwner} listing={ghcr} narrow={ghcrMatch[2]} stale={ghcrOwner !== typedOwner} onChoose={choose} />
               </div>
             )}
@@ -246,7 +295,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             </p>
 
             {showResults && (
-              <div ref={results} className="pull-results" onKeyDown={onResultsKeyDown} data-filter={filter}>
+              <div ref={results} className="pull-results pull-picks" onKeyDown={onResultsKeyDown} data-filter={filter}>
                 {visible.map((s) => (
                   <SourceResults
                     key={s.id}
@@ -275,9 +324,26 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             </DialogBody>
             <div className="dialog-actions">
               <Button onPress={onClose}>{t("pullDialog.cancel", "Cancel")}</Button>
-              <Button type="submit" variant="primary" icon={Download} isDisabled={!target || !!refusal}>
-                {target ? t("pullDialog.pullTarget", "Pull {{target}}", { target }) : t("pullDialog.pull", "Pull")}
-              </Button>
+              {picking ? (
+                <Button type="submit" variant="primary" icon={targetHere ? PlayIcon : Download} isDisabled={!target || blocked}>
+                  {targetHere
+                    ? t("pullDialog.runTarget", "Run {{target}}…", { target })
+                    : target
+                      ? t("pullDialog.pullAndRunTarget", "Pull and Run {{target}}", { target })
+                      : t("pullDialog.pullAndRun", "Pull and Run")}
+                </Button>
+              ) : (
+                <>
+                  {onRun && (
+                    <Button icon={PlayIcon} isDisabled={!target || blocked} onPress={() => submit("run")}>
+                      {t("pullDialog.pullAndRun", "Pull and Run")}
+                    </Button>
+                  )}
+                  <Button type="submit" variant="primary" icon={Download} isDisabled={!target || blocked}>
+                    {target ? t("pullDialog.pullTarget", "Pull {{target}}", { target }) : t("pullDialog.pull", "Pull")}
+                  </Button>
+                </>
+              )}
             </div>
           </form>
         </Dialog>
@@ -303,6 +369,52 @@ function SourceStatus({ busy, count, failed }: { busy: boolean; count?: number; 
   if (busy) return <LoaderCircle className="pull-spinner" size={13} aria-label={t("pullDialog.sources.searching", "Searching")} />;
   if (failed) return <TriangleExclamationPoint className="pull-source-warn" size={13} aria-label={t("pullDialog.sources.unavailable", "Unavailable")} />;
   return count === undefined ? null : <span className="pull-source-count num">{count}</span>;
+}
+
+/** Run…'s images already on the engine, newest first: choosing one opens the Run dialog with no pull. */
+function LocalImages({ images, engine, loading, onChoose }: { images: LocalImage[]; engine: string; loading: boolean; onChoose: (reference: string) => void }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  const shown = all ? images : images.slice(0, LOCAL_PREVIEW);
+  return (
+    <section className="pull-group" aria-labelledby="pull-results-local">
+      <header className="pull-group-head">
+        <h3 id="pull-results-local" className="pull-group-title">
+          {t("pullDialog.local.title", "On {{engine}}", { engine })}
+        </h3>
+        <span className="toolbar-spacer" />
+        {loading ? (
+          <LoaderCircle className="pull-spinner" size={13} aria-hidden="true" />
+        ) : (
+          !all &&
+          images.length > LOCAL_PREVIEW && (
+            <Button size="sm" variant="quiet" onPress={() => setAll(true)}>
+              {t("pullDialog.showAll", "Show all {{count}}", { count: images.length })}
+            </Button>
+          )
+        )}
+      </header>
+      {loading ? null : images.length === 0 ? (
+        <p className="pull-group-note">{t("pullDialog.local.none", "No images here yet. Search for one to pull and run.")}</p>
+      ) : (
+        <ListBox aria-labelledby="pull-results-local" className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
+          {shown.map((i) => (
+            <ListBoxItem key={i.reference} id={i.reference} className="hub-item" textValue={i.reference}>
+              <span className="hub-item-head">
+                <span className="mono hub-item-name" translate="no">
+                  {i.reference}
+                </span>
+                <span className="toolbar-spacer" />
+                <span className="subtle num hub-item-stats">
+                  {[i.sizeBytes != null ? formatBytes(i.sizeBytes) : null, i.createdAt ? formatRelative(i.createdAt) : null].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      )}
+    </section>
+  );
 }
 
 function SourceResults({

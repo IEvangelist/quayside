@@ -127,8 +127,7 @@
 			"ready": "{{engine}} está pronto"
 		},
 		"pull": {
-			"done": "Pull de {{reference}} efetuado",
-			"viewImages": "Ver imagens"
+			"done": "Pull de {{reference}} efetuado"
 		},
 		"push": {
 			"available": "Agora está disponível em {{registry}}.",
@@ -3842,9 +3841,6 @@
 			"updateAvailable": "{{image}}, atualização disponível",
 			"updateAvailableReview": "Atualização disponível para {{reference}}; revise-a"
 		},
-		"empty": {
-			"body": "Os contêineres que você executa com {{command}} ou Compose aparecem aqui com estado, portas e uso em tempo real."
-		},
 		"filter": {
 			"all": "Todos",
 			"running": "Em execução",
@@ -3884,7 +3880,6 @@
 			"unpause": "Retomando…"
 		},
 		"projectTable": "Contêineres de {{project}}",
-		"pullImage": "Efetuar pull de uma imagem",
 		"removeStopped": "Remover parados",
 		"selection": {
 			"remove": "Remover…",

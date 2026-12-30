@@ -3,23 +3,26 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Box, Boxes, BrainCircuit, Bug, Container as ContainerIcon, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Pause, Play, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Box, Boxes, BrainCircuit, Bug, Container as ContainerIcon, Database, Download, Eraser, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Pause, Play, Puzzle, RotateCw, Route, ScanSearch, ScrollText, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Trash, Truck, Usb } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type AppModel, type Container, type EngineErrorPayload, type WatchStatus } from "../lib/api";
+import { api, supportOf, type AppModel, type Container, type EngineErrorPayload, type Image, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { formatBytes } from "../lib/format";
 import { openAddRemote } from "../lib/remoteEngines";
 import { featureCommands, featuresApi, FEATURES_KEY, isOn, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
 import { T, useT } from "../lib/i18n";
+import { localImages } from "../lib/localImages";
 import { usePreferences } from "../lib/preferences";
+import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
-import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { appOnScreen, arrange, filterSections, firstOf, readRecent, recentCommands, rememberRecent, watchCommand, withAsk, words, type PaletteCommand, type PaletteSection } from "../lib/palette";
 import { containerOnScreen, openContainerOp, paletteOps } from "../lib/containerOps";
 import { openPodmanDialog } from "../lib/podmanOpen";
 import { OP_ICONS } from "./ContainerOps";
@@ -33,22 +36,43 @@ import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
 import { setLiveUpdatesPaused, useLiveUpdatesPaused } from "../lib/liveUpdates";
 
-type Command = PaletteCommand<IconType>;
+/** A command; one shown under Recent names the command it repeats in `source`. */
+type Command = PaletteCommand<IconType> & { source?: string };
 type Section = PaletteSection<Command>;
 
 const NO_CONTAINERS: Container[] = [];
+const NO_IMAGES: Image[] = [];
+/** How many containers, images and apps show with nothing typed; typing finds the rest. */
+const FIRST_CONTAINERS = 8;
+const FIRST_IMAGES = 6;
+const FIRST_APPS = 6;
+/** How many of a section's matches show once something is typed, so a short query over hundreds of containers stays quick. */
+const MOST_MATCHES = 50;
+
+const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
+
+// i18n-ignore-start: what people type from the CLI to find a command; never shown
+const CLI = {
+  run: "docker run",
+  pull: "docker pull",
+  build: ["docker build", "Dockerfile"],
+  login: "docker login",
+  logs: "docker logs",
+  clean: ["prune", "rm"],
+  rm: "rm",
+  rmi: "rmi",
+  cache: ["builder", "BuildKit"],
+};
+// i18n-ignore-end
 
 /**
  * Where the container ops go: with nothing typed, the open container's sit in a section of their own
- * after the AI section (when there is one), ahead of Go to. Once something is typed, every
- * container's follow the Containers section's Open, Start and Stop, so those still lead.
+ * that leads the list. Once something is typed, every container's follow the Containers section's
+ * own commands.
  */
 function withContainerOps(sections: Section[], ops: Command[], onScreen: string | null): Section[] {
   if (!ops.length) return sections;
-  if (onScreen) {
-    const at = sections[0]?.id === "explain" ? 1 : 0;
-    return [...sections.slice(0, at), { id: "container-ops", title: onScreen, items: ops }, ...sections.slice(at)];
-  }
+  if (onScreen) return [{ id: "container-ops", title: onScreen, items: ops }, ...sections];
   return sections.map((s) => (s.id === "containers" ? { ...s, items: [...s.items, ...ops] } : s));
 }
 
@@ -57,7 +81,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const [typed, setTyped] = useState("");
   // Typing paints first; filtering the list can wait a frame when the machine is busy.
   const query = useDeferredValue(typed);
-  const { openPull, setActivityOpen, toggleSidebar, openSignIn, openBuild } = useUi();
+  const { openPull, openRun, setActivityOpen, toggleSidebar, openSignIn, openBuild, confirm } = useUi();
   const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
   const { engines, active, activeInfo, select, remotes, selectRemote } = useEngine();
@@ -72,11 +96,19 @@ export function PaletteBody({ close }: { close: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { contains } = useFilter({ sensitivity: "base" });
+  // Restart and Remove act as the Containers page's do, so its rows show them in progress.
+  const { mutate: act } = useContainerAction();
+  const { mutate: removeContainer } = useRemove("container");
+  // What was run from here before, read once each time the palette opens.
+  const [recent] = useState(readRecent);
+  // The lists the sidebar keeps; the palette reads them as they are and never asks the engine.
   const containers = (active && queryClient.getQueryData<Container[]>([active.kind, "containers"])) || NO_CONTAINERS;
+  const images = (active && queryClient.getQueryData<Image[]>([active.kind, "images"])) || NO_IMAGES;
+  const apps = active ? queryClient.getQueryData<AppModel[]>([active.kind, "apps"]) : undefined;
   // The app whose page is open can be watched from here, as its Watch toggle would.
   const { pathname } = useLocation();
   const appName = appOnScreen(pathname);
-  const app = active && appName ? queryClient.getQueryData<AppModel[]>([active.kind, "apps"])?.find((a) => a.name === appName) : undefined;
+  const app = active && appName ? apps?.find((a) => a.name === appName) : undefined;
   const watch = watchCommand(app, active && app ? queryClient.getQueryData<WatchStatus[]>([active.kind, "watch"])?.find((s) => s.app === app.name) : null);
   const [watchOn, watchLabel] = [watch?.on, watch?.label];
   // Quayside's own list, read once per engine; it never reaches the engine.
@@ -88,7 +120,8 @@ export function PaletteBody({ close }: { close: () => void }) {
   const startCluster = useStartCluster();
   const liveUpdatesPaused = useLiveUpdatesPaused();
 
-  const sections = useMemo((): Section[] => {
+  const sections = useMemo((): { all: Section[]; opens: Command[] } => {
+    const cleanWords = words(t("palette.keywords.cleanup", "clean, clean up, delete, free up space, disk"), ...CLI.clean);
     const go: Command[] = [
       { id: "go-containers", label: t("palette.go.containers", "Go to Containers"), icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
       { id: "go-images", label: t("palette.go.images", "Go to Images"), icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
@@ -115,7 +148,7 @@ export function PaletteBody({ close }: { close: () => void }) {
             { id: "go-units", label: t("palette.go.units", "Go to systemd Units"), icon: ServerCog, run: () => navigate("/pods?tab=units") },
           ]
         : []),
-      { id: "go-storage", label: t("palette.go.storage", "Go to Storage"), icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      { id: "go-storage", label: t("palette.go.storage", "Go to Storage"), icon: Database, hint: "Ctrl+5", keywords: words(t("palette.keywords.storage", "disk, space, free up space, clean up")), run: () => navigate("/storage") },
       { id: "go-engines", label: t("palette.go.engines", "Go to Engines"), icon: Gauge, run: () => navigate("/engines") },
       ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: t("palette.go.machines", "Go to Machines"), icon: Server, run: () => navigate("/machines") }] : []),
       // Windows containers' setup page, while its Labs flag is on.
@@ -123,7 +156,8 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-ai", label: t("palette.go.ai", "Go to AI"), icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: t("palette.go.diagnostics", "Open Diagnostics"), icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-compatibility", label: t("palette.go.compatibility", "Open Engine Compatibility"), icon: ListChecks, run: () => navigate("/compatibility") },
-      { id: "go-settings", label: t("palette.go.settings", "Open Settings"), icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+      { id: "go-settings", label: t("palette.go.settings", "Open Settings"), icon: Settings, hint: "Ctrl+,", keywords: words(t("palette.keywords.settings", "preferences, options")), run: () => navigate("/settings") },
+      { id: "go-labs", label: t("palette.go.labs", "Open Labs"), icon: FlaskConical, keywords: words(t("palette.keywords.labs", "experimental, preview, features, flags")), run: () => navigate("/settings?section=labs") },
       { id: "move", label: t("palette.go.move", "Move to Another Engine…"), icon: Truck, run: () => navigate("/move") },
       { id: "about", label: t("palette.go.about", "About Quayside"), icon: Info, run: () => navigate("/settings?section=about") },
       {
@@ -144,9 +178,14 @@ export function PaletteBody({ close }: { close: () => void }) {
         : []),
       ...(app?.provider === "compose" && app.file ? [{ id: "app-kubernetes", label: t("palette.actions.kubernetes", "Preview {{app}} for Kubernetes…", { app: app.name }), icon: ShipWheel, run: () => navigate(convertHref(app.name)) }] : []),
       ...(active && aiOn ? [{ id: "ask-open", label: t("palette.actions.ask", "Ask Quayside…"), icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
-      ...(active ? [{ id: "pull", label: t("palette.actions.pull", "Pull an Image…"), icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
+      ...(active
+        ? [
+            { id: "run", label: t("palette.actions.run", "Run a Container…"), icon: Play, keywords: words(t("palette.keywords.run", "start, new, launch, create"), CLI.run), run: () => openRun() },
+            { id: "pull", label: t("palette.actions.pull", "Pull an Image…"), icon: Download, hint: "Ctrl+Shift+D", keywords: words(t("palette.keywords.pull", "download, fetch, get"), CLI.pull), run: () => openPull() },
+          ]
+        : []),
       ...(isOn(features, "local-models") ? [{ id: "pull-model", label: t("palette.actions.pullModel", "Pull a Model…"), icon: BrainCircuit, run: () => navigate("/models?pull=1") }] : []),
-      ...(active ? [{ id: "build", label: t("palette.actions.build", "Build an Image…"), icon: Hammer, run: () => openBuild() }] : []),
+      ...(active ? [{ id: "build", label: t("palette.actions.build", "Build an Image…"), icon: Hammer, keywords: CLI.build, run: () => openBuild() }] : []),
       {
         id: "check-dockerfile",
         label: t("palette.actions.checkDockerfile", "Check a Dockerfile…"),
@@ -161,11 +200,23 @@ export function PaletteBody({ close }: { close: () => void }) {
           }),
       },
       { id: "containerize", label: t("palette.actions.containerize", "Containerize a Folder…"), icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
-      ...(active ? [{ id: "sign-in", label: t("palette.actions.signIn", "Sign In to a Registry…"), icon: KeyRound, run: () => openSignIn() }] : []),
+      ...(active ? [{ id: "sign-in", label: t("palette.actions.signIn", "Sign In to a Registry…"), icon: KeyRound, keywords: [CLI.login], run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: t("palette.actions.trace", "Trace a Request…"), icon: Route, run: () => navigate("/networks?trace=1") }] : []),
       ...(active ? [{ id: "network-doctor", label: t("palette.actions.networkDoctor", "Run Network Doctor…"), icon: Stethoscope, run: () => navigate("/diagnostics?tab=network") }] : []),
       ...(active ? [{ id: "create-network", label: t("palette.actions.createNetwork", "Create a Network…"), icon: Network, run: () => navigate("/networks?create=1") }] : []),
       ...(active ? [{ id: "check-port", label: t("palette.actions.checkPort", "Check a Port…"), icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
+      // Each cleanup opens the confirmation the page that owns it shows, saying what goes.
+      ...(active
+        ? [
+            { id: "cleanup-containers", label: t("palette.cleanup.containers", "Remove Stopped Containers…"), icon: Eraser, keywords: cleanWords, run: () => navigate("/storage?cleanup=containers") },
+            { id: "cleanup-images", label: t("palette.cleanup.images", "Remove Unused Images…"), icon: Eraser, keywords: [...cleanWords, CLI.rmi], run: () => navigate("/storage?cleanup=images") },
+            { id: "cleanup-volumes", label: t("palette.cleanup.volumes", "Remove Unused Volumes…"), icon: Eraser, keywords: cleanWords, run: () => navigate("/storage?cleanup=volumes") },
+            { id: "cleanup-networks", label: t("palette.cleanup.networks", "Remove Unused Networks…"), icon: Eraser, keywords: cleanWords, run: () => navigate("/networks?cleanup=unused") },
+          ]
+        : []),
+      ...(supportOf(activeInfo, "builds.cache")?.support === "available"
+        ? [{ id: "cleanup-build-cache", label: t("palette.cleanup.buildCache", "Clear Build Cache…"), icon: Eraser, keywords: [...cleanWords, ...CLI.cache], run: () => navigate("/storage?cleanup=buildCache") }]
+        : []),
       ...(active?.kind === "podman"
         ? [
             { id: "create-pod", label: t("palette.actions.createPod", "Create a Pod…"), icon: Group, run: () => openPodmanDialog({ kind: "createPod" }) },
@@ -223,10 +274,12 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]),
     ];
     // Turn On sends a flag that's never been on to Labs first, so its card says what it changes.
+    const labsWord = t("palette.sections.labs", "Labs");
     const labs: Command[] = featureCommands(features).map((c) => ({
       id: `labs-${c.id}`,
       label: c.label,
       icon: FlaskConical,
+      keywords: [labsWord],
       run: () =>
         c.asks
           ? navigate(`/settings?section=labs&confirm=${c.id}`)
@@ -253,10 +306,22 @@ export function PaletteBody({ close }: { close: () => void }) {
                 ),
             ),
     }));
-    const containerCommands: Command[] = containers.flatMap((c) => {
+    // Running ones first, then the newest: the order they show in with nothing typed.
+    const ordered = [...containers].sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    const opens: Command[] = ordered.map((c) => ({
+      id: `open-${c.id}`,
+      label: t("palette.containers.open", "Open {{name}}", { name: c.name }),
+      icon: Boxes,
+      hint: c.image,
+      // Its image finds it too: "nginx" finds the containers that run nginx.
+      keywords: [c.image],
+      run: () => navigate(`/containers/${encodeURIComponent(c.id)}`),
+    }));
+    const containerCommands: Command[] = ordered.flatMap((c, i) => {
       const running = c.state === "running";
+      const page = `/containers/${encodeURIComponent(c.id)}`;
       return [
-        { id: `open-${c.id}`, label: t("palette.containers.open", "Open {{name}}", { name: c.name }), icon: Boxes, hint: c.image, run: () => navigate(`/containers/${encodeURIComponent(c.id)}`) },
+        opens[i],
         {
           id: `toggle-${c.id}`,
           label: running ? t("palette.containers.stop", "Stop {{name}}", { name: c.name }) : t("palette.containers.start", "Start {{name}}", { name: c.name }),
@@ -278,9 +343,48 @@ export function PaletteBody({ close }: { close: () => void }) {
               );
           },
         },
-        ...(running ? [{ id: `debug-${c.id}`, label: t("palette.containers.debug", "Open Debug Shell in {{name}}", { name: c.name }), icon: Bug, run: () => navigate(`/containers/${encodeURIComponent(c.id)}?tab=terminal&debug=1`) }] : []),
+        { id: `logs-${c.id}`, label: t("palette.containers.logs", "View Logs of {{name}}", { name: c.name }), icon: ScrollText, keywords: [CLI.logs], run: () => navigate(`${page}?tab=logs`) },
+        ...(isActive(c) ? [{ id: `restart-${c.id}`, label: t("palette.containers.restart", "Restart {{name}}", { name: c.name }), icon: RotateCw, run: () => act({ id: c.id, name: c.name, action: "restart" }) }] : []),
+        ...(running ? [{ id: `debug-${c.id}`, label: t("palette.containers.debug", "Open Debug Shell in {{name}}", { name: c.name }), icon: Bug, run: () => navigate(`${page}?tab=terminal&debug=1`) }] : []),
+        {
+          id: `remove-${c.id}`,
+          label: t("palette.containers.remove", "Remove {{name}}…", { name: c.name }),
+          icon: Trash,
+          keywords: [CLI.rm],
+          // The same confirmation as the container's row menu on the Containers page.
+          run: () => {
+            const live = isActive(c);
+            void confirm({
+              title: t("containers.containerCommands.removeTitle", "Remove {{name}}?", { name: c.name }),
+              body: live
+                ? t("containers.containerCommands.runningQuaysideStopsDeletes", "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept.")
+                : t("containers.containerCommands.containerWritableLayerDeleted", "The container and its writable layer are deleted. Named volumes and the image are kept."),
+              confirmLabel: live ? t("containers.containerCommands.stopRemove", "Stop and Remove") : t("containers.containerCommands.removeContainer", "Remove Container"),
+            }).then((ok) => ok && removeContainer({ id: c.id, name: c.name, force: live }));
+          },
+        },
       ];
     });
+    // Each image here, newest first, straight into the Run dialog.
+    const imageCommands: Command[] = active
+      ? localImages(images).map((i) => ({
+          id: `run-image-${i.reference}`,
+          label: t("palette.images.run", "Run {{image}}…", { image: i.reference }),
+          icon: PlayIcon,
+          hint: i.sizeBytes != null ? formatBytes(i.sizeBytes) : undefined,
+          run: () => openRun(i.reference),
+        }))
+      : [];
+    // The apps the Apps page listed, or, before it has, the Compose projects the containers belong to.
+    const appNames = apps
+      ? [...apps].sort((a, b) => (b.openedMs ?? 0) - (a.openedMs ?? 0) || a.name.localeCompare(b.name)).map((a) => a.name)
+      : [...new Set(ordered.map((c) => c.composeProject).filter((p): p is string => !!p))];
+    const appCommands: Command[] = appNames.map((name) => ({
+      id: `app-${name}`,
+      label: t("palette.apps.open", "Open {{app}}", { app: name }),
+      icon: Blocks,
+      run: () => navigate(`/apps/${encodeURIComponent(name)}`),
+    }));
     // What AI can look into right now: assists on screen, then the latest failed jobs.
     const requests: AssistRequest[] = aiOn
       ? [
@@ -299,6 +403,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       })
       .slice(0, 8)
       .map((r, i) => ({ id: `explain-${i}`, label: t("palette.ai.label", "{{assist}}: {{subject}}", { assist: r.label, subject: r.subject }), icon: Sparkles, run: () => openAssist(r) }));
+    const templatesWord = t("palette.sections.templates", "Templates");
     const templateCommands: Command[] = active
       ? (templates?.templates ?? [])
           .filter((template) => template.support === "available")
@@ -307,6 +412,7 @@ export function PaletteBody({ close }: { close: () => void }) {
             label: t("palette.templates.launch", "Launch {{name}}…", { name: template.name }),
             icon: LayoutTemplate,
             hint: templates?.categories.find((c) => c.id === template.category)?.name,
+            keywords: [templatesWord],
             run: () => navigate(`/templates?template=${encodeURIComponent(template.id)}`),
           }))
       : [];
@@ -326,16 +432,21 @@ export function PaletteBody({ close }: { close: () => void }) {
         run: () => runExtensionCommand(c.ext.manifest.id, c.command.id),
       })),
     ];
-    return [
-      ...(explain.length ? [{ id: "explain", title: t("palette.sections.ai", "AI"), items: explain }] : []),
-      { id: "go", title: t("palette.sections.go", "Go to"), items: go },
-      { id: "actions", title: t("palette.sections.actions", "Actions"), items: actions },
-      ...(extensionItems.length ? [{ id: "extensions", title: t("palette.extensions.title", "Extensions"), items: extensionItems }] : []),
-      ...(labs.length ? [{ id: "labs", title: t("palette.sections.labs", "Labs"), items: labs }] : []),
-      ...(templateCommands.length ? [{ id: "templates", title: t("palette.sections.templates", "Templates"), items: templateCommands }] : []),
-      ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
-    ];
-  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, jobs, liveUpdatesPaused, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+    return {
+      all: [
+        ...(explain.length ? [{ id: "explain", title: t("palette.sections.ai", "AI"), items: explain }] : []),
+        { id: "go", title: t("palette.sections.go", "Go to"), items: go },
+        { id: "actions", title: t("palette.sections.actions", "Actions"), items: actions },
+        ...(extensionItems.length ? [{ id: "extensions", title: t("palette.extensions.title", "Extensions"), items: extensionItems }] : []),
+        ...(labs.length ? [{ id: "labs", title: labsWord, items: labs }] : []),
+        ...(templateCommands.length ? [{ id: "templates", title: templatesWord, items: templateCommands }] : []),
+        ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
+        ...(imageCommands.length ? [{ id: "images", title: t("palette.sections.images", "Images"), items: imageCommands }] : []),
+        ...(appCommands.length ? [{ id: "apps", title: t("palette.sections.apps", "Apps"), items: appCommands }] : []),
+      ],
+      opens,
+    };
+  }, [act, active, activeInfo, aiOn, app, apps, askBeforeSwitch, cluster, confirm, containers, engines, extensions, features, images, jobs, liveUpdatesPaused, navigate, notify, onScreen, openPull, openRun, queryClient, remotes, removeContainer, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.
@@ -354,19 +465,36 @@ export function PaletteBody({ close }: { close: () => void }) {
   }, [activeInfo, containers, pathname, typedAny, t]);
 
   const shown = useMemo(() => {
-    const filtered = filterSections(withContainerOps(sections, containerOps.items, containerOps.onScreen), query, contains);
-    // What's typed can be looked for on every engine at once, on the Engines page.
+    const all = withContainerOps(sections.all, containerOps.items, containerOps.onScreen);
     const text = query.trim();
+    let listed: Section[];
+    if (text) {
+      // Commands first, then what matches among containers, images, apps, Labs switches and templates, each kept short.
+      listed = filterSections(arrange(all, true), text, contains).map((s) => firstOf(s, MOST_MATCHES));
+    } else {
+      // Nothing typed: recent commands, then a few of each: containers (to open), images (to run) and apps.
+      const again = recentCommands(recent, all);
+      listed = arrange(
+        [
+          ...(again.length ? [{ id: "recent", title: t("palette.sections.recent", "Recent"), items: again }] : []),
+          ...all.map((s) =>
+            s.id === "containers" ? firstOf({ ...s, items: sections.opens }, FIRST_CONTAINERS) : s.id === "images" ? firstOf(s, FIRST_IMAGES) : s.id === "apps" ? firstOf(s, FIRST_APPS) : s,
+          ),
+        ],
+        false,
+      );
+    }
+    // What's typed can be looked for on every engine at once, on the Engines page.
     const find: Section[] = text
       ? [{ id: "find-engines", title: t("palette.find.title", "Every engine"), items: [{ id: "find-on-engines", label: t("palette.find.label", "Find on Every Engine: {{text}}", { text }), icon: Gauge, run: () => navigate(`/engines?q=${encodeURIComponent(text)}`) }] }]
       : [];
-    return withAsk([...filtered, ...find], query, aiOn, (q): Command => ({
+    return withAsk([...listed, ...find], query, aiOn, (q): Command => ({
       id: "ask-quayside",
       label: t("palette.ask.label", "Ask Quayside: {{question}}", { question: q }),
       icon: Sparkles,
       run: () => askQuestion(q),
     }));
-  }, [sections, containerOps, query, contains, aiOn, t, navigate]);
+  }, [sections, containerOps, query, contains, aiOn, t, navigate, recent]);
   const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
 
   return (
@@ -396,6 +524,7 @@ export function PaletteBody({ close }: { close: () => void }) {
         onAction={(key) => {
           const command = byId.get(String(key));
           close();
+          if (command) rememberRecent(command.source ?? command.id);
           command?.run();
         }}
       >

@@ -1,5 +1,5 @@
 import { Bookmark, Copy, DatabaseBackup, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button as AriaButton, Cell, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -555,6 +555,31 @@ export function NetworksPage() {
 
   const openCreate = () => setParams((p) => (p.set("create", "1"), p), { replace: true });
 
+  const askPrune = async () => {
+    const ok = await confirm({
+      title: t("resources.networks.prune.title", "Remove unused networks?"),
+      body: t(
+        "leftovers.networks.prune.body",
+        {
+          one: "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
+          other: "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
+        },
+        { names: someNames(unused, t), count: unused.length },
+      ),
+      confirmLabel: t("leftovers.networks.prune.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: unused.length }),
+    });
+    if (ok) prune.mutate();
+  };
+  // The command palette's Remove Unused Networks… opens the confirmation here with ?cleanup=unused, once both lists are in.
+  const asked = params.get("cleanup") === "unused" && !!data && !!containers.data;
+  useEffect(() => {
+    if (!asked) return;
+    setParams((p) => (p.delete("cleanup"), p), { replace: true });
+    if (unused.length === 0) notify({ tone: "info", title: t("resources.networks.prune.nothing", "No unused networks to remove") }, "info");
+    else void askPrune();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request; the param is gone after it.
+  }, [asked]);
+
   const networkColumns = useMemo(() => networkColumnSpecs(t), [t]);
   const layout = useColumnLayout("networks", networkColumns, visible);
   const columns = layout.columns;
@@ -577,21 +602,7 @@ export function NetworksPage() {
             icon={Eraser}
             isDisabled={unused.length === 0}
             isPending={prune.isPending}
-            onPress={async () => {
-              const ok = await confirm({
-                title: t("resources.networks.prune.title", "Remove unused networks?"),
-                body: t(
-                  "leftovers.networks.prune.body",
-                  {
-                    one: "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-                    other: "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-                  },
-                  { names: someNames(unused, t), count: unused.length },
-                ),
-                confirmLabel: t("leftovers.networks.prune.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: unused.length }),
-              });
-              if (ok) prune.mutate();
-            }}
+            onPress={askPrune}
           >
             {t("resources.networks.prune.label", "Remove Unused")}
           </Button>

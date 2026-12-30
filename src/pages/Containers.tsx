@@ -1,5 +1,5 @@
 import { NoResults } from "../components/NoResults";
-import { Bug, ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
+import { Bug, ChevronRight, Ellipsis, Eraser, LayoutTemplate, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
 import { containerTrouble, openAssist, TROUBLE_LABEL, useAiOn } from "../lib/ai";
 import { useCallback, useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
@@ -386,7 +386,7 @@ export function ContainersPage() {
   const action = useContainerAction();
   const pending = useContainerPending();
   const prune = usePrune("containers");
-  const { openPull, confirm } = useUi();
+  const { openRun, confirm } = useUi();
   const { activeInfo } = useEngine();
   const { notify } = useActivity();
   const list = useListState<ColumnId>({ sort: "state" });
@@ -513,6 +513,9 @@ export function ContainersPage() {
           <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || prune.isPending} isPending={prune.isPending} onPress={cleanUp}>
             {t("containers.removeStopped", "Remove Stopped")}
           </Button>
+          <Button variant="primary" icon={PlayIcon} onPress={() => openRun()}>
+            {t("containers.run", "Run…")}
+          </Button>
         </div>
       </header>
 
@@ -559,14 +562,20 @@ export function ContainersPage() {
             art={<ContainerArt />}
             title={t("containers.noContainersYet", "No containers yet")}
             actions={
-              <Button variant="primary" onPress={() => openPull()}>
-                {t("containers.pullImage", "Pull an Image")}
-              </Button>
+              <>
+                <Link className="btn" href="/templates">
+                  <LayoutTemplate size={16} aria-hidden="true" />
+                  <span className="btn-label">{t("containers.empty.templates", "Templates")}</span>
+                </Link>
+                <Button variant="primary" icon={PlayIcon} onPress={() => openRun()}>
+                  {t("containers.run", "Run…")}
+                </Button>
+              </>
             }
           >
             <T
-              id="containers.empty.body"
-              message="Containers you run with {{command}} or Compose appear here with their state, ports and live usage."
+              id="containers.empty.run"
+              message="Run one from an image here or on a registry, or start an app from Templates. Containers you run with {{command}} or Compose appear here too."
               values={{
                 // i18n-ignore: a command
                 command: <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} run</span>,

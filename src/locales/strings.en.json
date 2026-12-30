@@ -128,7 +128,7 @@
 		},
 		"pull": {
 			"done": "Pulled {{reference}}",
-			"viewImages": "View Images"
+			"run": "Run…"
 		},
 		"push": {
 			"available": "It's now available from {{registry}}.",
@@ -3843,7 +3843,8 @@
 			"updateAvailableReview": "Update available for {{reference}}, review it"
 		},
 		"empty": {
-			"body": "Containers you run with {{command}} or Compose appear here with their state, ports and live usage."
+			"run": "Run one from an image here or on a registry, or start an app from Templates. Containers you run with {{command}} or Compose appear here too.",
+			"templates": "Templates"
 		},
 		"filter": {
 			"all": "All",
@@ -3884,8 +3885,8 @@
 			"unpause": "Resuming…"
 		},
 		"projectTable": "{{project}} containers",
-		"pullImage": "Pull an Image",
 		"removeStopped": "Remove Stopped",
+		"run": "Run…",
 		"selection": {
 			"remove": "Remove…",
 			"restart": "Restart",
@@ -13463,6 +13464,7 @@
 			"playKube": "Play Kubernetes YAML…",
 			"pull": "Pull an Image…",
 			"pullModel": "Pull a Model…",
+			"run": "Run a Container…",
 			"signIn": "Sign In to a Registry…",
 			"switchFailed": "Couldn't switch to {{engine}}",
 			"switchTo": "Switch to {{engine}}",
@@ -13474,12 +13476,25 @@
 		"ai": {
 			"label": "{{assist}}: {{subject}}"
 		},
+		"apps": {
+			"open": "Open {{app}}"
+		},
 		"ask": {
 			"label": "Ask Quayside: {{question}}"
 		},
+		"cleanup": {
+			"buildCache": "Clear Build Cache…",
+			"containers": "Remove Stopped Containers…",
+			"images": "Remove Unused Images…",
+			"networks": "Remove Unused Networks…",
+			"volumes": "Remove Unused Volumes…"
+		},
 		"containers": {
 			"debug": "Open Debug Shell in {{name}}",
+			"logs": "View Logs of {{name}}",
 			"open": "Open {{name}}",
+			"remove": "Remove {{name}}…",
+			"restart": "Restart {{name}}",
 			"start": "Start {{name}}",
 			"startFailed": "Couldn't start {{name}}",
 			"stop": "Stop {{name}}",
@@ -13508,6 +13523,7 @@
 			"extensions": "Go to Extensions",
 			"images": "Go to Images",
 			"kubernetes": "Browse Kubernetes",
+			"labs": "Open Labs",
 			"machines": "Go to Machines",
 			"models": "Go to Models",
 			"move": "Move to Another Engine…",
@@ -13524,6 +13540,17 @@
 			"units": "Go to systemd Units",
 			"volumes": "Go to Volumes",
 			"windowsContainers": "Go to Windows Containers"
+		},
+		"images": {
+			"run": "Run {{image}}…"
+		},
+		"keywords": {
+			"cleanup": "clean, clean up, delete, free up space, disk",
+			"labs": "experimental, preview, features, flags",
+			"pull": "download, fetch, get",
+			"run": "start, new, launch, create",
+			"settings": "preferences, options",
+			"storage": "disk, space, free up space, clean up"
 		},
 		"kubeCluster": {
 			"start": "Start Quayside's Cluster"
@@ -13553,9 +13580,12 @@
 		"sections": {
 			"actions": "Actions",
 			"ai": "AI",
+			"apps": "Apps",
 			"containers": "Containers",
 			"go": "Go to",
+			"images": "Images",
 			"labs": "Labs",
+			"recent": "Recent",
 			"templates": "Templates"
 		},
 		"templates": {
@@ -14790,6 +14820,10 @@
 			"label": "Image",
 			"placeholder": "Search, or type a full name like ghcr.io/org/app:1.2"
 		},
+		"local": {
+			"none": "No images here yet. Search for one to pull and run.",
+			"title": "On {{engine}}"
+		},
 		"noResults": {
 			"imagesFilters": "No images match these filters.",
 			"imagesQuery": "No images match “{{query}}”.",
@@ -14799,6 +14833,8 @@
 			"tagsQuery": "No tags match “{{query}}”."
 		},
 		"pull": "Pull",
+		"pullAndRun": "Pull and Run",
+		"pullAndRunTarget": "Pull and Run {{target}}",
 		"pullTarget": "Pull {{target}}",
 		"result": {
 			"official": "Official",
@@ -14808,6 +14844,8 @@
 			"one": "{{count}} result for {{term}}",
 			"other": "{{count}} results for {{term}}"
 		},
+		"runTarget": "Run {{target}}…",
+		"runTitle": "Run a Container",
 		"showAll": "Show all {{count}}",
 		"sources": {
 			"all": "All",
@@ -15534,6 +15572,7 @@
 			},
 			"prune": {
 				"label": "Remove Unused",
+				"nothing": "No unused networks to remove",
 				"title": "Remove unused networks?"
 			},
 			"remove": {
@@ -15757,6 +15796,9 @@
 			"memoryInvalid": "Enter memory in whole megabytes, at least 6, or leave it empty for no limit.",
 			"none": "No limit…"
 		},
+		"more": {
+			"toggle": "More Options"
+		},
 		"name": {
 			"label": "Name",
 			"placeholder": "Leave empty for a generated name…"
@@ -15787,6 +15829,12 @@
 			"reserved": "Windows reserved ports {{range}}, so no program can use {{port}}. Pick a port outside that range.",
 			"taken": "Port {{port}} is already published by {{owner}}.",
 			"twice": "Port {{port}} is used twice."
+		},
+		"pull": {
+			"failed": "The pull didn't finish, so Run Container pulls the image again. Activity says why it stopped.",
+			"pulled": "Pulled the image.",
+			"pulling": "Pulling the image. Run Container waits for it to finish.",
+			"waiting": "Waiting for the pull to finish…"
 		},
 		"refused": "The image isn't on this engine, and Quayside won't pull it from there.",
 		"restart": {
@@ -18303,6 +18351,7 @@
 				"other": "{{count}} cache entries"
 			},
 			"label": "Build cache",
+			"nothing": "The build cache is already empty",
 			"prune": "Clear Cache"
 		},
 		"containers": {
@@ -18314,6 +18363,7 @@
 				"other": "{{count}} containers"
 			},
 			"label": "Containers",
+			"nothing": "No stopped containers to remove",
 			"prune": "Remove Stopped"
 		},
 		"diskFile": {
@@ -18335,6 +18385,7 @@
 				"other": "{{count}} images"
 			},
 			"label": "Images",
+			"nothing": "No unused images to remove",
 			"prune": "Remove Unused"
 		},
 		"loading": "Measuring disk usage",
@@ -18362,6 +18413,7 @@
 				"other": "{{count}} volumes"
 			},
 			"label": "Volumes",
+			"nothing": "No unused anonymous volumes to remove",
 			"prune": "Remove Unused"
 		},
 		"wsl": {
