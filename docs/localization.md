@@ -54,12 +54,12 @@ A production build swaps each id for a key of one to three characters, in the co
 
 The workflow needs three repository secrets, and until they're set every run skips with a notice that names them:
 
-1. In the Azure portal, create a **Translator** resource. The free F0 tier translates 2 million characters a month ([pricing](https://azure.microsoft.com/pricing/details/translator/)).
+1. In the Azure portal, create a **Translator** resource. The free F0 tier translates 2 million characters a month ([pricing](https://azure.microsoft.com/pricing/details/translator/)). The catalog holds about 360,000 characters of English, so all six languages come to about 2.2 million, a little over a month of F0. A run sends only new and changed messages, which fits F0; translating every message again (see below) needs the S1 tier, or two months of F0.
 2. From its **Keys and Endpoint** page, add these under the repository's **Settings** > **Secrets and variables** > **Actions**:
    - `AZURE_TRANSLATOR_SUBSCRIPTION_KEY`: either key.
    - `AZURE_TRANSLATOR_ENDPOINT`: the text translation endpoint, `https://api.cognitive.microsofttranslator.com/` for most resources.
    - `AZURE_TRANSLATOR_REGION`: the resource's location, such as `eastus`.
-3. Run **Translate** by hand once. With no state yet, it translates every message.
+3. Run **Translate** by hand once. The committed state already covers GitHub Copilot's translations, so it translates only the messages added after them.
 
 Each run commits `.github/resource-translator-state.json` with the translations. It holds a hash of each message's English and of its translation, so the next run translates only what's new or changed and leaves the rest alone.
 
@@ -119,7 +119,7 @@ React Aria's components carry strings of their own, such as a popover's Dismiss 
 
 ## The ratchet
 
-`src/locales/untranslated.json` counts, for each source file, the text people read that doesn't go through the catalog: JSX text, text attributes (`title`, `aria-label`, `placeholder` and any prop ending in `Label` or `Text`) and string literals that read as words. Literals in code attributes (`className`, `value` and the like) don't count, though JSX inside one does, as with the button an `action` prop shows. `pnpm test` fails when a file has more than its count there. A new file isn't counted until the baseline is written again.
+`src/locales/untranslated.json` counts, for each source file, the text people read that doesn't go through the catalog: JSX text, text attributes (`title`, `aria-label`, `placeholder` and any prop ending in `Label` or `Text`) and string literals that read as words. Literals in code attributes (`className`, `value` and the like) don't count, though JSX inside one does, as with the button an `action` prop shows. `pnpm test` fails when a file has more than its count there, and when a file the baseline doesn't have, such as a new one, has any: new code puts its text through the catalog from the start, and `ratchet --update` won't write such a file into the baseline.
 
 ```powershell
 node scripts/i18n.mjs ratchet                    # each file against the baseline

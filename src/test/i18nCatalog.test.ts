@@ -92,17 +92,19 @@ describe("the Preview languages' files", () => {
 });
 
 describe("the untranslated text ratchet", () => {
-  it("lets no file gain untranslated text over src/locales/untranslated.json", () => {
-    const { rose } = compareCounts(countUntranslated(scans), readBaseline());
-    const advice = rose.map(
-      (r) =>
-        `${r.file} has ${r.count} untranslated strings, up from ${r.baseline}. Put new text people read through t() or <T> and run node scripts/i18n.mjs extract ` +
-        `(docs/localization.md), or mark text they don't read with // i18n-ignore. \`node scripts/i18n.mjs ratchet --list ${r.file}\` lists them.`,
-    );
+  it("lets no file gain untranslated text over src/locales/untranslated.json, and no new file have any", () => {
+    const { rose, added } = compareCounts(countUntranslated(scans), readBaseline());
+    const fix = (file: string) =>
+      `Put new text people read through t() or <T> and run node scripts/i18n.mjs extract (docs/localization.md), or mark text they don't read with // i18n-ignore. ` +
+      `\`node scripts/i18n.mjs ratchet --list ${file}\` lists them.`;
+    const advice = [
+      ...rose.map((r) => `${r.file} has ${r.count} untranslated strings, up from ${r.baseline}. ${fix(r.file)}`),
+      ...added.map((a) => `${a.file} isn't in the baseline and has ${a.count} untranslated strings, where it can have none. ${fix(a.file)}`),
+    ];
     expect(advice).toEqual([]);
   });
 
-  it("only fails on a rise: a new file waits for the baseline, and a drop is fine", () => {
+  it("fails on a rise and on a file the baseline doesn't have that has any; a drop is fine", () => {
     expect(compareCounts({ "src/a.tsx": 3, "src/b.tsx": 1, "src/new.tsx": 9 }, { "src/a.tsx": 2, "src/b.tsx": 4, "src/gone.tsx": 1 })).toEqual({
       rose: [{ file: "src/a.tsx", count: 3, baseline: 2 }],
       fell: [{ file: "src/b.tsx", count: 1, baseline: 4 }],

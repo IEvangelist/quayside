@@ -517,17 +517,22 @@ function main(argv) {
     }
     const counts = countUntranslated();
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const { rose, fell, added } = compareCounts(counts, readBaseline());
+    // A file the baseline doesn't have, such as a new one, starts with none: the baseline only
+    // holds what was there before the catalog, and --update won't write a new file in.
+    const newFile = (a) => `${a.file}: ${a.count} untranslated strings in a file the baseline doesn't have, which can't have any. Put its text through t() or <T> and run extract, or mark text people don't read with // i18n-ignore (docs/localization.md).`;
     if (rest.includes("--update")) {
+      for (const a of added) console.error(newFile(a));
+      if (added.length) return 1;
       writeFileSync(baselineFile, baselineText(counts));
       console.log(`${total} untranslated strings in ${Object.keys(counts).length} files, written to src/locales/untranslated.json.`);
       return 0;
     }
-    const { rose, fell, added } = compareCounts(counts, readBaseline());
     for (const r of rose) console.error(`${r.file}: ${r.count} untranslated strings, up from ${r.baseline}. Put new text through t() or <T> and run extract, or mark text people don't read with // i18n-ignore (docs/localization.md).`);
+    for (const a of added) console.error(newFile(a));
     for (const f of fell) console.log(`${f.file}: ${f.count}, down from ${f.baseline}`);
-    for (const a of added) console.log(`${a.file}: ${a.count} (new file, not in the baseline yet)`);
     console.log(`${total} untranslated strings in src/.`);
-    return rose.length ? 1 : 0;
+    return rose.length || added.length ? 1 : 0;
   }
   if (command === "pending" || command === "fill") {
     const files = translations();
