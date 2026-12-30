@@ -216,7 +216,7 @@ describe("recent commands", () => {
 describe("a cleanup the palette asked for", () => {
   it("opens Storage's confirmation for it once, then forgets the request", async () => {
     show(<StoragePage />, "/storage?cleanup=images");
-    expect(await screen.findByRole("alertdialog", { name: "Remove every unused image?" }, SLOW)).toBeTruthy();
+    expect(await screen.findByRole("alertdialog", { name: /^Remove \d+ unused images?\?$/ }, SLOW)).toBeTruthy();
     await waitFor(() => expect(where()).toBe("/storage"));
   }, 30_000);
 
@@ -237,7 +237,7 @@ describe("a cleanup the palette asked for", () => {
     cleanup();
     answer("networks_list", () => [...networks, { id: "0ld0ld0ld0ld", name: "old_net", driver: "bridge", internal: false, ipv6: false, builtin: false, createdAt: 1_700_000_000 }]);
     show(<NetworksPage />, "/networks?cleanup=unused");
-    const confirm = await screen.findByRole("alertdialog", { name: "Remove unused networks?" }, SLOW);
+    const confirm = await screen.findByRole("alertdialog", { name: /^Remove \d+ unused networks?\?$/ }, SLOW);
     expect(confirm.textContent).toContain("old_net");
     await waitFor(() => expect(where()).toBe("/networks"));
   }, 30_000);

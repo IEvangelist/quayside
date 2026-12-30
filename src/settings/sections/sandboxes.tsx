@@ -1,4 +1,4 @@
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { FLIGHT_LIMITS, usePreferences } from "../../lib/preferences";
 import { NumberChoice } from "../controls";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -6,6 +6,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "sandboxes";
 export const group: SettingsGroupId = "developer";
 export const order = 84;
+export const heading = (t: Translate) => t("settings.sandboxes.title", "Sandboxes");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -13,7 +14,7 @@ export function useSection(): SettingsSection {
   const { flightRecordMb: size, flightEventsShown: shown, flightStepSeconds: step } = FLIGHT_LIMITS;
   return {
     id,
-    title: t("settings.sandboxes.title", "Sandboxes"),
+    title: heading(t),
     resetKeys: ["flightRecordMb", "flightEventsShown", "flightStepSeconds"],
     rows: [
       {
