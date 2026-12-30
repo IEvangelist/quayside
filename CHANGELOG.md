@@ -20,6 +20,7 @@ A sandbox's flight recorder can now go back to any moment of a run, while the sa
 ### Other fixes
 
 - The Extensions page's title has the puzzle icon beside it, as other pages' titles have their sidebar icon.
+- A detail page, such as a sandbox's, a container's or a volume's, keeps room under its last panel when you scroll to the end. A tab taller than the window used to run its content right to the status bar.
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 - Diagnostics and Tests offer Open in Dashboard only while Quayside's Aspire dashboard is running. Before, the button showed after the dashboard stopped and opened a page that wouldn't load.
 

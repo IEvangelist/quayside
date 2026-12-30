@@ -2695,6 +2695,29 @@ a.port:hover {
 .page-detail {
   height: 100%;
   min-height: 38rem;
+  /* The ::after below stands in for the bottom padding, so a tab taller than its space still ends with room under it. */
+  padding-bottom: 0;
+}
+
+.page-detail::after {
+  flex: none;
+  height: var(--s6);
+  margin-top: calc(-1 * var(--stack-gap));
+  content: "";
+}
+
+/*
+ * A tab whose content flows, rather than filling the window and scrolling inside itself, lets the
+ * page grow to fit it, so the page scrolls to its end and the padding under it.
+ */
+.page-detail:not(:has(.tab-panel:not([hidden], [data-inert]) :is(.logs, .json, .terminal-host, .graph, .graph-viewport, .timeline-scroll, .build-log-body, .layer-files-body, .inspect, .summary, .explorer))) {
+  height: auto;
+  min-height: 100%;
+}
+
+/* A file browser is at least 28rem tall; its tab makes room for it, so the page's room below follows it. */
+.page-detail .tabs:has(.tab-panel:not([hidden], [data-inert]) .explorer) {
+  min-height: 32rem;
 }
 
 .page-detail .tabs {
