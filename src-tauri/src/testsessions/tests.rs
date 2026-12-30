@@ -587,62 +587,134 @@ async fn keep_containers_holds_ryuk_with_a_connection_of_its_own_until_release()
     until("Ryuk is let go", || !rec.view(0).sessions[0].ryuk_held).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
-    // The container's published port: an echo server.
+/// A container's published port: answers each read with `tag` and what it read, so a test can
+/// tell which container a connection reached.
+async fn tagged_echo(tag: u8) -> u16 {
     let published = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let target = published.local_addr().unwrap().port();
+    let port = published.local_addr().unwrap().port();
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = published.accept().await {
             tokio::spawn(async move {
                 let mut buf = [0u8; 64];
                 while let Ok(n) = stream.read(&mut buf).await {
-                    if n == 0 || stream.write_all(&buf[..n]).await.is_err() {
+                    let mut reply = vec![tag];
+                    reply.extend_from_slice(&buf[..n]);
+                    if n == 0 || stream.write_all(&reply).await.is_err() {
                         break;
                     }
                 }
             });
         }
     });
+    port
+}
+
+/// Sends `text` on `conn` and returns the reply: the tag of the container it reached, then `text`.
+async fn ask(conn: &mut TcpStream, text: &[u8]) -> Vec<u8> {
+    conn.write_all(text).await.unwrap();
+    let mut back = vec![0u8; text.len() + 1];
+    conn.read_exact(&mut back).await.unwrap();
+    back
+}
+
+/// A running test container of `image` in `session`, publishing `port` on `target`.
+fn runs(rec: &'static Recorder, session: &str, id: &str, image: &str, port: u16, target: u16) {
+    let f = from("dotnet");
+    rec.touch(session, &f, &Activity::Neutral, 0);
+    rec.created(Some(session), &f, id, Some(id), 1);
+    rec.started(id, 2);
+    let ports = vec![PortMap { port, protocol: "tcp".into(), host_port: Some(target) }];
+    rec.inspected(Some(session), &f, &hook::Inspected { id: id.into(), image: Some(image.into()), running: true, ports, ..Default::default() }, 3);
+}
+
+fn listening(rec: &Recorder, session: &str, container: &str) -> bool {
+    rec.detail(session, 0).unwrap().bindings.iter().any(|b| b.container == container && b.state == "listening")
+}
+
+/// The case B4 found: a database tool stays connected to the stable port while the next run's
+/// container takes the port over. Rebinding failed then on macOS, which keeps the port busy while
+/// the connection lives; now the listener stays, and only where new connections go changes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stable_port_forwards_to_the_containers_random_port_while_it_runs() {
+    let (a, b) = (tagged_echo(b'a').await, tagged_echo(b'b').await);
     let stable = free_stable_port();
     let rec = Recorder::leaked(true);
     rec.set_stable(vec![StablePort { image: "postgres".into(), container_port: 5432, host_port: stable }]);
-    let f = from("dotnet");
-    rec.touch("db", &f, &Activity::Neutral, 0);
-    for id in ["pg-a", "pg-b"] {
-        rec.created(Some("db"), &f, id, Some(id), 1);
-        rec.started(id, 2);
-        let ports = vec![PortMap { port: 5432, protocol: "tcp".into(), host_port: Some(target) }];
-        rec.inspected(
-            Some("db"),
-            &f,
-            &hook::Inspected { id: id.into(), image: Some("postgres:17-alpine".into()), running: true, ports, ..Default::default() },
-            3,
-        );
-    }
-    until_or("the stable port listens", || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.state == "listening"), || bindings(rec, "db")).await;
+    runs(rec, "db", "pg-a", "postgres:17-alpine", 5432, a);
+    runs(rec, "db", "pg-b", "postgres:17-alpine", 5432, b);
+    until_or("the stable port listens", || listening(rec, "db", "pg-a"), || bindings(rec, "db")).await;
     let detail = rec.detail("db", 0).unwrap();
     let second = detail.bindings.iter().find(|b| b.container == "pg-b").unwrap();
     assert_eq!((second.state, second.reason.as_deref()), ("failed", Some(format!("{stable} is already forwarded to pg-a.").as_str())));
-    let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
-    conn.write_all(b"SELECT 1").await.unwrap();
-    let mut back = [0u8; 8];
-    conn.read_exact(&mut back).await.unwrap();
-    assert_eq!(&back, b"SELECT 1");
-    // Once its container goes, the port is let go; pg-b's container takes it.
+    let mut tool = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
+    assert_eq!(ask(&mut tool, b"SELECT 1").await, b"aSELECT 1");
+
+    // pg-a goes with the tool still connected: pg-b takes the port over at once, the connection
+    // already open finishes on pg-a, and new ones reach pg-b.
     rec.removed("pg-a", None, 10);
-    until_or(
-        "pg-b listens instead",
-        || rec.detail("db", 0).unwrap().bindings.iter().any(|b| b.container == "pg-b" && b.state == "listening"),
-        || bindings(rec, "db"),
-    )
-    .await;
+    until_or("pg-b listens instead", || listening(rec, "db", "pg-b"), || bindings(rec, "db")).await;
+    assert_eq!(ask(&mut tool, b"SELECT 2").await, b"aSELECT 2", "the open connection stays where it was going");
+    let mut next = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
+    assert_eq!(ask(&mut next, b"SELECT 3").await, b"bSELECT 3");
+
+    // Once no container wants it, the port is let go, with the connections through it.
     rec.removed("pg-b", None, 11);
     until("nothing listens", || rec.detail("db", 0).unwrap().bindings.is_empty()).await;
+    let mut rest = [0u8; 8];
+    let ended = tokio::time::timeout(Duration::from_secs(10), tool.read(&mut rest)).await.expect("the connection ends with its port");
+    assert!(matches!(ended, Ok(0) | Err(_)), "{ended:?}");
 }
 
-/// A stable port passes to the next container the moment the one holding it goes, every time:
-/// the next forward waits for the last to close its listener rather than find the port in use.
+/// The next run's container listens on the stable port again after the last run's went and the
+/// tool connected to it hung up.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_next_runs_container_listens_on_the_stable_port_again() {
+    let (first, second) = (tagged_echo(b'1').await, tagged_echo(b'2').await);
+    let stable = free_stable_port();
+    let rec = Recorder::leaked(true);
+    rec.set_stable(vec![StablePort { image: "postgres".into(), container_port: 5432, host_port: stable }]);
+    runs(rec, "run-1", "pg-1", "postgres:17", 5432, first);
+    until_or("the first run's container listens", || listening(rec, "run-1", "pg-1"), || bindings(rec, "run-1")).await;
+    let mut tool = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
+    assert_eq!(ask(&mut tool, b"SELECT 1").await, b"1SELECT 1");
+    drop(tool);
+    rec.removed("pg-1", None, 10);
+    until("nothing listens", || rec.detail("run-1", 0).unwrap().bindings.is_empty()).await;
+
+    runs(rec, "run-2", "pg-2", "postgres:17", 5432, second);
+    until_or("the next run's container listens", || listening(rec, "run-2", "pg-2"), || bindings(rec, "run-2")).await;
+    let mut tool = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
+    assert_eq!(ask(&mut tool, b"SELECT 2").await, b"2SELECT 2");
+    rec.removed("pg-2", None, 11);
+    until("nothing listens", || rec.detail("run-2", 0).unwrap().bindings.is_empty()).await;
+}
+
+/// A port another program holds: the forward says so, keeps trying while the container wants the
+/// port, and listens once the program lets go. Before, it failed for good.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stable_port_another_program_holds_listens_once_it_lets_go() {
+    let target = tagged_echo(b'r').await;
+    let stable = free_stable_port();
+    let other = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, stable)).unwrap();
+    let rec = Recorder::leaked(true);
+    rec.set_stable(vec![StablePort { image: "redis".into(), container_port: 6379, host_port: stable }]);
+    runs(rec, "cache", "redis-a", "redis:8-alpine", 6379, target);
+    runs(rec, "cache", "redis-b", "redis:8-alpine", 6379, target);
+    let refused = format!("Another program listens on 127.0.0.1:{stable}.");
+    let say = |container: &str| rec.detail("cache", 0).unwrap().bindings.into_iter().find(|b| b.container == container).and_then(|b| b.reason);
+    until_or("both say why", || say("redis-a").as_deref() == Some(refused.as_str()) && say("redis-b") == say("redis-a"), || bindings(rec, "cache")).await;
+    drop(other);
+    until_or("redis-a listens once the port is free", || listening(rec, "cache", "redis-a"), || bindings(rec, "cache")).await;
+    assert_eq!(say("redis-b"), Some(format!("{stable} is already forwarded to redis-a.")));
+    let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, stable)).await.unwrap();
+    assert_eq!(ask(&mut conn, b"PING").await, b"rPING");
+    rec.removed("redis-a", None, 10);
+    rec.removed("redis-b", None, 11);
+    until("nothing listens", || rec.detail("cache", 0).unwrap().bindings.is_empty()).await;
+}
+
+/// A stable port passes to the next container the moment the one holding it goes, every time: the
+/// listener stays, and only where it forwards changes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stable_port_passes_straight_to_the_next_container() {
     let stable = free_stable_port();

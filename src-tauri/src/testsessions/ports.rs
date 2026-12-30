@@ -5,9 +5,13 @@
 
 use std::{
     collections::HashMap,
+    io::ErrorKind,
     net::Ipv4Addr,
-    sync::{Arc, LazyLock, Mutex},
-    time::Duration,
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicU16, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use tokio::net::{TcpListener, TcpStream};
@@ -19,6 +23,12 @@ use crate::locks::LockExt;
 const CONNECT: Duration = Duration::from_secs(3);
 /// Rules kept at most.
 pub const MAX_RULES: usize = 50;
+/// How soon a stable port that couldn't listen tries again, and the longest it waits between tries.
+const RETRY_FIRST: Duration = Duration::from_millis(100);
+const RETRY_MOST: Duration = Duration::from_secs(5);
+/// How long a port in use is tried before the forward says so. A connection to the listener that
+/// just closed can keep the port busy that long: macOS keeps it while the connection lives.
+const BUSY_FOR: Duration = Duration::from_secs(1);
 
 /// An image's repository and tag, the way rules compare them: `postgres` for `postgres`,
 /// `docker.io/library/postgres` and `index.docker.io/library/postgres:17`; digests left off.
@@ -57,36 +67,49 @@ pub fn check(image: &str, container_port: u16, host_port: u16) -> Result<String,
     Ok(image.to_string())
 }
 
-/// Each stable port's turn: one forward listens on it at a time, and the next binds only once the
-/// last has closed its listener, so a container taking a port over from one that just went never
-/// finds Quayside's own listener still there.
+/// Each stable port's turn: one listener on it at a time, and the next binds only once the last
+/// has closed, so a port that listens again right after it closed never finds Quayside's own
+/// listener still there.
 fn turn(stable: u16) -> Arc<tokio::sync::Mutex<()>> {
     static TURNS: LazyLock<Mutex<HashMap<u16, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
     TURNS.lock_safe().entry(stable).or_default().clone()
 }
 
-/// Listens on 127.0.0.1:`stable` and forwards each connection to 127.0.0.1:`target` until `cancel`.
-pub(super) fn forward(rec: &'static Recorder, container: String, port: u16, stable: u16, target: u16, cancel: CancellationToken) {
+/// Listens on 127.0.0.1:`stable` until `cancel`, which the recorder does once no container wants
+/// the port. Each connection goes to the port `target` holds as it arrives: a handover to the next
+/// container changes `target`, and connections already open finish where they were going. A port
+/// that's in use is tried again until it's free or no container wants it any more.
+pub(super) fn listen(rec: &'static Recorder, stable: u16, id: u64, target: Arc<AtomicU16>, cancel: CancellationToken) {
     tauri::async_runtime::spawn(async move {
         // Dropped after `listener`, which is declared later, so the port is free when the next goes.
         let _turn = tokio::select! {
             () = cancel.cancelled() => return,
             turn = turn(stable).lock_owned() => turn,
         };
-        let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, stable)).await {
-            Ok(listener) => listener,
-            Err(e) => {
-                rec.forward_state(&container, port, ForwardState::Failed(refusal(stable, &e)));
-                return;
+        let began = Instant::now();
+        let mut wait = RETRY_FIRST;
+        let listener = loop {
+            match TcpListener::bind((Ipv4Addr::LOCALHOST, stable)).await {
+                Ok(listener) => break listener,
+                Err(e) => {
+                    if e.kind() != ErrorKind::AddrInUse || began.elapsed() >= BUSY_FOR {
+                        rec.listener_state(stable, id, ForwardState::Failed(refusal(stable, &e)));
+                    }
+                    tokio::select! {
+                        () = cancel.cancelled() => return,
+                        () = tokio::time::sleep(wait) => {}
+                    }
+                    wait = (wait * 2).min(RETRY_MOST);
+                }
             }
         };
-        rec.forward_state(&container, port, ForwardState::Listening);
+        rec.listener_state(stable, id, ForwardState::Listening);
         loop {
             tokio::select! {
                 () = cancel.cancelled() => return,
                 accepted = listener.accept() => match accepted {
                     Ok((inbound, _)) => {
-                        tauri::async_runtime::spawn(carry(inbound, target, cancel.clone()));
+                        tauri::async_runtime::spawn(carry(inbound, target.load(Ordering::Relaxed), cancel.clone()));
                     }
                     // Out of sockets for a moment; pausing keeps it from spinning.
                     Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
