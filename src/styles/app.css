@@ -15767,6 +15767,11 @@ a.btn {
   font-size: var(--text-sm);
 }
 
+/* In a longer language the answers can outgrow one line at the smallest window; they wrap, still right-aligned. */
+.mcp-confirm .dialog-actions {
+  flex-wrap: wrap;
+}
+
 /* What an agent's request would reach on this computer: one setting per line, in the warning tint. */
 .mcp-host {
   display: grid;
