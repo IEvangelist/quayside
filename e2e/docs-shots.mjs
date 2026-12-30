@@ -37,16 +37,20 @@ const force = argv.includes("--force") || keepPng || readme;
 /** Docs shot id → README image name (docs/images/<name>-<theme>.png). */
 const README_IMAGES = {
   containers: "containers",
+  "engines-at-a-glance": "engines",
   "app-graph": "app-graph",
   "container-logs": "logs",
   networks: "networks",
   "network-trace": "trace",
   "image-layers": "layers",
   security: "security",
+  "image-updates-tab": "updates",
   ai: "ai",
+  "sandbox-recorder": "sandboxes",
   "kube-browser": "kubernetes",
   "extensions-view": "extensions",
   "settings-appearance": "appearance",
+  "settings-labs": "labs",
 };
 
 if (!existsSync(join(dist, "index.html"))) {

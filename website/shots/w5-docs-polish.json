@@ -1,0 +1,15 @@
+[
+  {
+    "id": "engines-at-a-glance",
+    "alt": "The Engines page with build-box, a remote engine, beside the engines on this computer",
+    "route": "?scenario=w2-remote-engines-added#/engines",
+    "steps": [{ "waitFor": ".engine-tile[data-in-use] .engine-facts" }, { "wait": 21000 }],
+    "settle": 700
+  },
+  {
+    "id": "sandbox-recorder",
+    "alt": "The flight recorder of claude-shop, a running Claude Code sandbox",
+    "route": "?scenario=w3-sandboxes-v2#/sandboxes/c1a0de5b",
+    "steps": [{ "waitFor": ".flight-events" }, { "wait": 300 }, { "scroll": { "selector": ".main", "top": 488 } }, { "wait": 300 }]
+  }
+]
