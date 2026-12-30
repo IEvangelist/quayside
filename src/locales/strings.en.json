@@ -247,6 +247,41 @@
 		}
 	},
 	"ai": {
+		"agents": {
+			"activity": "Recent activity",
+			"callLog": "Open Call Log",
+			"connect": {
+				"hint": "The agent starts Quayside with mcp, which talks to this window, so keep Quayside open with the server on.",
+				"title": "Connect an agent"
+			},
+			"emptyOff": "Turn on the MCP server, then connect an agent. What it reads and changes shows here.",
+			"emptyOn": "No agent activity yet. What agents read and change through Quayside shows here, with what you answered and any file they edited, ready to undo.",
+			"permissions": {
+				"hint": "Choose what happens when an agent wants to change something on each engine, cluster and sandbox.",
+				"title": "Permissions"
+			},
+			"server": {
+				"hint": "Lets agents such as GitHub Copilot and Claude read your containers, apps and findings through Quayside, and act on them once you allow it in Quayside. Nothing listens on the network.",
+				"label": "MCP server"
+			},
+			"title": "Agents"
+		},
+		"ask": {
+			"elsewhere": {
+				"body": "Quiet buttons with a sparkle sit next to the facts they start from: Diagnose and Explain when something went wrong, and Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? to make things better. The command palette lists the ones on screen. Each opens the same panel: the assistant investigates with Quayside's tools, asks before changing anything, and takes follow-up questions.",
+				"title": "Where else the assistant appears"
+			},
+			"label": "Ask Quayside",
+			"lead": "Ask about anything on this engine: why something is slow, what's using space, why one container can't reach another. The conversation opens beside the page and stays while you move around; {{keys}} opens it anywhere.",
+			"placeholder": "Ask a question…",
+			"suggested": "Suggested questions",
+			"title": "Ask Quayside"
+		},
+		"assist": {
+			"diagnose": "Diagnose",
+			"explain": "Explain",
+			"fixWithAi": "Fix with AI"
+		},
 		"gateway": {
 			"loading": "Loading MCP servers",
 			"locked": "Your organization turned off the MCP gateway.",
@@ -254,10 +289,115 @@
 			"title": "MCP servers",
 			"turnOn": "Turn On in Labs"
 		},
+		"history": {
+			"askAgain": "Ask Again",
+			"background": "Quayside asked this on its own when it noticed the problem, with read-only tools, so nothing was changed.",
+			"copied": "Copied the answer",
+			"copy": "Copy",
+			"disclaimer": "Written by {{model}} from Quayside's facts. Check it before acting on it.",
+			"forget": "Forget",
+			"forgetLabel": "Forget this answer about {{subject}}",
+			"goTo": "Go to {{subject}}",
+			"inBackground": "In the background",
+			"truncated": "The full answer was longer; Quayside keeps the first part.",
+			"used": "Used {{usage}}"
+		},
+		"meta": {
+			"runtime": "Download the Copilot runtime",
+			"settings": "Finish the settings",
+			"signIn": "Sign in to GitHub"
+		},
+		"off": {
+			"body": "Turn AI on and one click finds out why a container stopped, a build failed or a request doesn't get through; Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? make things better; and Ask Quayside takes any question, anywhere. The assistant starts from facts Quayside already found, reads logs, files and checks through Quayside's tools, and proposes the change. Nothing changes until you approve it, and secrets are hidden before anything leaves this PC.",
+			"title": "An assistant that finds out what's wrong, makes things better, and asks you first",
+			"waiting": "Right now there's {{waiting}} it could look into."
+		},
+		"page": {
+			"loading": "Loading AI settings",
+			"provider": "Provider",
+			"title": "AI"
+		},
+		"readiness": {
+			"loading": "Checking…",
+			"off": "Off",
+			"ready": "Ready",
+			"setup": "Almost ready"
+		},
+		"recent": {
+			"clear": {
+				"action": "Clear",
+				"body": {
+					"one": "Quayside forgets the {{count}} answer listed here. Nothing else changes.",
+					"other": "Quayside forgets the {{count}} answers listed here. Nothing else changes."
+				},
+				"confirm": "Clear",
+				"title": "Clear recent sessions?"
+			},
+			"empty": "Answers appear here once you ask for one, follow-ups included, so you can read them again later. Quayside keeps the last 20, without the facts or tool results that were sent.",
+			"title": "Recent sessions"
+		},
 		"stateLine": {
 			"almostReady": "Almost ready",
 			"off": "Off",
 			"ready": "Ready: {{provider}}"
+		}
+	},
+	"aiPage": {
+		"agent": {
+			"answered": "Answered",
+			"cancelled": "Cancelled",
+			"denied": "Denied",
+			"failed": "Failed",
+			"notAnswered": "Not answered",
+			"toolOn": "{{tool}} on {{server}}",
+			"unknown": "An agent"
+		},
+		"fact": {
+			"buildFailed": "The build failed.",
+			"exitCode": "Exit code {{code}}",
+			"inApp": "in {{app}}",
+			"moreProblems": {
+				"one": "{{title}}, and {{count}} more problem",
+				"other": "{{title}}, and {{count}} more problems"
+			},
+			"noMessage": "It failed without a message.",
+			"servicesRunning": {
+				"one": "{{up}} of {{count}} service running",
+				"other": "{{up}} of {{count}} services running"
+			},
+			"stepFailed": "{{instruction}} step failed",
+			"stepFailedWith": "{{instruction}} step failed: {{error}}",
+			"unhealthy": "Failing its health check · {{status}}",
+			"vulnerability": {
+				"fixed": "{{package}} {{installed}} in {{image}} · fixed in {{fixed}}",
+				"other": "{{package}} {{installed}} in {{image}} · no fix yet"
+			}
+		},
+		"lamp": {
+			"failed": "Failed",
+			"problems": {
+				"one": "{{count}} problem",
+				"other": "{{count}} problems"
+			}
+		},
+		"summary": {
+			"and": "{{rest}} and {{last}}",
+			"apps": {
+				"one": "{{count}} app in trouble",
+				"other": "{{count}} apps in trouble"
+			},
+			"containers": {
+				"one": "{{count}} container in trouble",
+				"other": "{{count}} containers in trouble"
+			},
+			"failures": {
+				"one": "{{count}} failed job or build",
+				"other": "{{count}} failed jobs and builds"
+			},
+			"vulnerabilities": {
+				"one": "{{count}} serious vulnerability",
+				"other": "{{count}} serious vulnerabilities"
+			}
 		}
 	},
 	"aiSettings": {
@@ -494,6 +634,31 @@
 			"unknownRegistry": "Quayside can't tell which registry {{reference}} comes from, and your organization limits the registries it uses ({{key}}).",
 			"wslContainers": "Windows doesn't allow WSL Containers to use images from {{registry}} ({{key}})."
 		}
+	},
+	"app": {
+		"connection": {
+			"chooseAnother": "Choose Another Engine",
+			"outOfDate": {
+				"other": "Lists may be out of date; Quayside keeps trying.",
+				"withReason": "{{reason}} Lists may be out of date; Quayside keeps trying."
+			},
+			"restart": "Restart Engine",
+			"restarting": {
+				"other": "Restarting {{name}}…",
+				"unnamed": "Restarting the engine…"
+			},
+			"restartingHint": "Containers with a restart policy come back on their own.",
+			"stillDown": {
+				"other": "{{name}} still isn't answering",
+				"unnamed": "The engine still isn't answering"
+			},
+			"tryAgain": "Try Again",
+			"unreachable": {
+				"other": "Can't reach {{name}}",
+				"unnamed": "Can't reach the engine"
+			}
+		},
+		"skipToContent": "Skip to content"
 	},
 	"appChecks": {
 		"again": "Check Again",
@@ -2071,7 +2236,21 @@
 	},
 	"calls": {
 		"kind": {
-			"extension": "Extension"
+			"command": "Engine",
+			"dockerApi": "Docker client",
+			"extension": "Extension",
+			"http": "Network",
+			"ipc": "App",
+			"mcp": "Agent",
+			"stream": "Stream"
+		},
+		"outcome": {
+			"cancelled": "Cancelled",
+			"exit": "Exit {{code}}",
+			"failed": "Failed",
+			"ok": "OK",
+			"rejected": "Rejected",
+			"timedOut": "Timed out"
 		}
 	},
 	"cli": {
@@ -6563,6 +6742,170 @@
 		"option": "{{model}} on {{server}}",
 		"placeholder": "Choose a model"
 	},
+	"gateway": {
+		"add": {
+			"browse": {
+				"clear": "Clear Search",
+				"error": "Couldn't reach the MCP Registry",
+				"foundList": "Servers found",
+				"intro": "Servers from the MCP Registry. Pick one to see what adding it does: nothing is saved or run until you add it, and it starts only when an agent first calls one of its tools.",
+				"matching": "Servers matching {{query}}",
+				"more": "More Results",
+				"noResults": {
+					"filters": "No servers in the MCP Registry match these filters.",
+					"hint": "Try a shorter word, or the name of the service the server works with.",
+					"query": "No servers in the MCP Registry match “{{query}}”."
+				},
+				"recommended": "Recommended",
+				"recommendedList": "Recommended servers",
+				"search": "Search the MCP Registry",
+				"searchPlaceholder": "Search servers, such as github or postgres…",
+				"searching": "Searching the MCP Registry",
+				"title": "Add an MCP Server"
+			},
+			"cancel": "Cancel",
+			"catalog": {
+				"added": "Added as {{name}}",
+				"cantRun": "Can't run here"
+			},
+			"retry": "Try Again",
+			"review": {
+				"added": "Added {{name}}",
+				"addedDescription": "Agents connected with {{command}} can load it as {{name}}. It starts on its first call.",
+				"back": "Back",
+				"blocked": "This engine can't run it",
+				"changes": "What adding it does",
+				"error": "Couldn't read the server's entry",
+				"failed": "Couldn't add it",
+				"hosts": "Hosts it can reach",
+				"hostsHint": "From its entry: where its package comes from and the services it works with. Its sandbox reaches nothing else.",
+				"hostsPlaceholder": "None: no network",
+				"ignored": "What Quayside leaves out of its entry",
+				"loading": "Reading {{title}}'s entry",
+				"missing": "Fill in {{settings}} first.",
+				"publisher": "Published by {{publisher}}, version {{version}}.",
+				"repository": "Open Its Repository",
+				"sharedKernel": "It shares the engine's kernel. Its network and folders are limited as above, but a flaw in the kernel would reach past them.",
+				"submit": "Add Server",
+				"title": "Add {{title}}",
+				"toolset": "Toolset name",
+				"toolsetHint": "Agents load it by this name and call its tools as {{call}}.",
+				"unsupported": "Quayside can't run {{title}}",
+				"verified": "The MCP Registry checked that the publisher owns this name.",
+				"way": "How it runs",
+				"wayRemote": "Remote",
+				"waySandbox": {
+					"npm": "npm in a sandbox",
+					"oci": "Image in a sandbox",
+					"other": "Other in a sandbox",
+					"pypi": "PyPI in a sandbox"
+				}
+			},
+			"setting": {
+				"choose": "Choose…",
+				"chooseFolder": "Choose the folder for {{setting}}",
+				"folderHint": "Shared with its sandbox, readable and writable.",
+				"optional": "(optional)",
+				"secretHint": "Kept in your credential store, and given to this server only."
+			}
+		},
+		"kind": {
+			"image": "Image",
+			"otherType": "Other",
+			"remote": "Remote"
+		},
+		"lamp": {
+			"failed": "Didn't Start",
+			"needsSecret": "Needs a Secret",
+			"notConnected": "Not Connected",
+			"off": "Off",
+			"running": "Running",
+			"signIn": "Needs Sign In",
+			"starting": "Starting",
+			"stopped": "Stopped"
+		},
+		"level": {
+			"allow": "Allow",
+			"ask": "Ask First",
+			"off": "Off"
+		},
+		"line": {
+			"calls": {
+				"one": "{{count}} call",
+				"other": "{{count}} calls"
+			},
+			"catalogSize": "{{size}} of tools",
+			"idle": {
+				"one": "Stops after {{count}} minute without a call",
+				"other": "Stops after {{count}} minutes without a call"
+			},
+			"noTools": "No tools",
+			"toolsAll": {
+				"one": "{{count}} tool, all offered",
+				"other": "{{count}} tools, all offered"
+			},
+			"toolsSome": {
+				"one": "{{offered}} of {{count}} tool offered",
+				"other": "{{offered}} of {{count}} tools offered"
+			},
+			"toolsUnknown": "Tools known after its first start"
+		},
+		"name": {
+			"empty": "Give it a name agents will see before each tool.",
+			"invalid": "Up to 32 lowercase letters, digits and hyphens, starting with a letter.",
+			"taken": "There's already a server named {{name}}."
+		},
+		"review": {
+			"asks": "Every tool starts at Ask First, so nothing runs until you allow it.",
+			"kernel": {
+				"anyEngine": "Quayside makes a sandbox for it on the engine you use.",
+				"own": "Quayside makes a sandbox for it on {{engine}}, with its own kernel through {{runtime}}.",
+				"shared": "Quayside makes a sandbox for it on {{engine}}, on the engine's own kernel: {{reason}}",
+				"vm": "Quayside makes a sandbox for it on {{engine}}, in a VM of its own."
+			},
+			"leaves": "Its tools run there, not on this computer, so what an agent sends them leaves this computer.",
+			"network": {
+				"hosts": "It can reach {{hosts}} and nothing else.",
+				"none": "It can't reach the network."
+			},
+			"remote": {
+				"named": "Quayside connects to {{url}} when an agent first calls one of {{name}}'s tools, and sends it only the headers you set here or your sign-in.",
+				"unnamed": "Quayside connects to {{url}} when an agent first calls one of its tools, and sends it only the headers you set here or your sign-in."
+			},
+			"secrets": "Secrets go to the credential store and reach this server only.",
+			"starts": "It starts when an agent first calls one of its tools, from {{source}}, and stops after 10 minutes without a call."
+		},
+		"servers": {
+			"add": "Add Server…",
+			"empty": "No servers yet. Add one from the MCP Registry, such as GitHub or Playwright: Quayside shows what it can reach before anything runs, and starts it only when an agent first calls one of its tools.",
+			"error": "Couldn't read the MCP servers",
+			"hint": "Servers from the MCP Registry, each in a sandbox of its own or reached remotely. Agents connected with {{command}} load each one as a toolset, and every tool is off, asks you first, or runs.",
+			"loading": "Loading MCP servers",
+			"retry": "Try Again",
+			"row": {
+				"addSecret": "Add Secret",
+				"offer": "Offer {{name}} to agents",
+				"remote": "Remote",
+				"sandbox": "Sandbox",
+				"signIn": "Sign In",
+				"signInFailed": "Couldn't sign in to {{name}}",
+				"start": "Start {{name}} now",
+				"startFailed": "Couldn't start {{name}}",
+				"startToRead": "Start now to read its tools",
+				"startTooltip": "Start now",
+				"stop": "Stop {{name}}",
+				"stopFailed": "Couldn't stop {{name}}",
+				"stopTooltip": "Stop",
+				"toolset": "Agents call its tools as {{call}}",
+				"turnOffFailed": "Couldn't turn {{name}} off",
+				"turnOnFailed": "Couldn't turn {{name}} on"
+			},
+			"title": "MCP servers"
+		},
+		"source": {
+			"image": "image {{image}}"
+		}
+	},
 	"gpuCheck": {
 		"job": {
 			"check": "Check GPU on {{engine}}",
@@ -8191,6 +8534,19 @@
 		}
 	},
 	"isolation": {
+		"appleVm": "Apple container VM",
+		"kernel": {
+			"apple": "Its own VM's (every Apple container has one)",
+			"own": "Its own, through {{runtime}}",
+			"shared": {
+				"other": "Shared with the engine",
+				"wslc": "Shared with the WSL VM"
+			},
+			"sharedRuntime": {
+				"other": "Shared with the engine ({{runtime}})",
+				"wslc": "Shared with the WSL VM ({{runtime}})"
+			}
+		},
 		"plain": "Shared kernel"
 	},
 	"kube": {
@@ -10198,21 +10554,383 @@
 		}
 	},
 	"mcp": {
+		"agents": {
+			"claude": {
+				"where": "Add to {{file}} (Settings › Developer › Edit Config), then restart Claude."
+			},
+			"cli": {
+				"where": "Add to {{file}} (in {{folder}} on Windows), or use {{command}} in the CLI."
+			},
+			"vscode": {
+				"where": "Add to {{file}} in a workspace, or run {{command}} for every workspace."
+			}
+		},
 		"confirm": {
+			"allow": "Allow",
+			"allowSession": "Allow for This Session",
+			"deny": "Deny",
 			"host": {
 				"label": "Reaches this computer"
 			},
 			"note": {
+				"destructive": "Quayside asks every time an agent wants to delete or overwrite something.",
 				"engine": "Engine: {{engine}}.",
+				"expiry": "Unanswered requests are denied after 2 minutes.",
 				"reaching": "Quayside asks every time an agent wants to reach this computer past its containers.",
-				"server": "Set {{tool}} to Allow or Off on the server's page to stop being asked."
+				"server": "Set {{tool}} to Allow or Off on the server's page to stop being asked.",
+				"session": "Allow for This Session lets {{client}} do this again without asking until it disconnects."
 			},
 			"server": {
 				"arguments": "Arguments it will be sent",
 				"remote": "Remote",
 				"sandbox": "Sandbox",
 				"who": "{{tool}} from {{server}}, published by {{publisher}}"
+			},
+			"waiting": {
+				"one": "{{count}} more waiting after this one.",
+				"other": "{{count}} more waiting after this one."
+			},
+			"who": "{{client}} is asking through Quayside's MCP server."
+		},
+		"notice": {
+			"body": "Open Quayside to allow or deny it.",
+			"title": "{{agent}} wants to {{action}}"
+		},
+		"policy": {
+			"allowChanges": "Allow Changes",
+			"ask": "Ask First",
+			"readOnly": "Read Only"
+		},
+		"policyTarget": {
+			"kube": "Kubernetes: {{context}}",
+			"sandbox": "Sandbox: {{name}}"
+		},
+		"state": {
+			"error": "MCP server stopped with an error",
+			"off": "MCP server off",
+			"on": {
+				"=0": "MCP server on, no agents connected",
+				"one": "MCP server on, {{count}} agent connected",
+				"other": "MCP server on, {{count}} agents connected"
 			}
+		}
+	},
+	"mcpServer": {
+		"actions": {
+			"signIn": "Sign In",
+			"signInFailed": "Couldn't sign in to {{name}}",
+			"signOutFailed": "Couldn't sign out of {{name}}",
+			"start": "Start",
+			"startFailed": "Couldn't start {{name}}",
+			"stop": "Stop",
+			"stopFailed": "Couldn't stop {{name}}",
+			"turnOffFailed": "Couldn't turn {{name}} off",
+			"turnOnFailed": "Couldn't turn {{name}} on"
+		},
+		"crumbs": {
+			"ai": "AI"
+		},
+		"facts": {
+			"callCount": {
+				"one": "{{count}} call",
+				"other": "{{count}} calls"
+			},
+			"calls": "Calls",
+			"idle": "Idle",
+			"idleLastStart": "{{idle}}{{#subtle}}. Its last start took {{seconds}} s{{/subtle}}",
+			"kernel": "Kernel",
+			"kernelShared": "Shared with {{engine}}",
+			"label": "About {{name}}",
+			"noCalls": "None yet",
+			"runs": "Runs",
+			"size": "Tool list size",
+			"sizeUnknown": "Known after its first start",
+			"tools": "Tools"
+		},
+		"failed": {
+			"retry": "Try Again",
+			"title": "{{name}} didn't start"
+		},
+		"header": {
+			"actions": "{{name}} actions",
+			"more": "More actions for {{name}}",
+			"remote": "Remote",
+			"sandbox": "Sandbox",
+			"toolset": "Agents call its tools as {{name}}.<tool>",
+			"version": "Version {{version}}"
+		},
+		"loading": "Loading the MCP server",
+		"menu": {
+			"remove": "Remove Server…",
+			"repository": "Open Its Repository",
+			"signOut": "Sign Out",
+			"turnOff": "Turn Off",
+			"turnOn": "Turn On"
+		},
+		"missing": {
+			"back": "Back to Agents",
+			"body": "It may have been removed in another window.",
+			"title": "This MCP server isn't in the gateway"
+		},
+		"needsSecret": {
+			"body": "Agents see its tools, and a call says what's missing until it's set.",
+			"open": "Open Settings",
+			"title": "It needs a secret before it can start"
+		},
+		"off": {
+			"body": "Turned on, Quayside runs MCP servers from the MCP Registry in sandboxes and offers their tools to agents, each tool off, asking first or allowed.",
+			"lockedBody": "Your organization's policy manages it, so it can't be turned on here.",
+			"lockedTitle": "Your organization turned off the MCP gateway",
+			"title": "The MCP gateway is off",
+			"turnOn": "Turn On in Labs"
+		},
+		"record": {
+			"empty": {
+				"body": "Every call an agent makes to {{name}}'s tools shows here, with who made it and how you allowed it.",
+				"title": "Nothing recorded yet"
+			},
+			"failed": "Failed",
+			"label": "What happened with {{name}}, newest first",
+			"notRun": "Not run",
+			"ran": "Ran",
+			"readFailed": "Couldn't read the record",
+			"reading": "Reading the record"
+		},
+		"remove": {
+			"body": "Agents lose its tools. Quayside deletes its sandbox and its flight record, and forgets its settings and secrets. Folders you shared are left as they are.",
+			"bodyRemote": "Agents lose its tools, and Quayside forgets its settings, its secrets and your sign-in.",
+			"confirm": "Remove Server",
+			"done": "Removed {{name}}",
+			"failed": "Couldn't remove {{name}}",
+			"title": "Remove {{name}}?"
+		},
+		"serverOff": {
+			"body": "Its tools leave every agent's list, and nothing starts it. Turn it on from the menu, or on the AI page.",
+			"title": "Off: agents don't see it"
+		},
+		"settings": {
+			"discard": "Discard",
+			"field": {
+				"needed": "Needed",
+				"saved": "Saved"
+			},
+			"hosts": {
+				"hint": "Separate hosts with commas or spaces. {{example}} allows every name under it. Its sandbox reaches nothing else.",
+				"label": "Hosts it can reach",
+				"placeholder": "None: no network"
+			},
+			"idle": {
+				"label": "Stop after this many minutes without a call",
+				"range": "Between {{min}} and {{max}} minutes."
+			},
+			"ignored": "What Quayside leaves out of its entry",
+			"none": "{{name}} takes no settings of its own.",
+			"restartHint": "A change to what it runs with stops it; it starts with the new settings on its next call.",
+			"save": "Save",
+			"saveFailed": "Couldn't save {{name}}'s settings",
+			"saved": "Saved {{name}}'s settings",
+			"savedRestart": "It starts with them on its next call.",
+			"secret": {
+				"given": "Given to this server only, from your credential store.",
+				"kept": "Kept in your credential store",
+				"replace": "Type a new value to replace it"
+			},
+			"toolset": {
+				"emptyName": "name",
+				"hint": "Agents load it by this name and call its tools as {{name}}.tool. Renaming forgets what you allowed for this session.",
+				"label": "Toolset name"
+			}
+		},
+		"tabs": {
+			"label": "MCP server views",
+			"record": "Flight Recorder",
+			"settings": "Settings",
+			"tools": "Tools",
+			"toolsCount": "Tools ({{count}})"
+		},
+		"tool": {
+			"average": "{{ms}} ms on average",
+			"calls": {
+				"one": "{{count}} call",
+				"other": "{{count}} calls"
+			},
+			"destructive": {
+				"label": "Destructive, it says",
+				"title": "The server says this tool can delete or overwrite. Quayside asks every time under Ask First."
+			},
+			"failed": {
+				"one": "{{count}} failed",
+				"other": "{{count}} failed"
+			},
+			"lastCall": "last {{when}}",
+			"notCalled": "Not called yet",
+			"readOnly": {
+				"label": "Read-only, it says",
+				"title": "The server says this tool only reads. Quayside doesn't rely on it: Ask First still asks."
+			},
+			"schema": "{{size}} of arguments"
+		},
+		"tools": {
+			"catalogSize": "agents get {{size}} when they load it",
+			"changeAllFailed": "Couldn't change {{name}}'s tools",
+			"changeFailed": "Couldn't change {{tool}}",
+			"filter": {
+				"label": "Filter tools",
+				"placeholder": "Filter tools…"
+			},
+			"label": "{{name}}'s tools",
+			"levelCount": "{{count}} {{level}}",
+			"levelsHint": "Off hides a tool from agents and refuses it. Ask First asks you in Quayside each time, or once a session. Allow runs it without asking. What a server says about its own tools never changes that.",
+			"listed": "Listed {{when}}, the last time it started.",
+			"noResults": {
+				"filters": "No tools match these filters.",
+				"query": "No tools match “{{query}}”."
+			},
+			"setEvery": {
+				"label": "Set every tool",
+				"to": {
+					"allow": "Set Every Tool to Allow",
+					"ask": "Set Every Tool to Ask First",
+					"off": "Set Every Tool to Off",
+					"other": "Set Every Tool to {{level}}"
+				},
+				"trigger": "Set Every Tool…"
+			},
+			"skipped": {
+				"one": "{{count}} tool Quayside leaves out",
+				"other": "{{count}} tools Quayside leaves out"
+			},
+			"unknown": {
+				"body": "An agent that loads {{name}}'s toolset starts it too. Every tool starts at Ask First; once they're listed here, turn off the ones agents shouldn't use, and allow the ones that may run without asking.",
+				"start": "Start Now",
+				"title": "Quayside reads its tools the first time it starts"
+			}
+		},
+		"where": {
+			"openSandbox": "Open Its Sandbox",
+			"plain": {
+				"body": "Its network and folders are limited as above, but a flaw in the kernel would reach past them.",
+				"title": "It shares the engine's kernel"
+			},
+			"remote": "Elsewhere, at {{address}}. Quayside sends it the arguments of each call you allow, and only the headers you set or your sign-in.",
+			"title": "Where it runs"
+		}
+	},
+	"mcpSettings": {
+		"add": {
+			"addInsiders": "Add to VS Code Insiders",
+			"addTo": "Add to {{agent}}",
+			"addVscode": "Add to VS Code",
+			"added": "Added Quayside to {{agent}}",
+			"addedTo": "Added to {{agent}}",
+			"after": {
+				"claude": "Restart Claude Desktop to connect.",
+				"cli": "Start a new Copilot CLI session to connect."
+			},
+			"failed": "Couldn't add Quayside to {{agent}}",
+			"hint": {
+				"added": {
+					"other": "Quayside is in its configuration file.",
+					"path": "Quayside is in {{file}}."
+				},
+				"adds": {
+					"other": "Adds Quayside to its configuration file and keeps everything else in it.",
+					"path": "Adds Quayside to {{file}} and keeps everything else in it."
+				},
+				"notInstalled": {
+					"other": "{{agent}} doesn't look installed. Adding creates its configuration file.",
+					"path": "{{agent}} doesn't look installed. Adding creates {{file}}."
+				},
+				"unreadable": {
+					"other": "Its configuration file isn't valid JSON, so Quayside won't change it. Fix the file, or copy the configuration below.",
+					"path": "{{file}} isn't valid JSON, so Quayside won't change it. Fix the file, or copy the configuration below."
+				}
+			},
+			"openFailed": "Couldn't open VS Code",
+			"openInsidersFailed": "Couldn't open VS Code Insiders",
+			"outdated": "{{agent}} runs Quayside from a different place. Update points it at this copy.",
+			"outdatedGateway": "{{agent}} runs Quayside from a different place or without the MCP gateway. Update points it at this copy with {{command}}.",
+			"update": "Update {{agent}}",
+			"updateVscode": "Update in VS Code",
+			"updated": "Updated Quayside in {{agent}}",
+			"vscodeAdded": "Already in your VS Code user configuration.",
+			"vscodeHint": "VS Code opens the server for you to review and install."
+		},
+		"effects": {
+			"change": {
+				"hint": "Start, stop, pull, build",
+				"title": "Changes"
+			},
+			"destroy": {
+				"hint": "Remove, edit files, run commands",
+				"title": "Risky changes"
+			},
+			"read": {
+				"hint": "Lists, logs, inspect",
+				"title": "Reads"
+			}
+		},
+		"policies": {
+			"agentsOn": "Agents on {{target}}",
+			"failed": "Couldn't change the policy for {{target}}",
+			"label": "Agent policies"
+		},
+		"setup": {
+			"agent": "Agent",
+			"copy": "Copy {{agent}} Configuration",
+			"copyYourself": "Copy the configuration yourself",
+			"snippet": "Configuration for {{agent}}"
+		},
+		"skill": {
+			"add": "Add Skill",
+			"added": "Added Quayside's skill for {{agent}}",
+			"buttonAdded": "Skill Added",
+			"failed": "Couldn't add Quayside's skill for {{agent}}",
+			"hint": {
+				"added": "Quayside's skill is in {{file}}.",
+				"adds": "Tells {{agent}} how to use Quayside's tools: start with insights, read before changing, and leave masked secrets alone. Adds {{file}}.",
+				"modified": "{{file}} changed since Quayside wrote it. Update replaces it and keeps your copy as {{backup}}.",
+				"outdated": "This version of Quayside has a newer skill."
+			},
+			"newChat": "Start a new chat to use it.",
+			"update": "Update Skill",
+			"updated": "Updated Quayside's skill for {{agent}}"
+		},
+		"status": {
+			"connected": "Connected:",
+			"connecting": {
+				"one": "Listening. An agent is connecting…",
+				"other": "Listening. {{count}} agents are connecting…"
+			},
+			"connections": {
+				"one": ", {{count}} connection",
+				"other": ", {{count}} connections"
+			},
+			"listening": "Listening.",
+			"moreConnecting": {
+				"one": "{{count}} more connecting…",
+				"other": "{{count}} more connecting…"
+			},
+			"noAgents": "Listening. No agents connected.",
+			"off": "Off. Agents that try to connect are told to turn it on here.",
+			"starting": "Starting…"
+		},
+		"switch": {
+			"failed": "Couldn't change the MCP server",
+			"label": "MCP server"
+		},
+		"tools": {
+			"caption": "What each choice does",
+			"hint": "Under Ask First you can allow a change for the rest of the session. Reading or pulling from a registry none of your images come from always asks, and so does Quayside's own assistant.",
+			"seeAll": {
+				"one": "See all {{count}} tool",
+				"other": "See all {{count}} tools"
+			}
+		},
+		"verdict": {
+			"asks": "Asks you",
+			"refused": "Refused",
+			"runs": "Runs"
 		}
 	},
 	"microvm": {
@@ -13940,15 +14658,91 @@
 		}
 	},
 	"sandboxDetail": {
+		"actions": {
+			"delete": "Delete Sandbox",
+			"label": "{{name}} actions",
+			"more": "More actions for {{name}}",
+			"review": "What It Can Reach",
+			"reviewAndStart": "Review and Start",
+			"runAgent": "Run {{agent}}",
+			"snapshots": "Snapshots",
+			"start": "Start",
+			"stop": "Stop"
+		},
+		"crumbs": {
+			"sandboxes": "Sandboxes"
+		},
+		"delete": {
+			"confirm": "Delete Sandbox",
+			"failed": "Couldn't delete {{name}}",
+			"title": "Delete {{name}}?"
+		},
+		"devcontainer": {
+			"made": "Made from {{file}}.",
+			"madeAndBuilt": "Made from {{file}}, built from {{dockerfile}}."
+		},
 		"facts": {
+			"about": "About {{name}}",
+			"agent": "Agent",
 			"disk": "Disk",
 			"diskNew": "Made when it first starts",
 			"diskUsed": "{{used}} written of {{size}} GB",
+			"folderReadOnly": "{{folder}} (read-only)",
+			"folders": "Folders",
+			"foldersNone": "None",
+			"handedOver": "Handed over {{when}}",
+			"image": "Image",
+			"kernel": "Kernel",
 			"kernelVm": "{{kernel}}, in its own microVM",
+			"keyNotSaved": "{{key}} (not saved)",
+			"keys": "Keys",
 			"limits": "Limits",
 			"limitsEngine": "The engine's",
-			"machine": "Machine"
+			"machine": "Machine",
+			"network": "Network",
+			"notHandedOver": "Not handed over",
+			"ports": "Ports",
+			"portsNone": "None open"
 		},
+		"gone": {
+			"back": "Back to Sandboxes",
+			"body": "It may have been deleted from another window or the command line.",
+			"title": "This sandbox no longer exists"
+		},
+		"install": {
+			"failed": "The install command didn't finish",
+			"installed": "Installed {{agent}} in {{name}}",
+			"notFinished": "Its install command hasn't finished",
+			"notInstalled": "{{agent}} isn't installed yet",
+			"ran": "Ran {{name}}'s install command",
+			"run": "Run Install"
+		},
+		"keys": {
+			"hint": "The sandbox gets each saved key in its environment when its container is made, and its terminal gets the keys saved now each time it opens, so a key you replace reaches the agent there. Quayside never writes them to a file, an image or a log.",
+			"list": "Keys {{name}} gets",
+			"title": "Keys",
+			"unsupported": "Keys aren't passed here"
+		},
+		"limits": {
+			"apply": "Apply Limits",
+			"changed": "Changed {{name}}'s limits",
+			"cpus": "CPUs",
+			"cpusHint": "Like 2 or 0.5",
+			"form": "Limits",
+			"hint": "New values apply at once, or at its next start when its runtime can't change them while it runs. A box you empty keeps its old limit until the sandbox gets a new container, from a snapshot.",
+			"memory": "Memory (MB)",
+			"memoryHint": "Like 4096",
+			"none": "No limit",
+			"pending": "{{name}}'s runtime couldn't change them while it runs. Stop and start it to apply them.",
+			"pendingTitle": "It takes these limits when it next starts",
+			"pids": "Processes",
+			"pidsHint": "The most at once",
+			"swap": "Swap (MB)",
+			"swapHint": "On top of memory; 0 for none",
+			"title": "Limits",
+			"unchanged": "The limits didn't change"
+		},
+		"loading": "Loading sandbox",
 		"machine": {
 			"apply": "Apply",
 			"changed": "Changed {{name}}'s machine",
@@ -13965,21 +14759,97 @@
 		},
 		"meta": {
 			"booted": "Booted in {{seconds}} s",
-			"bootedTitle": "From starting its VM to its guest agent answering"
+			"bootedTitle": "From starting its VM to its guest agent answering",
+			"made": "Made {{when}}"
+		},
+		"ports": {
+			"close": "Close port {{port}}",
+			"closeFailed": "Couldn't close port {{port}}",
+			"closeTooltip": "Close port",
+			"form": "Open a port",
+			"hint": "Only this computer reaches it, at 127.0.0.1. A server in the sandbox has to listen on 0.0.0.0, not 127.0.0.1, to be reached.",
+			"hostPort": "At 127.0.0.1 on this computer",
+			"hostPortSame": "The same",
+			"lamp": {
+				"closed": "Closed",
+				"open": "Open",
+				"opensOnStart": "Opens when it starts"
+			},
+			"list": "Ports of {{name}}",
+			"openFailed": "Couldn't open port {{port}}",
+			"opened": "Port {{port}} of {{name}} answers at 127.0.0.1:{{hostPort}}",
+			"port": "Port in the sandbox",
+			"submit": "Open Port",
+			"title": "Ports",
+			"unsupported": "Ports aren't opened here"
 		},
 		"snapshots": {
+			"current": "Current",
 			"delete": "Delete Snapshot",
 			"deleteContainer": "Its image is deleted. The sandbox as it is now stays.",
+			"deleteFailed": "Couldn't delete snapshot {{id}}",
+			"deleteLabel": "Delete snapshot {{id}}",
 			"deleteTitle": "Delete snapshot {{id}}?",
+			"deleteTooltip": "Delete snapshot",
 			"deleteVm": "Its copy of the disk is deleted. The sandbox as it is now stays.",
+			"empty": {
+				"body": "Take one before you let an agent loose, and you can put its disk back the way it was.",
+				"title": "No snapshots yet"
+			},
+			"intro": "A snapshot keeps everything on the sandbox's own disk. Shared folders stay on this computer and aren't in it.",
+			"list": "Snapshots of {{name}}",
+			"note": "Note",
+			"noteHint": "Optional. One line, to tell it apart later.",
+			"notePlaceholder": "Before the refactor…",
+			"restoreButton": "Restore…",
+			"restoreConfirm": "Restore",
 			"restoreContainer": "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are.",
+			"restoreFailed": "Couldn't restore snapshot {{id}}",
+			"restoreTitle": "Restore {{name}} to snapshot {{id}}?",
 			"restoreVm": "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are.",
+			"restored": "Restored {{name}} to snapshot {{id}}",
+			"restoring": "Restoring snapshot {{id}}…",
+			"restoringStep": "Making its container again.",
+			"row": "Snapshot {{id}}",
+			"sizeUnknown": "Size unknown",
 			"startFirst": "Start {{name}} to take a snapshot: it's read from inside.",
 			"startOnce": "Start {{name}} once first, to make its disk.",
 			"stopFirst": "Stop {{name}} to take a snapshot: a microVM's is a copy of its disk, taken while it's off.",
 			"take": "Take Snapshot…",
 			"takeContainer": "Copies its disk into an image on {{engine}}. It keeps running while it's copied; its progress shows in Activity.",
-			"takeVm": "Copies its disk, only what's written to it. Its progress shows in Activity."
+			"takeSubmit": "Take Snapshot",
+			"takeTask": "Take a snapshot of {{name}}",
+			"takeTitle": "Take a Snapshot of {{name}}",
+			"takeVm": "Copies its disk, only what's written to it. Its progress shows in Activity.",
+			"took": "Took a snapshot of {{name}}",
+			"unsupported": "No snapshots here"
+		},
+		"status": {
+			"needsReview": "Needs review",
+			"notStarted": "Not started",
+			"otherEngine": "On {{engine}}",
+			"recording": "Recording",
+			"running": "Running",
+			"stopped": "Stopped"
+		},
+		"tabs": {
+			"flight": "Flight Recorder",
+			"label": "Sandbox views",
+			"settings": "Ports and Limits",
+			"snapshots": {
+				"=0": "Snapshots",
+				"other": "Snapshots ({{count}})"
+			},
+			"terminal": "Terminal"
+		},
+		"terminal": {
+			"agentIn": "Runs {{command}} in {{folder}}, then a shell.",
+			"agentInItsFolder": "Runs {{command}} in its folder, then a shell.",
+			"open": "Open",
+			"otherEngine": "Switch to {{engine}} to open its terminal.",
+			"shell": "Shell",
+			"shellIn": "A shell in {{folder}}.",
+			"shellInSandbox": "A shell in the sandbox."
 		}
 	},
 	"sandboxEgress": {
@@ -13992,6 +14862,82 @@
 			}
 		},
 		"waiting": "The gateway refused it and is waiting for you: allow it once, always for this sandbox, or deny it."
+	},
+	"sandboxFlight": {
+		"empty": {
+			"body": "While {{name}} runs, its flight recorder keeps the commands run in it, every request through its egress gateway, files changed in its writable folders, and its CPU and memory.",
+			"title": "Nothing recorded yet"
+		},
+		"error": {
+			"retry": "Try Again",
+			"title": "Couldn't read the flight record"
+		},
+		"events": {
+			"label": "What happened in {{name}}, newest first",
+			"none": "No events match."
+		},
+		"export": {
+			"failed": "The flight record wasn't saved",
+			"json": "Export JSON…",
+			"markdown": "Export Markdown…",
+			"saved": "Saved {{name}}'s flight record",
+			"title": "Export {{name}}'s flight record"
+		},
+		"filter": {
+			"all": "All",
+			"label": "Show",
+			"use": "Use"
+		},
+		"hosts": {
+			"data": "Data",
+			"host": "Host",
+			"label": "Hosts it reached through its gateway",
+			"refused": "Refused",
+			"requests": "Requests"
+		},
+		"lamp": {
+			"exit": "Exit {{code}}",
+			"failed": "Failed",
+			"refused": "Refused",
+			"unfinished": "Didn't finish"
+		},
+		"lanes": {
+			"label": "From {{from}} to {{to}}: {{summary}}."
+		},
+		"loading": "Reading the flight record",
+		"recording": {
+			"off": "Not recording: it isn't running",
+			"on": "Recording",
+			"starting": "Starting to record"
+		},
+		"search": {
+			"label": "Filter events",
+			"placeholder": "Filter events…"
+		},
+		"summary": {
+			"commands": {
+				"one": "{{count}} command",
+				"other": "{{count}} commands"
+			},
+			"commandsFailed": {
+				"one": "{{count}} command ({{failed}} failed)",
+				"other": "{{count}} commands ({{failed}} failed)"
+			},
+			"fileChanges": {
+				"one": "{{count}} file change",
+				"other": "{{count}} file changes"
+			},
+			"peakCpu": "peak CPU {{percent}}%",
+			"requests": {
+				"one": "{{count}} request",
+				"other": "{{count}} requests"
+			},
+			"requestsRefused": {
+				"one": "{{count}} request, {{refused}} refused",
+				"other": "{{count}} requests, {{refused}} refused"
+			}
+		},
+		"truncated": "Only the newest {{limit}} events show here. The exports have them all."
 	},
 	"sandboxParts": {
 		"egress": {
@@ -14090,7 +15036,10 @@
 	},
 	"sandboxes": {
 		"delete": {
+			"confirm": "Delete Sandbox",
 			"container": "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.",
+			"failed": "Couldn't delete {{name}}",
+			"title": "Delete {{name}}?",
 			"vm": "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."
 		},
 		"detail": {
@@ -14106,7 +15055,8 @@
 		"empty": {
 			"make": "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty.",
 			"needs": "Sandboxes need a runtime that gives containers their own kernel.",
-			"needsVm": "Sandboxes need a runtime that gives containers their own kernel, or microVMs set up above."
+			"needsVm": "Sandboxes need a runtime that gives containers their own kernel, or microVMs set up above.",
+			"title": "No sandboxes yet"
 		},
 		"eventText": {
 			"called": "Called {{tool}}",
@@ -14127,14 +15077,60 @@
 			"network": "Network",
 			"use": "CPU and memory"
 		},
+		"handOff": {
+			"agent": "Agent",
+			"changes": "Changes inside it",
+			"changesHint": "Allow Changes lets the agent start, stop, open ports and run commands without a dialog. It applies to this sandbox only.",
+			"changesLabel": "Agents in {{name}}",
+			"configuration": "{{name}} configuration",
+			"copy": "Copy configuration",
+			"done": "Done",
+			"failed": "Couldn't hand {{name}} to an agent",
+			"intro": "The agent gets six tools for this sandbox (read it, start it, stop it, run commands in it, open its ports and read its flight record) and nothing else in Quayside. Its key replaces any earlier one.",
+			"keyHint": "{{where}} The configuration holds a key, shown only now: keep it in your private settings, and don't commit it or paste it into a prompt.",
+			"makeKey": "Make a Key",
+			"newKey": "Make a New Key",
+			"policyFailed": "The policy wasn't changed",
+			"revoke": "Revoke Access",
+			"revokeFailed": "Access wasn't revoked",
+			"revoked": "Revoked the agent's access to {{name}}",
+			"serverOff": "The MCP server is off",
+			"serverOffHint": "Turn it on on the AI page, or the agent can't connect.",
+			"title": "Hand {{name}} to an Agent"
+		},
 		"hostProblem": {
 			"everyAddress": "{{entry}} would allow every address.",
 			"invalid": "{{entry}} isn't a host name, *.domain or address.",
 			"range": "{{entry}} isn't an address range."
 		},
+		"isolation": {
+			"check": "Check",
+			"checkAgain": "Check Again",
+			"checkFailed": "The isolation check didn't run",
+			"checkHint": "Check starts one small container with it and one without, and compares their kernels.",
+			"list": "Runtimes that give containers their own kernel",
+			"loading": "Reading the engine's runtimes",
+			"notChecked": "Not checked",
+			"notIsolated": "Didn't isolate",
+			"ownKernel": "Own kernel",
+			"title": "Isolation",
+			"unavailable": "{{engine}} can't run sandboxes here",
+			"unread": "Quayside couldn't read the engine's runtimes."
+		},
+		"join": {
+			"and": "{{a}} and {{b}}",
+			"or": "{{a}} or {{b}}"
+		},
 		"keysRefusal": {
 			"apple": "Apple's containers take environment values only as arguments, where other programs can read them, so Quayside doesn't pass keys to them. Sign the agent in inside the sandbox instead.",
 			"remote": "Keys stay on this computer, so Quayside doesn't pass them to an engine on another one. Sign the agent in inside the sandbox instead."
+		},
+		"lamp": {
+			"needsReview": "Needs review",
+			"notStarted": "Not started",
+			"otherEngine": "On {{engine}}",
+			"running": "Running",
+			"stopped": "Stopped"
 		},
 		"lede": {
 			"containers": "A sandbox is a container on its own kernel, with no network unless you list hosts, and only the folders you name. Start one for a coding agent, review what it can reach, and its flight recorder keeps what happens in it.",
@@ -14167,6 +15163,13 @@
 			"pids": "{{count}} processes",
 			"swap": "{{size}} swap"
 		},
+		"list": {
+			"failed": "Couldn't list sandboxes",
+			"label": "Sandboxes",
+			"loading": "Loading sandboxes",
+			"retry": "Try Again",
+			"title": "Sandboxes"
+		},
 		"megabytes": {
 			"gb": "{{size}} GB",
 			"mb": "{{size}} MB"
@@ -14194,32 +15197,109 @@
 			"off": "No network"
 		},
 		"new": {
+			"addFolder": "Add Folder",
+			"addPort": "Add Port",
+			"allowedHosts": "Allowed hosts",
+			"back": "Back",
+			"cancel": "Cancel",
+			"checkMore": "Check More: something there needs fixing.",
+			"choose": "Choose…",
+			"devcontainerFolder": "Project with a devcontainer.json",
+			"devcontainerHint": "Quayside reads its {{file}}. The folder is shared read-write.",
 			"disk": "Disk (GB)",
 			"diskHint": "Takes only what's written",
+			"folderHint": "Shared read-write at {{path}}, where {{agent}} starts. Leave it empty to share nothing.",
+			"folderHintAgent": "Shared read-write at {{path}}, where the agent starts. Leave it empty to share nothing.",
+			"folders": "More folders",
+			"foldersHint": "Share a folder like {{path}}. It's read-only unless you mark it writable.",
+			"hostPort": "Port on this computer",
+			"hostPortSame": "Same",
 			"hostsGateway": "One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's egress gateway. A host it tries and can't reach asks you while it runs.",
 			"hostsVm": "One per line: a host name, *.domain for it and every name under it, an address or a range. Only ports 80 and 443, through Quayside's proxy on this computer. A host it tries and can't reach asks you while it runs.",
 			"image": "Image",
 			"imageHint": "Any image with /bin/sh. The sandbox keeps its own disk until you delete it.",
 			"inVm": "In a microVM on this PC.",
+			"install": "Install command",
+			"installHint": "Runs once inside the sandbox, the first time it starts, through its network.",
 			"kernel": "Kernel",
+			"keys": "Keys",
+			"keysHint": "{{agent}} reads {{keys}} from its environment. A key you save here stays in your credential store and reaches the sandbox when it starts. Without one, {{agent}} asks you to sign in.",
+			"keysList": "Keys it reads",
+			"keysRefused": "{{agent}} signs in inside the sandbox here",
 			"limits": "Limits",
+			"loadingPresets": "Reading the agent presets",
 			"machine": "Its machine",
 			"memoryRange": "From 256 to 65536",
 			"more": "More: ports, limits and folders",
 			"moreVm": "More: ports, its machine and folders",
+			"name": "Name",
+			"nameProblem": "Use up to 40 letters, numbers, spaces, _ . or -, starting with a letter or number.",
+			"network": "Network",
+			"networkAllow": "Only Listed Hosts",
+			"networkOff": "Off",
+			"next": "Next",
+			"noDevcontainer": "Choose a folder with a devcontainer.json.",
+			"noFolder": "Choose a folder on this computer.",
+			"noHosts": "List at least one host, or turn the network off.",
 			"noImage": "Enter an image.",
 			"noKernel": "Nothing here gives this sandbox its own kernel.",
+			"noPort": "Give the port a program in the sandbox listens on.",
+			"notFullPath": "Use a full path in the sandbox, like {{path}}.",
 			"onEngine": "On {{engine}}.",
 			"pickHint": "Start from an agent, a devcontainer.json or nothing.",
+			"portAt": "at 127.0.0.1:",
+			"ports": "Ports on 127.0.0.1",
+			"projectFolder": "Project folder",
+			"read": "Read",
+			"removeFolder": "Remove folder",
+			"removePort": "Remove port",
+			"review": "Review",
 			"reviewHint": "You review what it can reach before it starts.",
 			"runtime": "Runtime",
+			"sandboxPort": "Port in the sandbox",
+			"saveFailed": "The sandbox wasn't saved",
+			"shareHost": "Folder on this computer",
+			"shareHostPlaceholder": "Folder…",
+			"shareTarget": "Path in the sandbox",
+			"title": "New Sandbox",
+			"titleDevcontainer": "New Sandbox from devcontainer.json",
+			"titlePreset": "New {{agent}} Sandbox",
 			"vmImage": "A microVM starts from NVX's {{userland}} with {{kernel}}, and keeps what it writes on a disk of its own.",
 			"vmKernel": "A small VM of its own on Windows Hypervisor Platform, with its own disk and no container engine.",
-			"vmRefused": "{{kernel}} isn't offered: {{reason}}"
+			"vmRefused": "{{kernel}} isn't offered: {{reason}}",
+			"writable": "Writable"
+		},
+		"page": {
+			"checkFirst": "Check a runtime above before making a sandbox with it.",
+			"count": {
+				"one": "{{count}} sandbox",
+				"other": "{{count}} sandboxes"
+			},
+			"new": "New Sandbox",
+			"refresh": "Refresh",
+			"title": "Sandboxes"
 		},
 		"picker": {
 			"devcontainer": "Choose a folder with a devcontainer.json",
 			"project": "Choose the sandbox's project folder"
+		},
+		"plan": {
+			"builds": "Builds {{file}}",
+			"features": "It asks for {{features}}. Sandboxes don't install Dev Container features yet, so it starts without them.",
+			"featuresTitle": "Features aren't installed yet",
+			"hosts": "Network lists {{hosts}}, where {{command}} downloads from. Add any other host it needs.",
+			"image": "Starts from {{image}}",
+			"install": "runs {{command}} once",
+			"ports": {
+				"one": "opens port {{ports}}",
+				"other": "opens ports {{ports}}"
+			},
+			"skipped": "Also left out: {{items}}.",
+			"summary": "{{name}}: {{facts}}. The project folder appears at {{path}}.",
+			"variables": {
+				"one": "sets {{count}} variable",
+				"other": "sets {{count}} variables"
+			}
 		},
 		"portProblem": {
 			"range": "Port numbers run from 1 to 65535.",
@@ -14229,8 +15309,44 @@
 			"apple": "Apple's containers each run in a VM with an address of its own, so Quayside doesn't open ports to them. Reach the sandbox at its address instead."
 		},
 		"row": {
+			"actions": "{{name}} actions",
+			"askingHost": "Asking for {{host}}",
+			"askingHosts": {
+				"one": "Asking for {{count}} host",
+				"other": "Asking for {{count}} hosts"
+			},
+			"delete": "Delete Sandbox",
+			"folders": {
+				"=0": "No folders",
+				"one": "{{count}} folder",
+				"other": "{{count}} folders"
+			},
+			"handOff": "Hand to Agent",
+			"handedOff": "Handed to an agent {{when}}",
+			"more": "More actions for {{name}}",
+			"open": "Open Sandbox",
 			"openServer": "Open MCP Server",
-			"serverChip": "MCP server"
+			"reach": "What It Can Reach",
+			"recording": "Recording",
+			"reviewStart": "Review and Start",
+			"runAgent": "Run {{agent}}",
+			"serverChip": "MCP server",
+			"snapshots": "Snapshots",
+			"start": "Start",
+			"stop": "Stop",
+			"terminal": "Open Terminal"
+		},
+		"start": {
+			"blank": "An empty sandbox",
+			"blankHint": "Ubuntu 24.04 with no network and no folders, for code you don't trust.",
+			"devcontainer": "From a devcontainer.json",
+			"devcontainerHint": "A project's Dev Container: its image or Dockerfile, ports and post-create command.",
+			"label": "Start from",
+			"preset": {
+				"=0": "{{vendor}}. Reaches {{host}}; reads {{keys}}.",
+				"one": "{{vendor}}. Reaches {{host}} and {{count}} more host; reads {{keys}}.",
+				"other": "{{vendor}}. Reaches {{host}} and {{count}} more hosts; reads {{keys}}."
+			}
 		},
 		"steps": {
 			"boot": "Boot its microVM",
