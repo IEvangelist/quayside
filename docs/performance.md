@@ -109,6 +109,23 @@ Typing was already cheap; opening and closing were not, because every overlay's 
 
 Keep new state that flips often out of `useUi()`, or every consumer re-renders with it.
 
+## Job progress
+
+Measured on the production demo build (`pnpm demo:build`, mocked IPC) in headless Edge at 1600x1000: an agent's pull on Containers reports its layers 50 times, 10 a second, as Quayside's MCP server sends them (`mcp://job`). Renders are counted with React DevTools' hook, grouped by where each component's output sits in the window; main-thread time is CDP's task duration over the 5 seconds, from separate runs without the hook, scaled to a minute. Medians of 3 runs, on a PC busy with other builds.
+
+| With Activity closed | Before | After |
+|---|---|---|
+| Sidebar | 50 commits, 7,350 component renders | None |
+| Containers page | 107 commits, 55,231 component renders | 6 commits, 3,343 component renders, from its own stats samples |
+| Status bar | 51 commits, 2,563 component renders | 16 commits, 148 component renders, the job chip's |
+| Main thread | 51.4 s a minute, against 2.8 idle | 4.0 s a minute, against 2.7 idle |
+
+With Activity open, the panel renders for every report before and after (123 and 121 commits), and the main thread went from 55.6 to 11.4 s a minute.
+
+Each report used to replace the jobs list in the same context value as `notify` and `runTask`. Everything that called `useActivity()` rendered again with it, including the workspace, which renders the sidebar and the page. Jobs and notifications now live in a store outside React state, and `useActivity()` returns actions made once per window, which never change. A component reads jobs with `useJobs(select)` and renders again only when what `select` returns changes, so a page that shows whether its own job runs doesn't render for another job's progress. The status bar's job chip selects the running job's title and summary, which a pull changes only as its layers move on, and in the panel each row renders only for its own job.
+
+Select what a component shows from `useJobs`, such as a flag, a count or the one job it follows, rather than the whole list: every report gives its job a new object. The render budget test holds this ([testing.md](testing.md#rendering)).
+
 ## Dialogs over long lists
 
 Measured on the production demo build in headless Chromium, with 501 volumes selected on the Volumes page: the time from the engine saying which volumes are in use to the frame that shows the confirmation listing all 501.
@@ -233,6 +250,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Containers page with 200 containers, commits per stats sample | 2, one render that React Aria's table commits twice | 2, checked in CI by the render budget test |
 | Log viewer at 1,000 lines a second, commits per 100 ms batch | 2 | 1.6, checked in CI by the render budget test |
 | Volumes page with 200 volumes, commits while a confirmation opens over it | 0 | 0, checked in CI by the render budget test |
+| A job reporting progress 10 times a second on Containers: components each report renders outside the status bar's job chip and the Activity panel | 0 | 0, checked in CI by the render budget test ([Job progress](#job-progress)) |
 | Confirmation for 500 volumes, from knowing its rows to showing them | One frame, with every row | The first frame, median about 230 ms ([Dialogs over long lists](#dialogs-over-long-lists)); the `dialogs-bulk-many` flow checks every row arrives with the dialog and fails past 2 s |
 
 ## Finding the proxy

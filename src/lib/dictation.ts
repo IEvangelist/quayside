@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useActivity } from "./activity";
+import { useActivity, useJobs } from "./activity";
 import { aiApi, useAi, useVoice, VOICE_KEY, type Dictation, type VoiceStatus } from "./ai";
 import { api, type EngineErrorPayload } from "./api";
 import { useEngine } from "./engine";
@@ -124,12 +124,12 @@ export function voiceProgress(output: readonly string[]): { done: number; of: nu
 /** The on-device speech model: what's installed, a download in progress, and asking before downloading or removing it. */
 export function useVoiceModel(enabled = true) {
   const voice = useVoice(enabled);
-  const { jobs, runTask, cancel, notify } = useActivity();
+  const { runTask, cancel, notify } = useActivity();
   const { confirm } = useUi();
   const { active } = useEngine();
   const queryClient = useQueryClient();
   const model = voice.data?.model;
-  const job = jobs.find((j) => j.kind === "task" && voiceJobTitles.has(j.title) && j.status === "running");
+  const job = useJobs((jobs) => jobs.find((j) => j.kind === "task" && voiceJobTitles.has(j.title) && j.status === "running"));
 
   const download = useCallback(
     async (ask = true) => {

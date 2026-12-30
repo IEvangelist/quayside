@@ -7,6 +7,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- The window stays responsive while a pull, push, build or agent's job reports its progress. Each report used to render the whole window again, up to 10 times a second, so a page with a few hundred rows stopped responding until the job ended. Now a report renders the job's line in the status bar and, while it's open, the Activity panel.
 
 ## [0.13.0] - 2026-12-30
 

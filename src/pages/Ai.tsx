@@ -15,7 +15,7 @@ import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
 import { Button, IconButton, Kbd, SkeletonRows } from "../components/ui";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs, type Job } from "../lib/activity";
 import { openAssist, useAiOn } from "../lib/ai";
 import { askAgainInput, answerFinder, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
 import { agentActivity, agentToolTitle, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
@@ -96,11 +96,15 @@ function SetupRows({ rows, layout }: { rows: AiRow[]; layout?: "grid" }) {
   );
 }
 
+/** The same jobs in the same states, whatever their progress or output. */
+const sameStates = (a: Job[], b: Job[]) => a.length === b.length && a.every((job, i) => job.id === b[i].id && job.status === b[i].status);
+
 /** Everything Quayside could explain on this engine now, from lists and reports it already keeps. */
 function useExplainItems() {
   const t = useT();
   const engine = useActiveKind();
-  const { jobs } = useActivity();
+  // The explanations read which jobs there are and how each stands, not their progress.
+  const jobs = useJobs((all) => all, sameStates);
   const containers = useContainers();
   // Same keys as the Apps, Builds and Security pages, so this reads their caches and the engine's
   // events keep them fresh. No polling of its own.

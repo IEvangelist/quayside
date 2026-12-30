@@ -25,7 +25,7 @@ import { Link } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
 import { Button, IconButton, Segmented } from "../components/ui";
 import { api, type EngineErrorPayload } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative } from "../lib/format";
 import { highlight } from "../lib/highlight";
@@ -163,7 +163,7 @@ export function DeployPage() {
   const t = useT();
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
-  const { runTask, jobs, cancel } = useActivity();
+  const { runTask, cancel } = useActivity();
   const apps = useAppActions();
   const cli = useQuery({ queryKey: ["aspire-cli"], queryFn: api.aspireInfo, staleTime: 60_000 });
   const installed = !!cli.data?.path;
@@ -179,7 +179,7 @@ export function DeployPage() {
   const apphost = memory.apphost;
   const published = memory.published;
   const title = apphost ? t("deploy.publishTask", "Publish {{apphost}}", { apphost: leaf(apphost) }) : "";
-  const job = jobs.find((j) => j.kind === "task" && j.status === "running" && j.id === publishJob);
+  const job = useJobs((jobs) => jobs.find((j) => j.kind === "task" && j.status === "running" && j.id === publishJob));
   const publishing = !!job;
 
   const chooseApphost = async () => {

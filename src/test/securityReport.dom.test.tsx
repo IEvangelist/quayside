@@ -18,7 +18,7 @@ vi.mock("../lib/api", async (original) => {
   };
 });
 vi.mock("../lib/engine", () => ({ useActiveKind: () => "docker" }));
-vi.mock("../lib/activity", () => ({ useActivity: () => ({ runTask: vi.fn(), jobs: [] }) }));
+vi.mock("../lib/activity", async (original) => ({ ...(await original<typeof import("../lib/activity")>()), useActivity: () => ({ runTask: vi.fn() }), useJobs: <T,>(select: (jobs: never[]) => T) => select([]) }));
 vi.mock("../lib/ui", () => ({ useUi: () => ({ confirm: vi.fn() }) }));
 vi.mock("../lib/preferences", async (original) => ({ ...(await original<typeof import("../lib/preferences")>()), usePreferences: () => ({ preferences: defaultPreferences, update: vi.fn() }) }));
 vi.mock("../lib/ai", async (original) => ({ ...(await original<typeof import("../lib/ai")>()), useAiOn: () => false }));

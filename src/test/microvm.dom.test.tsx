@@ -34,7 +34,8 @@ vi.mock("../lib/engine", () => ({ useActiveKind: () => "docker", useEngine: () =
 vi.mock("../lib/ui", () => ({ useUi: () => ({ confirm: state.confirm }) }));
 vi.mock("../lib/activity", async (original) => ({
   ...(await original<typeof import("../lib/activity")>()),
-  useActivity: () => ({ notify: state.notify, runTask: state.runTask, cancel: vi.fn(), jobs: state.jobs }),
+  useActivity: () => ({ notify: state.notify, runTask: state.runTask, cancel: vi.fn() }),
+  useJobs: <T,>(select: (jobs: Job[]) => T) => select(state.jobs),
 }));
 
 const { MicrovmSection } = await import("../components/MicrovmSetup");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { transferFraction, transferSummary } from "../lib/activity";
+import { transferSummary } from "../lib/activity";
+import { transferFraction } from "../lib/progress";
 import type { Container, EngineInfo } from "../lib/api";
 import { containerOnScreen, exportFileName, opSupport, paletteOps, type DuplicatePlan } from "../lib/containerOps";
 import {

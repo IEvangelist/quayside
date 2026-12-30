@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, Download, RotateCw, TriangleExclamationPoint } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { useActivity } from "../lib/activity";
+import { useJobs, type Job } from "../lib/activity";
 import { formatBytes } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
@@ -14,6 +14,9 @@ const MarkdownView = lazy(() => import("./FilePreview").then((m) => ({ default: 
 const UpdateCommand = lazy(() => import("./UpdateCommand"));
 
 const RELEASES = "https://github.com/IEvangelist/quayside/releases";
+
+/** How many jobs are running, which a restart waits for. */
+const countRunning = (jobs: Job[]) => jobs.reduce((count, job) => count + (job.status === "running" ? 1 : 0), 0);
 
 /** What to do when Flatpak or Scoop installs the update instead of Quayside. */
 function ManagedSteps({ managed }: { managed: ManagedUpdate }) {
@@ -57,17 +60,17 @@ function ManagedActions({ managed, close }: { managed: ManagedUpdate; close: () 
 export function UpdateDialog() {
   const t = useT();
   const u = useUpdates();
-  const { runningCount } = useActivity();
+  const running = useJobs(countRunning);
   const [restartWhenDone, setRestartWhenDone] = useState(false);
   const info = u.info;
 
   // "Update Now" downloads, then restarts as soon as nothing is running.
   useEffect(() => {
-    if (restartWhenDone && u.status === "ready" && runningCount === 0) {
+    if (restartWhenDone && u.status === "ready" && running === 0) {
       setRestartWhenDone(false);
       void u.install();
     }
-  }, [restartWhenDone, u, runningCount]);
+  }, [restartWhenDone, u, running]);
 
   useEffect(() => {
     if (!u.dialogOpen || u.status === "error") setRestartWhenDone(false);
@@ -75,7 +78,7 @@ export function UpdateDialog() {
 
   if (!info) return null;
   const fraction = u.progress?.total ? Math.min(1, u.progress.downloaded / u.progress.total) : null;
-  const waiting = restartWhenDone && u.status === "ready" && runningCount > 0;
+  const waiting = restartWhenDone && u.status === "ready" && running > 0;
   const released = info.dateMs ? new Date(info.dateMs).toLocaleDateString(formatLocale(), { year: "numeric", month: "long", day: "numeric" }) : null;
   const title = u.status === "installing" ? t("updateDialog.title.installing", "Restarting…") : u.status === "ready" ? t("updateDialog.title.ready", "Ready to restart") : t("updateDialog.title.available", "Update available");
 
@@ -139,7 +142,7 @@ export function UpdateDialog() {
                       ? t(
                           "updateDialog.ready.waiting",
                           { one: "Waiting for {{count}} running task to finish, then Quayside restarts into {{version}}.", other: "Waiting for {{count}} running tasks to finish, then Quayside restarts into {{version}}." },
-                          { count: runningCount, version: info.version },
+                          { count: running, version: info.version },
                         )
                       : u.progress?.total
                         ? t("updateDialog.ready.verifiedSize", "Downloaded and verified ({{size}}). Quayside closes, installs {{version}} and opens again; your containers keep running.", { size: formatBytes(u.progress.total), version: info.version })

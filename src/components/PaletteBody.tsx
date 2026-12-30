@@ -11,7 +11,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AppModel, type Container, type EngineErrorPayload, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { openAddRemote } from "../lib/remoteEngines";
 import { featureCommands, featuresApi, FEATURES_KEY, isOn, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
@@ -66,7 +66,9 @@ export function PaletteBody({ close }: { close: () => void }) {
   const themeLocked = "theme" in managed.locked;
   const features = useFeatures().data;
   const t = useT();
-  const { notify, jobs } = useActivity();
+  const { notify } = useActivity();
+  // The latest failed jobs, which AI can look into from here.
+  const failed = useJobs((jobs) => jobs.filter((j) => j.status === "failed").slice(0, 3));
   const aiOn = useAiOn();
   const onScreen = useExplainables();
   const navigate = useNavigate();
@@ -285,10 +287,7 @@ export function PaletteBody({ close }: { close: () => void }) {
     const requests: AssistRequest[] = aiOn
       ? [
           ...onScreen,
-          ...jobs
-            .filter((j) => j.status === "failed")
-            .slice(0, 3)
-            .map((j) => ({ label: t("ai.assist.diagnose", "Diagnose"), subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+          ...failed.map((j) => ({ label: t("ai.assist.diagnose", "Diagnose"), subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
         ]
       : [];
     const seen = new Set<string>();
@@ -335,7 +334,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: t("palette.sections.templates", "Templates"), items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, jobs, liveUpdatesPaused, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, failed, liveUpdatesPaused, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

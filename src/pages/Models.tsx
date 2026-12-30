@@ -19,7 +19,7 @@ import { Snippet } from "../components/Snippet";
 import { Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, SkeletonRows, type MenuAction } from "../components/ui";
 import { PullModelDialog, TestModelDialog, UseForAiDialog, type ModelTarget } from "../components/models/ModelDialogs";
-import { useActivity, type Job } from "../lib/activity";
+import { useActivity, useJobs, type Job } from "../lib/activity";
 import { useAi } from "../lib/ai";
 import type { EngineErrorPayload } from "../lib/api";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -459,7 +459,9 @@ function ModelsOn() {
   const t = useT();
   const models = useModels();
   const queryClient = useQueryClient();
-  const { notify, jobs } = useActivity();
+  const { notify } = useActivity();
+  // Model pulls running now: each reports its layers, which the server's row shows.
+  const pulls = useJobs((jobs) => jobs.filter((j) => j.kind === "task" && j.status === "running" && j.progress));
   const ai = useAi();
   const [params, setParams] = useSearchParams();
   const [pullInto, setPullInto] = useState<Provider | null>(null);
@@ -511,12 +513,10 @@ function ModelsOn() {
   };
 
   const pullingInto = (s: Server) =>
-    jobs
-      .filter((j) => j.kind === "task" && j.status === "running" && j.progress)
-      .flatMap((job) => {
-        const p = pullOf(job.title);
-        return p && p.server === s.name ? [{ job, model: p.model }] : [];
-      });
+    pulls.flatMap((job) => {
+      const p = pullOf(job.title);
+      return p && p.server === s.name ? [{ job, model: p.model }] : [];
+    });
 
   const openPull = (p: Provider | null) => {
     setPullInto(p);

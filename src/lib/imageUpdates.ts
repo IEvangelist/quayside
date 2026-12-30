@@ -8,7 +8,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useSyncExternalStore } from "react";
 import { CircleArrowUp, CircleCheck, CircleDashed, CircleSlash, LoaderCircle, ShieldCheck, ShieldEllipsis, ShieldOff, ShieldQuestionMark, ShieldX } from "lucide-react";
 import type { LampSpec } from "../components/status";
-import { useActivity, type ToastContent } from "./activity";
+import { useActivity, useJobs, type ToastContent } from "./activity";
 import { call, type EngineErrorPayload, type EngineKind, type PackageChange, type PullProgress } from "./api";
 import { formatDateTime, formatRelative } from "./format";
 import { useActiveKind } from "./engine";
@@ -523,13 +523,13 @@ export function useCosign() {
   const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
-  const { transferTask, jobs } = useActivity();
+  const { transferTask } = useActivity();
   const { confirm } = useUi();
   const status = useQuery({ queryKey: ["cosign"], queryFn: imageUpdatesApi.cosign, staleTime: Infinity });
   // The job is found by its title, in any language the window has shown.
   const title = t("imageUpdates.getCosign.job", "Get cosign");
   cosignTitles.add(title);
-  const installing = jobs.some((j) => cosignTitles.has(j.title) && j.status === "running");
+  const installing = useJobs((jobs) => jobs.some((j) => cosignTitles.has(j.title) && j.status === "running"));
   const install = async (): Promise<boolean> => {
     const ok = await confirm({
       title: t("imageUpdates.getCosign.confirmTitle", "Get cosign?"),
@@ -617,11 +617,16 @@ export function useUpdateActions() {
   const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
-  const { transferTask, jobs } = useActivity();
+  const { transferTask } = useActivity();
   const { confirm } = useUi();
-  const busy = jobs.filter((j) => j.engine === engine && j.status === "running" && titleReference(j.title) !== null);
   /** The reference an update or roll back is running for, if any. */
-  const pending = busy.map((j) => titleReference(j.title))[0] ?? null;
+  const pending = useJobs((jobs) => {
+    for (const j of jobs) {
+      const reference = j.engine === engine && j.status === "running" ? titleReference(j.title) : null;
+      if (reference !== null) return reference;
+    }
+    return null;
+  });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: updatesKey(engine) });
     void queryClient.invalidateQueries({ queryKey: [engine, "updatePreview"] });

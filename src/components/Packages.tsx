@@ -6,7 +6,7 @@ import { Download, ExternalLink, FileDown, Package, PackageSearch, RefreshCw, Tr
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button as AriaButton, Link } from "react-aria-components";
 import { api, type ImagePackage, type SbomFormat } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
@@ -60,9 +60,9 @@ export function useSyftInstall() {
   const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
-  const { runTask, jobs } = useActivity();
+  const { runTask } = useActivity();
   const { confirm } = useUi();
-  const getting = jobs.some((j) => j.id === syftJob && j.status === "running");
+  const getting = useJobs((jobs) => jobs.some((j) => j.id === syftJob && j.status === "running"));
   const install = async () => {
     const ok = await confirm({
       title: t("imagePackages.syft.confirmTitle", "Get Syft?"),
@@ -154,9 +154,9 @@ export function SyftCard() {
 export function useListPackages(reference: string, imageId: string) {
   const t = useT();
   const engine = useActiveKind();
-  const { runTask, jobs } = useActivity();
+  const { runTask } = useActivity();
   const title = t("imagePackages.list.job", "List packages in {{reference}}", { reference });
-  const busy = jobs.some((j) => j.kind === "task" && j.status === "running" && j.id === listJobs.get(reference));
+  const busy = useJobs((jobs) => jobs.some((j) => j.kind === "task" && j.status === "running" && j.id === listJobs.get(reference)));
   useWatching(imageId);
   const generate = () =>
     runTask(engine, title, (id, onOutput) => (listJobs.set(reference, id), api.imagePackagesGenerate(engine, reference, imageId, id, onOutput).then(() => undefined)), {
