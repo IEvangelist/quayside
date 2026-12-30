@@ -36,6 +36,8 @@ No Dockerfile yet? **Containerize a Folder…** reads a project folder and draft
 
 Docker Engine takes every option. Its own builder saves a folder or registry cache only with the containerd image store; another builder always can. Podman reads and saves a registry cache only, in a repository without a tag such as `quay.io/you/app-cache`, because Buildah tags each cached step there itself. WSL Containers and Apple's containers take no builder or cache options, and the dialog keeps each one in view, turned off, with the reason.
 
+::shot build-advanced | Advanced open in Build an Image: the multiarch builder, a cache read from a registry reference and saved to a folder with every stage, and a note on the engine's own builder
+
 A build started on the Builds page opens its own page so you can watch it. One started anywhere else shows in [Activity](/docs/activity), with a bar for each step and the current step's latest output.
 
 ::engines Build images with step progress

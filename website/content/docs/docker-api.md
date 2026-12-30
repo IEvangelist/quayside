@@ -54,6 +54,8 @@ Every account on a Windows computer shares one set of pipe names. When another p
 
 When the holder is another account, or a program running as you below Medium integrity (a sandboxed one), Settings also shows a warning row and the AI page has an [insight](/docs/ai#insights). Docker clients can't check who answers a pipe, so tools that reach that program hand it what they send, `docker login` passwords and build contexts included, and it can answer in Quayside's place.
 
+::shot insight-docker-pipe-taken | The insight on the AI page when another account holds Windows' default Docker pipe, with what it means and Open Docker API Settings
+
 ::shot settings-docker-api-taken | Another account holds both pipes: Quayside serves on a pipe of its own, and each warning says what to do
 
 When `\\.\pipe\quayside-docker` is taken, Quayside serves on `\\.\pipe\quayside-docker-` followed by 32 random hex digits, a name nobody else can guess. It keeps the name in `docker-pipe.json` in its data folder, so it stays the same after a restart, and picks a new one if that's taken too. **Where clients connect** lists it with its `DOCKER_HOST` value, and the `quayside` context and [WSL distros](/docs/wsl-integration) follow it. A `DOCKER_HOST` you set to `npipe:////./pipe/quayside-docker` yourself still reaches the other program, so change it to the address Settings lists.

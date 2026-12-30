@@ -234,6 +234,8 @@ A checklist of what [dev containers](/docs/dev-containers) use: the Dev Containe
 
 **Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS, the system tray on Linux) when you sign in. In the [Flatpak](/docs/install#flatpak), the switch asks your desktop's Background portal, and your desktop may ask you first. The portal can't tell Quayside later what it did, so the switch shows your desktop's last answer, and after a refusal it's off and says your desktop didn't allow it. On a desktop without the Background portal the switch stays off, and its hint says where to add Quayside to your desktop's startup applications instead. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
 
+::shot settings-startup | Startup's switches for starting Quayside at sign-in and keeping it running when the window closes, above Notifications
+
 ::engines Tray icon
 
 ## Notifications
@@ -268,6 +270,8 @@ Keyboard lists the global shortcuts. See [Keyboard shortcuts](/docs/keyboard-sho
 ## Backup
 
 **Copy Settings** puts your settings on the clipboard as JSON. **Import from Clipboard** reads that JSON back and replaces your current settings, keeping the default for any value it doesn't recognize.
+
+::shot settings-backup | Backup, with Copy Settings and Import from Clipboard
 
 ## Labs
 
