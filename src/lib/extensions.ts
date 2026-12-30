@@ -73,6 +73,29 @@ export interface CatalogEntry {
   categories: string[];
 }
 
+/** A Marketplace extension's details, from its image's labels (src-tauri/src/extensions/listing.rs). Text only: the labels' HTML is already split into blocks. */
+export interface ExtensionListing {
+  /** The tag the labels came from. */
+  tag: string;
+  title: string | null;
+  vendor: string | null;
+  summary: string | null;
+  details: ListingBlock[];
+  changelog: ListingBlock[];
+  /** From Docker's copy on desktop.docker.com. */
+  screenshots: { url: string; alt: string }[];
+  links: { title: string; url: string }[];
+  publisherUrl: string | null;
+  source: string | null;
+  apiVersion: string | null;
+  categories: string[];
+}
+
+export interface ListingBlock {
+  kind: "heading" | "paragraph" | "item";
+  text: string;
+}
+
 export type ExecTarget = "docker" | "vm" | "host";
 export interface ExecCall {
   target: ExecTarget;
@@ -102,6 +125,7 @@ function lines(onOutput: (line: string) => void) {
 export const extApi = {
   list: () => call<Extension[]>("extensions_list"),
   catalog: () => call<CatalogEntry[]>("extensions_catalog"),
+  listing: (image: string) => call<ExtensionListing>("extension_listing", { image }),
   prepare: (engine: EngineKind, image: string, jobId: string, onOutput: (line: string) => void) => call<PreparedExtension>("extension_prepare", { engine, image, jobId, onOutput: lines(onOutput) }),
   install: (id: string, jobId: string, onOutput: (line: string) => void) => call<Extension>("extension_install", { id, jobId, onOutput: lines(onOutput) }),
   discard: (id: string) => call<void>("extension_discard", { id }),

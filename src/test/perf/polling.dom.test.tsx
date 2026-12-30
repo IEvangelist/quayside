@@ -183,7 +183,7 @@ const ROUTES = [
   "/explore",
   "/deploy",
   "/extensions",
-  "/ext/hello/home",
+  "/extensions/marketplace/docker/disk-usage-extension",
   "/containers/shop-api-1?tab=ext-hello-greeting",
   "/ai",
   "/ai/mcp/5c1d9e02",

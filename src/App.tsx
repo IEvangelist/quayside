@@ -105,6 +105,7 @@ const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeB
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExtensionsPage = page(pages.extensions, (m) => m.ExtensionsPage);
 const ExtensionViewPage = page(pages.extensions, (m) => m.ExtensionViewPage);
+const MarketplaceExtensionPage = page(pages.extensions, (m) => m.MarketplaceExtensionPage);
 const QuaysideExtensionPage = page(() => import("./pages/QuaysideExtension"), (m) => m.QuaysideExtensionPage);
 
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
@@ -415,6 +416,7 @@ function Workspace() {
               <Route path="/deploy" element={<DeployPage />} />
               <Route path="/extensions" element={<ExtensionsPage />} />
               <Route path="/extensions/:id" element={<ExtensionViewPage />} />
+              <Route path="/extensions/marketplace/:namespace/:name" element={<MarketplaceExtensionPage />} />
               <Route path="/ext/:id/:page?" element={<QuaysideExtensionPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/ai/mcp/:id" element={<McpServerPage />} />

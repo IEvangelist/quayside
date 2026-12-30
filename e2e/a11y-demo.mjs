@@ -83,6 +83,7 @@ const ROUTES = [
   { id: "kube-browser-helm", route: "#/kubernetes?kind=helm-releases" },
   { id: "extensions", route: "#/extensions" },
   { id: "extensions-marketplace", route: "#/extensions?tab=marketplace" },
+  { id: "extension-listing", route: "#/extensions/marketplace/aquasec/trivy-docker-extension" },
   { id: "extension-view", route: "#/extensions/docker-disk-usage-extension" },
   { id: "images", route: "#/images" },
   ...["readiness", "layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),

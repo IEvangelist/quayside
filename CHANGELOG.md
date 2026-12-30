@@ -24,6 +24,10 @@ Containers has a **Run…** button. It lists the images already on the engine, n
 - The palette has Run a Container…, which opens the same list, Run and each image's name, and View Logs of, Restart and Remove… for each container. It also has Remove Stopped Containers…, Remove Unused Images…, Remove Unused Volumes…, Remove Unused Networks…, Clear Build Cache… and Open Labs, and each cleanup opens the confirmation its page shows. Commands answer to the words people use for them, so "prune" finds the cleanups and "docker run" finds Run a Container….
 - Images, an image's page and Explore no longer ask the engine for its sandbox runtimes until the Run dialog opens.
 
+### Extension details
+
+Selecting an extension in **Extensions** > **Marketplace** opens a page for it, with its publisher, exact pull count, newest version and last update, **Install** or **Open**, and **View on Docker Hub**. Its tabs show what the extension's image labels say, read from Docker Hub without pulling the image: screenshots, the publisher's long description, links, the Extensions SDK version, its source, the changelog and recent versions. The labels' HTML shows as plain text, and screenshots load from Docker's copies on `desktop.docker.com`.
+
 ### Other changes
 
 - At startup, Quayside shows the engine you use as soon as it answers, rather than waiting until it has looked for every engine on the computer. The others join the engine switcher when they answer, and until then the switcher says Quayside is still looking for them.
@@ -38,6 +42,7 @@ Containers has a **Run…** button. It lists the images already on the engine, n
 
 ### Other fixes
 
+- The Extensions page's title has the puzzle icon beside it, as other pages' titles have their sidebar icon.
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 - The window stays responsive while a pull, push, build or agent's job reports its progress. Each report used to render the whole window again, up to 10 times a second, so a page with a few hundred rows stopped responding until the job ended. Now a report renders the job's line in the status bar and, while it's open, the Activity panel.
 - Dates, times and short numbers follow the language you chose instead of the system's in Builds, Explore, Ports, Models, alert rules, Pull an Image, a Quayside extension's calls and Local domains: with Deutsch chosen they read "30.12.2026" and "1,2 Mio." rather than "12/30/2026" and "1.2M".

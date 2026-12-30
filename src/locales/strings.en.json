@@ -6932,6 +6932,49 @@
 			"remove": "Remove",
 			"restart": "Restart"
 		},
+		"listing": {
+			"about": "About",
+			"categories": "Categories",
+			"changes": "What's New",
+			"changesIn": "Changes in {{tag}}",
+			"copyImage": "Copy image name",
+			"couldntLoadVersions": "Couldn't load versions",
+			"couldntRead": "Couldn't read this extension's details",
+			"facts": "About this extension",
+			"image": "Image",
+			"links": "Links",
+			"loading": "Reading the extension's details",
+			"loadingVersions": "Loading versions",
+			"marketplace": "Marketplace",
+			"noChanges": "No changelog",
+			"noChangesBody": "Its publisher didn't add one to the image.",
+			"noDetails": "No more details",
+			"noDetailsBody": "Its publisher didn't add a long description, screenshots or links to the image.",
+			"noVersions": "No versions to show",
+			"noVersionsBody": "Docker Hub didn't list any tags for this extension.",
+			"overview": "Overview",
+			"publisher": "Publisher",
+			"pulls": {
+				"=1": "{{pulls}} pull",
+				"other": "{{pulls}} pulls"
+			},
+			"pullsExact": {
+				"=1": "{{pulls}} pull",
+				"other": "{{pulls}} pulls"
+			},
+			"pullsRounded": {
+				"=1": "{{pulls}} pull",
+				"other": "{{pulls}} pulls"
+			},
+			"screenshots": "Screenshots",
+			"sdk": "Extensions SDK",
+			"source": "Source",
+			"updated": "Updated {{date}}",
+			"version": "Version {{version}}",
+			"versions": "Versions",
+			"viewOnHub": "View on Docker Hub",
+			"views": "Extension views"
+		},
 		"marketplace": {
 			"couldntLoadMarketplace": "Couldn't load the Marketplace",
 			"count": {

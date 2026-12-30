@@ -39,6 +39,12 @@ Docker Hub limits how many requests each network address makes in a minute. Quay
 
 ::shot marketplace-pulls-limited | Docker Hub limiting requests: the counts Quayside read are exact, and the rest keep the catalog's rounded figure
 
+## Extension details
+
+Select an extension's card in the Marketplace to open its page. The page shows its publisher, pull count, newest version and last update, with **Install** (or **Open** once it's installed) and **View on Docker Hub**. Below them, **Overview** has the image name, categories, the Extensions SDK version it asks for, a link to its source, screenshots, the publisher's long description and links such as documentation and support. **What's New** has the changelog for the version Install would pull, and **Versions** lists recent tags with their sizes and dates. Quayside reads all of it from Docker Hub and the labels on the extension's image, without pulling the image.
+
+Publishers write the description and changelog in HTML. Quayside shows them as plain text, so nothing in a label runs or loads in the app. Screenshots come from Docker's own copy of each one on `desktop.docker.com`, the host Docker Desktop's Marketplace loads them from. A publisher who added no screenshots, description or changelog leaves those parts empty, and the page says so.
+
 ## Use an extension
 
 **Installed** shows each extension with **Open**, **Restart** for one with a backend, and **Remove**. Opening one shows its UI in Quayside. An extension whose UI is a web server in its backend, like Portainer, also has **Open in Browser**.
