@@ -8,7 +8,7 @@ import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } fr
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, type AppModel, type Container, type EngineErrorPayload, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
@@ -27,7 +27,7 @@ import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
-import { useKnownKubeCluster } from "../lib/kube";
+import { refreshKubeCluster, useKnownKubeCluster } from "../lib/kube";
 import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
@@ -50,6 +50,15 @@ function withContainerOps(sections: Section[], ops: Command[], onScreen: string 
     return [...sections.slice(0, at), { id: "container-ops", title: onScreen, items: ops }, ...sections.slice(at)];
   }
   return sections.map((s) => (s.id === "containers" ? { ...s, items: [...s.items, ...ops] } : s));
+}
+
+/**
+ * Reads what the palette's commands depend on once, as the palette loads after startup, so opening it
+ * reads nothing: Quayside's cluster's status, for Start Quayside's Cluster. Pages that show the cluster
+ * and Quayside's own start, stop and recovery keep it current.
+ */
+export function warmPalette(client: QueryClient) {
+  refreshKubeCluster(client);
 }
 
 /** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
