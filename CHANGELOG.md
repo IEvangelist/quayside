@@ -4,18 +4,23 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
+Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.
+
+### Settings in groups
+
+The list on the left of Settings now holds About, General, Appearance, Engines, Images and storage, Networking, Developer tools, Organization and Labs, and selecting one shows only its sections. The chevron beside a group lists its sections without leaving the one you're in, and selecting a section there opens its group at that section. Search still looks through every group, and links that name a section, such as `/settings?section=docker-api`, open its group ([566e9484](https://github.com/IEvangelist/quayside/commit/566e9484)).
+
+### Languages out of Labs
+
+Deutsch, Español, Français, 日本語, Português (Brasil), 中文（简体） and the pseudo-locale are always in **Settings** > **Appearance** > **Language**, and **System** picks one of them when it's your OS's language. An organization that wants English sets the `language` setting to `en`. A policy that names `features.preview-languages` now lists it as a key Quayside doesn't know ([1059fd14](https://github.com/IEvangelist/quayside/commit/1059fd14)).
+
 ### Other fixes
 
-- The Aspire dashboard template now pulls `mcr.microsoft.com/aspire/dashboard:13.6.5` instead of the old `mcr.microsoft.com/dotnet/aspire-dashboard` repository. The digest is unchanged.
-- On Podman, Quayside's cluster in containers starts again after it's stopped. Podman gave each node a new address every time it started, and k3s stops as it starts when its node's address in the cluster isn't the container's, so Podman started it again on yet another address and it never stayed up. Each node now starts on the address it was made with, every time. A cluster that already failed to start this way may stop and start k3s a few more times before it settles.
-- The machine-translated languages are out of Labs. Deutsch, Español, Français, 日本語, Português (Brasil), 中文（简体） and the pseudo-locale are always in **Settings** > **Appearance** > **Language**, and **System** picks one of them when it's your OS's language. An organization that wants English sets the `language` setting to `en`; a policy that names `features.preview-languages` now lists it as a key Quayside doesn't know.
-### Changed
-
-- Settings sorts its 30 sections into groups (About, General, Appearance, Engines, Images and storage, Networking, Developer tools, Organization and Labs) and shows one group at a time instead of one long page. A chevron expands any group in the list, search still looks through every group, and links to a section open its group.
-
-### Fixed
-
-- Choices in Settings, such as Proxy's System, Manual, PAC Script and Off, sit on one row instead of a padded block, and wrap only when the row doesn't fit.
+- Choices in Settings, such as Proxy's System, Manual, PAC Script and Off, sit on one row instead of a padded block, and wrap only when the row doesn't fit ([566e9484](https://github.com/IEvangelist/quayside/commit/566e9484)).
+- The Aspire dashboard template pulls `mcr.microsoft.com/aspire/dashboard:13.6.5` instead of the old `mcr.microsoft.com/dotnet/aspire-dashboard` repository. The image is the same ([1f714851](https://github.com/IEvangelist/quayside/commit/1f714851)).
+- On Podman, Quayside's cluster in containers starts again after it's stopped. Podman gave each node a new address every time it started, and k3s stops when its node's address in the cluster isn't the container's, so the cluster never stayed up. Each node now starts on the address it was made with. A cluster that already failed this way may stop and start k3s a few more times before it settles ([89508816](https://github.com/IEvangelist/quayside/commit/89508816)).
 
 ## [0.12.1] - 2026-12-30
 
