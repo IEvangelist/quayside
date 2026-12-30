@@ -448,12 +448,10 @@ describe("the polling budget", () => {
     }
 
     // Opening the command palette reads nothing for Quayside's cluster: Start Quayside's Cluster
-    // shows from the status a page has read.
-    await act(async () => navigate("/containers"));
-    await run(SETTLE_MS);
+    // shows from the status read as its commands loaded.
     const beforePalette = last();
     await act(async () => setPalette(true));
-    await run(SETTLE_MS);
+    await run(2_000);
     const paletteShown = !!document.querySelector(".palette");
     const paletteReads = calls().filter((c) => c.seq > beforePalette && c.cmd === CLUSTER_STATUS).length;
     await act(async () => setPalette(false));
