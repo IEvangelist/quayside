@@ -35,7 +35,16 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 - The Devices page reads usbipd-win as soon as a device is plugged in or removed, and otherwise every 30 seconds instead of every 3.
 - A GPU container's Stats tab keeps one `nvidia-smi` running while it shows, instead of starting one every 2 seconds.
 - Quayside reads WSL's distros from the registry instead of starting PowerShell, an engine that fails starts PowerShell only when its error names a WSL plug-in, and the Engines page asks WSL which distros run less often. A remote engine's round trip, measured every 30 seconds, redraws only the lamps that show it.
+- A command an agent runs with `exec_in_container` or `exec_in_sandbox` is stopped when it passes its time limit. Until now Quayside only stopped waiting, and a hung build or test kept running in the container. Quayside starts the command through the container's `sh`, sends it and what it started TERM at the limit, and KILL 5 seconds later. In a container without `sh` it can still only stop waiting, and tells the agent the command may be running ([#71](https://github.com/IEvangelist/quayside/issues/71)).
+- A stable test port stays open when the next test container takes it over. A database tool connected to it keeps its connection to the old container, and new connections reach the new one. On macOS the next container never got the port while a tool was connected. A port another program holds is tried again every few seconds while a test container wants it, where before it failed for good.
+- The Ports page asks a port again when another container takes it over, instead of showing the last app's status and page title for up to a minute.
+- Right after Quayside starts, a sandbox's request for a host you already answered no longer shows as waiting again, and an agent's request that was withdrawn doesn't come back.
+- `quayside sandbox new --folder` on a network share names the share, such as `\\fileserver\team\shop`, and says a sandbox shares folders on this computer's own drives. It used to name `UNC\fileserver\team\shop` and call it not a full path.
+- An MCP gateway server always stops after its idle time, and an agent's call that comes just as it stops no longer fails with "stopped during the call". A tool's call count on disk can't go back to an older number when calls end together.
 
+### Other changes
+
+- While an agent calls an MCP gateway server's tools without a break, Quayside reads its sandbox's egress log at most every 10 seconds and once after the calls stop, instead of every 2 to 3 seconds. On WSL Containers each read is a process.
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.
