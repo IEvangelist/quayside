@@ -15,6 +15,7 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 - Automatic image update checks wait while live updates are paused, and a check that came due meanwhile runs once you resume.
 - After an update or a roll back, the notification about containers it couldn't recreate says "2 containers weren't recreated" rather than "wasn't".
+- On rootless Podman, **Duplicate** works for a container on a network you made. It used to stop and say the copy could only join that network when it was created.
 
 ## [0.13.0] - 2026-12-30
 
