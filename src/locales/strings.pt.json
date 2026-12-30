@@ -69,7 +69,8 @@
 			"almost": "A IA está quase pronta",
 			"label": "{{status}}. Abrir IA",
 			"off": "A IA está desativada",
-			"ready": "A IA está pronta: {{provider}}"
+			"ready": "A IA está pronta: {{provider}}",
+			"withAgents": "{{ai}}. {{agents}}"
 		},
 		"backup": {
 			"notDone": {
@@ -1073,6 +1074,18 @@
 			"sidecar": "Compartilha a rede de outro contêiner",
 			"sidecarOf": "Compartilha a rede de {{main}}"
 		},
+		"serviceDots": {
+			"spoken": {
+				"init": "{{name}} (inicialização), {{state}}",
+				"other": "{{name}}, {{state}}",
+				"sidecar": "{{name}} (sidecar), {{state}}"
+			},
+			"title": {
+				"init": "{{name}} (inicialização): {{state}}",
+				"other": "{{name}}: {{state}}",
+				"sidecar": "{{name}} (sidecar): {{state}}"
+			}
+		},
 		"serviceLamp": {
 			"completed": "Concluído",
 			"creating": "Criando",
@@ -1971,6 +1984,14 @@
 			"folder": "Escolher uma pasta com um arquivo do Bake"
 		},
 		"bakeTask": {
+			"done": {
+				"default": "Bake do grupo padrão concluído",
+				"other": "Bake de {{targets}} concluído"
+			},
+			"title": {
+				"default": "Bake do grupo padrão em {{folder}}",
+				"other": "Bake de {{targets}} em {{folder}}"
+			},
 			"view": "Ver Bake"
 		},
 		"builderName": {
@@ -4085,6 +4106,11 @@
 		"where": {
 			"files": "Os arquivos do contêiner estão em {{path}}",
 			"tools": "O BusyBox fica em {{path}} até você fechar este shell"
+		},
+		"worksOn": {
+			"engines": "Funciona em {{engines}}.",
+			"every": "Funciona em todos os mecanismos Linux.",
+			"none": "Não funciona em nenhum mecanismo."
 		}
 	},
 	"deploy": {
@@ -6691,7 +6717,12 @@
 			"installed": "Instalada",
 			"noDescription": "Sem descrição",
 			"open": "Abrir",
-			"reviewedDocker": "Revisada pelo Docker"
+			"pullCount": {
+				"=1": "{{pulls}} pull",
+				"other": "{{pulls}} pulls"
+			},
+			"reviewedDocker": "Revisada pelo Docker",
+			"roundedTitle": "O catálogo do Docker Hub arredonda esta contagem"
 		},
 		"empty": {
 			"body": "As extensões adicionam ferramentas ao Quayside: uso de disco, exploradores de logs, verificadores de segurança e muito mais.",
@@ -6728,9 +6759,20 @@
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "Não foi possível carregar o Marketplace",
+			"count": {
+				"=1": "{{count}} extensão",
+				"other": "{{count}} extensões"
+			},
 			"noExtensionsMatch": "Nenhuma extensão corresponde",
+			"pullsLimited": "O Docker Hub está limitando as solicitações, então algumas contagens continuam arredondadas por enquanto.",
+			"pullsUnreachable": "Não foi possível acessar o Docker Hub para obter as contagens exatas, então elas continuam arredondadas.",
+			"readingPulls": "Lendo as contagens exatas de pulls do Docker Hub…",
 			"searchExtensions": "Pesquisar extensões…",
 			"searchMarketplace": "Pesquisar no Marketplace",
+			"sort": "Classificar",
+			"sortAgain": "Classificar novamente",
+			"sortName": "Nome",
+			"sortPulls": "Mais pulls",
 			"tryAnotherWordInstall": "Tente outra palavra ou instale uma pela imagem acima."
 		},
 		"noExtensionsYet": "Nenhuma extensão ainda",
@@ -7475,6 +7517,11 @@
 		},
 		"mermaid": {
 			"model": "{{name}} (modelo)",
+			"service": {
+				"init": "{{name}} (inicialização)",
+				"other": "{{name}}",
+				"sidecar": "{{name}} (sidecar)"
+			},
 			"sharesNetwork": "compartilha a rede"
 		},
 		"model": {
@@ -9449,6 +9496,7 @@
 			"warn": "Não totalmente"
 		},
 		"steps": {
+			"current": "{{step}}…",
 			"none": "Parou antes da primeira etapa."
 		},
 		"upgrade": {
@@ -10581,7 +10629,14 @@
 				},
 				"label": "Como restaurar",
 				"new": {
-					"hint": "{{name}} fica como está, e o instantâneo vira uma segunda distribuição ao lado dela."
+					"hint": "{{name}} fica como está, e o instantâneo vira uma segunda distribuição ao lado dela.",
+					"title": {
+						"apple": "Como uma nova máquina do container da Apple",
+						"lima": "Como uma nova instância do Lima",
+						"other": "Como uma nova máquina",
+						"podman": "Como uma nova máquina do Podman",
+						"wsl": "Como uma nova distribuição do WSL"
+					}
 				}
 			},
 			"note": "“{{note}}”",
@@ -12784,13 +12839,22 @@
 	"org": {
 		"intervalText": {
 			"hour": "a cada hora",
+			"hourStart": "A cada hora",
 			"hours": {
 				"one": "a cada {{count}} hora",
 				"other": "a cada {{count}} horas"
 			},
+			"hoursStart": {
+				"one": "A cada {{count}} hora",
+				"other": "A cada {{count}} horas"
+			},
 			"minutes": {
 				"one": "a cada {{count}} minuto",
 				"other": "a cada {{count}} minutos"
+			},
+			"minutesStart": {
+				"one": "A cada {{count}} minuto",
+				"other": "A cada {{count}} minutos"
 			}
 		}
 	},
@@ -13558,10 +13622,22 @@
 			"to": "para"
 		},
 		"quadlet": {
+			"atLogin": {
+				"label": {
+					"boot": "Iniciá-lo com o sistema",
+					"machine": "Iniciá-lo com a máquina",
+					"other": "Iniciá-lo ao fazer login"
+				}
+			},
 			"checkFailed": "Não foi possível verificar o systemd",
 			"checking": "Verificando o systemd",
 			"container": {
 				"label": "Contêiner"
+			},
+			"description": {
+				"boot": "O Quadlet transforma um arquivo de unidade em um serviço do systemd que executa o contêiner, então ele inicia com o sistema e volta quando para, conforme sua política de reinicialização, com ou sem o Quayside.",
+				"machine": "O Quadlet transforma um arquivo de unidade em um serviço do systemd que executa o contêiner, então ele inicia com a máquina e volta quando para, conforme sua política de reinicialização, com ou sem o Quayside.",
+				"other": "O Quadlet transforma um arquivo de unidade em um serviço do systemd que executa o contêiner, então ele inicia ao fazer login e volta quando para, conforme sua política de reinicialização, com ou sem o Quayside."
 			},
 			"done": {
 				"running": "{{container}} é executado como {{service}}",
@@ -13922,6 +13998,11 @@
 					"unit": "Unidade"
 				},
 				"empty": {
+					"body": {
+						"boot": "Transforme um contêiner em uma unidade e o systemd passa a executá-lo: ele inicia com o sistema e reinicia conforme sua política de reinicialização, com o Quayside aberto ou não.",
+						"machine": "Transforme um contêiner em uma unidade e o systemd passa a executá-lo: ele inicia com a máquina e reinicia conforme sua política de reinicialização, com o Quayside aberto ou não.",
+						"other": "Transforme um contêiner em uma unidade e o systemd passa a executá-lo: ele inicia ao fazer login e reinicia conforme sua política de reinicialização, com o Quayside aberto ou não."
+					},
 					"title": "Nenhuma unidade ainda"
 				},
 				"failed": {
@@ -13963,7 +14044,12 @@
 					"actions": "Ações de {{file}}",
 					"byHand": "Manualmente",
 					"byQuayside": "pelo Quayside",
-					"more": "Mais ações de {{file}}"
+					"more": "Mais ações de {{file}}",
+					"starts": {
+						"boot": "Com o sistema",
+						"machine": "Com a máquina",
+						"other": "Ao fazer login"
+					}
 				},
 				"table": "Unidades do systemd",
 				"unsupported": {
@@ -14800,6 +14886,14 @@
 		},
 		"signInAgain": "Entrar novamente",
 		"signInAgainFailed": "Não foi possível entrar em {{server}}",
+		"signInHint": {
+			"as": "Conectado como {{username}}.",
+			"cli": "Conectado com a {{cli}}.",
+			"cliAs": "Conectado como {{username}} com a {{cli}}.",
+			"cliExpires": "Conectado com a {{cli}}. O token expira após algumas horas; entre novamente quando pulls ou pushes começarem a falhar.",
+			"dockerCli": "Conectado com a CLI do docker.",
+			"plain": "Conectado."
+		},
 		"signOut": "Sair",
 		"signOutFailed": "Não foi possível sair de {{server}}",
 		"signedIn": "Conectado a {{server}}",
@@ -18126,6 +18220,15 @@
 			"format": "Use até 40 letras minúsculas, dígitos e hifens, começando com uma letra ou um dígito."
 		},
 		"page": {
+			"category": {
+				"all": "Todas as categorias",
+				"trigger": "Categoria: {{category}}"
+			},
+			"chips": {
+				"clear": "Limpar filtros",
+				"label": "Filtros ativos",
+				"remove": "Remover filtro: {{filter}}"
+			},
 			"count": {
 				"one": "{{count}} modelo",
 				"other": "{{count}} modelos"
@@ -18147,12 +18250,31 @@
 				"placeholder": "Filtrar modelos…",
 				"what": "modelos"
 			},
+			"filters": {
+				"label": "Filtros",
+				"launched": "Iniciados",
+				"noLicense": "Sem licença para aceitar",
+				"noSignIn": "Sem login",
+				"runsHere": "Executa neste computador",
+				"trigger": {
+					"=0": "Filtros",
+					"one": "Filtros, {{count}} ativo",
+					"other": "Filtros, {{count}} ativos"
+				},
+				"web": "Com página web"
+			},
 			"flight": {
 				"cancelled": "Cancelado",
 				"dismiss": "Descartar",
 				"dismissLabel": "Descartar {{name}}",
 				"showProgress": "Mostrar progresso",
 				"showWhatHappened": "Mostrar o que aconteceu"
+			},
+			"kind": {
+				"all": "Todos",
+				"apps": "Aplicativos",
+				"containers": "Contêineres",
+				"label": "Tipo de modelo"
 			},
 			"launch": {
 				"actions": "Ações de {{name}}",
@@ -18177,9 +18299,21 @@
 				"title": "Iniciados"
 			},
 			"lede": "Bancos de dados, brokers de mensagens, emuladores de nuvem e painéis, cada um fixado em uma imagem que o Quayside testou. Inicie um, e o Quayside o baixa, cria as senhas e entrega a string de conexão quando estiver pronto.",
+			"list": {
+				"byName": "Modelos por nome",
+				"bySize": "Modelos por tamanho do download, dos menores para os maiores"
+			},
 			"loading": "Carregando modelos",
+			"menu": {
+				"count": {
+					"one": "{{label}}, {{count}} modelo",
+					"other": "{{label}}, {{count}} modelos"
+				}
+			},
 			"noResults": {
-				"query": "Nenhum modelo corresponde a “{{query}}”."
+				"filters": "Nenhum modelo corresponde a estes filtros: {{filters}}.",
+				"query": "Nenhum modelo corresponde a “{{query}}”.",
+				"queryFilters": "Nenhum modelo corresponde a “{{query}}” com estes filtros ativos: {{filters}}."
 			},
 			"platform": {
 				"only": "Somente {{platforms}}"
@@ -18202,6 +18336,12 @@
 				"launchLabel": "Iniciar {{name}}…",
 				"launched": "Iniciados: {{count}}",
 				"sizeHint": "O que ele baixa neste computador, antes de descontar o que já existe aqui"
+			},
+			"sort": {
+				"category": "Por categoria",
+				"name": "Por nome",
+				"size": "Por tamanho do download",
+				"trigger": "Classificar: {{sort}}"
 			},
 			"title": "Modelos"
 		},
@@ -18364,6 +18504,26 @@
 			"started": "Iniciado",
 			"stopped": "Parado"
 		},
+		"markWords": {
+			"created": "criado",
+			"exited": "saiu com o código {{code}}",
+			"healthy": "íntegro",
+			"ready": "pronto",
+			"removed": {
+				"other": "removido por outra coisa",
+				"quayside": "removido pelo Quayside",
+				"ryuk": "removido pelo Ryuk",
+				"test": "removido pelos testes"
+			},
+			"removedAboutThen": {
+				"other": "removido por outra coisa, por volta dessa hora",
+				"quayside": "removido pelo Quayside, por volta dessa hora",
+				"ryuk": "removido pelo Ryuk, por volta dessa hora",
+				"test": "removido pelos testes, por volta dessa hora"
+			},
+			"started": "iniciado",
+			"stopped": "parado"
+		},
 		"outcomeText": {
 			"cleanedUpByRyuk": "O Ryuk removeu o que os testes deixaram quando eles terminaram.",
 			"cleanedUpBySomethingElse": "Algo além dos testes removeu o que eles deixaram.",
@@ -18414,6 +18574,10 @@
 					"image": "Imagem",
 					"readyIn": "Pronto em",
 					"removed": "Removido"
+				},
+				"readyAfter": {
+					"healthCheck": "{{span}} · íntegro",
+					"other": "{{span}} · pronto"
 				},
 				"removedBy": {
 					"other": "Por outra coisa",
@@ -18732,6 +18896,12 @@
 			"failed": "Não foi possível limpar a linha do tempo de {{name}}",
 			"title": "Limpar a linha do tempo de {{name}}?"
 		},
+		"copy": {
+			"line": {
+				"other": "{{time}}  {{title}} ({{who}})",
+				"place": "{{time}}  {{place}}: {{title}} ({{who}})"
+			}
+		},
 		"deleteAll": {
 			"body": "O Quayside exclui tudo o que a linha do tempo de alterações registrou para todos os aplicativos e contêineres. Os aplicativos e contêineres ficam como estão.",
 			"bodySize": "O Quayside exclui os {{size}} que a linha do tempo de alterações registrou para todos os aplicativos e contêineres. Os aplicativos e contêineres ficam como estão.",
@@ -18857,6 +19027,7 @@
 			"lockedTitle": "Sua organização desativou a linha do tempo de alterações",
 			"title": "A linha do tempo de alterações está desativada",
 			"turnOn": "Ativar em Labs",
+			"unavailable": "{{reason}}.",
 			"unavailableTitle": "A linha do tempo de alterações não pode ser executada aqui"
 		},
 		"recordingSince": "Gravando desde {{date}}",

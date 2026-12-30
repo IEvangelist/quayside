@@ -69,7 +69,8 @@
 			"almost": "AI の準備はあと少しです",
 			"label": "{{status}}。AI を開く",
 			"off": "AI はオフです",
-			"ready": "AI を使用できます: {{provider}}"
+			"ready": "AI を使用できます: {{provider}}",
+			"withAgents": "{{ai}}。{{agents}}"
 		},
 		"backup": {
 			"notDone": {
@@ -1073,6 +1074,18 @@
 			"sidecar": "別のコンテナーのネットワークを共有",
 			"sidecarOf": "{{main}} のネットワークを共有"
 		},
+		"serviceDots": {
+			"spoken": {
+				"init": "{{name}} (初期化)、{{state}}",
+				"other": "{{name}}、{{state}}",
+				"sidecar": "{{name}} (サイドカー)、{{state}}"
+			},
+			"title": {
+				"init": "{{name}} (初期化): {{state}}",
+				"other": "{{name}}: {{state}}",
+				"sidecar": "{{name}} (サイドカー): {{state}}"
+			}
+		},
 		"serviceLamp": {
 			"completed": "完了",
 			"creating": "作成中",
@@ -1971,6 +1984,14 @@
 			"folder": "Bake ファイルを含むフォルダーを選択"
 		},
 		"bakeTask": {
+			"done": {
+				"default": "既定のグループを Bake しました",
+				"other": "{{targets}} を Bake しました"
+			},
+			"title": {
+				"default": "{{folder}} で既定のグループを Bake",
+				"other": "{{folder}} で {{targets}} を Bake"
+			},
 			"view": "Bake を表示"
 		},
 		"builderName": {
@@ -4085,6 +4106,11 @@
 		"where": {
 			"files": "コンテナーのファイルは {{path}} にあります",
 			"tools": "このシェルを閉じるまで、BusyBox は {{path}} にあります"
+		},
+		"worksOn": {
+			"engines": "{{engines}} で動作します。",
+			"every": "すべての Linux エンジンで動作します。",
+			"none": "どのエンジンでも動作しません。"
 		}
 	},
 	"deploy": {
@@ -6691,7 +6717,12 @@
 			"installed": "インストール済み",
 			"noDescription": "説明なし",
 			"open": "開く",
-			"reviewedDocker": "Docker のレビュー済み"
+			"pullCount": {
+				"=1": "{{pulls}} 回のプル",
+				"other": "{{pulls}} 回のプル"
+			},
+			"reviewedDocker": "Docker のレビュー済み",
+			"roundedTitle": "この数は Docker Hub のカタログによる概数です"
 		},
 		"empty": {
 			"body": "拡張機能は Quayside にツールを追加します。ディスク使用量、ログ エクスプローラー、セキュリティ スキャナーなどがあります。",
@@ -6728,9 +6759,20 @@
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "マーケットプレースを読み込めませんでした",
+			"count": {
+				"=1": "{{count}} 個の拡張機能",
+				"other": "{{count}} 個の拡張機能"
+			},
 			"noExtensionsMatch": "一致する拡張機能はありません",
+			"pullsLimited": "Docker Hub がリクエストを制限しているため、一部のプル数は当面、概数のままです。",
+			"pullsUnreachable": "Docker Hub に接続できず正確なプル数を取得できなかったため、概数のままです。",
+			"readingPulls": "Docker Hub から正確なプル数を読み取っています…",
 			"searchExtensions": "拡張機能を検索…",
 			"searchMarketplace": "マーケットプレースを検索",
+			"sort": "並べ替え",
+			"sortAgain": "再度並べ替え",
+			"sortName": "名前",
+			"sortPulls": "プル数の多い順",
 			"tryAnotherWordInstall": "別の語句で検索するか、上でイメージを指定してインストールしてください。"
 		},
 		"noExtensionsYet": "拡張機能はまだありません",
@@ -7475,6 +7517,11 @@
 		},
 		"mermaid": {
 			"model": "{{name}} (モデル)",
+			"service": {
+				"init": "{{name}} (初期化)",
+				"other": "{{name}}",
+				"sidecar": "{{name}} (サイドカー)"
+			},
 			"sharesNetwork": "ネットワークを共有"
 		},
 		"model": {
@@ -9449,6 +9496,7 @@
 			"warn": "要確認"
 		},
 		"steps": {
+			"current": "{{step}}…",
 			"none": "最初のステップの前に停止しました。"
 		},
 		"upgrade": {
@@ -10581,7 +10629,14 @@
 				},
 				"label": "復元方法",
 				"new": {
-					"hint": "{{name}} はそのまま残り、スナップショットは別のディストリビューションとして並んで作成されます。"
+					"hint": "{{name}} はそのまま残り、スナップショットは別のディストリビューションとして並んで作成されます。",
+					"title": {
+						"apple": "新しい Apple のコンテナー マシンとして",
+						"lima": "新しい Lima インスタンスとして",
+						"other": "新しいマシンとして",
+						"podman": "新しい Podman マシンとして",
+						"wsl": "新しい WSL ディストリビューションとして"
+					}
 				}
 			},
 			"note": "「{{note}}」",
@@ -12784,11 +12839,20 @@
 	"org": {
 		"intervalText": {
 			"hour": "1 時間ごと",
+			"hourStart": "1 時間ごと",
 			"hours": {
 				"one": "{{count}} 時間ごと",
 				"other": "{{count}} 時間ごと"
 			},
+			"hoursStart": {
+				"one": "{{count}} 時間ごと",
+				"other": "{{count}} 時間ごと"
+			},
 			"minutes": {
+				"one": "{{count}} 分ごと",
+				"other": "{{count}} 分ごと"
+			},
+			"minutesStart": {
 				"one": "{{count}} 分ごと",
 				"other": "{{count}} 分ごと"
 			}
@@ -13558,10 +13622,22 @@
 			"to": "転送先"
 		},
 		"quadlet": {
+			"atLogin": {
+				"label": {
+					"boot": "起動時に開始する",
+					"machine": "マシンの起動時に開始する",
+					"other": "ログイン時に開始する"
+				}
+			},
 			"checkFailed": "systemd を確認できませんでした",
 			"checking": "systemd を確認しています",
 			"container": {
 				"label": "コンテナー"
+			},
+			"description": {
+				"boot": "Quadlet はユニット ファイルを、コンテナーを実行する systemd サービスに変換します。そのため、Quayside の有無にかかわらず、コンテナーは起動時に開始され、停止すると再起動ポリシーに従って再開されます。",
+				"machine": "Quadlet はユニット ファイルを、コンテナーを実行する systemd サービスに変換します。そのため、Quayside の有無にかかわらず、コンテナーはマシンの起動時に開始され、停止すると再起動ポリシーに従って再開されます。",
+				"other": "Quadlet はユニット ファイルを、コンテナーを実行する systemd サービスに変換します。そのため、Quayside の有無にかかわらず、コンテナーはログイン時に開始され、停止すると再起動ポリシーに従って再開されます。"
 			},
 			"done": {
 				"running": "{{container}} は {{service}} として実行されています",
@@ -13922,6 +13998,11 @@
 					"unit": "ユニット"
 				},
 				"empty": {
+					"body": {
+						"boot": "コンテナーをユニットにすると、以降は systemd が実行します。Quayside を開いているかどうかにかかわらず、起動時に開始され、再起動ポリシーに従って再起動されます。",
+						"machine": "コンテナーをユニットにすると、以降は systemd が実行します。Quayside を開いているかどうかにかかわらず、マシンの起動時に開始され、再起動ポリシーに従って再起動されます。",
+						"other": "コンテナーをユニットにすると、以降は systemd が実行します。Quayside を開いているかどうかにかかわらず、ログイン時に開始され、再起動ポリシーに従って再起動されます。"
+					},
 					"title": "ユニットはまだありません"
 				},
 				"failed": {
@@ -13963,7 +14044,12 @@
 					"actions": "{{file}} の操作",
 					"byHand": "手動",
 					"byQuayside": "Quayside による",
-					"more": "{{file}} のその他の操作"
+					"more": "{{file}} のその他の操作",
+					"starts": {
+						"boot": "起動時",
+						"machine": "マシンの起動時",
+						"other": "ログイン時"
+					}
 				},
 				"table": "systemd ユニット",
 				"unsupported": {
@@ -14800,6 +14886,14 @@
 		},
 		"signInAgain": "再度サインイン",
 		"signInAgainFailed": "{{server}} にサインインできませんでした",
+		"signInHint": {
+			"as": "{{username}} としてサインイン済みです。",
+			"cli": "{{cli}} でサインイン済みです。",
+			"cliAs": "{{cli}} で {{username}} としてサインイン済みです。",
+			"cliExpires": "{{cli}} でサインイン済みです。トークンは数時間で期限切れになります。プルやプッシュが失敗し始めたら、もう一度サインインしてください。",
+			"dockerCli": "docker CLI でサインイン済みです。",
+			"plain": "サインイン済みです。"
+		},
 		"signOut": "サインアウト",
 		"signOutFailed": "{{server}} からサインアウトできませんでした",
 		"signedIn": "{{server}} にサインインしました",
@@ -18125,6 +18219,15 @@
 			"format": "英小文字、数字、ハイフンを使って 40 文字以内で入力し、先頭は英字か数字にしてください。"
 		},
 		"page": {
+			"category": {
+				"all": "すべてのカテゴリ",
+				"trigger": "カテゴリ: {{category}}"
+			},
+			"chips": {
+				"clear": "フィルターをクリア",
+				"label": "適用中のフィルター",
+				"remove": "フィルターを削除: {{filter}}"
+			},
 			"count": {
 				"one": "{{count}} 個のテンプレート",
 				"other": "{{count}} 個のテンプレート"
@@ -18146,12 +18249,30 @@
 				"placeholder": "テンプレートをフィルター…",
 				"what": "テンプレート"
 			},
+			"filters": {
+				"label": "フィルター",
+				"launched": "起動済み",
+				"noLicense": "ライセンスへの同意不要",
+				"noSignIn": "サインイン不要",
+				"runsHere": "このコンピューターで実行可能",
+				"trigger": {
+					"=0": "フィルター",
+					"other": "フィルター、{{count}} 個適用中"
+				},
+				"web": "Web ページあり"
+			},
 			"flight": {
 				"cancelled": "キャンセル済み",
 				"dismiss": "閉じる",
 				"dismissLabel": "{{name}} を閉じる",
 				"showProgress": "進行状況を表示",
 				"showWhatHappened": "詳細を表示"
+			},
+			"kind": {
+				"all": "すべて",
+				"apps": "アプリ",
+				"containers": "コンテナー",
+				"label": "テンプレートの種類"
 			},
 			"launch": {
 				"actions": "{{name}} の操作",
@@ -18176,9 +18297,21 @@
 				"title": "起動済み"
 			},
 			"lede": "データベース、メッセージ ブローカー、クラウド エミュレーター、ダッシュボードを用意しており、それぞれ Quayside でテスト済みのイメージに固定されています。起動すると、Quayside がダウンロードとパスワードの生成を行い、準備ができたら接続文字列を渡します。",
+			"list": {
+				"byName": "テンプレート (名前順)",
+				"bySize": "テンプレート (ダウンロード サイズの小さい順)"
+			},
 			"loading": "テンプレートを読み込んでいます",
+			"menu": {
+				"count": {
+					"one": "{{label}}、{{count}} 個のテンプレート",
+					"other": "{{label}}、{{count}} 個のテンプレート"
+				}
+			},
 			"noResults": {
-				"query": "「{{query}}」に一致するテンプレートはありません。"
+				"filters": "次のフィルターに一致するテンプレートはありません: {{filters}}。",
+				"query": "「{{query}}」に一致するテンプレートはありません。",
+				"queryFilters": "次のフィルターを適用した状態では、「{{query}}」に一致するテンプレートはありません: {{filters}}。"
 			},
 			"platform": {
 				"only": "{{platforms}} のみ"
@@ -18201,6 +18334,12 @@
 				"launchLabel": "{{name}} を起動…",
 				"launched": "{{count}} 個を起動済み",
 				"sizeHint": "このコンピューターでダウンロードされるサイズ (すでにあるものを差し引く前)"
+			},
+			"sort": {
+				"category": "カテゴリ順",
+				"name": "名前順",
+				"size": "ダウンロード サイズ順",
+				"trigger": "並べ替え: {{sort}}"
 			},
 			"title": "テンプレート"
 		},
@@ -18363,6 +18502,26 @@
 			"started": "開始",
 			"stopped": "停止"
 		},
+		"markWords": {
+			"created": "作成",
+			"exited": "コード {{code}} で終了",
+			"healthy": "正常",
+			"ready": "準備完了",
+			"removed": {
+				"other": "その他により削除",
+				"quayside": "Quayside により削除",
+				"ryuk": "Ryuk により削除",
+				"test": "テストにより削除"
+			},
+			"removedAboutThen": {
+				"other": "その他により削除 (時刻は概算)",
+				"quayside": "Quayside により削除 (時刻は概算)",
+				"ryuk": "Ryuk により削除 (時刻は概算)",
+				"test": "テストにより削除 (時刻は概算)"
+			},
+			"started": "開始",
+			"stopped": "停止"
+		},
 		"outcomeText": {
 			"cleanedUpByRyuk": "テストの終了後、テストが残したものを Ryuk が削除しました。",
 			"cleanedUpBySomethingElse": "テストが残したものを、テスト以外の何かが削除しました。",
@@ -18413,6 +18572,10 @@
 					"image": "イメージ",
 					"readyIn": "準備時間",
 					"removed": "削除"
+				},
+				"readyAfter": {
+					"healthCheck": "{{span}} · 正常",
+					"other": "{{span}} · 準備完了"
 				},
 				"removedBy": {
 					"other": "その他による",
@@ -18731,6 +18894,12 @@
 			"failed": "{{name}} のタイムラインをクリアできませんでした",
 			"title": "{{name}} のタイムラインをクリアしますか?"
 		},
+		"copy": {
+			"line": {
+				"other": "{{time}}  {{title}} ({{who}})",
+				"place": "{{time}}  {{place}}: {{title}} ({{who}})"
+			}
+		},
 		"deleteAll": {
 			"body": "Quayside は、変更タイムラインがすべてのアプリとコンテナーについて記録した内容をすべて削除します。アプリとコンテナーはそのまま残ります。",
 			"bodySize": "Quayside は、変更タイムラインがすべてのアプリとコンテナーについて記録した {{size}} を削除します。アプリとコンテナーはそのまま残ります。",
@@ -18856,6 +19025,7 @@
 			"lockedTitle": "組織によって変更タイムラインがオフにされています",
 			"title": "変更タイムラインはオフです",
 			"turnOn": "Labs でオンにする",
+			"unavailable": "{{reason}}。",
 			"unavailableTitle": "変更タイムラインはここでは実行できません"
 		},
 		"recordingSince": "{{date}} から記録中",

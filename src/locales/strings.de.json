@@ -69,7 +69,8 @@
 			"almost": "KI ist fast bereit",
 			"label": "{{status}}. KI öffnen",
 			"off": "KI ist deaktiviert",
-			"ready": "KI ist bereit: {{provider}}"
+			"ready": "KI ist bereit: {{provider}}",
+			"withAgents": "{{ai}}. {{agents}}"
 		},
 		"backup": {
 			"notDone": {
@@ -1073,6 +1074,18 @@
 			"sidecar": "Teilt das Netzwerk eines anderen Containers",
 			"sidecarOf": "Teilt das Netzwerk von {{main}}"
 		},
+		"serviceDots": {
+			"spoken": {
+				"init": "{{name}} (Init), {{state}}",
+				"other": "{{name}}, {{state}}",
+				"sidecar": "{{name}} (Sidecar), {{state}}"
+			},
+			"title": {
+				"init": "{{name}} (Init): {{state}}",
+				"other": "{{name}}: {{state}}",
+				"sidecar": "{{name}} (Sidecar): {{state}}"
+			}
+		},
 		"serviceLamp": {
 			"completed": "Abgeschlossen",
 			"creating": "Wird erstellt",
@@ -1971,6 +1984,14 @@
 			"folder": "Ordner mit einer Bake-Datei auswählen"
 		},
 		"bakeTask": {
+			"done": {
+				"default": "Standardgruppe mit Bake gebaut",
+				"other": "{{targets}} mit Bake gebaut"
+			},
+			"title": {
+				"default": "Standardgruppe in {{folder}} mit Bake bauen",
+				"other": "{{targets}} in {{folder}} mit Bake bauen"
+			},
 			"view": "Bake anzeigen"
 		},
 		"builderName": {
@@ -4085,6 +4106,11 @@
 		"where": {
 			"files": "Die Dateien des Containers liegen unter {{path}}",
 			"tools": "BusyBox liegt in {{path}}, bis Sie diese Shell schließen"
+		},
+		"worksOn": {
+			"engines": "Funktioniert auf {{engines}}.",
+			"every": "Funktioniert auf jeder Linux-Engine.",
+			"none": "Funktioniert auf keiner Engine."
 		}
 	},
 	"deploy": {
@@ -6691,7 +6717,12 @@
 			"installed": "Installiert",
 			"noDescription": "Keine Beschreibung",
 			"open": "Öffnen",
-			"reviewedDocker": "Von Docker geprüft"
+			"pullCount": {
+				"=1": "{{pulls}} Pull",
+				"other": "{{pulls}} Pulls"
+			},
+			"reviewedDocker": "Von Docker geprüft",
+			"roundedTitle": "Der Katalog von Docker Hub rundet diese Zahl"
 		},
 		"empty": {
 			"body": "Erweiterungen fügen Quayside Tools hinzu: Speichernutzung, Protokoll-Explorer, Sicherheitsscanner und mehr.",
@@ -6728,9 +6759,20 @@
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "Der Marketplace konnte nicht geladen werden",
+			"count": {
+				"=1": "{{count}} Erweiterung",
+				"other": "{{count}} Erweiterungen"
+			},
 			"noExtensionsMatch": "Keine passenden Erweiterungen",
+			"pullsLimited": "Docker Hub begrenzt Anfragen, daher bleiben einige Zahlen vorerst gerundet.",
+			"pullsUnreachable": "Docker Hub war für genaue Zahlen nicht erreichbar, daher bleiben sie gerundet.",
+			"readingPulls": "Genaue Pull-Zahlen werden von Docker Hub gelesen…",
 			"searchExtensions": "Erweiterungen durchsuchen…",
 			"searchMarketplace": "Marketplace durchsuchen",
+			"sort": "Sortieren",
+			"sortAgain": "Erneut sortieren",
+			"sortName": "Name",
+			"sortPulls": "Meiste Pulls",
 			"tryAnotherWordInstall": "Versuchen Sie ein anderes Wort, oder installieren Sie oben eine über ihr Image."
 		},
 		"noExtensionsYet": "Noch keine Erweiterungen",
@@ -7475,6 +7517,11 @@
 		},
 		"mermaid": {
 			"model": "{{name}} (Modell)",
+			"service": {
+				"init": "{{name}} (Init)",
+				"other": "{{name}}",
+				"sidecar": "{{name}} (Sidecar)"
+			},
 			"sharesNetwork": "teilt Netzwerk"
 		},
 		"model": {
@@ -9449,6 +9496,7 @@
 			"warn": "Nicht ganz"
 		},
 		"steps": {
+			"current": "{{step}}…",
 			"none": "Der Vorgang wurde vor dem ersten Schritt beendet."
 		},
 		"upgrade": {
@@ -10581,7 +10629,14 @@
 				},
 				"label": "Art der Wiederherstellung",
 				"new": {
-					"hint": "{{name}} bleibt unverändert, und die Momentaufnahme wird zu einer zweiten Distribution daneben."
+					"hint": "{{name}} bleibt unverändert, und die Momentaufnahme wird zu einer zweiten Distribution daneben.",
+					"title": {
+						"apple": "Als neue Apple-Container-Maschine",
+						"lima": "Als neue Lima-Instanz",
+						"other": "Als neue Maschine",
+						"podman": "Als neue Podman-Maschine",
+						"wsl": "Als neue WSL-Distribution"
+					}
 				}
 			},
 			"note": "„{{note}}“",
@@ -12784,13 +12839,22 @@
 	"org": {
 		"intervalText": {
 			"hour": "stündlich",
+			"hourStart": "Stündlich",
 			"hours": {
 				"one": "im Abstand von {{count}} Stunde",
 				"other": "alle {{count}} Stunden"
 			},
+			"hoursStart": {
+				"one": "Im Abstand von {{count}} Stunde",
+				"other": "Alle {{count}} Stunden"
+			},
 			"minutes": {
 				"one": "im Abstand von {{count}} Minute",
 				"other": "alle {{count}} Minuten"
+			},
+			"minutesStart": {
+				"one": "Im Abstand von {{count}} Minute",
+				"other": "Alle {{count}} Minuten"
 			}
 		}
 	},
@@ -13558,10 +13622,22 @@
 			"to": "auf"
 		},
 		"quadlet": {
+			"atLogin": {
+				"label": {
+					"boot": "Ihn beim Systemstart starten",
+					"machine": "Ihn beim Start der Maschine starten",
+					"other": "Ihn bei der Anmeldung starten"
+				}
+			},
 			"checkFailed": "Prüfung auf systemd fehlgeschlagen",
 			"checking": "Prüfung auf systemd",
 			"container": {
 				"label": "Container"
+			},
+			"description": {
+				"boot": "Quadlet macht aus einer Unit-Datei einen systemd-Dienst, der den Container ausführt, sodass er beim Systemstart startet und nach einem Stopp gemäß seiner Neustartrichtlinie zurückkehrt, mit oder ohne Quayside.",
+				"machine": "Quadlet macht aus einer Unit-Datei einen systemd-Dienst, der den Container ausführt, sodass er beim Start der Maschine startet und nach einem Stopp gemäß seiner Neustartrichtlinie zurückkehrt, mit oder ohne Quayside.",
+				"other": "Quadlet macht aus einer Unit-Datei einen systemd-Dienst, der den Container ausführt, sodass er bei der Anmeldung startet und nach einem Stopp gemäß seiner Neustartrichtlinie zurückkehrt, mit oder ohne Quayside."
 			},
 			"done": {
 				"running": "{{container}} läuft als {{service}}",
@@ -13922,6 +13998,11 @@
 					"unit": "Unit"
 				},
 				"empty": {
+					"body": {
+						"boot": "Machen Sie aus einem Container eine Unit, und systemd führt ihn von da an aus: Er startet beim Systemstart und startet gemäß seiner Neustartrichtlinie neu, ob Quayside geöffnet ist oder nicht.",
+						"machine": "Machen Sie aus einem Container eine Unit, und systemd führt ihn von da an aus: Er startet beim Start der Maschine und startet gemäß seiner Neustartrichtlinie neu, ob Quayside geöffnet ist oder nicht.",
+						"other": "Machen Sie aus einem Container eine Unit, und systemd führt ihn von da an aus: Er startet bei der Anmeldung und startet gemäß seiner Neustartrichtlinie neu, ob Quayside geöffnet ist oder nicht."
+					},
 					"title": "Noch keine Units"
 				},
 				"failed": {
@@ -13963,7 +14044,12 @@
 					"actions": "Aktionen für {{file}}",
 					"byHand": "Von Hand",
 					"byQuayside": "von Quayside",
-					"more": "Weitere Aktionen für {{file}}"
+					"more": "Weitere Aktionen für {{file}}",
+					"starts": {
+						"boot": "Beim Systemstart",
+						"machine": "Beim Start der Maschine",
+						"other": "Bei der Anmeldung"
+					}
 				},
 				"table": "systemd-Units",
 				"unsupported": {
@@ -14800,6 +14886,14 @@
 		},
 		"signInAgain": "Erneut anmelden",
 		"signInAgainFailed": "Anmeldung bei {{server}} nicht möglich",
+		"signInHint": {
+			"as": "Angemeldet als {{username}}.",
+			"cli": "Angemeldet mit der {{cli}}.",
+			"cliAs": "Angemeldet als {{username}} mit der {{cli}}.",
+			"cliExpires": "Angemeldet mit der {{cli}}. Das Token läuft nach einigen Stunden ab; melden Sie sich erneut an, wenn Pull- oder Push-Vorgänge fehlschlagen.",
+			"dockerCli": "Angemeldet mit der docker CLI.",
+			"plain": "Angemeldet."
+		},
 		"signOut": "Abmelden",
 		"signOutFailed": "Abmeldung von {{server}} nicht möglich",
 		"signedIn": "Bei {{server}} angemeldet",
@@ -18126,6 +18220,15 @@
 			"format": "Verwenden Sie bis zu 40 Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit einem Buchstaben oder einer Ziffer."
 		},
 		"page": {
+			"category": {
+				"all": "Alle Kategorien",
+				"trigger": "Kategorie: {{category}}"
+			},
+			"chips": {
+				"clear": "Filter zurücksetzen",
+				"label": "Aktive Filter",
+				"remove": "Filter entfernen: {{filter}}"
+			},
 			"count": {
 				"one": "{{count}} Vorlage",
 				"other": "{{count}} Vorlagen"
@@ -18147,12 +18250,30 @@
 				"placeholder": "Vorlagen filtern…",
 				"what": "Vorlagen"
 			},
+			"filters": {
+				"label": "Filter",
+				"launched": "Gestartet",
+				"noLicense": "Ohne Lizenzzustimmung",
+				"noSignIn": "Ohne Anmeldung",
+				"runsHere": "Läuft auf diesem Computer",
+				"trigger": {
+					"=0": "Filter",
+					"other": "Filter, {{count}} aktiv"
+				},
+				"web": "Mit Webseite"
+			},
 			"flight": {
 				"cancelled": "Abgebrochen",
 				"dismiss": "Ausblenden",
 				"dismissLabel": "{{name}} ausblenden",
 				"showProgress": "Fortschritt anzeigen",
 				"showWhatHappened": "Ablauf anzeigen"
+			},
+			"kind": {
+				"all": "Alle",
+				"apps": "Apps",
+				"containers": "Container",
+				"label": "Art der Vorlage"
 			},
 			"launch": {
 				"actions": "Aktionen für {{name}}",
@@ -18177,9 +18298,21 @@
 				"title": "Gestartet"
 			},
 			"lede": "Datenbanken, Nachrichtenbroker, Cloudemulatoren und Dashboards, jeweils an ein von Quayside getestetes Image gebunden. Starten Sie eine Vorlage, und Quayside lädt sie herunter, erstellt die Kennwörter und gibt Ihnen die Verbindungszeichenfolge, sobald sie bereit ist.",
+			"list": {
+				"byName": "Vorlagen nach Name",
+				"bySize": "Vorlagen nach Downloadgröße, kleinste zuerst"
+			},
 			"loading": "Vorlagen werden geladen",
+			"menu": {
+				"count": {
+					"one": "{{label}}, {{count}} Vorlage",
+					"other": "{{label}}, {{count}} Vorlagen"
+				}
+			},
 			"noResults": {
-				"query": "Keine Vorlagen entsprechen „{{query}}“."
+				"filters": "Keine Vorlagen entsprechen diesen Filtern: {{filters}}.",
+				"query": "Keine Vorlagen entsprechen „{{query}}“.",
+				"queryFilters": "Keine Vorlagen entsprechen „{{query}}“ bei diesen aktiven Filtern: {{filters}}."
 			},
 			"platform": {
 				"only": "Nur {{platforms}}"
@@ -18202,6 +18335,12 @@
 				"launchLabel": "{{name}} starten…",
 				"launched": "{{count}} gestartet",
 				"sizeHint": "Was auf diesen Computer heruntergeladen wird, ohne Abzug bereits vorhandener Daten"
+			},
+			"sort": {
+				"category": "Nach Kategorie",
+				"name": "Nach Name",
+				"size": "Nach Downloadgröße",
+				"trigger": "Sortierung: {{sort}}"
 			},
 			"title": "Vorlagen"
 		},
@@ -18364,6 +18503,26 @@
 			"started": "Gestartet",
 			"stopped": "Beendet"
 		},
+		"markWords": {
+			"created": "erstellt",
+			"exited": "mit Exitcode {{code}} beendet",
+			"healthy": "fehlerfrei",
+			"ready": "bereit",
+			"removed": {
+				"other": "durch etwas anderes entfernt",
+				"quayside": "durch Quayside entfernt",
+				"ryuk": "durch Ryuk entfernt",
+				"test": "durch die Tests entfernt"
+			},
+			"removedAboutThen": {
+				"other": "durch etwas anderes entfernt, etwa zu dieser Zeit",
+				"quayside": "durch Quayside entfernt, etwa zu dieser Zeit",
+				"ryuk": "durch Ryuk entfernt, etwa zu dieser Zeit",
+				"test": "durch die Tests entfernt, etwa zu dieser Zeit"
+			},
+			"started": "gestartet",
+			"stopped": "beendet"
+		},
 		"outcomeText": {
 			"cleanedUpByRyuk": "Ryuk hat entfernt, was die Tests nach ihrem Ende zurückgelassen haben.",
 			"cleanedUpBySomethingElse": "Etwas anderes als die Tests hat entfernt, was sie zurückgelassen haben.",
@@ -18414,6 +18573,10 @@
 					"image": "Image",
 					"readyIn": "Bereit nach",
 					"removed": "Entfernt"
+				},
+				"readyAfter": {
+					"healthCheck": "{{span}} · fehlerfrei",
+					"other": "{{span}} · bereit"
 				},
 				"removedBy": {
 					"other": "Durch etwas anderes",
@@ -18732,6 +18895,12 @@
 			"failed": "Die Zeitachse von {{name}} konnte nicht geleert werden",
 			"title": "Zeitachse von {{name}} leeren?"
 		},
+		"copy": {
+			"line": {
+				"other": "{{time}}  {{title}} ({{who}})",
+				"place": "{{time}}  {{place}}: {{title}} ({{who}})"
+			}
+		},
 		"deleteAll": {
 			"body": "Quayside löscht alles, was die Änderungszeitachse für alle Apps und Container aufgezeichnet hat. Die Apps und Container bleiben unverändert.",
 			"bodySize": "Quayside löscht die {{size}} an Aufzeichnungen der Änderungszeitachse für alle Apps und Container. Die Apps und Container bleiben unverändert.",
@@ -18857,6 +19026,7 @@
 			"lockedTitle": "Ihre Organisation hat die Änderungszeitachse deaktiviert",
 			"title": "Die Änderungszeitachse ist deaktiviert",
 			"turnOn": "In Labs aktivieren",
+			"unavailable": "{{reason}}.",
 			"unavailableTitle": "Die Änderungszeitachse kann hier nicht ausgeführt werden"
 		},
 		"recordingSince": "Aufzeichnung seit {{date}}",

@@ -69,7 +69,8 @@
 			"almost": "AI 即将就绪",
 			"label": "{{status}}。打开 AI",
 			"off": "AI 已关闭",
-			"ready": "AI 已就绪：{{provider}}"
+			"ready": "AI 已就绪：{{provider}}",
+			"withAgents": "{{ai}}。{{agents}}"
 		},
 		"backup": {
 			"notDone": {
@@ -1073,6 +1074,18 @@
 			"sidecar": "共享另一个容器的网络",
 			"sidecarOf": "共享 {{main}} 的网络"
 		},
+		"serviceDots": {
+			"spoken": {
+				"init": "{{name}}（初始化），{{state}}",
+				"other": "{{name}}，{{state}}",
+				"sidecar": "{{name}}（边车），{{state}}"
+			},
+			"title": {
+				"init": "{{name}}（初始化）：{{state}}",
+				"other": "{{name}}：{{state}}",
+				"sidecar": "{{name}}（边车）：{{state}}"
+			}
+		},
 		"serviceLamp": {
 			"completed": "已完成",
 			"creating": "正在创建",
@@ -1971,6 +1984,14 @@
 			"folder": "选择包含 Bake 文件的文件夹"
 		},
 		"bakeTask": {
+			"done": {
+				"default": "已用 Bake 构建默认组",
+				"other": "已用 Bake 构建 {{targets}}"
+			},
+			"title": {
+				"default": "在 {{folder}} 中用 Bake 构建默认组",
+				"other": "在 {{folder}} 中用 Bake 构建 {{targets}}"
+			},
 			"view": "查看 Bake"
 		},
 		"builderName": {
@@ -4085,6 +4106,11 @@
 		"where": {
 			"files": "容器的文件位于 {{path}}",
 			"tools": "在你关闭此 Shell 之前，BusyBox 位于 {{path}}"
+		},
+		"worksOn": {
+			"engines": "适用于 {{engines}}。",
+			"every": "适用于所有 Linux 引擎。",
+			"none": "不适用于任何引擎。"
 		}
 	},
 	"deploy": {
@@ -6691,7 +6717,12 @@
 			"installed": "已安装",
 			"noDescription": "无描述",
 			"open": "打开",
-			"reviewedDocker": "已由 Docker 审核"
+			"pullCount": {
+				"=1": "{{pulls}} 次拉取",
+				"other": "{{pulls}} 次拉取"
+			},
+			"reviewedDocker": "已由 Docker 审核",
+			"roundedTitle": "Docker Hub 目录中的此计数为近似值"
 		},
 		"empty": {
 			"body": "扩展可为 Quayside 添加工具：磁盘使用情况、日志浏览器、安全扫描程序等。",
@@ -6728,9 +6759,20 @@
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "无法加载市场",
+			"count": {
+				"=1": "{{count}} 个扩展",
+				"other": "{{count}} 个扩展"
+			},
 			"noExtensionsMatch": "没有匹配的扩展",
+			"pullsLimited": "Docker Hub 正在限制请求，因此部分计数暂时仍为近似值。",
+			"pullsUnreachable": "无法访问 Docker Hub 以获取确切计数，因此计数仍为近似值。",
+			"readingPulls": "正在从 Docker Hub 读取确切的拉取次数…",
 			"searchExtensions": "搜索扩展…",
 			"searchMarketplace": "搜索市场",
+			"sort": "排序",
+			"sortAgain": "重新排序",
+			"sortName": "名称",
+			"sortPulls": "拉取最多",
 			"tryAnotherWordInstall": "请尝试其他字词，或在上方通过镜像安装扩展。"
 		},
 		"noExtensionsYet": "尚无扩展",
@@ -7475,6 +7517,11 @@
 		},
 		"mermaid": {
 			"model": "{{name}}（模型）",
+			"service": {
+				"init": "{{name}}（初始化）",
+				"other": "{{name}}",
+				"sidecar": "{{name}}（边车）"
+			},
 			"sharesNetwork": "共享网络"
 		},
 		"model": {
@@ -9449,6 +9496,7 @@
 			"warn": "未完全成功"
 		},
 		"steps": {
+			"current": "{{step}}…",
 			"none": "它在第一步之前就停止了。"
 		},
 		"upgrade": {
@@ -10581,7 +10629,14 @@
 				},
 				"label": "还原方式",
 				"new": {
-					"hint": "{{name}} 保持不变，快照会成为与其并存的第二个发行版。"
+					"hint": "{{name}} 保持不变，快照会成为与其并存的第二个发行版。",
+					"title": {
+						"apple": "作为新的 Apple container 机器",
+						"lima": "作为新的 Lima 实例",
+						"other": "作为新机器",
+						"podman": "作为新的 Podman 机器",
+						"wsl": "作为新的 WSL 发行版"
+					}
 				}
 			},
 			"note": "“{{note}}”",
@@ -12784,11 +12839,20 @@
 	"org": {
 		"intervalText": {
 			"hour": "每小时",
+			"hourStart": "每小时",
 			"hours": {
 				"one": "每 {{count}} 小时",
 				"other": "每 {{count}} 小时"
 			},
+			"hoursStart": {
+				"one": "每 {{count}} 小时",
+				"other": "每 {{count}} 小时"
+			},
 			"minutes": {
+				"one": "每 {{count}} 分钟",
+				"other": "每 {{count}} 分钟"
+			},
+			"minutesStart": {
 				"one": "每 {{count}} 分钟",
 				"other": "每 {{count}} 分钟"
 			}
@@ -13558,10 +13622,22 @@
 			"to": "到"
 		},
 		"quadlet": {
+			"atLogin": {
+				"label": {
+					"boot": "在开机时启动",
+					"machine": "在机器启动时启动",
+					"other": "在登录时启动"
+				}
+			},
 			"checkFailed": "无法检查 systemd",
 			"checking": "正在检查 systemd",
 			"container": {
 				"label": "容器"
+			},
+			"description": {
+				"boot": "Quadlet 会将单元文件转换为运行该容器的 systemd 服务，使容器在开机时启动，并在停止时按其重启策略恢复运行，无论 Quayside 是否运行。",
+				"machine": "Quadlet 会将单元文件转换为运行该容器的 systemd 服务，使容器在机器启动时启动，并在停止时按其重启策略恢复运行，无论 Quayside 是否运行。",
+				"other": "Quadlet 会将单元文件转换为运行该容器的 systemd 服务，使容器在登录时启动，并在停止时按其重启策略恢复运行，无论 Quayside 是否运行。"
 			},
 			"done": {
 				"running": "{{container}} 作为 {{service}} 运行",
@@ -13922,6 +13998,11 @@
 					"unit": "单元"
 				},
 				"empty": {
+					"body": {
+						"boot": "将容器转换为单元后，systemd 会从此运行它：它会在开机时启动，并按其重启策略重启，无论 Quayside 是否打开。",
+						"machine": "将容器转换为单元后，systemd 会从此运行它：它会在机器启动时启动，并按其重启策略重启，无论 Quayside 是否打开。",
+						"other": "将容器转换为单元后，systemd 会从此运行它：它会在登录时启动，并按其重启策略重启，无论 Quayside 是否打开。"
+					},
 					"title": "还没有单元"
 				},
 				"failed": {
@@ -13963,7 +14044,12 @@
 					"actions": "{{file}} 的操作",
 					"byHand": "手动创建",
 					"byQuayside": "由 Quayside 创建",
-					"more": "{{file}} 的更多操作"
+					"more": "{{file}} 的更多操作",
+					"starts": {
+						"boot": "开机时",
+						"machine": "机器启动时",
+						"other": "登录时"
+					}
 				},
 				"table": "systemd 单元",
 				"unsupported": {
@@ -14800,6 +14886,14 @@
 		},
 		"signInAgain": "重新登录",
 		"signInAgainFailed": "无法登录到 {{server}}",
+		"signInHint": {
+			"as": "已以 {{username}} 身份登录。",
+			"cli": "已通过 {{cli}} 登录。",
+			"cliAs": "已通过 {{cli}} 以 {{username}} 身份登录。",
+			"cliExpires": "已通过 {{cli}} 登录。令牌会在几小时后过期；当拉取或推送开始失败时，请重新登录。",
+			"dockerCli": "已通过 docker CLI 登录。",
+			"plain": "已登录。"
+		},
 		"signOut": "注销",
 		"signOutFailed": "无法从 {{server}} 注销",
 		"signedIn": "已登录到 {{server}}",
@@ -18125,6 +18219,15 @@
 			"format": "最多使用 40 个小写字母、数字和连字符，并以字母或数字开头。"
 		},
 		"page": {
+			"category": {
+				"all": "所有类别",
+				"trigger": "类别：{{category}}"
+			},
+			"chips": {
+				"clear": "清除筛选器",
+				"label": "已打开的筛选器",
+				"remove": "删除筛选器：{{filter}}"
+			},
 			"count": {
 				"one": "{{count}} 个模板",
 				"other": "{{count}} 个模板"
@@ -18146,12 +18249,30 @@
 				"placeholder": "筛选模板…",
 				"what": "模板"
 			},
+			"filters": {
+				"label": "筛选器",
+				"launched": "已启动",
+				"noLicense": "无需接受许可证",
+				"noSignIn": "无需登录",
+				"runsHere": "可在此电脑上运行",
+				"trigger": {
+					"=0": "筛选器",
+					"other": "筛选器，已打开 {{count}} 个"
+				},
+				"web": "有网页"
+			},
 			"flight": {
 				"cancelled": "已取消",
 				"dismiss": "忽略",
 				"dismissLabel": "忽略 {{name}}",
 				"showProgress": "显示进度",
 				"showWhatHappened": "显示发生的情况"
+			},
+			"kind": {
+				"all": "全部",
+				"apps": "应用",
+				"containers": "容器",
+				"label": "模板类型"
 			},
 			"launch": {
 				"actions": "{{name}} 的操作",
@@ -18176,9 +18297,21 @@
 				"title": "已启动"
 			},
 			"lede": "数据库、消息代理、云模拟器和仪表板，每个都固定到 Quayside 测试过的镜像。启动一个后，Quayside 会下载它、生成其密码，并在其就绪后向你提供连接字符串。",
+			"list": {
+				"byName": "按名称排序的模板",
+				"bySize": "按下载大小排序的模板，最小的在前"
+			},
 			"loading": "正在加载模板",
+			"menu": {
+				"count": {
+					"one": "{{label}}，{{count}} 个模板",
+					"other": "{{label}}，{{count}} 个模板"
+				}
+			},
 			"noResults": {
-				"query": "没有与“{{query}}”匹配的模板。"
+				"filters": "没有与这些筛选器匹配的模板：{{filters}}。",
+				"query": "没有与“{{query}}”匹配的模板。",
+				"queryFilters": "打开这些筛选器时，没有与“{{query}}”匹配的模板：{{filters}}。"
 			},
 			"platform": {
 				"only": "仅限 {{platforms}}"
@@ -18201,6 +18334,12 @@
 				"launchLabel": "启动 {{name}}…",
 				"launched": "已启动 {{count}} 个",
 				"sizeHint": "将下载到此电脑的大小，未扣除已有的内容"
+			},
+			"sort": {
+				"category": "按类别",
+				"name": "按名称",
+				"size": "按下载大小",
+				"trigger": "排序：{{sort}}"
 			},
 			"title": "模板"
 		},
@@ -18363,6 +18502,26 @@
 			"started": "已启动",
 			"stopped": "已停止"
 		},
+		"markWords": {
+			"created": "已创建",
+			"exited": "以代码 {{code}} 退出",
+			"healthy": "健康",
+			"ready": "就绪",
+			"removed": {
+				"other": "由其他程序删除",
+				"quayside": "由 Quayside 删除",
+				"ryuk": "由 Ryuk 删除",
+				"test": "由测试删除"
+			},
+			"removedAboutThen": {
+				"other": "大约在那时由其他程序删除",
+				"quayside": "大约在那时由 Quayside 删除",
+				"ryuk": "大约在那时由 Ryuk 删除",
+				"test": "大约在那时由测试删除"
+			},
+			"started": "已启动",
+			"stopped": "已停止"
+		},
 		"outcomeText": {
 			"cleanedUpByRyuk": "测试完成后，Ryuk 删除了其残留的内容。",
 			"cleanedUpBySomethingElse": "测试以外的程序删除了其残留的内容。",
@@ -18413,6 +18572,10 @@
 					"image": "镜像",
 					"readyIn": "就绪用时",
 					"removed": "删除"
+				},
+				"readyAfter": {
+					"healthCheck": "{{span}} · 健康",
+					"other": "{{span}} · 就绪"
 				},
 				"removedBy": {
 					"other": "由其他程序删除",
@@ -18731,6 +18894,12 @@
 			"failed": "无法清除 {{name}} 的时间线",
 			"title": "清除 {{name}} 的时间线？"
 		},
+		"copy": {
+			"line": {
+				"other": "{{time}}  {{title}}（{{who}}）",
+				"place": "{{time}}  {{place}}：{{title}}（{{who}}）"
+			}
+		},
 		"deleteAll": {
 			"body": "Quayside 会删除更改时间线为所有应用和容器记录的全部内容。应用和容器本身保持不变。",
 			"bodySize": "Quayside 会删除更改时间线为所有应用和容器记录的 {{size}} 数据。应用和容器本身保持不变。",
@@ -18856,6 +19025,7 @@
 			"lockedTitle": "你的组织已关闭更改时间线",
 			"title": "更改时间线已关闭",
 			"turnOn": "在 Labs 中打开",
+			"unavailable": "{{reason}}。",
 			"unavailableTitle": "更改时间线无法在此运行"
 		},
 		"recordingSince": "自 {{date}} 起记录",
