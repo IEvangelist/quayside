@@ -8350,6 +8350,22 @@
 			"rollBack": "Roll back {{reference}}",
 			"update": "Update {{reference}}"
 		},
+		"leftOut": {
+			"address": "the fixed address {{address}} on {{network}}",
+			"groups": "the extra groups {{groups}} (--group-add)",
+			"links": "links to {{containers}} (--link)",
+			"mount": "the {{kind}} mount at {{target}}",
+			"pidHost": "the host's processes (--pid host)",
+			"publishAll": "every port the image exposes on a random host port (--publish-all)",
+			"restartLimit": {
+				"one": "the limit of {{count}} restart",
+				"other": "the limit of {{count}} restarts"
+			},
+			"sentence": "Leaves out {{settings}}",
+			"tuning": "the resource settings {{flags}}",
+			"userns": "the user namespace mode {{mode}} (--userns)",
+			"vmFolders": "folders from WSL Containers' VM"
+		},
 		"nameList": {
 			"and": "{{names}} and {{last}}",
 			"more": "{{names}} and {{count}} more"
@@ -8364,12 +8380,12 @@
 			"rolledBack": "Rolled back {{reference}}",
 			"rolledBackPartly": {
 				"one": "Rolled back {{reference}}, but {{count}} container wasn't recreated",
-				"other": "Rolled back {{reference}}, but {{count}} containers wasn't recreated"
+				"other": "Rolled back {{reference}}, but {{count}} containers weren't recreated"
 			},
 			"updated": "Updated {{reference}}",
 			"updatedPartly": {
 				"one": "Updated {{reference}}, but {{count}} container wasn't recreated",
-				"other": "Updated {{reference}}, but {{count}} containers wasn't recreated"
+				"other": "Updated {{reference}}, but {{count}} containers weren't recreated"
 			},
 			"view": "View"
 		},
@@ -8419,10 +8435,17 @@
 		},
 		"updateConfirm": {
 			"action": "Update and Recreate",
-			"body": {
-				"other": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.",
-				"saves": "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too. The previous image is kept for 7 days so you can roll back."
+			"app": "Through {{app}}'s Apply Changes",
+			"items": "Containers it recreates",
+			"keeps": {
+				"named": "Each keeps the settings, networks and volumes it was created with, anonymous volumes included, except what's named below.",
+				"other": "Each keeps the settings, networks and volumes it was created with, anonymous volumes included."
 			},
+			"keptImage": "The previous image is kept for 7 days so you can roll back.",
+			"lost": "Anything they wrote outside a volume is lost.",
+			"refused": "Stays on the current image: {{reason}}",
+			"replaces": "Quayside pulls the new image, then replaces {{names}} with new containers on it.",
+			"savePoints": "Before each one goes, Quayside takes a save point of the named volumes it mounts, so a roll back can put the data back too.",
 			"title": {
 				"one": "Update {{reference}} and recreate {{count}} container?",
 				"other": "Update {{reference}} and recreate {{count}} containers?"
@@ -8497,6 +8520,20 @@
 		"preview": {
 			"failed": "Couldn't read the update",
 			"retry": "Try Again"
+		},
+		"recreate": {
+			"all": "It keeps every setting, network, alias and volume it was created with, anonymous volumes included.",
+			"app": "{{app}}'s Apply Changes recreates it from the compose file, and it keeps its anonymous volumes.",
+			"lampAll": "Keeps everything",
+			"lampApp": "Through its app",
+			"lampRefused": "Not recreated",
+			"lampSome": {
+				"one": "{{count}} setting left out",
+				"other": "{{count}} settings left out"
+			},
+			"refused": "It stays on the current image: {{reason}}",
+			"some": "It keeps its settings, networks, aliases and volumes, anonymous volumes included, but not {{settings}}.",
+			"title": "Containers it recreates"
 		},
 		"rollBack": {
 			"action": "Roll Back",

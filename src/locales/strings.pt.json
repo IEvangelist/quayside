@@ -8419,10 +8419,6 @@
 		},
 		"updateConfirm": {
 			"action": "Atualizar e recriar",
-			"body": {
-				"other": "O Quayside efetua pull da nova imagem e depois substitui {{names}} por novos contêineres baseados nela, mantendo as configurações, as redes e os volumes deles. Tudo o que eles gravaram fora de um volume é perdido. A imagem anterior é mantida por 7 dias para você poder reverter.",
-				"saves": "O Quayside efetua pull da nova imagem e depois substitui {{names}} por novos contêineres baseados nela, mantendo as configurações, as redes e os volumes deles. Tudo o que eles gravaram fora de um volume é perdido. Antes de remover cada um, o Quayside cria um ponto de salvamento dos volumes que ele monta, para que uma reversão também possa restaurar os dados. A imagem anterior é mantida por 7 dias para você poder reverter."
-			},
 			"title": {
 				"one": "Atualizar {{reference}} e recriar {{count}} contêiner?",
 				"other": "Atualizar {{reference}} e recriar {{count}} contêineres?"

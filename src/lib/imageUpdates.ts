@@ -8,12 +8,14 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useSyncExternalStore } from "react";
 import { CircleArrowUp, CircleCheck, CircleDashed, CircleSlash, LoaderCircle, ShieldCheck, ShieldEllipsis, ShieldOff, ShieldQuestionMark, ShieldX } from "lucide-react";
 import type { LampSpec } from "../components/status";
+import type { ConfirmItem } from "../components/ui";
 import { useActivity, type ToastContent } from "./activity";
 import { call, type EngineErrorPayload, type EngineKind, type PackageChange, type PullProgress } from "./api";
 import { formatDateTime, formatRelative } from "./format";
 import { useActiveKind } from "./engine";
 import { t, useT } from "./i18n";
 import { publishedText, readUpdates, seconds, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
+import { formatList } from "./lists";
 import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
 
@@ -77,12 +79,28 @@ export interface VulnerabilityChanges {
   scanner: "trivy" | "grype";
 }
 
+/** A setting a container recreated on its own doesn't get (`Omitted` in src-tauri/src/engine/ops/created.rs). */
+export interface LeftOut {
+  /** `restartLimit`, `mount`, `vmFolders`, `publishAll`, `address`, `pidHost`, `groups`, `links`, `userns` or `tuning`. */
+  key: string;
+  /** What it was: a count, a path, an address, a mode, or names and flags joined with ", ". */
+  value: string;
+  /** A mount's type, or the network an address is on. */
+  detail: string | null;
+}
+
 export interface UsedBy {
   id: string;
   name: string;
   running: boolean;
   app: string | null;
   service: string | null;
+  /** How Update and Recreate replaces it: through its app's Apply Changes, on its own, or not at all. */
+  recreation: "app" | "alone" | "refused";
+  /** What the new container doesn't get, when it's recreated on its own. */
+  leftOut: LeftOut[];
+  /** Why it isn't recreated. */
+  problem: string | null;
 }
 
 export interface UpdatePreview {
@@ -563,6 +581,45 @@ export function nameList(names: string[], max = 3): string {
   return t("imageUpdates.nameList.more", "{{names}} and {{count}} more", { names: names.slice(0, max).join(", "), count: names.length - max });
 }
 
+/** One setting a recreated container doesn't get, as a phrase for a list. */
+export function leftOutPhrase(o: LeftOut): string {
+  switch (o.key) {
+    case "restartLimit":
+      return t("imageUpdates.leftOut.restartLimit", { one: "the limit of {{count}} restart", other: "the limit of {{count}} restarts" }, { count: Number(o.value) });
+    case "mount":
+      return t("imageUpdates.leftOut.mount", "the {{kind}} mount at {{target}}", { kind: o.detail ?? "", target: o.value });
+    case "vmFolders":
+      return t("imageUpdates.leftOut.vmFolders", "folders from WSL Containers' VM");
+    case "publishAll":
+      return t("imageUpdates.leftOut.publishAll", "every port the image exposes on a random host port (--publish-all)");
+    case "address":
+      return t("imageUpdates.leftOut.address", "the fixed address {{address}} on {{network}}", { address: o.value, network: o.detail ?? "" });
+    case "pidHost":
+      return t("imageUpdates.leftOut.pidHost", "the host's processes (--pid host)");
+    case "groups":
+      return t("imageUpdates.leftOut.groups", "the extra groups {{groups}} (--group-add)", { groups: o.value });
+    case "links":
+      return t("imageUpdates.leftOut.links", "links to {{containers}} (--link)", { containers: o.value });
+    case "userns":
+      return t("imageUpdates.leftOut.userns", "the user namespace mode {{mode}} (--userns)", { mode: o.value });
+    case "tuning":
+      return t("imageUpdates.leftOut.tuning", "the resource settings {{flags}}", { flags: o.value });
+    default:
+      // A key this window doesn't know yet, as the backend named it.
+      return [o.key, o.value].filter(Boolean).join(" ");
+  }
+}
+
+/** "the limit of 5 restarts and the host's processes (--pid host)". */
+export function leftOutList(list: LeftOut[]): string {
+  return formatList(list.map(leftOutPhrase));
+}
+
+/** "Leaves out the limit of 5 restarts and the host's processes (--pid host)". */
+export function leftOutText(list: LeftOut[]): string {
+  return t("imageUpdates.leftOut.sentence", "Leaves out {{settings}}", { settings: leftOutList(list) });
+}
+
 /** What to say once an update or roll back finished. */
 export function outcomeToast(o: UpdateOutcome, rolledBack: boolean): ToastContent {
   const href = `/images/${encodeURIComponent(o.reference)}?tab=updates`;
@@ -571,8 +628,8 @@ export function outcomeToast(o: UpdateOutcome, rolledBack: boolean): ToastConten
     return {
       tone: "warn",
       title: rolledBack
-        ? t("imageUpdates.outcomeToast.rolledBackPartly", { one: "Rolled back {{reference}}, but {{count}} container wasn't recreated", other: "Rolled back {{reference}}, but {{count}} containers wasn't recreated" }, values)
-        : t("imageUpdates.outcomeToast.updatedPartly", { one: "Updated {{reference}}, but {{count}} container wasn't recreated", other: "Updated {{reference}}, but {{count}} containers wasn't recreated" }, values),
+        ? t("imageUpdates.outcomeToast.rolledBackPartly", { one: "Rolled back {{reference}}, but {{count}} container wasn't recreated", other: "Rolled back {{reference}}, but {{count}} containers weren't recreated" }, values)
+        : t("imageUpdates.outcomeToast.updatedPartly", { one: "Updated {{reference}}, but {{count}} container wasn't recreated", other: "Updated {{reference}}, but {{count}} containers weren't recreated" }, values),
       description: o.failed.map((f) => `${f.name}: ${f.message}`).join("\n"),
       action: { label: t("imageUpdates.outcomeToast.view", "View"), href },
     };
@@ -627,22 +684,43 @@ export function useUpdateActions() {
     void queryClient.invalidateQueries({ queryKey: [engine, "updatePreview"] });
   };
 
-  const update = async (reference: string, digest: string | null, recreate: boolean, containers: string[]) => {
+  /**
+   * Updates `reference`, recreating `containers` on it when `recreate` is set. `how` is the preview's
+   * word on each, when it's read: the question then names how each one is recreated and what it
+   * leaves out.
+   */
+  const update = async (reference: string, digest: string | null, recreate: boolean, containers: string[], how: UsedBy[] | null = null) => {
     if (recreate && containers.length) {
       // Read only when asking, so the pages that offer updates don't read it for nothing.
       const settings = await queryClient.fetchQuery({ queryKey: ["savepoint-settings"], queryFn: savePoints.settings, staleTime: 60_000 }).catch(() => null);
+      const items: ConfirmItem[] = (how ?? []).map((c) => ({
+        name: c.name,
+        detail: c.recreation === "app" && c.app ? t("imageUpdates.updateConfirm.app", "Through {{app}}'s Apply Changes", { app: c.app }) : undefined,
+        warn: c.recreation === "alone" && c.leftOut.length ? leftOutText(c.leftOut) : undefined,
+        skip: c.recreation === "refused" ? t("imageUpdates.updateConfirm.refused", "Stays on the current image: {{reason}}", { reason: c.problem ?? "" }) : undefined,
+      }));
+      const named = items.some((i) => i.warn || i.skip);
+      const body = [
+        t("imageUpdates.updateConfirm.replaces", "Quayside pulls the new image, then replaces {{names}} with new containers on it.", { names: nameList(containers) }),
+        t(
+          "imageUpdates.updateConfirm.keeps",
+          {
+            named: "Each keeps the settings, networks and volumes it was created with, anonymous volumes included, except what's named below.",
+            other: "Each keeps the settings, networks and volumes it was created with, anonymous volumes included.",
+          },
+          { select: named ? "named" : "all" },
+        ),
+        t("imageUpdates.updateConfirm.lost", "Anything they wrote outside a volume is lost."),
+        settings?.automatic !== false
+          ? t("imageUpdates.updateConfirm.savePoints", "Before each one goes, Quayside takes a save point of the named volumes it mounts, so a roll back can put the data back too.")
+          : null,
+        t("imageUpdates.updateConfirm.keptImage", "The previous image is kept for 7 days so you can roll back."),
+      ];
       const ok = await confirm({
         title: t("imageUpdates.updateConfirm.title", { one: "Update {{reference}} and recreate {{count}} container?", other: "Update {{reference}} and recreate {{count}} containers?" }, { reference, count: containers.length }),
-        body: t(
-          "imageUpdates.updateConfirm.body",
-          {
-            saves:
-              "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. Before each one goes, Quayside takes a save point of the volumes it mounts, so a roll back can put the data back too. The previous image is kept for 7 days so you can roll back.",
-            other:
-              "Quayside pulls the new image, then replaces {{names}} with new containers on it, keeping their settings, networks and volumes. Anything they wrote outside a volume is lost. The previous image is kept for 7 days so you can roll back.",
-          },
-          { select: settings?.automatic !== false ? "saves" : "noSaves", names: nameList(containers) },
-        ),
+        body: body.filter(Boolean).join(" "),
+        items: items.length ? items : undefined,
+        itemsLabel: t("imageUpdates.updateConfirm.items", "Containers it recreates"),
         confirmLabel: t("imageUpdates.updateConfirm.action", "Update and Recreate"),
         tone: "primary",
       });

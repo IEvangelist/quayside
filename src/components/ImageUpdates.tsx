@@ -2,13 +2,16 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Ban,
   Bug,
   BugOff,
   Check,
   CircleArrowUp,
+  CircleCheck,
   CloudDownload,
   FileCog,
   KeyRound,
+  Layers,
   PackageCheck,
   RefreshCw,
   RotateCcw,
@@ -28,6 +31,7 @@ import {
   checkFor,
   digestGroups,
   imageUpdatesApi,
+  leftOutList,
   nameList,
   publishedText,
   seconds,
@@ -48,10 +52,11 @@ import {
   type TrustReport,
   type UpdatePreview,
   type UpdateSide,
+  type UsedBy,
 } from "../lib/imageUpdates";
 import { CopyButton, Fact, Facts } from "./DetailLayout";
 import { Section } from "./Section";
-import { Lamp } from "./status";
+import { Lamp, type LampSpec } from "./status";
 import { Banner, Button, DialogBody, EmptyState, FormDialog, Segmented, SkeletonRows } from "./ui";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
@@ -230,6 +235,56 @@ function ChangeTiles({ preview, reference, repository, busy }: { preview: Update
         </Link>
       </Fact>
     </Facts>
+  );
+}
+
+// ───────────── Recreating ─────────────
+
+/** How a container is recreated, as a lamp: through its app, keeping everything, leaving settings out, or not at all. */
+function recreationLamp(c: UsedBy): LampSpec {
+  if (c.recreation === "app") return { tone: "info", label: t("imageUpdatesPanel.recreate.lampApp", "Through its app"), icon: Layers };
+  if (c.recreation === "refused") return { tone: "idle", label: t("imageUpdatesPanel.recreate.lampRefused", "Not recreated"), icon: Ban };
+  if (c.leftOut.length === 0) return { tone: "ok", label: t("imageUpdatesPanel.recreate.lampAll", "Keeps everything"), icon: CircleCheck };
+  return {
+    tone: "warn",
+    label: t("imageUpdatesPanel.recreate.lampSome", { one: "{{count}} setting left out", other: "{{count}} settings left out" }, { count: c.leftOut.length }),
+    icon: TriangleExclamationPoint,
+  };
+}
+
+/** The containers Update and Recreate replaces: how each one is recreated, and what one recreated on its own leaves out. */
+function RecreateList({ containers }: { containers: UsedBy[] }) {
+  const t = useT();
+  const how = (c: UsedBy) => {
+    switch (c.recreation) {
+      case "app":
+        return t("imageUpdatesPanel.recreate.app", "{{app}}'s Apply Changes recreates it from the compose file, and it keeps its anonymous volumes.", { app: c.app ?? "" });
+      case "refused":
+        return t("imageUpdatesPanel.recreate.refused", "It stays on the current image: {{reason}}", { reason: c.problem ?? "" });
+      case "alone":
+        return c.leftOut.length
+          ? t("imageUpdatesPanel.recreate.some", "It keeps its settings, networks, aliases and volumes, anonymous volumes included, but not {{settings}}.", { settings: leftOutList(c.leftOut) })
+          : t("imageUpdatesPanel.recreate.all", "It keeps every setting, network, alias and volume it was created with, anonymous volumes included.");
+    }
+  };
+  return (
+    <Section id="update-recreate" title={t("imageUpdatesPanel.recreate.title", "Containers it recreates")} count={containers.length}>
+      <ul className="upd-recreate">
+        {containers.map((c) => (
+          <li key={c.id} className="upd-recreate-item">
+            <span className="upd-recreate-head">
+              <Link className="link mono upd-recreate-name" href={`/containers/${encodeURIComponent(c.id)}`} translate="no">
+                <span className="truncate" title={c.name}>
+                  {c.name}
+                </span>
+              </Link>
+              <Lamp spec={recreationLamp(c)} />
+            </span>
+            <p className="upd-recreate-how">{how(c)}</p>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -723,7 +778,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
                   icon={CircleArrowUp}
                   isPending={actions.pending === reference}
                   isDisabled={!!actions.pending && actions.pending !== reference}
-                  onPress={() => void actions.update(reference, check.latest, true, preview.data?.containers.map((c) => c.name) ?? usedBy.map((c) => c.name))}
+                  onPress={() => void actions.update(reference, check.latest, true, preview.data?.containers.map((c) => c.name) ?? usedBy.map((c) => c.name), preview.data?.containers ?? null)}
                 >
                   {t("imageUpdatesPanel.update.recreate", { one: "Update and Recreate {{count}} Container", other: "Update and Recreate {{count}} Containers" }, { count: recreating })}
                 </Button>
@@ -790,6 +845,7 @@ export function ImageUpdates({ image, reference, usedBy }: { image: Image; refer
           {!preview.error && (
             <ChangeTiles preview={preview.data} reference={reference} repository={repository} busy={{ packages: !preview.packagesDone, vulnerabilities: !preview.vulnerabilitiesDone }} />
           )}
+          {!preview.error && !!preview.data?.containers.length && <RecreateList containers={preview.data.containers} />}
         </>
       )}
       {(check.status === "upToDate" || available) && (available ? check.latest : check.current) && (

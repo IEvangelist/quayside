@@ -8423,10 +8423,6 @@
 		},
 		"updateConfirm": {
 			"action": "Mettre à jour et recréer",
-			"body": {
-				"other": "Quayside tire la nouvelle image, puis remplace {{names}} par de nouveaux conteneurs basés sur celle-ci, en conservant leurs paramètres, réseaux et volumes. Tout ce qu'ils ont écrit hors d'un volume est perdu. L'image précédente est conservée 7 jours pour que vous puissiez revenir en arrière.",
-				"saves": "Quayside tire la nouvelle image, puis remplace {{names}} par de nouveaux conteneurs basés sur celle-ci, en conservant leurs paramètres, réseaux et volumes. Tout ce qu'ils ont écrit hors d'un volume est perdu. Avant de remplacer chaque conteneur, Quayside prend un point de sauvegarde des volumes qu'il monte, pour qu'une restauration puisse aussi rétablir les données. L'image précédente est conservée 7 jours pour que vous puissiez revenir en arrière."
-			},
 			"title": {
 				"one": "Mettre à jour {{reference}} et recréer {{count}} conteneur ?",
 				"other": "Mettre à jour {{reference}} et recréer {{count}} conteneurs ?"

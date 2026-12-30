@@ -117,6 +117,12 @@ describe("what a check and an update say", () => {
     expect(outcomeToast(outcome, false).description).toMatch(/^Recreated shop-db-1\. The previous image is kept until/);
     const partly = outcomeToast({ ...outcome, failed: [{ name: "shop-db-2", message: "port 5432 is taken" }] }, true);
     expect(partly).toMatchObject({ tone: "warn", title: "Rolled back postgres:17-alpine, but 1 container wasn't recreated", description: "shop-db-2: port 5432 is taken" });
+    const two = [
+      { name: "shop-db-2", message: "port 5432 is taken" },
+      { name: "pg-scratch", message: "This container is a sandbox." },
+    ];
+    expect(outcomeToast({ ...outcome, failed: two }, false).title).toBe("Updated postgres:17-alpine, but 2 containers weren't recreated");
+    expect(outcomeToast({ ...outcome, failed: two }, true).title).toBe("Rolled back postgres:17-alpine, but 2 containers weren't recreated");
     expect(outcomeToast({ ...outcome, keptUntilMs: null, restored: ["shop_pgdata"] }, true).description).toBe("Recreated shop-db-1. shop_pgdata has the data from before the update again.");
     expect(nameList(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
     expect(nameList(["web", "worker"])).toBe("web and worker");

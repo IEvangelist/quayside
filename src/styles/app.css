@@ -26575,6 +26575,43 @@ button.flight-row-head[data-focus-visible] {
   min-height: 1.25rem;
 }
 
+/* The containers an update recreates: each name and lamp, then how it's recreated. */
+.upd-recreate {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upd-recreate-item {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.upd-recreate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.upd-recreate-name {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.upd-recreate-how {
+  max-inline-size: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
 /* Trust: the lamp and who signed, then the signature's facts in the shared field grid. */
 .trust {
   display: grid;

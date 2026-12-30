@@ -288,6 +288,35 @@ fn replica_spec(project: &Project, service: &Service, n: u32) -> EngineResult<Ru
     Ok(spec)
 }
 
+/// Mounts the anonymous volumes of `old`, the container a replica replaces, in its new `spec`, as
+/// `docker compose up` does unless asked to renew them (`-V`): one at a path the service mounts an
+/// anonymous volume at, or `image` (the one it runs now) declares a `VOLUME` at, goes back by name,
+/// so the data in it stays with the service. A path the service now mounts a named volume, a
+/// folder or memory at keeps that.
+pub(crate) fn keep_anonymous_volumes(spec: &mut RunSpec, old: &Value, image: &Value) {
+    let clean = |path: &str| match path.trim().trim_end_matches('/') {
+        "" => "/".to_string(),
+        trimmed => trimmed.to_string(),
+    };
+    let declared: HashSet<String> = image.pointer("/Config/Volumes").and_then(Value::as_object).map(|v| v.keys().map(|k| clean(k)).collect()).unwrap_or_default();
+    for m in old.get("Mounts").and_then(Value::as_array).into_iter().flatten() {
+        let name = m.get("Name").and_then(Value::as_str).unwrap_or_default();
+        let Some(target) = m.get("Destination").and_then(Value::as_str).map(clean) else { continue };
+        if m.get("Type").and_then(Value::as_str) != Some("volume") || !crate::engine::origin::is_anonymous(name) {
+            continue;
+        }
+        let in_memory = spec.tmpfs.iter().any(|t| clean(t.split(':').next().unwrap_or(t)) == target);
+        match spec.volumes.iter_mut().find(|v| clean(&v.target) == target) {
+            Some(v) if v.source.trim().is_empty() => v.source = name.to_string(),
+            Some(_) => {}
+            None if declared.contains(&target) && !in_memory => {
+                spec.volumes.push(VolumeSpec { source: name.to_string(), target, read_only: m.get("RW").and_then(Value::as_bool) == Some(false) });
+            }
+            None => {}
+        }
+    }
+}
+
 /// A service's secrets and configs as one archive, copied into its container before it starts.
 /// (WSL Containers can't bind-mount a single file, so copying works the same on every engine.)
 fn file_archive(project: &Project, service: &Service) -> EngineResult<Option<Vec<u8>>> {
@@ -592,7 +621,8 @@ async fn converge_into(
             }
         }
         // The image ID is part of the fingerprint, so a rebuilt or newly pulled image recreates the container.
-        let image_id = backend.inspect(ObjectType::Image, &project.image(service)).await.ok().and_then(|i| i.get("Id").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        let image_info = backend.inspect(ObjectType::Image, &project.image(service)).await.unwrap_or(Value::Null);
+        let image_id = image_info.get("Id").and_then(Value::as_str).unwrap_or_default().to_string();
         let config = project.config_hash(service);
         let hash = format!("{}-{}", config, image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
         let files = file_archive(project, service)?;
@@ -605,6 +635,8 @@ async fn converge_into(
             check(token)?;
             let label = if replicas > 1 { format!("{}-{n}", service.name) } else { service.name.clone() };
             let current = claimed(&existing, &all, name)?;
+            // The container a replica replaces, whose anonymous volumes the new one keeps.
+            let mut replaced: Option<Value> = None;
             if let Some(c) = current {
                 let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
                 let old_hash = info.as_ref().and_then(|i| self::label(i, LABEL_CONFIG_HASH));
@@ -659,11 +691,15 @@ async fn converge_into(
                     run.replacing(&c.id, &c.name);
                 }
                 backend.remove(ObjectType::Container, &c.id, true).await?;
+                replaced = info;
             } else {
                 report.created(&service.name, name);
             }
             fresh.insert(service.name.as_str());
             let mut spec = replica_spec(project, service, n)?;
+            if let Some(old) = &replaced {
+                keep_anonymous_volumes(&mut spec, old, &image_info);
+            }
             if let Some(l) = spec.labels.iter_mut().find(|l| l.key == LABEL_CONFIG_HASH) {
                 l.value = hash.clone();
             }
@@ -995,6 +1031,43 @@ mod tests {
         let tail: Vec<&str> = args.iter().rev().take(4).rev().map(String::as_str).collect();
         assert_eq!(tail, ["/bin/sh", "shop/api", "-c", "echo hi"]);
         assert!(args.windows(2).any(|w| w == ["--volume", "/cache"]));
+    }
+
+    #[test]
+    fn a_recreated_replica_keeps_its_anonymous_volumes_as_compose_up_does() {
+        let vars = Default::default();
+        let p = compose::parse(
+            "name: shop\nservices:\n  db:\n    image: postgres:17-alpine\n    volumes: [\"/scratch\", \"logs:/var/log\", \"./conf:/etc/app\"]\n    tmpfs: [\"/run/cache\"]\nvolumes:\n  logs: {}\n",
+            Path::new(r"C:\shop\compose.yaml"),
+            Path::new(r"C:\shop"),
+            &vars,
+        )
+        .unwrap();
+        let anonymous = |n: u8| format!("{n:x}").repeat(64);
+        let mount = |kind: &str, name: &str, target: &str| serde_json::json!({ "Type": kind, "Name": name, "Destination": target, "RW": true });
+        let old = serde_json::json!({ "Mounts": [
+            mount("volume", &anonymous(1), "/scratch"),
+            mount("volume", &anonymous(2), "/var/lib/postgresql/data/"),
+            mount("volume", &anonymous(3), "/var/log"),
+            mount("volume", &anonymous(4), "/etc/app"),
+            mount("volume", &anonymous(5), "/run/cache"),
+            mount("volume", &anonymous(6), "/gone"),
+            mount("volume", "shop_logs", "/old-logs"),
+        ] });
+        // The image declares its data folder, the memory mount's path, and one the old container had.
+        let image = serde_json::json!({ "Config": { "Volumes": { "/var/lib/postgresql/data": {}, "/run/cache": {} } } });
+        let mut spec = replica_spec(&p, &p.services[0], 1).unwrap();
+        keep_anonymous_volumes(&mut spec, &old, &image);
+        let at = |target: &str| spec.volumes.iter().find(|v| v.target == target).map(|v| v.source.clone());
+        assert_eq!(at("/scratch"), Some(anonymous(1)), "the service's anonymous volume, by name");
+        assert_eq!(at("/var/lib/postgresql/data"), Some(anonymous(2)), "the image's, by name");
+        assert_eq!(at("/var/log").as_deref(), Some("shop_logs"), "the named volume the file says");
+        assert!(at("/etc/app").is_some_and(|s| !crate::engine::origin::is_anonymous(&s)), "the folder the file says");
+        assert_eq!((at("/run/cache"), at("/gone")), (None, None), "memory where the file says, and nothing where nothing declares one now");
+        assert_eq!((spec.volumes.len(), spec.tmpfs.clone()), (4, vec!["/run/cache".to_string()]));
+        // A replica made for the first time has nothing to keep.
+        let fresh = replica_spec(&p, &p.services[0], 1).unwrap();
+        assert_eq!(fresh.volumes.iter().find(|v| v.target == "/scratch").map(|v| v.source.as_str()), Some(""));
     }
 
     #[test]

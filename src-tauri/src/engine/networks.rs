@@ -79,6 +79,25 @@ fn fixed(network: &str) -> bool {
     matches!(network, "host" | "none")
 }
 
+/// `network connect` for `container` on `network`, answering to each of `aliases` there:
+/// `--network-alias` on WSL Containers, `--alias` everywhere else.
+pub fn args_connect(kind: EngineKind, network: &str, container: &str, aliases: &[&str]) -> EngineResult<Vec<String>> {
+    let network = operand(network, "network")?;
+    if fixed(&network) {
+        return Err(EngineError::InvalidInput(format!("Containers join the {network} network only when they're created.")));
+    }
+    let mut args: Vec<String> = vec!["network".into(), "connect".into()];
+    for alias in aliases.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
+        if !alias.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)) {
+            return Err(EngineError::InvalidInput("Aliases use letters, numbers, _ . and - only.".into()));
+        }
+        let flag = if kind == EngineKind::Wslc { "--network-alias" } else { "--alias" };
+        args.extend([flag.into(), operand(alias, "alias")?]);
+    }
+    args.extend([network, operand(container, "container")?]);
+    Ok(args)
+}
+
 impl Backend {
     pub async fn network_members(&self, network: &str) -> EngineResult<Vec<NetworkMember>> {
         let network = operand(network, "network")?;
@@ -96,20 +115,12 @@ impl Backend {
     }
 
     pub async fn network_connect(&self, network: &str, container: &str, alias: Option<&str>) -> EngineResult<()> {
-        let network = operand(network, "network")?;
-        if fixed(&network) {
-            return Err(EngineError::InvalidInput(format!("Containers join the {network} network only when they're created.")));
-        }
-        let mut args: Vec<String> = vec!["network".into(), "connect".into()];
-        if let Some(alias) = alias.map(str::trim).filter(|a| !a.is_empty()) {
-            if !alias.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)) {
-                return Err(EngineError::InvalidInput("Aliases use letters, numbers, _ . and - only.".into()));
-            }
-            let flag = if self.kind == EngineKind::Wslc { "--network-alias" } else { "--alias" };
-            args.extend([flag.into(), operand(alias, "alias")?]);
-        }
-        let container = operand(container, "container")?;
-        args.extend([network.clone(), container.clone()]);
+        self.network_connect_as(network, container, alias.as_slice()).await
+    }
+
+    /// Joins `container` to `network`, answering to each of `aliases` there too.
+    pub async fn network_connect_as(&self, network: &str, container: &str, aliases: &[&str]) -> EngineResult<()> {
+        let args = args_connect(self.kind, network, container, aliases)?;
         self.run(args, ACTION_TIMEOUT).await.map(drop).map_err(|e| match &e {
             // Rootless Podman starts containers on pasta or slirp4netns unless given a network.
             EngineError::Command { message, .. } if message.contains("invalid network mode") => {
