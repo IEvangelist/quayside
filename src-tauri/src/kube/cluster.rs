@@ -35,7 +35,7 @@ use super::{
 };
 use crate::{
     engine::{
-        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, datadisk, docker,
+        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, datadisk,
         error::{EngineError, EngineResult},
         model::{EngineKind, Support},
         reset::ResetLevel,
@@ -44,6 +44,7 @@ use crate::{
     http::read_capped_with,
     security::{exe_name, http, sha256_hex},
     state::AppState,
+    wsldoctor::inventory,
 };
 
 pub const DISTRO: &str = "quayside-k3s";
@@ -220,6 +221,7 @@ pub fn saved(data_dir: &Path) -> Saved {
 }
 
 fn save(data_dir: &Path, s: &Saved) -> EngineResult<()> {
+    CHANGES.fetch_add(1, Ordering::AcqRel);
     crate::persist::write_json(&saved_path(data_dir), s).map_err(|e| EngineError::Io(format!("Couldn't save the cluster's settings: {e}")))
 }
 
@@ -409,21 +411,28 @@ fn in_distro(args: &[&str]) -> Vec<String> {
     all
 }
 
-/// Whether WSL has the distro. An error means WSL couldn't be listed (it can take a while to wake),
-/// which says nothing either way.
-async fn registered(wsl: &Path) -> EngineResult<bool> {
-    let out = cli::capture(wsl, &strings(&["--list", "--quiet"]), Duration::from_secs(15)).await?;
-    Ok(lists_distro(&out.stdout))
+/// Whether WSL lists the distro, read from its registry entries the way `wsl --list` reads them, so
+/// it starts no process. An error means they couldn't be read, which says nothing either way.
+async fn registered() -> EngineResult<bool> {
+    blocking(|| inventory::read_lxss().map(|lxss| lxss.lists(DISTRO)).map_err(|e| EngineError::Io(e.to_string()))).await
 }
 
-/// Whether `wsl --list --quiet` lists the cluster's distro. With no distros at all, WSL fails and
-/// prints a sentence, which holds no names.
-fn lists_distro(listing: &str) -> bool {
-    docker::parse_wsl_names(listing).iter().any(|name| name == DISTRO)
+/// Runs reads of files, the registry and PATH on the blocking pool, so they hold no async worker.
+async fn blocking<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> T {
+    match tokio::task::spawn_blocking(read).await {
+        Ok(value) => value,
+        // Only a panic in `read` ends it early: pass it on.
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    }
 }
 
-fn port_open(port: u16) -> bool {
-    std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300)).is_ok()
+/// How long a status waits for the API server to accept a connection. Windows takes about two
+/// seconds to refuse one on a port nothing listens on, so the wait ends first.
+const ANSWER: Duration = Duration::from_millis(300);
+
+/// Whether something accepts connections on the port on 127.0.0.1, waiting without holding a worker.
+async fn answers(port: u16) -> bool {
+    matches!(tokio::time::timeout(ANSWER, tokio::net::TcpStream::connect(("127.0.0.1", port))).await, Ok(Ok(_)))
 }
 
 fn disk_of(location: &Path) -> Option<u64> {
@@ -482,26 +491,44 @@ fn with_version(mut status: ClusterStatus, s: &Saved) -> ClusterStatus {
 
 /// The WSL distro cluster's status.
 pub async fn status(data_dir: &Path) -> ClusterStatus {
-    let s = saved(data_dir);
-    let mut status = base(data_dir, &s);
-    let Some(wsl) = wsl_exe().filter(|_| status.support == Support::Available) else { return with_version(status, &s) };
-    let listed = match registered(&wsl).await {
+    let dir = data_dir.to_path_buf();
+    let (s, status) = blocking(move || {
+        let s = saved(&dir);
+        let status = base(&dir, &s);
+        (s, status)
+    })
+    .await;
+    distro_status(status, &s).await
+}
+
+/// Whether the distro is worth looking for: Quayside set one up (its folder is saved), a setup is
+/// making one, or Quayside runs one. Otherwise WSL isn't asked at all.
+fn may_have_distro(s: &Saved, installing: bool, running: bool) -> bool {
+    s.location.is_some() || installing || running
+}
+
+/// The distro cluster's status, from what every status starts with.
+async fn distro_status(mut status: ClusterStatus, s: &Saved) -> ClusterStatus {
+    if status.support != Support::Available || !may_have_distro(s, INSTALLING.load(Ordering::Acquire), running()) {
+        return with_version(status, s);
+    }
+    let listed = match registered().await {
         Ok(listed) => listed,
         Err(e) => {
             status.error = Some(format!("Couldn't list WSL's distros: {e}"));
-            return with_version(status, &s);
+            return with_version(status, s);
         }
     };
     let (starting, child, error) = {
         let rt = runtime();
         (rt.starting, rt.child.is_some(), rt.error.clone())
     };
-    let running = listed && child && port_open(s.port);
-    (status.kind, status.state, status.damage) = distro_state(listed, &s, starting, running, error.is_some());
+    let running = listed && child && answers(s.port).await;
+    (status.kind, status.state, status.damage) = distro_state(listed, s, starting, running, error.is_some());
     if listed {
         status.error = error;
     }
-    with_version(status, &s)
+    with_version(status, s)
 }
 
 /// How the distro cluster is, from whether WSL lists its distro, its settings, and what Quayside
@@ -526,23 +553,27 @@ fn distro_state(listed: bool, s: &Saved, starting: bool, running: bool, failed: 
 
 /// The k3d cluster's status, from its engine's container list and its API server's port, and
 /// when it isn't running, from the engine's volumes and networks too.
-async fn k3d_status(data_dir: &Path, s: &Saved, engines: &dyn Engines) -> ClusterStatus {
-    let mut status = base(data_dir, s);
+async fn k3d_status(mut status: ClusterStatus, s: &Saved, engines: &dyn Engines) -> ClusterStatus {
     status.kind = Some(ClusterKind::K3d);
     status.support = Support::Available;
     (status.location, status.disk_bytes) = (None, None);
     (status.engine, status.agents, status.ports) = (s.engine, s.agents, s.ports.clone());
     let Some(engine) = s.engine else { return with_version(status, s) };
     let spec = s.k3d_spec(false);
-    let found = match engines.backend(engine) {
-        Some(b) => Some(k3d::inventory(&b, &spec).await),
-        None => None,
-    };
+    let backend = engines.backend(engine);
+    let (found, answering) = tokio::join!(
+        async {
+            match &backend {
+                Some(b) => Some(status_inventory(b, &spec).await),
+                None => None,
+            }
+        },
+        answers(s.port)
+    );
     let (starting, error) = {
         let rt = runtime();
         (rt.starting, rt.error.clone())
     };
-    let answering = port_open(s.port);
     status.error = error.clone();
     if let Some(Ok(inventory)) = &found {
         status.damage = Damage::of(&spec.name, &inventory.missing);
@@ -627,11 +658,143 @@ pub async fn current(data_dir: &Path, engines: &dyn Engines) -> ClusterStatus {
 
 /// The cluster as its distro or containers show it.
 async fn found(data_dir: &Path, engines: &dyn Engines) -> ClusterStatus {
-    let s = saved(data_dir);
-    let mut status = if s.k3d_set_up() { k3d_status(data_dir, &s, engines).await } else { status(data_dir).await };
-    status.runtimes = runtimes(engines.active());
+    let (dir, active) = (data_dir.to_path_buf(), engines.active());
+    let (s, start, runtimes) = blocking(move || {
+        let s = saved(&dir);
+        let start = base(&dir, &s);
+        (s, start, runtimes(active))
+    })
+    .await;
+    let mut status = if s.k3d_set_up() { k3d_status(start, &s, engines).await } else { distro_status(start, &s).await };
+    status.runtimes = runtimes;
     status.support = if status.state == ClusterState::NotInstalled { overall(&status.runtimes) } else { Support::Available };
     status
+}
+
+// ───────────── What the status keeps ─────────────
+
+/// Counts the changes Quayside makes to the cluster and its settings, so what the status kept from
+/// before one isn't used after it.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// Held while Quayside changes the cluster: it counts as a change when it begins and again when it ends.
+struct Changing;
+
+impl Changing {
+    fn begin() -> Self {
+        CHANGES.fetch_add(1, Ordering::AcqRel);
+        Changing
+    }
+}
+
+impl Drop for Changing {
+    fn drop(&mut self) {
+        CHANGES.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+/// How long the window and `quayside cluster` reuse a status: pages and menus that ask together share one read.
+const FRESH: Duration = Duration::from_secs(3);
+
+/// What a kept status was read for. A change Quayside made, a start or setup, a failure, or another
+/// engine in use reads it again.
+#[derive(Clone, PartialEq, Debug)]
+struct Asked {
+    data_dir: PathBuf,
+    active: Option<EngineKind>,
+    changes: u64,
+    installing: bool,
+    starting: bool,
+    child: bool,
+    failed: bool,
+}
+
+impl Asked {
+    fn now(data_dir: &Path, engines: &dyn Engines) -> Asked {
+        let rt = runtime();
+        Asked {
+            data_dir: data_dir.to_path_buf(),
+            active: engines.active(),
+            changes: CHANGES.load(Ordering::Acquire),
+            installing: INSTALLING.load(Ordering::Acquire),
+            starting: rt.starting,
+            child: rt.child.is_some(),
+            failed: rt.error.is_some(),
+        }
+    }
+}
+
+struct Kept {
+    at: Instant,
+    asked: Asked,
+    status: ClusterStatus,
+}
+
+impl Kept {
+    fn serves(&self, asked: &Asked) -> bool {
+        self.asked == *asked && self.at.elapsed() < FRESH
+    }
+}
+
+fn kept_status() -> std::sync::MutexGuard<'static, Option<Kept>> {
+    static KEPT: OnceLock<Mutex<Option<Kept>>> = OnceLock::new();
+    KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Quayside's cluster as the window and `quayside cluster` read it: `current`, reused for `FRESH`.
+pub async fn kept(data_dir: &Path, engines: &dyn Engines) -> ClusterStatus {
+    let asked = Asked::now(data_dir, engines);
+    if let Some(k) = kept_status().as_ref().filter(|k| k.serves(&asked)) {
+        return k.status.clone();
+    }
+    let status = current(data_dir, engines).await;
+    *kept_status() = Some(Kept { at: Instant::now(), asked, status: status.clone() });
+    status
+}
+
+/// How long the status keeps what's gone of a cluster that isn't running.
+const GONE_FOR: Duration = Duration::from_secs(60);
+
+/// What's gone of a k3d cluster that isn't running, as its status last read it. A stopped cluster's
+/// volumes and networks change only when something removes them, so its status reads them at most
+/// once a minute; a change Quayside makes, or to which of its containers the engine has, reads them again.
+#[derive(Clone)]
+struct Gone {
+    at: Instant,
+    changes: u64,
+    engine: EngineKind,
+    name: String,
+    present: Vec<String>,
+    missing: k3d::Missing,
+}
+
+fn gone_kept() -> std::sync::MutexGuard<'static, Option<Gone>> {
+    static GONE: OnceLock<Mutex<Option<Gone>>> = OnceLock::new();
+    GONE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Gone {
+    fn serves(&self, changes: u64, engine: EngineKind, name: &str, present: &[String]) -> bool {
+        self.at.elapsed() < GONE_FOR && self.changes == changes && self.engine == engine && self.name == name && self.present == present
+    }
+}
+
+/// The cluster's inventory for its status: its containers from the engine's list each time, and what's
+/// gone of it from `Gone` while that's fresh.
+async fn status_inventory(backend: &Backend, spec: &k3d::Spec) -> EngineResult<k3d::Inventory> {
+    let list = k3d::listed(backend).await?;
+    let (containers, present) = k3d::found_in(&list, spec);
+    if containers == k3d::Containers::Running {
+        return Ok(k3d::Inventory { containers, present, missing: k3d::Missing::default() });
+    }
+    let changes = CHANGES.load(Ordering::Acquire);
+    if let Some(missing) = gone_kept().as_ref().filter(|g| g.serves(changes, backend.kind, &spec.name, &present)).map(|g| g.missing.clone()) {
+        return Ok(k3d::Inventory { containers, present, missing });
+    }
+    let missing = k3d::missing_now(backend, spec, &present).await?;
+    *gone_kept() =
+        Some(Gone { at: Instant::now(), changes, engine: backend.kind, name: spec.name.clone(), present: present.clone(), missing: missing.clone() });
+    Ok(k3d::Inventory { containers, present, missing })
 }
 
 // ───────────── Setting up, starting and stopping ─────────────
@@ -690,7 +853,10 @@ async fn make_distro(data_dir: &Path, location: &Path, add_context: bool, releas
         return Err(EngineError::Unsupported(reason));
     }
     let wsl = wsl()?;
-    let listed = registered(&wsl).await.map_err(|e| EngineError::Command { message: "Couldn't list WSL's distros, so Quayside didn't set up the cluster. Try again in a moment.".into(), detail: Some(e.to_string()) })?;
+    let listed = registered().await.map_err(|e| EngineError::Command {
+        message: "Couldn't list WSL's distros, so Quayside didn't set up the cluster. Try again in a moment.".into(),
+        detail: Some(e.to_string()),
+    })?;
     if listed {
         return Err(EngineError::InvalidInput(format!("WSL already has a distro named {DISTRO}. Remove the cluster first, or start it.")));
     }
@@ -801,20 +967,22 @@ pub async fn start(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> 
 
 /// Starts k3s in the distro and waits for it to be ready.
 async fn boot(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let wsl = wsl()?;
-    if !registered(&wsl).await? {
+    if !registered().await? {
         return Err(EngineError::InvalidInput("Set up Quayside's cluster first.".into()));
     }
     let s = saved(data_dir);
+    let open = answers(s.port).await;
     let had_child = {
         let mut rt = runtime();
         if rt.starting {
             return Err(EngineError::InvalidInput("The cluster is already starting.".into()));
         }
-        if rt.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) && port_open(s.port) {
+        if rt.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) && open {
             return Ok(());
         }
-        if port_open(s.port) {
+        if open {
             return Err(EngineError::InvalidInput(format!("Port {} is already in use, so k3s can't listen on it. Stop what's using it, or remove and set up the cluster again to pick another port.", s.port)));
         }
         rt.starting = true;
@@ -875,7 +1043,7 @@ async fn start_k3s(wsl: &Path, s: &Saved, token: &CancellationToken, log: Log<'_
             let why = last_lines(wsl).await;
             return Err(EngineError::Command { message: format!("k3s stopped while starting ({code})."), detail: (!why.trim().is_empty()).then_some(why) });
         }
-        if port_open(s.port) && ready(wsl).await {
+        if answers(s.port).await && ready(wsl).await {
             log(format!("The cluster is ready on https://127.0.0.1:{}", s.port));
             return Ok(child);
         }
@@ -894,6 +1062,7 @@ async fn start_k3s(wsl: &Path, s: &Saved, token: &CancellationToken, log: Log<'_
 
 /// Stops k3s and everything it runs by terminating the distro.
 pub async fn stop() -> EngineResult<()> {
+    let _changing = Changing::begin();
     let wsl = wsl()?;
     let child = runtime().child.take();
     let result = cli::run(&wsl, &strings(&["--terminate", DISTRO]), ACTION_TIMEOUT).await.map(drop);
@@ -923,6 +1092,7 @@ pub fn shut_down() {
 /// Resets the cluster. `System` stops its distro and starts k3s again, keeping what the cluster
 /// runs and stores; `Everything` deletes all of that first, keeping k3s.
 pub async fn reset(data_dir: &Path, level: ResetLevel, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     stop().await?;
     if level == ResetLevel::Everything {
         log("Deleting the cluster's workloads and data…".into());
@@ -963,9 +1133,10 @@ pub fn data_disk_target(data_dir: &Path) -> Option<datadisk::Target> {
 /// Unregisters the distro, which deletes its disk, deletes its data disk, and takes the context
 /// out of the kubeconfig.
 pub async fn remove(data_dir: &Path) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let wsl = wsl()?;
     let _ = stop().await;
-    if registered(&wsl).await? {
+    if registered().await? {
         let data_disk = datadisk::let_go(&wsl, DISTRO, "true").await?;
         cli::run(&wsl, &strings(&["--unregister", DISTRO]), ACTION_TIMEOUT).await?;
         if let Some(conf) = data_disk {
@@ -1161,6 +1332,7 @@ fn tools_dir(data_dir: &Path) -> PathBuf {
 
 /// Downloads the pinned kubectl beside Quayside's docker CLI.
 pub async fn install_kubectl(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<PathBuf> {
+    let _changing = Changing::begin();
     let pin = kubectl(std::env::consts::OS, arch()).ok_or_else(|| EngineError::Unsupported("Quayside has no kubectl download for this PC.".into()))?;
     let bytes = fetch(&format!("kubectl {KUBECTL_VERSION}"), &pin, token, log).await?;
     let path = tools_dir(data_dir).join(exe_name("kubectl"));
@@ -1592,6 +1764,7 @@ fn support_reason(kind: ClusterKind) -> String {
 
 /// Sets up Quayside's cluster as `request` asks, reporting each step.
 pub async fn setup(data_dir: &Path, engines: &dyn Engines, request: &SetupRequest, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let Some(_guard) = InstallGuard::acquire() else {
         return Err(EngineError::InvalidInput("Quayside is already setting up the cluster.".into()));
     };
@@ -1795,6 +1968,7 @@ async fn finish_setup(data_dir: &Path, request: &SetupRequest, kc: &OwnKubeconfi
 
 /// Moves the cluster to a newer k3s release, keeping what it runs and stores.
 pub async fn upgrade(data_dir: &Path, engines: &dyn Engines, to: &str, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if current(data_dir, engines).await.state == ClusterState::NotInstalled {
         return Err(EngineError::InvalidInput("Set up Quayside's cluster first.".into()));
@@ -2031,6 +2205,7 @@ fn start_steps(s: &Saved, network: bool, engine: Option<EngineKind>) -> Vec<Step
 /// whose network a prune took gets it back first, as k3d made it; one with containers or volumes
 /// gone can't start, and says so.
 async fn start_stepped(data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if !s.k3d_set_up() {
         steps.plan(start_steps(&s, false, None));
@@ -2142,6 +2317,7 @@ fn remake_steps(s: &Saved) -> Vec<StepInfo> {
 /// Makes a k3d cluster again, empty, on the version and with the nodes and ports it was set up
 /// with: what's left of it goes first, its volumes too.
 async fn remake(data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if !s.k3d_set_up() {
         return Err(EngineError::InvalidInput("A cluster in a WSL distro starts again empty with Reset > Delete Everything, or is set up again.".into()));
@@ -2219,6 +2395,7 @@ async fn remake(data_dir: &Path, engines: &dyn Engines, token: &CancellationToke
 }
 
 pub async fn stop_any(data_dir: &Path, engines: &dyn Engines) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if !s.k3d_set_up() {
         return stop().await;
@@ -2228,6 +2405,7 @@ pub async fn stop_any(data_dir: &Path, engines: &dyn Engines) -> EngineResult<()
 }
 
 pub async fn reset_any(data_dir: &Path, engines: &dyn Engines, level: ResetLevel, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if !s.k3d_set_up() {
         return Box::pin(reset(data_dir, level, token, log)).await;
@@ -2245,6 +2423,7 @@ pub async fn reset_any(data_dir: &Path, engines: &dyn Engines, level: ResetLevel
 
 /// Removes the cluster whichever way it runs, its data with it, and its context.
 pub async fn remove_any(data_dir: &Path, engines: &dyn Engines) -> EngineResult<()> {
+    let _changing = Changing::begin();
     let s = saved(data_dir);
     if !s.k3d_set_up() {
         return remove(data_dir).await;
@@ -2298,6 +2477,7 @@ pub async fn load_image_any(
 
 /// Turns Quayside's metrics-server on or off, and remembers which.
 pub async fn set_metrics(data_dir: &Path, engines: &dyn Engines, on: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let _changing = Changing::begin();
     if current(data_dir, engines).await.state != ClusterState::Running {
         return Err(EngineError::InvalidInput("Start Quayside's cluster first.".into()));
     }
@@ -2331,7 +2511,7 @@ where
 
 #[crate::telemetry::command]
 pub async fn kube_cluster_status(state: State<'_, AppState>) -> EngineResult<ClusterStatus> {
-    Ok(current(&state.data_dir(), &*state).await)
+    Ok(kept(&state.data_dir(), &*state).await)
 }
 
 /// What setting up would change, before anything does.
@@ -2634,25 +2814,138 @@ mod tests {
 
     #[test]
     fn a_distro_wsl_no_longer_lists_was_removed_outside_quayside() {
+        use crate::policy::{RegKey, RegValue};
         let set_up = Saved { location: Some(PathBuf::from(r"D:\Quayside\kubernetes")), ..Saved::default() };
-        // What `wsl --list --quiet` prints, with and without the cluster's distro.
-        let with = "Ubuntu-24.04\r\nquayside-k3s\r\ndocker-desktop\r\n";
-        let without = "Ubuntu-24.04\r\ndocker-desktop\r\n";
-        assert!(lists_distro(with) && !lists_distro(without));
-        assert!(!lists_distro("Windows Subsystem for Linux has no installed distributions."), "a sentence holds no names");
+        // WSL's registry entries, which Quayside reads instead of running `wsl --list`, with and
+        // without the cluster's distro, and with it still being imported.
+        let entry = |name: &str, state: u32| {
+            let values = vec![
+                ("DistributionName".to_string(), RegValue::Sz(name.into())),
+                ("BasePath".to_string(), RegValue::Sz(format!(r"C:\wsl\{name}"))),
+                ("State".to_string(), RegValue::Dword(state)),
+            ];
+            (format!("{{{name}}}"), RegKey { values, keys: Vec::new() })
+        };
+        let lists = |keys: Vec<(String, RegKey)>| inventory::lxss_from_registry(&RegKey { values: Vec::new(), keys }).lists(DISTRO);
+        let with = lists(vec![entry("Ubuntu-24.04", 1), entry(DISTRO, 1), entry("docker-desktop", 1)]);
+        let importing = lists(vec![entry("Ubuntu-24.04", 1), entry(DISTRO, 3)]);
+        let without = lists(vec![entry("Ubuntu-24.04", 1), entry("docker-desktop", 1)]);
+        assert!(with && !without);
+        assert!(!importing, "wsl --list leaves out a distro still being imported, and so does Quayside");
 
-        assert_eq!(distro_state(lists_distro(with), &set_up, false, false, false), (Some(ClusterKind::Wsl), ClusterState::Stopped, None));
+        assert_eq!(distro_state(with, &set_up, false, false, false), (Some(ClusterKind::Wsl), ClusterState::Stopped, None));
         assert_eq!(distro_state(true, &set_up, true, false, false).1, ClusterState::Starting);
         assert_eq!(distro_state(true, &set_up, false, true, false).1, ClusterState::Running);
         assert_eq!(distro_state(true, &set_up, false, false, true).1, ClusterState::Failed);
         assert_eq!(
-            distro_state(lists_distro(without), &set_up, false, false, false),
+            distro_state(without, &set_up, false, false, false),
             (None, ClusterState::NotInstalled, Some(Damage::Unregistered { distro: DISTRO.into() }))
         );
         // Quayside's own Remove forgets the folder, and a cluster never set up has none.
         assert_eq!(distro_state(false, &Saved::default(), false, false, false), (None, ClusterState::NotInstalled, None));
         let k3d = Saved { kind: ClusterKind::K3d, engine: Some(EngineKind::Docker), ..set_up };
         assert_eq!(distro_state(false, &k3d, false, false, false).2, None, "a cluster in containers has no distro to lose");
+    }
+
+    #[test]
+    fn wsl_is_asked_only_about_a_distro_quayside_set_up_or_is_setting_up() {
+        let set_up = Saved { location: Some(PathBuf::from(r"D:\k3s")), ..Saved::default() };
+        assert!(!may_have_distro(&Saved::default(), false, false), "never set up, or removed: no folder, so nothing to look for");
+        assert!(may_have_distro(&set_up, false, false));
+        assert!(may_have_distro(&Saved::default(), true, false), "a setup makes the distro before it saves the folder");
+        assert!(may_have_distro(&Saved::default(), false, true), "and Quayside runs the one it started");
+    }
+
+    fn temp_data(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("quayside-cluster-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A port nothing listens on: one the system just handed out, closed again.
+    fn closed_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    /// With nothing listening on the API server's port, the status says so within its wait, and on
+    /// one thread a timer keeps ticking through it: the check holds no worker. Windows takes about
+    /// two seconds to refuse a connection to a closed port, which a blocking connect waited 300 ms of.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cluster_that_doesnt_answer_holds_no_worker() {
+        let data = temp_data("unanswered");
+        crate::persist::write_json(
+            &saved_path(&data),
+            &Saved { kind: ClusterKind::K3d, engine: Some(EngineKind::Docker), port: closed_port(), ..Saved::default() },
+        )
+        .unwrap();
+        let ticking = std::sync::Arc::new(AtomicBool::new(true));
+        let ticker = tokio::spawn({
+            let ticking = ticking.clone();
+            async move {
+                let (mut last, mut longest) = (Instant::now(), Duration::ZERO);
+                while ticking.load(Ordering::Acquire) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    longest = longest.max(last.elapsed());
+                    last = Instant::now();
+                }
+                longest
+            }
+        });
+        tokio::task::yield_now().await;
+        let started = Instant::now();
+        let st = current(&data, &Startup).await;
+        let took = started.elapsed();
+        ticking.store(false, Ordering::Release);
+        let longest = ticker.await.unwrap();
+        assert_eq!(st.state, ClusterState::Stopped, "{st:?}");
+        assert!(took < Duration::from_millis(1_500), "the status took {took:?}");
+        assert!(longest < Duration::from_millis(250), "the timer waited {longest:?} for the status to let go of the thread");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// The window's pages and menus that ask within `FRESH` share one read, and a change Quayside
+    /// makes is read at once.
+    #[tokio::test]
+    async fn the_window_shares_one_status_read_until_quayside_changes_something() {
+        let data = temp_data("kept");
+        let s = Saved { kind: ClusterKind::K3d, engine: Some(EngineKind::Docker), port: closed_port(), agents: 0, ..Saved::default() };
+        crate::persist::write_json(&saved_path(&data), &s).unwrap();
+        let asked = Asked::now(&data, &Startup);
+        let kept_now = Kept { at: Instant::now(), asked: asked.clone(), status: current(&data, &Startup).await };
+        assert!(kept_now.serves(&asked));
+        assert!(!kept_now.serves(&Asked { changes: asked.changes + 1, ..asked.clone() }), "after Quayside changed the cluster");
+        assert!(!kept_now.serves(&Asked { starting: true, ..asked.clone() }), "once it starts");
+        assert!(!kept_now.serves(&Asked { active: Some(EngineKind::Podman), ..asked.clone() }), "with another engine in use");
+        assert!(!kept_now.serves(&Asked { data_dir: data.join("other"), ..asked.clone() }));
+        if let Some(earlier) = Instant::now().checked_sub(FRESH) {
+            assert!(!Kept { at: earlier, ..kept_now }.serves(&asked), "{FRESH:?} on");
+        }
+
+        assert_eq!(kept(&data, &Startup).await.agents, 0);
+        save(&data, &Saved { agents: 1, ..s }).unwrap();
+        assert_eq!(kept(&data, &Startup).await.agents, 1, "a change Quayside makes is read at once");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn what_a_stopped_cluster_lost_is_read_at_most_once_a_minute() {
+        let present = vec!["k3d-quayside-server-0".to_string()];
+        let gone = Gone {
+            at: Instant::now(),
+            changes: 7,
+            engine: EngineKind::Docker,
+            name: "quayside".into(),
+            present: present.clone(),
+            missing: k3d::Missing { network: true, ..Default::default() },
+        };
+        assert!(gone.serves(7, EngineKind::Docker, "quayside", &present));
+        assert!(!gone.serves(8, EngineKind::Docker, "quayside", &present), "after Quayside changed the cluster");
+        assert!(!gone.serves(7, EngineKind::Podman, "quayside", &present));
+        assert!(!gone.serves(7, EngineKind::Docker, "quayside", &[]), "after its containers changed");
+        if let Some(earlier) = Instant::now().checked_sub(GONE_FOR) {
+            assert!(!Gone { at: earlier, ..gone }.serves(7, EngineKind::Docker, "quayside", &present), "a minute on");
+        }
     }
 
     #[test]
@@ -2828,8 +3121,8 @@ mod tests {
         if super::super::locate().is_none() {
             install_kubectl(&data, &token, &mut log).await.unwrap();
         }
-        let wsl = wsl().unwrap();
-        if registered(&wsl).await.unwrap() {
+        assert!(wsl().is_ok(), "the live cluster needs WSL");
+        if registered().await.unwrap() {
             start(&data, &token, &mut log).await.unwrap();
         } else {
             install(&data, &location, true, &token, &mut log).await.unwrap();
@@ -2875,7 +3168,7 @@ mod tests {
         assert_eq!(status(&data).await.state, ClusterState::Stopped);
         if std::env::var_os("QUAYSIDE_LIVE_KEEP_CLUSTER").is_none() {
             remove(&data).await.unwrap();
-            assert!(!registered(&wsl).await.unwrap());
+            assert!(!registered().await.unwrap());
             assert!(!status(&data).await.in_kubeconfig);
         }
     }

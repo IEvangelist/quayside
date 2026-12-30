@@ -447,9 +447,9 @@ export function ImagesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress, fits.data, hyperv, t]}>
+              <TableBody items={visible} dependencies={[columns, updates.data, checking, checkProgress, fits.data, hyperv, imageActions.clusterRunning, t]}>
                 {(i) => (
-                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress, fits.data, hyperv, t]} className="react-aria-Row row-enter">
+                  <Row id={imageKey(i)} columns={columns} dependencies={[updates.data, checking, checkProgress, fits.data, hyperv, imageActions.clusterRunning, t]} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "select":
@@ -575,6 +575,7 @@ export function ImagesPage() {
                                   label={t("images.row.actions", "Actions for {{name}}", { name: displayName(i, t) })}
                                   actions={menuFor(i)}
                                   onAction={(id) => void onAction(i, id)}
+                                  onOpen={imageActions.menuOpened}
                                   trigger={
                                     <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("images.row.moreActions", "More actions for {{name}}", { name: displayName(i, t) })}>
                                       <Ellipsis size={16} aria-hidden="true" />

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
+import { useEffect, useMemo, useState } from "react";
 import {
+  api,
   call,
   type AppModel,
   type AppWorkload,
@@ -25,8 +27,12 @@ import { useActivity, type JobSubject } from "./activity";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
 import type { FeedSpec } from "./logquery";
+import { usePageVisible } from "./queries";
 
 /** Kubernetes apps on the Apps page (docs/app-model.md#kubernetes): the context, discovery, actions and permissions. */
+
+/** What a watch of a context's pods tells the window (src-tauri/src/kube/watch.rs). */
+export type KubeAppsWatch = { kind: "watching" } | { kind: "changed" } | { kind: "lost" };
 
 /** The backend's Kubernetes commands; here rather than in api.ts so they load with the Apps page. */
 export const kubeApi = {
@@ -34,6 +40,11 @@ export const kubeApi = {
   select: (context: string | null, namespace: string | null) => call<void>("kube_select", { context, namespace }),
   namespaces: (context: string) => call<string[]>("kube_namespaces", { context }),
   apps: (context: string, namespace: string | null) => call<KubeApps>("kube_apps", { context, namespace }),
+  appsWatch: (context: string, namespace: string | null, jobId: string, onEvent: (event: KubeAppsWatch) => void) => {
+    const channel = new Channel<KubeAppsWatch>();
+    channel.onmessage = onEvent;
+    return call<void>("kube_apps_watch", { context, namespace, jobId, onEvent: channel });
+  },
   job: (context: string, op: KubeOp, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -82,14 +93,32 @@ function lines(onOutput: (line: string) => void) {
 
 export const KUBE_CLUSTER_KEY = ["kube", "cluster"] as const;
 
-/** Quayside's own cluster. Polls while it starts. */
-export function useKubeCluster() {
+/** How long Quayside's cluster's status is kept before a page that shows it reads it again. */
+export const CLUSTER_STALE = 5 * 60_000;
+
+/**
+ * Quayside's cluster. Read when something first shows it and kept: Quayside's own start, stop,
+ * setup, reset, removal and recovery set it as they finish. With `poll` (Settings), it's read every
+ * 2 s while the cluster starts, which can happen without Quayside (Start with Quayside, `quayside cluster start`).
+ */
+export function useKubeCluster({ poll = false }: { poll?: boolean } = {}) {
   return useQuery<KubeClusterStatus>({
     queryKey: KUBE_CLUSTER_KEY,
     queryFn: kubeApi.clusterStatus,
-    staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.state === "starting" ? 2_000 : 30_000),
+    staleTime: CLUSTER_STALE,
+    refetchOnWindowFocus: false,
+    refetchInterval: poll ? (q) => (q.state.data?.state === "starting" ? 2_000 : false) : false,
   });
+}
+
+/** The cluster's status as last read, for a menu or the palette, which read nothing themselves. */
+export function useKnownKubeCluster() {
+  return useQuery<KubeClusterStatus>({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, enabled: false }).data;
+}
+
+/** Reads the cluster's status if it's older than `CLUSTER_STALE`: what a menu that offers something for it calls as it opens. */
+export function refreshKubeCluster(client: ReturnType<typeof useQueryClient>) {
+  void client.prefetchQuery({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: CLUSTER_STALE });
 }
 
 export const KUBE_STATUS_KEY = ["kube", "status"] as const;
@@ -99,17 +128,91 @@ export function useKubeStatus() {
   return useQuery<KubeStatus>({ queryKey: KUBE_STATUS_KEY, queryFn: kubeApi.status, staleTime: 60_000 });
 }
 
-/** A context's apps, in one namespace or all. Clusters send Quayside no events, so this polls while it's on screen. */
-export function useKubeApps(context: string | null | undefined, namespace: string | null | undefined, every = 10_000) {
+/**
+ * How often a page reads a context's apps, each read two kubectl calls (the objects, and Warning
+ * events): at most once a `gap` while pods keep changing, and once a `poll` while Quayside can't
+ * watch them (docs/performance.md#kubernetes-apps).
+ */
+export interface KubeReads {
+  gap: number;
+  poll: number;
+}
+
+/** A Kubernetes app's page: 4 reads a minute at most, with the watch, 8 kubectl calls. */
+export const APP_READS: KubeReads = { gap: 15_000, poll: 20_000 };
+/** The Apps page: 3 reads a minute at most, 6 kubectl calls. */
+export const LIST_READS: KubeReads = { gap: 20_000, poll: 30_000 };
+/** With the watch up and no pod changing, the apps are read once a minute, for what changes without its pods, such as a Service. */
+export const KUBE_SAFETY_READ = 60_000;
+
+/** When to read a context's apps next: from the last read, whether the pods are watched, and when they last changed. */
+export function nextKubeRead(read: number, watching: boolean, changed: number | null, reads: KubeReads): number {
+  if (!watching) return read + reads.poll;
+  if (changed !== null && changed > read) return Math.max(changed, read + reads.gap);
+  return read + KUBE_SAFETY_READ;
+}
+
+/** Follows a context's pods while the page shows, and says whether it's watching and when they last changed. */
+function useKubeWatch(context: string | null | undefined, namespace: string | null | undefined) {
+  const visible = usePageVisible();
+  const [watch, setWatch] = useState<{ watching: boolean; changed: number | null }>({ watching: false, changed: null });
+  useEffect(() => {
+    if (!context || !visible) return;
+    const jobId = `kube-watch-${crypto.randomUUID()}`;
+    let live = true;
+    setWatch({ watching: false, changed: null });
+    kubeApi
+      .appsWatch(context, namespace ?? null, jobId, (event) => {
+        if (!live) return;
+        if (event.kind === "changed") setWatch((w) => ({ ...w, changed: Date.now() }));
+        else setWatch((w) => ({ ...w, watching: event.kind === "watching" }));
+      })
+      // Without kubectl, or once the watch ends for good, the page reads on a timer.
+      .catch(() => undefined)
+      .finally(() => live && setWatch((w) => ({ ...w, watching: false })));
+    return () => {
+      live = false;
+      void api.cancelJob(jobId).catch(() => undefined);
+    };
+  }, [context, namespace, visible]);
+  return watch;
+}
+
+/**
+ * A context's apps, in one namespace or all. Clusters send Quayside no events, so it watches the
+ * context's pods while the page shows and reads the apps again when they change, at most once a
+ * `reads.gap`, and once a minute besides; without a watch, once a `reads.poll`.
+ */
+export function useKubeApps(context: string | null | undefined, namespace: string | null | undefined, reads: KubeReads = LIST_READS) {
   const engine = useActiveKind();
-  return useQuery<KubeApps>({
-    queryKey: [engine, "kubeApps", context ?? null, namespace ?? null],
+  const client = useQueryClient();
+  const key = useMemo(() => [engine, "kubeApps", context ?? null, namespace ?? null], [engine, context, namespace]);
+  const query = useQuery<KubeApps>({
+    queryKey: key,
     queryFn: () => kubeApi.apps(context!, namespace ?? null),
     enabled: !!context,
-    refetchInterval: every,
     staleTime: 3_000,
     retry: false,
+    // Reads are timed here, and one is due at once when the window shows or live updates resume.
+    refetchOnWindowFocus: false,
   });
+  const { watching, changed } = useKubeWatch(context, namespace);
+  const visible = usePageVisible();
+  const read = Math.max(query.dataUpdatedAt, query.errorUpdatedAt);
+  const { refetch } = query;
+  const { gap, poll } = reads;
+  useEffect(() => {
+    if (!context || !visible || !read) return;
+    const due = nextKubeRead(read, watching, changed, { gap, poll });
+    const timer = window.setTimeout(() => {
+      // A read already under way, or one since, sets the next.
+      const now = client.getQueryState(key);
+      if (now?.fetchStatus === "fetching" || Math.max(now?.dataUpdatedAt ?? 0, now?.errorUpdatedAt ?? 0) > read) return;
+      void refetch({ cancelRefetch: false });
+    }, Math.max(0, due - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [client, key, context, visible, read, watching, changed, gap, poll, refetch]);
+  return query;
 }
 
 export function kubeHref(app: Pick<AppModel, "name" | "kube">): string {

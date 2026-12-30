@@ -15,6 +15,7 @@ pub mod reach;
 #[cfg(test)]
 mod tests;
 pub mod versions;
+pub mod watch;
 
 use std::{
     path::{Path, PathBuf},

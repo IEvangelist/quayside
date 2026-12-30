@@ -684,9 +684,13 @@ pub fn containers_state(list: &[(String, ContainerState)], name: &str) -> Contai
     }
 }
 
+/// The engine's containers by name and state, from `Backend::containers`.
+pub async fn listed(backend: &Backend) -> EngineResult<Vec<(String, ContainerState)>> {
+    Ok(backend.containers().await?.into_iter().map(|c| (c.name, c.state)).collect())
+}
+
 pub async fn containers(backend: &Backend, name: &str) -> EngineResult<Containers> {
-    let list: Vec<(String, ContainerState)> = backend.containers().await?.into_iter().map(|c| (c.name, c.state)).collect();
-    Ok(containers_state(&list, name))
+    Ok(containers_state(&listed(backend).await?, name))
 }
 
 // ───────────── What's gone, and making the network again ─────────────
@@ -739,19 +743,31 @@ pub struct Inventory {
 /// The cluster's containers and what's gone of it. A running cluster's network and volumes can't
 /// be removed, so only one that isn't running is asked about them: two more calls to the engine.
 pub async fn inventory(backend: &Backend, spec: &Spec) -> EngineResult<Inventory> {
-    let list: Vec<(String, ContainerState)> = backend.containers().await?.into_iter().map(|c| (c.name, c.state)).collect();
-    let containers = containers_state(&list, &spec.name);
-    // k3d's helper, when one was left behind, is on the network too.
-    let ours: Vec<String> = spec.containers().into_iter().chain([format!("k3d-{}-tools", spec.name)]).collect();
-    let present: Vec<String> = list.iter().map(|(n, _)| n.trim_start_matches('/').to_string()).filter(|n| ours.contains(n)).collect();
+    let (containers, present) = found_in(&listed(backend).await?, spec);
     if containers == Containers::Running {
         return Ok(Inventory { containers, present, missing: Missing::default() });
     }
+    let missing = missing_now(backend, spec, &present).await?;
+    Ok(Inventory { containers, present, missing })
+}
+
+/// How the cluster's containers are, and which of them the engine has, by name, from its container list.
+pub fn found_in(list: &[(String, ContainerState)], spec: &Spec) -> (Containers, Vec<String>) {
+    let containers = containers_state(list, &spec.name);
+    // k3d's helper, when one was left behind, is on the network too.
+    let ours: Vec<String> = spec.containers().into_iter().chain([format!("k3d-{}-tools", spec.name)]).collect();
+    let mut present: Vec<String> = list.iter().map(|(n, _)| n.trim_start_matches('/').to_string()).filter(|n| ours.contains(n)).collect();
+    present.sort();
+    (containers, present)
+}
+
+/// What's gone of the cluster, given the containers of it the engine has: its volumes and networks
+/// are asked for, two calls to the engine.
+pub async fn missing_now(backend: &Backend, spec: &Spec, present: &[String]) -> EngineResult<Missing> {
     let (volumes, networks) = tokio::join!(backend.all_volumes(), backend.networks());
     let volumes: Vec<String> = volumes?.into_iter().map(|v| v.name).collect();
     let networks: Vec<String> = networks?.into_iter().map(|n| n.name).collect();
-    let missing = missing(spec, &present, &volumes, &networks);
-    Ok(Inventory { containers, present, missing })
+    Ok(missing(spec, present, &volumes, &networks))
 }
 
 /// One engine command of a repair, and whether its failure is expected and harmless.

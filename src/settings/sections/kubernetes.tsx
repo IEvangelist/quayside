@@ -24,7 +24,7 @@ export const group: SettingsGroupId = "developer";
 
 export function useSection(): SettingsSection {
   const t = useT();
-  const kubeCluster = useKubeCluster();
+  const kubeCluster = useKubeCluster({ poll: true });
   const helm = useHelmStatus();
   const addContext = t("settings.kubernetes.context.label", "Add the quayside context to your kubeconfig");
   const autostart = t("settings.kubernetes.autostart.label", "Start the cluster with Quayside");

@@ -12,6 +12,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Lists inside sentences are joined the way each language joins them, so three services read "web, api and worker" rather than "web and api and worker", and Japanese and Chinese get their own list punctuation.
 - Page headings keep their icon in every language, and Kubernetes, Sandboxes, Extensions and Move to Another Engine have one now.
 
+### Other changes
+
+- Images, an image's page and Settings no longer ask for Quayside's cluster's status every 30 seconds. On Windows each ask started `wsl.exe`, which took about a second on a busy PC. The status now comes from WSL's registry entries, and only once a cluster in a WSL distro is set up. An image's menu reads it as the menu opens, and opening the command palette reads nothing.
+- A Kubernetes app's page and the Apps page follow the namespace's pods with one `kubectl get pods --watch`, and read the app again when a pod changes. An app's page left open starts 2 kubectl processes a minute instead of 24, and Apps 2 instead of 12.
+- A stopped cluster in containers no longer holds one of Quayside's workers while its status checks the API server, and its status reads the engine's volumes and networks at most once a minute.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.
