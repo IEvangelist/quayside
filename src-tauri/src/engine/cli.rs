@@ -111,6 +111,7 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
 pub async fn capture_with_code(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
     let started = crate::telemetry::start();
     let result = capture_untimed(exe, args, timeout).await;
+    super::shared::ran(exe, args);
     let kind = crate::telemetry::CallKind::Command;
     match &result {
         Ok((captured, code)) if !captured.success => crate::telemetry::process_failed(kind, exe, args, started, *code, &captured.stderr, &captured.stdout),
@@ -280,6 +281,7 @@ pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> Engine
         finish(command(exe, args).spawn()?, timeout, None).await
     }
     .await;
+    super::shared::ran(exe, args);
     let kind = crate::telemetry::CallKind::Command;
     match result {
         Ok(output) if output.status.success() => {
@@ -308,6 +310,7 @@ pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: 
         finish(cmd.spawn()?, timeout, Some(input)).await
     }
     .await;
+    super::shared::ran(exe, args);
     let kind = crate::telemetry::CallKind::Command;
     match result {
         Ok(output) => {
@@ -338,6 +341,7 @@ pub async fn run_in(exe: &Path, args: &[String], cwd: &Path, timeout: Duration) 
         finish(cmd.spawn()?, timeout, None).await
     }
     .await;
+    super::shared::ran(exe, args);
     let kind = crate::telemetry::CallKind::Command;
     match result {
         Ok(output) => {

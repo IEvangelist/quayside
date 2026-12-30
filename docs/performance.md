@@ -269,6 +269,9 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
 | Reads a minute, any page, with live updates paused | 0 | 0, checked per page in CI by the polling budget test: no engine call, stats sample, glance, GPU or energy sample, model scan, machine list, USB read or call log read ([Live updates](../website/content/docs/accessibility.md#live-updates)) |
 | Call log reads a minute (`diagnostics_calls`), any page | 4 with the status bar's recent log closed, 20 on Diagnostics, 0 while hidden or paused | 4, 20 on Diagnostics and 16 on AI with an agent connected, and 0 while hidden or paused, checked per page in CI by the polling budget test ([Diagnostics and metrics export](#diagnostics-and-metrics-export)) |
+| Container lists a minute on Apps and Sandboxes | 4 | 4, checked in CI by the polling budget test ([Container lists and startup](#container-lists-and-startup)) |
+| Engine calls when the window comes back to the front, any page | 1 | 0 or 1, checked per page in CI by the polling budget test |
+| Container lists a minute with a container in a crash loop, after its first 30 s | 6 | 6, checked in CI by `src/test/settlingPoll.dom.test.tsx` |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
@@ -482,7 +485,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Devices, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics, Settings' other groups | 4 (`containers_list`) | 0 | 0 |
 | Engines | 4 (`containers_list`), plus 6 `overview_glance` for each running engine, counted apart: 12 with the demo's two | 0 | 0 |
 
-A Kubernetes app and Apps read their apps once a minute while the demo's watch reports no change to the pods; [Kubernetes apps](#kubernetes-apps) has what each read costs in kubectl and how often a changing cluster is read. The Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
+A Kubernetes app and Apps read their apps once a minute while the demo's watch reports no change to the pods; [Kubernetes apps](#kubernetes-apps) has what each read costs in kubectl and how often a changing cluster is read. The Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares. Calls that list containers within 2 seconds of each other share one list in the backend, so Apps and Sandboxes run 4 lists a minute ([Container lists and startup](#container-lists-and-startup)).
 
 With Podman as the engine (`src/test/perf/podmanPolling.dom.test.tsx`, the demo's Podman world):
 
@@ -497,6 +500,38 @@ With Podman as the engine (`src/test/perf/podmanPolling.dom.test.tsx`, the demo'
 | Devices | 4 (`containers_list`) | 0 | 0 |
 
 The pod list refreshes every 30 s, and engine events for a pod or its containers refresh it at once. Secrets refresh after a change, not on a timer. `endpoints_inside` runs one `podman exec` per container, four at once at most, only for ports where Podman's forwarder answered with nothing behind it, and keeps each answer 55 s.
+
+## Container lists and startup
+
+The backend lists an engine's containers once for every caller that asks at the same time (`src-tauri/src/engine/shared.rs`). A caller that asks while a list runs gets that list, and a list answers callers for 2 seconds after it arrives. A command that changes the engine ends the reuse when its process exits, and so does each engine event. Reads such as `ps`, `inspect`, `logs`, `stats` and `compose ps` leave it, and the Docker API endpoint ends it for any request other than a GET or HEAD. `apps_list`, `devcontainers_list`, `sandboxes_list`, the k3d status and the Engines page's glance at the engine in use read through it. A caller that has to see a change it just made asks for a new list: the WSL session restarts in `engine/location.rs` and the proxy waiting for its container do.
+
+Sharing a list only helps when the calls arrive together. The window reads the apps, dev containers and sandboxes as the containers poll starts (`src/lib/containersPoll.ts`), so one `ps` answers both; each keeps a timer of its own at twice its interval for when the containers poll stops. With the shared list and the old timers, the polling test counted 6 lists a minute on Apps and 8 on Sandboxes, since the timers drifted apart after the first engine event.
+
+Coming back to the window reads nothing by itself. A page's main list reads again on focus once it's 30 seconds old (`MAIN_LIST` in `src/lib/queries.ts`), and the sidebar's counts never do.
+
+A container that restarts, starts its health check or is being removed has the window read the containers list every 2 seconds for its first 30 seconds, then every 10 seconds until it settles. One not seen settling for 30 seconds starts over at 2 seconds.
+
+At startup, `engines_bootstrap` answers as soon as the saved engine's own detection does, and the other engines join the engine list when theirs finish (`engines_found`). Until then the engine switcher says Quayside is still looking for them, and lists no engine as missing from the computer. Docker Engine in WSL is looked for in up to four distros at once, and the first distro in the list's order where it's ready is used (`engine::docker::in_order`).
+
+| Measure | Budget | Before | Now |
+|---|---|---|---|
+| Container lists a minute on Apps | 4 | 7: `containers_list` 4, `apps_list` 2 and `devcontainers_list` 1, each running its own `ps` | 4 |
+| Container lists a minute on Sandboxes | 4 | 8: `containers_list` 4 and `sandboxes_list` 4 | 4 |
+| Engine calls when the window comes back to the front | 1 | 4 to 11, on every page | 0 on 71 of the polling test's 74 routes; 1 on Images, Volumes and Networks, whose lists have no poll and are over 30 seconds old by then |
+| Container lists a minute with a container in a crash loop, after its first 30 seconds | 6 | 30 | 6 |
+| First rows with a slow engine beside the saved one | Before the slow engine's detection ends | After the slowest engine's detection | When the saved engine's detection answers: after 1 second in the Rust test, where Docker's takes 20. In the `retro-engine-calls-first-rows` flow, rows show while Docker takes 15 seconds |
+| Startup JavaScript | 900 KB | 906,182 bytes (885 KB) | 907,035 bytes (886 KB): `queries.ts` 394 bytes more (the settling cap and the focus option, with `main.tsx` 66 fewer), `engine.tsx` and `api.ts` 201 (the engine list's second step), `EngineSwitcher.tsx` 194 (the looking card), and 130 from the minifier's longer names elsewhere |
+
+The list and focus counts are from the polling budget test, which counts container lists the way the backend shares them; an image event during its settling moves the containers poll off the other timers' beat. The crash loop is `src/test/settlingPoll.dom.test.tsx`, the startup order `commands::tests::startup_waits_only_for_the_engine_it_uses_and_lists_the_others_once_they_answer`, and the startup bytes `scripts/check-bundle.mjs`, with each module's share from `vite build --sourcemap`.
+
+Background readers that listed or parsed more than they needed:
+
+| Reader | Now |
+|---|---|
+| Sandbox flight recorder | Lists the engine's containers only when a saved sandbox runs as a container on it |
+| Docker API endpoint | Starts its `docker system dial-stdio` connections once the first client connects rather than when it opens, keeps none ready while the engine rests, and starts them outside its pool's lock |
+| `apps_list` | Keeps each parsed compose file while every file it read has the same modification time and size, and the Labs flags, the app's chosen profiles, the stacks Quayside records and a stack's branch are the same too. Apps are found in `spawn_blocking`. A file written in the last 2 seconds isn't kept |
+| `security_reports` | Reads only each scan's totals, keeps them until the file's time or size changes, skips other engines' files by their names, and runs in `spawn_blocking` |
 
 ## The Ports page
 

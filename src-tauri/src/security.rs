@@ -655,38 +655,93 @@ pub fn reports_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("scans")
 }
 
-/// A file name for an image reference: `ghcr.io/a/b:1` → `ghcr.io_a_b_1`.
-fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
-    let safe: String = image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
-    let engine = match engine {
+/// How an engine's saved scans begin their file names: `docker-ghcr.io_a_b_1.json`.
+fn file_tag(engine: EngineKind) -> &'static str {
+    match engine {
         EngineKind::Wslc => "wslc",
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
         EngineKind::Apple => "apple",
         EngineKind::WindowsContainers => "windows",
-    };
-    reports_dir(data_dir).join(format!("{engine}-{safe}.json"))
+    }
+}
+
+/// A file name for an image reference: `ghcr.io/a/b:1` → `ghcr.io_a_b_1`.
+fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
+    let safe: String = image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    reports_dir(data_dir).join(format!("{}-{safe}.json", file_tag(engine)))
 }
 
 pub fn report(data_dir: &Path, engine: EngineKind, image: &str) -> Option<ScanReport> {
     persist::load_json::<ScanReport>(&report_file(data_dir, engine, image)).map(ScanReport::backfill)
 }
 
-/// Every saved report for an engine, without the full vulnerability lists.
+/// What the list of saved scans needs from one: everything but its findings, the bulk of the file,
+/// which are skipped unread.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Totals {
+    image: String,
+    image_id: Option<String>,
+    engine: EngineKind,
+    scanner: ScannerKind,
+    scanner_version: Option<String>,
+    scanned_ms: u64,
+    summary: Summary,
+    #[serde(default)]
+    scanners: Vec<ScanRun>,
+}
+
+impl From<Totals> for ScanReport {
+    fn from(t: Totals) -> Self {
+        let Totals { image, image_id, engine, scanner, scanner_version, scanned_ms, summary, scanners } = t;
+        ScanReport { image, image_id, engine, scanner, scanner_version, scanned_ms, summary, vulnerabilities: Vec::new(), scanners }.backfill()
+    }
+}
+
+/// Each saved scan's totals as last read, by file, with the modified time and size they were read
+/// at. A file that didn't read is kept as None, so it isn't parsed again until it changes.
+type TotalsSeen = (Option<std::time::SystemTime>, u64, Option<ScanReport>);
+static TOTALS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, TotalsSeen>>> = std::sync::LazyLock::new(Default::default);
+/// A file written this recently may be written again without its time moving, so it's read each time.
+const SETTLED: Duration = Duration::from_secs(2);
+
+/// Every saved report for an engine, without the full vulnerability lists. Only that engine's files
+/// are opened, and each is read again only once it changes.
 pub fn reports(data_dir: &Path, engine: EngineKind) -> Vec<ScanReport> {
-    let Ok(entries) = fs::read_dir(reports_dir(data_dir)) else { return Vec::new() };
-    entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter_map(|p| persist::load_json::<ScanReport>(&p))
-        .filter(|r| r.engine == engine)
-        .map(|r| {
-            let mut r = r.backfill();
-            r.vulnerabilities.clear();
-            r
-        })
-        .collect()
+    let dir = reports_dir(data_dir);
+    let Ok(entries) = fs::read_dir(&dir) else { return Vec::new() };
+    let tag = format!("{}-", file_tag(engine));
+    let now = std::time::SystemTime::now();
+    let mut seen = TOTALS.lock_safe();
+    let mut listed = std::collections::HashSet::new();
+    let mut list = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(&tag) || !name.ends_with(".json") {
+            continue;
+        }
+        let (path, meta) = (entry.path(), entry.metadata().ok());
+        let (modified, len) = (meta.as_ref().and_then(|m| m.modified().ok()), meta.as_ref().map_or(0, |m| m.len()));
+        let report = match seen.get(&path) {
+            Some((m, l, report)) if *m == modified && *l == len => report.clone(),
+            _ => {
+                let report = persist::load_json::<Totals>(&path).map(ScanReport::from);
+                if modified.is_some_and(|m| m + SETTLED <= now) {
+                    seen.insert(path.clone(), (modified, len, report.clone()));
+                }
+                report
+            }
+        };
+        list.extend(report.filter(|r| r.engine == engine));
+        listed.insert(path);
+    }
+    // Scans removed since go too.
+    seen.retain(|path, _| {
+        path.parent() != Some(dir.as_path()) || !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&tag)) || listed.contains(path)
+    });
+    list
 }
 
 /// What a scanner reads: the image exported with the engine's `save`, or an SBOM Syft already made
@@ -907,6 +962,51 @@ mod tests {
         let report = report.backfill();
         assert_eq!(report.scanners.iter().map(|r| r.kind).collect::<Vec<_>>(), [ScannerKind::Trivy, ScannerKind::Grype]);
         assert_eq!(report.vulnerabilities[0].ratings.len(), 2);
+    }
+
+    /// Writes `bytes` with a modified time `ago` seconds back, as a scan saved a while ago.
+    fn saved_scan(path: &Path, bytes: &[u8], ago: u64) {
+        fs::write(path, bytes).unwrap();
+        let ago = std::time::SystemTime::now() - Duration::from_secs(ago);
+        fs::File::options().write(true).open(path).unwrap().set_modified(ago).unwrap();
+    }
+
+    #[test]
+    fn the_scan_list_reads_totals_from_this_engines_files_and_each_file_once_until_it_changes() {
+        let data = std::env::temp_dir().join(format!("quayside-scan-totals-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        let dir = reports_dir(&data);
+        fs::create_dir_all(&dir).unwrap();
+        let (joined, single) = (include_bytes!("../tests/fixtures/v0.11.0/scan.json"), include_bytes!("../tests/fixtures/v0.1.0/scan.json"));
+        let docker = dir.join("docker-alpine_3.20.json");
+        saved_scan(&docker, joined, 60);
+        saved_scan(&dir.join("wslc-alpine_3.20.json"), single, 60);
+        // Named for WSL Containers, so Docker Engine's list never opens it, whatever it says inside.
+        saved_scan(&dir.join("wslc-stray.json"), joined, 60);
+
+        let listed = reports(&data, EngineKind::Docker);
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        let report = &listed[0];
+        assert_eq!((report.image.as_str(), report.summary.high, report.summary.medium), ("alpine:3.20", 1, 1));
+        assert!(report.vulnerabilities.is_empty(), "the findings stay in the file");
+        assert_eq!(report.scanners.iter().map(|r| r.kind).collect::<Vec<_>>(), [ScannerKind::Trivy, ScannerKind::Grype]);
+        let wslc = reports(&data, EngineKind::Wslc);
+        assert_eq!(
+            wslc.iter().map(|r| (r.engine, r.summary.high, r.scanners.len())).collect::<Vec<_>>(),
+            [(EngineKind::Wslc, 2, 1)],
+            "0.1.0's scan, filled in"
+        );
+
+        // The same size and time: the totals read before answer, without reading it again.
+        let was = fs::metadata(&docker).unwrap().modified().unwrap();
+        fs::write(&docker, vec![b'x'; joined.len()]).unwrap();
+        fs::File::options().write(true).open(&docker).unwrap().set_modified(was).unwrap();
+        assert_eq!(reports(&data, EngineKind::Docker).len(), 1);
+        saved_scan(&docker, &vec![b'x'; joined.len()], 30);
+        assert!(reports(&data, EngineKind::Docker).is_empty(), "a file that changed is read again");
+        fs::remove_file(dir.join("wslc-alpine_3.20.json")).unwrap();
+        assert!(reports(&data, EngineKind::Wslc).is_empty(), "a scan removed since leaves the list");
+        let _ = fs::remove_dir_all(&data);
     }
 
     fn finding(id: &str, package: &str, severity: Severity, fixed: Option<&str>) -> Vulnerability {

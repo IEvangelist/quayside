@@ -203,6 +203,47 @@ async fn without_an_engine_every_request_says_why() {
     assert_eq!(json_of(response).await["message"], "Quayside has no container engine selected.");
 }
 
+/// Counts the requests that said they may have changed the engine.
+#[derive(Default)]
+struct Changes(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl Cli for Changes {
+    async fn run(&self, _: Vec<String>) -> EngineResult<String> {
+        Ok(String::new())
+    }
+
+    fn changed(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A client's request that may change the engine ends the reuse of Quayside's container list
+/// (`engine::shared`), so the window's next list shows what it did; reading changes nothing.
+#[tokio::test]
+async fn a_request_that_may_change_the_engine_ends_the_lists_reuse_and_a_read_does_not() {
+    let changes = Arc::new(Changes::default());
+    let count = || changes.0.load(std::sync::atomic::Ordering::SeqCst);
+    let target = Arc::new(Target {
+        kind: EngineKind::Wslc,
+        generation: 1,
+        handler: Handler::Pass,
+        cli: changes.clone(),
+        connect: Arc::new(Arc::new(Daemon::default())),
+        session: wslc::Session::default(),
+        route: "test".into(),
+    });
+    let mut client = client(Ok(target)).await;
+    for path in ["/v1.44/_ping", "/v1.44/containers/json"] {
+        client.ready().await.unwrap();
+        client.send_request(request(Method::GET, path, None)).await.unwrap();
+    }
+    assert_eq!(count(), 0);
+    client.ready().await.unwrap();
+    let response = client.send_request(request(Method::POST, "/v1.44/volumes/create", Some(json!({"Name": "v"})))).await.unwrap();
+    assert_eq!((response.status(), count()), (StatusCode::CREATED, 1));
+}
+
 // ───────────── A client's trace context ─────────────
 
 /// Runs each engine command as a step of Quayside's own work, as the real CLI's calls record, so a

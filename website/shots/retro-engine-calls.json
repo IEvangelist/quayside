@@ -1,0 +1,9 @@
+[
+  {
+    "id": "engine-switcher-looking",
+    "alt": "The engine switcher open just after startup. WSL Containers, the engine last used, is in use and its containers already fill the page behind. Under its card, a dashed card with a spinner reads Looking for other engines…, and no engine is listed as missing from this PC. Add Remote Engine… and Check Again sit at the foot.",
+    "route": "?scenario=retro-engine-calls-slow-detection#/containers",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "/^Engine/" } }, { "wait": 400 }],
+    "settle": 600
+  }
+]

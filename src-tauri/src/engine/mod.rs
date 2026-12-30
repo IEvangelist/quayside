@@ -6,6 +6,7 @@ pub mod buildkit_history;
 pub mod cleanup;
 pub mod cli;
 pub mod compose;
+pub mod compose_cache;
 pub mod compose_merge;
 pub mod datadisk;
 pub mod debug;
@@ -31,6 +32,7 @@ pub mod registry;
 pub mod remote;
 pub mod resources;
 pub mod reset;
+pub mod shared;
 pub mod location;
 pub mod stoppable;
 pub mod versions;
@@ -424,6 +426,16 @@ pub async fn detect_here() -> Vec<Detection> {
     [wslc, docker, podman].into_iter().chain(apple).chain(windows).filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
 }
 
+/// The engines `detect_here` looks for, in the order it lists them.
+pub fn looked_for_here() -> Vec<EngineKind> {
+    let windows = shown_here().any(|kind| kind == EngineKind::WindowsContainers);
+    [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple]
+        .into_iter()
+        .filter(|kind| EngineKind::HERE.contains(kind))
+        .chain(windows.then_some(EngineKind::WindowsContainers))
+        .collect()
+}
+
 /// The oldest version of each engine Quayside supports.
 pub fn minimum_version(kind: EngineKind) -> &'static str {
     match kind {
@@ -611,13 +623,25 @@ impl Backend {
         }
     }
 
+    /// The engine's containers. Callers who ask at once, or within two seconds of a list arriving,
+    /// share one list, until something changes the engine (`shared`).
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         Ok(self.containers_in_pods().await?.0)
+    }
+
+    /// The containers as they are now, from a list that starts after this call. For a caller that
+    /// changed the engine in a way Quayside doesn't see, or uses the list to wake the engine.
+    pub async fn fresh_containers(&self) -> EngineResult<Vec<Container>> {
+        Ok(shared::containers(self, true, self.list_containers()).await?.0)
     }
 
     /// The containers, and the Podman pod each one is in by container ID, from the one listing:
     /// `podman ps` names a container's pod, so there's no call per pod or per container.
     pub async fn containers_in_pods(&self) -> EngineResult<(Vec<Container>, HashMap<String, PodOf>)> {
+        shared::containers(self, false, self.list_containers()).await
+    }
+
+    async fn list_containers(&self) -> EngineResult<shared::Listing> {
         let out = self.read(self.args_list(ObjectType::Container), remote::reads::Read::Containers).await?;
         let (mut list, pods) = listed_containers(self.kind, &out);
         if self.kind == EngineKind::Wslc {

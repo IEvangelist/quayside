@@ -488,8 +488,13 @@ impl AppProvider for ComposeProvider<'_> {
             .into_iter()
             .map(|(name, f)| {
                 // A file named only by a container label is never opened from a network share;
-                // one the user opened (a recent) is theirs to open.
-                let loaded = f.file.as_deref().filter(|file| f.recent_file.as_deref() == Some(*file) || crate::mounts::may_touch(file)).map(|file| compose::load(Path::new(file)));
+                // one the user opened (a recent) is theirs to open. Each is parsed again only
+                // once one of its files changes.
+                let loaded = f
+                    .file
+                    .as_deref()
+                    .filter(|file| f.recent_file.as_deref() == Some(*file) || crate::mounts::may_touch(file))
+                    .map(|file| crate::engine::compose_cache::load(Path::new(file)));
                 // A remembered file that's gone, with nothing created from it, is all that's left of the app.
                 let missing = f.from_recent && f.containers.is_empty() && matches!(loaded, Some(Err(_)));
                 let project = loaded.and_then(Result::ok);

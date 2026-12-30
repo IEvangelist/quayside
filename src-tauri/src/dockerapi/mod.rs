@@ -91,6 +91,10 @@ pub trait Cli: Send + Sync {
     fn folders_reach(&self) -> bool {
         true
     }
+
+    /// A client's request may have changed the engine, so a container list from before it is too
+    /// old to share (`engine::shared`).
+    fn changed(&self) {}
 }
 
 #[async_trait::async_trait]
@@ -105,6 +109,10 @@ impl Cli for Backend {
 
     fn folders_reach(&self) -> bool {
         crate::engine::proxy::containers::folders_reach(self)
+    }
+
+    fn changed(&self) {
+        crate::engine::shared::changed(self);
     }
 }
 
@@ -398,8 +406,8 @@ async fn serve_apple() {
     }
 }
 
-/// Called when the selected engine changes: the next connection reaches the new engine, and its
-/// ready connections are opened now so the first client doesn't wait.
+/// Called when the selected engine changes: the next connection reaches the new engine. Its
+/// connections open when a client first connects (`upstream::Pool`).
 pub fn engine_changed(app: &AppHandle) {
     let Some(api) = app.try_state::<DockerApi>() else { return };
     // A resting engine gets its connections when a client wakes it, not now, which would wake it.
@@ -439,8 +447,7 @@ async fn target(app: &AppHandle) -> Result<Arc<Target>, String> {
 }
 
 impl Target {
-    /// The target for an engine, with its connections opened ahead of the first client. Apple's
-    /// containers have no daemon to connect to.
+    /// The target for an engine. Apple's containers have no daemon to connect to.
     pub async fn new(backend: Backend, generation: u64) -> Result<(Arc<Target>, Option<Arc<upstream::Pool>>), String> {
         if backend.kind == EngineKind::Apple {
             let exe = crate::engine::apple::cli().ok_or("Apple's container CLI isn't installed. Get it from https://github.com/apple/container/releases.")?;
@@ -448,7 +455,6 @@ impl Target {
         }
         let route = upstream::route_for(&backend).await.map_err(|e| format!("Quayside can't reach {}'s API: {e}", backend.kind.display_name()))?;
         let pool = upstream::Pool::new(route.clone());
-        pool.refill();
         let handler = match backend.kind {
             EngineKind::Wslc => Handler::Wslc,
             EngineKind::Docker if backend.in_wsl() => Handler::DockerInWsl,
@@ -522,7 +528,7 @@ pub fn shut_down(app: &AppHandle) {
 }
 
 /// While the engine rests, keeps no connections to it ready, since each would hold it up; once
-/// it's awake, readies them again (`upstream::Pool::rest`).
+/// it's awake, readies them again if a client has connected (`upstream::Pool::rest`).
 pub(crate) fn rest_connections(app: &AppHandle, resting: bool) {
     let Some(api) = app.try_state::<DockerApi>() else { return };
     let pool = api.inner.lock_safe().pool.clone();

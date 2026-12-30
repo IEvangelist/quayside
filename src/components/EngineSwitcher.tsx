@@ -251,7 +251,7 @@ export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; ton
 }
 
 export function EngineSwitcher() {
-  const { engines, active, activeInfo, connected, refresh, remote, remotes } = useEngine();
+  const { engines, detecting, active, activeInfo, connected, refresh, remote, remotes } = useEngine();
   const { notify } = useActivity();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -320,7 +320,13 @@ export function EngineSwitcher() {
             {engines.map((info) => (
               <EngineCard key={info.kind} info={info} isCurrent={!remote && active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
             ))}
-            {enginesElsewhere(engines).map((e) => (
+            {detecting && (
+              <li className="engine-card2" data-looking="">
+                <LoaderCircle size={20} className="pull-spinner" aria-hidden="true" />
+                {t("engineSwitcher.list.looking", "Looking for other engines…")}
+              </li>
+            )}
+            {enginesElsewhere(engines, detecting).map((e) => (
               <li key={e.kind} className="engine-card2" data-elsewhere="" aria-disabled="true">
                 <EngineGlyph kind={e.kind} size={40} />
                 <span className="engine-card2-text">

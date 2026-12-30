@@ -1093,6 +1093,18 @@ fn last_egress(dir: &Path, id: &str) -> u64 {
     flight::read(dir, id).iter().rev().find_map(|e| if let Event::Egress { at_ms, .. } = e { Some(*at_ms) } else { None }).unwrap_or(0)
 }
 
+/// The saved sandboxes running on the engine in use, or None when its containers couldn't be read
+/// and its recordings stay as they are. An engine none of them is on isn't asked at all.
+async fn running_on(backend: Option<&Backend>, saved: &[Sandbox]) -> Option<Vec<Sandbox>> {
+    let Some(b) = backend else { return Some(Vec::new()) };
+    let here: Vec<&Sandbox> = saved.iter().filter(|s| !s.is_microvm() && s.engine == b.kind).collect();
+    if here.is_empty() {
+        return Some(Vec::new());
+    }
+    let containers = b.containers().await.ok()?;
+    Some(here.into_iter().filter(|s| containers.iter().any(|c| c.name == container_name(&s.id) && c.state == ContainerState::Running)).cloned().collect())
+}
+
 async fn reconcile() {
     let Some(app) = APP.get() else { return };
     let Some(state) = app.try_state::<AppState>() else { return };
@@ -1101,21 +1113,7 @@ async fn reconcile() {
     let saved = load(&dir);
     // A microVM runs whichever engine Quayside uses, or none.
     let vms: Vec<Sandbox> = saved.iter().filter(|s| s.is_microvm() && microvm::running(&s.id)).cloned().collect();
-    // What runs on the engine, or None when its containers couldn't be read and its recordings stay as they are.
-    let on_engine: Option<Vec<Sandbox>> = match &backend {
-        None => Some(Vec::new()),
-        Some(b) => match b.containers().await {
-            Ok(containers) => Some(
-                saved
-                    .iter()
-                    .filter(|s| !s.is_microvm() && s.engine == b.kind)
-                    .filter(|s| containers.iter().any(|c| c.name == container_name(&s.id) && c.state == ContainerState::Running))
-                    .cloned()
-                    .collect(),
-            ),
-            Err(_) => None,
-        },
-    };
+    let on_engine = running_on(backend.as_ref(), &saved).await;
     let mut start = Vec::new();
     {
         let mut rt = RUNTIME.lock_safe();
@@ -1206,6 +1204,19 @@ mod tests {
 
     fn open() -> Sandbox {
         Sandbox { network: Network::Allow { hosts: vec!["github.com".into(), "*.npmjs.org".into()] }, ..sandbox() }
+    }
+
+    #[tokio::test]
+    async fn an_engine_no_saved_sandbox_is_on_isnt_asked_for_its_containers() {
+        use crate::engine::model::EngineKind;
+        // Asking a program that isn't there for its containers fails, which reads as None.
+        let docker = Backend { kind: EngineKind::Docker, exe: "quayside-no-such-engine".into(), prefix: Vec::new() };
+        let on_podman = Sandbox { engine: EngineKind::Podman, ..sandbox() };
+        assert_eq!(running_on(Some(&docker), &[on_podman]).await.map(|l| l.len()), Some(0), "selecting Docker Engine lists nothing for Podman's sandboxes");
+        assert_eq!(running_on(Some(&docker), &[]).await.map(|l| l.len()), Some(0));
+        assert_eq!(running_on(None, &[open()]).await.map(|l| l.len()), Some(0));
+        let on_docker = Sandbox { engine: EngineKind::Docker, ..sandbox() };
+        assert!(running_on(Some(&docker), &[on_docker]).await.is_none(), "a sandbox on the engine needs its containers");
     }
 
     #[test]

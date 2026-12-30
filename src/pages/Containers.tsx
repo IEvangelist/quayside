@@ -21,6 +21,7 @@ import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainerPending, useContainers, useRemove, useStats } from "../lib/queries";
 import { useCleanup } from "../lib/cleanup";
+import { MAIN_LIST } from "../lib/queryDefaults";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
@@ -380,7 +381,7 @@ function useCollapsed() {
 
 export function ContainersPage() {
   const t = useT();
-  const { data, isPending, error, refetch, isRefetching } = useContainers();
+  const { data, isPending, error, refetch, isRefetching } = useContainers(MAIN_LIST);
   const anyRunning = (data ?? []).some((c) => c.state === "running");
   const stats = useStats(anyRunning);
   const commands = useContainerCommands();

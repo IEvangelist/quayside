@@ -7,6 +7,7 @@ import { call, supportOf, type Container, type ContainerState, type EngineInfo, 
 import { useActiveKind, useEngine } from "./engine";
 import type { Endpoint, Probe } from "./endpoints";
 import { t } from "./i18n";
+import { MAIN_LIST } from "./queryDefaults";
 
 /**
  * Pods, Kubernetes YAML, Quadlet units, secrets, and checkpoint and restore for Podman
@@ -530,7 +531,8 @@ export function usePods({ poll = false, enabled = true }: { poll?: boolean; enab
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
   const on = podmanSupport(activeInfo, "pods").ok;
-  return useQuery({ queryKey: [engine, "pods"], queryFn: () => podmanApi.pods(engine), enabled: on && enabled, staleTime: 5_000, refetchInterval: poll ? POD_POLL : false });
+  // Polled, it's the Pods page's own list.
+  return useQuery({ queryKey: [engine, "pods"], queryFn: () => podmanApi.pods(engine), enabled: on && enabled, staleTime: 5_000, refetchInterval: poll ? POD_POLL : false, ...(poll ? MAIN_LIST : {}) });
 }
 
 export function usePod(name: string) {

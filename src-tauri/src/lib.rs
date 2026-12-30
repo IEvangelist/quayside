@@ -278,6 +278,7 @@ pub fn run() {
         .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::engines_bootstrap,
+            commands::engines_found,
             commands::engines_detect,
             commands::engine_select,
             commands::engine_prepare,

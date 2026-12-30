@@ -75,7 +75,9 @@ fn list(req: Request) -> BoxFuture<Result<Value, Failure>> {
         // Started from a terminal, Quayside may not have connected yet: connect to the engine chosen
         // before, as its window would, so the list says which one is in use.
         let engines = if req.state().active().is_none() && req.state().saved_engine().is_some() {
-            crate::commands::engines_bootstrap(req.app.clone(), req.state(), Caller::current()).await?.engines
+            let picked = crate::commands::engines_bootstrap(req.app.clone(), req.state(), Caller::current()).await?;
+            // The engine in use answered first; the list names every engine.
+            if picked.detecting { crate::commands::found().await } else { picked.engines }
         } else {
             crate::commands::engines_detect(req.state(), Caller::current()).await?
         };

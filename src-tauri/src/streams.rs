@@ -116,6 +116,7 @@ where
     let _live = live();
     let started = crate::telemetry::start();
     let result = stream_lines_untimed(exe, args, None, input, cancel, on_signal).await;
+    crate::engine::shared::ran(exe, args);
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }
@@ -128,6 +129,7 @@ where
     let _live = live();
     let started = crate::telemetry::start();
     let result = stream_lines_untimed(exe, args, Some(cwd), None, cancel, on_signal).await;
+    crate::engine::shared::ran(exe, args);
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
     result
 }
@@ -255,11 +257,16 @@ pub struct ConnectionChange {
 pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: CancellationToken) {
     tauri::async_runtime::spawn(async move {
         let mut backoff = 1u64;
+        let mut first = true;
         loop {
             let started = Instant::now();
             let args = backend.args_events();
             let result = stream_lines(&backend.exe, &args, cancel.clone(), |signal| match signal {
                 Signal::Started => {
+                    // What changed while the stream was down sent no event, so a list from then is too old.
+                    if !std::mem::take(&mut first) {
+                        crate::engine::shared::changed(&backend);
+                    }
                     crate::engine::debug::on_connected(&app, &backend);
                     crate::timeline::following(backend.kind);
                     crate::logalerts::on_connected(&backend);
@@ -268,6 +275,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                 }
                 Signal::Line { stderr: false, text } => {
                     if let Some(event) = backend.parse_event(&text, generation) {
+                        crate::engine::shared::changed(&backend);
                         crate::saver::on_engine_event(&event);
                         crate::watch::on_engine_event(&app, &event);
                         crate::cloudnet::on_engine_event(&app, &event);

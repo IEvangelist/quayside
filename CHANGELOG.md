@@ -14,6 +14,12 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 **Update and Recreate** and **Roll Back** put a container back on an empty anonymous volume and without its GPUs, devices, network aliases, host name and other settings, though the question before them said they kept its settings and volumes. A container recreated on its own now gets everything it was created with and mounts the same anonymous volumes, so a database run without `-v` keeps its data. The container Quayside puts back when a new one won't start gets the same. Compose services that Apply Changes recreates keep their anonymous volumes too, as `docker compose up` does.
 
 Before you take an update, the image's Updates tab lists the containers it recreates, with any setting a container can't keep, such as `--publish-all` or a fixed address. A sandbox stays on the image you reviewed. The question before the update lists them too.
+### Other changes
+
+- At startup, Quayside shows the engine you use as soon as it answers, rather than waiting until it has looked for every engine on the computer. The others join the engine switcher when they answer, and until then the switcher says Quayside is still looking for them.
+- Coming back to Quayside's window no longer reads every list again. The page you're on reads its own list once it's 30 seconds old, so what you changed in a terminal still shows.
+- Apps and Sandboxes start about half as many container lists, since lists asked for at the same moment share one answer. A container that keeps restarting has the list read every 10 seconds after its first 30, rather than every 2.
+- Quayside asks up to four WSL distros at once when it looks for Docker Engine in them. The Apps list parses a compose file again only when it changes, the Security page reads only each scan's totals, and the Docker API endpoint starts its connections to the engine when the first client connects.
 
 ### Other fixes
 
