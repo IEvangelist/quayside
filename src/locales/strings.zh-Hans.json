@@ -101,6 +101,9 @@
 		"layers": {
 			"bytes": "{{current}} / {{total}}"
 		},
+		"notice": {
+			"gone": "{{action}}已不再适用。"
+		},
 		"panel": {
 			"clearFinished": "清除已完成",
 			"clearNotifications": "清除通知",
@@ -3747,6 +3750,8 @@
 				"one": "删除 {{count}} 个容器",
 				"other": "删除 {{count}} 个容器"
 			},
+			"removeItems": "容器",
+			"removeLead": "正在运行的容器会先停止。每个容器的可写层都会被删除；命名卷和镜像会保留。",
 			"removeTitle": {
 				"one": "删除 {{count}} 个容器？",
 				"other": "删除 {{count}} 个容器？"
@@ -4901,6 +4906,21 @@
 			"componentStack": "组件堆栈："
 		},
 		"whatQuaysideDoingUnder": "Quayside 在后台执行的操作：每个引擎命令、注册表请求和应用调用，及其用时和结果。除非你将其发送到 OpenTelemetry 收集器，否则这些数据会保留在此电脑上。"
+	},
+	"dialogs": {
+		"confirm": {
+			"builtIn": "内置，因此会保留",
+			"cluster": "没有它，Quayside 的 Kubernetes 集群将无法启动",
+			"inUse": "正被 {{containers}} 使用，因此会保留",
+			"inUseCount": {
+				"one": "正被 {{count}} 个容器使用，因此会保留",
+				"other": "正被 {{count}} 个容器使用，因此会保留"
+			},
+			"names": {
+				"more": "{{names}} 以及另外 {{count}} 个"
+			},
+			"pinned": "已固定，因此会保留"
+		}
 	},
 	"dictation": {
 		"mic": {
@@ -7595,6 +7615,7 @@
 			"networks": "网络"
 		},
 		"toolbar": {
+			"actual": "实际大小",
 			"actualTooltip": "实际大小 ({{key}})",
 			"export": "导出",
 			"exportLabel": "导出 {{label}}",
@@ -7982,6 +8003,7 @@
 			"submit": "添加标记",
 			"title": "标记镜像"
 		},
+		"tagGone": "标记…仅在显示此通知的页面上可用。请从镜像页面标记 {{reference}}。",
 		"tagged": "已标记为 {{reference}}",
 		"viewImages": "查看镜像"
 	},
@@ -8606,6 +8628,18 @@
 					"one": "已删除 {{count}} 个镜像",
 					"other": "已删除 {{count}} 个镜像"
 				},
+				"items": "镜像",
+				"lead": {
+					"one": "该镜像将被删除。你以后可以重新拉取它。",
+					"other": "这些镜像将被删除。你以后可以重新拉取它们。"
+				},
+				"noneRemovable": {
+					"description": "已固定的镜像会保留，容器正在使用的镜像也会保留。请先取消固定，或删除那些容器。",
+					"title": {
+						"one": "无法删除该镜像",
+						"other": "这些镜像都无法删除"
+					}
+				},
 				"partial": {
 					"one": "已删除 {{count}} 个镜像中的 {{removed}} 个",
 					"other": "已删除 {{count}} 个镜像中的 {{removed}} 个"
@@ -8633,7 +8667,9 @@
 				"confirmTitle": {
 					"one": "更新 {{count}} 个镜像？",
 					"other": "更新 {{count}} 个镜像？"
-				}
+				},
+				"items": "镜像",
+				"lead": "Quayside 会拉取每个新镜像，并将之前的镜像保留 7 天，以便你回滚。在你从每个镜像的更新选项卡重新创建容器之前，容器会继续使用当前镜像运行。"
 			}
 		},
 		"check": {
@@ -9885,7 +9921,9 @@
 		"tree": {
 			"failed": "无法显示这些文件",
 			"history": "历史记录（H）",
-			"keys": "按 H 查看所选路径的历史记录。"
+			"historyAlt": "历史记录（{{key}}）",
+			"keys": "按 H 查看所选路径的历史记录。",
+			"keysAlt": "按 {{key}} 查看所选路径的历史记录。"
 		}
 	},
 	"layerRead": {
@@ -9953,6 +9991,49 @@
 			"unchanged": "已再次复制"
 		}
 	},
+	"leftovers": {
+		"networks": {
+			"prune": {
+				"body": {
+					"one": "将删除 {{names}}：没有任何正在运行或已停止的容器连接到它。内置网络以及 Quayside 的 Kubernetes 集群的组成部分会保留。",
+					"other": "将删除 {{names}}：没有任何正在运行或已停止的容器连接到它们。内置网络以及 Quayside 的 Kubernetes 集群的组成部分会保留。"
+				},
+				"confirm": {
+					"one": "删除 {{count}} 个网络",
+					"other": "删除 {{count}} 个网络"
+				}
+			}
+		},
+		"open": {
+			"app": "打开应用",
+			"cluster": "打开 Kubernetes",
+			"container": "打开容器"
+		},
+		"origin": {
+			"anonymous": "匿名",
+			"anonymousOf": "匿名，由 {{container}} 创建",
+			"appNetwork": "应用 {{app}} 的网络",
+			"appVolume": "应用 {{app}} 的卷",
+			"cluster": "Quayside 的 Kubernetes 集群的一部分",
+			"noContainers": "所属应用没有容器"
+		},
+		"remove": {
+			"clusterNetwork": "Quayside 的 Kubernetes 集群使用此网络。没有它，集群将无法启动。",
+			"clusterVolume": "Quayside 的 Kubernetes 集群使用此卷。没有它，集群将无法启动。"
+		},
+		"volumes": {
+			"prune": {
+				"body": {
+					"one": "将删除未被任何容器使用的匿名卷 {{names}} 及其数据。命名卷会保留，直到你将其删除。此操作无法撤消。",
+					"other": "将删除未被任何容器使用的匿名卷 {{names}} 及其数据。命名卷会保留，直到你将其删除。此操作无法撤消。"
+				},
+				"confirm": {
+					"one": "删除 {{count}} 个卷",
+					"other": "删除 {{count}} 个卷"
+				}
+			}
+		}
+	},
 	"list": {
 		"columnMenu": {
 			"any": "列",
@@ -9969,6 +10050,19 @@
 	"listStates": {
 		"clearFilters": "清除筛选器",
 		"retry": "重试"
+	},
+	"liveUpdates": {
+		"enginesPaused": "已于 {{time}} 暂停。在你恢复之前，Quayside 不会自行读取任何引擎。",
+		"pause": "暂停实时更新",
+		"paused": "实时更新已暂停",
+		"pausedSaid": "实时更新已暂停。在你恢复之前，列表和图表会保持现状。",
+		"pausedSince": "已于 {{time}} 暂停。在你恢复之前，列表和图表会保持当时的状态。",
+		"resume": "恢复实时更新",
+		"resumeShort": "恢复",
+		"resumed": "实时更新已恢复。",
+		"statsPaused": "已于 {{time}} 暂停。图表显示截至那时采样的数据。",
+		"statsPausedBody": "恢复实时更新即可查看实时 CPU、内存和网络使用情况。",
+		"statsPausedTitle": "实时更新已暂停"
 	},
 	"localDomains": {
 		"authorityStep": {
@@ -13420,6 +13514,7 @@
 			"networks": "转到网络",
 			"pods": "转到 Pod",
 			"ports": "转到端口",
+			"sandboxes": "转到沙盒",
 			"secrets": "转到机密",
 			"security": "转到安全性",
 			"settings": "打开设置",
@@ -13427,7 +13522,8 @@
 			"templates": "转到模板",
 			"tests": "转到测试",
 			"units": "转到 systemd 单元",
-			"volumes": "转到卷"
+			"volumes": "转到卷",
+			"windowsContainers": "转到 Windows 容器"
 		},
 		"kubeCluster": {
 			"start": "启动 Quayside 的集群"
@@ -13441,6 +13537,10 @@
 		},
 		"list": {
 			"label": "命令"
+		},
+		"liveUpdates": {
+			"pause": "暂停实时更新",
+			"resume": "恢复实时更新"
 		},
 		"noResults": {
 			"filters": "没有与这些筛选器匹配的命令。",
@@ -14364,7 +14464,8 @@
 			"failed": "无法撤消更改",
 			"hint": "撤消会将 {{file}} 恢复原样，除非此后它又在别处被改动过。",
 			"label": "撤消"
-		}
+		},
+		"undoGone": "此更改已无法在此处撤消：它已被撤消，或 Quayside 此后又更改了该文件。"
 	},
 	"portabilityView": {
 		"counts": {
@@ -15363,13 +15464,43 @@
 				"none": "无网络"
 			},
 			"builtIn": "内置",
+			"bulkRemove": {
+				"confirm": {
+					"one": "删除 {{count}} 个网络",
+					"other": "删除 {{count}} 个网络"
+				},
+				"done": {
+					"one": "已删除 {{count}} 个网络",
+					"other": "已删除 {{count}} 个网络"
+				},
+				"items": "网络",
+				"label": "删除…",
+				"lead": {
+					"one": "该网络将被删除。在你重新创建它之前，容器无法再加入该网络。",
+					"other": "这些网络将被删除。在你重新创建之前，容器无法再加入其中任何一个。"
+				},
+				"noneRemovable": {
+					"one": "无法删除该网络",
+					"other": "这些网络都无法删除"
+				},
+				"noneRemovableHint": "内置网络会保留，有容器连接的网络也会保留。",
+				"partial": {
+					"one": "已删除 {{count}} 个网络中的 {{removed}} 个",
+					"other": "已删除 {{count}} 个网络中的 {{removed}} 个"
+				},
+				"title": {
+					"one": "删除 {{count}} 个网络？",
+					"other": "删除 {{count}} 个网络？"
+				}
+			},
 			"columns": {
 				"access": "访问",
 				"actions": "操作",
 				"created": "创建时间",
 				"driver": "驱动程序",
 				"id": "ID",
-				"name": "名称"
+				"name": "名称",
+				"select": "选择"
 			},
 			"copied": "已复制网络名称",
 			"count": {
@@ -15413,8 +15544,10 @@
 			"row": {
 				"actions": "{{name}} 的操作",
 				"more": "{{name}} 的更多操作",
+				"select": "选择 {{name}}",
 				"view": "查看 {{name}} 的详细信息"
 			},
+			"selectAll": "选择所有网络",
 			"table": "网络",
 			"title": "网络",
 			"trace": "跟踪请求…",
@@ -15426,6 +15559,11 @@
 		},
 		"volumes": {
 			"bulkDelete": {
+				"allInUse": {
+					"one": "该卷正在使用中，因此无法删除",
+					"other": "这些卷都在使用中，因此均无法删除"
+				},
+				"allInUseHint": "请先删除使用它们的容器。",
 				"confirm": {
 					"one": "删除 {{count}} 个卷",
 					"other": "删除 {{count}} 个卷"
@@ -15434,7 +15572,12 @@
 					"one": "已删除 {{count}} 个卷",
 					"other": "已删除 {{count}} 个卷"
 				},
+				"items": "卷",
 				"label": "删除…",
+				"lead": {
+					"one": "此卷中的所有数据将被删除。此操作无法撤消。",
+					"other": "这些卷中的所有数据将被删除。此操作无法撤消。"
+				},
 				"more": "{{names}}，以及另外 {{count}} 个",
 				"partial": {
 					"one": "已删除 {{count}} 个卷中的 {{deleted}} 个",
@@ -16852,6 +16995,10 @@
 				"one": "所选 {{count}} 个镜像的操作",
 				"other": "所选 {{count}} 个镜像的操作"
 			},
+			"network": {
+				"one": "所选 {{count}} 个网络的操作",
+				"other": "所选 {{count}} 个网络的操作"
+			},
 			"volume": {
 				"one": "所选 {{count}} 个卷的操作",
 				"other": "所选 {{count}} 个卷的操作"
@@ -16867,6 +17014,10 @@
 			"image": {
 				"one": "已选择 {{count}} 个镜像",
 				"other": "已选择 {{count}} 个镜像"
+			},
+			"network": {
+				"one": "已选择 {{count}} 个网络",
+				"other": "已选择 {{count}} 个网络"
 			},
 			"volume": {
 				"one": "已选择 {{count}} 个卷",
@@ -16973,8 +17124,8 @@
 			},
 			"motion": {
 				"hint": {
-					"other": "减少会关闭过渡效果和加载动画。系统会跟随 {{os}} 的减弱动态效果设置。",
-					"windows": "减少会关闭过渡效果和加载动画。系统会跟随 {{os}} 的动画效果设置。"
+					"other": "减少会关闭过渡效果、加载动画和终端的闪烁光标。系统会跟随 {{os}} 的减弱动态效果设置。",
+					"windows": "减少会关闭过渡效果、加载动画和终端的闪烁光标。系统会跟随 {{os}} 的动画效果设置。"
 				},
 				"keywords": "动画 减少 辅助功能",
 				"label": "动态效果",
@@ -17165,6 +17316,11 @@
 		"keyboard": {
 			"shortcut": {
 				"keywords": "快捷方式 热键"
+			},
+			"singleKeys": {
+				"hint": "无需 Ctrl 或 Alt 即可生效的按键：? 显示快捷方式，[ 和 ] 在文件之间切换，H 在镜像的层中显示路径的历史记录，以及 +、-、0 和 1 缩放关系图。如果你使用语音输入或容易误按按键，请将其关闭。{{help}} 仍会显示快捷方式，{{history}} 仍会显示路径的历史记录。",
+				"keywords": "字符 语音 声音 听写 误按",
+				"label": "单键快捷方式"
 			},
 			"title": "键盘"
 		},
@@ -17983,6 +18139,8 @@
 			"goTo": "转到"
 		},
 		"groups": "快捷方式",
+		"hintOff": "在任意位置按 {{key}} 即可打开此列表。单键快捷方式已在{{#settings}}设置 > 键盘{{/settings}}中关闭。",
+		"hintOn": "在任意位置按 {{key}} 即可打开此列表。可在{{#settings}}设置 > 键盘{{/settings}}中关闭单键快捷方式。",
 		"noResults": {
 			"filters": "没有与这些筛选器匹配的快捷方式。",
 			"query": "没有与“{{query}}”匹配的快捷方式。"
@@ -18188,8 +18346,8 @@
 		"used": "已用 {{size}}",
 		"volumes": {
 			"active": "{{count}} 个使用中",
-			"confirmBody": "未被任何容器使用的卷及其所有数据都将被删除。此操作无法撤消。",
-			"confirmTitle": "删除所有未使用的卷？",
+			"confirmBody": "未被任何容器使用的匿名卷及其数据都将被删除。命名卷会保留，直到你将其删除。此操作无法撤消。",
+			"confirmTitle": "删除所有未使用的匿名卷？",
 			"count": {
 				"one": "{{count}} 个卷",
 				"other": "{{count}} 个卷"
@@ -18928,6 +19086,18 @@
 			"openFailed": "无法打开跟踪"
 		}
 	},
+	"timeLimit": {
+		"added": "已延长 2 分钟。到 {{time}} 时将视为拒绝。",
+		"hint": "延长时间会再给你 2 分钟来决定。",
+		"last": "此请求已获得所有可延长的时间。",
+		"left": {
+			"one": "还剩 {{count}} 秒，之后将视为拒绝",
+			"other": "还剩 {{count}} 秒，之后将视为拒绝"
+		},
+		"moreTime": "延长时间",
+		"spoken": "还剩不到 {{seconds}} 秒，之后将视为拒绝。延长时间会再给它 2 分钟。",
+		"spokenLast": "还剩不到 {{seconds}} 秒，之后将视为拒绝。无法再延长时间。"
+	},
 	"timeline": {
 		"actorHint": {
 			"agent": "{{agent}} 在你允许后，通过 Quayside 的 MCP 服务器执行了此操作。",
@@ -19231,6 +19401,31 @@
 			"minimize": "最小化",
 			"restore": "还原"
 		}
+	},
+	"titles": {
+		"app": "应用",
+		"bake": "Bake",
+		"build": "构建",
+		"compatibility": "引擎兼容性",
+		"composeToKube": "为 Kubernetes 预览",
+		"container": "容器",
+		"containerize": "容器化",
+		"devContainer": "开发容器",
+		"dockerfile": "Dockerfile",
+		"extension": "扩展",
+		"image": "镜像",
+		"imageFiles": "镜像文件",
+		"kubeApp": "Kubernetes 应用",
+		"machine": "机器",
+		"manifest": "清单",
+		"mcpServer": "MCP 服务器",
+		"move": "移到另一个引擎",
+		"network": "网络",
+		"pod": "Pod",
+		"repository": "存储库",
+		"sandbox": "沙盒",
+		"testSession": "测试会话",
+		"volume": "卷"
 	},
 	"toasts": {
 		"dismiss": "关闭通知"
@@ -19816,6 +20011,7 @@
 		},
 		"saved": {
 			"body": "更改会在 WSL 重启后生效。",
+			"restartGone": "重启 WSL…仅在你保存 .wslconfig 的页面上可用。请再次打开该页面以重启 WSL。",
 			"title": "已保存 .wslconfig"
 		}
 	},

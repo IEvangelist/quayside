@@ -101,6 +101,9 @@
 		"layers": {
 			"bytes": "{{current}} de {{total}}"
 		},
+		"notice": {
+			"gone": "{{action}} ya no se aplica."
+		},
 		"panel": {
 			"clearFinished": "Borrar finalizadas",
 			"clearNotifications": "Borrar notificaciones",
@@ -3747,6 +3750,8 @@
 				"one": "Quitar {{count}} contenedor",
 				"other": "Quitar {{count}} contenedores"
 			},
+			"removeItems": "Contenedores",
+			"removeLead": "Los que están en ejecución se detienen primero. Se elimina la capa grabable de cada contenedor; los volúmenes con nombre y las imágenes se conservan.",
 			"removeTitle": {
 				"one": "¿Quitar {{count}} contenedor?",
 				"other": "¿Quitar {{count}} contenedores?"
@@ -4901,6 +4906,21 @@
 			"componentStack": "Pila de componentes:"
 		},
 		"whatQuaysideDoingUnder": "Lo que Quayside hace internamente: cada comando del motor, solicitud al registro y llamada de la aplicación, cuánto tardó y cómo terminó. Se queda en este equipo a menos que lo envíes a un recopilador de OpenTelemetry."
+	},
+	"dialogs": {
+		"confirm": {
+			"builtIn": "Integrada, así que se conserva",
+			"cluster": "El clúster de Kubernetes de Quayside no puede iniciarse sin esto",
+			"inUse": "En uso por {{containers}}, así que se conserva",
+			"inUseCount": {
+				"one": "En uso por {{count}} contenedor, así que se conserva",
+				"other": "En uso por {{count}} contenedores, así que se conserva"
+			},
+			"names": {
+				"more": "{{names}} y {{count}} más"
+			},
+			"pinned": "Anclada, así que se conserva"
+		}
 	},
 	"dictation": {
 		"mic": {
@@ -7595,6 +7615,7 @@
 			"networks": "Redes"
 		},
 		"toolbar": {
+			"actual": "Tamaño real",
 			"actualTooltip": "Tamaño real ({{key}})",
 			"export": "Exportar",
 			"exportLabel": "Exportar {{label}}",
@@ -7982,6 +8003,7 @@
 			"submit": "Agregar etiqueta",
 			"title": "Etiquetar una imagen"
 		},
+		"tagGone": "Etiquetar… solo funciona en la página que mostró esto. Etiqueta {{reference}} desde Imágenes.",
 		"tagged": "Se etiquetó como {{reference}}",
 		"viewImages": "Ver imágenes"
 	},
@@ -8606,6 +8628,18 @@
 					"one": "Se quitó {{count}} imagen",
 					"other": "Se quitaron {{count}} imágenes"
 				},
+				"items": "Imágenes",
+				"lead": {
+					"one": "Se elimina la imagen. Puedes volver a extraerla más tarde.",
+					"other": "Se eliminan estas imágenes. Puedes volver a extraerlas más tarde."
+				},
+				"noneRemovable": {
+					"description": "Las imágenes ancladas se conservan, igual que las que usa un contenedor. Primero desánclalas o quita esos contenedores.",
+					"title": {
+						"one": "Esa imagen no se puede quitar",
+						"other": "Ninguna de esas imágenes se puede quitar"
+					}
+				},
 				"partial": {
 					"one": "Se quitaron {{removed}} de {{count}} imagen",
 					"other": "Se quitaron {{removed}} de {{count}} imágenes"
@@ -8633,7 +8667,9 @@
 				"confirmTitle": {
 					"one": "¿Actualizar {{count}} imagen?",
 					"other": "¿Actualizar {{count}} imágenes?"
-				}
+				},
+				"items": "Imágenes",
+				"lead": "Quayside extrae cada imagen nueva y conserva la anterior durante 7 días para que puedas revertir. Los contenedores siguen ejecutándose con la imagen actual hasta que los vuelvas a crear desde la pestaña Actualizaciones de cada imagen."
 			}
 		},
 		"check": {
@@ -9885,7 +9921,9 @@
 		"tree": {
 			"failed": "No se pudieron mostrar estos archivos",
 			"history": "Historial (H)",
-			"keys": "Presiona H para ver el historial de la ruta seleccionada."
+			"historyAlt": "Historial ({{key}})",
+			"keys": "Presiona H para ver el historial de la ruta seleccionada.",
+			"keysAlt": "Presiona {{key}} para ver el historial de la ruta seleccionada."
 		}
 	},
 	"layerRead": {
@@ -9953,6 +9991,49 @@
 			"unchanged": "Copiado de nuevo"
 		}
 	},
+	"leftovers": {
+		"networks": {
+			"prune": {
+				"body": {
+					"one": "Quita {{names}}: no hay ningún contenedor en ella, ni en ejecución ni detenido. Las redes integradas y las partes del clúster de Kubernetes de Quayside se conservan.",
+					"other": "Quita {{names}}: no hay ningún contenedor en ellas, ni en ejecución ni detenido. Las redes integradas y las partes del clúster de Kubernetes de Quayside se conservan."
+				},
+				"confirm": {
+					"one": "Quitar {{count}} red",
+					"other": "Quitar {{count}} redes"
+				}
+			}
+		},
+		"open": {
+			"app": "Abrir aplicación",
+			"cluster": "Abrir Kubernetes",
+			"container": "Abrir contenedor"
+		},
+		"origin": {
+			"anonymous": "Anónimo",
+			"anonymousOf": "Anónimo, creado por {{container}}",
+			"appNetwork": "Red de la aplicación {{app}}",
+			"appVolume": "Volumen de la aplicación {{app}}",
+			"cluster": "Parte del clúster de Kubernetes de Quayside",
+			"noContainers": "Su aplicación no tiene contenedores"
+		},
+		"remove": {
+			"clusterNetwork": "El clúster de Kubernetes de Quayside usa esta red. Sin ella, el clúster no puede iniciarse.",
+			"clusterVolume": "El clúster de Kubernetes de Quayside usa este volumen. Sin él, el clúster no puede iniciarse."
+		},
+		"volumes": {
+			"prune": {
+				"body": {
+					"one": "Elimina {{names}}, un volumen anónimo que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer.",
+					"other": "Elimina {{names}}: volúmenes anónimos que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer."
+				},
+				"confirm": {
+					"one": "Eliminar {{count}} volumen",
+					"other": "Eliminar {{count}} volúmenes"
+				}
+			}
+		}
+	},
 	"list": {
 		"columnMenu": {
 			"any": "Columna",
@@ -9969,6 +10050,19 @@
 	"listStates": {
 		"clearFilters": "Borrar filtros",
 		"retry": "Reintentar"
+	},
+	"liveUpdates": {
+		"enginesPaused": "En pausa desde las {{time}}. Quayside no lee ningún motor por su cuenta hasta que reanudes.",
+		"pause": "Pausar actualizaciones en tiempo real",
+		"paused": "Actualizaciones en tiempo real en pausa",
+		"pausedSaid": "Se pausaron las actualizaciones en tiempo real. Las listas y los gráficos se quedan como están hasta que las reanudes.",
+		"pausedSince": "En pausa desde las {{time}}. Las listas y los gráficos se quedan como estaban hasta que reanudes.",
+		"resume": "Reanudar actualizaciones en tiempo real",
+		"resumeShort": "Reanudar",
+		"resumed": "Se reanudaron las actualizaciones en tiempo real.",
+		"statsPaused": "En pausa desde las {{time}}. Los gráficos muestran lo que se midió hasta entonces.",
+		"statsPausedBody": "Reanúdalas para ver el uso de CPU, memoria y red en tiempo real.",
+		"statsPausedTitle": "Las actualizaciones en tiempo real están en pausa"
 	},
 	"localDomains": {
 		"authorityStep": {
@@ -13420,6 +13514,7 @@
 			"networks": "Ir a Redes",
 			"pods": "Ir a Pods",
 			"ports": "Ir a Puertos",
+			"sandboxes": "Ir a Espacios aislados",
 			"secrets": "Ir a Secretos",
 			"security": "Ir a Seguridad",
 			"settings": "Abrir Configuración",
@@ -13427,7 +13522,8 @@
 			"templates": "Ir a Plantillas",
 			"tests": "Ir a Pruebas",
 			"units": "Ir a Unidades de systemd",
-			"volumes": "Ir a Volúmenes"
+			"volumes": "Ir a Volúmenes",
+			"windowsContainers": "Ir a Contenedores de Windows"
 		},
 		"kubeCluster": {
 			"start": "Iniciar el clúster de Quayside"
@@ -13441,6 +13537,10 @@
 		},
 		"list": {
 			"label": "Comandos"
+		},
+		"liveUpdates": {
+			"pause": "Pausar actualizaciones en tiempo real",
+			"resume": "Reanudar actualizaciones en tiempo real"
 		},
 		"noResults": {
 			"filters": "Ningún comando coincide con estos filtros.",
@@ -14364,7 +14464,8 @@
 			"failed": "No se pudo deshacer el cambio",
 			"hint": "Deshacer devuelve {{file}} a su estado anterior, salvo que otra cosa lo haya cambiado desde entonces.",
 			"label": "Deshacer"
-		}
+		},
+		"undoGone": "Este cambio ya no se puede deshacer aquí: ya se deshizo, o Quayside volvió a cambiar el archivo desde entonces."
 	},
 	"portabilityView": {
 		"counts": {
@@ -15364,13 +15465,43 @@
 				"none": "Sin red"
 			},
 			"builtIn": "Integrada",
+			"bulkRemove": {
+				"confirm": {
+					"one": "Quitar {{count}} red",
+					"other": "Quitar {{count}} redes"
+				},
+				"done": {
+					"one": "Se quitó {{count}} red",
+					"other": "Se quitaron {{count}} redes"
+				},
+				"items": "Redes",
+				"label": "Quitar…",
+				"lead": {
+					"one": "Se quita la red. Ningún contenedor puede unirse de nuevo a ella hasta que la crees otra vez.",
+					"other": "Se quitan estas redes. Ningún contenedor puede unirse de nuevo a una de ellas hasta que la crees otra vez."
+				},
+				"noneRemovable": {
+					"one": "Esa red no se puede quitar",
+					"other": "Ninguna de esas redes se puede quitar"
+				},
+				"noneRemovableHint": "Las redes integradas se conservan, igual que las que tienen un contenedor conectado.",
+				"partial": {
+					"one": "Se quitaron {{removed}} de {{count}} red",
+					"other": "Se quitaron {{removed}} de {{count}} redes"
+				},
+				"title": {
+					"one": "¿Quitar {{count}} red?",
+					"other": "¿Quitar {{count}} redes?"
+				}
+			},
 			"columns": {
 				"access": "Acceso",
 				"actions": "Acciones",
 				"created": "Creación",
 				"driver": "Controlador",
 				"id": "Id.",
-				"name": "Nombre"
+				"name": "Nombre",
+				"select": "Seleccionar"
 			},
 			"copied": "Nombre de red copiado",
 			"count": {
@@ -15414,8 +15545,10 @@
 			"row": {
 				"actions": "Acciones de {{name}}",
 				"more": "Más acciones de {{name}}",
+				"select": "Seleccionar {{name}}",
 				"view": "Ver detalles de {{name}}"
 			},
+			"selectAll": "Seleccionar todas las redes",
 			"table": "Redes",
 			"title": "Redes",
 			"trace": "Rastrear una solicitud…",
@@ -15427,6 +15560,11 @@
 		},
 		"volumes": {
 			"bulkDelete": {
+				"allInUse": {
+					"one": "Ese volumen está en uso, así que no se puede eliminar",
+					"other": "Todos esos volúmenes están en uso, así que no se puede eliminar ninguno"
+				},
+				"allInUseHint": "Primero quita los contenedores que los usan.",
 				"confirm": {
 					"one": "Eliminar {{count}} volumen",
 					"other": "Eliminar {{count}} volúmenes"
@@ -15435,7 +15573,12 @@
 					"one": "Se eliminó {{count}} volumen",
 					"other": "Se eliminaron {{count}} volúmenes"
 				},
+				"items": "Volúmenes",
 				"label": "Eliminar…",
+				"lead": {
+					"one": "Se eliminan todos los datos de este volumen. No se puede deshacer.",
+					"other": "Se eliminan todos los datos de estos volúmenes. No se puede deshacer."
+				},
 				"more": "{{names}} y {{count}} más",
 				"partial": {
 					"one": "Se eliminaron {{deleted}} de {{count}} volumen",
@@ -16853,6 +16996,10 @@
 				"one": "Acciones para {{count}} imagen seleccionada",
 				"other": "Acciones para {{count}} imágenes seleccionadas"
 			},
+			"network": {
+				"one": "Acciones para {{count}} red seleccionada",
+				"other": "Acciones para {{count}} redes seleccionadas"
+			},
 			"volume": {
 				"one": "Acciones para {{count}} volumen seleccionado",
 				"other": "Acciones para {{count}} volúmenes seleccionados"
@@ -16868,6 +17015,10 @@
 			"image": {
 				"one": "{{count}} imagen seleccionada",
 				"other": "{{count}} imágenes seleccionadas"
+			},
+			"network": {
+				"one": "{{count}} red seleccionada",
+				"other": "{{count}} redes seleccionadas"
 			},
 			"volume": {
 				"one": "{{count}} volumen seleccionado",
@@ -16974,8 +17125,8 @@
 			},
 			"motion": {
 				"hint": {
-					"other": "Reducir desactiva las transiciones y los indicadores giratorios. Sistema sigue la opción de reducir movimiento de {{os}}.",
-					"windows": "Reducir desactiva las transiciones y los indicadores giratorios. Sistema sigue la opción de efectos de animación de {{os}}."
+					"other": "Reducir desactiva las transiciones, los indicadores giratorios y el cursor parpadeante de los terminales. Sistema sigue la opción de reducir movimiento de {{os}}.",
+					"windows": "Reducir desactiva las transiciones, los indicadores giratorios y el cursor parpadeante de los terminales. Sistema sigue la opción de efectos de animación de {{os}}."
 				},
 				"keywords": "animación reducir accesibilidad movimiento",
 				"label": "Movimiento",
@@ -17166,6 +17317,11 @@
 		"keyboard": {
 			"shortcut": {
 				"keywords": "método abreviado tecla de acceso rápido atajo"
+			},
+			"singleKeys": {
+				"hint": "Teclas que actúan sin Ctrl ni Alt: ? muestra los métodos abreviados, [ y ] pasan de un archivo a otro, H muestra el historial de una ruta en las capas de una imagen, y +, -, 0 y 1 ajustan el zoom de un gráfico. Desactívalas si usas la entrada de voz o presionas teclas sin querer. {{help}} sigue mostrando los métodos abreviados, y {{history}}, el historial de una ruta.",
+				"keywords": "carácter habla voz dictado accidente",
+				"label": "Métodos abreviados de una sola tecla"
 			},
 			"title": "Teclado"
 		},
@@ -17984,6 +18140,8 @@
 			"goTo": "Ir a"
 		},
 		"groups": "Métodos abreviados",
+		"hintOff": "Presiona {{key}} en cualquier lugar para abrir esto. Los métodos abreviados de una sola tecla están desactivados en {{#settings}}Configuración > Teclado{{/settings}}.",
+		"hintOn": "Presiona {{key}} en cualquier lugar para abrir esto. Desactiva los métodos abreviados de una sola tecla en {{#settings}}Configuración > Teclado{{/settings}}.",
 		"noResults": {
 			"filters": "Ningún método abreviado coincide con estos filtros.",
 			"query": "Ningún método abreviado coincide con “{{query}}”."
@@ -18189,8 +18347,8 @@
 		"used": "{{size}} usados",
 		"volumes": {
 			"active": "En uso: {{count}}",
-			"confirmBody": "Se eliminan los volúmenes que no usa ningún contenedor, con todos sus datos. No se puede deshacer.",
-			"confirmTitle": "¿Quitar todos los volúmenes no usados?",
+			"confirmBody": "Se eliminan los volúmenes anónimos que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer.",
+			"confirmTitle": "¿Quitar todos los volúmenes anónimos no usados?",
 			"count": {
 				"one": "{{count}} volumen",
 				"other": "{{count}} volúmenes"
@@ -18930,6 +19088,18 @@
 			"openFailed": "No se pudo abrir la traza"
 		}
 	},
+	"timeLimit": {
+		"added": "Se agregaron 2 minutos. Se denegará a las {{time}}.",
+		"hint": "Más tiempo te da 2 minutos más para decidir.",
+		"last": "Ya se le dio todo el tiempo adicional posible.",
+		"left": {
+			"one": "Queda {{count}} segundo para que se deniegue",
+			"other": "Quedan {{count}} segundos para que se deniegue"
+		},
+		"moreTime": "Más tiempo",
+		"spoken": "Quedan menos de {{seconds}} segundos para que se deniegue. Más tiempo le da 2 minutos más.",
+		"spokenLast": "Quedan menos de {{seconds}} segundos para que se deniegue. No se le puede dar más tiempo."
+	},
 	"timeline": {
 		"actorHint": {
 			"agent": "{{agent}} hizo esto a través del servidor MCP de Quayside, después de que lo permitieras.",
@@ -19233,6 +19403,31 @@
 			"minimize": "Minimizar",
 			"restore": "Restaurar"
 		}
+	},
+	"titles": {
+		"app": "Aplicación",
+		"bake": "Bake",
+		"build": "Compilación",
+		"compatibility": "Compatibilidad de motores",
+		"composeToKube": "Vista previa para Kubernetes",
+		"container": "Contenedor",
+		"containerize": "Contenedorizar",
+		"devContainer": "Dev Container",
+		"dockerfile": "Dockerfile",
+		"extension": "Extensión",
+		"image": "Imagen",
+		"imageFiles": "Archivos de la imagen",
+		"kubeApp": "Aplicación de Kubernetes",
+		"machine": "Máquina",
+		"manifest": "Manifiesto",
+		"mcpServer": "Servidor MCP",
+		"move": "Mover a otro motor",
+		"network": "Red",
+		"pod": "Pod",
+		"repository": "Repositorio",
+		"sandbox": "Espacio aislado",
+		"testSession": "Sesión de prueba",
+		"volume": "Volumen"
 	},
 	"toasts": {
 		"dismiss": "Descartar notificación"
@@ -19818,6 +20013,7 @@
 		},
 		"saved": {
 			"body": "Se aplica después de reiniciar WSL.",
+			"restartGone": "Reiniciar WSL… solo funciona en la página desde la que guardaste .wslconfig. Vuelve a abrirla para reiniciar WSL.",
 			"title": "Se guardó .wslconfig"
 		}
 	},

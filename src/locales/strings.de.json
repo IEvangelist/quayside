@@ -101,6 +101,9 @@
 		"layers": {
 			"bytes": "{{current}} von {{total}}"
 		},
+		"notice": {
+			"gone": "{{action}} ist nicht mehr möglich."
+		},
 		"panel": {
 			"clearFinished": "Abgeschlossene löschen",
 			"clearNotifications": "Benachrichtigungen löschen",
@@ -3747,6 +3750,8 @@
 				"one": "{{count}} Container entfernen",
 				"other": "{{count}} Container entfernen"
 			},
+			"removeItems": "Container",
+			"removeLead": "Laufende werden zuerst beendet. Der beschreibbare Layer jedes Containers wird gelöscht; benannte Volumes und Images bleiben erhalten.",
 			"removeTitle": {
 				"one": "{{count}} Container entfernen?",
 				"other": "{{count}} Container entfernen?"
@@ -4901,6 +4906,21 @@
 			"componentStack": "Komponentenstapel:"
 		},
 		"whatQuaysideDoingUnder": "Was Quayside im Hintergrund tut: jeder Engine-Befehl, jede Registry-Anforderung und jeder App-Aufruf, wie lange er dauerte und wie er endete. Das bleibt auf diesem Computer, es sei denn, Sie senden es an einen OpenTelemetry-Collector."
+	},
+	"dialogs": {
+		"confirm": {
+			"builtIn": "Integriert, bleibt daher erhalten",
+			"cluster": "Ohne dies kann der Kubernetes-Cluster von Quayside nicht starten",
+			"inUse": "Von {{containers}} verwendet, bleibt daher erhalten",
+			"inUseCount": {
+				"one": "Von {{count}} Container verwendet, bleibt daher erhalten",
+				"other": "Von {{count}} Containern verwendet, bleibt daher erhalten"
+			},
+			"names": {
+				"more": "{{names}} und {{count}} weitere"
+			},
+			"pinned": "Angeheftet, bleibt daher erhalten"
+		}
 	},
 	"dictation": {
 		"mic": {
@@ -7595,6 +7615,7 @@
 			"networks": "Netzwerke"
 		},
 		"toolbar": {
+			"actual": "Originalgröße",
 			"actualTooltip": "Originalgröße ({{key}})",
 			"export": "Exportieren",
 			"exportLabel": "{{label}} exportieren",
@@ -7982,6 +8003,7 @@
 			"submit": "Tag hinzufügen",
 			"title": "Image taggen"
 		},
+		"tagGone": "Taggen… funktioniert nur auf der Seite, die dies angezeigt hat. Taggen Sie {{reference}} auf der Seite Images.",
 		"tagged": "Als {{reference}} getaggt",
 		"viewImages": "Images anzeigen"
 	},
@@ -8606,6 +8628,18 @@
 					"one": "{{count}} Image entfernt",
 					"other": "{{count}} Images entfernt"
 				},
+				"items": "Images",
+				"lead": {
+					"one": "Das Image wird gelöscht. Sie können es später erneut pullen.",
+					"other": "Diese Images werden gelöscht. Sie können sie später erneut pullen."
+				},
+				"noneRemovable": {
+					"description": "Angeheftete Images bleiben erhalten, ebenso Images, die ein Container verwendet. Heben Sie zuerst die Anheftung auf, oder entfernen Sie diese Container.",
+					"title": {
+						"one": "Dieses Image kann nicht entfernt werden",
+						"other": "Keines dieser Images kann entfernt werden"
+					}
+				},
 				"partial": {
 					"one": "{{removed}} von {{count}} Image entfernt",
 					"other": "{{removed}} von {{count}} Images entfernt"
@@ -8633,7 +8667,9 @@
 				"confirmTitle": {
 					"one": "{{count}} Image aktualisieren?",
 					"other": "{{count}} Images aktualisieren?"
-				}
+				},
+				"items": "Images",
+				"lead": "Quayside pullt jedes neue Image und behält das vorherige 7 Tage lang, damit Sie ein Rollback durchführen können. Container laufen mit dem aktuellen Image weiter, bis Sie sie auf der Registerkarte Updates des jeweiligen Images neu erstellen."
 			}
 		},
 		"check": {
@@ -9885,7 +9921,9 @@
 		"tree": {
 			"failed": "Diese Dateien konnten nicht angezeigt werden",
 			"history": "Verlauf (H)",
-			"keys": "Drücken Sie H, um den Verlauf des ausgewählten Pfads anzuzeigen."
+			"historyAlt": "Verlauf ({{key}})",
+			"keys": "Drücken Sie H, um den Verlauf des ausgewählten Pfads anzuzeigen.",
+			"keysAlt": "Drücken Sie {{key}}, um den Verlauf des ausgewählten Pfads anzuzeigen."
 		}
 	},
 	"layerRead": {
@@ -9953,6 +9991,49 @@
 			"unchanged": "Erneut kopiert"
 		}
 	},
+	"leftovers": {
+		"networks": {
+			"prune": {
+				"body": {
+					"one": "Entfernt {{names}}: Kein laufender oder beendeter Container ist damit verbunden. Integrierte Netzwerke und die Teile des Kubernetes-Clusters von Quayside bleiben erhalten.",
+					"other": "Entfernt {{names}}: Kein laufender oder beendeter Container ist mit ihnen verbunden. Integrierte Netzwerke und die Teile des Kubernetes-Clusters von Quayside bleiben erhalten."
+				},
+				"confirm": {
+					"one": "{{count}} Netzwerk entfernen",
+					"other": "{{count}} Netzwerke entfernen"
+				}
+			}
+		},
+		"open": {
+			"app": "App öffnen",
+			"cluster": "Kubernetes öffnen",
+			"container": "Container öffnen"
+		},
+		"origin": {
+			"anonymous": "Anonym",
+			"anonymousOf": "Anonym, erstellt von {{container}}",
+			"appNetwork": "Netzwerk der App {{app}}",
+			"appVolume": "Volume der App {{app}}",
+			"cluster": "Teil des Kubernetes-Clusters von Quayside",
+			"noContainers": "Die App hat keine Container"
+		},
+		"remove": {
+			"clusterNetwork": "Der Kubernetes-Cluster von Quayside verwendet dieses Netzwerk. Ohne das Netzwerk kann der Cluster nicht starten.",
+			"clusterVolume": "Der Kubernetes-Cluster von Quayside verwendet dieses Volume. Ohne das Volume kann der Cluster nicht starten."
+		},
+		"volumes": {
+			"prune": {
+				"body": {
+					"one": "Löscht {{names}}, ein anonymes Volume, das kein Container verwendet, samt seinen Daten. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden.",
+					"other": "Löscht {{names}}: anonyme Volumes, die kein Container verwendet, samt ihren Daten. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden."
+				},
+				"confirm": {
+					"one": "{{count}} Volume löschen",
+					"other": "{{count}} Volumes löschen"
+				}
+			}
+		}
+	},
 	"list": {
 		"columnMenu": {
 			"any": "Spalte",
@@ -9969,6 +10050,19 @@
 	"listStates": {
 		"clearFilters": "Filter zurücksetzen",
 		"retry": "Erneut versuchen"
+	},
+	"liveUpdates": {
+		"enginesPaused": "Um {{time}} angehalten. Bis zum Fortsetzen liest Quayside keine Engine selbstständig.",
+		"pause": "Live-Aktualisierung anhalten",
+		"paused": "Live-Aktualisierung angehalten",
+		"pausedSaid": "Live-Aktualisierung angehalten. Listen und Diagramme bleiben bis zum Fortsetzen unverändert.",
+		"pausedSince": "Um {{time}} angehalten. Listen und Diagramme bleiben bis zum Fortsetzen unverändert.",
+		"resume": "Live-Aktualisierung fortsetzen",
+		"resumeShort": "Fortsetzen",
+		"resumed": "Live-Aktualisierung fortgesetzt.",
+		"statsPaused": "Um {{time}} angehalten. Die Diagramme zeigen, was bis dahin gemessen wurde.",
+		"statsPausedBody": "Setzen Sie sie fort, um die Live-Auslastung von CPU, Arbeitsspeicher und Netzwerk zu sehen.",
+		"statsPausedTitle": "Die Live-Aktualisierung ist angehalten"
 	},
 	"localDomains": {
 		"authorityStep": {
@@ -13420,6 +13514,7 @@
 			"networks": "Zu Netzwerken wechseln",
 			"pods": "Zu Pods wechseln",
 			"ports": "Zu Ports wechseln",
+			"sandboxes": "Zu Sandboxes wechseln",
 			"secrets": "Zu Geheimnissen wechseln",
 			"security": "Zu Sicherheit wechseln",
 			"settings": "Einstellungen öffnen",
@@ -13427,7 +13522,8 @@
 			"templates": "Zu Vorlagen wechseln",
 			"tests": "Zu Tests wechseln",
 			"units": "Zu systemd-Units wechseln",
-			"volumes": "Zu Volumes wechseln"
+			"volumes": "Zu Volumes wechseln",
+			"windowsContainers": "Zu Windows-Containern wechseln"
 		},
 		"kubeCluster": {
 			"start": "Quayside-Cluster starten"
@@ -13441,6 +13537,10 @@
 		},
 		"list": {
 			"label": "Befehle"
+		},
+		"liveUpdates": {
+			"pause": "Live-Aktualisierung anhalten",
+			"resume": "Live-Aktualisierung fortsetzen"
 		},
 		"noResults": {
 			"filters": "Keine Befehle entsprechen diesen Filtern.",
@@ -14364,7 +14464,8 @@
 			"failed": "Die Änderung konnte nicht rückgängig gemacht werden",
 			"hint": "Rückgängig machen stellt {{file}} wieder so her, wie sie war, sofern nichts anderes sie seitdem geändert hat.",
 			"label": "Rückgängig machen"
-		}
+		},
+		"undoGone": "Diese Änderung kann hier nicht mehr rückgängig gemacht werden: Entweder wurde sie bereits rückgängig gemacht, oder Quayside hat die Datei seitdem erneut geändert."
 	},
 	"portabilityView": {
 		"counts": {
@@ -15364,13 +15465,43 @@
 				"none": "Kein Netzwerk"
 			},
 			"builtIn": "Integriert",
+			"bulkRemove": {
+				"confirm": {
+					"one": "{{count}} Netzwerk entfernen",
+					"other": "{{count}} Netzwerke entfernen"
+				},
+				"done": {
+					"one": "{{count}} Netzwerk entfernt",
+					"other": "{{count}} Netzwerke entfernt"
+				},
+				"items": "Netzwerke",
+				"label": "Entfernen…",
+				"lead": {
+					"one": "Das Netzwerk wird entfernt. Ein Container kann ihm erst wieder beitreten, wenn Sie es neu erstellen.",
+					"other": "Diese Netzwerke werden entfernt. Ein Container kann einem davon erst wieder beitreten, wenn Sie es neu erstellen."
+				},
+				"noneRemovable": {
+					"one": "Dieses Netzwerk kann nicht entfernt werden",
+					"other": "Keines dieser Netzwerke kann entfernt werden"
+				},
+				"noneRemovableHint": "Integrierte Netzwerke bleiben erhalten, ebenso Netzwerke, mit denen ein Container verbunden ist.",
+				"partial": {
+					"one": "{{removed}} von {{count}} Netzwerk entfernt",
+					"other": "{{removed}} von {{count}} Netzwerken entfernt"
+				},
+				"title": {
+					"one": "{{count}} Netzwerk entfernen?",
+					"other": "{{count}} Netzwerke entfernen?"
+				}
+			},
 			"columns": {
 				"access": "Zugriff",
 				"actions": "Aktionen",
 				"created": "Erstellt",
 				"driver": "Treiber",
 				"id": "ID",
-				"name": "Name"
+				"name": "Name",
+				"select": "Auswählen"
 			},
 			"copied": "Netzwerkname kopiert",
 			"count": {
@@ -15414,8 +15545,10 @@
 			"row": {
 				"actions": "Aktionen für {{name}}",
 				"more": "Weitere Aktionen für {{name}}",
+				"select": "{{name}} auswählen",
 				"view": "Details zu {{name}} anzeigen"
 			},
+			"selectAll": "Alle Netzwerke auswählen",
 			"table": "Netzwerke",
 			"title": "Netzwerke",
 			"trace": "Anforderung verfolgen…",
@@ -15427,6 +15560,11 @@
 		},
 		"volumes": {
 			"bulkDelete": {
+				"allInUse": {
+					"one": "Dieses Volume wird verwendet und kann daher nicht gelöscht werden",
+					"other": "Diese Volumes werden alle verwendet, daher kann keines gelöscht werden"
+				},
+				"allInUseHint": "Entfernen Sie zuerst die Container, die sie verwenden.",
 				"confirm": {
 					"one": "{{count}} Volume löschen",
 					"other": "{{count}} Volumes löschen"
@@ -15435,7 +15573,12 @@
 					"one": "{{count}} Volume gelöscht",
 					"other": "{{count}} Volumes gelöscht"
 				},
+				"items": "Volumes",
 				"label": "Löschen…",
+				"lead": {
+					"one": "Alle Daten in diesem Volume werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
+					"other": "Alle Daten in diesen Volumes werden gelöscht. Dies kann nicht rückgängig gemacht werden."
+				},
 				"more": "{{names}} und {{count}} weitere",
 				"partial": {
 					"one": "{{deleted}} von {{count}} Volume gelöscht",
@@ -16853,6 +16996,10 @@
 				"one": "Aktionen für {{count}} ausgewähltes Image",
 				"other": "Aktionen für {{count}} ausgewählte Images"
 			},
+			"network": {
+				"one": "Aktionen für {{count}} ausgewähltes Netzwerk",
+				"other": "Aktionen für {{count}} ausgewählte Netzwerke"
+			},
 			"volume": {
 				"one": "Aktionen für {{count}} ausgewähltes Volume",
 				"other": "Aktionen für {{count}} ausgewählte Volumes"
@@ -16868,6 +17015,10 @@
 			"image": {
 				"one": "{{count}} Image ausgewählt",
 				"other": "{{count}} Images ausgewählt"
+			},
+			"network": {
+				"one": "{{count}} Netzwerk ausgewählt",
+				"other": "{{count}} Netzwerke ausgewählt"
 			},
 			"volume": {
 				"one": "{{count}} Volume ausgewählt",
@@ -16974,8 +17125,8 @@
 			},
 			"motion": {
 				"hint": {
-					"other": "Reduzieren deaktiviert Übergänge und Ladeanimationen. System folgt der Einstellung zum Reduzieren von Bewegung in {{os}}.",
-					"windows": "Reduzieren deaktiviert Übergänge und Ladeanimationen. System folgt der Einstellung für Animationseffekte in {{os}}."
+					"other": "Reduzieren deaktiviert Übergänge, Ladeanimationen und den blinkenden Cursor im Terminal. System folgt der Einstellung zum Reduzieren von Bewegung in {{os}}.",
+					"windows": "Reduzieren deaktiviert Übergänge, Ladeanimationen und den blinkenden Cursor im Terminal. System folgt der Einstellung für Animationseffekte in {{os}}."
 				},
 				"keywords": "animation reduzieren barrierefreiheit",
 				"label": "Bewegung",
@@ -17166,6 +17317,11 @@
 		"keyboard": {
 			"shortcut": {
 				"keywords": "tastenkombination tastenkürzel"
+			},
+			"singleKeys": {
+				"hint": "Tasten, die ohne Ctrl oder Alt wirken: ? zeigt die Tastenkombinationen, [ und ] wechseln zwischen Dateien, H zeigt den Verlauf eines Pfads in den Schichten eines Images, und +, -, 0 und 1 zoomen einen Graphen. Deaktivieren Sie sie, wenn Sie Spracheingabe verwenden oder versehentlich Tasten drücken. Mit {{help}} sehen Sie weiterhin die Tastenkombinationen und mit {{history}} den Verlauf eines Pfads.",
+				"keywords": "zeichen sprache spracheingabe sprachsteuerung diktat versehentlich",
+				"label": "Tastenkombinationen mit einer Taste"
 			},
 			"title": "Tastatur"
 		},
@@ -17984,6 +18140,8 @@
 			"goTo": "Wechseln zu"
 		},
 		"groups": "Tastenkombinationen",
+		"hintOff": "Drücken Sie an beliebiger Stelle {{key}}, um diese Übersicht zu öffnen. Tastenkombinationen mit einer Taste sind unter {{#settings}}Einstellungen > Tastatur{{/settings}} deaktiviert.",
+		"hintOn": "Drücken Sie an beliebiger Stelle {{key}}, um diese Übersicht zu öffnen. Tastenkombinationen mit einer Taste deaktivieren Sie unter {{#settings}}Einstellungen > Tastatur{{/settings}}.",
 		"noResults": {
 			"filters": "Keine Tastenkombinationen entsprechen diesen Filtern.",
 			"query": "Keine Tastenkombinationen entsprechen „{{query}}“."
@@ -18189,8 +18347,8 @@
 		"used": "{{size}} belegt",
 		"volumes": {
 			"active": "{{count}} in Verwendung",
-			"confirmBody": "Volumes, die kein Container verwendet, werden mit allen Daten gelöscht. Dies kann nicht rückgängig gemacht werden.",
-			"confirmTitle": "Alle nicht verwendeten Volumes entfernen?",
+			"confirmBody": "Anonyme Volumes, die kein Container verwendet, werden mit ihren Daten gelöscht. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden.",
+			"confirmTitle": "Alle nicht verwendeten anonymen Volumes entfernen?",
 			"count": {
 				"one": "{{count}} Volume",
 				"other": "{{count}} Volumes"
@@ -18929,6 +19087,18 @@
 			"openFailed": "Die Ablaufverfolgung konnte nicht geöffnet werden"
 		}
 	},
+	"timeLimit": {
+		"added": "2 Minuten hinzugefügt. Um {{time}} gilt dies als Ablehnung.",
+		"hint": "Mehr Zeit gibt Ihnen 2 weitere Minuten für Ihre Entscheidung.",
+		"last": "Die maximale zusätzliche Zeit wurde bereits gewährt.",
+		"left": {
+			"one": "Noch {{count}} Sekunde, bis dies als Ablehnung gilt",
+			"other": "Noch {{count}} Sekunden, bis dies als Ablehnung gilt"
+		},
+		"moreTime": "Mehr Zeit",
+		"spoken": "Noch weniger als {{seconds}} Sekunden, bis dies als Ablehnung gilt. Mehr Zeit gewährt 2 weitere Minuten.",
+		"spokenLast": "Noch weniger als {{seconds}} Sekunden, bis dies als Ablehnung gilt. Mehr Zeit kann nicht gewährt werden."
+	},
 	"timeline": {
 		"actorHint": {
 			"agent": "{{agent}} hat dies über den MCP-Server von Quayside getan, nachdem Sie es erlaubt haben.",
@@ -19232,6 +19402,31 @@
 			"minimize": "Minimieren",
 			"restore": "Wiederherstellen"
 		}
+	},
+	"titles": {
+		"app": "App",
+		"bake": "Bake",
+		"build": "Build",
+		"compatibility": "Engine-Kompatibilität",
+		"composeToKube": "Vorschau für Kubernetes",
+		"container": "Container",
+		"containerize": "Containerisieren",
+		"devContainer": "Dev Container",
+		"dockerfile": "Dockerfile",
+		"extension": "Erweiterung",
+		"image": "Image",
+		"imageFiles": "Image-Dateien",
+		"kubeApp": "Kubernetes-App",
+		"machine": "Maschine",
+		"manifest": "Manifest",
+		"mcpServer": "MCP-Server",
+		"move": "In eine andere Engine verschieben",
+		"network": "Netzwerk",
+		"pod": "Pod",
+		"repository": "Repository",
+		"sandbox": "Sandbox",
+		"testSession": "Testsitzung",
+		"volume": "Volume"
 	},
 	"toasts": {
 		"dismiss": "Benachrichtigung schließen"
@@ -19817,6 +20012,7 @@
 		},
 		"saved": {
 			"body": "Die Änderung gilt nach einem Neustart von WSL.",
+			"restartGone": "WSL neu starten… funktioniert nur auf der Seite, auf der Sie .wslconfig gespeichert haben. Öffnen Sie die Seite erneut, um WSL neu zu starten.",
 			"title": ".wslconfig gespeichert"
 		}
 	},
