@@ -1357,6 +1357,98 @@ button.engine-card2[data-hovered] .engine-card2-action:not([data-primary]) {
   }
 }
 
+/* Toolbar filter menus (FilterMenus.tsx): a button that opens a menu of checkable choices, each with
+   how many items it would show, and the filters that are on as chips under the toolbar. */
+.filter-trigger .btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.filter-trigger-chevron {
+  margin-inline-end: calc(-1 * var(--s1));
+  color: var(--ink-3);
+}
+
+.filter-trigger-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 var(--s1);
+  border-radius: var(--r1);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.filter-menu .filter-item {
+  gap: var(--s2);
+}
+
+.filter-check {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 1rem;
+  color: var(--accent);
+}
+
+.filter-item-count {
+  margin-inline-start: var(--s4);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Under a pinned toolbar the chips scroll with the list, so the pinned bar stays one or two rows at the smallest window. */
+.page > .filter-chips {
+  margin-top: calc(var(--s2) - var(--stack-gap));
+}
+
+.filter-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s0);
+  max-width: 100%;
+  padding-inline-start: var(--s2);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.filter-chip-label {
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .filter-trigger-count {
+    border: var(--hairline) solid CanvasText;
+  }
+}
+
 /* Switch */
 .switch {
   display: flex;

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "templates-filters",
+    "alt": "The Templates page with the Filters menu open under its button, which shows 2. Has a Web Page and No License to Accept are ticked, and each item says how many templates it would show: Runs on This Computer 11, Has a Web Page 11, No Sign-In 5, No License to Accept 11 and Launched 0. Under the toolbar, chips for Has a Web Page and No License to Accept, then Clear Filters. Below, the Messaging section with RabbitMQ and NATS, then Services.",
+    "route": "#/templates?has=web,no-license",
+    "steps": [{ "wait": 900 }, { "click": { "role": "button", "name": "Filters, 2 on" } }],
+    "settle": 600
+  },
+  {
+    "id": "templates-filters-size",
+    "alt": "The Templates page with No Sign-In on and By Download Size picked, as one list without sections, smallest first: Mailpit at 15.3 MB, Jaeger at 56.7 MB, Azurite at 91.7 MB, the Azure Event Hubs emulator at 180 MB, Apache Kafka at 240 MB and LocalStack at 374 MB. Each row puts its category before its summary, such as Services for Mailpit.",
+    "route": "#/templates?has=no-sign-in&sort=size",
+    "steps": [{ "wait": 900 }],
+    "settle": 600
+  }
+]

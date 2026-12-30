@@ -1,35 +1,44 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Ban, Check, CircleCheck, Cpu, ExternalLink, MoreHorizontal, Play, Plug, Trash2, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownUp, Ban, Check, CircleCheck, Cpu, ExternalLink, ListFilter, MoreHorizontal, Play, Plug, Trash2, TriangleExclamationPoint, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
+import { ChoiceMenu, FilterChips, type FilterChip } from "../components/FilterMenus";
 import { NoResults } from "../components/NoResults";
 import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
 import { ConnectionPanel, launchLamp, TemplateIconWell } from "../components/TemplateParts";
 import { LaunchDialog } from "../components/TemplateLaunch";
-import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
+import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload, type EngineKind } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatAge, formatBytes } from "../lib/format";
-import { T, useT, type Translate } from "../lib/i18n";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import { useContainers } from "../lib/queries";
+import { useParamWriter } from "../lib/searchParams";
 import {
   flightStore,
-  groupTemplates,
   launchState,
+  readFilters,
   runsHere,
   templatesApi,
+  TRAITS,
   useFlights,
   useLaunches,
   useTemplateCatalog,
+  viewTemplates,
+  writeFilters,
   type Catalog,
   type Flight,
+  type KindFilter,
   type Launch,
   type Template,
+  type TemplateFilters,
+  type TemplateSort,
+  type Trait,
 } from "../lib/templates";
 
 interface DialogState {
@@ -51,7 +60,23 @@ function engineLamp(template: Template, engine: EngineKind, t: Translate): LampS
     : { tone: "idle", label: t("templates.page.engine.cantRun", "Can't run here"), icon: Ban };
 }
 
-function TemplateRow({ template, arch, engine, launched, onLaunch }: { template: Template; arch: string; engine: EngineKind; launched: number; onLaunch: () => void }) {
+/** A catalog row. Memoized, so changing a filter renders only the rows that come and go. */
+const TemplateRow = memo(function TemplateRow({
+  template,
+  arch,
+  engine,
+  launched,
+  category,
+  onLaunch,
+}: {
+  template: Template;
+  arch: string;
+  engine: EngineKind;
+  launched: number;
+  /** Its category's name, in a list without sections. */
+  category?: string;
+  onLaunch: (id: string) => void;
+}) {
   const t = useT();
   const unsupported = template.support === "unsupported" ? template.reason : null;
   return (
@@ -63,7 +88,7 @@ function TemplateRow({ template, arch, engine, launched, onLaunch }: { template:
           {template.kind === "stack" && <span className="tag">{t("templates.page.row.app", "App")}</span>}
           {launched > 0 && <span className="tag">{t("templates.page.row.launched", "{{count}} launched", { count: launched })}</span>}
         </span>
-        <span>{template.summary}</span>
+        <span>{category ? `${category} · ${template.summary}` : template.summary}</span>
         <span className="tpl-row-images mono truncate" translate="no" title={template.images.join("\n")}>
           {template.images.join(" + ")}
         </span>
@@ -76,12 +101,12 @@ function TemplateRow({ template, arch, engine, launched, onLaunch }: { template:
       <span className="tpl-row-size num" title={template.size ? t("templates.page.row.sizeHint", "What it downloads on this computer, before anything it already has") : undefined}>
         {template.size ? formatBytes(template.size) : ""}
       </span>
-      <Button icon={Play} isDisabled={!!unsupported} onPress={onLaunch} aria-label={t("templates.page.row.launchLabel", "Launch {{name}}…", { name: template.name })}>
+      <Button icon={Play} isDisabled={!!unsupported} onPress={() => onLaunch(template.id)} aria-label={t("templates.page.row.launchLabel", "Launch {{name}}…", { name: template.name })}>
         {t("templates.page.row.launch", "Launch…")}
       </Button>
     </li>
   );
-}
+});
 
 function FlightRow({ flight, catalog, onShow }: { flight: Flight; catalog: Catalog; onShow: () => void }) {
   const t = useT();
@@ -256,28 +281,60 @@ function RemoveDialog({ launch, onClose }: { launch: Launch | null; onClose: () 
   );
 }
 
+/** The Category menu's All Categories, which no category's id can be. */
+const EVERY_CATEGORY = "*";
+const KINDS = ["all", "container", "stack"] as const;
+const SORTS = ["category", "name", "size"] as const;
+
+type Write = ReturnType<typeof useParamWriter>;
+
+/**
+ * The filter box's text, kept here and sent to the URL on every keystroke, as `useListState` does
+ * (src/lib/list.tsx): a navigation lands after the keystroke that caused it, so a field read
+ * straight from the URL would lose keys typed meanwhile. The URL wins when it changes on its own.
+ */
+function useQueryText(urlQuery: string, write: Write) {
+  const [query, setQuery] = useState(urlQuery);
+  const sent = useRef<{ q: string; at: number }[]>([]);
+  useEffect(() => {
+    const now = Date.now();
+    const pending = sent.current.filter((s) => now - s.at < 2000);
+    const at = pending.findIndex((s) => s.q === urlQuery);
+    if (at >= 0) sent.current = pending.slice(at + 1);
+    else {
+      sent.current = [];
+      setQuery(urlQuery);
+    }
+  }, [urlQuery]);
+  /** Sets the text, and makes any other change to the URL in the same write. */
+  const set = (q: string, also?: (params: URLSearchParams) => void) => {
+    sent.current.push({ q, at: Date.now() });
+    setQuery(q);
+    write((p) => {
+      if (q) p.set("q", q);
+      else p.delete("q");
+      also?.(p);
+    });
+  };
+  return [query, set] as const;
+}
+
 export function TemplatesPage() {
   const t = useT();
+  const { tag } = useLanguage();
   const engine = useActiveKind();
   const catalog = useTemplateCatalog();
   const launches = useLaunches();
   const flights = useFlights();
-  const [params, setParams] = useSearchParams();
-  const query = params.get("q") ?? "";
+  const [params] = useSearchParams();
+  // Typing, picking, clearing and following a link write to the URL one after another, each on top of the last.
+  const write = useParamWriter();
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useQueryText(params.get("q") ?? "", write);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [openLaunch, setOpenLaunch] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Launch | null>(null);
-
-  const setQuery = (q: string) =>
-    setParams(
-      (p) => {
-        if (q) p.set("q", q);
-        else p.delete("q");
-        return p;
-      },
-      { replace: true },
-    );
 
   // ?launch=<name> opens that launch's connection; when nothing has that name, a template with that
   // id opens its Launch dialog (an agent sends people here to accept a license). ?template=<id> opens it too.
@@ -293,22 +350,73 @@ export function TemplatesPage() {
     } else if (template && template.support === "available") {
       setDialog({ template: template.id, flight: null });
     }
-    setParams(
-      (p) => {
-        p.delete("launch");
-        p.delete("template");
-        return p;
-      },
-      { replace: true },
-    );
-  }, [wantLaunch, wantTemplate, catalog.data, launches.data, setParams]);
+    write((p) => {
+      p.delete("launch");
+      p.delete("template");
+    });
+  }, [wantLaunch, wantTemplate, catalog.data, launches.data, write]);
 
-  const groups = useMemo(() => (catalog.data ? groupTemplates(catalog.data, query) : []), [catalog.data, query]);
   const mine = flights.filter((f) => f.engine === engine && f.status !== "succeeded");
   const list = launches.data ?? [];
-  const launchedCount = (id: string) => list.filter((l) => l.template === id).length;
+  const launchedIds = useMemo(() => new Set((launches.data ?? []).map((l) => l.template)), [launches.data]);
+  const launchedCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of launches.data ?? []) counts.set(l.template, (counts.get(l.template) ?? 0) + 1);
+    return counts;
+  }, [launches.data]);
+  const filters = useMemo(() => (catalog.data ? { ...readFilters(params, catalog.data), query } : null), [params, catalog.data, query]);
+  const view = useMemo(() => (catalog.data && filters ? viewTemplates(catalog.data, filters, launchedIds) : null), [catalog.data, filters, launchedIds]);
   const dialogTemplate = dialog && catalog.data?.templates.find((t) => t.id === dialog.template);
   const total = catalog.data?.templates.length ?? 0;
+  const launchTemplate = useCallback((id: string) => setDialog({ template: id, flight: null }), []);
+
+  const change = (next: Partial<Omit<TemplateFilters, "query">>) => write((p) => catalog.data && writeFilters(p, next, catalog.data));
+  const focusSearch = () => toolbar.current?.querySelector<HTMLInputElement>("input")?.focus();
+  const categoryName = (id: string) => catalog.data?.categories.find((c) => c.id === id)?.name ?? id;
+  const kindLabels: Record<KindFilter, string> = {
+    all: t("templates.page.kind.all", "All"),
+    container: t("templates.page.kind.containers", "Containers"),
+    // A Compose template, tagged App on its row; "Stacks" is a category of some of them.
+    stack: t("templates.page.kind.apps", "Apps"),
+  };
+  const traitLabels: Record<Trait, string> = {
+    "runs-here": t("templates.page.filters.runsHere", "Runs on This Computer"),
+    web: t("templates.page.filters.web", "Has a Web Page"),
+    "no-sign-in": t("templates.page.filters.noSignIn", "No Sign-In"),
+    "no-license": t("templates.page.filters.noLicense", "No License to Accept"),
+    launched: t("templates.page.filters.launched", "Launched"),
+  };
+  const sortLabels: Record<TemplateSort, string> = {
+    category: t("templates.page.sort.category", "By Category"),
+    name: t("templates.page.sort.name", "By Name"),
+    size: t("templates.page.sort.size", "By Download Size"),
+  };
+  const counted = (label: string, count: number) => t("templates.page.menu.count", { one: "{{label}}, {{count}} template", other: "{{label}}, {{count}} templates" }, { label, count });
+  const chips: FilterChip[] = filters
+    ? [
+        ...(filters.kind !== "all" ? [{ id: "kind", label: kindLabels[filters.kind], onRemove: () => change({ kind: "all" }) }] : []),
+        ...(filters.category ? [{ id: "category", label: categoryName(filters.category), onRemove: () => change({ category: null }) }] : []),
+        ...filters.traits.map((x) => ({ id: x, label: traitLabels[x], onRemove: () => change({ traits: filters.traits.filter((y) => y !== x) }) })),
+      ]
+    : [];
+  const clearFilters = () => change({ kind: "all", category: null, traits: [] });
+  // From an empty result: the text goes too, so the next thing on screen is the whole catalog.
+  const clearAll = () => {
+    setQuery("", (p) => catalog.data && writeFilters(p, { kind: "all", category: null, traits: [] }, catalog.data));
+    focusSearch();
+  };
+  const searched = query.trim();
+  // After a colon, so English lists them with commas alone, as the docs write lists.
+  const listed = new Intl.ListFormat(tag, { type: "conjunction", style: "narrow" }).format(chips.map((c) => c.label));
+  const noResultsFact = !chips.length ? (
+    <T id="templates.page.noResults.query" message="No templates match “{{query}}”." values={{ query: <span className="no-results-query">{searched}</span> }} />
+  ) : searched ? (
+    <T id="templates.page.noResults.queryFilters" message="No templates match “{{query}}” with these filters on: {{filters}}." values={{ query: <span className="no-results-query">{searched}</span>, filters: listed }} />
+  ) : (
+    t("templates.page.noResults.filters", "No templates match these filters: {{filters}}.", { filters: listed })
+  );
+  // Launched needs the launches before it can say what matches.
+  const waiting = catalog.isPending || (!!filters?.traits.includes("launched") && launches.isPending);
 
   // A finished launch shows its connection without another click.
   useEffect(() => {
@@ -353,18 +461,73 @@ export function TemplatesPage() {
         </Section>
       )}
 
-      {catalog.data && (
-        <div className="toolbar" role="search">
+      {catalog.data && filters && view && (
+        <div ref={toolbar} className="toolbar tpl-toolbar" role="search">
           <SearchFilter
             label={t("templates.page.filter.label", "Filter templates")}
             value={query}
             onChange={setQuery}
             placeholder={t("templates.page.filter.placeholder", "Filter templates…")}
           />
+          <Segmented<KindFilter>
+            label={t("templates.page.kind.label", "Kind of template")}
+            value={filters.kind}
+            onChange={(kind) => change({ kind })}
+            options={KINDS.map((id) => ({ id, label: kindLabels[id] }))}
+          />
+          <ChoiceMenu
+            text={filters.category ? categoryName(filters.category) : t("templates.page.category.all", "All Categories")}
+            triggerLabel={t("templates.page.category.trigger", "Category: {{category}}", {
+              category: filters.category ? categoryName(filters.category) : t("templates.page.category.all", "All Categories"),
+            })}
+            mode="single"
+            choices={[
+              {
+                id: EVERY_CATEGORY,
+                label: t("templates.page.category.all", "All Categories"),
+                count: view.counts.everyCategory,
+                name: counted(t("templates.page.category.all", "All Categories"), view.counts.everyCategory),
+                separatorAfter: true,
+              },
+              ...catalog.data.categories.map((c) => ({ id: c.id, label: c.name, count: view.counts.categories[c.id] ?? 0, name: counted(c.name, view.counts.categories[c.id] ?? 0) })),
+            ]}
+            selected={[filters.category ?? EVERY_CATEGORY]}
+            onChange={([id]) => change({ category: !id || id === EVERY_CATEGORY ? null : id })}
+          />
+          <ChoiceMenu<Trait>
+            text={t("templates.page.filters.label", "Filters")}
+            triggerLabel={t("templates.page.filters.trigger", { "=0": "Filters", other: "Filters, {{count}} on" }, { count: filters.traits.length })}
+            icon={ListFilter}
+            badge={filters.traits.length}
+            mode="multiple"
+            choices={TRAITS.map((x) => ({ id: x, label: traitLabels[x], count: view.counts.traits[x], name: counted(traitLabels[x], view.counts.traits[x]) }))}
+            selected={filters.traits}
+            onChange={(traits) => change({ traits })}
+          />
+          <span className="toolbar-spacer" />
+          <ChoiceMenu<TemplateSort>
+            text={sortLabels[filters.sort]}
+            triggerLabel={t("templates.page.sort.trigger", "Sort: {{sort}}", { sort: sortLabels[filters.sort] })}
+            icon={ArrowDownUp}
+            mode="single"
+            choices={SORTS.map((id) => ({ id, label: sortLabels[id] }))}
+            selected={[filters.sort]}
+            onChange={([sort]) => sort && change({ sort })}
+          />
         </div>
       )}
+      {filters && (
+        <FilterChips
+          label={t("templates.page.chips.label", "Filters that are on")}
+          chips={chips}
+          removeLabel={(chip) => t("templates.page.chips.remove", "Remove filter: {{filter}}", { filter: chip.label })}
+          clearLabel={t("templates.page.chips.clear", "Clear Filters")}
+          onClear={clearFilters}
+          onEmpty={focusSearch}
+        />
+      )}
 
-      {catalog.isPending ? (
+      {waiting ? (
         <SkeletonRows rows={6} label={t("templates.page.loading", "Loading templates")} />
       ) : catalog.error ? (
         <Banner
@@ -381,30 +544,35 @@ export function TemplatesPage() {
         </Banner>
       ) : total === 0 ? (
         <EmptyState title={t("templates.page.empty.title", "No templates")}>{t("templates.page.empty.body", "This build of Quayside has no templates.")}</EmptyState>
-      ) : groups.length === 0 ? (
-        <NoResults
-          query={query}
-          what="templates"
-          fact={query.trim() ? <T id="templates.page.noResults.query" message="No templates match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("templates.page.noResults.filters", "No templates match these filters.")}
-          onClear={() => setQuery("")}
-        />
-      ) : (
-        groups.map((g) => (
+      ) : !view || view.shown.length === 0 ? (
+        <NoResults query={query} what={t("templates.page.filter.what", "templates")} fact={noResultsFact} onClear={clearAll} clearLabel={chips.length ? t("templates.page.chips.clear", "Clear Filters") : undefined} />
+      ) : view.groups ? (
+        view.groups.map((g) => (
           <Section key={g.id} id={`category-${g.id}`} title={g.name} count={g.templates.length}>
             <ul className="storage-rows tpl-rows" aria-label={g.name}>
               {g.templates.map((template) => (
-                <TemplateRow
-                  key={template.id}
-                  template={template}
-                  arch={catalog.data!.arch}
-                  engine={engine}
-                  launched={launchedCount(template.id)}
-                  onLaunch={() => setDialog({ template: template.id, flight: null })}
-                />
+                <TemplateRow key={template.id} template={template} arch={catalog.data!.arch} engine={engine} launched={launchedCount.get(template.id) ?? 0} onLaunch={launchTemplate} />
               ))}
             </ul>
           </Section>
         ))
+      ) : (
+        <ul
+          className="storage-rows tpl-rows"
+          aria-label={filters?.sort === "size" ? t("templates.page.list.bySize", "Templates by download size, smallest first") : t("templates.page.list.byName", "Templates by name")}
+        >
+          {view.shown.map((template) => (
+            <TemplateRow
+              key={template.id}
+              template={template}
+              arch={catalog.data!.arch}
+              engine={engine}
+              launched={launchedCount.get(template.id) ?? 0}
+              category={categoryName(template.category)}
+              onLaunch={launchTemplate}
+            />
+          ))}
+        </ul>
       )}
 
       {dialog && dialogTemplate && (

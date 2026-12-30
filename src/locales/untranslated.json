@@ -48,6 +48,7 @@
   "src/components/FileHistory.tsx": 0,
   "src/components/FilePreview.tsx": 0,
   "src/components/Files.tsx": 0,
+  "src/components/FilterMenus.tsx": 0,
   "src/components/GpuChip.tsx": 0,
   "src/components/GpuSettings.tsx": 0,
   "src/components/GpuStats.tsx": 0,

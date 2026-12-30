@@ -224,6 +224,8 @@ A failure names the route and each command's count:
 
 `src/test/perf/render.dom.test.tsx` counts React commits with a Profiler. The Containers page with 200 containers renders once per stats sample, and twice per list refresh (its spinner showing, then gone). Each of those renders commits twice, because React Aria's table rebuilds its rows after the page renders, so 5 samples and a refresh allow 14 commits. The log viewer, fed 1,000 lines a second in 100 ms batches, commits at most twice per batch: once for the lines, once for the list following them.
 
+`src/test/perf/templatesRender.dom.test.tsx` gives the Templates page 500 templates. A keystroke in its filter box commits the page at most three times (the text, React Aria's state for the field, then the URL catching up) and a filter change at most twice. Rows that stay on screen don't render again, so narrowing the list or sorting the one list again renders no rows, and filtering the catalog itself takes well under a millisecond.
+
 ### Startup and bundle
 
 Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. New pages are lazy routes.

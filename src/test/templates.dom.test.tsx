@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
@@ -45,12 +45,20 @@ function Connected() {
   return phase === "ready" && active ? <TemplatesPage /> : null;
 }
 
-async function renderTemplates(route = "/templates") {
+/** The page's query string as the router has it now. */
+let search = new URLSearchParams();
+function UrlProbe() {
+  search = new URLSearchParams(useLocation().search);
+  return null;
+}
+
+async function renderTemplates(route = "/templates", ready: { name: string | RegExp } = { name: "Databases" }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <PreferencesProvider>
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[route]}>
+          <UrlProbe />
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <main id="main">
@@ -63,7 +71,7 @@ async function renderTemplates(route = "/templates") {
     </PreferencesProvider>,
   );
   // `hidden`: a dialog a link opened hides the page behind it from the accessibility tree.
-  await screen.findByRole("list", { name: "Databases", hidden: true }, { timeout: 10_000 });
+  await screen.findByRole("list", { name: ready.name, hidden: true }, { timeout: 10_000 });
 }
 
 const row = (name: string) => screen.getAllByRole("listitem").find((li) => li.querySelector(".tpl-row-title")?.firstChild?.textContent === name)!;
@@ -171,7 +179,7 @@ describe("the Templates page", () => {
     expect(launch.mock.calls[0][0].request).toMatchObject({ template: "sqlserver", acceptLicenses: true });
   });
 
-  it("says which templates can't run on this computer, and why", async () => {
+  it("starts on what runs here when something can't, and says why once the filter is off", async () => {
     answer("templates_catalog", (a) => {
       const real = original.templates_catalog(a) as Catalog;
       return {
@@ -181,6 +189,15 @@ describe("the Templates page", () => {
       };
     });
     await renderTemplates();
+    const user = userEvent.setup();
+    expect(row("SQL Server")).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
+    const on = screen.getByRole("list", { name: "Filters that are on" });
+    await user.click(within(on).getByRole("button", { name: "Remove filter: Runs on This Computer" }));
+    await waitFor(() => expect(row("SQL Server")).toBeTruthy());
+    // The last chip took Clear Filters with it, so focus goes back to the filter box.
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Filter templates" }));
+    expect(search.get("has")).toBe("");
     const sql = within(row("SQL Server"));
     expect(sql.getByText("SQL Server runs on x64 only, and this computer is Arm.")).toBeTruthy();
     expect(sql.getByText("Can't run here")).toBeTruthy();
@@ -272,5 +289,151 @@ describe("the Templates page", () => {
     await user.click(within(confirm).getByRole("button", { name: "Remove with Data" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith(expect.objectContaining({ deleteData: true })));
     await waitFor(() => expect(within(launched).queryByText("valkey")).toBeNull(), { timeout: 5_000 });
+  }, 30_000);
+});
+
+/** The template names a list shows, in its order. */
+const titles = (list: HTMLElement) => within(list).getAllByRole("listitem").map((li) => li.querySelector(".tpl-row-title")?.firstChild?.textContent);
+const names = (menu: HTMLElement, role: "menuitemradio" | "menuitemcheckbox") => within(menu).getAllByRole(role).map((item) => item.getAttribute("aria-label"));
+
+async function openMenu(user: ReturnType<typeof userEvent.setup>, button: string) {
+  await user.click(screen.getByRole("button", { name: button }));
+  // React Aria names a menu after the button that opened it.
+  return screen.findByRole("menu", { name: button });
+}
+
+describe("the Templates page's filters", () => {
+  it("narrows to apps with a web page that need no license, with counts that follow the other filters", async () => {
+    await renderTemplates();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Apps" }));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Databases" })).toBeNull());
+    expect(titles(screen.getByRole("list", { name: "Cloud emulators" }))).toEqual(["Azure Service Bus emulator", "Azure Event Hubs emulator"]);
+    expect(titles(screen.getByRole("list", { name: "Stacks" }))).toEqual(["PostgreSQL with pgAdmin", "Kafka with a UI"]);
+
+    let menu = await openMenu(user, "Filters");
+    expect(names(menu, "menuitemcheckbox")).toEqual([
+      "Runs on This Computer, 4 templates",
+      "Has a Web Page, 2 templates",
+      "No Sign-In, 3 templates",
+      "No License to Accept, 2 templates",
+      "Launched, 0 templates",
+    ]);
+    // The menu stays open to pick another, and its counts follow each pick.
+    await user.click(within(menu).getByRole("menuitemcheckbox", { name: /^Has a Web Page/ }));
+    await within(menu).findByRole("menuitemcheckbox", { name: "No Sign-In, 1 template" });
+    await user.click(within(menu).getByRole("menuitemcheckbox", { name: /^No License to Accept/ }));
+    await waitFor(() => expect(within(menu).getByRole("menuitemcheckbox", { name: /^No License to Accept/ }).getAttribute("aria-checked")).toBe("true"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("button", { name: "Filters, 2 on" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Cloud emulators" })).toBeNull();
+    expect(titles(screen.getByRole("list", { name: "Stacks" }))).toEqual(["PostgreSQL with pgAdmin", "Kafka with a UI"]);
+    const on = screen.getByRole("list", { name: "Filters that are on" });
+    expect(within(on).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Apps", "Has a Web Page", "No License to Accept"]);
+    expect(Object.fromEntries(search)).toEqual({ kind: "stack", has: "web,no-license" });
+
+    // A category that would show nothing says 0 and can still be picked.
+    menu = await openMenu(user, "Category: All Categories");
+    expect(names(menu, "menuitemradio")).toEqual([
+      "All Categories, 2 templates",
+      "Databases, 0 templates",
+      "Messaging, 0 templates",
+      "Services, 0 templates",
+      "Cloud emulators, 0 templates",
+      "Observability, 0 templates",
+      "Stacks, 2 templates",
+    ]);
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Databases, 0 templates" }));
+    const fact = await screen.findByText("No templates match these filters: Apps, Databases, Has a Web Page, No License to Accept.", undefined, { timeout: 10_000 });
+    expect(Object.fromEntries(search)).toEqual({ kind: "stack", category: "databases", has: "web,no-license" });
+    expect(screen.getByRole("button", { name: "Category: Databases" })).toBeTruthy();
+    await user.click(within(fact.closest(".no-results") as HTMLElement).getByRole("button", { name: "Clear Filters" }));
+    await screen.findByRole("list", { name: "Databases" });
+    expect(screen.queryByRole("list", { name: "Filters that are on" })).toBeNull();
+    expect(search.toString()).toBe("");
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Filter templates" }));
+  }, 30_000);
+
+  it("reads its filters from the URL, and sorts by size or name as one list without sections", async () => {
+    await renderTemplates("/templates?kind=stack&has=web,no-license&sort=size", { name: "Templates by download size, smallest first" });
+    const user = userEvent.setup();
+    const bySize = screen.getByRole("list", { name: "Templates by download size, smallest first" });
+    expect(titles(bySize)).toEqual(["PostgreSQL with pgAdmin", "Kafka with a UI"]);
+    expect(screen.queryByRole("heading", { name: "Stacks" })).toBeNull();
+    // Without its section, a row says its category.
+    expect(within(row("Kafka with a UI")).getByText("Stacks · Event streaming with a web UI")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Apps" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: "Filters, 2 on" })).toBeTruthy();
+
+    let menu = await openMenu(user, "Sort: By Download Size");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "By Name" }));
+    expect(titles(await screen.findByRole("list", { name: "Templates by name" }))).toEqual(["Kafka with a UI", "PostgreSQL with pgAdmin"]);
+    expect(search.get("sort")).toBe("name");
+    menu = await openMenu(user, "Sort: By Name");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "By Category" }));
+    expect(titles(await screen.findByRole("list", { name: "Stacks" }))).toEqual(["PostgreSQL with pgAdmin", "Kafka with a UI"]);
+    expect(search.get("sort")).toBeNull();
+
+    // Removing a chip names it, and moves focus to the next chip.
+    const on = screen.getByRole("list", { name: "Filters that are on" });
+    await user.click(within(on).getByRole("button", { name: "Remove filter: Apps" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(on).getByRole("button", { name: "Remove filter: Has a Web Page" })));
+    expect(Object.fromEntries(search)).toEqual({ has: "web,no-license" });
+    expect(screen.getByRole("list", { name: "Observability" })).toBeTruthy();
+  }, 30_000);
+
+  it("combines the filters with the text, and says which are on when nothing matches", async () => {
+    await renderTemplates();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox", { name: "Filter templates" }), "postgres");
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Messaging" })).toBeNull());
+    const menu = await openMenu(user, "Category: All Categories");
+    expect(within(menu).getByRole("menuitemradio", { name: "Databases, 1 template" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitemradio", { name: "Stacks, 1 template" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitemradio", { name: "Messaging, 0 templates" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("radio", { name: "Containers" }));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Stacks" })).toBeNull());
+    expect(titles(screen.getByRole("list", { name: "Databases" }))).toEqual(["PostgreSQL"]);
+    const filters = await openMenu(user, "Filters");
+    await user.click(within(filters).getByRole("menuitemcheckbox", { name: "No Sign-In, 0 templates" }));
+    await user.keyboard("{Escape}");
+    const fact = await screen.findByText(/with these filters on: Containers, No Sign-In\.$/, undefined, { timeout: 10_000 });
+    expect(fact.textContent).toBe("No templates match “postgres” with these filters on: Containers, No Sign-In.");
+    // From an empty result, Clear Filters takes the text away too.
+    await user.click(within(fact.closest(".no-results") as HTMLElement).getByRole("button", { name: "Clear Filters" }));
+    await screen.findByRole("list", { name: "Messaging" });
+    expect((screen.getByRole("searchbox", { name: "Filter templates" }) as HTMLInputElement).value).toBe("");
+    expect(search.toString()).toBe("");
+  }, 30_000);
+
+  it("narrows to the templates launched on this engine", async () => {
+    const launched: Launch = {
+      id: "beef",
+      template: "valkey",
+      templateName: "Valkey",
+      icon: "database",
+      name: "valkey",
+      engine: "wslc",
+      kind: "container",
+      containerId: null,
+      bind: "127.0.0.1",
+      ports: [],
+      volumes: [],
+      values: [],
+      connections: [],
+      open: null,
+      auth: true,
+      createdMs: Date.now(),
+    };
+    answer("templates_launches", () => [launched, { ...launched, id: "f00d", name: "valkey-2" }]);
+    await renderTemplates("/templates?has=launched");
+    expect(titles(screen.getByRole("list", { name: "Databases" }))).toEqual(["Valkey"]);
+    expect(screen.queryByRole("list", { name: "Messaging" })).toBeNull();
+    expect(within(row("Valkey")).getByText("2 launched")).toBeTruthy();
+    const user = userEvent.setup();
+    const menu = await openMenu(user, "Filters, 1 on");
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Launched, 1 template" }).getAttribute("aria-checked")).toBe("true");
   }, 30_000);
 });
