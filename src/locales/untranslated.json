@@ -294,6 +294,7 @@
   "src/lib/queries.ts": 0,
   "src/lib/refresh.ts": 0,
   "src/lib/registry.ts": 0,
+  "src/lib/remoteCheck.ts": 0,
   "src/lib/remoteEngines.ts": 0,
   "src/lib/remoteForm.ts": 0,
   "src/lib/remotePorts.ts": 0,
