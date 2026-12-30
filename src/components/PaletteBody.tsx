@@ -95,7 +95,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const onScreen = useExplainables();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { contains } = useFilter({ sensitivity: "base" });
+  const { contains, startsWith } = useFilter({ sensitivity: "base" });
   // Restart and Remove act as the Containers page's do, so its rows show them in progress.
   const { mutate: act } = useContainerAction();
   const { mutate: removeContainer } = useRemove("container");
@@ -470,7 +470,7 @@ export function PaletteBody({ close }: { close: () => void }) {
     let listed: Section[];
     if (text) {
       // Commands first, then what matches among containers, images, apps, Labs switches and templates, each kept short.
-      listed = filterSections(arrange(all, true), text, contains).map((s) => firstOf(s, MOST_MATCHES));
+      listed = filterSections(arrange(all, true), text, contains, startsWith).map((s) => firstOf(s, MOST_MATCHES));
     } else {
       // Nothing typed: recent commands, then a few of each: containers (to open), images (to run) and apps.
       const again = recentCommands(recent, all);
@@ -494,7 +494,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       icon: Sparkles,
       run: () => askQuestion(q),
     }));
-  }, [sections, containerOps, query, contains, aiOn, t, navigate, recent]);
+  }, [sections, containerOps, query, contains, startsWith, aiOn, t, navigate, recent]);
   const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
 
   return (

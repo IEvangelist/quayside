@@ -35,6 +35,21 @@ describe("filterSections", () => {
     const filtered = filterSections([{ id: "actions", title: "Actions", items: [{ ...prune, id: "p", icon: null, run }, { id: "q", label: "Pull an Image…", icon: null, run }] }], "prun", contains);
     expect(filtered[0].items.map((c) => c.id)).toEqual(["p"]);
   });
+
+  it("matches a keyword from the start of one of its words, so run doesn't find prune", () => {
+    const prune = { label: "Remove Unused Images…", keywords: ["prune", "free up space"] };
+    const run = { label: "Run a Container…", keywords: ["docker run"] };
+    const open = { label: "Open shop-web-1", keywords: ["nginx:1.29-alpine"] };
+    expect(commandMatches(prune, "run", contains)).toBe(false);
+    expect(commandMatches(run, "run", contains)).toBe(true);
+    expect(commandMatches(run, "docker r", contains)).toBe(true);
+    expect(commandMatches(prune, "space", contains)).toBe(true);
+    expect(commandMatches(prune, "up space", contains)).toBe(true);
+    expect(commandMatches(prune, "pace", contains)).toBe(false);
+    expect(commandMatches(open, "nginx", contains)).toBe(true);
+    expect(commandMatches(open, "alpine", contains)).toBe(true);
+    expect(commandMatches(open, "lpine", contains)).toBe(false);
+  });
 });
 
 describe("keywords", () => {

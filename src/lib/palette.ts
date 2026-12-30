@@ -22,17 +22,29 @@ export interface PaletteSection<C extends { label: string } = PaletteCommand> {
 }
 
 type Matchable = { label: string; keywords?: readonly string[] };
+type Compare = (text: string, sub: string) => boolean;
 
-/** Whether a command's name, or one of its keywords, holds the query. */
-export function commandMatches(command: Matchable, query: string, contains: (text: string, sub: string) => boolean): boolean {
-  return contains(command.label, query) || (command.keywords ?? []).some((k) => contains(k, query));
+const startsWithAnyCase: Compare = (text, sub) => text.toLowerCase().startsWith(sub.toLowerCase());
+
+/**
+ * Whether a keyword matches the query from the start of one of its words: "run" finds "docker run"
+ * but not "prune", and "nginx" or "alpine" finds `nginx:1.29-alpine`. A query of several words can
+ * match anywhere in it.
+ */
+function keywordMatches(keyword: string, query: string, contains: Compare, startsWith: Compare): boolean {
+  return startsWith(keyword, query) || keyword.split(/[\s/:@._-]+/).some((word) => startsWith(word, query)) || (/\s/.test(query) && contains(keyword, query));
 }
 
-/** Commands whose label or keywords contain the query, keeping section order; empty sections drop out. */
-export function filterSections<C extends Matchable>(sections: PaletteSection<C>[], query: string, contains: (text: string, sub: string) => boolean): PaletteSection<C>[] {
+/** Whether a command's name holds the query, or one of its keywords starts with it. */
+export function commandMatches(command: Matchable, query: string, contains: Compare, startsWith: Compare = startsWithAnyCase): boolean {
+  return contains(command.label, query) || (command.keywords ?? []).some((k) => keywordMatches(k, query, contains, startsWith));
+}
+
+/** Commands whose label contains the query, or whose keywords start with it, keeping section order; empty sections drop out. */
+export function filterSections<C extends Matchable>(sections: PaletteSection<C>[], query: string, contains: Compare, startsWith: Compare = startsWithAnyCase): PaletteSection<C>[] {
   const q = query.trim();
   if (!q) return sections;
-  return sections.map((s) => ({ ...s, items: s.items.filter((c) => commandMatches(c, q, contains)) })).filter((s) => s.items.length > 0);
+  return sections.map((s) => ({ ...s, items: s.items.filter((c) => commandMatches(c, q, contains, startsWith)) })).filter((s) => s.items.length > 0);
 }
 
 /**
