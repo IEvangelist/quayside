@@ -8,6 +8,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSyn
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { mergeNotes, readFragments } from "../../scripts/changelog.mjs";
 import { previousVersion } from "../../scripts/release-notes.mjs";
 import { fetchContributors } from "./contributors.mjs";
 import { evidenceBlocks, toGitHub } from "./evidence.mjs";
@@ -169,7 +170,9 @@ function releaseNotes() {
     const date = m?.[2];
     const text = body.join("\n").trim();
     if (name.toLowerCase() === "unreleased") {
-      return text ? `## Coming in the next release\n\nThese changes are on \`main\` and ship in the next release.\n\n${text}` : "";
+      // The release merges the fragments in changes/ into these notes, so they're listed here too.
+      const next = mergeNotes(text, readFragments(join(repo, "changes")));
+      return next ? `## Coming in the next release\n\nThese changes are on \`main\` and ship in the next release.\n\n${next}` : "";
     }
     const when = date ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
     const previous = previousVersion(versions, name);

@@ -93,7 +93,7 @@ pnpm site:shots --force                  # recapture shots whose inputs haven't 
 
 ## Releases
 
-Pushing a version tag runs `.github/workflows/release.yml`, which builds the x64 and Arm64 installers, signs the update files and publishes the release. Before tagging, set the version with `node scripts/version.mjs` and rename the changelog's Unreleased section to the new version. `docs/releasing.md` has the steps, the update channels and how signing works, including how to test an update against a local manifest.
+Pushing a version tag runs `.github/workflows/release.yml`, which builds the x64 and Arm64 installers, signs the update files and publishes the release. Before tagging, merge the changelog's fragments into the new version's section with `node scripts/changelog.mjs release <version>`, then set the version with `node scripts/version.mjs <version>`. `docs/releasing.md` has the steps, the update channels and how signing works, including how to test an update against a local manifest.
 
 ## Repository layout
 

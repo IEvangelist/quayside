@@ -6,7 +6,11 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
 
 The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/skills/release/SKILL.md): checking CI on main, accounting for new contributors, the changelog, the version, a blog post, tagging and confirming the website updated. AI agents load it as a skill. The short version:
 
-1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes, the "What's new" text in the update dialog and a section of the website's release notes, so write it for people using the app, in the shape below. Preview what the release will get with `node scripts/release-notes.mjs x.y.z` once the tag exists locally.
+1. Merge the notes for the release into [`CHANGELOG.md`](../CHANGELOG.md):
+   ```powershell
+   node scripts/changelog.mjs release 0.2.0
+   ```
+   Changes land as [fragments](#changelog-fragments) in `changes/`, and this moves them, with anything under `## [Unreleased]`, into a `## [0.2.0] - yyyy-mm-dd` section. It becomes the GitHub release notes, the "What's new" text in the update dialog and a section of the website's release notes, so edit it for people using the app, in the shape below. Preview what the release will get with `node scripts/release-notes.mjs 0.2.0` once the tag exists locally.
 2. Set the version everywhere it's written:
    ```powershell
    node scripts/version.mjs 0.2.0
@@ -18,7 +22,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). Every published release then gets the [install checks](#install-checks) on its own installers. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version, that the changelog has a section for it and that no fragment is left in `changes/`, runs the tests (once more when they fail, with a **Flaky test** warning), builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). Every published release then gets the [install checks](#install-checks) on its own installers. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ### Dry run
 
@@ -42,6 +46,30 @@ Each release's section reads as a short story of the release:
 Write plain sentences with straight ASCII punctuation; bold only the names of buttons and commands, never the start of every bullet. The website's prose rules in [`.github/skills/writing-whip/SKILL.md`](../.github/skills/writing-whip/SKILL.md) apply.
 
 Don't write a compare link, a contributor list or the pull requests: [`scripts/release-notes.mjs`](../scripts/release-notes.mjs), run by the workflow's `check` job, appends them below the section. It compares a Stable release with the previous Stable one (so the link covers every preview in between) and a preview with the tag before it, takes the contributors from GitHub's compare API (bots left out), marks first contributions (logins with no commit before the previous release) and the pull requests from commit subjects ending in `(#n)`. The website adds its own compare link next to each release.
+
+## Changelog fragments
+
+Each change that people using the app would notice adds a file to [`changes/`](../changes/README.md) instead of a line in `CHANGELOG.md`, so changes that land together touch different files. A shared `## [Unreleased]` section conflicted in every batch.
+
+```md
+---
+section: Other fixes
+---
+
+- A followed log keeps its place when new lines arrive ([#123](https://github.com/IEvangelist/quayside/issues/123)).
+```
+
+`section` names the `###` heading the notes go under. [`scripts/changelog.mjs`](../scripts/changelog.mjs) does the rest:
+
+| Command | What it does |
+|---|---|
+| `node scripts/changelog.mjs preview` | Prints the next release's notes: what's under `## [Unreleased]`, then each fragment under its section. Sections keep the order they first appear in, and Other changes and Other fixes come last. |
+| `node scripts/changelog.mjs release <version>` | Writes those notes into `CHANGELOG.md` as `## [<version>] - <date>`, below an empty `## [Unreleased]`, and deletes the fragments. `--date yyyy-mm-dd` sets the date. |
+| `node scripts/changelog.mjs check` | Fails on a fragment the release couldn't merge, and on a released section that differs from the copy in its release's tag. CI's `changelog` job runs it. `release.yml` runs it with `--release <version>`, which also fails while a fragment is left. |
+
+Bullets under `## [Unreleased]` still work, and the release merges them first. The website's release notes show both under "Coming in the next release".
+
+A section counts as released once its tag exists, so the release author can edit a new section until it's tagged. From then on its text is what the GitHub release and the update dialog showed, and CI fails when it changes: a bullet for a later change belongs in a fragment. A change made on purpose to old notes, such as a product's new name, is pinned in [`scripts/changelog-rewrites.json`](../scripts/changelog-rewrites.json) with the hash of the new text and the reason, and the failed check prints the line to add. The sections rewritten before the check existed are pinned there too.
 
 ## Smoke test
 

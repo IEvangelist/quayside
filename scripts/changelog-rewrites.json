@@ -1,0 +1,35 @@
+{
+  "$comment": "Released sections of CHANGELOG.md that changed after their tag, each pinned to the text it has now, so scripts/changelog.mjs check still fails on any other change to them. docs/releasing.md says when to add one.",
+  "0.1.0": {
+    "sha256": "687a7bef124bb2691557c4c46d9da977c653bc7e38b9b8315f69e59983996d78",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b), and with Aspire's current name (007051e3)"
+  },
+  "0.1.1": {
+    "sha256": "43716b59e9927fb7adea65d7e46f8dc69de7969d1c4741bb6ebc44380f249e74",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b)"
+  },
+  "0.1.2": {
+    "sha256": "eb60a4840a16d42e111366ab879a8099df6fa39ade42e86a727ded155694ef2a",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b)"
+  },
+  "0.2.0": {
+    "sha256": "46037e981bf105107f94dfe42743f15d2485e4204ab6ec601eabfbb625f936c9",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b)"
+  },
+  "0.2.1": {
+    "sha256": "875dd812efb1f08c00bd0f52235b0190ffcc965b1f3bd7c57b5648e79da15a60",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b)"
+  },
+  "0.3.0": {
+    "sha256": "0ca1d3efe88d694264512a97b9f428790a618e85207992133c57d9ef69fb489b",
+    "why": "Rewritten in the shape docs/releasing.md describes, with a lead paragraph and themes (ad88264b)"
+  },
+  "0.8.1": {
+    "removed": true,
+    "why": "v0.8.1 was tagged but never published; Release 0.8.2 (0802d147) turned its section into 0.8.2's"
+  },
+  "0.8.2": {
+    "sha256": "f6e2f1e8b2934006912e03267647cc4298b3de019c5db0e2fb8caf4ca0faf0b6",
+    "why": "A merge after the release (a89270ee) added a link to 2dfb2fc, which first shipped in 0.10.0"
+  }
+}

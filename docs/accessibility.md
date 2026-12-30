@@ -13,6 +13,7 @@ pnpm a11y:demo                                      # serves dist-demo itself
 pnpm a11y:demo --url http://127.0.0.1:4600/         # or check a running `vite preview --config demo/vite.config.ts`
 pnpm a11y:demo --only compare,ai --modes light,forced --shots D:\shots
 pnpm a11y:demo --workers 1                          # one route at a time; the default is one fewer than the CPUs, at most 3
+pnpm a11y:demo --modes light --shard 1/2            # the first half of the routes, dealt in turn, as one of CI's runners
 
 # Against the running app, over WebView2's debugging port (see build-from-source.md)
 pnpm a11y
@@ -43,7 +44,7 @@ The rules beyond axe:
 - **Spill:** no text or control runs out the side of a box that neither scrolls nor clips it. This is what a grid track or flex item sized to its longest word does. Quiet buttons that hang into the gutter by a negative margin are allowed that much. No open dialog scrolls sideways either: each `.modal` and its body are exactly as wide as what they hold.
 - **Tables:** in every table cell, chips and badges (tags, ports, endpoints, lamps) show whole; links and names may truncate only with an ellipsis and their full text on hover. This is the `keep` column rule in `src/lib/columns.ts` at narrow widths and large text.
 
-Results go to `e2e/_a11y/report.json` (ignored by git), with an ARIA snapshot and the live regions of the log viewer, layer tree, file history, trace, AI answer, approval card and Ask dock, for the screen reader review. The script exits 1 on any finding (`--report-only` always exits 0). CI's `a11y` job runs it on every change to the app's UI or the demo, one job per mode, and keeps the report and screenshots when a mode fails.
+Results go to `e2e/_a11y/report.json` (ignored by git), with an ARIA snapshot and the live regions of the log viewer, layer tree, file history, trace, AI answer, approval card and Ask dock, for the screen reader review. The script exits 1 on any finding (`--report-only` always exits 0). CI's `a11y` job runs it on every change to the app's UI or the demo, in two jobs per mode that each take half of the routes (`--shard 1/2` and `--shard 2/2`), and keeps the report and screenshots of a job that fails.
 
 ### Screen readers
 

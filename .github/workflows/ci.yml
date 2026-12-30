@@ -32,7 +32,9 @@ jobs:
       pull-requests: read
     outputs:
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      web_macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web_macos == 'true' }}
       site: ${{ github.event_name != 'pull_request' || steps.filter.outputs.site == 'true' }}
+      changelog: ${{ github.event_name != 'pull_request' || steps.filter.outputs.changelog == 'true' }}
       native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
       smoke: ${{ github.event_name != 'pull_request' || steps.filter.outputs.smoke == 'true' }}
       a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
@@ -43,7 +45,9 @@ jobs:
       # NVX's release and the kernel's source.
       microvm: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.microvm == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
+      web_macos_count: ${{ steps.filter.outputs.web_macos_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
+      changelog_count: ${{ steps.filter.outputs.changelog_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
       smoke_count: ${{ steps.filter.outputs.smoke_count }}
       a11y_count: ${{ steps.filter.outputs.a11y_count }}
@@ -93,6 +97,13 @@ jobs:
               - "src-tauri/tests/fixtures/quayside-extensions/**"
               # src/test/dockerClients.test.ts holds Copy for to what each Docker client read.
               - "src-tauri/tests/golden/docker-clients.json"
+            # The DOM tests, again on macOS: timing there has caught races Linux didn't, such as the
+            # Ask dock's. They render the app over the demo's fixtures.
+            web_macos:
+              - *shared
+              - "src/**"
+              - "demo/**"
+              - "vite.config.ts"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -103,6 +114,9 @@ jobs:
               - "website/**"
               - "docs/**"
               - "CHANGELOG.md"
+              # The release notes page lists the fragments as coming in the next release.
+              - "changes/**"
+              - "scripts/changelog.mjs"
               - "src-tauri/tauri.conf.json"
               - "templates/**"
               - ".github/skills/writing-whip/**"
@@ -113,6 +127,13 @@ jobs:
               - "samples/extension-hello/**"
               - "src-tauri/src/extensions/quayside/sdk.js"
               - "packages/extension-sdk/schema/**"
+            # Released notes as their tags have them, and the fragments for the next release.
+            changelog:
+              - "CHANGELOG.md"
+              - "changes/**"
+              - "scripts/changelog.mjs"
+              - "scripts/changelog-rewrites.json"
+              - ".github/workflows/ci.yml"
             native:
               - "src-tauri/**"
               # Built into the app: the template catalog and its Compose files.
@@ -251,6 +272,41 @@ jobs:
           BUNDLE: ${{ steps.bundle.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
 
+  # The DOM tests on macOS. Release builds run pnpm test on every platform, and on macOS that caught a
+  # race in the Ask dock that the web job missed on Linux; here it shows before a release does.
+  web-macos:
+    name: web (macos)
+    needs: changes
+    if: needs.changes.outputs.web_macos == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: DOM tests
+        run: pnpm exec vitest run .dom.test
+
+  # Each released section of CHANGELOG.md as its tag has it, and the fragments in changes/ well
+  # formed (scripts/changelog.mjs, docs/releasing.md). Needs only Node, which the runner has.
+  changelog:
+    needs: changes
+    if: needs.changes.outputs.changelog == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The release tags, to compare each released section with.
+          fetch-depth: 0
+      - name: Released notes and fragments
+        run: node scripts/changelog.mjs check
+
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
@@ -309,15 +365,16 @@ jobs:
             echo "**[Download the preview]($URL)**, unzip it, then run \`npx serve <folder>\` and open http://localhost:3000/quayside/."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Each OS compiles its own platform code (cfg(windows), cfg(unix), cfg(target_os = ...)), so all
-  # three build, lint and test.
+  # Each OS compiles its own platform code (cfg(windows), cfg(unix), cfg(target_os = ...)), so every
+  # OS builds, lints and tests. macOS, the slowest by far, runs its checks side by side in
+  # native-macos.
   native:
     needs: changes
     if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
       # Line numbers for panics and backtraces without full debug info, which is most of the link
@@ -366,22 +423,6 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "flatpak::" --test-threads=1
-      # Setup errors only show when the app opens: 0.3 and 0.4.0 quit at once on macOS, because a
-      # platform config made a window Quayside makes itself.
-      - name: Open the app for 20 seconds
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          cargo build --manifest-path src-tauri/Cargo.toml
-          RUST_BACKTRACE=1 ./src-tauri/target/debug/quayside > launch.log 2>&1 &
-          pid=$!
-          sleep 20
-          if ! kill -0 "$pid" 2>/dev/null; then
-            cat launch.log
-            echo "::error::Quayside quit while starting"
-            exit 1
-          fi
-          kill "$pid"
       # The lockfile is the same on every OS, so one audit covers them all.
       - name: Audit Rust dependencies
         id: audit
@@ -400,6 +441,85 @@ jobs:
             cargo audit --file src-tauri/Cargo.lock --json > cargo-audit.json 2>/dev/null || true
           fi
           node scripts/ci-summary.mjs native
+
+  # macOS builds Quayside slowest by far: on its 3-core runner, cargo test compiled the main crate for
+  # the unit tests and for the app at the same time, which took about 30 of the job's 40 minutes. So
+  # its checks run as parts side by side, each compiling the crate once: clippy; the libraries' unit
+  # tests; and the app with the tests that use it (its binaries', the integration tests and the doc
+  # tests), which then opens it. Together they run what cargo test runs on Windows and Linux.
+  native-macos:
+    name: native (macos-latest, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [clippy, tests, launch]
+    runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only for the summary script.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy
+      # Clippy's checks share no build output with the tests, so its part keeps a cache of its own. The
+      # tests and launch parts build the same dependencies, test features and all, and the tests part
+      # saves them. Only main saves.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.part == 'clippy' && 'clippy' || 'debug' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part != 'launch' }}
+      - name: Clippy
+        id: clippy
+        if: matrix.part == 'clippy'
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Unit tests
+        id: unit
+        if: matrix.part == 'tests'
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib 2>&1 | tee cargo-test.log
+      # Building the integration tests builds the app too, as target/debug/quayside.
+      - name: The app's other tests
+        id: other
+        if: matrix.part == 'launch'
+        shell: bash
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --bins --test '*' 2>&1 | tee cargo-test.log
+          cargo test --manifest-path src-tauri/Cargo.toml --doc 2>&1 | tee -a cargo-test.log
+      # Setup errors only show when the app opens: 0.3 and 0.4.0 quit at once on macOS, because a
+      # platform config made a window Quayside makes itself.
+      - name: Open the app for 20 seconds
+        id: launch
+        if: matrix.part == 'launch'
+        shell: bash
+        run: |
+          RUST_BACKTRACE=1 ./src-tauri/target/debug/quayside > launch.log 2>&1 &
+          pid=$!
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat launch.log
+            echo "::error::Quayside quit while starting"
+            exit 1
+          fi
+          kill "$pid"
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          CLIPPY: ${{ matrix.part == 'clippy' && steps.clippy.outcome || '' }}
+          TESTS: ${{ matrix.part == 'tests' && steps.unit.outcome || matrix.part == 'launch' && steps.other.outcome || '' }}
+          LAUNCH: ${{ matrix.part == 'launch' && steps.launch.outcome || '' }}
+        run: node scripts/ci-summary.mjs native
 
   # The only check that runs the built app: a release build on Windows, started with no engine, every
   # page visited (e2e/smoke.mjs). Release builds have failed in ways debug builds and unit tests don't,
@@ -465,7 +585,8 @@ jobs:
 
   # Accessibility and layout on every route of the demo app (e2e/a11y-demo.mjs): axe, focus, pointer
   # cursors, and nothing overlapping, cut off or spilling out of its box, down to the 960x640 window,
-  # at 200% text and in the pseudo-locale's longer text. One job per mode, so they run side by side.
+  # at 200% text and in the pseudo-locale's longer text. A job per mode and half of the routes, so
+  # they run side by side: a mode on one runner took up to 29 minutes.
   a11y:
     needs: changes
     if: needs.changes.outputs.a11y == 'true'
@@ -475,6 +596,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [light, dark, forced, reduced, text200, narrow, pseudo]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -491,12 +613,13 @@ jobs:
       - name: Audit every route
         env:
           MODE: ${{ matrix.mode }}
-        run: node e2e/a11y-demo.mjs --modes "$MODE" --shots a11y-shots
+          PART: ${{ matrix.part }}
+        run: node e2e/a11y-demo.mjs --modes "$MODE" --shard "$PART/2" --shots a11y-shots
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: a11y-${{ matrix.mode }}
+          name: a11y-${{ matrix.mode }}-${{ matrix.part }}
           path: |
             e2e/_a11y/report.json
             a11y-shots/
@@ -515,7 +638,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -534,7 +657,7 @@ jobs:
       - name: Flows
         env:
           SHARD: ${{ matrix.shard }}
-        run: node e2e/flows.mjs --shard "$SHARD/2" --retries 1 --trace
+        run: node e2e/flows.mjs --shard "$SHARD/4" --retries 1 --trace
       - name: Keep the reports, failure screenshots and traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -680,7 +803,7 @@ jobs:
 
   ci:
     name: CI passed
-    needs: [changes, web, site, native, smoke, a11y, flows, wsl-relay, microvm]
+    needs: [changes, web, web-macos, site, changelog, native, native-macos, smoke, a11y, flows, wsl-relay, microvm]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -688,15 +811,20 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           WEB: ${{ needs.web.result }}
+          WEB_MACOS: ${{ needs.web-macos.result }}
           SITE: ${{ needs.site.result }}
+          CHANGELOG: ${{ needs.changelog.result }}
           NATIVE: ${{ needs.native.result }}
+          NATIVE_MACOS: ${{ needs.native-macos.result }}
           SMOKE: ${{ needs.smoke.result }}
           A11Y: ${{ needs.a11y.result }}
           FLOWS: ${{ needs.flows.result }}
           WSL_RELAY: ${{ needs.wsl-relay.result }}
           MICROVM: ${{ needs.microvm.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
+          WEB_MACOS_COUNT: ${{ needs.changes.outputs.web_macos_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
+          CHANGELOG_COUNT: ${{ needs.changes.outputs.changelog_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
           SMOKE_COUNT: ${{ needs.changes.outputs.smoke_count }}
           A11Y_COUNT: ${{ needs.changes.outputs.a11y_count }}
@@ -720,11 +848,14 @@ jobs:
             echo "| Job | Result | Why |"
             echo "|---|---|---|"
             echo "| Web | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
+            echo "| Web on macOS (DOM tests) | $(icon "$WEB_MACOS") | $(why "$WEB_MACOS_COUNT" "in the app frontend or demo") |"
             echo "| Docs site | $(icon "$SITE") | $(why "$SITE_COUNT" "in the site, docs or app UI") |"
-            echo "| Native (Windows, Linux, macOS) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+            echo "| Changelog (released notes, fragments) | $(icon "$CHANGELOG") | $(why "$CHANGELOG_COUNT" "in the changelog or changes/") |"
+            echo "| Native (Windows, Linux) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+            echo "| Native on macOS (clippy, tests, launch) | $(icon "$NATIVE_MACOS") | $(why "$NATIVE_COUNT" "in src-tauri") |"
             echo "| Smoke test (Windows release build) | $(icon "$SMOKE") | $(why "$SMOKE_COUNT" "in the app") |"
-            echo "| Accessibility (demo app, six modes) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
-            echo "| Flows (demo app, two shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
+            echo "| Accessibility (demo app, seven modes, two runners each) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
+            echo "| Flows (demo app, four shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
             echo "| WSL relay (Linux x64 and Arm64) | $(icon "$WSL_RELAY") | $(why "$WSL_RELAY_COUNT" "in the relay") |"
             echo "| microVM runtime's release files | $(icon "$MICROVM") | $microvm_why |"
           } >> "$GITHUB_STEP_SUMMARY"

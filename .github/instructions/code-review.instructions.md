@@ -56,4 +56,4 @@ Apply `prose.instructions.md` to Markdown, UI strings and the pull request body.
 
 - The before-and-after screenshots table is filled in, or says `N/A: no visible change` with a reason that holds up against the diff. A diff that touches `src/`, `website/` or `public/` and says N/A is `blocking` unless the reason explains why nothing renders differently.
 - UI screenshots cover light and dark and the 960x640 minimum window.
-- The checklist boxes match the diff: tests, fixtures, docs and `CHANGELOG.md`.
+- The checklist boxes match the diff: tests, fixtures, docs and a fragment in `changes/`. A change to a released section of `CHANGELOG.md` needs a reason, and CI's `changelog` job fails on it.

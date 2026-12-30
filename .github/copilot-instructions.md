@@ -26,6 +26,7 @@ Install with `pnpm install --frozen-lockfile`.
 | Rust lint | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | yes |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
 | Docs site, including the prose lint | `pnpm demo:build && pnpm site:build` | yes |
+| Released notes as their tags have them, and the fragments in `changes/` | `node scripts/changelog.mjs check` | yes |
 | Accessibility (axe plus Quayside's rules, seven modes) | `pnpm demo:build && pnpm a11y:demo` | yes |
 | Flows (journeys through the demo) | `pnpm demo:build && pnpm flows` (`--only <id>` for one) | yes |
 | Benches | `pnpm bench` | yes, for reading only |
@@ -55,7 +56,7 @@ Before calling a change done:
 2. When a check fails, compare against `main` before calling it unrelated. Fix anything you caused.
 3. Open the change in the demo (`pnpm demo:dev`, then `http://localhost:1430/#/<route>`) or the app, in light and dark, at the minimum window (960x640) and a wide one.
 4. A change to `.github/workflows/ci.yml` inputs or a new build input needs its glob in the `changes` job's path filters, or CI skips it.
-5. Update `CHANGELOG.md` under `## [Unreleased]` and the docs for anything a user can see.
+5. Add a changelog fragment in `changes/` ([changes/README.md](../changes/README.md)) and update the docs for anything a user can see. Don't edit `CHANGELOG.md` itself: a release merges the fragments into it, and CI fails when a released section changes.
 
 ## Pull requests
 
