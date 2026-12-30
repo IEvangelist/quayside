@@ -223,6 +223,8 @@ Tests: a flow that runs a container starting from Containers, and one from its e
 
 Tests: actionlint and zizmor; unit tests for `changelog.mjs` and `version.mjs`. This item may run CI and the live suites on its own branch, to show the new jobs. Docs: releasing.md and testing.md.
 
+As built: on its own, the macOS unit-test build takes 12 minutes and the app's 2, where one `cargo test` built both at once in about 29. So the macOS parts are clippy, the libraries' unit tests (`cargo test --lib`), and the app's other tests (`--bins --test '*'`, then `--doc`) with the launch check, which opens the binary that build leaves; together they run what `cargo test` does. The tests and launch parts keep macOS's `native` cache, and clippy gets one of its own. `version.mjs` always sets the lock entry itself, with or without cargo. Released sections that changed before the check existed are pinned by hash, with the reason, in `scripts/changelog-rewrites.json`.
+
 ## retro-startup-bundle
 
 Starts once the other items have landed, because it moves code they edit.
