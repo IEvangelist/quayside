@@ -32,7 +32,7 @@ The demo (`demo/`) is the real UI with its backend replaced by fixtures in `demo
 | `a11y` | Ubuntu, two per mode | `node e2e/a11y-demo.mjs --modes <mode> --shard <n>/2` |
 | `changelog` | Ubuntu | `node scripts/changelog.mjs check` ([releasing.md](releasing.md#changelog-fragments)) |
 
-Before the split, the median green run on 29 and 30 December took 46 minutes, and its longest job was the macOS one at 40, about 30 of them compiling the tests.
+Before the split, the median green run on 29 and 30 December took 46 minutes, and its longest job was the macOS one at 40, about 30 of them compiling the tests. Split, a run on 30 December took 29 minutes: the macOS parts 8, 14 and 3.5, the slowest accessibility runner 12.5 and the flows shards 5 to 7. The smoke test, a release build on Windows, is now the longest job, at 25 to 29 minutes.
 
 ## Flows
 
