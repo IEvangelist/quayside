@@ -1,6 +1,6 @@
 import { currentLanguage, t } from "./i18n";
 
-// Apart from format.ts, so it loads with the pages that list things rather than at startup.
+/** A formatter for each language and kind of list, built on first use. */
 const formats = new Map<string, Intl.ListFormat>();
 
 type ListType = "and" | "or" | "unit";

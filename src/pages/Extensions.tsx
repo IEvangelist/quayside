@@ -613,7 +613,7 @@ export function ExtensionViewPage() {
       <header className="page-header">
         <div className="page-title">
           {ext && <ExtensionIcon ext={ext} size={22} />}
-          <PageHeading icon="extensions">{ext?.title ?? t("extensions.view.extension", "Extension")}</PageHeading>
+          <PageHeading icon={null}>{ext?.title ?? t("extensions.view.extension", "Extension")}</PageHeading>
           {ext?.ui && ext.ui.title !== ext.title && <span className="page-meta">{ext.ui.title}</span>}
         </div>
         <div className="header-actions">

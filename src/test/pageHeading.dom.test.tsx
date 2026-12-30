@@ -32,13 +32,14 @@ describe("a page's heading", () => {
     ]);
   });
 
-  it("has the sidebar's glyphs for Kubernetes, Sandboxes and Extensions, and takes one that loads with its page", () => {
+  it("has the sidebar's glyphs for Kubernetes, Sandboxes and Extensions, takes one that loads with its page, and leaves out the tile when the page shows an icon of its own", () => {
     render(
       <>
         <PageHeading icon="kubernetes">Kubernetes</PageHeading>
         <PageHeading icon="sandboxes">Sandboxes</PageHeading>
         <PageHeading icon="extensions">Extensions</PageHeading>
         <PageHeading icon={BrainCircuit}>Models</PageHeading>
+        <PageHeading icon={null}>Disk Usage</PageHeading>
       </>,
     );
     expect(shown()).toEqual([
@@ -46,6 +47,8 @@ describe("a page's heading", () => {
       ["Sandboxes", "box"],
       ["Extensions", "puzzle"],
       ["Models", "brain-circuit"],
+      ["Disk Usage", null],
     ]);
+    expect(document.querySelectorAll(".page-heading-icon")).toHaveLength(4);
   });
 });
