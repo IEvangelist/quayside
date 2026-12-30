@@ -140,7 +140,7 @@ Kubernetes apps sit beside your Compose apps with the same graph and merged logs
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/kubernetes-dark.png">
-  <img src="docs/images/kubernetes-light.png" alt="The Kubernetes page: Helm releases, then kinds grouped as Workloads, Network, Config, Storage, Access, Cluster and Custom resources, beside a table of Deployments with their status and ready replicas">
+  <img src="docs/images/kubernetes-light.png" alt="The Kubernetes page: kinds grouped as Workloads, Network, Config, Storage, Access, Cluster and Custom resources beside a table of Deployments with their status and ready replicas">
 </picture>
 
 Docker Desktop extensions install from Docker Hub's catalog and run inside Quayside, on every engine. With **Quayside extensions** on in Labs, extensions built for Quayside run with only the permissions you allow them.
