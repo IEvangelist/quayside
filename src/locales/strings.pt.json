@@ -13671,8 +13671,6 @@
 			},
 			"nounPlural": "redes",
 			"prune": {
-				"body": "As redes personalizadas sem nenhum contêiner conectado serão removidas. As redes integradas serão mantidas.",
-				"confirm": "Remover redes não usadas",
 				"label": "Remover não usadas",
 				"title": "Remover redes não usadas?"
 			},
@@ -13764,8 +13762,6 @@
 			},
 			"nounPlural": "volumes",
 			"prune": {
-				"body": "Os volumes que nenhum contêiner usa serão excluídos com todos os seus dados. Isso não pode ser desfeito.",
-				"confirm": "Excluir volumes não usados",
 				"label": "Remover não usados",
 				"title": "Remover volumes não usados?"
 			},

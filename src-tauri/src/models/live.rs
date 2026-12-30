@@ -13,13 +13,12 @@ use tokio_util::sync::CancellationToken;
 use super::{ModelKind, Provider, Targets, compose::OLLAMA_VOLUME, fit::GpuBudget, foundry, ollama, openai, pull, scan_now, test_model};
 use crate::{
     engine::{Backend, ObjectType, compose, model::EngineKind},
-    live::{ALPINE, ensure_image, on_every_engine, run, temp_dir},
+    live::{self, ALPINE, Made, ensure_image, on_every_engine, run, temp_dir},
 };
 
 /// Ollama 0.40.26 without its GPU libraries, for linux/amd64 and linux/arm64.
 const OLLAMA: &str = "docker.io/alpine/ollama@sha256:59b084694d642e81c57ede5b21a917c26a49cab4233a84c5c539d38188681acf";
 const MODEL: &str = "smollm:135m";
-const NAME: &str = "quayside-live-ollama";
 
 /// A host port for this engine, so one engine's leftovers can't block another's.
 fn port(b: &Backend) -> u16 {
@@ -44,10 +43,11 @@ on_every_engine!(ollama_in_a_container_pulls_answers_and_removes, compose_models
 
 async fn ollama_in_a_container_pulls_answers_and_removes(b: Backend) {
     let engine = b.kind.display_name();
-    let _ = b.remove(ObjectType::Container, NAME, true).await;
+    let name: &str = &live::name();
+    let _ = b.remove(ObjectType::Container, name, true).await;
     ensure_image(&b, OLLAMA).await;
     let address = format!("http://127.0.0.1:{}", port(&b));
-    run(&b, &["run", "-d", "--name", NAME, "-p", &format!("127.0.0.1:{}:11434", port(&b)), OLLAMA]).await;
+    run(&b, &["run", "-d", "--name", name, "-p", &format!("127.0.0.1:{}:11434", port(&b)), OLLAMA]).await;
     let targets = only_ollama(&address);
 
     let started = Instant::now();
@@ -100,7 +100,7 @@ async fn ollama_in_a_container_pulls_answers_and_removes(b: Backend) {
     assert!(scan_now(&targets).await.server(Provider::Ollama).unwrap().models.is_empty());
     let again = ollama::remove(&address, MODEL).await.unwrap_err();
     assert!(again.to_string().contains("doesn't have"), "{again}");
-    b.remove(ObjectType::Container, NAME, true).await.unwrap();
+    b.remove(ObjectType::Container, name, true).await.unwrap();
 }
 
 /// An app whose compose file declares a model: Quayside adds Ollama to it, pulls the model before
@@ -113,11 +113,17 @@ async fn compose_models_run_on_ollama(b: Backend) {
         return;
     }
     ensure_image(&b, ALPINE).await;
+    // The models volume every app shares: one this engine had stays, and one the test makes goes
+    // when it ends, however it ends.
     let had_volume = b.volumes().await.unwrap().iter().any(|v| v.name == OLLAMA_VOLUME);
+    if !had_volume {
+        live::made(Made::Volume(OLLAMA_VOLUME.into()));
+    }
     let dir = temp_dir("models");
     let file = dir.join("compose.yaml");
+    let app = live::name();
     let text = format!(
-        "name: quayside-live-models\nservices:\n  ask:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    models:\n      llm:\n        endpoint_var: LLM_URL\n        model_var: LLM_MODEL\nmodels:\n  llm:\n    model: ai/smollm2:135M-Q4_K_M\n    x-ollama-model: {MODEL}\n"
+        "name: {app}\nservices:\n  ask:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    models:\n      llm:\n        endpoint_var: LLM_URL\n        model_var: LLM_MODEL\nmodels:\n  llm:\n    model: ai/smollm2:135M-Q4_K_M\n    x-ollama-model: {MODEL}\n"
     );
     std::fs::write(&file, text).unwrap();
     let project = compose::load(&file).unwrap();

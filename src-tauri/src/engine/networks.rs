@@ -34,6 +34,14 @@ pub struct NetworkMember {
     pub aliases: Vec<String>,
 }
 
+/// What Remove Unused takes: custom networks no container is on, running or stopped. An engine's
+/// own prune also takes a stopped container's network, which then can't start, and the parts of
+/// Quayside's cluster stay even while nothing is on them, so a stopped cluster can start again.
+pub fn unused<'a>(networks: &'a [super::model::Network], containers: &[super::model::Container]) -> Vec<&'a str> {
+    let used: BTreeSet<&str> = containers.iter().flat_map(|c| c.networks.iter().map(String::as_str)).collect();
+    networks.iter().filter(|n| !n.builtin && !n.origin.cluster && !used.contains(n.name.as_str())).map(|n| n.name.as_str()).collect()
+}
+
 pub fn members_of(inspect: &str, network: &str) -> Vec<NetworkMember> {
     let value: Value = serde_json::from_str(inspect.trim()).unwrap_or_default();
     let items = match value {

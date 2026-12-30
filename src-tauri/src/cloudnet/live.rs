@@ -16,16 +16,33 @@ use super::{
 };
 use crate::{
     engine::{Backend, ObjectType},
-    live::{ALPINE, ensure_image, on_every_engine, run},
+    live::{ALPINE, Made, claim, ensure_image, named, on_every_engine, run},
 };
 
-const SITE: &str = "quayside-live-cn-site";
-const CLOUD: &str = "quayside-live-cn-cloud";
 const SITE_SUBNET: &str = "192.168.210.0/24";
 const CLOUD_SUBNET: &str = "192.168.220.0/24";
-const WEB: &str = "quayside-live-cn-web";
-const APP: &str = "quayside-live-cn-app";
-const LATE: &str = "quayside-live-cn-late";
+
+// The networks and containers each check makes, named from the test, so they're removed however
+// it ends.
+fn site() -> String {
+    named("site")
+}
+
+fn cloud() -> String {
+    named("cloud")
+}
+
+fn web() -> String {
+    named("web")
+}
+
+fn app() -> String {
+    named("app")
+}
+
+fn late() -> String {
+    named("late")
+}
 
 fn link(id: &str, protocol: Protocol, network: &str, remote: &str) -> CloudLink {
     CloudLink {
@@ -49,11 +66,11 @@ fn link(id: &str, protocol: Protocol, network: &str, remote: &str) -> CloudLink 
 }
 
 async fn clean(b: &Backend) {
-    for name in [WEB, APP, LATE, &gateway_name("live-site"), &gateway_name("live-relay")] {
-        let _ = b.remove(ObjectType::Container, name, true).await;
+    for name in [web(), app(), late(), gateway_name("live-site"), gateway_name("live-relay")] {
+        let _ = b.remove(ObjectType::Container, &name, true).await;
     }
-    for network in [SITE, CLOUD] {
-        let _ = b.remove(ObjectType::Network, network, false).await;
+    for network in [site(), cloud()] {
+        let _ = b.remove(ObjectType::Network, &network, false).await;
     }
 }
 
@@ -70,17 +87,24 @@ async fn exec(b: &Backend, container: &str, script: &str) -> String {
 /// and the relay, started and waiting for its settings. Returns the relay's site and cloud addresses.
 async fn setup(b: &Backend, relay: &CloudLink) -> (String, String) {
     clean(b).await;
+    // Quayside names each link's gateway itself, so they're claimed rather than named from the test.
+    for id in ["live-site", "live-relay"] {
+        claim(b, Made::Container(gateway_name(id))).await;
+    }
     ensure_image(b, ALPINE).await;
     ensure_image(b, "busybox:1.37").await;
-    run(b, &["network", "create", "--subnet", SITE_SUBNET, SITE]).await;
-    run(b, &["network", "create", "--subnet", CLOUD_SUBNET, CLOUD]).await;
-    run(b, &["run", "--detach", "--name", WEB, "--network", CLOUD, "busybox:1.37", "sh", "-c", "echo hello-from-the-cloud > /i.html; httpd -f -p 80 -h /"])
-        .await;
-    run(b, &["run", "--detach", "--name", APP, "--network", SITE, ALPINE, "sleep", "600"]).await;
+    run(b, &["network", "create", "--subnet", SITE_SUBNET, &site()]).await;
+    run(b, &["network", "create", "--subnet", CLOUD_SUBNET, &cloud()]).await;
+    run(
+        b,
+        &["run", "--detach", "--name", &web(), "--network", &cloud(), "busybox:1.37", "sh", "-c", "echo hello-from-the-cloud > /i.html; httpd -f -p 80 -h /"],
+    )
+    .await;
+    run(b, &["run", "--detach", "--name", &app(), "--network", &site(), ALPINE, "sleep", "600"]).await;
     b.run_container(&gateway_spec(b.kind, relay)).await.unwrap();
-    run(b, &["network", "connect", SITE, &gateway_name(&relay.id)]).await;
+    run(b, &["network", "connect", &site(), &gateway_name(&relay.id)]).await;
     wait_for(b, &relay.id, |s| s == "waiting", super::INSTALL_TIMEOUT, "installing").await.unwrap();
-    (ip(b, &gateway_name(&relay.id), SITE).await, ip(b, &gateway_name(&relay.id), CLOUD).await)
+    (ip(b, &gateway_name(&relay.id), &site()).await, ip(b, &gateway_name(&relay.id), &cloud()).await)
 }
 
 /// Starts the relay with its tunnel file, then serves `web.private.test` from it.
@@ -88,12 +112,12 @@ async fn start_relay(b: &Backend, relay: &CloudLink, tunnel: &str, cloud_ip: &st
     deliver(b, &relay.id, "tunnel.conf", tunnel).await.unwrap();
     deliver(b, &relay.id, "config", &config::shell_config(relay)).await.unwrap();
     wait_for(b, &relay.id, |s| s == "up", super::START_TIMEOUT, "starting").await.unwrap();
-    let web = ip(b, WEB, CLOUD).await;
+    let web_ip = ip(b, &web(), &cloud()).await;
     let name = gateway_name(&relay.id);
     exec(
         b,
         &name,
-        &format!("dnsmasq --no-resolv --no-hosts --listen-address={cloud_ip} --bind-interfaces --local=/private.test/ --host-record=web.private.test,{web}"),
+        &format!("dnsmasq --no-resolv --no-hosts --listen-address={cloud_ip} --bind-interfaces --local=/private.test/ --host-record=web.private.test,{web_ip}"),
     )
     .await;
 }
@@ -102,7 +126,12 @@ async fn start_relay(b: &Backend, relay: &CloudLink, tunnel: &str, cloud_ip: &st
 /// the web server by name, and disconnecting takes it all back out.
 async fn check_site(b: &Backend, site: &CloudLink, secrets: &Secrets) {
     let outcome = connect(b, site, secrets).await.unwrap_or_else(|e| panic!("connect: {e:?}"));
-    assert_eq!(outcome.members.iter().map(|m| (m.name.as_str(), m.routed, m.dns)).collect::<Vec<_>>(), [(APP, true, Some(true))], "{:?}", outcome.members);
+    assert_eq!(
+        outcome.members.iter().map(|m| (m.name.as_str(), m.routed, m.dns)).collect::<Vec<_>>(),
+        [(app().as_str(), true, Some(true))],
+        "{:?}",
+        outcome.members
+    );
     let mut state = outcome.status.state;
     for _ in 0..20 {
         if state == LinkState::Connected {
@@ -113,26 +142,26 @@ async fn check_site(b: &Backend, site: &CloudLink, secrets: &Secrets) {
     }
     assert_eq!(state, LinkState::Connected);
 
-    assert_eq!(exec(b, APP, "wget -qO- -T 5 http://web.private.test/i.html").await.trim(), "hello-from-the-cloud");
+    assert_eq!(exec(b, &app(), "wget -qO- -T 5 http://web.private.test/i.html").await.trim(), "hello-from-the-cloud");
     // Names on the container network and on the internet still resolve. getent stops at the first
     // answer; nslookup also tries the runner's own search domains and fails when they don't know it.
-    assert!(!exec(b, APP, &format!("getent hosts {}", gateway_name(&site.id))).await.trim().is_empty());
+    assert!(!exec(b, &app(), &format!("getent hosts {}", gateway_name(&site.id))).await.trim().is_empty());
 
-    run(b, &["run", "--detach", "--name", LATE, "--network", SITE, ALPINE, "sleep", "600"]).await;
+    run(b, &["run", "--detach", "--name", &late(), "--network", &site.network, ALPINE, "sleep", "600"]).await;
     let applied = apply(b, site).await.unwrap();
     assert!(applied.iter().all(|m| m.routed), "{applied:?}");
-    assert_eq!(exec(b, LATE, "wget -qO- -T 5 http://web.private.test/i.html").await.trim(), "hello-from-the-cloud");
+    assert_eq!(exec(b, &late(), "wget -qO- -T 5 http://web.private.test/i.html").await.trim(), "hello-from-the-cloud");
 
     let gateway_ip = outcome.status.gateway_ip.clone().expect("the gateway has an address");
     disconnect(b, site).await.unwrap();
     assert!(b.inspect(ObjectType::Container, &gateway_name(&site.id)).await.is_err());
-    assert!(!exec(b, APP, "ip route").await.contains(CLOUD_SUBNET));
-    assert!(!exec(b, APP, "cat /etc/resolv.conf").await.contains(&format!("nameserver {gateway_ip}")));
+    assert!(!exec(b, &app(), "ip route").await.contains(CLOUD_SUBNET));
+    assert!(!exec(b, &app(), "cat /etc/resolv.conf").await.contains(&format!("nameserver {gateway_ip}")));
     clean(b).await;
 }
 
 async fn wireguard(b: Backend) {
-    let mut relay = link("live-relay", Protocol::Wireguard, CLOUD, "10.99.0.2/32");
+    let mut relay = link("live-relay", Protocol::Wireguard, &cloud(), "10.99.0.2/32");
     relay.tunnel_address = Some("10.99.0.1/24".into());
     let (relay_site_ip, relay_cloud_ip) = setup(&b, &relay).await;
     let (relay_key, relay_public) = config::generate_key().unwrap();
@@ -143,7 +172,7 @@ async fn wireguard(b: Backend) {
     start_relay(&b, &relay, &relay_tunnel, &relay_cloud_ip).await;
     exec(&b, &gateway_name(&relay.id), "iptables -t nat -A POSTROUTING -s 10.99.0.0/24 ! -o wg0 -j MASQUERADE").await;
 
-    let mut site = link("live-site", Protocol::Wireguard, SITE, CLOUD_SUBNET);
+    let mut site = link("live-site", Protocol::Wireguard, &site(), CLOUD_SUBNET);
     site.endpoint = format!("{relay_site_ip}:51820");
     site.tunnel_address = Some("10.99.0.2/32".into());
     site.peer_public_key = Some(relay_public);
@@ -153,7 +182,7 @@ async fn wireguard(b: Backend) {
 }
 
 async fn ipsec(b: Backend) {
-    let mut relay = link("live-relay", Protocol::Ipsec, CLOUD, SITE_SUBNET);
+    let mut relay = link("live-relay", Protocol::Ipsec, &cloud(), SITE_SUBNET);
     relay.endpoint = "site.quayside.test".into();
     relay.local_id = Some("cloud.quayside.test".into());
     relay.remote_id = Some("site.quayside.test".into());
@@ -171,7 +200,7 @@ async fn ipsec(b: Backend) {
     // network whose source address isn't from it, so the stand-in cloud translates.
     exec(&b, &gateway_name(&relay.id), &format!("iptables -t nat -A POSTROUTING -s {SITE_SUBNET} -d {CLOUD_SUBNET} -j MASQUERADE")).await;
 
-    let mut site = link("live-site", Protocol::Ipsec, SITE, CLOUD_SUBNET);
+    let mut site = link("live-site", Protocol::Ipsec, &site(), CLOUD_SUBNET);
     site.endpoint = relay_site_ip;
     site.local_id = Some("site.quayside.test".into());
     site.remote_id = Some("cloud.quayside.test".into());

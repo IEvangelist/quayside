@@ -5,8 +5,10 @@
 //! cargo test --lib -- --ignored savepoints::live --test-threads=1
 //! ```
 //!
-//! Each test makes its own `quayside-live-sp-*` volumes and state folder, and removes every volume,
-//! save point, container and file it made. The registry runs in the engine, published on 127.0.0.1.
+//! Each test names its volumes and containers from the test (`live::named`), and removes every
+//! volume, save point, container and file it made. Save points are hidden volumes Quayside names
+//! itself, so each test registers the ones it takes, to go when it ends however it ends. The
+//! registry runs in the engine, published on 127.0.0.1.
 
 use std::{
     collections::BTreeMap,
@@ -25,7 +27,7 @@ use super::{
 };
 use crate::{
     engine::{Backend, ObjectType, compose, debug::Toolbox, model::EngineKind},
-    live::{args, run, temp_dir},
+    live::{args, named, run, temp_dir},
 };
 
 /// registry:2, pinned: where registry backups go in these tests.
@@ -40,17 +42,16 @@ crate::live::on_every_engine!(
     a_gigabyte_save_point_is_quick,
 );
 
-fn name(b: &Backend, what: &str) -> String {
-    format!(
-        "quayside-live-sp-{what}-{}",
-        match b.kind {
-            EngineKind::Wslc => "wslc",
-            EngineKind::Docker => "docker",
-            EngineKind::Podman => "podman",
-            EngineKind::Apple => "apple",
-            EngineKind::WindowsContainers => "windows",
+/// Registers every save point of the test's volumes to go when the test ends, after a step that may
+/// have taken one: Quayside names them `quayside-sp-<volume>-<time>`, which the test's name alone
+/// doesn't find.
+async fn register_save_points(b: &Backend) {
+    let ours = format!("{}{}-", copy::PREFIX, crate::live::name());
+    for v in copy::all_volumes(b).await.unwrap_or_default() {
+        if v.name.starts_with(&ours) {
+            crate::live::made(crate::live::Made::Volume(v.name));
         }
-    )
+    }
 }
 
 /// A host port for this engine, so something left behind on one doesn't block another.
@@ -119,7 +120,7 @@ async fn clean(b: &Backend, dir: &Path, volumes: &[&str]) {
 async fn save_points_keep_owners_and_links_and_restore_in_place(b: Backend) {
     busybox(&b).await;
     let dir = temp_dir(&format!("sp-restore-{:?}", b.kind));
-    let (volume, user) = (name(&b, "data"), name(&b, "user"));
+    let (volume, user) = (named("data"), named("user"));
     let _ = b.remove(ObjectType::Container, &user, true).await;
     clean(&b, &dir, &[&volume]).await;
     let _ = std::fs::create_dir_all(&dir);
@@ -133,6 +134,7 @@ async fn save_points_keep_owners_and_links_and_restore_in_place(b: Backend) {
     let started = Instant::now();
     let point = points::take_manual(&b, &dir, &volume, Hold::Stopped, Some("live"), &token, &mut |l| eprintln!("  {l}")).await.unwrap();
     eprintln!("took {} in {:?}", point.id, started.elapsed());
+    register_save_points(&b).await;
     assert!(copy::is_save_point(&point.id));
     assert_eq!(point.held, std::slice::from_ref(&user));
     assert!(point.size_bytes.unwrap() >= 300_000);
@@ -147,6 +149,7 @@ async fn save_points_keep_owners_and_links_and_restore_in_place(b: Backend) {
     let plan = points::plan(&b, &dir, &Target::One { id: point.id.clone() }).await.unwrap();
     assert_eq!(plan.stops, std::slice::from_ref(&user));
     let restored = points::restore(&b, &dir, &Target::One { id: point.id.clone() }, true, &token, &mut |l| eprintln!("  {l}")).await.unwrap();
+    register_save_points(&b).await;
     assert_eq!(restored.restarted, std::slice::from_ref(&user));
     assert_eq!(restored.kept.len(), 1, "a save point of what was there before");
     assert_eq!(listing(&b, &volume).await, before);
@@ -157,6 +160,7 @@ async fn save_points_keep_owners_and_links_and_restore_in_place(b: Backend) {
     b.remove(ObjectType::Container, &user, true).await.unwrap();
     b.remove(ObjectType::Volume, &volume, false).await.unwrap();
     points::restore(&b, &dir, &Target::One { id: point.id.clone() }, true, &token, &mut |_| {}).await.unwrap();
+    register_save_points(&b).await;
     assert_eq!(listing(&b, &volume).await, before);
 
     let ids: Vec<String> = points::list(&b, &dir, None).await.unwrap().save_points.iter().filter(|p| p.volume == volume).map(|p| p.id.clone()).collect();
@@ -172,7 +176,7 @@ async fn save_points_keep_owners_and_links_and_restore_in_place(b: Backend) {
 async fn apply_changes_takes_a_save_point_before_it_recreates(b: Backend) {
     busybox(&b).await;
     let dir = temp_dir(&format!("sp-apply-{:?}", b.kind));
-    let app = name(&b, "app");
+    let app = named("app");
     let file = dir.join("compose.yaml");
     let compose_text = |greeting: &str| {
         format!(
@@ -195,6 +199,7 @@ async fn apply_changes_takes_a_save_point_before_it_recreates(b: Backend) {
     std::fs::create_dir_all(&state).unwrap();
     // `before` reads the state folder Quayside was given; the tests give it this one.
     let taken = super::points::automatic(&b, &state, &Trigger::ApplyChanges { app: app.clone() }, std::slice::from_ref(&volume), "g-live", &token).await;
+    register_save_points(&b).await;
     assert_eq!(taken.taken.len(), 1, "{:?}", taken.skipped);
     assert_eq!(taken.taken[0].group.as_deref(), Some("g-live"));
     assert_eq!(taken.taken[0].app.as_deref(), Some(app.as_str()), "the app comes from the volume's Compose labels");
@@ -207,6 +212,7 @@ async fn apply_changes_takes_a_save_point_before_it_recreates(b: Backend) {
     let mut lines = Vec::new();
     let mut keep = |line: String| lines.push(line);
     super::guarding(b.kind, Trigger::ApplyChanges { app: app.clone() }, crate::apps::up(&b, &again, false, &token, &mut keep)).await.unwrap();
+    register_save_points(&b).await;
     assert!(lines.iter().any(|l| l.contains("save point of") || l.contains("no save point of")), "{lines:?}");
 
     crate::apps::down(&b, &app, Some(&again), true, &token, &mut log).await.unwrap();
@@ -221,7 +227,7 @@ async fn apply_changes_takes_a_save_point_before_it_recreates(b: Backend) {
 async fn an_app_save_point_holds_the_app_while_it_copies(b: Backend) {
     busybox(&b).await;
     let dir = temp_dir(&format!("sp-app-{:?}", b.kind));
-    let app = name(&b, "pair");
+    let app = named("pair");
     let (one, two) = (format!("{app}_one"), format!("{app}_two"));
     let containers = [format!("{app}-a-1"), format!("{app}-b-1")];
     for c in &containers {
@@ -256,6 +262,7 @@ async fn an_app_save_point_holds_the_app_while_it_copies(b: Backend) {
     let can_pause = !matches!(b.kind, EngineKind::Wslc | EngineKind::Apple);
     let hold = if can_pause { Hold::Paused } else { Hold::Stopped };
     let taken = points::take_app(&b, &dir, &app, hold, &token, &mut |l| eprintln!("  {l}")).await.unwrap();
+    register_save_points(&b).await;
     assert_eq!(taken.taken.len(), 2, "{:?}", taken.skipped);
     let group = taken.taken[0].group.clone().unwrap();
     assert!(taken.taken.iter().all(|p| p.group.as_deref() == Some(group.as_str()) && p.hold == hold && p.held.len() == 2));
@@ -288,7 +295,7 @@ async fn backups_go_to_a_folder_and_come_back(b: Backend) {
     let out = dir.join("out");
     std::fs::create_dir_all(&state).unwrap();
     std::fs::create_dir_all(&out).unwrap();
-    let (volume, back, sealed) = (name(&b, "src"), name(&b, "back"), name(&b, "sealed"));
+    let (volume, back, sealed) = (named("src"), named("back"), named("sealed"));
     clean(&b, &dir.join("none"), &[&volume, &back, &sealed]).await;
     b.create_volume(&volume).await.unwrap();
     fill(&b, &volume).await;
@@ -345,6 +352,7 @@ async fn backups_go_to_a_folder_and_come_back(b: Backend) {
     let over = backup::import_file(&b, &state, &vault, &archive, &backup::Into::Replace { volume: back.clone(), keep: true }, None, &token, &mut |_| {})
         .await
         .unwrap();
+    register_save_points(&b).await;
     assert_eq!(listing(&b, &back).await, before, "an import over a volume replaces what's there");
     let kept = over.kept.expect("a save point of what was there");
     assert_eq!(sh(&b, &kept.id, "cat /v/extra").await.trim(), "extra");
@@ -359,8 +367,8 @@ async fn backups_go_to_a_registry_and_come_back(b: Backend) {
     busybox(&b).await;
     crate::live::ensure_image(&b, REGISTRY).await;
     let dir = temp_dir(&format!("sp-registry-{:?}", b.kind));
-    let registry = name(&b, "registry");
-    let (volume, back) = (name(&b, "pushed"), name(&b, "pulled"));
+    let registry = named("registry");
+    let (volume, back) = (named("pushed"), named("pulled"));
     let _ = b.remove(ObjectType::Container, &registry, true).await;
     clean(&b, &dir.join("none"), &[&volume, &back]).await;
     let port = port(&b, 5180);
@@ -410,7 +418,7 @@ async fn backups_go_to_a_registry_and_come_back(b: Backend) {
 async fn a_gigabyte_save_point_is_quick(b: Backend) {
     busybox(&b).await;
     let dir = temp_dir(&format!("sp-gigabyte-{:?}", b.kind));
-    let volume = name(&b, "gigabyte");
+    let volume = named("gigabyte");
     clean(&b, &dir.join("none"), &[&volume]).await;
     b.create_volume(&volume).await.unwrap();
     // 1,000 files of 1 MB, from /dev/urandom so nothing about them is cheap to copy.
@@ -437,6 +445,7 @@ async fn a_gigabyte_save_point_is_quick(b: Backend) {
         .await
         .unwrap();
     let took = started.elapsed();
+    register_save_points(&b).await;
     let started = Instant::now();
     points::restore(&b, &dir, &Target::One { id: point.id.clone() }, false, &token, &mut |_| {}).await.unwrap();
     let restored = started.elapsed();

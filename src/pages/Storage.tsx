@@ -62,8 +62,8 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
       prune: "volumes",
       pruneLabel: t("storage.volumes.prune", "Remove Unused"),
       confirm: {
-        title: t("storage.volumes.confirmTitle", "Remove every unused volume?"),
-        body: t("storage.volumes.confirmBody", "Volumes no container uses are deleted with all of their data. This can't be undone."),
+        title: t("storage.volumes.confirmTitle", "Remove every unused anonymous volume?"),
+        body: t("storage.volumes.confirmBody", "Anonymous volumes no container uses are deleted with their data. Named volumes stay until you delete them. This can't be undone."),
       },
     },
     buildCache: {

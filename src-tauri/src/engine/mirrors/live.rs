@@ -28,6 +28,9 @@ const UBUNTU: &str = "docker.io/library/buildpack-deps@sha256:02a8f5c7f6c0ffcc32
 /// Stands in for systemd in a container: records what it's asked.
 const SYSTEMCTL: &str = "#!/bin/sh\necho \"$*\" >> /tmp/systemctl.log\nexit 0\n";
 
+/// The name dockerd in Docker reaches the mirror by on their network.
+const MIRROR_HOST: &str = "mirror";
+
 crate::live::on_every_engine!(
     each_engine_says_where_it_pulls_from,
     quayside_reads_through_a_pull_through_mirror,
@@ -47,9 +50,11 @@ fn port(b: &Backend, base: u16) -> u16 {
     }
 }
 
+/// Removes containers with their anonymous volumes: registry:2 and docker:dind keep their data in one.
 async fn clear(b: &Backend, names: &[&str]) {
+    let remove = if b.kind == EngineKind::Wslc { "remove" } else { "rm" };
     for name in names {
-        let _ = b.remove(ObjectType::Container, name, true).await;
+        let _ = b.run(args(&[remove, "--force", "--volumes", name]), ACTION_TIMEOUT).await;
     }
 }
 
@@ -120,7 +125,7 @@ async fn each_engine_says_where_it_pulls_from(b: Backend) {
 /// back to Docker Hub and skip it from then on.
 async fn quayside_reads_through_a_pull_through_mirror(b: Backend) {
     ensure_image(&b, REGISTRY).await;
-    let name = "quayside-live-read-mirror";
+    let name = &crate::live::name();
     let host_port = port(&b, 23400);
     clear(&b, &[name]).await;
     let mut spec = mirror_spec(name);
@@ -172,7 +177,7 @@ async fn daemon_json_apply_edits_checks_and_reloads(b: Backend) {
     let original = "{\n  \"log-driver\": \"json-file\",\n  \"insecure-registries\": [\"10.0.0.5:5000\"]\n}\n";
     let list = hub_list("https://mirror.gcr.io");
     for (image, validates) in [(DIND, true), (UBUNTU, false)] {
-        let name = "quayside-live-mirror-scripts";
+        let name = &crate::live::name();
         clear(&b, &[name]).await;
         ensure_image(&b, image).await;
         b.run_container(&RunSpec {
@@ -246,44 +251,46 @@ async fn apply_has_docker_engine_pull_through_the_mirror(b: Backend) {
     }
     ensure_image(&b, REGISTRY).await;
     ensure_image(&b, DIND).await;
-    let (net, mirror, dind) = ("quayside-live-mirror-net", "quayside-live-mirror", "quayside-live-dind");
-    clear(&b, &[dind, mirror]).await;
-    let _ = b.remove(ObjectType::Network, net, true).await;
+    let (net, mirror, dind) = (crate::live::named("net"), crate::live::named("mirror"), crate::live::named("dind"));
+    clear(&b, &[&dind, &mirror]).await;
+    let _ = b.remove(ObjectType::Network, &net, true).await;
     let dir = temp_dir("mirror-dind");
     for (file, bytes) in [("docker-read.sh", engines::DOCKER_READ), ("docker-apply.sh", engines::DOCKER_APPLY)] {
         std::fs::write(dir.join(file), bytes).unwrap();
     }
-    run(&b, &["network", "create", net]).await;
-    let mut spec = mirror_spec(mirror);
-    spec.network = Some(net.into());
+    run(&b, &["network", "create", &net]).await;
+    let mut spec = mirror_spec(&mirror);
+    spec.network = Some(net.clone());
+    // dockerd looks the mirror up as a host name, which can't be as long as the container's name.
+    spec.network_aliases = vec![MIRROR_HOST.into()];
     b.run_container(&spec).await.unwrap();
     let volume = format!("{}:/in:ro", dir.display());
-    run(&b, &["run", "-d", "--privileged", "--name", dind, "--network", net, "-v", &volume, DIND, "dockerd", "--host=unix:///var/run/docker.sock"]).await;
-    wait_until("dockerd in Docker", Duration::from_secs(90), || async { b.run(args(&["exec", dind, "docker", "info"]), ACTION_TIMEOUT).await.is_ok() }).await;
+    run(&b, &["run", "-d", "--privileged", "--name", &dind, "--network", &net, "-v", &volume, DIND, "dockerd", "--host=unix:///var/run/docker.sock"]).await;
+    wait_until("dockerd in Docker", Duration::from_secs(90), || async { b.run(args(&["exec", &dind, "docker", "info"]), ACTION_TIMEOUT).await.is_ok() }).await;
 
-    let list = hub_list(&format!("http://{mirror}:5000"));
-    let facts = engines::parse_docker_facts(&sh(&b, dind, "sh /in/docker-read.sh").await);
+    let list = hub_list(&format!("http://{MIRROR_HOST}:5000"));
+    let facts = engines::parse_docker_facts(&sh(&b, &dind, "sh /in/docker-read.sh").await);
     let row = engines::docker_in_wsl_state("dind", &facts, &list);
     assert_eq!(row.state, ApplyState::NotApplied, "{}", row.summary);
-    let want = vec![format!("http://{mirror}:5000")];
+    let want = vec![format!("http://{MIRROR_HOST}:5000")];
     std::fs::write(dir.join("after.json"), engines::daemon_json_after(facts.content.as_deref(), &want).unwrap()).unwrap();
     let sha = facts.sha.clone().unwrap_or_else(|| "none".into());
-    let applied = sh(&b, dind, &format!("sh /in/docker-apply.sh {} {sha} {} < /in/after.json", facts.file, engines::stamp(&want))).await;
+    let applied = sh(&b, &dind, &format!("sh /in/docker-apply.sh {} {sha} {} < /in/after.json", facts.file, engines::stamp(&want))).await;
     assert!(applied.contains("reloaded=signal"), "{applied}");
     let started = Instant::now();
     wait_until("dockerd to reload its mirrors", Duration::from_secs(15), || async {
-        let info = b.run(args(&["exec", dind, "docker", "info", "--format", "{{json .RegistryConfig.Mirrors}}"]), ACTION_TIMEOUT).await.unwrap_or_default();
-        info.contains(&format!("{mirror}:5000"))
+        let info = b.run(args(&["exec", &dind, "docker", "info", "--format", "{{json .RegistryConfig.Mirrors}}"]), ACTION_TIMEOUT).await.unwrap_or_default();
+        info.contains(&format!("{MIRROR_HOST}:5000"))
     })
     .await;
     eprintln!("dockerd took the mirror {:?} after Apply, without a restart", started.elapsed());
-    let reread = engines::parse_docker_facts(&sh(&b, dind, "sh /in/docker-read.sh").await);
+    let reread = engines::parse_docker_facts(&sh(&b, &dind, "sh /in/docker-read.sh").await);
     assert_eq!(engines::docker_in_wsl_state("dind", &reread, &list).state, ApplyState::Applied);
 
-    let pulled = b.run(args(&["exec", dind, "docker", "pull", "hello-world:latest"]), Duration::from_secs(300)).await;
-    let mirror_log = logs(&b, mirror).await;
-    clear(&b, &[dind, mirror]).await;
-    let _ = b.remove(ObjectType::Network, net, true).await;
+    let pulled = b.run(args(&["exec", &dind, "docker", "pull", "hello-world:latest"]), Duration::from_secs(300)).await;
+    let mirror_log = logs(&b, &mirror).await;
+    clear(&b, &[&dind, &mirror]).await;
+    let _ = b.remove(ObjectType::Network, &net, true).await;
     let _ = std::fs::remove_dir_all(&dir);
     pulled.unwrap();
     assert!(mirror_log.contains("/v2/library/hello-world/manifests/latest"), "the pull went through the mirror:\n{mirror_log}");
@@ -297,7 +304,7 @@ async fn apply_has_podman_pull_through_the_mirror(b: Backend) {
         return;
     }
     ensure_image(&b, REGISTRY).await;
-    let (name, image) = ("quayside-live-podman-mirror", "docker.io/library/hello-world:latest");
+    let (name, image) = (&crate::live::name(), "docker.io/library/hello-world:latest");
     let host_port = port(&b, 23410);
     clear(&b, &[name]).await;
     let mut spec = mirror_spec(name);
@@ -312,6 +319,8 @@ async fn apply_has_podman_pull_through_the_mirror(b: Backend) {
     *super::SAVED.write_safe() = Some(Some(Saved { registries: vec![SavedRegistry { upstream: "docker.io".into(), mirrors: vec![address.clone()] }] }));
     let applied = engines::apply(&b).await;
     let conf = std::fs::read_to_string(&path).unwrap_or_default();
+    // Removed to watch it come through the mirror; one that was here before is left pulled.
+    let had = b.inspect(ObjectType::Image, image).await.is_ok();
     let _ = b.remove(ObjectType::Image, image, true).await;
     let pulled = b.run(args(&["pull", image]), Duration::from_secs(300)).await;
     let mirror_log = logs(&b, name).await;
@@ -323,7 +332,11 @@ async fn apply_has_podman_pull_through_the_mirror(b: Backend) {
             let _ = std::fs::remove_file(&path);
         }
     }
-    let _ = b.remove(ObjectType::Image, image, true).await;
+    if !had {
+        let _ = b.remove(ObjectType::Image, image, true).await;
+    } else if pulled.is_err() {
+        let _ = b.run(args(&["pull", image]), Duration::from_secs(300)).await;
+    }
     clear(&b, &[name]).await;
     let row = applied.unwrap();
     assert_eq!(row.state, ApplyState::Applied, "{}", row.summary);

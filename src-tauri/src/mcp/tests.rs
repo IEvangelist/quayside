@@ -255,7 +255,9 @@ async fn the_models_tools_wait_for_local_models_and_check_their_arguments() {
 #[tokio::test(flavor = "multi_thread")]
 async fn hosts_that_show_views_get_them_and_others_do_not() {
     use rmcp::model::ReadResourceRequestParams;
-    let views = |tools: &[rmcp::model::Tool]| tools.iter().filter_map(|t| Some((t.name.to_string(), t.meta.as_ref()?.0["ui"]["resourceUri"].as_str()?.to_string()))).collect::<Vec<_>>();
+    let views = |tools: &[rmcp::model::Tool]| {
+        tools.iter().filter_map(|t| Some((t.name.to_string(), t.meta.as_ref()?.0["ui"]["resourceUri"].as_str()?.to_string()))).collect::<Vec<_>>()
+    };
 
     let (plain, stop) = connect(host(None), "plain-views").await;
     assert!(views(&plain.list_all_tools().await.unwrap()).is_empty());
@@ -613,13 +615,16 @@ async fn agents_cant_play_yaml_that_reaches_past_its_containers(b: Backend) {
     *host.answer.lock_safe() = Decision::Allow;
     let (client, stop) = connect(host.clone(), &format!("live-reach-{kind:?}")).await;
     assert!(!call(&client, "load_toolset", json!({ "toolsets": ["podman"] })).await.0);
-    let yaml = "kind: Pod\nmetadata: {name: quayside-live-reach}\nspec:\n  hostNetwork: true\n  volumes:\n    - name: root\n      hostPath: {path: /}\n  containers:\n    - name: tool\n      image: docker.io/library/alpine:3.21\n      securityContext: {privileged: true, capabilities: {add: [SYS_ADMIN]}}\n      ports: [{containerPort: 80, hostPort: 18799}]\n";
+    let (reach, review): (&str, &str) = (&crate::live::named("reach"), &crate::live::named("review"));
+    let yaml = format!(
+        "kind: Pod\nmetadata: {{name: {reach}}}\nspec:\n  hostNetwork: true\n  volumes:\n    - name: root\n      hostPath: {{path: /}}\n  containers:\n    - name: tool\n      image: docker.io/library/alpine:3.21\n      securityContext: {{privileged: true, capabilities: {{add: [SYS_ADMIN]}}}}\n      ports: [{{containerPort: 80, hostPort: 18799}}]\n"
+    );
     let (failed, text) = call(&client, "play_kube", json!({ "yaml": yaml })).await;
     assert!(failed, "{text}");
     if kind == EngineKind::Podman {
         for said in [
             "Agents can't play YAML that reaches past its containers",
-            "Pod quayside-live-reach sets hostNetwork: true",
+            &format!("Pod {reach} sets hostNetwork: true"),
             "mounts the host folder / as root (hostPath)",
             "sets privileged: true",
             "adds the capabilities SYS_ADMIN",
@@ -627,18 +632,20 @@ async fn agents_cant_play_yaml_that_reaches_past_its_containers(b: Backend) {
         ] {
             assert!(text.contains(said), "missing {said:?} in: {text}");
         }
-        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == "quayside-live-reach"), "nothing was made");
+        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == reach), "nothing was made");
     }
     // What security review 5 played past the check: other cases, a merge key, a claim binding the
     // host's root, a device asked for as a resource, and the annotations Podman acts on.
-    let review = "kind: Pod\nmetadata:\n  name: quayside-live-review\n  annotations: {io.podman.annotations.volumes-from/tool: other, container.apparmor.security.beta.kubernetes.io/tool: unconfined}\nspec:\n  base: &b {securityContext: {Privileged: true}}\n  HostPID: true\n  containers:\n    - {<<: *b, name: tool, image: docker.io/library/alpine:3.21, resources: {limits: {podman.io/device=/dev/sda: 1}}}\n---\nkind: PersistentVolumeClaim\nmetadata:\n  name: quayside-live-review\n  annotations: {volume.podman.io/type: none, volume.podman.io/device: /, volume.podman.io/mount-options: bind}\n";
-    let (failed, text) = call(&client, "play_kube", json!({ "yaml": review })).await;
+    let yaml = format!(
+        "kind: Pod\nmetadata:\n  name: {review}\n  annotations: {{io.podman.annotations.volumes-from/tool: other, container.apparmor.security.beta.kubernetes.io/tool: unconfined}}\nspec:\n  base: &b {{securityContext: {{Privileged: true}}}}\n  HostPID: true\n  containers:\n    - {{<<: *b, name: tool, image: docker.io/library/alpine:3.21, resources: {{limits: {{podman.io/device=/dev/sda: 1}}}}}}\n---\nkind: PersistentVolumeClaim\nmetadata:\n  name: {review}\n  annotations: {{volume.podman.io/type: none, volume.podman.io/device: /, volume.podman.io/mount-options: bind}}\n"
+    );
+    let (failed, text) = call(&client, "play_kube", json!({ "yaml": yaml })).await;
     assert!(failed, "{text}");
     if kind == EngineKind::Podman {
         for said in [
             "Agents can't play YAML that reaches past its containers",
             "sets hostPID: true",
-            "Container tool in Pod quayside-live-review sets privileged: true",
+            &format!("Container tool in Pod {review} sets privileged: true"),
             "gets the host's device /dev/sda",
             "io.podman.annotations.volumes-from/tool",
             "container.apparmor.security.beta.kubernetes.io/tool: unconfined",
@@ -647,8 +654,8 @@ async fn agents_cant_play_yaml_that_reaches_past_its_containers(b: Backend) {
         ] {
             assert!(text.contains(said), "missing {said:?} in: {text}");
         }
-        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == "quayside-live-review"), "nothing was made");
-        assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == "quayside-live-review"), "no volume either");
+        assert!(!b.pods().await.unwrap().iter().any(|p| p.name == review), "nothing was made");
+        assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == review), "no volume either");
     }
     assert!(host.prompts.lock_safe().is_empty(), "refused before the user is asked: {text}");
     assert!(host.jobs.lock_safe().is_empty(), "nothing ran");
@@ -839,7 +846,11 @@ async fn agents_save_app_notes_after_asking_and_see_who_saved_them() {
     {
         let prompts = host.prompts.lock_safe();
         assert_eq!(prompts[0].title, format!("Save a note about {app}?"));
-        assert!(prompts[0].detail.ends_with("db takes 40 s to start; DB_PASSWORD=[redacted]") && !prompts[0].destructive, "the exact note, masked: {:?}", prompts[0]);
+        assert!(
+            prompts[0].detail.ends_with("db takes 40 s to start; DB_PASSWORD=[redacted]") && !prompts[0].destructive,
+            "the exact note, masked: {:?}",
+            prompts[0]
+        );
     }
     assert_eq!(call(&client, "get_app_notes", json!({ "app": app })).await.1, json!({ "app": app, "notes": [] }).to_string());
 

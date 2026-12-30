@@ -1383,12 +1383,11 @@ mod tests {
         for image in ["node:22-alpine", "python:3.12-slim"] {
             crate::live::ensure_image(&backend, image).await;
         }
-        tokio::task::spawn_blocking(move || read_saved_images(&backend)).await.unwrap();
+        let dir = crate::live::temp_dir("layers");
+        tokio::task::spawn_blocking(move || read_saved_images(&backend, dir)).await.unwrap();
     }
 
-    fn read_saved_images(backend: &Backend) {
-        let dir = std::env::temp_dir().join(format!("quayside-layer-live-{:?}-{}", backend.kind, std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn read_saved_images(backend: &Backend, dir: PathBuf) {
         let cache = Cache::new(dir.clone());
         let read = |image: &str| {
             let started = Instant::now();

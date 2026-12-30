@@ -112,7 +112,7 @@ fn everything_entry() -> (catalog::CatalogServer, Vec<String>) {
 /// Runs a live test as a task of its own, then removes every sandbox it made, whether it passed or not.
 async fn cleaned_up<F: std::future::Future<Output = ()> + Send + 'static>(b: Backend, name: &str, test: impl FnOnce(Backend, std::path::PathBuf) -> F) {
     let dir = crate::live::temp_dir(name);
-    let outcome = tokio::spawn(test(b.clone(), dir.clone())).await;
+    let outcome = tokio::spawn(crate::live::current().scope(test(b.clone(), dir.clone()))).await;
     for s in crate::sandbox::load(&dir) {
         let _ = crate::sandbox::remove(&b, &s).await;
     }
@@ -120,6 +120,20 @@ async fn cleaned_up<F: std::future::Future<Output = ()> + Send + 'static>(b: Bac
     if let Err(e) = outcome {
         std::panic::resume_unwind(e.into_panic());
     }
+}
+
+/// What a server's sandbox makes on the engine, named from its own id: its container, its egress
+/// gateway and their two networks go with the rest when the test ends, however it ends.
+fn sandbox_made(server: &super::Server) {
+    use crate::{
+        live::{Made, made},
+        sandbox,
+    };
+    let id = server.sandbox.as_deref().expect("a server on this computer has a sandbox");
+    made(Made::Container(sandbox::container_name(id)));
+    made(Made::Container(sandbox::gateway_name(id)));
+    made(Made::Network(sandbox::inner_network(id)));
+    made(Made::Network(sandbox::outer_network(id)));
 }
 
 async fn everything_through_the_gateway(b: Backend) {
@@ -130,6 +144,7 @@ async fn everything(b: Backend, dir: std::path::PathBuf) {
     let (entry, hosts) = everything_entry();
     let new = NewServer { registry: entry.name.clone(), way: 0, name: "everything".into(), values: Default::default(), secrets: Default::default(), hosts };
     let server = commands::add(&dir, Some(&b), &entry, new, true).await.unwrap();
+    sandbox_made(&server);
     let sandbox = crate::sandbox::find(&crate::sandbox::load(&dir), server.sandbox.as_deref().unwrap()).unwrap().clone();
     eprintln!("{} runs with {} ({})", server.name, sandbox.isolation.label(), sandbox.runtime.as_deref().unwrap_or("the engine's own kernel"));
     // Its flight recorder, as the app runs it once the sandbox does: no follower, a read after use.
@@ -255,7 +270,9 @@ async fn idle(b: Backend, dir: std::path::PathBuf) {
             secrets: Default::default(),
             hosts: hosts.clone(),
         };
-        servers.push(commands::add(&dir, Some(&b), &entry, new, true).await.unwrap());
+        let server = commands::add(&dir, Some(&b), &entry, new, true).await.unwrap();
+        sandbox_made(&server);
+        servers.push(server);
     }
     let gateway = Gateway::for_tests(dir.clone(), Arc::new(EngineLaunch { backend: b.clone(), dir: dir.clone() }));
     let meter = crate::sandbox::live::CpuMeter::new();

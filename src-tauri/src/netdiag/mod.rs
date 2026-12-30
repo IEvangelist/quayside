@@ -1160,25 +1160,37 @@ mod tests {
 
     crate::live::on_every_engine!(live_traces_and_findings);
 
-    /// Traces the storefront demo and the `quayside-nd-*` fixtures (`src-tauri/tests/fixtures`):
-    /// `quayside-nd-local` (busybox httpd on 127.0.0.1:9000) and `quayside-nd-src` share
-    /// `quayside-nd-test`; `quayside-nd-nginx` proxies to `quayside-nd-local` on it.
+    /// The `netdiag` fixture, copied into the test's temp folder with `app` in place of every
+    /// `quayside-nd` in it: the app's name, its containers' and network's, and nginx's upstream.
+    fn netdiag_fixture(app: &str) -> std::path::PathBuf {
+        let to = crate::live::temp_dir("netdiag");
+        for entry in std::fs::read_dir(crate::live::fixture("netdiag")).unwrap().flatten().filter(|e| e.path().is_file()) {
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            std::fs::write(to.join(entry.file_name()), text.replace("quayside-nd", app)).unwrap();
+        }
+        to.join("compose.yaml")
+    }
+
+    /// Traces the storefront demo and the netdiag fixtures (`src-tauri/tests/fixtures`), each copied
+    /// and named from the test: `<nd>-local` (busybox httpd on 127.0.0.1:9000) and `<nd>-src` share
+    /// `<nd>-test`; `<nd>-nginx` proxies to `<nd>-local` on it.
     async fn live_traces_and_findings(backend: Backend) {
         let token = CancellationToken::new();
         let mut log = |line: String| println!("  {line}");
-        let projects: Vec<_> =
-            ["storefront/compose.yaml", "netdiag/compose.yaml"].iter().map(|f| crate::engine::compose::load(&crate::live::fixture(f)).unwrap()).collect();
+        let (shop, nd) = (crate::live::name(), crate::live::named("nd"));
+        let files = [crate::live::app_fixture("storefront/compose.yaml", &shop), netdiag_fixture(&nd)];
+        let projects: Vec<_> = files.iter().map(|f| crate::engine::compose::load(f).unwrap()).collect();
         for p in &projects {
             let _ = crate::apps::down(&backend, &p.name, Some(p), true, &token, &mut log).await;
             crate::apps::up(&backend, p, false, &token, &mut log).await.unwrap();
         }
-        live_traces_and_findings_on(&backend).await;
+        live_traces_and_findings_on(&backend, &shop, &nd).await;
         for p in &projects {
             crate::apps::down(&backend, &p.name, Some(p), true, &token, &mut log).await.unwrap();
         }
     }
 
-    async fn live_traces_and_findings_on(backend: &Backend) {
+    async fn live_traces_and_findings_on(backend: &Backend, shop: &str, nd: &str) {
         let backend = backend.clone();
         let trace = |source: &str, target: &str| {
             let request = TraceRequest { source: source.into(), target: target.into(), port: None, allow_pull: true };
@@ -1192,40 +1204,42 @@ mod tests {
             println!("  => {:?}\n", r.verdict);
         };
         let verdict = |r: &TraceReport| r.verdict.as_ref().map(|v| v.status);
+        let (api, web_1) = (format!("{shop}-api-1"), format!("{shop}-web-1"));
+        let (src, nginx) = (format!("{nd}-src"), format!("{nd}-nginx"));
 
-        let ok = trace("storefront-api-1", "db").await;
+        let ok = trace(&api, "db").await;
         show(&ok);
         assert_eq!(verdict(&ok), Some(StepStatus::Pass));
         assert_eq!(ok.port, Some(5432));
 
-        let web = trace("storefront-api-1", "http://web/").await;
+        let web = trace(&api, "http://web/").await;
         show(&web);
         assert_eq!(verdict(&web), Some(StepStatus::Pass));
         assert_eq!(web.steps.last().unwrap().status, StepStatus::Pass);
 
-        let unshared = trace("storefront-web-1", "db:5432").await;
+        let unshared = trace(&web_1, "db:5432").await;
         show(&unshared);
         assert_eq!(verdict(&unshared), Some(StepStatus::Fail));
-        assert!(unshared.verdict.unwrap().fix.unwrap().contains("storefront_backend"));
+        assert!(unshared.verdict.unwrap().fix.unwrap().contains(&format!("{shop}_backend")));
 
-        let local = trace("quayside-nd-src", "quayside-nd-local:9000").await;
+        let local = trace(&src, &format!("{nd}-local:9000")).await;
         show(&local);
         assert_eq!(local.steps.iter().find(|s| s.id == StepId::Listen).unwrap().status, StepStatus::Fail);
         assert!(local.verdict.unwrap().summary.contains("127.0.0.1:9000 only"));
 
         // A real DNS query over UDP to a DNS server on the same network.
-        let dns = trace("quayside-nd-src", "quayside-nd-dns:53/udp").await;
+        let dns = trace(&src, &format!("{nd}-dns:53/udp")).await;
         show(&dns);
         assert_eq!((dns.protocol, verdict(&dns)), ("udp", Some(StepStatus::Pass)));
         assert!(dns.verdict.unwrap().summary.contains("DNS server answered"));
 
-        let localhost = trace("storefront-web-1", "localhost:18080").await;
+        let localhost = trace(&web_1, "localhost:18080").await;
         show(&localhost);
         assert!(localhost.verdict.unwrap().fix.unwrap().starts_with("Use api:8080 instead."));
 
-        let all = overview(&backend, &Scope::App { name: "storefront".into() }).await.unwrap();
+        let all = overview(&backend, &Scope::App { name: shop.into() }).await.unwrap();
         println!("storefront findings: {:#?}", all.findings);
-        let nginx = overview(&backend, &Scope::Container { id: "quayside-nd-nginx".into() }).await.unwrap();
+        let nginx = overview(&backend, &Scope::Container { id: nginx }).await.unwrap();
         println!("nginx: {:#?}\n{:#?}", nginx.proxies, nginx.findings);
         assert!(nginx.findings.iter().any(|f| f.kind == "nginx-stale-dns"));
 
@@ -1234,7 +1248,7 @@ mod tests {
 
         let everything = overview(&backend, &Scope::All).await.unwrap();
         println!("all findings: {:#?}", everything.findings);
-        let web = overview(&backend, &Scope::Container { id: "storefront-web-1".into() }).await.unwrap();
+        let web = overview(&backend, &Scope::Container { id: web_1 }).await.unwrap();
         println!("web nginx: {:#?}", web.proxies);
 
         // Cancelling mid-probe stops the trace and still removes its helper.
@@ -1244,7 +1258,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(2500)).await;
             stop.cancel();
         });
-        let request = TraceRequest { source: "storefront-api-1".into(), target: "10.255.255.1:81".into(), port: None, allow_pull: false };
+        let request = TraceRequest { source: api, target: "10.255.255.1:81".into(), port: None, allow_pull: false };
         let began = std::time::Instant::now();
         let cancelled = run_trace(&backend, request, cancel, |r| {
             let running = r.steps.iter().find(|s| s.status == StepStatus::Running).map(|s| s.id);

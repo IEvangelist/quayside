@@ -19,8 +19,6 @@ use crate::{
 
 crate::live::on_every_engine!(install_from_an_image);
 
-const TAG: &str = "quayside-live/qext-hello:1";
-
 fn copy_sample(to: &Path) {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("samples").join("extension-hello");
     for entry in std::fs::read_dir(&sample).unwrap().flatten() {
@@ -31,33 +29,34 @@ fn copy_sample(to: &Path) {
 }
 
 async fn install_from_an_image(b: Backend) {
+    let tag: &str = &format!("{}/qext-hello:1", crate::live::name());
     ensure_image(&b, ALPINE).await;
     let dir = temp_dir("qext-image");
     let context = dir.join("context");
     std::fs::create_dir_all(context.join("extension")).unwrap();
     copy_sample(&context.join("extension"));
     std::fs::write(context.join("Dockerfile"), format!("FROM {ALPINE}\nLABEL dev.quayside.extension=/extension\nCOPY extension /extension\n")).unwrap();
-    let spec = crate::engine::build::BuildSpec { context: context.display().to_string(), tags: vec![TAG.into()], ..Default::default() };
+    let spec = crate::engine::build::BuildSpec { context: context.display().to_string(), tags: vec![tag.into()], ..Default::default() };
     crate::builds::run(&b, &dir.join("builds"), "qext-live", &spec, CancellationToken::new(), |_| {}).await.unwrap();
 
     let data = dir.join("data");
     let mut lines = Vec::new();
     let token = CancellationToken::new();
-    let prepared = install::prepare_image(&b, &data, TAG, &token, &mut |l| lines.push(l)).await.unwrap();
+    let prepared = install::prepare_image(&b, &data, tag, &token, &mut |l| lines.push(l)).await.unwrap();
     eprintln!("{}", lines.join("\n"));
     assert!(prepared.problems.is_empty(), "{:?}", prepared.problems);
     let review = prepared.review.expect("a review");
     assert_eq!(review.manifest.id, "hello");
     let signature = review.signature.expect("what's known about its signature");
     assert_eq!(signature.verdict, Verdict::NotChecked, "built here: nothing to verify");
-    assert!(lines.iter().any(|l| l.starts_with("Using quayside-live/qext-hello:1 as it is")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with(&format!("Using {tag} as it is"))), "{lines:?}");
 
     // An organization that requires signed images holds extensions to it too, and this one has no
     // signature in a registry: WSL Containers lists no registry digest for a build, and the
     // containerd image store lists one cosign finds nothing at.
     {
         let _policy = crate::policy::testing::value(serde_json::json!({ "registries": { "requireSigned": true } }));
-        let refused = install::prepare_image(&b, &data, TAG, &token, &mut |_| {}).await.unwrap_err();
+        let refused = install::prepare_image(&b, &data, tag, &token, &mut |_| {}).await.unwrap_err();
         assert!(matches!(&refused, crate::engine::error::EngineError::Blocked(m) if m.contains("registries.requireSigned")), "{refused:?}");
     }
 
@@ -70,6 +69,6 @@ async fn install_from_an_image(b: Backend) {
     install::remove(&data, "hello", no_docker, Some(&b), &mut |_| {}).await.unwrap();
     assert!(registry::find(&data, "hello").is_none());
     assert!(!registry::files(&data, "hello").exists());
-    assert!(b.inspect(ObjectType::Image, TAG).await.is_err(), "removing it removes its image");
+    assert!(b.inspect(ObjectType::Image, tag).await.is_err(), "removing it removes its image");
     let _ = std::fs::remove_dir_all(&dir);
 }

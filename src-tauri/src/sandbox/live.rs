@@ -27,12 +27,24 @@ use super::{
     recorder::{self, Answer, Sink},
     snapshots, *,
 };
-use crate::live::{ensure_image, on_every_engine, temp_dir};
+use crate::live::{Made, ensure_image, made, named, on_every_engine, temp_dir};
 
 /// An image with `sh`, `curl`, `nc`, `tar` and `printenv`, running as a user that isn't root.
 const CURL: &str = "docker.io/curlimages/curl:8.11.1";
 const KEY: &str = "QUAYSIDE_LIVE_KEY";
 const SECRET: &str = "s3cret-live-value";
+
+/// Registers what the sandbox makes on the engine, named from its id rather than the test, to go
+/// when the test ends however it ends: its container, gateway, port forwarders and networks.
+fn made_for(s: &Sandbox) {
+    made(Made::Container(container_name(&s.id)));
+    made(Made::Container(gateway_name(&s.id)));
+    for p in &s.ports {
+        made(Made::Container(ports::forwarder_name(&s.id, p.port)));
+    }
+    made(Made::Network(inner_network(&s.id)));
+    made(Made::Network(outer_network(&s.id)));
+}
 
 async fn sh(b: &Backend, s: &Sandbox, script: &str) -> (bool, String) {
     let (out, _) = exec(b, s, &["sh".into(), "-c".into(), script.into()], None, Duration::from_secs(60)).await.unwrap();
@@ -108,8 +120,10 @@ async fn end_to_end(b: Backend) {
     };
     let verified = |r: Option<&str>| isolation::verified(b.kind, r).is_some();
     let mut open =
-        validate(b.kind, new("quayside-live-open", Network::Allow { hosts: vec!["example.com".into()] }), &[], verified, |p| Path::new(p).is_dir()).unwrap();
-    let mut closed = validate(b.kind, new("quayside-live-closed", Network::Off), &[], verified, |p| Path::new(p).is_dir()).unwrap();
+        validate(b.kind, new(&named("open"), Network::Allow { hosts: vec!["example.com".into()] }), &[], verified, |p| Path::new(p).is_dir()).unwrap();
+    let mut closed = validate(b.kind, new(&named("closed"), Network::Off), &[], verified, |p| Path::new(p).is_dir()).unwrap();
+    made_for(&open);
+    made_for(&closed);
     assert!(start(&b, &open).await.unwrap_err().to_string().contains("hasn't been reviewed"), "nothing starts before its review");
     open.approved = Some(fingerprint(&open));
     closed.approved = Some(fingerprint(&closed));
@@ -189,7 +203,7 @@ async fn read_port(port: u16) -> String {
 fn agent(b: &Backend, runtime: Option<String>, folder: &Path, host_port: u16) -> Sandbox {
     let mut s = Sandbox {
         id: new_id().unwrap(),
-        name: "quayside-live-agent".into(),
+        name: named("agent"),
         engine: b.kind,
         image: CURL.into(),
         runtime,
@@ -243,6 +257,7 @@ async fn agent_sandbox(b: Backend) {
     let dir = temp_dir("sandbox-agent-data");
     let host_port = free_port();
     let mut s = agent(&b, runtime, &folder, host_port);
+    made_for(&s);
     change(&dir, |list| {
         list.push(s.clone());
         Ok(())
@@ -334,6 +349,7 @@ async fn agent_sandbox(b: Backend) {
         // A snapshot keeps the sandbox's own disk, and restoring it makes the container again from it.
         sh(&b, &s, "echo before > /tmp/marker").await;
         let reference = snapshots::image_ref(&s.id, 1);
+        made(Made::Image(reference.clone()));
         snapshots::take(&b, &s, &base_image(&s), &reference, &cancel, |_| {}).await.unwrap();
         sh(&b, &s, "echo after > /tmp/marker").await;
         s = change_one(&dir, &s.id, |saved| {
@@ -497,7 +513,7 @@ async fn recorder_cpu(b: Backend) {
     }
     let dir = temp_dir("sandbox-cpu-data");
     let mut s = agent(&b, None, &folder, free_port());
-    s.name = "quayside-live-busy".into();
+    s.name = named("busy");
     s.ports.clear();
     s.keys.clear();
     if b.kind == EngineKind::Wslc {
@@ -505,6 +521,7 @@ async fn recorder_cpu(b: Backend) {
         (s.limits.swap_mb, s.limits.pids) = (None, None);
     }
     s.approved = Some(fingerprint(&s));
+    made_for(&s);
     let cancel = CancellationToken::new();
     if let Err(e) = bring_up(&b, &s, &[], &|_| {}, &cancel).await {
         let _ = remove(&b, &s).await;
@@ -582,7 +599,8 @@ async fn busy_core(b: Backend) {
         return;
     }
     ensure_image(&b, CURL).await;
-    let name = "quayside-live-busy-core";
+    let name = crate::live::name();
+    let name = name.as_str();
     let _ = b.remove(ObjectType::Container, name, true).await;
     let run = ["run", "-d", "--name", name, "--cpus", "1", "--entrypoint", "/bin/sh", CURL, "-c", "while :; do :; done"];
     b.run(run.map(String::from).to_vec(), ACTION_TIMEOUT).await.unwrap();

@@ -127,7 +127,17 @@ const NETS: NetDef[] = [
 
 if (LONG) NETS.push({ name: `${LONG_NAME}_internal-message-bus-network`, driver: "bridge", builtin: false, internal: true, subnet: "172.30.0.0/16", gateway: "172.30.0.1", createdAgo: 2 * DAY, project: LONG_NAME, key: "internal-message-bus-network" });
 
-export const networks: Network[] = NETS.map((n) => ({ id: hex(`net:${n.name}`), name: n.name, driver: n.driver, internal: n.internal, ipv6: false, builtin: n.builtin, createdAt: ago(n.createdAgo) }));
+export const networks: Network[] = NETS.map((n) => ({
+  id: hex(`net:${n.name}`),
+  name: n.name,
+  driver: n.driver,
+  internal: n.internal,
+  ipv6: false,
+  builtin: n.builtin,
+  createdAt: ago(n.createdAgo),
+  // What the engine side reads from Compose's labels (`engine::origin`).
+  ...(n.project ? { app: n.project } : {}),
+}));
 
 // ───────────── Containers ─────────────
 
@@ -630,7 +640,14 @@ const VOLS: VolumeDef[] = [
 
 if (LONG) VOLS.push({ name: `${LONG_NAME}_reconciliation-scratch-data`, createdAgo: 2 * DAY, size: 3_400_000_000, labels: { "com.docker.compose.project": LONG_NAME, "com.docker.compose.volume": "reconciliation-scratch-data" } });
 
-export const volumes: Volume[] = VOLS.map((v) => ({ name: v.name, driver: "local", mountpoint: `/var/lib/docker/volumes/${v.name}/_data`, createdAt: ago(v.createdAgo) }));
+export const volumes: Volume[] = VOLS.map((v) => ({
+  name: v.name,
+  driver: "local",
+  mountpoint: `/var/lib/docker/volumes/${v.name}/_data`,
+  createdAt: ago(v.createdAgo),
+  // What the engine side reads from Compose's labels (`engine::origin`).
+  ...(v.labels["com.docker.compose.project"] ? { app: v.labels["com.docker.compose.project"] } : {}),
+}));
 
 export const volumeSize = (name: string) => VOLS.find((v) => v.name === name)?.size ?? 0;
 

@@ -18,9 +18,11 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
-import { useInspect, useRemove, useVolumes } from "../lib/queries";
+import { useInspect, useRemove, useVolumes, useContainers } from "../lib/queries";
 import { useSavePoints } from "../lib/savepoints";
 import { useUi } from "../lib/ui";
+import { OriginNote, clusterWarning } from "../components/ResourceOrigin";
+import { shortVolumeName, volumeOrigin } from "../lib/leftovers";
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
@@ -102,6 +104,7 @@ export function VolumeDetailPage() {
   const [cloning, setCloning] = useState<string | null>(null);
   const [taking, setTaking] = useState(false);
   const users = useQuery({ queryKey: [engine, "volumes", "users", name], queryFn: () => api.volumeUsers(engine, name), staleTime: 5_000 });
+  const containers = useContainers();
   const saved = useSavePoints(engine);
   const savedHere = (saved.data?.savePoints ?? []).filter((p) => p.volume === name).length;
   const volume = volumes.data?.find((v) => v.name === name);
@@ -140,6 +143,8 @@ export function VolumeDetailPage() {
   }
 
   const inUse = users.data ?? [];
+  const origin = volumeOrigin(volume, containers.data ?? [], { [name]: inUse });
+  const shown = shortVolumeName(name);
   const exportVolume = async () => {
     const path = await save({
       title: t("volumeDetail.export.dialogTitle", "Export {{name}}", { name }),
@@ -182,17 +187,24 @@ export function VolumeDetailPage() {
             <Link href="/volumes">{t("volumeDetail.breadcrumb", "Volumes")}</Link>
           </Breadcrumb>
           <Breadcrumb>
-            <Link aria-current="page">{name}</Link>
+            <Link aria-current="page">
+              <span title={name}>{shown}</span>
+            </Link>
           </Breadcrumb>
         </Breadcrumbs>
       </div>
 
       <Collapsible collapsed={focus.expanded}>
         <DetailHeader
-          title={name}
+          title={<span title={name}>{shown}</span>}
           status={
             <>
               <span>{t("volumeDetail.status.driver", "{{driver}} driver", { driver: volume.driver })}</span>
+              {origin.kind !== "none" && (
+                <MetaItem>
+                  <OriginNote origin={origin} noun="volume" />
+                </MetaItem>
+              )}
               <MetaItem>
                 {users.isPending
                   ? t("volumeDetail.status.checking", "Checking use…")
@@ -207,21 +219,28 @@ export function VolumeDetailPage() {
             <>
               <IconButton
                 icon={Trash}
-                label={t("volumeDetail.delete.label", "Delete volume {{name}}", { name })}
+                label={t("volumeDetail.delete.label", "Delete volume {{name}}", { name: shown })}
                 tooltip={t("volumeDetail.delete.tooltip", "Delete volume")}
                 onPress={async () => {
                   const ok = await confirm({
-                    title: t("volumeDetail.delete.title", "Delete volume {{name}}?", { name }),
-                    body: inUse.length
-                      ? t(
-                          "volumeDetail.delete.bodyInUse",
-                          {
-                            one: "{{count}} container still uses it, so the engine will refuse. Remove that container first.",
-                            other: "{{count}} containers still use it, so the engine will refuse. Remove those containers first.",
-                          },
-                          { count: inUse.length },
-                        )
-                      : t("volumeDetail.delete.body", "All data in this volume is permanently deleted. This can't be undone. Export it first if you might need it."),
+                    title: t("volumeDetail.delete.title", "Delete volume {{name}}?", { name: shown }),
+                    body: (
+                      <>
+                        {volume.cluster && <p>{clusterWarning("volume", t)}</p>}
+                        <p>
+                          {inUse.length
+                            ? t(
+                                "volumeDetail.delete.bodyInUse",
+                                {
+                                  one: "{{count}} container still uses it, so the engine will refuse. Remove that container first.",
+                                  other: "{{count}} containers still use it, so the engine will refuse. Remove those containers first.",
+                                },
+                                { count: inUse.length },
+                              )
+                            : t("volumeDetail.delete.body", "All data in this volume is permanently deleted. This can't be undone. Export it first if you might need it.")}
+                        </p>
+                      </>
+                    ),
                     confirmLabel: t("volumeDetail.delete.confirm", "Delete Volume"),
                   });
                   if (ok) remove.mutate({ id: name, name }, { onSuccess: () => navigate("/volumes") });
@@ -251,7 +270,7 @@ export function VolumeDetailPage() {
             </>
           }
         />
-        <Facts label={t("volumeDetail.facts.label", "About {{name}}", { name })}>
+        <Facts label={t("volumeDetail.facts.label", "About {{name}}", { name: shown })}>
           <Fact icon={HardDrive} label={t("volumeDetail.facts.driver", "Driver")}>
             {volume.driver}
           </Fact>

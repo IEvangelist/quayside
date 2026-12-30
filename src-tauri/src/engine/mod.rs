@@ -21,6 +21,7 @@ pub mod mirrors;
 pub mod model;
 pub mod networks;
 pub mod ops;
+pub mod origin;
 pub mod packages;
 pub mod parse;
 mod podman;
@@ -822,6 +823,14 @@ impl Backend {
         self.run(args, ACTION_TIMEOUT).await.map(drop)
     }
 
+    /// Removes a container, running or not, with the anonymous volumes it made, as
+    /// `docker compose down -v` does. Its named volumes stay.
+    pub async fn remove_with_volumes(&self, id: &str) -> EngineResult<()> {
+        let id = operand(id, "name or ID")?;
+        let remove = if self.kind == EngineKind::Wslc { "remove" } else { "rm" };
+        self.run(vec![remove.into(), "--force".into(), "--volumes".into(), id], ACTION_TIMEOUT).await.map(drop)
+    }
+
     /// Fails when removing the image `target` names would delete a pinned image: a reference in a
     /// pinned repository, or an ID whose image carries one.
     async fn refuse_pinned(&self, target: &str) -> EngineResult<()> {
@@ -1259,20 +1268,37 @@ impl Backend {
             PruneTarget::Containers => strings(&["container", "prune", "--force"]),
             PruneTarget::DanglingImages => strings(&["image", "prune", "--force"]),
             PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
+            // Engines prune volumes and networks differently (Podman, and Docker Engine before
+            // 23.0, take named volumes; Docker takes a stopped container's network), so Quayside
+            // picks what goes the same way on each, keeping save points and its cluster's parts.
             PruneTarget::Volumes => {
-                // Podman, and Docker Engine before 23.0, prune named volumes too, so save points
-                // (`crate::savepoints`) are kept out by their label. WSL Containers prunes only
-                // anonymous volumes.
-                let mut args = strings(&["volume", "prune", "--force"]);
-                if matches!(self.kind, EngineKind::Podman | EngineKind::Docker | EngineKind::WindowsContainers) {
-                    args.extend(["--filter".into(), format!("label!={}", crate::savepoints::LABEL)]);
-                }
-                args
+                let (list, in_use) = tokio::try_join!(self.volumes(), self.volumes_in_use())?;
+                return self.remove_each(ObjectType::Volume, &volumes::unused(&list, &in_use), "volume").await;
             }
-            PruneTarget::Networks => strings(&["network", "prune", "--force"]),
+            PruneTarget::Networks => {
+                let (list, containers) = tokio::try_join!(self.networks(), self.containers())?;
+                return self.remove_each(ObjectType::Network, &networks::unused(&list, &containers), "network").await;
+            }
             PruneTarget::BuildCache => self.args_prune_build_cache(false)?,
         };
         Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
+    }
+
+    /// Removes each of `names`, going on past one the engine refuses, and says what it removed.
+    async fn remove_each(&self, object: ObjectType, names: &[&str], noun: &str) -> EngineResult<String> {
+        let mut failed = Vec::new();
+        for name in names {
+            if let Err(e) = self.remove(object, name, false).await {
+                failed.push(format!("{name}: {e}"));
+            }
+        }
+        let removed = names.len() - failed.len();
+        let summary = format!("Removed {removed} {noun}{}.", if removed == 1 { "" } else { "s" });
+        if failed.is_empty() {
+            Ok(summary)
+        } else {
+            Err(EngineError::Command { message: format!("{summary} Couldn't remove {}", failed.join("; ")), detail: None })
+        }
     }
 
     /// `image prune --all`, keeping pinned images: the engine can't be told to skip them, so this

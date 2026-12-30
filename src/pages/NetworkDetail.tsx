@@ -17,6 +17,8 @@ import { useT } from "../lib/i18n";
 import { summarizeNetwork } from "../lib/inspect";
 import { useContainers, useInspect, useNetworks, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { OriginNote, clusterWarning } from "../components/ResourceOrigin";
+import { networkOrigin } from "../lib/leftovers";
 
 function ConnectDialog({ network, exclude, isOpen, onClose }: { network: string; exclude: Set<string>; isOpen: boolean; onClose: () => void }) {
   const t = useT();
@@ -118,6 +120,7 @@ export function NetworkDetailPage() {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const networks = useNetworks();
+  const containers = useContainers();
   const inspect = useInspect("network", name);
   const remove = useRemove("network");
   const { confirm } = useUi();
@@ -164,6 +167,7 @@ export function NetworkDetailPage() {
   }
 
   const list = members.data ?? [];
+  const origin = networkOrigin(network, containers.data ?? []);
   const fixed = network.name === "host" || network.name === "none" || network.driver === "host" || network.driver === "null";
   const access = fixed
     ? network.name === "none"
@@ -202,6 +206,11 @@ export function NetworkDetailPage() {
                   : t("networkDetail.status.members", { "=0": "No containers", one: "{{count}} container", other: "{{count}} containers" }, { count: list.length })}
               </MetaItem>
               {network.builtin && <MetaItem>{t("networkDetail.status.builtIn", "Built-in")}</MetaItem>}
+              {(origin.kind === "app" || origin.kind === "cluster") && (
+                <MetaItem>
+                  <OriginNote origin={origin} noun="network" />
+                </MetaItem>
+              )}
             </>
           }
           actions={
@@ -214,16 +223,23 @@ export function NetworkDetailPage() {
                 onPress={async () => {
                   const ok = await confirm({
                     title: t("networkDetail.remove.title", "Remove network {{name}}?", { name }),
-                    body: list.length
-                      ? t(
-                          "networkDetail.remove.bodyConnected",
-                          {
-                            one: "{{count}} container is still connected, so the engine will refuse. Disconnect it first.",
-                            other: "{{count}} containers are still connected, so the engine will refuse. Disconnect them first.",
-                          },
-                          { count: list.length },
-                        )
-                      : t("networkDetail.remove.body", "Containers can't use this network once it's gone."),
+                    body: (
+                      <>
+                        {network.cluster && <p>{clusterWarning("network", t)}</p>}
+                        <p>
+                          {list.length
+                            ? t(
+                                "networkDetail.remove.bodyConnected",
+                                {
+                                  one: "{{count}} container is still connected, so the engine will refuse. Disconnect it first.",
+                                  other: "{{count}} containers are still connected, so the engine will refuse. Disconnect them first.",
+                                },
+                                { count: list.length },
+                              )
+                            : t("networkDetail.remove.body", "Containers can't use this network once it's gone.")}
+                        </p>
+                      </>
+                    ),
                     confirmLabel: t("networkDetail.remove.confirm", "Remove Network"),
                   });
                   if (ok) remove.mutate({ id: name, name }, { onSuccess: () => navigate("/networks") });

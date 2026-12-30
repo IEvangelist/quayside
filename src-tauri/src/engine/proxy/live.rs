@@ -154,7 +154,7 @@ fn mounted(dir: &std::path::Path) -> VolumeSpec {
 /// bundle change after it started.
 async fn new_containers_get_the_proxy_and_the_bundle(b: Backend) {
     ensure_image(&b, ALPINE).await;
-    let name = "quayside-live-proxy-env";
+    let name: &str = &crate::live::name();
     clear(&b, &[name]).await;
     let dir = temp_dir("container-certificates");
     let (root, ..) = certs::tests::root_and_leaf("Quayside Live Root", "registry.test");
@@ -206,7 +206,11 @@ async fn new_containers_get_the_proxy_and_the_bundle(b: Backend) {
 /// proxy, in the same engine, logs the tunnel.
 async fn a_container_reaches_https_through_the_proxy(b: Backend) {
     ensure_image(&b, PYTHON).await;
-    let (net, proxy, client) = ("quayside-live-proxy-net", "quayside-live-proxy", "quayside-live-proxy-client");
+    // The client reaches the proxy by name, and a host name takes 63 characters at most: the test's
+    // own name is longer, so the proxy has a short one of its own.
+    let proxy: &str = &format!("quayside-live-https-proxy-{:?}", b.kind).to_lowercase();
+    crate::live::claim(&b, crate::live::Made::Container(proxy.into())).await;
+    let (net, client): (&str, &str) = (&crate::live::named("net"), &crate::live::named("client"));
     clear(&b, &[client, proxy]).await;
     let _ = b.remove(ObjectType::Network, net, true).await;
     let dir = temp_dir("https-proxy");
@@ -284,12 +288,12 @@ const TRUST_STORES: [TrustStore; 2] = [
 ];
 
 /// A container from `image` with the scripts at /in and a stand-in systemctl, to run them as root.
-async fn script_box(b: &Backend, image: &str, dir: &std::path::Path) -> &'static str {
-    let name = "quayside-live-apply-scripts";
-    clear(b, &[name]).await;
+async fn script_box(b: &Backend, image: &str, dir: &std::path::Path) -> String {
+    let name = crate::live::name();
+    clear(b, &[&name]).await;
     ensure_image(b, image).await;
     b.run_container(&RunSpec {
-        name: Some(name.into()),
+        name: Some(name.clone()),
         image: image.into(),
         command: Some("sleep 600".into()),
         volumes: vec![mounted(dir)],
@@ -297,7 +301,7 @@ async fn script_box(b: &Backend, image: &str, dir: &std::path::Path) -> &'static
     })
     .await
     .unwrap();
-    sh(b, name, "cp /in/systemctl /usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl && mkdir -p /run/systemd/system").await;
+    sh(b, &name, "cp /in/systemctl /usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl && mkdir -p /run/systemd/system").await;
     name
 }
 
@@ -327,7 +331,7 @@ async fn apply_scripts_write_read_and_remove(b: Backend) {
 
     // Docker Engine: applied without restarting, then restarted, then everything taken out again.
     for store in &TRUST_STORES {
-        let name = script_box(&b, store.image, &dir).await;
+        let name: &str = &script_box(&b, store.image, &dir).await;
         let which = store.distro;
         let row = |facts: &str| engines::docker_in_wsl_state(which, &engines::parse_docker_facts(facts), &wanted, &docker);
         sh(&b, name, &format!("sh /in/docker-apply.sh keep {} < /in/docker.tar", docker.digest())).await;
@@ -355,7 +359,7 @@ async fn apply_scripts_write_read_and_remove(b: Backend) {
     }
 
     // A Podman machine: its conf, readable by root and its user's group, and the trust store.
-    let name = script_box(&b, FEDORA, &dir).await;
+    let name: &str = &script_box(&b, FEDORA, &dir).await;
     sh(&b, name, &format!("sh /in/podman-apply.sh {} < /in/podman.tar", podman.digest())).await;
     assert_eq!(sh(&b, name, &format!("stat -c '%a %g' {}", engines::PODMAN_CONF)).await.trim(), "640 0");
     let conf = sh(&b, name, &format!("cat {}", engines::PODMAN_CONF)).await;
@@ -375,7 +379,9 @@ async fn pulls_go_through_the_proxy_apply_writes(b: Backend) {
         return;
     }
     ensure_image(&b, PYTHON).await;
-    let (proxy, port, image) = ("quayside-live-pull-proxy", 23328, "docker.io/library/hello-world:latest");
+    let (proxy, port, image): (&str, u16, &str) = (&crate::live::name(), 23328, "docker.io/library/hello-world:latest");
+    // Removed to watch it pull through the proxy; one this engine had before is left pulled.
+    let had_image = b.inspect(ObjectType::Image, image).await.is_ok();
     clear(&b, &[proxy]).await;
     let dir = temp_dir("pull-proxy");
     std::fs::write(dir.join("proxy.py"), PROXY_PY).unwrap();
@@ -414,7 +420,9 @@ async fn pulls_go_through_the_proxy_apply_writes(b: Backend) {
             let _ = std::fs::remove_file(&path);
         }
     }
-    let _ = b.remove(ObjectType::Image, image, true).await;
+    if !had_image {
+        let _ = b.remove(ObjectType::Image, image, true).await;
+    }
     clear(&b, &[proxy]).await;
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(state, ApplyState::Applied);

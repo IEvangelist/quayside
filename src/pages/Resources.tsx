@@ -23,6 +23,8 @@ import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { NetworkCreateDialog } from "../components/NetworkCreateDialog";
+import { OriginSub, clusterWarning, originTarget } from "../components/ResourceOrigin";
+import { isAnonymous, networkOrigin, shortVolumeName, unusedNetworks, unusedVolumes, useVolumesUsedBy, volumeOrigin } from "../lib/leftovers";
 
 function volumeColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
@@ -47,6 +49,12 @@ function networkColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: st
 }
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
+/** Up to four names, and how many more, for a confirmation's sentence. */
+function someNames(names: string[], t: Translate): string {
+  const first = names.slice(0, 4).join(", ");
+  return names.length > 4 ? t("resources.volumes.bulkDelete.more", "{{names}}, and {{count}} more", { names: first, count: names.length - 4 }) : first;
+}
 
 function networkAccess(n: Network, t: Translate): string {
   if (n.driver === "null" || n.driver === "none" || n.name === "none") return t("resources.networks.access.none", "No network");
@@ -96,20 +104,44 @@ export function VolumesPage() {
   const queryClient = useQueryClient();
   const selection = useSelection(all.map((v) => v.name));
   const [bulkPending, setBulkPending] = useState(false);
+  // The containers list is loaded for the sidebar on every page; who uses each anonymous volume
+  // comes from one inspect, made only while there are anonymous volumes to say it for.
+  const containers = useContainers().data;
+  const usedBy = useVolumesUsedBy(all.some((v) => isAnonymous(v.name)));
+  const unused = useMemo(() => (usedBy.data ? unusedVolumes(all, usedBy.data) : []), [all, usedBy.data]);
 
   const bulkRemove = async () => {
-    const targets = all.filter((v) => selection.selected.has(v.name)).map((v) => v.name);
-    const first = targets.slice(0, 4).join(", ");
-    const names = targets.length > 4 ? t("resources.volumes.bulkDelete.more", "{{names}}, and {{count}} more", { names: first, count: targets.length - 4 }) : first;
+    const chosen = all.filter((v) => selection.selected.has(v.name));
+    const targets = chosen.map((v) => v.name);
+    const names = someNames(targets.map(shortVolumeName), t);
+    const cluster = chosen.filter((v) => v.cluster).map((v) => v.name);
     const ok = await confirm({
       title: t("resources.volumes.bulkDelete.title", { one: "Delete {{count}} volume?", other: "Delete {{count}} volumes?" }, { count: targets.length }),
-      body: t(
-        "resources.volumes.bulkDelete.body",
-        {
-          one: "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-          other: "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
-        },
-        { names, count: targets.length },
+      body: (
+        <>
+          {cluster.length > 0 && (
+            <p>
+              {t(
+                "leftovers.bulkDelete.cluster",
+                {
+                  one: "Quayside's Kubernetes cluster uses {{names}}. Without it, the cluster can't start.",
+                  other: "Quayside's Kubernetes cluster uses {{names}}. Without them, the cluster can't start.",
+                },
+                { names: someNames(cluster, t), count: cluster.length },
+              )}
+            </p>
+          )}
+          <p>
+            {t(
+              "resources.volumes.bulkDelete.body",
+              {
+                one: "{{names}}. All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+                other: "{{names}}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+              },
+              { names, count: targets.length },
+            )}
+          </p>
+        </>
       ),
       confirmLabel: t("resources.volumes.bulkDelete.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: targets.length }),
     });
@@ -168,13 +200,20 @@ export function VolumesPage() {
           <Button
             variant="quiet"
             icon={Eraser}
-            isDisabled={all.length === 0}
+            isDisabled={unused.length === 0}
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
                 title: t("resources.volumes.prune.title", "Remove unused volumes?"),
-                body: t("resources.volumes.prune.body", "Volumes that no container uses are deleted with all of their data. This can't be undone."),
-                confirmLabel: t("resources.volumes.prune.confirm", "Delete Unused Volumes"),
+                body: t(
+                  "leftovers.volumes.prune.body",
+                  {
+                    one: "Deletes {{names}}, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
+                    other: "Deletes {{names}}: anonymous volumes no container uses, with their data. Named volumes stay until you delete them. This can't be undone.",
+                  },
+                  { names: someNames(unused.map(shortVolumeName), t), count: unused.length },
+                ),
+                confirmLabel: t("leftovers.volumes.prune.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: unused.length }),
               });
               if (ok) prune.mutate();
             }}
@@ -252,28 +291,31 @@ export function VolumesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible.map((v) => ({ ...v, id: v.name }))} dependencies={[columns]}>
+              <TableBody items={visible.map((v) => ({ ...v, id: v.name }))} dependencies={[columns, containers, usedBy.data]}>
                 {(v) => (
-                  <Row id={v.name} columns={columns} className="react-aria-Row row-enter">
+                  <Row id={v.name} columns={columns} className="react-aria-Row row-enter" dependencies={[containers, usedBy.data, t]}>
                     {(col) => {
                       switch (col.id) {
                         case "select":
                           return (
                             <Cell>
-                              <SelectCheckbox label={t("resources.volumes.row.select", "Select {{name}}", { name: v.name })} />
+                              <SelectCheckbox label={t("resources.volumes.row.select", "Select {{name}}", { name: shortVolumeName(v.name) })} />
                             </Cell>
                           );
                         case "name":
                           return (
                             <Cell textValue={v.name}>
-                              <Link
-                                className="cell-title cell-link mono"
-                                href={`/volumes/${encodeURIComponent(v.name)}`}
-                                translate="no"
-                                aria-label={t("resources.volumes.row.view", "View details for {{name}}", { name: v.name })}
-                              >
-                                <span title={v.name}>{v.name}</span>
-                              </Link>
+                              <span className="cell-primary">
+                                <Link
+                                  className="cell-title cell-link mono"
+                                  href={`/volumes/${encodeURIComponent(v.name)}`}
+                                  translate="no"
+                                  aria-label={t("resources.volumes.row.view", "View details for {{name}}", { name: shortVolumeName(v.name) })}
+                                >
+                                  <span title={v.name}>{shortVolumeName(v.name)}</span>
+                                </Link>
+                                <OriginSub origin={volumeOrigin(v, containers ?? [], usedBy.data)} noun="volume" />
+                              </span>
                             </Cell>
                           );
                         case "driver":
@@ -292,19 +334,25 @@ export function VolumesPage() {
                               <span className="muted num">{formatRelative(v.createdAt)}</span>
                             </Cell>
                           );
-                        default:
+                        default: {
+                          const target = originTarget(volumeOrigin(v, containers ?? [], usedBy.data), t);
                           return (
                             <Cell>
                               <span className="cell-actions">
                                 <ActionMenu
-                                  label={t("resources.volumes.row.actions", "Actions for {{name}}", { name: v.name })}
+                                  label={t("resources.volumes.row.actions", "Actions for {{name}}", { name: shortVolumeName(v.name) })}
                                   actions={[
+                                    ...(target ? [{ id: "origin", label: target.label, icon: target.icon }] : []),
                                     { id: "copy", label: t("resources.volumes.menu.copyName", "Copy Name"), icon: Copy },
                                     { id: "savepoint", label: t("resources.volumes.menu.takeSavePoint", "Take Save Point…"), icon: Bookmark, separatorBefore: true },
                                     { id: "backup", label: t("resources.volumes.menu.backUp", "Back Up…"), icon: DatabaseBackup },
                                     { id: "remove", label: t("resources.volumes.menu.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: true },
                                   ]}
                                   onAction={async (id) => {
+                                    if (id === "origin" && target) {
+                                      navigate(target.href);
+                                      return;
+                                    }
                                     if (id === "copy") {
                                       await navigator.clipboard.writeText(v.name);
                                       notify({ tone: "ok", title: t("resources.volumes.copied", "Copied volume name") }, "info");
@@ -316,17 +364,24 @@ export function VolumesPage() {
                                       return;
                                     }
                                     const ok = await confirm({
-                                      title: t("resources.volumes.delete.title", "Delete volume {{name}}?", { name: v.name }),
-                                      body: t(
-                                        "resources.volumes.delete.body",
-                                        "All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+                                      title: t("resources.volumes.delete.title", "Delete volume {{name}}?", { name: shortVolumeName(v.name) }),
+                                      body: (
+                                        <>
+                                          {v.cluster && <p>{clusterWarning("volume", t)}</p>}
+                                          <p>
+                                            {t(
+                                              "resources.volumes.delete.body",
+                                              "All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+                                            )}
+                                          </p>
+                                        </>
                                       ),
                                       confirmLabel: t("resources.volumes.delete.confirm", "Delete Volume"),
                                     });
                                     if (ok) remove.mutate({ id: v.name, name: v.name });
                                   }}
                                   trigger={
-                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("resources.volumes.row.more", "More actions for {{name}}", { name: v.name })}>
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("resources.volumes.row.more", "More actions for {{name}}", { name: shortVolumeName(v.name) })}>
                                       <Ellipsis size={16} aria-hidden="true" />
                                     </AriaButton>
                                   }
@@ -334,6 +389,7 @@ export function VolumesPage() {
                               </span>
                             </Cell>
                           );
+                        }
                       }
                     }}
                   </Row>
@@ -404,6 +460,7 @@ export function NetworksPage() {
   const list = useListState<"name" | "driver" | "id" | "created">({ sort: "name" });
   const all = data ?? [];
   const custom = all.filter((n) => !n.builtin).length;
+  const unused = useMemo(() => unusedNetworks(all, containers.data ?? []), [all, containers.data]);
 
   const visible = useMemo(
     () =>
@@ -437,13 +494,20 @@ export function NetworksPage() {
           <Button
             variant="quiet"
             icon={Eraser}
-            isDisabled={custom === 0}
+            isDisabled={unused.length === 0}
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
                 title: t("resources.networks.prune.title", "Remove unused networks?"),
-                body: t("resources.networks.prune.body", "Custom networks that no container is connected to are removed. Built-in networks are kept."),
-                confirmLabel: t("resources.networks.prune.confirm", "Remove Unused Networks"),
+                body: t(
+                  "leftovers.networks.prune.body",
+                  {
+                    one: "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
+                    other: "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
+                  },
+                  { names: someNames(unused, t), count: unused.length },
+                ),
+                confirmLabel: t("leftovers.networks.prune.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: unused.length }),
               });
               if (ok) prune.mutate();
             }}
@@ -522,9 +586,9 @@ export function NetworksPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((n) => ({ ...n, key: n.id || n.name }))} dependencies={[columns]}>
+              <TableBody items={visible.map((n) => ({ ...n, key: n.id || n.name }))} dependencies={[columns, containers.data]}>
                 {(n) => (
-                  <Row id={n.key} columns={columns} className="react-aria-Row row-enter">
+                  <Row id={n.key} columns={columns} className="react-aria-Row row-enter" dependencies={[containers.data, t]}>
                     {(col) => {
                       switch (col.id) {
                         case "name":
@@ -539,7 +603,7 @@ export function NetworksPage() {
                                 >
                                   <span title={n.name}>{n.name}</span>
                                 </Link>
-                                {n.builtin && <span className="cell-sub">{t("resources.networks.builtIn", "Built-in")}</span>}
+                                <OriginSub origin={networkOrigin(n, containers.data ?? [])} noun="network" />
                               </span>
                             </Cell>
                           );
@@ -564,13 +628,15 @@ export function NetworksPage() {
                               <span className="muted num">{formatRelative(n.createdAt)}</span>
                             </Cell>
                           );
-                        default:
+                        default: {
+                          const target = originTarget(networkOrigin(n, containers.data ?? []), t);
                           return (
                             <Cell>
                               <span className="cell-actions">
                                 <ActionMenu
                                   label={t("resources.networks.row.actions", "Actions for {{name}}", { name: n.name })}
                                   actions={[
+                                    ...(target ? [{ id: "origin", label: target.label, icon: target.icon }] : []),
                                     { id: "copy", label: t("resources.networks.menu.copyName", "Copy Name"), icon: Copy },
                                     {
                                       id: "remove",
@@ -583,6 +649,10 @@ export function NetworksPage() {
                                     },
                                   ]}
                                   onAction={async (id) => {
+                                    if (id === "origin" && target) {
+                                      navigate(target.href);
+                                      return;
+                                    }
                                     if (id === "copy") {
                                       await navigator.clipboard.writeText(n.name);
                                       notify({ tone: "ok", title: t("resources.networks.copied", "Copied network name") }, "info");
@@ -590,7 +660,9 @@ export function NetworksPage() {
                                     }
                                     const ok = await confirm({
                                       title: t("resources.networks.remove.title", "Remove network {{name}}?", { name: n.name }),
-                                      body: t("resources.networks.remove.body", "Containers connected to it must be disconnected or removed first."),
+                                      body: n.cluster
+                                        ? clusterWarning("network", t)
+                                        : t("resources.networks.remove.body", "Containers connected to it must be disconnected or removed first."),
                                       confirmLabel: t("resources.networks.remove.confirm", "Remove Network"),
                                     });
                                     if (ok) remove.mutate({ id: n.name, name: n.name });
@@ -604,6 +676,7 @@ export function NetworksPage() {
                               </span>
                             </Cell>
                           );
+                        }
                       }
                     }}
                   </Row>

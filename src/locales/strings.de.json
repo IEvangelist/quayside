@@ -13671,8 +13671,6 @@
 			},
 			"nounPlural": "Netzwerke",
 			"prune": {
-				"body": "Benutzerdefinierte Netzwerke, mit denen kein Container verbunden ist, werden entfernt. Integrierte Netzwerke bleiben erhalten.",
-				"confirm": "Nicht verwendete Netzwerke entfernen",
 				"label": "Nicht verwendete entfernen",
 				"title": "Nicht verwendete Netzwerke entfernen?"
 			},
@@ -13764,8 +13762,6 @@
 			},
 			"nounPlural": "Volumes",
 			"prune": {
-				"body": "Volumes, die kein Container verwendet, werden mit allen Daten gelöscht. Dies kann nicht rückgängig gemacht werden.",
-				"confirm": "Nicht verwendete Volumes löschen",
 				"label": "Nicht verwendete entfernen",
 				"title": "Nicht verwendete Volumes entfernen?"
 			},

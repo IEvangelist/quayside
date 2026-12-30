@@ -76,12 +76,15 @@ async fn portability_facts_hold(b: Backend) {
 pub(crate) async fn facts_hold(b: &Backend, engine: &str, ctx: &Context, expect: impl Fn(Key) -> (Verdict, String)) {
     ensure_image(b, ALPINE).await;
     let remote = b.remote().is_some();
+    // Here the cases are named from the test, so what one leaves goes when the test ends. A remote
+    // engine runs in a container of its own (`engine::remote::live`), which takes them with it.
+    let prefix = if remote { "quayside-live-portability".to_string() } else { crate::live::name() };
     let mut read_back = 0;
     // Every case runs, so one run shows everything an engine disagrees with.
     let mut wrong = Vec::new();
     for (key, id, set, reads) in CASES {
-        let name = format!("quayside-live-portability-{id}");
-        let _ = b.remove(ObjectType::Container, &name, true).await;
+        let name = format!("{prefix}-{id}");
+        remove_with_volumes(b, &name).await;
         let mut spec = RunSpec { image: ALPINE.into(), name: Some(name.clone()), args: Some(vec!["sleep".into(), "300".into()]), ..Default::default() };
         set(&mut spec);
         let (verdict, why) = expect(key);
@@ -104,17 +107,17 @@ pub(crate) async fn facts_hold(b: &Backend, engine: &str, ctx: &Context, expect:
             if created.is_ok() {
                 wrong.push(format!("the facts say “{why}” for {id}, but {engine} started it"));
             }
-            let _ = b.remove(ObjectType::Container, &name, true).await;
+            remove_with_volumes(b, &name).await;
             continue;
         }
         if verdict == Verdict::Unchecked {
             eprintln!("{engine}: the facts leave {id} unchecked; create gave {:?}", created.as_ref().map(|_| "a container"));
-            let _ = b.remove(ObjectType::Container, &name, true).await;
+            remove_with_volumes(b, &name).await;
             continue;
         }
         if let Err(e) = created {
             wrong.push(format!("the facts say {verdict:?} for {id}, but create failed: {e:?}"));
-            let _ = b.remove(ObjectType::Container, &name, true).await;
+            remove_with_volumes(b, &name).await;
             continue;
         }
         let inspect = b.inspect(ObjectType::Container, &name).await.unwrap();
@@ -123,7 +126,7 @@ pub(crate) async fn facts_hold(b: &Backend, engine: &str, ctx: &Context, expect:
         let took = started.elapsed();
         let one = inspect.as_array().and_then(|a| a.first()).cloned().unwrap_or_else(|| inspect.clone());
         let workload = subject::from_inspect(&one);
-        let _ = b.remove(ObjectType::Container, &name, true).await;
+        remove_with_volumes(b, &name).await;
         eprintln!("{engine}: {id} created, read back and checked in {took:?}");
         if !reads(&workload) {
             wrong.push(format!("the check doesn't see {id} in the engine's inspect: {workload:#?}"));
@@ -134,4 +137,10 @@ pub(crate) async fn facts_hold(b: &Backend, engine: &str, ctx: &Context, expect:
     }
     eprintln!("{engine}: {read_back} of {} settings created and read back", CASES.len());
     assert!(wrong.is_empty(), "{engine}:\n{}", wrong.join("\n"));
+}
+
+/// Removes a case's container with its anonymous volumes, which the anonymous case makes.
+async fn remove_with_volumes(b: &Backend, name: &str) {
+    let rm = if b.kind == crate::engine::model::EngineKind::Wslc { "remove" } else { "rm" };
+    let _ = b.run(crate::live::args(&[rm, "--force", "--volumes", name]), ACTION_TIMEOUT).await;
 }

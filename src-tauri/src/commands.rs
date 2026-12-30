@@ -278,14 +278,33 @@ pub async fn images_list(state: State<'_, AppState>, engine: EngineKind) -> Engi
     state.backend_for(engine)?.images().await
 }
 
+/// The engine's volumes, each with the app that made it: from its labels, or where the engine kept
+/// none, from its name and the apps Quayside remembers.
 #[crate::telemetry::command]
 pub async fn volumes_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Volume>> {
-    state.backend_for(engine)?.volumes().await
+    let mut list = state.backend_for(engine)?.volumes().await?;
+    let data = state.data_dir();
+    engine::origin::fill_by_name(list.iter_mut().map(|v| (v.name.as_str(), &mut v.origin)), || crate::apps::remembered(&data, engine));
+    Ok(list)
 }
 
+/// The engine's networks, each with the app that made it, as `volumes_list` reads it.
 #[crate::telemetry::command]
 pub async fn networks_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Network>> {
-    state.backend_for(engine)?.networks().await
+    let mut list = state.backend_for(engine)?.networks().await?;
+    let data = state.data_dir();
+    engine::origin::fill_by_name(list.iter_mut().map(|n| (n.name.as_str(), &mut n.origin)), || crate::apps::remembered(&data, engine));
+    Ok(list)
+}
+
+/// Which containers use each volume, for the volumes list's anonymous volumes. Quayside's own
+/// helper containers aren't counted.
+#[crate::telemetry::command]
+pub async fn volumes_used_by(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+) -> EngineResult<std::collections::BTreeMap<String, Vec<engine::volumes::VolumeUser>>> {
+    state.backend_for(engine)?.volume_users_by_volume().await
 }
 
 #[crate::telemetry::command]

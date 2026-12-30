@@ -20,13 +20,32 @@ Select **List** next to the filter box to see the networks as a table.
 
 | Column | Shows |
 |---|---|
-| Name | The network's name, marked *Built-in* for the engine's own networks |
+| Name | The network's name, and under it where it came from: *Built-in*, the app that made it, or *Part of Quayside's Kubernetes cluster* |
 | Driver | The network driver, such as `bridge` |
 | Access | *Internet access*, *Internal only*, *Host network* or *No network*, and *IPv6* when it's on |
 | ID | The first 12 characters of the network ID |
 | Created | How long ago it was created |
 
-Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** removes every custom network with no containers connected, after you confirm, and keeps the built-in ones.
+Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** lists the custom networks no container is on, running or stopped, and removes them once you confirm. It keeps the built-in networks, any network a stopped container is on (so that container can start again), and the parts of Quayside's Kubernetes cluster, even while the cluster is stopped.
+
+::shot leftovers-remove-unused | Remove Unused lists todo_default, and leaves the cluster's network and the shop app's
+
+### The app each network came from
+
+Under each network's name, the list says where it came from. A network's page says the same under its name.
+
+| It says | When |
+|---|---|
+| *Built-in* | The engine made it: `bridge`, `host` and `none`, or Podman's `podman` |
+| *Network of the app shop* | Compose made it for the app shop. **Open App** in the row's menu, or the app's name on the network's page, opens the app |
+| *Its app has no containers* | After the app's name, when none of its containers is left. The network was probably left behind, and **Remove Unused** takes it |
+| *Part of Quayside's Kubernetes cluster* | It belongs to the [cluster Quayside runs in containers](/docs/kubernetes). **Open Kubernetes** in the row's menu opens the Kubernetes page |
+
+The app comes from the label Compose puts on everything it makes, `com.docker.compose.project`. Where an engine keeps no labels, Quayside matches the name instead: Compose names an app's networks `<app>_default` and `<app>_<network>`, so `shop_default` belongs to an app called shop that Quayside knows.
+
+::shot leftovers-networks | todo_default's app has no containers, and k3d-quayside is part of Quayside's Kubernetes cluster
+
+Removing one of the cluster's networks by hand asks first, and says that Quayside's Kubernetes cluster uses it and can't start without it. **Repair** on the [Kubernetes page](/docs/kubernetes) makes it again.
 
 ## Creating a network
 

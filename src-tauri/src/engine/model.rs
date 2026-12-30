@@ -224,16 +224,19 @@ pub struct Image {
     pub held: Option<crate::pins::Hold>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Volume {
     pub name: String,
     pub driver: String,
     pub mountpoint: Option<String>,
     pub created_at: Option<i64>,
+    /// Where it came from (`engine::origin`).
+    #[serde(flatten)]
+    pub origin: Origin,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Network {
     pub id: String,
@@ -243,6 +246,22 @@ pub struct Network {
     pub ipv6: bool,
     pub builtin: bool,
     pub created_at: Option<i64>,
+    /// Where it came from (`engine::origin`).
+    #[serde(flatten)]
+    pub origin: Origin,
+}
+
+/// Where a network or volume came from, read from its labels, or its name where the engine kept
+/// none (`engine::origin`).
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Origin {
+    /// The Compose app that made it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// Part of Quayside's Kubernetes cluster in containers.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cluster: bool,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]

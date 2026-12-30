@@ -10,16 +10,13 @@ use tokio_util::sync::CancellationToken;
 use super::{Status, apply, check, find_listed, preview, target, updates};
 use crate::{
     engine::{Backend, ObjectType, RunSpec, VolumeSpec},
-    live::{on_every_engine, run, temp_dir},
+    live::{self, Made, on_every_engine, run, temp_dir},
 };
 
 /// Stands in for a pull from before the tag moved: `STALE` is tagged on this image. Both are
 /// named in full, as Podman needs, and an update finds them by the short names engines list.
 const OLDER: &str = "docker.io/library/alpine:3.17.2";
 const STALE: &str = "docker.io/library/alpine:3.17.3";
-const NAME: &str = "quayside-live-updates";
-/// The container's data, which an update takes a save point of before replacing it.
-const VOLUME: &str = "quayside-live-updates-data";
 
 /// 100 alpine tags published on Docker Hub, oldest first, skipping `OLDER` and `STALE`.
 const HUNDRED: &str = "3.10.0 3.10.1 3.10.2 3.10.3 3.10.4 3.10.5 3.10.6 3.10.7 3.10.8 3.10.9 \
@@ -36,15 +33,15 @@ const HUNDRED: &str = "3.10.0 3.10.1 3.10.2 3.10.3 3.10.4 3.10.5 3.10.6 3.10.7 3
 const HUNDRED_WITHIN_SECONDS: u64 = 20;
 
 async fn release(b: &Backend) -> String {
-    run(b, &["exec", NAME, "cat", "/etc/alpine-release"]).await.trim().to_string()
+    run(b, &["exec", &live::name(), "cat", "/etc/alpine-release"]).await.trim().to_string()
 }
 
 async fn marker(b: &Backend) -> String {
-    run(b, &["exec", NAME, "cat", "/data/marker"]).await.trim().to_string()
+    run(b, &["exec", &live::name(), "cat", "/data/marker"]).await.trim().to_string()
 }
 
 async fn write_marker(b: &Backend, text: &str) {
-    run(b, &["exec", NAME, "sh", "-c", &format!("echo {text} > /data/marker")]).await;
+    run(b, &["exec", &live::name(), "sh", "-c", &format!("echo {text} > /data/marker")]).await;
 }
 
 /// `reference` as the engine lists it, which is how the window names it.
@@ -53,15 +50,22 @@ async fn listed(b: &Backend, reference: &str) -> String {
     found.unwrap_or_else(|| panic!("{reference} isn't listed on {}", b.kind.display_name())).0
 }
 
-async fn tidy(b: &Backend) {
-    let _ = b.remove(ObjectType::Container, NAME, true).await;
-    let _ = b.untag(STALE).await;
-    if let Ok(view) = crate::savepoints::list(b, &crate::savepoints::data_dir(), Some(VOLUME)).await {
-        for point in view.save_points {
-            let _ = b.remove(ObjectType::Volume, &point.id, true).await;
-        }
+/// The save points Quayside took of the container's data, by the names of their volumes.
+async fn save_points(b: &Backend) -> Vec<String> {
+    let volume = live::named("data");
+    match crate::savepoints::list(b, &crate::savepoints::data_dir(), Some(volume.as_str())).await {
+        Ok(view) => view.save_points.into_iter().map(|point| point.id).collect(),
+        Err(_) => Vec::new(),
     }
-    let _ = b.remove(ObjectType::Volume, VOLUME, true).await;
+}
+
+async fn tidy(b: &Backend) {
+    let _ = b.remove(ObjectType::Container, &live::name(), true).await;
+    let _ = b.untag(STALE).await;
+    for point in save_points(b).await {
+        let _ = b.remove(ObjectType::Volume, &point, true).await;
+    }
+    let _ = b.remove(ObjectType::Volume, &live::named("data"), true).await;
 }
 
 /// Runs a preview, an update or a roll back as the window's commands do: on one of the runtime's
@@ -74,12 +78,23 @@ async fn as_the_app<T: Send + 'static>(work: impl std::future::Future<Output = T
 on_every_engine!(live_update_and_roll_back, live_hundred_tags_within_the_budget);
 
 async fn live_update_and_roll_back(b: Backend) {
+    // The container, and its data, which an update takes a save point of before replacing it.
+    let (name, volume): (&str, &str) = (&live::name(), &live::named("data"));
+    // An alpine tag someone pulled for real stays: OLDER isn't removed, and STALE, which the test
+    // moves onto OLDER's image, is pulled again at the end. The ones the test pulls go however it ends.
+    let had_older = b.inspect(ObjectType::Image, OLDER).await.is_ok();
+    let had_stale = b.inspect(ObjectType::Image, STALE).await.is_ok();
+    for (had, image) in [(had_older, OLDER), (had_stale, STALE)] {
+        if !had {
+            live::made(Made::Image(image.into()));
+        }
+    }
     tidy(&b).await;
     run(&b, &["pull", OLDER]).await;
     run(&b, &["tag", OLDER, STALE]).await;
-    b.create_volume(VOLUME).await.unwrap();
-    let data_mount = VolumeSpec { source: VOLUME.into(), target: "/data".into(), read_only: false };
-    let spec = RunSpec { name: Some(NAME.into()), image: STALE.into(), command: Some("sleep 3600".into()), volumes: vec![data_mount], ..Default::default() };
+    b.create_volume(volume).await.unwrap();
+    let data_mount = VolumeSpec { source: volume.into(), target: "/data".into(), read_only: false };
+    let spec = RunSpec { name: Some(name.into()), image: STALE.into(), command: Some("sleep 3600".into()), volumes: vec![data_mount], ..Default::default() };
     b.run_container(&spec).await.unwrap();
     assert_eq!(release(&b).await, "3.17.2");
     write_marker(&b, "before").await;
@@ -96,13 +111,13 @@ async fn live_update_and_roll_back(b: Backend) {
     let cli = |reference: &str| crate::cli::commands::images::report(&b, &data, Some(reference.to_string()), false, &token, |_| {});
     let shown = cli(&stale).await.unwrap();
     assert_eq!(shown["images"][0]["status"], "updateAvailable", "quayside images updates: {shown}");
-    assert_eq!(shown["images"][0]["containers"], serde_json::json!([NAME]), "{shown}");
+    assert_eq!(shown["images"][0]["containers"], serde_json::json!([name]), "{shown}");
     let missing = cli("docker.io/library/alpine:0.0.0-quayside").await.unwrap_err();
     assert_eq!(missing.exit_code(), crate::cli::exit::NOT_FOUND, "{missing:?}");
 
     let (b2, data2, token2, latest) = (b.clone(), data.clone(), token.clone(), found.latest.clone());
     let previewed = as_the_app(async move { preview::preview(&b2, &data2, STALE, latest.as_deref(), &token2, |_| {}).await }).await.unwrap();
-    assert_eq!(previewed.containers.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), [NAME]);
+    assert_eq!(previewed.containers.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), [name]);
     assert!(previewed.layers.changed + previewed.layers.added >= 1, "{:?}", previewed.layers);
     assert!(previewed.layers.download_bytes > 1_000_000, "{:?}", previewed.layers);
     assert!(previewed.latest.created.is_some() && previewed.latest.digest == *found.latest.as_ref().unwrap());
@@ -121,15 +136,20 @@ async fn live_update_and_roll_back(b: Backend) {
     })
     .await;
     let outcome = outcome.unwrap();
+    if !had_stale {
+        live::made(Made::Image(outcome.image_id.clone()));
+    }
+    // Quayside names its save points: they go with the rest, however the test ends.
+    save_points(&b).await.into_iter().for_each(|point| live::made(Made::Volume(point)));
     eprintln!("updated in {:?}: {lines:#?}", started.elapsed());
     assert_eq!(outcome.reference, stale, "kept under the name the engine lists");
-    assert_eq!(outcome.recreated, [NAME], "{lines:?}");
+    assert_eq!(outcome.recreated, [name], "{lines:?}");
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert_eq!(release(&b).await, "3.17.3", "the container runs the update");
     assert!(crate::pins::held(&outcome.previous_id).is_some(), "the replaced image is kept for a roll back");
     let saved = updates(&data, b.kind).undoable.first().and_then(|a| a.saved.clone());
-    assert_eq!(saved.map(|s| s.volumes), Some(vec![VOLUME.to_string()]), "a save point of its volume came first: {lines:?}");
-    assert!(outcome.save_point.as_deref().is_some_and(|s| s.contains(VOLUME)), "{:?}", outcome.save_point);
+    assert_eq!(saved.map(|s| s.volumes), Some(vec![volume.to_string()]), "a save point of its volume came first: {lines:?}");
+    assert!(outcome.save_point.as_deref().is_some_and(|s| s.contains(volume)), "{:?}", outcome.save_point);
     assert_eq!(marker(&b).await, "before", "the data stays with the container");
     write_marker(&b, "after").await;
     let after = check(&b, &data, Some(&[STALE.to_string()]), true, &token, |_| {}).await.unwrap();
@@ -151,8 +171,9 @@ async fn live_update_and_roll_back(b: Backend) {
     })
     .await;
     let back = back.unwrap();
-    assert_eq!(back.recreated, [NAME]);
-    assert_eq!(back.restored, [VOLUME], "{lines:?}");
+    save_points(&b).await.into_iter().for_each(|point| live::made(Made::Volume(point)));
+    assert_eq!(back.recreated, [name]);
+    assert_eq!(back.restored, [volume], "{lines:?}");
     assert_eq!(release(&b).await, "3.17.2", "the container runs the previous image again");
     assert_eq!(marker(&b).await, "before", "and the data from before the update");
     assert!(crate::pins::held(&outcome.previous_id).is_none(), "rolling back ends the hold");
@@ -161,20 +182,36 @@ async fn live_update_and_roll_back(b: Backend) {
     assert!(updates(&data, b.kind).undoable.is_empty());
 
     tidy(&b).await;
-    let _ = b.remove(ObjectType::Image, &outcome.image_id, true).await;
-    let _ = b.remove(ObjectType::Image, OLDER, true).await;
+    if had_stale {
+        run(&b, &["pull", STALE]).await;
+    } else {
+        let _ = b.remove(ObjectType::Image, &outcome.image_id, true).await;
+    }
+    if !had_older {
+        let _ = b.remove(ObjectType::Image, OLDER, true).await;
+    }
     let _ = std::fs::remove_dir_all(&data);
 }
 
 async fn live_hundred_tags_within_the_budget(b: Backend) {
+    // OLDER someone pulled for real stays; the test's own pull of it goes when it ends.
+    if b.inspect(ObjectType::Image, OLDER).await.is_err() {
+        live::made(Made::Image(OLDER.into()));
+    }
     run(&b, &["pull", OLDER]).await;
-    let mut made = Vec::new();
+    let older = b.inspect(ObjectType::Image, OLDER).await.ok().and_then(|i| i["Id"].as_str().map(str::to_string));
     for tag in HUNDRED.split_whitespace().map(|t| format!("docker.io/library/alpine:{t}")) {
-        // A tag someone pulled for real is checked as it is, and kept.
-        if b.inspect(ObjectType::Image, &tag).await.is_err() {
-            run(&b, &["tag", OLDER, &tag]).await;
-            made.push(tag.clone());
+        match b.inspect(ObjectType::Image, &tag).await {
+            // A tag someone pulled for real is checked as it is, and kept. One on OLDER's image is
+            // the test's own, left by a run that was stopped.
+            Ok(found) if older.is_none() || found["Id"].as_str() != older.as_deref() => continue,
+            Ok(_) => {}
+            Err(_) => {
+                run(&b, &["tag", OLDER, &tag]).await;
+            }
         }
+        // Untagged when the test ends, however it ends.
+        live::made(Made::Image(tag));
     }
     let refs: Vec<String> = HUNDRED.split_whitespace().map(|t| format!("docker.io/library/alpine:{t}")).collect();
     assert_eq!(refs.len(), 100);
@@ -185,10 +222,6 @@ async fn live_hundred_tags_within_the_budget(b: Backend) {
     let took = started.elapsed();
     eprintln!("checked {} tags in {took:?}: {} with an update, {} couldn't be checked", summary.checked, summary.available, summary.problems);
 
-    for tag in &made {
-        let _ = b.untag(tag).await;
-    }
-    let _ = b.remove(ObjectType::Image, OLDER, true).await;
     let _ = std::fs::remove_dir_all(&data);
     assert_eq!(summary.checked, 100);
     assert_eq!(summary.problems, 0, "every tag is published");

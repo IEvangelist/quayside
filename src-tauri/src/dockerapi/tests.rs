@@ -115,22 +115,16 @@ impl Cli for Recorder {
         self.calls.lock().unwrap().push(args.clone());
         Ok(match args.first().map(String::as_str) {
             Some("create") => "Status: ok\nabc123\n".into(),
-            Some("system") if args.iter().any(|a| a.contains("loopback0")) => "3: loopback0    inet 169.254.73.250/28 brd 169.254.73.255 scope global loopback0\n".into(),
+            Some("system") if args.iter().any(|a| a.contains("loopback0")) => {
+                "3: loopback0    inet 169.254.73.250/28 brd 169.254.73.255 scope global loopback0\n".into()
+            }
             _ => String::new(),
         })
     }
 }
 
 fn target(handler: Handler, daemon: Arc<Daemon>, cli: Arc<Recorder>) -> Arc<Target> {
-    Arc::new(Target {
-        kind: EngineKind::Wslc,
-        generation: 1,
-        handler,
-        cli,
-        connect: Arc::new(daemon),
-        session: wslc::Session::default(),
-        route: "test".into(),
-    })
+    Arc::new(Target { kind: EngineKind::Wslc, generation: 1, handler, cli, connect: Arc::new(daemon), session: wslc::Session::default(), route: "test".into() })
 }
 
 /// A client connection to the endpoint.
@@ -355,7 +349,8 @@ async fn an_engine_that_cant_reach_a_distros_folders_refuses_the_mount() {
 async fn wslc_refusals_are_400s_with_the_reason() {
     let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
     let mut client = client(Ok(target(Handler::Wslc, daemon, cli.clone()))).await;
-    let response = client.send_request(request(Method::POST, "/containers/create", Some(json!({"Image": "x", "HostConfig": {"Privileged": true}})))).await.unwrap();
+    let response =
+        client.send_request(request(Method::POST, "/containers/create", Some(json!({"Image": "x", "HostConfig": {"Privileged": true}})))).await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(json_of(response).await["message"].as_str().unwrap().contains("privileged"));
     assert!(cli.calls.lock().unwrap().is_empty());
@@ -380,7 +375,9 @@ async fn wslc_starts_through_wslc_then_writes_hosts() {
 async fn wslc_stop_kill_and_remove_carry_their_options() {
     let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
     let mut client = client(Ok(target(Handler::Wslc, daemon, cli.clone()))).await;
-    for (method, path) in [(Method::POST, "/containers/abc/stop?t=3"), (Method::POST, "/containers/abc/kill?signal=SIGINT"), (Method::DELETE, "/containers/abc?force=1&v=1")] {
+    for (method, path) in
+        [(Method::POST, "/containers/abc/stop?t=3"), (Method::POST, "/containers/abc/kill?signal=SIGINT"), (Method::DELETE, "/containers/abc?force=1&v=1")]
+    {
         client.ready().await.unwrap();
         let response = client.send_request(request(method, path, None)).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -415,7 +412,15 @@ async fn vm_sockets_mount_through_a_volume_and_a_symlink() {
     }
     let daemon = Arc::new(Daemon::default());
     let cli = Arc::new(VmCli(Recorder::default()));
-    let target = Arc::new(Target { kind: EngineKind::Wslc, generation: 1, handler: Handler::Wslc, cli: cli.clone(), connect: Arc::new(daemon.clone()), session: wslc::Session::default(), route: "test".into() });
+    let target = Arc::new(Target {
+        kind: EngineKind::Wslc,
+        generation: 1,
+        handler: Handler::Wslc,
+        cli: cli.clone(),
+        connect: Arc::new(daemon.clone()),
+        session: wslc::Session::default(),
+        route: "test".into(),
+    });
     let mut client = client(Ok(target)).await;
     let body = json!({"Image": "testcontainers/ryuk:0.11.0", "HostConfig": {"Binds": ["//var/run/docker.sock:/var/run/docker.sock:rw"]}});
     let response = client.send_request(request(Method::POST, "/containers/create", Some(body))).await.unwrap();
@@ -661,7 +666,10 @@ fn contexts_live_where_docker_looks_for_them() {
     let config = super::with_current_context(Some(json!({"auths": {"ghcr.io": {}}, "currentContext": "default"})), Some("quayside"));
     assert_eq!(config, json!({"auths": {"ghcr.io": {}}, "currentContext": "quayside"}));
     assert_eq!(super::with_current_context(Some(config), None), json!({"auths": {"ghcr.io": {}}}));
-    assert_eq!(super::docker_host(r"\\.\pipe\quayside-docker"), if cfg!(windows) { "npipe:////./pipe/quayside-docker" } else { r"unix://\\.\pipe\quayside-docker" });
+    assert_eq!(
+        super::docker_host(r"\\.\pipe\quayside-docker"),
+        if cfg!(windows) { "npipe:////./pipe/quayside-docker" } else { r"unix://\\.\pipe\quayside-docker" }
+    );
 }
 
 /// This process holds a pipe under a test name, standing in for another program of the user's.
@@ -733,19 +741,19 @@ async fn the_screen_reads_requests_as_the_engine_does(b: crate::engine::Backend)
         live::{ALPINE, args, ensure_image},
     };
     let kind = b.kind;
-    let (source, unsigned, user) = ("quayside-live-screen-source", "quayside-live-screen-unsigned:1", "quayside-live-screen");
+    let (source, unsigned, user) = (crate::live::named("source"), format!("{}:1", crate::live::named("unsigned")), crate::live::name());
     let sleeper = |name: &str, image: &str| RunSpec { name: Some(name.into()), image: image.into(), args: Some(args(&["sleep", "600"])), ..Default::default() };
-    for name in [user, source] {
+    for name in [&user, &source] {
         let _ = b.remove(ObjectType::Container, name, true).await;
     }
     ensure_image(&b, ALPINE).await;
-    b.run_container(&sleeper(source, ALPINE)).await.unwrap();
-    let commit = CommitSpec { reference: unsigned.into(), message: None, author: None, pause: true };
-    b.commit(source, &commit, tokio_util::sync::CancellationToken::new(), &mut |_| {}).await.unwrap();
-    b.run_container(&sleeper(user, unsigned)).await.unwrap();
-    let inspect = b.inspect_images(&[unsigned.to_string()]).await.unwrap();
+    b.run_container(&sleeper(&source, ALPINE)).await.unwrap();
+    let commit = CommitSpec { reference: unsigned.clone(), message: None, author: None, pause: true };
+    b.commit(&source, &commit, tokio_util::sync::CancellationToken::new(), &mut |_| {}).await.unwrap();
+    b.run_container(&sleeper(&user, &unsigned)).await.unwrap();
+    let inspect = b.inspect_images(std::slice::from_ref(&unsigned)).await.unwrap();
     let digested = !crate::org::signed::repo_digests(&inspect[0]).is_empty();
-    let backend = b.clone();
+    let (backend, container) = (b.clone(), user.clone());
     let outcome = std::thread::spawn(move || {
         const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -764,14 +772,14 @@ async fn the_screen_reads_requests_as_the_engine_does(b: crate::engine::Backend)
                     request(Method::POST, "/v1.44/images/create?fromImage=ghcr.io/contoso/app&tag=1&fromImage=docker.io/library/alpine", None),
                     "gives fromImage more than once",
                 ),
-                (request(Method::POST, &format!("/v1.44/containers/{user}%2Frestart"), None), "encoded / or \\"),
+                (request(Method::POST, &format!("/v1.44/containers/{container}%2Frestart"), None), "encoded / or \\"),
                 (build(b"BZh91AY&SY\x00\x00\x00\x00".to_vec()), "compressed with bzip2"),
             ];
             if digested {
                 // Its digest would go to cosign, which this test doesn't download.
                 eprintln!("{kind:?} gives an image committed here a digest; the restart check is in the unit tests");
             } else {
-                refused.push((request(Method::POST, &format!("/v1.44/containers/{user}/restart"), None), "registries.requireSigned"));
+                refused.push((request(Method::POST, &format!("/v1.44/containers/{container}/restart"), None), "registries.requireSigned"));
             }
             for (req, said) in refused {
                 let path = req.uri().to_string();
@@ -791,10 +799,10 @@ async fn the_screen_reads_requests_as_the_engine_does(b: crate::engine::Backend)
         runtime.shutdown_timeout(std::time::Duration::from_secs(10));
     })
     .join();
-    for name in [user, source] {
+    for name in [&user, &source] {
         let _ = b.remove(ObjectType::Container, name, true).await;
     }
-    let _ = b.remove(ObjectType::Image, unsigned, true).await;
+    let _ = b.remove(ObjectType::Image, &unsigned, true).await;
     if let Err(panic) = outcome {
         std::panic::resume_unwind(panic);
     }

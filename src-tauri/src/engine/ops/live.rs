@@ -19,7 +19,7 @@ use crate::{
         gpus::{GpuDriver, Gpus},
         model::*,
     },
-    live::{ALPINE, args, ensure_image, temp_dir},
+    live::{self, ALPINE, args, ensure_image, temp_dir},
 };
 
 crate::live::on_every_engine!(rename_commit_and_export, duplicate_with_free_ports_and_volumes, duplicate_keeps_gpus);
@@ -49,7 +49,7 @@ async fn find(b: &Backend, id: &str) -> Option<Container> {
 /// message and an author; export streams its files as a tar, and Cancel leaves no file behind.
 async fn rename_commit_and_export(b: Backend) {
     ensure_image(&b, ALPINE).await;
-    let (name, renamed, image) = ("quayside-live-ops", "quayside-live-ops-renamed", "quayside-live-ops:committed");
+    let (name, renamed, image): (&str, &str, &str) = (&live::name(), &live::named("renamed"), &format!("{}:committed", live::name()));
     clear(&b, &[name, renamed]).await;
     let _ = b.remove(ObjectType::Image, image, true).await;
     let id = b
@@ -135,8 +135,9 @@ async fn rename_commit_and_export(b: Backend) {
 /// is a copy of the original's or a new empty one, as asked.
 async fn duplicate_with_free_ports_and_volumes(b: Backend) {
     ensure_image(&b, ALPINE).await;
-    let (name, copy, empty) = ("quayside-live-dup", "quayside-live-dup-copy", "quayside-live-dup-empty");
-    let (volume, copied, fresh) = ("quayside-live-dup-data", "quayside-live-dup-copy-data", "quayside-live-dup-empty-data");
+    let (name, copy, empty): (&str, &str, &str) = (&live::name(), &live::named("copy"), &live::named("empty"));
+    let (volume, copied, fresh): (&str, &str, &str) = (&live::named("data"), &live::named("copy-data"), &live::named("empty-data"));
+    let another: &str = &live::named("another");
     clear(&b, &[name, copy, empty]).await;
     for v in [volume, copied, fresh] {
         let _ = b.remove(ObjectType::Volume, v, true).await;
@@ -195,9 +196,9 @@ async fn duplicate_with_free_ports_and_volumes(b: Backend) {
     assert_eq!(made.state, ContainerState::Running);
     let published: Vec<(Option<u16>, Option<String>)> = made.ports.iter().map(|p| (p.host_port, p.host_ip.clone())).collect();
     assert!(published.iter().any(|(p, ip)| *p == Some(suggested) && ip.as_deref().is_none_or(|ip| ip == "127.0.0.1")), "{published:?}");
-    let read = |container: &'static str, command: &'static [&'static str]| {
-        let b = b.clone();
-        async move { b.run(args(&[&["exec", container][..], command].concat()), ACTION_TIMEOUT).await.unwrap_or_default() }
+    let read = |container: &str, command: &'static [&'static str]| {
+        let (b, container) = (b.clone(), container.to_string());
+        async move { b.run(args(&[&["exec", container.as_str()][..], command].concat()), ACTION_TIMEOUT).await.unwrap_or_default() }
     };
     assert_eq!(read(copy, &["cat", "/data/who"]).await.trim(), "original", "the copy's volume has the original's files");
     assert!(read(copy, &["env"]).await.lines().any(|l| l == "MODE=live"));
@@ -210,8 +211,8 @@ async fn duplicate_with_free_ports_and_volumes(b: Backend) {
 
     b.duplicate(name, &request(empty, MountMode::Empty, fresh, None), &CancellationToken::new(), &mut |_| {}).await.unwrap();
     assert!(read(empty, &["ls", "/data"]).await.trim().is_empty(), "an empty volume of its own");
-    assert!(b.duplicate(name, &request(empty, MountMode::Empty, "another", None), &CancellationToken::new(), &mut |_| {}).await.is_err(), "the name is taken");
-    assert!(b.volumes().await.unwrap().iter().all(|v| v.name != "another"), "a refused copy makes no volume");
+    assert!(b.duplicate(name, &request(empty, MountMode::Empty, another, None), &CancellationToken::new(), &mut |_| {}).await.is_err(), "the name is taken");
+    assert!(b.volumes().await.unwrap().iter().all(|v| v.name != another), "a refused copy makes no volume");
 
     clear(&b, &[name, copy, empty]).await;
     for v in [volume, copied, fresh] {
@@ -223,7 +224,7 @@ async fn duplicate_with_free_ports_and_volumes(b: Backend) {
 /// container with GPUs, as on GitHub's runners.
 async fn duplicate_keeps_gpus(b: Backend) {
     ensure_image(&b, ALPINE).await;
-    let (name, copy) = ("quayside-live-gpu", "quayside-live-gpu-copy");
+    let (name, copy): (&str, &str) = (&live::name(), &live::named("copy"));
     clear(&b, &[name, copy]).await;
     let mut spec = RunSpec { name: Some(name.into()), image: ALPINE.into(), args: Some(args(&["sleep", "300"])), gpus: Gpus::All, ..Default::default() };
     let mut started = b.run_container(&spec).await;

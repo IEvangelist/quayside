@@ -60,7 +60,7 @@ async fn directx_reaches_containers(b: Backend) {
         return;
     }
     ensure_image(&b, ALPINE).await;
-    let name = format!("quayside-live-gpu-{:?}", b.kind).to_lowercase();
+    let name = crate::live::name();
     let _ = b.remove(ObjectType::Container, &name, true).await;
     let spec = RunSpec {
         image: ALPINE.into(),
@@ -97,7 +97,8 @@ async fn nvidia_smi_runs_in_a_container(b: Backend) {
         return;
     }
     ensure_image(&b, CUDA_IMAGE).await;
-    let mut args = vec!["run".to_string(), "--rm".into()];
+    // Named from the test: if the call times out with it still running, it goes with the rest.
+    let mut args = vec!["run".to_string(), "--rm".into(), "--name".into(), crate::live::name()];
     args.extend(gpus::args(b.kind, &Gpus::All, status.driver).unwrap());
     args.extend(["--env".into(), "NVIDIA_DISABLE_REQUIRE=1".into(), CUDA_IMAGE.into(), "sh".into(), "-c".into(), check::CUDA_SCRIPT.into()]);
     let out = b.run(args, crate::engine::ACTION_TIMEOUT).await.unwrap();

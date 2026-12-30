@@ -1,7 +1,8 @@
 //! Live: a dev container built from `samples/devcontainers/hello` with the Dev Container CLI
 //! (`npx @devcontainers/cli`, as VS Code builds one), found by its labels, then rebuilt, stopped,
-//! started and removed through Quayside, on each engine. It needs Node.js for npx. What it makes is
-//! named after its folder, `quayside-live-devc-<engine>`, and removed afterwards, even when it fails.
+//! started and removed through Quayside, on each engine. It needs Node.js for npx. Its folder is
+//! named from the test, and what the CLI makes for the folder is removed afterwards, even when it
+//! fails.
 //!
 //! ```text
 //! cargo test --lib -- --ignored devcontainers::live --test-threads=1
@@ -82,7 +83,7 @@ async fn dev_container_lifecycle(b: Backend) {
         eprintln!("skipped: npx (Node.js) isn't on PATH");
         return;
     };
-    let dir = sample("quayside-live-devc", b.kind);
+    let dir = sample(&crate::live::name(), b.kind);
     let folder = paths::label_form(&dir.to_string_lossy());
     clean(&b, &folder).await;
     let Some(route) = route(&b).await else {
@@ -91,7 +92,9 @@ async fn dev_container_lifecycle(b: Backend) {
     };
     eprintln!("the Dev Container CLI reaches {} with {}", b.kind.display_name(), route.via);
     let cli = Cli { program: npx, prefix: vec!["-y".into(), CLI.into()] };
-    let result = tokio::spawn(lifecycle(b.clone(), cli, route, folder.clone(), dir.join("quayside-data"))).await;
+    // The test's scope goes with the task, so lifecycle can register the containers the CLI makes.
+    let live = crate::live::current();
+    let result = tokio::spawn(live.scope(lifecycle(b.clone(), cli, route, folder.clone(), dir.join("quayside-data")))).await;
     clean(&b, &folder).await;
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(e) = result {
@@ -126,6 +129,7 @@ async fn lifecycle(b: Backend, cli: Cli, route: Route, folder: String, data: Pat
     let target = tool::Target { folder: &folder, config: &config, has_container: false };
     let built = tool::run(&cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |e| events.push(e)).await;
     let first = built.unwrap_or_else(|e| panic!("devcontainer up: {e:?}\n{}", tracker.tail())).expect("the CLI names its container");
+    crate::live::made(crate::live::Made::Container(first.clone()));
     eprintln!("built in {:.1} s", started.elapsed().as_secs_f64());
 
     // Found by its labels, with its config read.
@@ -153,6 +157,7 @@ async fn lifecycle(b: Backend, cli: Cli, route: Route, folder: String, data: Pat
     }
     let dev = commands::find(&b, &data, &key).await.expect("still listed");
     let second = dev.containers()[0].0.to_string();
+    crate::live::made(crate::live::Made::Container(second.clone()));
     assert!(!same_id(&second, &first), "a new container replaced the old one");
     assert!(b.inspect(ObjectType::Container, &first).await.is_err(), "the old one is gone");
     assert_eq!(dev.app.status.phase, Phase::Up);

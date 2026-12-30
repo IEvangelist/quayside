@@ -12,14 +12,11 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::{
     engine::{ObjectType, PortSpec, RunSpec},
-    live::{ALPINE, NGINX, ensure_image, on_every_engine, temp_dir},
+    live::{ALPINE, NGINX, ensure_image, named, on_every_engine, temp_dir},
 };
 
-const WEB: &str = "quayside-live-ports-web";
-const QUIET: &str = "quayside-live-ports-quiet";
-
-async fn clear(b: &Backend) {
-    for name in [WEB, QUIET] {
+async fn clear(b: &Backend, containers: [&str; 2]) {
+    for name in containers {
         let _ = b.remove(ObjectType::Container, name, true).await;
     }
 }
@@ -36,13 +33,14 @@ async fn answer(check: &str) -> probe::Answer {
 }
 
 async fn published_ports_are_probed(b: Backend) {
-    clear(&b).await;
+    let (web_name, quiet_name) = (named("web"), named("quiet"));
+    clear(&b, [&web_name, &quiet_name]).await;
     ensure_image(&b, NGINX).await;
     ensure_image(&b, ALPINE).await;
-    b.run_container(&RunSpec { name: Some(WEB.into()), image: NGINX.into(), ports: vec![loopback(80)], ..Default::default() }).await.unwrap();
+    b.run_container(&RunSpec { name: Some(web_name.clone()), image: NGINX.into(), ports: vec![loopback(80)], ..Default::default() }).await.unwrap();
     // Nothing listens on port 9 inside.
     b.run_container(&RunSpec {
-        name: Some(QUIET.into()),
+        name: Some(quiet_name.clone()),
         image: ALPINE.into(),
         command: Some("sleep 300".into()),
         ports: vec![loopback(9)],
@@ -56,7 +54,7 @@ async fn published_ports_are_probed(b: Backend) {
     let find = |name: &str| {
         list.iter().find(|e| matches!(&e.target, Target::Container { name: n, .. } if n == name)).cloned().unwrap_or_else(|| panic!("{name} isn't in {list:?}"))
     };
-    let web = find(WEB);
+    let web = find(&web_name);
     assert_eq!((web.reach, web.protocol, web.phase), (Reach::ThisComputer, Protocol::Tcp, Phase::Live), "{web:?}");
     let check = web.check.clone().expect("a live TCP port is checked");
 
@@ -79,7 +77,7 @@ async fn published_ports_are_probed(b: Backend) {
     eprintln!("{} is held by {held:?}", web.address);
     assert!(held.iter().any(|o| o.protocol == Protocol::Tcp), "something listens on {}", web.address);
 
-    let quiet = find(QUIET);
+    let quiet = find(&quiet_name);
     let nothing = answer(&quiet.check.clone().expect("checked")).await;
     eprintln!("nothing listening behind {}: {nothing:?}", quiet.address);
     // Rootless Podman's port forwarder accepts the connection itself, and with nothing behind it,
@@ -90,7 +88,7 @@ async fn published_ports_are_probed(b: Backend) {
     let listed = collect(Some(&b), &temp_dir("endpoints"), &[]).await.unwrap();
     let agent = listed.iter().find(|l| l.endpoint.host_port == web.host_port).unwrap_or_else(|| panic!("{listed:?}"));
     assert!(matches!(agent.answer, Some(probe::Answer::Http { status: 200, .. })) && !agent.held_by.is_empty(), "{agent:?}");
-    clear(&b).await;
+    clear(&b, [&web_name, &quiet_name]).await;
 }
 
 on_every_engine!(published_ports_are_probed);

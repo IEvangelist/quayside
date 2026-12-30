@@ -962,7 +962,10 @@ mod tests {
         };
         let images = [image("docker.io/library/postgres", "17-alpine"), image("alpine", "3.21"), image("<none>", "<none>")];
         let anonymous = "0123456789abcdef".repeat(4);
-        let volumes = [Volume { name: "shop_db".into(), driver: "local".into(), mountpoint: None, created_at: None }, Volume { name: anonymous, driver: "local".into(), mountpoint: None, created_at: None }];
+        let volumes = [
+            Volume { name: "shop_db".into(), driver: "local".into(), ..Default::default() },
+            Volume { name: anonymous, driver: "local".into(), ..Default::default() },
+        ];
         let plan = plan_from(EngineKind::Docker, &containers, &volumes_of, &images, &volumes, |f| f.starts_with(r"C:\shop"));
 
         assert_eq!(plan.apps.len(), 2);

@@ -182,6 +182,16 @@ export const handlers = {
 
 [`install.yml`](../.github/workflows/install.yml) installs each installer on a clean GitHub runner, starts Quayside and asks it through `quayside mcp` which version is running, upgrades it from the release before as the updater would, and uninstalls it. What uninstalling leaves has to be exactly what the Uninstall section of the [install docs](../website/content/docs/install.md#remove-your-settings-and-data) removes: the check runs that section's command for its OS and fails on anything named after Quayside that's still there. [releasing.md](releasing.md#install-checks) has each step and how to run it.
 
+## Live tests
+
+Live tests drive a real engine: this computer's when you run them, and the runners' in [`live.yml`](../.github/workflows/live.yml). They leave nothing behind, whether they pass, fail or panic.
+
+- `on_every_engine!` in `src-tauri/src/live.rs` makes each test once per engine and runs it through `run_test`, which removes what an earlier run of the test left, runs it, removes what it made, then lets a panic go on. `live::tests::the_guard_cleans_up_after_a_panic_then_lets_the_panic_go_on` holds it to that.
+- A test names everything it makes from `live::name()`, `quayside-live-<test>-<engine>`, which is the same on every run: `live::named("data")` for a second thing, `live::temp_dir("build")` for a folder, and `live::app_fixture(path, &live::name())` for a copy of a Compose fixture with the test's own project name. Never use a process id in a name, since the next run can't find what it names.
+- The clean-up removes the engine's containers (with their anonymous volumes), Compose apps, Podman pods, networks, volumes and images named from the test, and its temp folders. Something Quayside or a tool names, such as k3d's nodes, is registered with `live::claim(&b, Made::...)` before it's made, or `live::made(...)` after. A test that uses two engines at once runs through `run_test_between`.
+- Before the first test on each engine, a sweep removes anything named `quayside-live-*` that's more than an hour old, and what earlier versions of the tests left (`quayside-<area>-live-*`), and logs each thing it removes. The hour keeps a run going on elsewhere safe.
+- A test never removes what it didn't make. The `prune` test removes everything unused on the engine, so it runs on CI, or locally with `QUAYSIDE_LIVE_PRUNE=1`.
+
 ## The live suite on a Mac
 
 GitHub's macOS runners can't run Docker or Podman, so the [live engine suite](compatibility.md#running-the-live-suite) runs on a real Mac by hand ([#52](https://github.com/IEvangelist/quayside/issues/52)). It needs a Mac with Apple silicon or Intel, macOS 11 or later, and an engine you already use.
