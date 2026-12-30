@@ -40,20 +40,20 @@ export const flows = [
   },
   {
     id: "retro-kube-image-menu",
-    title: "An image's menu reads Quayside's cluster's status as it opens and offers Load into Quayside's Cluster while the cluster runs",
+    title: "An image's menu offers Load into Quayside's Cluster while the cluster runs, from a status read once since startup",
     route: "#/images",
     steps: [
       { expect: { role: "button", name: "More actions for postgres:17-alpine" } },
-      // The page itself doesn't read the cluster's status.
-      { expectIpc: { cmd: "kube_cluster_status", count: 0 } },
+      // Read once, as the palette's commands load after startup. The page itself reads nothing.
+      { expectIpc: { cmd: "kube_cluster_status", count: 1 } },
       { click: { role: "button", name: "More actions for postgres:17-alpine" } },
       { expect: { role: "menuitem", name: "Load into Quayside's Cluster" } },
-      { expectIpc: { cmd: "kube_cluster_status", count: 1 } },
+      // Fresh, so opening the menu reads nothing more; one more than 5 minutes old is read as the menu opens.
+      { expectIpc: { cmd: "kube_cluster_status", count: 0 } },
       { shot: "menu" },
       { press: "Escape" },
       { click: { role: "button", name: "More actions for shop-api:latest" } },
       { expect: { role: "menuitem", name: "Load into Quayside's Cluster" } },
-      // Kept from the first menu, a few minutes at least.
       { expectIpc: { cmd: "kube_cluster_status", count: 0 } },
     ],
   },
