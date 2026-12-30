@@ -68,8 +68,11 @@ pub fn main(args: Vec<String>) -> i32 {
             println!("{AGENT} protocol {}", proto::VERSION);
             Ok(0)
         }
+        // A microVM sandbox's command runner, which Quayside starts in the VM (`mux`).
+        #[cfg(target_os = "linux")]
+        "mux" => Ok(quayside_wsl_relay::mux::guest::run()),
         _ => {
-            eprintln!("Usage: quayside-wsl-relay serve|start|stop|status|check|version");
+            eprintln!("Usage: quayside-wsl-relay serve|start|stop|status|check|version|mux");
             Ok(2)
         }
     };

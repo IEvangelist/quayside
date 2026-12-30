@@ -1,15 +1,20 @@
-//! Docker inside WSL distros (docs/specs/w1-wsl-integration.md).
+//! Docker inside WSL distros (docs/specs/w1-wsl-integration.md), and the command runner of each
+//! microVM sandbox.
 //!
 //! `quayside-wsl-relay` runs in a WSL distro and listens on `~/.quayside/docker.sock`. It starts one
 //! `quayside.exe wsl-bridge` through WSL interop and carries every client connection to it as a
 //! stream over the bridge's standard input and output; the bridge opens one connection to
 //! Quayside's Docker API pipe per stream. This library is the protocol (`proto`), the relay's side
 //! of it (`link`), and the small pieces the relay and Quayside both need to agree on.
+//!
+//! The same static binary is the multiplexer a microVM sandbox runs (`quayside-wsl-relay mux`,
+//! `mux`): Quayside copies it into the VM as it boots, so the installers carry one Linux program.
 
 pub mod conf;
 pub mod http;
 pub mod json;
 pub mod link;
+pub mod mux;
 pub mod proto;
 
 /// Where the relay keeps its files, under the user's home folder in the distro.

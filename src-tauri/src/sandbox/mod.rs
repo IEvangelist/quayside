@@ -2936,7 +2936,7 @@ pub(crate) mod tests {
             "{off:?}"
         );
         assert!(off[1].contains("no network device"), "{off:?}");
-        assert!(off.iter().any(|l| l == "It has 2 CPUs, 2 GB of memory and a 16 GB disk of its own."), "{off:?}");
+        assert!(off.iter().any(|l| l == "It has 2 CPUs, 1 GB of memory and a 16 GB disk of its own."), "{off:?}");
         s.network = Network::Allow { hosts: vec!["github.com".into()] };
         s.limits = Limits { cpus: Some(1.0), memory_mb: Some(512), ..Limits::default() };
         s.vm = Some(microvm::VmSettings { disk_gb: 4 });

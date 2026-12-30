@@ -16,6 +16,12 @@
 //! has), the capabilities detection found, the remote engines' saved facts and the image platforms
 //! someone looked up (`images`), so it makes no engine, SSH or network calls; a 200-service app
 //! takes about 2 ms in a release build (`portability/check_200_services` in the benches).
+//!
+//! Most of a check is the same in every column, so it's done once: the uses of a fact that don't
+//! depend on the engine, and a finding whose words don't name the engine or its host. Findings and
+//! rows hold their services as places in one list of names, and a finding words only the eight
+//! names and six sentences it shows, so a remote engine's column costs little more than reading
+//! its own verdicts (`portability/check_200_services_with_2_remote_engines`).
 
 pub mod facts;
 pub mod fix;
@@ -28,12 +34,15 @@ pub(crate) mod live;
 mod tests;
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     path::Path,
+    rc::Rc,
+    sync::Arc,
     time::Instant,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use tauri::State;
 
@@ -60,7 +69,7 @@ pub struct Finding {
     pub key: &'static str,
     pub verdict: Verdict,
     /// The services (or the container, or the volumes) it's about.
-    pub services: Vec<String>,
+    pub services: Services,
     pub title: String,
     pub detail: String,
     pub fix: String,
@@ -78,6 +87,37 @@ pub struct Finding {
     /// The images it's about, for Check Images on an image-platform finding.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+}
+
+/// The services (or the container, or the volumes) a finding or a row is about, as their places in
+/// the check's list of names, so a finding about 200 services copies 200 numbers rather than 200
+/// names. They serialize as the names, in order.
+#[derive(Clone, Debug)]
+pub struct Services {
+    names: Arc<[String]>,
+    at: Arc<[u32]>,
+}
+
+impl Services {
+    fn new(names: &Arc<[String]>, at: Arc<[u32]>) -> Services {
+        Services { names: names.clone(), at }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &str> + '_ {
+        self.at.iter().map(|&i| self.names[i as usize].as_str())
+    }
+}
+
+impl PartialEq for Services {
+    fn eq(&self, other: &Services) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl Serialize for Services {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
 }
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -139,7 +179,7 @@ pub struct RemoteColumn {
 pub struct Row {
     pub key: &'static str,
     pub setting: String,
-    pub services: Vec<String>,
+    pub services: Services,
     pub verdicts: Vec<Verdict>,
 }
 
@@ -363,87 +403,100 @@ impl Context {
 
     /// A fact's verdict on a column: an engine's after what detection found, a remote engine's
     /// after what its host said.
+    #[cfg(test)]
     pub fn cell(&self, fact: &Fact, column: Column) -> (Verdict, String) {
+        let (verdict, why) = self.verdict_on(fact, column);
+        (verdict, why.into_owned())
+    }
+
+    /// `cell`, with the engine's own sentence borrowed rather than copied.
+    fn verdict_on(&self, fact: &Fact, column: Column) -> (Verdict, Cow<'static, str>) {
         match column {
             Column::Engine(engine) => self.engine_cell(fact, engine),
             Column::Remote(t) => remote_cell(fact, t),
         }
     }
 
-    fn engine_cell(&self, fact: &Fact, engine: EngineKind) -> (Verdict, String) {
+    fn engine_cell(&self, fact: &Fact, engine: EngineKind) -> (Verdict, Cow<'static, str>) {
         let (verdict, why) = fact.cell(engine).on(engine_os(engine, self.os));
         if let Some((feature, refused)) = fact.capability
             && let Some(found) = self.detected.get(&engine).and_then(|caps| caps.get(feature))
         {
             return match found {
-                Some(reason) => (refused, reason.clone()),
-                None if verdict == Verdict::Unchecked => (Verdict::Works, "Detection says this engine applies them.".into()),
-                None => (verdict, why.into()),
+                Some(reason) => (refused, Cow::Owned(reason.clone())),
+                None if verdict == Verdict::Unchecked => (Verdict::Works, Cow::Borrowed("Detection says this engine applies them.")),
+                None => (verdict, Cow::Borrowed(why)),
             };
         }
-        (verdict, why.into())
+        (verdict, Cow::Borrowed(why))
     }
 }
 
+/// Why a remote engine's row is Not checked until Quayside reads its host.
+fn unread_why(t: &RemoteTarget) -> String {
+    format!("Quayside hasn't read {}'s details since it was added; Test Connection reads them.", t.name)
+}
+
 /// What a remote engine says for a row it hasn't read its host for yet.
-fn unread(t: &RemoteTarget) -> (Verdict, String) {
-    (Verdict::Unchecked, format!("Quayside hasn't read {}'s details since it was added; Test Connection reads them.", t.name))
+fn unread(t: &RemoteTarget) -> (Verdict, Cow<'static, str>) {
+    (Verdict::Unchecked, unread_why(t).into())
 }
 
 /// A fact's verdict on a remote engine: its kind's on Linux, or worked out from its host's `info`.
-fn remote_cell(fact: &Fact, t: &RemoteTarget) -> (Verdict, String) {
+fn remote_cell(fact: &Fact, t: &RemoteTarget) -> (Verdict, Cow<'static, str>) {
     let linux = |key: Key| {
         let (v, why) = facts::fact(key).cell(t.kind).on(Os::Linux);
-        (v, why.to_string())
+        (v, Cow::Borrowed(why))
     };
     let name = &t.name;
     let podman = t.kind == EngineKind::Podman;
     match fact.remote {
         Remote::Linux => linux(fact.key),
-        Remote::Always(v, why) => (v, why.replace("{host}", name)),
-        Remote::Within(..) => (Verdict::Works, String::new()),
+        Remote::Always(v, why) => (v, why.replace("{host}", name).into()),
+        Remote::Within(..) => (Verdict::Works, Cow::Borrowed("")),
         Remote::Host(_) => match fact.key {
             Key::Privileged => match &t.facts {
                 Some(f) if f.rootless => (
                     Verdict::Note,
-                    format!("{} on {name} is rootless, so a privileged container gets only the rights of the user it runs as.", t.kind.display_name()),
+                    format!("{} on {name} is rootless, so a privileged container gets only the rights of the user it runs as.", t.kind.display_name()).into(),
                 ),
                 _ => (Verdict::Works, "Applied as written.".into()),
             },
             Key::DockerSocket if podman => (
                 Verdict::Unchecked,
-                format!("Podman answers Docker's API on a socket of its own; whether {name} has one at /var/run/docker.sock isn't checked."),
+                format!("Podman answers Docker's API on a socket of its own; whether {name} has one at /var/run/docker.sock isn't checked.").into(),
             ),
-            Key::DockerSocket => (Verdict::Note, format!("It's {name}'s own socket, so the container drives Docker Engine on {name}, not on this computer.")),
-            Key::Platform => (Verdict::Unchecked, format!("It starts only if {name} emulates that processor (QEMU through binfmt_misc), which isn't checked.")),
+            Key::DockerSocket => (Verdict::Note, format!("It's {name}'s own socket, so the container drives Docker Engine on {name}, not on this computer.").into()),
+            Key::Platform => (Verdict::Unchecked, format!("It starts only if {name} emulates that processor (QEMU through binfmt_misc), which isn't checked.").into()),
             Key::ImagePlatform => match &t.facts {
                 Some(f) => (
                     Verdict::Blocker,
                     format!(
                         "{name} runs {}, so such an image stops with exec format error there, unless {name} emulates its processor, which a Linux host does only once someone sets up QEMU.",
                         f.platform()
-                    ),
+                    )
+                    .into(),
                 ),
                 None => unread(t),
             },
-            Key::BuildHere if podman => (Verdict::Blocker, format!("Podman on {name} builds on {name}, so it can't read a folder on this computer.")),
-            Key::BuildHere => (Verdict::Works, format!("Docker Engine's CLI here sends the folder to {name}.")),
-            Key::BuildPlatforms => (Verdict::Issue, format!("Quayside builds a compose service for {name}'s platform only.")),
+            Key::BuildHere if podman => (Verdict::Blocker, format!("Podman on {name} builds on {name}, so it can't read a folder on this computer.").into()),
+            Key::BuildHere => (Verdict::Works, format!("Docker Engine's CLI here sends the folder to {name}.").into()),
+            Key::BuildPlatforms => (Verdict::Issue, format!("Quayside builds a compose service for {name}'s platform only.").into()),
             Key::GpuDevices | Key::Gpus => match t.facts.as_ref().map(HostFacts::gpus) {
                 None => unread(t),
-                Some(None) => (Verdict::Unchecked, format!("Podman's info doesn't list GPUs, so whether {name} has NVIDIA's CDI specs isn't checked.")),
-                Some(Some(true)) => (Verdict::Works, format!("{name}'s docker info lists {}.", gpu_source(t))),
+                Some(None) => (Verdict::Unchecked, format!("Podman's info doesn't list GPUs, so whether {name} has NVIDIA's CDI specs isn't checked.").into()),
+                Some(Some(true)) => (Verdict::Works, format!("{name}'s docker info lists {}.", gpu_source(t)).into()),
                 Some(Some(false)) => {
-                    (Verdict::Blocker, format!("{name}'s docker info lists no NVIDIA runtime and no CDI device, so a container can't have a GPU there."))
+                    (Verdict::Blocker, format!("{name}'s docker info lists no NVIDIA runtime and no CDI device, so a container can't have a GPU there.").into())
                 }
             },
             Key::Limits => match t.facts.as_ref().map(|f| f.limits) {
                 None => unread(t),
-                Some(None) => (Verdict::Unchecked, format!("{name}'s info didn't say whether it applies memory and CPU limits.")),
+                Some(None) => (Verdict::Unchecked, format!("{name}'s info didn't say whether it applies memory and CPU limits.").into()),
                 Some(Some(true)) => (Verdict::Works, "Applied as written.".into()),
-                Some(Some(false)) if podman => (Verdict::Blocker, format!("Podman on {name} has no memory or cpu cgroup controller, so it refuses limits.")),
+                Some(Some(false)) if podman => (Verdict::Blocker, format!("Podman on {name} has no memory or cpu cgroup controller, so it refuses limits.").into()),
                 Some(Some(false)) => {
-                    (Verdict::Issue, format!("Docker Engine on {name} has no memory or CPU limits from its kernel, so it starts containers without them."))
+                    (Verdict::Issue, format!("Docker Engine on {name} has no memory or CPU limits from its kernel, so it starts containers without them.").into())
                 }
             },
             other => linux(other),
@@ -466,21 +519,29 @@ fn gpu_source(t: &RemoteTarget) -> String {
 
 // ───────────── Checking ─────────────
 
-/// Where one fact touches the subject: a service (or a volume) and what it asks for, with a
-/// verdict of its own when the engine's general one doesn't fit, a fix's id when there is one, and
-/// the change Duplicate makes to a copy of a container for it.
-struct Use {
-    service: String,
-    what: String,
-    verdict: Option<(Verdict, String)>,
-    fix: Option<String>,
-    duplicate: Option<String>,
-    image: Option<String>,
+/// The names findings and rows are about, which they hold as places in this list: the subject's
+/// services (or the container), then the volumes whose drivers it checks, then the subject itself.
+fn names_of(s: &Subject) -> Arc<[String]> {
+    s.workloads.iter().map(|w| w.name.clone()).chain(s.volume_drivers.iter().map(|v| v.key.clone())).chain(std::iter::once(s.name.clone())).collect()
 }
 
-impl Use {
-    fn new(service: &str, what: impl Into<String>) -> Use {
-        Use { service: service.to_string(), what: what.into(), verdict: None, fix: None, duplicate: None, image: None }
+/// Where one fact touches the subject: a service (or a volume), as its place in the check's names,
+/// and what it asks for, with a verdict of its own when the engine's general one doesn't fit, a
+/// fix's id when there is one, and the change Duplicate makes to a copy of a container for it.
+/// What it asks for and its image are borrowed from the subject where they can be.
+struct Use<'s> {
+    service: u32,
+    what: Cow<'s, str>,
+    /// A sentence every use in the column with one shares, made once.
+    verdict: Option<(Verdict, Rc<str>)>,
+    fix: Option<String>,
+    duplicate: Option<Cow<'static, str>>,
+    image: Option<&'s str>,
+}
+
+impl<'s> Use<'s> {
+    fn new(service: usize, what: impl Into<Cow<'s, str>>) -> Use<'s> {
+        Use { service: service as u32, what: what.into(), verdict: None, fix: None, duplicate: None, image: None }
     }
 }
 
@@ -491,26 +552,75 @@ const MOST_NAMED: usize = 8;
 /// The most sentences a finding gives about what its services ask for before it counts the rest.
 const MOST_SAID: usize = 6;
 
-/// `web`, `web and api`, `web, api and db`; past `MOST_NAMED`, `a, b, … g and 193 more`.
-pub fn who(names: &[String]) -> String {
-    match names {
-        [] => "The app".into(),
-        [one] => one.clone(),
-        many if many.len() > MOST_NAMED => format!("{} and {} more", many[..MOST_NAMED - 1].join(", "), many.len() - (MOST_NAMED - 1)),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+/// `web`, `web and api`, `web, api and db`; past `MOST_NAMED`, `a, b, … g and 193 more`. Reads
+/// only the names it shows, so a list of 200 needs only its first few.
+fn who<'a>(len: usize, nth: impl Fn(usize) -> &'a str) -> String {
+    let joined = |count: usize| {
+        let mut out = String::new();
+        for i in 0..count {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(nth(i));
+        }
+        out
+    };
+    match len {
+        0 => "The app".into(),
+        1 => nth(0).to_string(),
+        many if many > MOST_NAMED => format!("{} and {} more", joined(MOST_NAMED - 1), many - (MOST_NAMED - 1)),
+        many => format!("{} and {}", joined(many - 1), nth(many - 1)),
     }
+}
+
+/// `who` for services by their places in the check's names.
+fn who_of(services: &[u32], names: &[String]) -> String {
+    who(services.len(), |i| names[services[i] as usize].as_str())
+}
+
+/// The first few of a list, made only as far as a sentence names them, and how many there are.
+#[derive(Default)]
+struct Few {
+    shown: Vec<String>,
+    total: usize,
+}
+
+impl Few {
+    fn add(&mut self, make: impl FnOnce() -> String) {
+        if self.shown.len() < MOST_NAMED {
+            self.shown.push(make());
+        }
+        self.total += 1;
+    }
+
+    fn who(&self) -> String {
+        who(self.total, |i| self.shown[i].as_str())
+    }
+}
+
+/// A list as one phrase, `a, b`, borrowed when it's one item.
+fn joined(list: &[String]) -> Cow<'_, str> {
+    match list {
+        [one] => Cow::Borrowed(one.as_str()),
+        many => Cow::Owned(many.join(", ")),
+    }
+}
+
+/// A sentence every use of a fact in a column shares: made the first time a use needs it.
+fn once(slot: &mut Option<Rc<str>>, make: impl FnOnce() -> String) -> Rc<str> {
+    slot.get_or_insert_with(|| make().into()).clone()
 }
 
 fn agree<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 { one } else { many }
 }
 
-/// The processor a `platform` asks for, or the whole platform when it isn't Linux.
-fn arch_of(platform: &str) -> String {
+/// Whether a `platform` asks for `arch`: its processor, or the whole platform when it isn't Linux.
+fn arch_is(platform: &str, arch: &str) -> bool {
     let mut parts = platform.trim().split('/');
     match (parts.next(), parts.next()) {
-        (Some("linux"), Some(arch)) => oci_arch(arch).to_string(),
-        _ => platform.to_string(),
+        (Some("linux"), Some(own)) => oci_arch(own) == arch,
+        _ => platform == arch,
     }
 }
 
@@ -526,9 +636,9 @@ fn remote_only(key: Key) -> bool {
 
 /// Whether a fact's row can show in a column: a remote engine's own rows only in its column, and
 /// none a remote engine folds into another row in its.
-fn shows(key: Key, column: Column) -> bool {
+fn shows(fact: &Fact, column: Column) -> bool {
     let remote = column.remote().is_some();
-    !(remote_only(key) && !remote) && !(remote && matches!(facts::fact(key).remote, Remote::Within(..)))
+    !(remote_only(fact.key) && !remote) && !(remote && matches!(fact.remote, Remote::Within(..)))
 }
 
 /// Facts whose uses are the same in every column, so a check finds them once for all its columns.
@@ -538,17 +648,44 @@ fn same_in_every_column(key: Key) -> bool {
     !matches!(key, Key::Sysctls | Key::Restart | Key::Hostname | Key::WindowsPath | Key::PortsOnHost | Key::Platform | Key::ImagePlatform | Key::BuildPlatforms)
 }
 
+/// Whether a finding's words depend on nothing about its column but its verdict, why, and whether
+/// it's a remote engine's, so a check makes it once and copies it to the other columns with the
+/// same. The others name the engine, as Restart and Build secrets do, or the remote engine's host.
+fn same_finding_everywhere(key: Key, remote: bool) -> bool {
+    match key {
+        Key::Privileged
+        | Key::Init
+        | Key::ReadOnly
+        | Key::SecurityOpt
+        | Key::Sysctls
+        | Key::PrivilegedHook
+        | Key::Healthcheck
+        | Key::HealthGate
+        | Key::NetworkNone
+        | Key::NetworkShared
+        | Key::Hostname
+        | Key::AnonymousVolume
+        | Key::PortDefault
+        | Key::VolumeDriver
+        | Key::FractionalCpus
+        | Key::ExtraHosts
+        | Key::Files
+        | Key::Names => true,
+        Key::Devices | Key::NetworkHost | Key::WindowsPath | Key::Platform | Key::BuildPlatforms | Key::Gpus | Key::Limits => !remote,
+        _ => false,
+    }
+}
+
 /// A published port as the remote engine's host opens it: `build-box:8080`, `127.0.0.1:5432`.
 fn opened_at(port: &(Option<String>, Option<u16>, u16, String), host: &str) -> String {
     let (ip, host_port, container, _) = port;
-    let address = match ip.as_deref() {
-        None => host.to_string(),
-        Some(ip) if ip.contains(':') => format!("[{ip}]"),
-        Some(ip) => ip.to_string(),
-    };
-    match host_port {
-        Some(p) => format!("{address}:{p}"),
-        None => format!("{address} on a port the engine picks for {container}"),
+    match (ip.as_deref(), host_port) {
+        (None, Some(p)) => format!("{host}:{p}"),
+        (Some(ip), Some(p)) if ip.contains(':') => format!("[{ip}]:{p}"),
+        (Some(ip), Some(p)) => format!("{ip}:{p}"),
+        (None, None) => format!("{host} on a port the engine picks for {container}"),
+        (Some(ip), None) if ip.contains(':') => format!("[{ip}] on a port the engine picks for {container}"),
+        (Some(ip), None) => format!("{ip} on a port the engine picks for {container}"),
     }
 }
 
@@ -558,7 +695,8 @@ fn loopback(ip: Option<&str>) -> bool {
 
 /// Each place a fact touches the subject, as `column` sees it, whether or not the row shows there
 /// (`shows`).
-fn uses_in(key: Key, s: &Subject, column: Column, ctx: &Context) -> Vec<Use> {
+fn uses_in<'s>(fact: &Fact, s: &'s Subject, column: Column, ctx: &Context) -> Vec<Use<'s>> {
+    let key = fact.key;
     let remote = column.remote();
     let engine = column.kind();
     let os = match column {
@@ -566,118 +704,127 @@ fn uses_in(key: Key, s: &Subject, column: Column, ctx: &Context) -> Vec<Use> {
         Column::Remote(_) => Os::Linux,
     };
     let native = ctx.native_of(column);
+    let native_platform = native.as_ref().filter(|_| key == Key::BuildPlatforms).map(|native| format!("linux/{native}"));
+    // The sentence the uses with a verdict of their own share in this column, such as why a remote
+    // engine's host isn't read yet: one per fact, made once rather than once a service.
+    let mut why: Option<Rc<str>> = None;
     let mut out = Vec::new();
-    for w in &s.workloads {
-        let name = w.name.as_str();
+    let per_workload = !matches!(key, Key::VolumeDriver | Key::Names);
+    for (i, w) in s.workloads.iter().enumerate().filter(|_| per_workload) {
         match key {
             Key::Privileged if w.privileged => {
-                let mut u = Use::new(name, "privileged: true");
+                let mut u = Use::new(i, "privileged: true");
                 u.duplicate = Some("drop:privileged".into());
                 out.push(u)
             }
             Key::Init if w.init => {
-                let mut u = Use::new(name, "init: true");
+                let mut u = Use::new(i, "init: true");
                 u.duplicate = Some("drop:init".into());
                 out.push(u)
             }
             Key::ReadOnly if w.read_only => {
-                let mut u = Use::new(name, "read_only: true");
+                let mut u = Use::new(i, "read_only: true");
                 u.duplicate = Some("drop:readOnly".into());
                 out.push(u)
             }
             Key::SecurityOpt if !w.security_opt.is_empty() => {
-                let mut u = Use::new(name, format!("security_opt: {}", w.security_opt.join(", ")));
+                let mut u = Use::new(i, format!("security_opt: {}", w.security_opt.join(", ")));
                 u.duplicate = Some("drop:securityOpt".into());
                 out.push(u)
             }
             Key::Sysctls if !w.sysctls.is_empty() => {
-                let mut u = Use::new(name, format!("sysctls: {}", w.sysctls.join(", ")));
+                let mut u = Use::new(i, format!("sysctls: {}", w.sysctls.join(", ")));
                 u.duplicate = Some("drop:sysctls".into());
                 out.push(u)
             }
-            Key::Sysctls if w.sysctls_unread && facts::fact(Key::Sysctls).cell(engine).on(os).0 != Verdict::Works => {
-                let mut u = Use::new(name, "");
+            Key::Sysctls if w.sysctls_unread && fact.cell(engine).on(os).0 != Verdict::Works => {
+                let mut u = Use::new(i, "");
                 u.verdict = Some((
                     Verdict::Unchecked,
-                    "Podman doesn't report a container's kernel parameters, and this one wasn't made from Podman's command line, so whether it sets any isn't checked.".into(),
+                    once(&mut why, || {
+                        "Podman doesn't report a container's kernel parameters, and this one wasn't made from Podman's command line, so whether it sets any isn't checked.".into()
+                    }),
                 ));
                 out.push(u);
             }
             Key::Devices if !w.devices.is_empty() => {
-                let mut u = Use::new(name, w.devices.join(", "));
+                let mut u = Use::new(i, joined(&w.devices));
                 u.duplicate = Some("drop:devices".into());
                 out.push(u)
             }
-            Key::PrivilegedHook if w.privileged_hook => out.push(Use::new(name, "")),
+            Key::PrivilegedHook if w.privileged_hook => out.push(Use::new(i, "")),
             Key::Restart => {
                 if let Some(policy) = &w.restart {
-                    let mut u = Use::new(name, format!("restart: {policy}"));
+                    let mut u = Use::new(i, format!("restart: {policy}"));
                     if engine == EngineKind::Wslc && remote.is_none() {
                         let fallback = (ctx.wslc_restart)(policy);
-                        u.duplicate = fallback.as_ref().and_then(|(instead, _)| instead.map(|p| format!("restart:{p}")));
-                        u.verdict = fallback.map(|(_, note)| (Verdict::Issue, note));
+                        u.duplicate = fallback.as_ref().and_then(|(instead, _)| instead.map(|p| Cow::Owned(format!("restart:{p}"))));
+                        u.verdict = fallback.map(|(_, note)| (Verdict::Issue, Rc::from(note)));
                     }
                     out.push(u);
                 }
             }
-            Key::Healthcheck if w.healthcheck => out.push(Use::new(name, "")),
+            Key::Healthcheck if w.healthcheck => out.push(Use::new(i, "")),
             Key::HealthGate if !w.waits_healthy.is_empty() => {
-                let mut waited = w.waits_healthy.clone();
-                waited.sort();
-                out.push(Use::new(name, who(&waited)));
+                let mut waited: Vec<&str> = w.waits_healthy.iter().map(String::as_str).collect();
+                waited.sort_unstable();
+                out.push(Use::new(i, who(waited.len(), |n| waited[n])));
             }
-            Key::NetworkHost if w.network_mode.as_deref() == Some("host") => out.push(Use::new(name, "network_mode: host")),
-            Key::NetworkNone if w.network_mode.as_deref() == Some("none") => out.push(Use::new(name, "network_mode: none")),
+            Key::NetworkHost if w.network_mode.as_deref() == Some("host") => out.push(Use::new(i, "network_mode: host")),
+            Key::NetworkNone if w.network_mode.as_deref() == Some("none") => out.push(Use::new(i, "network_mode: none")),
             Key::NetworkShared => {
                 if let Some(mode) = w.network_mode.as_deref().filter(|m| m.starts_with("service:") || m.starts_with("container:")) {
-                    out.push(Use::new(name, format!("network_mode: {mode}")));
+                    out.push(Use::new(i, format!("network_mode: {mode}")));
                 }
             }
             Key::Hostname => {
                 if let Some(host) = &w.hostname {
-                    out.push(Use::new(name, format!("hostname: {host}")));
-                } else if w.hostname_unread && facts::fact(Key::Hostname).cell(engine).on(os).0 != Verdict::Works {
-                    let mut u = Use::new(name, "");
+                    out.push(Use::new(i, format!("hostname: {host}")));
+                } else if w.hostname_unread && fact.cell(engine).on(os).0 != Verdict::Works {
+                    let mut u = Use::new(i, "");
                     u.verdict = Some((
                         Verdict::Unchecked,
-                        "Its details don't include a host name (WSL Containers doesn't report one), so whether it sets one isn't checked.".into(),
+                        once(&mut why, || {
+                            "Its details don't include a host name (WSL Containers doesn't report one), so whether it sets one isn't checked.".into()
+                        }),
                     ));
                     out.push(u);
                 }
             }
-            Key::AnonymousVolume if !w.anonymous.is_empty() => out.push(Use::new(name, w.anonymous.join(", "))),
-            Key::DockerSocket if w.binds.iter().any(|(source, target)| is_socket(source) || is_socket(target)) => {
-                out.push(Use::new(name, "/var/run/docker.sock"))
-            }
+            Key::AnonymousVolume if !w.anonymous.is_empty() => out.push(Use::new(i, joined(&w.anonymous))),
+            Key::DockerSocket if w.binds.iter().any(|(source, target)| is_socket(source) || is_socket(target)) => out.push(Use::new(i, "/var/run/docker.sock")),
             Key::WindowsPath => {
                 for (n, (raw, _, inside)) in w.windows_binds.iter().enumerate() {
-                    let mut u = Use::new(name, raw.clone());
+                    let mut u = Use::new(i, raw.as_str());
                     // A relative path is a folder on this computer too, so it's no fix for a remote engine.
-                    u.fix = (*inside && remote.is_none()).then(|| format!("relative:{name}:{n}"));
+                    u.fix = (*inside && remote.is_none()).then(|| format!("relative:{}:{n}", w.name));
                     out.push(u);
                 }
             }
-            Key::LocalBind if !w.local_binds.is_empty() => out.push(Use::new(name, w.local_binds.join(", "))),
+            Key::LocalBind if !w.local_binds.is_empty() => out.push(Use::new(i, joined(&w.local_binds))),
             Key::PortDefault if !w.open_ports.is_empty() => {
                 let ports: Vec<String> = w.open_ports.iter().map(|(host, container, _)| host.unwrap_or(*container).to_string()).collect();
-                let mut u = Use::new(name, ports.join(", "));
-                u.fix = s.file.as_ref().map(|_| format!("loopback:{name}"));
+                let mut u = Use::new(i, ports.join(", "));
+                u.fix = s.file.as_ref().map(|_| format!("loopback:{}", w.name));
                 u.duplicate = Some("loopback".into());
                 out.push(u);
             }
             Key::PortsOnHost if !w.ports.is_empty() => {
                 let host = remote.map(|t| t.host.as_str()).unwrap_or("localhost");
-                let at: Vec<String> = w.ports.iter().map(|p| opened_at(p, host)).collect();
-                out.push(Use::new(name, at.join(", ")));
+                let at = match w.ports.as_slice() {
+                    [one] => opened_at(one, host),
+                    many => many.iter().map(|p| opened_at(p, host)).collect::<Vec<_>>().join(", "),
+                };
+                out.push(Use::new(i, at));
             }
             Key::Platform => {
                 if let Some(platform) = w.platform.as_deref() {
                     match &native {
-                        Some(native) if arch_of(platform) != *native => out.push(Use::new(name, format!("platform: {platform}"))),
+                        Some(native) if !arch_is(platform, native) => out.push(Use::new(i, format!("platform: {platform}"))),
                         Some(_) => {}
                         None => {
-                            let mut u = Use::new(name, format!("platform: {platform}"));
-                            u.verdict = remote.map(unread);
+                            let mut u = Use::new(i, format!("platform: {platform}"));
+                            u.verdict = remote.map(|t| (Verdict::Unchecked, once(&mut why, || unread_why(t))));
                             out.push(u);
                         }
                     }
@@ -689,86 +836,89 @@ fn uses_in(key: Key, s: &Subject, column: Column, ctx: &Context) -> Vec<Use> {
                     // An image that runs on this computer runs on a host with its processor.
                     Some(f) if f.arch == ctx.arch => {}
                     Some(f) => match ctx.images.get(image) {
-                        Some(platforms) if platforms.iter().any(|p| arch_of(p) == f.arch) => {}
+                        Some(platforms) if platforms.iter().any(|p| arch_is(p, &f.arch)) => {}
                         Some(platforms) => {
-                            let mut u = Use::new(name, format!("{image} ({})", platforms.join(", ")));
-                            u.image = Some(image.to_string());
+                            let mut u = Use::new(i, format!("{image} ({})", platforms.join(", ")));
+                            u.image = Some(image);
                             out.push(u);
                         }
                         None => {
-                            let mut u = Use::new(name, image);
-                            u.image = Some(image.to_string());
+                            let mut u = Use::new(i, image);
+                            u.image = Some(image);
                             u.verdict = Some((
                                 Verdict::Unchecked,
-                                format!(
-                                    "{} runs {}, and this computer {}; whether each image comes for {} isn't checked until Check Images asks its registry.",
-                                    t.name,
-                                    f.platform(),
-                                    ctx.arch,
-                                    f.arch
-                                ),
+                                once(&mut why, || {
+                                    format!(
+                                        "{} runs {}, and this computer {}; whether each image comes for {} isn't checked until Check Images asks its registry.",
+                                        t.name,
+                                        f.platform(),
+                                        ctx.arch,
+                                        f.arch
+                                    )
+                                }),
                             ));
                             out.push(u);
                         }
                     },
                     None => {
-                        let mut u = Use::new(name, image);
-                        u.verdict = Some(unread(t));
-                        u.image = Some(image.to_string());
+                        let mut u = Use::new(i, image);
+                        u.verdict = Some((Verdict::Unchecked, once(&mut why, || unread_why(t))));
+                        u.image = Some(image);
                         out.push(u);
                     }
                 }
             }
-            Key::BuildHere if w.builds => out.push(Use::new(name, "")),
-            Key::BuildSecrets if !w.build_secrets.is_empty() => out.push(Use::new(name, w.build_secrets.join(", "))),
-            Key::BuildPlatforms => match &native {
+            Key::BuildHere if w.builds => out.push(Use::new(i, "")),
+            Key::BuildSecrets if !w.build_secrets.is_empty() => out.push(Use::new(i, joined(&w.build_secrets))),
+            Key::BuildPlatforms if !w.build_platforms.is_empty() => match &native_platform {
                 Some(native) => {
-                    let native = format!("linux/{native}");
                     if w.build_platforms.iter().any(|p| p.trim() != native) {
-                        out.push(Use::new(name, w.build_platforms.join(", ")));
+                        out.push(Use::new(i, joined(&w.build_platforms)));
                     }
                 }
-                None if !w.build_platforms.is_empty() => {
-                    let mut u = Use::new(name, w.build_platforms.join(", "));
-                    u.verdict = remote.map(unread);
+                None => {
+                    let mut u = Use::new(i, joined(&w.build_platforms));
+                    u.verdict = remote.map(|t| (Verdict::Unchecked, once(&mut why, || unread_why(t))));
                     out.push(u);
                 }
-                None => {}
             },
-            Key::GpuDevices if matches!(w.gpus, Gpus::Devices(_)) => out.push(Use::new(name, "")),
-            Key::Gpus if matches!(w.gpus, Gpus::All | Gpus::Count(_)) => out.push(Use::new(name, "")),
-            Key::Limits if w.limits => out.push(Use::new(name, "")),
+            Key::GpuDevices if matches!(w.gpus, Gpus::Devices(_)) => out.push(Use::new(i, "")),
+            Key::Gpus if matches!(w.gpus, Gpus::All | Gpus::Count(_)) => out.push(Use::new(i, "")),
+            Key::Limits if w.limits => out.push(Use::new(i, "")),
             Key::FractionalCpus => {
                 if let Some(cpus) = w.cpus.filter(|c| c.fract() > f64::EPSILON) {
-                    out.push(Use::new(name, format!("cpus: {cpus}")));
+                    out.push(Use::new(i, format!("cpus: {cpus}")));
                 }
             }
-            Key::ExtraHosts if w.extra_hosts => out.push(Use::new(name, "")),
-            Key::Files if w.files => out.push(Use::new(name, "")),
+            Key::ExtraHosts if w.extra_hosts => out.push(Use::new(i, "")),
+            Key::Files if w.files => out.push(Use::new(i, "")),
             _ => {}
         }
     }
     match key {
         Key::VolumeDriver => {
-            for v in &s.volume_drivers {
+            for (j, v) in s.volume_drivers.iter().enumerate() {
                 let what = match (&v.driver, v.options.is_empty()) {
                     (Some(d), true) => format!("driver: {d}"),
                     (Some(d), false) => format!("driver: {d} with driver_opts"),
                     (None, _) => "driver_opts".to_string(),
                 };
-                out.push(Use::new(&v.key, what));
+                out.push(Use::new(s.workloads.len() + j, what));
             }
         }
         Key::Names if s.kind == SubjectKind::App => {
-            let mut members: HashMap<&str, Vec<&str>> = HashMap::new();
-            for w in &s.workloads {
+            let mut members: HashMap<&str, Vec<usize>> = HashMap::new();
+            for (i, w) in s.workloads.iter().enumerate() {
                 for n in &w.networks {
-                    members.entry(n.as_str()).or_default().push(w.name.as_str());
+                    members.entry(n.as_str()).or_default().push(i);
                 }
             }
-            let shared: HashSet<&str> = members.into_values().filter(|m| m.len() > 1).flatten().collect();
-            for w in s.workloads.iter().filter(|w| shared.contains(w.name.as_str())) {
-                out.push(Use::new(&w.name, ""));
+            let mut shared = vec![false; s.workloads.len()];
+            for i in members.into_values().filter(|m| m.len() > 1).flatten() {
+                shared[i] = true;
+            }
+            for (i, _) in shared.iter().enumerate().filter(|(_, shares)| **shares) {
+                out.push(Use::new(i, ""));
             }
         }
         _ => {}
@@ -802,11 +952,11 @@ fn alternatives(fact: &Fact, ctx: &Context) -> String {
 }
 
 /// What the services that ask for the same thing say about it, ahead of the engine's sentence.
-fn said(key: Key, svcs: &[String], what: &str) -> Option<String> {
+fn said(key: Key, svcs: &[u32], names: &[String], what: &str) -> Option<String> {
     if what.is_empty() {
         return None;
     }
-    let (who, n) = (who(svcs), svcs.len());
+    let (who, n) = (who_of(svcs, names), svcs.len());
     Some(match key {
         Key::SecurityOpt | Key::Sysctls | Key::Restart | Key::Hostname | Key::NetworkShared | Key::Platform | Key::FractionalCpus => {
             format!("{who} {} {what}.", agree(n, "sets", "set"))
@@ -825,21 +975,107 @@ fn said(key: Key, svcs: &[String], what: &str) -> Option<String> {
     })
 }
 
-fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column, s: &Subject, ctx: &Context) -> Finding {
+/// One check's subject, what it knows, and the names its findings and rows hold places in.
+struct Check<'s> {
+    s: &'s Subject,
+    ctx: &'s Context,
+    names: Arc<[String]>,
+}
+
+/// The uses a finding is about: all of a fact's, or a group of them with one verdict.
+#[derive(Clone, Copy)]
+enum Uses<'a, 's> {
+    All(&'a [Use<'s>]),
+    Group(&'a [&'a Use<'s>]),
+}
+
+impl<'a, 's> Uses<'a, 's> {
+    fn each(self) -> impl Iterator<Item = &'a Use<'s>> {
+        let (all, group): (&[Use], &[&Use]) = match self {
+            Uses::All(all) => (all, &[]),
+            Uses::Group(group) => (&[], group),
+        };
+        all.iter().chain(group.iter().copied())
+    }
+
+    fn len(self) -> usize {
+        match self {
+            Uses::All(all) => all.len(),
+            Uses::Group(group) => group.len(),
+        }
+    }
+}
+
+/// What a finding says that depends only on its uses, never on its column: its services, their
+/// names in a sentence, and what the first few ask for, with how many more do the same. A check
+/// makes it once for a fact whose uses are the same everywhere, for every column that finds it.
+struct Gist {
+    services: Arc<[u32]>,
+    who: String,
+    /// The sentences about what they ask for, ahead of the engine's own.
+    said: Option<String>,
+}
+
+fn gist(c: &Check, key: Key, uses: Uses) -> Gist {
+    let mut services: Vec<u32> = uses.each().map(|u| u.service).collect();
+    services.dedup();
+    let who = who_of(&services, &c.names);
+    // Services that ask for the same thing say so in one sentence. A list runs in the file's
+    // order, so a service that asks twice does so in a row. The first few things asked for are
+    // said; the rest are only counted, so a finding about 200 services stays readable and is made
+    // without wording what it doesn't show.
+    let mut asked: Vec<(&str, Vec<u32>)> = Vec::with_capacity(MOST_SAID);
+    let mut more = 0;
+    // What the service whose uses come now asked for past those few, each counted once.
+    let (mut asker, mut asks): (Option<u32>, Vec<&str>) = (None, Vec::new());
+    for u in uses.each() {
+        if let Some((_, svcs)) = asked.iter_mut().find(|(what, _)| *what == u.what) {
+            if svcs.last() != Some(&u.service) {
+                svcs.push(u.service);
+            }
+        } else if asked.len() < MOST_SAID {
+            asked.push((&u.what, vec![u.service]));
+        } else {
+            if asker != Some(u.service) {
+                asker = Some(u.service);
+                asks.clear();
+            }
+            if !asks.contains(&&*u.what) {
+                asks.push(&u.what);
+                more += 1;
+            }
+        }
+    }
+    let mut lead: Vec<String> = asked.iter().filter_map(|(what, svcs)| said(key, svcs, &c.names, what)).collect();
+    if more > 0 && !lead.is_empty() {
+        let unit = match (key, more) {
+            (Key::VolumeDriver, 1) => "volume does",
+            (Key::VolumeDriver, _) => "volumes do",
+            (_, 1) => "service does",
+            _ => "services do",
+        };
+        lead.push(format!("{more} more {unit} the same."));
+    }
+    Gist { services: services.into(), who, said: (!lead.is_empty()).then(|| lead.join(" ")) }
+}
+
+fn finding(c: &Check, fact: &Fact, verdict: Verdict, why: &str, uses: Uses, gist: &Gist, column: Column) -> Finding {
+    let (s, ctx, names) = (c.s, c.ctx, &c.names);
+    let key = fact.key;
     let engine = column.kind();
     let remote = column.remote();
-    let host = remote.map(|t| t.name.clone()).unwrap_or_default();
-    let mut services: Vec<String> = list.iter().map(|u| u.service.clone()).collect();
-    services.dedup();
+    let host = remote.map_or("", |t| t.name.as_str());
+    let name = |i: u32| names[i as usize].as_str();
+    let services = &gist.services;
     let n = services.len();
-    let who = who(&services);
+    let who = gist.who.as_str();
     let unit = if s.kind == SubjectKind::App { "the app" } else { "it" };
-    let alternatives = alternatives(facts::fact(key), ctx);
+    let alternatives = alternatives(fact, ctx);
     let or_elsewhere = if alternatives.is_empty() { String::new() } else { format!(", or run {unit} on {alternatives}") };
     let blocker = verdict == Verdict::Blocker;
     // A remote engine Quayside hasn't read the host of yet: testing it settles the row.
-    let unread = remote.is_some_and(|t| t.facts.is_none()) && verdict == Verdict::Unchecked && matches!(facts::fact(key).remote, Remote::Host(_));
-    let first = list.first().map(|u| u.what.clone()).unwrap_or_default();
+    let unread = remote.is_some_and(|t| t.facts.is_none()) && verdict == Verdict::Unchecked && matches!(fact.remote, Remote::Host(_));
+    let first: &str = uses.each().next().map_or("", |u| &u.what);
     let mut snippet = None;
     let (title, fix) = match key {
         Key::Privileged => (format!("{who} {} privileged", agree(n, "runs", "run")), format!("Remove privileged: true if {who} {} without it{or_elsewhere}.", agree(n, "works", "work"))),
@@ -874,15 +1110,12 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
             "Keep it for the engines that run it, and on this one check the service by its logs or its port instead.".into(),
         ),
         Key::HealthGate => {
-            let named: HashSet<&str> = services.iter().map(String::as_str).collect();
-            let mut waited: Vec<String> = s.workloads.iter().filter(|w| named.contains(w.name.as_str())).flat_map(|w| w.waits_healthy.clone()).collect();
-            waited.sort();
+            let mut waited: Vec<&str> = services.iter().filter_map(|&i| s.workloads.get(i as usize)).flat_map(|w| w.waits_healthy.iter().map(String::as_str)).collect();
+            waited.sort_unstable();
             waited.dedup();
             snippet = Some(format!("depends_on:\n{}", waited.iter().map(|d| format!("  {d}:\n    condition: service_started")).collect::<Vec<_>>().join("\n")));
-            (
-                format!("{who} {} for {} to be healthy", agree(n, "waits", "wait"), self::who(&waited)),
-                format!("Have {who} wait for {} to start instead{or_elsewhere}.", self::who(&waited)),
-            )
+            let them = self::who(waited.len(), |i| waited[i]);
+            (format!("{who} {} for {them} to be healthy", agree(n, "waits", "wait")), format!("Have {who} wait for {them} to start instead{or_elsewhere}."))
         }
         Key::NetworkHost => (
             format!("{who} {} the host network", agree(n, "uses", "use")),
@@ -918,7 +1151,7 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
             format!("{who} {} a Windows folder", agree(n, "mounts", "mount")),
             if remote.is_some() {
                 format!("Use a named volume, or a folder on {host} like /srv/app.")
-            } else if list.iter().any(|u| u.fix.is_some()) {
+            } else if uses.each().any(|u| u.fix.is_some()) {
                 "Write the path relative to the compose file, like ./data, which works on every engine.".into()
             } else {
                 "Use a named volume, or a path relative to the compose file, like ./data.".into()
@@ -927,33 +1160,47 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
         Key::LocalBind if n == 1 => (format!("{who} mounts {first} from this computer"), format!("Use a named volume, or a folder on {host} like /srv/app.")),
         Key::LocalBind => (format!("{who} mount folders on this computer"), format!("Use a named volume, or a folder on {host} like /srv/app.")),
         Key::PortDefault => {
-            let ports: Vec<String> = list.iter().flat_map(|u| u.what.split(", ").map(str::to_string)).collect();
-            let first_port = services.first().and_then(|first| s.workloads.iter().find(|w| &w.name == first)).and_then(|w| w.open_ports.first());
+            // The sentence names the first few ports and counts the rest.
+            let mut ports: Vec<&str> = Vec::with_capacity(MOST_NAMED);
+            let mut m = 0;
+            for port in uses.each().flat_map(|u| u.what.split(", ")) {
+                if ports.len() < MOST_NAMED {
+                    ports.push(port);
+                }
+                m += 1;
+            }
+            let first_port = services.first().and_then(|&i| s.workloads.get(i as usize)).and_then(|w| w.open_ports.first());
             snippet = first_port.map(|(h, c, _)| format!("ports:\n  - \"127.0.0.1:{}:{c}\"", h.unwrap_or(*c)));
-            let m = ports.len();
             (
                 format!("{who} {} ports without an address", agree(n, "publishes", "publish")),
-                format!("Publish {} {} on 127.0.0.1, so {} on this computer only, on every engine.", agree(m, "port", "ports"), self::who(&ports), agree(m, "it opens", "they open")),
+                format!(
+                    "Publish {} {} on 127.0.0.1, so {} on this computer only, on every engine.",
+                    agree(m, "port", "ports"),
+                    self::who(m, |i| ports[i]),
+                    agree(m, "it opens", "they open")
+                ),
             )
         }
         Key::PortsOnHost => {
-            let named: HashSet<&str> = services.iter().map(String::as_str).collect();
-            let all: Vec<&(Option<String>, Option<u16>, u16, String)> = s.workloads.iter().filter(|w| named.contains(w.name.as_str())).flat_map(|w| &w.ports).collect();
-            let shown = |p: &&(Option<String>, Option<u16>, u16, String)| opened_at(p, remote.map(|t| t.host.as_str()).unwrap_or("localhost"));
-            let reachable: Vec<String> = all.iter().filter(|p| !loopback(p.0.as_deref())).map(shown).collect();
-            let kept: Vec<String> = all.iter().filter(|p| loopback(p.0.as_deref())).map(shown).collect();
+            let at = remote.map_or("localhost", |t| t.host.as_str());
+            // Each list is worded only as far as the fix names it.
+            let (mut reachable, mut kept) = (Few::default(), Few::default());
+            for port in services.iter().filter_map(|&i| s.workloads.get(i as usize)).flat_map(|w| &w.ports) {
+                let list = if loopback(port.0.as_deref()) { &mut kept } else { &mut reachable };
+                list.add(|| opened_at(port, at));
+            }
             // Forward to This Computer (the Ports page) brings any of them to localhost here.
-            let mut fix = match reachable.as_slice() {
-                [] => String::new(),
-                [one] => format!("Open it at {one}, or use Forward to This Computer on the Ports page to open it at localhost."),
-                many => format!("Open them at {}, or use Forward to This Computer on the Ports page to open them at localhost.", self::who(many)),
+            let mut fix = match reachable.total {
+                0 => String::new(),
+                1 => format!("Open it at {}, or use Forward to This Computer on the Ports page to open it at localhost.", reachable.shown[0]),
+                _ => format!("Open them at {}, or use Forward to This Computer on the Ports page to open them at localhost.", reachable.who()),
             };
-            if !kept.is_empty() {
+            if kept.total > 0 {
                 let lead = if fix.is_empty() { "" } else { " " };
-                let m = kept.len();
+                let m = kept.total;
                 fix.push_str(&format!(
                     "{lead}{} {} on {host}'s own loopback, which only {host} reaches; Forward to This Computer on the Ports page brings {} here.",
-                    self::who(&kept),
+                    kept.who(),
                     agree(m, "opens", "open"),
                     agree(m, "it", "them"),
                 ));
@@ -971,12 +1218,12 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
             },
         ),
         Key::ImagePlatform => {
-            let arch = remote.and_then(|t| t.facts.as_ref()).map(|f| f.arch.clone()).unwrap_or_default();
+            let arch = remote.and_then(|t| t.facts.as_ref()).map_or("", |f| f.arch.as_str());
             if unread {
-                (format!("Whether {who}'s {} {host} isn't known", agree(list.len(), "image runs on", "images run on")), format!("Test Connection reads {host}'s processor."))
+                (format!("Whether {who}'s {} {host} isn't known", agree(uses.len(), "image runs on", "images run on")), format!("Test Connection reads {host}'s processor."))
             } else if verdict == Verdict::Unchecked {
                 (
-                    format!("Whether {who}'s {} for {arch} isn't known", agree(list.len(), "image comes", "images come")),
+                    format!("Whether {who}'s {} for {arch} isn't known", agree(uses.len(), "image comes", "images come")),
                     format!("Check Images asks each registry which processors its image comes for, or run docker manifest inspect on {host}."),
                 )
             } else {
@@ -1001,7 +1248,7 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
         Key::BuildPlatforms if unread => (format!("{who} {} for {first}", agree(n, "builds", "build")), format!("Test Connection reads {host}'s platform.")),
         Key::BuildPlatforms => (format!("{who} {} for {first}", agree(n, "builds", "build")), "Build the other platforms in Builds, on an engine that builds for them.".into()),
         Key::VolumeDriver => {
-            snippet = Some(format!("volumes:\n  {}:\n    external: true", services.first().cloned().unwrap_or_default()));
+            snippet = Some(format!("volumes:\n  {}:\n    external: true", services.first().map_or("", |&i| name(i))));
             (
                 format!("{} {} a volume driver", if n == 1 { format!("The {who} volume") } else { format!("The {who} volumes") }, agree(n, "uses", "use")),
                 "Create the volume with its driver yourself, then mark it external: true so Quayside uses it as it is.".into(),
@@ -1055,45 +1302,18 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
             "Set up a DNS domain for Apple's containers, as Apple's networking guide describes: a [dns] domain in ~/.config/container/config.toml, then sudo container system dns create.".into(),
         ),
     };
-    // Services that ask for the same thing say so in one sentence. A list runs in the file's
-    // order, so a service that asks twice does so in a row.
-    let mut asked: Vec<(&str, Vec<String>)> = Vec::new();
-    let mut at: HashMap<&str, usize> = HashMap::new();
-    for u in list {
-        match at.get(u.what.as_str()) {
-            Some(&i) if asked[i].1.last() != Some(&u.service) => asked[i].1.push(u.service.clone()),
-            Some(_) => {}
-            None => {
-                at.insert(&u.what, asked.len());
-                asked.push((&u.what, vec![u.service.clone()]));
-            }
-        }
-    }
-    // The first few say what they ask for; the rest are counted, so a finding about 200 services
-    // stays readable.
-    let mut lead: Vec<String> = asked.iter().take(MOST_SAID).filter_map(|(what, svcs)| said(key, svcs, what)).collect();
-    let more: usize = asked.iter().skip(MOST_SAID).map(|(_, svcs)| svcs.len()).sum();
-    if more > 0 && !lead.is_empty() {
-        let unit = match (key, more) {
-            (Key::VolumeDriver, 1) => "volume does",
-            (Key::VolumeDriver, _) => "volumes do",
-            (_, 1) => "service does",
-            _ => "services do",
-        };
-        lead.push(format!("{more} more {unit} the same."));
-    }
-    let detail = match key {
-        Key::Names => format!("{who} reach each other by service name. {why}"),
-        _ if lead.is_empty() => why.to_string(),
-        _ => format!("{} {why}", lead.join(" ")),
+    let detail = match (key, &gist.said) {
+        (Key::Names, _) => format!("{who} reach each other by service name. {why}"),
+        (_, None) => why.to_string(),
+        (_, Some(said)) => format!("{said} {why}"),
     };
     let fixes: Vec<String> = if s.file.is_none() {
         Vec::new()
     } else {
         match key {
-            Key::WindowsPath if blocker => list.iter().filter_map(|u| u.fix.clone()).collect(),
-            Key::PortDefault => list.iter().filter_map(|u| u.fix.clone()).collect(),
-            _ if blocker && remote.is_none() => services.iter().filter_map(|svc| removal(key, svc)).collect(),
+            Key::WindowsPath if blocker => uses.each().filter_map(|u| u.fix.clone()).collect(),
+            Key::PortDefault => uses.each().filter_map(|u| u.fix.clone()).collect(),
+            _ if blocker && remote.is_none() => services.iter().filter_map(|&i| removal(key, name(i))).collect(),
             _ => Vec::new(),
         }
     };
@@ -1101,25 +1321,29 @@ fn finding(key: Key, verdict: Verdict, why: &str, list: &[&Use], column: Column,
         Key::WindowsPath => format!("Write {} relative to the compose file", agree(fixes.len(), "the path", "the paths")),
         Key::PortDefault if n == 1 => format!("Publish {who}'s ports on 127.0.0.1"),
         Key::PortDefault => format!("Publish the ports of {who} on 127.0.0.1"),
-        _ => format!("Remove {} from {who}", first_setting(key, &first)),
+        _ => format!("Remove {} from {who}", first_setting(key, first)),
     });
     // Duplicate copies a container on the engine it's on, so a copy without a setting another
     // engine refuses, or with its ports on 127.0.0.1, is one Duplicate away.
     let mut duplicate: Vec<String> = Vec::new();
     if s.duplicable && (blocker || key == Key::PortDefault || key == Key::Restart && verdict == Verdict::Issue) {
-        for change in list.iter().filter_map(|u| u.duplicate.clone()) {
-            if !duplicate.contains(&change) {
-                duplicate.push(change);
+        for change in uses.each().filter_map(|u| u.duplicate.as_deref()) {
+            if !duplicate.iter().any(|d| d == change) {
+                duplicate.push(change.to_string());
             }
         }
     }
+    // Each image once, in the file's order.
     let mut images: Vec<String> = Vec::new();
-    for image in list.iter().filter_map(|u| u.image.clone()) {
-        if !images.contains(&image) {
-            images.push(image);
+    if key == Key::ImagePlatform {
+        let mut seen: HashSet<&str> = HashSet::with_capacity(uses.len());
+        for image in uses.each().filter_map(|u| u.image) {
+            if seen.insert(image) {
+                images.push(image.to_string());
+            }
         }
     }
-    Finding { key: key.id(), verdict, services, title, detail, fix, snippet, fixes, fix_title, duplicate, images }
+    Finding { key: key.id(), verdict, services: Services::new(names, services.clone()), title, detail, fix, snippet, fixes, fix_title, duplicate, images }
 }
 
 /// The setting a removal takes out, as the file writes it.
@@ -1165,38 +1389,95 @@ fn caveat(column: Column, ctx: &Context) -> Option<String> {
 }
 
 /// The services in a fact's uses, each once, in the file's order.
-fn services_of(list: &[Use]) -> Vec<String> {
-    let mut services: Vec<String> = list.iter().map(|u| u.service.clone()).collect();
+fn services_of(list: &[Use]) -> Vec<u32> {
+    let mut services: Vec<u32> = list.iter().map(|u| u.service).collect();
     services.dedup();
     services
 }
 
+/// Whether a workload could touch a fact whose uses depend on the column, so a check needn't look
+/// for one in any column when none could.
+fn may_use(key: Key, w: &subject::Workload) -> bool {
+    match key {
+        Key::Sysctls => !w.sysctls.is_empty() || w.sysctls_unread,
+        Key::Restart => w.restart.is_some(),
+        Key::Hostname => w.hostname.is_some() || w.hostname_unread,
+        Key::WindowsPath => !w.windows_binds.is_empty(),
+        Key::PortsOnHost => !w.ports.is_empty(),
+        Key::Platform => w.platform.is_some(),
+        Key::ImagePlatform => w.image.is_some(),
+        Key::BuildPlatforms => !w.build_platforms.is_empty(),
+        _ => true,
+    }
+}
+
+/// The uses of a fact that are the same in every column it shows in, found once for all of them.
+struct Shared<'s> {
+    uses: Vec<Use<'s>>,
+    /// Whether any use has a verdict of its own. When none has, each column's verdict covers them all.
+    own: bool,
+    services: Arc<[u32]>,
+}
+
+/// What a check makes once for every column: each fact's gist, for a finding about all of its
+/// uses, and findings whose words depend on nothing but their verdict and why and whether the
+/// column is a remote engine's (`same_finding_everywhere`), by the fact's place in `FACTS`.
+struct Made {
+    gists: Vec<Option<Rc<Gist>>>,
+    findings: Vec<(usize, Verdict, bool, String, Finding)>,
+}
+
 /// A fact a column found the subject uses: the fact's place in `FACTS`, the column's worst verdict
 /// on it, and the services that use it, when they aren't the same in every column.
-type Seen = (usize, Verdict, Option<Vec<String>>);
+type Seen = (usize, Verdict, Option<Vec<u32>>);
 
-fn engine_report(s: &Subject, column: Column, ctx: &Context, shared: &[Option<Vec<Use>>]) -> (EngineReport, Vec<Seen>) {
+fn engine_report(c: &Check, column: Column, shared: &[Option<Shared>], wanted: &[bool], made: &mut Made) -> (EngineReport, Vec<Seen>) {
+    let (s, ctx) = (c.s, c.ctx);
+    let remote = column.remote().is_some();
     let mut findings = Vec::new();
     let mut seen = Vec::new();
     for (i, fact) in FACTS.iter().enumerate() {
-        if !shows(fact.key, column) {
+        if !shows(fact, column) || !wanted[i] {
             continue;
         }
-        let own;
-        let (list, same): (&[Use], bool) = match shared.get(i) {
-            Some(Some(list)) => (list, true),
+        let own_uses;
+        let (list, same, own): (&[Use], bool, bool) = match shared.get(i) {
+            Some(Some(found)) => (&found.uses, true, found.own),
             _ => {
-                own = uses_in(fact.key, s, column, ctx);
-                (&own, false)
+                own_uses = uses_in(fact, s, column, ctx);
+                let own = own_uses.iter().any(|u| u.verdict.is_some());
+                (&own_uses, false, own)
             }
         };
         if list.is_empty() {
             continue;
         }
-        let (verdict, why) = ctx.cell(fact, column);
+        let (verdict, why) = ctx.verdict_on(fact, column);
+        if !own {
+            // Every use takes the column's verdict: one group, and no finding where it works.
+            seen.push((i, verdict, (!same).then(|| services_of(list))));
+            if verdict == Verdict::Works {
+                continue;
+            }
+            let copies = same && same_finding_everywhere(fact.key, remote);
+            if copies && let Some((.., finding)) = made.findings.iter().find(|(at, v, r, w, _)| *at == i && *v == verdict && *r == remote && *w == why) {
+                findings.push(finding.clone());
+                continue;
+            }
+            let gist = match same {
+                true => made.gists[i].get_or_insert_with(|| Rc::new(gist(c, fact.key, Uses::All(list)))).clone(),
+                false => Rc::new(gist(c, fact.key, Uses::All(list))),
+            };
+            let one = finding(c, fact, verdict, &why, Uses::All(list), &gist, column);
+            if copies {
+                made.findings.push((i, verdict, remote, why.into_owned(), one.clone()));
+            }
+            findings.push(one);
+            continue;
+        }
         let mut groups: Vec<(Verdict, &str, Vec<&Use>)> = Vec::new();
         for u in list {
-            let (v, w) = u.verdict.as_ref().map_or((verdict, why.as_str()), |(v, w)| (*v, w.as_str()));
+            let (v, w) = u.verdict.as_ref().map_or((verdict, &*why), |(v, w)| (*v, &**w));
             match groups.iter_mut().find(|(gv, gw, _)| *gv == v && *gw == w) {
                 Some((_, _, members)) => members.push(u),
                 None => groups.push((v, w, vec![u])),
@@ -1205,7 +1486,8 @@ fn engine_report(s: &Subject, column: Column, ctx: &Context, shared: &[Option<Ve
         let worst = groups.iter().map(|(v, _, _)| *v).min().unwrap_or(Verdict::Works);
         seen.push((i, worst, (!same).then(|| services_of(list))));
         for (v, why, members) in groups.into_iter().filter(|(v, _, _)| *v != Verdict::Works) {
-            findings.push(finding(fact.key, v, why, &members, column, s, ctx));
+            let gist = gist(c, fact.key, Uses::Group(&members));
+            findings.push(finding(c, fact, v, why, Uses::Group(&members), &gist, column));
         }
     }
     if !s.uncarried.is_empty() {
@@ -1213,7 +1495,7 @@ fn engine_report(s: &Subject, column: Column, ctx: &Context, shared: &[Option<Ve
         findings.push(Finding {
             key: "left-out",
             verdict: Verdict::Issue,
-            services: vec![s.name.clone()],
+            services: Services::new(&c.names, Arc::from([(c.names.len() - 1) as u32])),
             title: format!("Move leaves out some of {}'s settings", s.name),
             detail: format!("Move recreates {} from its ports, environment, mounts, command, restart policy, limits, labels, health check and networks, so it leaves out {list}.", s.name),
             fix: format!("Set {list} again after the move, with Edit… on its page, if {} still needs {}.", s.name, agree(s.uncarried.len(), "it", "them")),
@@ -1224,9 +1506,8 @@ fn engine_report(s: &Subject, column: Column, ctx: &Context, shared: &[Option<Ve
             images: Vec::new(),
         });
     }
-    // Most serious first; one verdict keeps the table's order.
-    let order = |key: &str| FACTS.iter().position(|f| f.key.id() == key).unwrap_or(FACTS.len());
-    findings.sort_by(|a, b| a.verdict.cmp(&b.verdict).then_with(|| order(a.key).cmp(&order(b.key))));
+    // Most serious first; one verdict keeps the table's order, which is the order they're made in.
+    findings.sort_by_key(|f| f.verdict);
     let mut counts = Counts::default();
     for f in &findings {
         match f.verdict {
@@ -1260,38 +1541,64 @@ fn engine_report(s: &Subject, column: Column, ctx: &Context, shared: &[Option<Ve
 }
 
 /// A row of the table as each engine's report adds to it: the services that use the setting, in
-/// the file's order, and each column's verdict.
+/// the file's order, and each column's verdict, in `Report::columns`' order.
 struct RowSoFar {
-    at: usize,
-    services: Vec<String>,
-    named: HashSet<String>,
-    verdicts: HashMap<String, Verdict>,
+    services: Vec<u32>,
+    /// Whether each of the check's names is in `services` already.
+    named: Vec<bool>,
+    verdicts: Vec<Verdict>,
 }
 
 /// Checks an app or container against every engine that runs Linux images, and each remote engine.
 pub fn check(s: &Subject, ctx: &Context) -> Report {
     let started = Instant::now();
+    let c = Check { s, ctx, names: names_of(s) };
     let mut here: Vec<EngineKind> = facts::ENGINES.to_vec();
     here.sort_by_key(|e| !ctx.here_runs(*e));
-    let columns: Vec<Column> = here.into_iter().map(Column::Engine).chain(ctx.remotes.iter().map(Column::Remote)).collect();
+    // Each column, with its place in `order`, where a row keeps its verdict.
+    let columns: Vec<(Column, usize)> = here
+        .into_iter()
+        .map(|engine| (Column::Engine(engine), facts::ENGINES.iter().position(|e| *e == engine).unwrap_or_default()))
+        .chain(ctx.remotes.iter().enumerate().map(|(j, t)| (Column::Remote(t), facts::ENGINES.len() + j)))
+        .collect();
     let order: Vec<String> = facts::ENGINES.iter().map(|e| kind_id(*e)).chain(ctx.remotes.iter().map(RemoteTarget::column)).collect();
     let mut reports = Vec::new();
     // A row for each fact some column found, by the fact's place in `FACTS`.
     let mut rows: Vec<Option<RowSoFar>> = (0..FACTS.len()).map(|_| None).collect();
-    // Most uses are the same in every column, so they're found once, not once a column.
-    let any = columns.first().copied().unwrap_or(Column::Engine(EngineKind::Docker));
-    let shared: Vec<Option<Vec<Use>>> = FACTS.iter().map(|f| same_in_every_column(f.key).then(|| uses_in(f.key, s, any, ctx))).collect();
-    for column in columns {
-        let (report, seen) = engine_report(s, column, ctx, &shared);
-        for (at, verdict, services) in seen {
-            let row = rows[at].get_or_insert_with(|| {
-                let services = shared[at].as_deref().map(services_of).unwrap_or_default();
-                RowSoFar { at, named: services.iter().cloned().collect(), services, verdicts: HashMap::new() }
+    // Most uses are the same in every column, so they're found once, not once a column. Published
+    // ports read the same on every remote engine too, unless one without an address opens on the
+    // engine's host.
+    let any = columns.first().map_or(Column::Engine(EngineKind::Docker), |(column, _)| *column);
+    let addressed = s.workloads.iter().flat_map(|w| &w.ports).all(|p| p.0.is_some());
+    let shared: Vec<Option<Shared>> = FACTS
+        .iter()
+        .map(|f| {
+            let column = match (f.key, ctx.remotes.first()) {
+                (Key::PortsOnHost, Some(t)) if addressed => Column::Remote(t),
+                _ if same_in_every_column(f.key) => any,
+                _ => return None,
+            };
+            let uses = uses_in(f, s, column, ctx);
+            Some(Shared { own: uses.iter().any(|u| u.verdict.is_some()), services: services_of(&uses).into(), uses })
+        })
+        .collect();
+    let wanted: Vec<bool> = FACTS.iter().zip(&shared).map(|(f, found)| found.is_some() || s.workloads.iter().any(|w| may_use(f.key, w))).collect();
+    let mut made = Made { gists: (0..FACTS.len()).map(|_| None).collect(), findings: Vec::new() };
+    for (column, at) in columns {
+        let (report, seen) = engine_report(&c, column, &shared, &wanted, &mut made);
+        for (i, verdict, services) in seen {
+            let row = rows[i].get_or_insert_with(|| {
+                let services = shared[i].as_ref().map(|found| found.services.to_vec()).unwrap_or_default();
+                let mut named = vec![false; c.names.len()];
+                for &svc in &services {
+                    named[svc as usize] = true;
+                }
+                RowSoFar { services, named, verdicts: vec![Verdict::Works; order.len()] }
             });
-            row.verdicts.insert(report.id.clone(), verdict);
+            row.verdicts[at] = verdict;
             for svc in services.into_iter().flatten() {
-                if !row.named.contains(svc.as_str()) {
-                    row.named.insert(svc.clone());
+                if !row.named[svc as usize] {
+                    row.named[svc as usize] = true;
                     row.services.push(svc);
                 }
             }
@@ -1300,12 +1607,14 @@ pub fn check(s: &Subject, ctx: &Context) -> Report {
     }
     let rows = rows
         .into_iter()
-        .flatten()
-        .map(|r| Row {
-            key: FACTS[r.at].key.id(),
-            setting: FACTS[r.at].setting.replace('`', ""),
-            services: r.services,
-            verdicts: order.iter().map(|id| r.verdicts.get(id).copied().unwrap_or(Verdict::Works)).collect(),
+        .enumerate()
+        .filter_map(|(i, r)| {
+            r.map(|r| Row {
+                key: FACTS[i].key.id(),
+                setting: FACTS[i].setting.replace('`', ""),
+                services: Services::new(&c.names, r.services.into()),
+                verdicts: r.verdicts,
+            })
         })
         .collect();
     Report {

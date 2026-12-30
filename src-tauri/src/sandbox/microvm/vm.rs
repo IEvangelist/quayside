@@ -5,7 +5,8 @@
 //! overlapped I/O.
 //!
 //! The guest agent runs one workload at a time, so each VM runs Quayside's multiplexer (`mux`) as
-//! that workload and every command as a stream beside it. One thread per VM owns the agent: it
+//! that workload and every command as a stream beside it. A first workload copies the multiplexer
+//! into the VM's memory from its standard input (`install`). One thread per VM owns the agent: it
 //! sends what Quayside queues and hands each stream its output, polling the console every 4 ms
 //! while anything is happening and every 40 ms when nothing has for a second.
 
@@ -427,6 +428,14 @@ pub fn start(plan: Plan, env: Vec<(String, String)>, cancel: CancellationToken, 
     std::thread::Builder::new()
         .name("quayside-microvm".into())
         .spawn(move || {
+            let program = match mux::program() {
+                Ok(program) => program,
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                    on_end(None);
+                    return;
+                }
+            };
             let mut up = match up(&plan, &cancel) {
                 Ok(up) => up,
                 Err(e) => {
@@ -438,7 +447,7 @@ pub fn start(plan: Plan, env: Vec<(String, String)>, cancel: CancellationToken, 
             let pid = up.launched.process.reference().pid;
             let alive = Arc::new(AtomicBool::new(true));
             let driver = Driver { tx, next: Arc::new(AtomicU32::new(1)), alive: alive.clone(), pid };
-            let (reason, stopped) = drive(&mut up, &env, &cancel, rx, Some((ready_tx, driver)));
+            let (reason, stopped) = drive(&mut up, &program, &env, &cancel, rx, Some((ready_tx, driver)));
             shut_down(&up.launched, &mut up.agent);
             alive.store(false, Ordering::SeqCst);
             on_end(reason);
@@ -450,23 +459,64 @@ pub fn start(plan: Plan, env: Vec<(String, String)>, cancel: CancellationToken, 
     ready_rx.recv().unwrap_or_else(|_| Err(EngineError::Io("The microVM's thread ended before it started.".into())))
 }
 
+/// Copies the multiplexer into the VM: one workload that writes what it reads to the multiplexer's
+/// place in /dev/shm (`mux::install_argv`), sent as fast as the guest agent takes it.
+fn install(up: &mut Up, program: &[u8], cancel: &CancellationToken) -> EngineResult<()> {
+    let failed = |e: &dyn std::fmt::Display| nvx_error("couldn't copy in Quayside's command runner", e);
+    let deadline = Instant::now() + STEP_TIMEOUT;
+    let mut workload = Workload::new(mux::install_argv());
+    workload.cwd = Some(HOME.into());
+    let mut exec = up.agent.exec(&workload, deadline).map_err(|e| failed(&e))?;
+    let (mut sent, mut closed, mut said) = (0, false, Vec::new());
+    loop {
+        if cancel.is_cancelled() {
+            let _ = exec.cancel(Instant::now() + STEP_TIMEOUT);
+            return Err(EngineError::Cancelled);
+        }
+        if sent < program.len() {
+            let n = exec.send_stdin(&program[sent..], deadline).map_err(|e| failed(&e))?;
+            sent += n;
+            // Until 64 KiB wait unacknowledged, it takes more at once.
+            if n > 0 {
+                continue;
+            }
+        } else if !closed {
+            exec.close_stdin(deadline).map_err(|e| failed(&e))?;
+            closed = true;
+        }
+        match exec.next_event(Some(deadline)) {
+            Ok(ExecEvent::Exit { status: 0, .. }) => return Ok(()),
+            Ok(ExecEvent::Exit { status, .. }) => return Err(failed(&format!("It exited with {status}: {}", String::from_utf8_lossy(&said).trim()))),
+            Ok(ExecEvent::Rejected { category, .. }) => return Err(failed(&category)),
+            Ok(ExecEvent::Stdout(data) | ExecEvent::Stderr(data)) => said.extend(data),
+            Ok(_) => {}
+            Err(e) => return Err(failed(&e)),
+        }
+    }
+}
+
 /// Runs the multiplexer and its streams until a stop, the VM going away, or `cancel` before it's
 /// ready. Returns why it ended, when it wasn't asked to, and who asked.
 fn drive(
     up: &mut Up,
+    program: &[u8],
     env: &[(String, String)],
     cancel: &CancellationToken,
     rx: mpsc::Receiver<Cmd>,
     mut ready: Option<(mpsc::SyncSender<EngineResult<Started>>, Driver)>,
 ) -> (Option<String>, Option<mpsc::Sender<()>>) {
-    let mut workload = Workload::new(mux::argv());
-    workload.cwd = Some(HOME.into());
-    workload.environment = Environment::Layered(env.to_vec());
     let fail = |ready: &mut Option<(mpsc::SyncSender<EngineResult<Started>>, Driver)>, e: EngineError| {
         if let Some((tx, _)) = ready.take() {
             let _ = tx.send(Err(e));
         }
     };
+    if let Err(e) = install(up, program, cancel) {
+        fail(&mut ready, e);
+        return (None, None);
+    }
+    let mut workload = Workload::new(mux::argv());
+    workload.cwd = Some(HOME.into());
+    workload.environment = Environment::Layered(env.to_vec());
     let mut exec = match up.agent.exec(&workload, Instant::now() + STEP_TIMEOUT) {
         Ok(exec) => exec,
         Err(e) => {

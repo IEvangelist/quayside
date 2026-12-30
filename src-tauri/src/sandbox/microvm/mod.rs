@@ -48,7 +48,10 @@ use crate::{
 };
 
 pub const DEFAULT_CPUS: u32 = 2;
-pub const DEFAULT_MEMORY_MB: u64 = 2048;
+/// A plain sandbox's memory. An idle VM holds about 19 MB of this computer's memory for each GB it
+/// has, so 2 GB and more stay a choice (docs/performance.md, "microVM sandboxes"); an agent's
+/// preset asks for 4 GB.
+pub const DEFAULT_MEMORY_MB: u64 = 1024;
 pub const DEFAULT_DISK_GB: u32 = 16;
 pub const MAX_DISK_GB: u32 = 256;
 const MIN_MEMORY_MB: u64 = 256;

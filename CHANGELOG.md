@@ -7,6 +7,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Opening a terminal in a microVM sandbox no longer stops the sandbox. The program that runs a microVM's commands failed on every new terminal, which ended each command running in it and shut the microVM down.
+
+### Other changes
+
+- A microVM sandbox without an agent starts with 1 GB of memory instead of 2 GB, so an idle one holds about 82 MB of this computer's memory instead of about 102 MB. One made before this release whose memory you never set starts with 1 GB too. **Ports and Limits** still gives it more, and agents' sandboxes keep 4 GB.
+- A microVM's commands run through a small program of Quayside's own instead of a Perl script, which takes a few MB off an idle microVM of any size.
+- Portability checks an app against your remote engines faster. With two remote engines, a 200-service app takes about as long to check as with none.
 
 ## [0.13.0] - 2026-12-30
 
