@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsLeftRight, ChevronsRightLeft, Minus, Scan } from "lucide-react";
-import { forwardRef, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Checkbox,
   Column,
@@ -16,6 +16,7 @@ import { useSearchParams } from "react-router";
 import { useMenuScope } from "./contextMenu";
 import { useT } from "./i18n";
 import { useParamWriter } from "./searchParams";
+import { virtualTable } from "./virtualTableLoader";
 
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
 export function useListState<S extends string>(defaults: { sort: S; direction?: "ascending" | "descending"; filter?: string }) {
@@ -41,10 +42,11 @@ export function useListState<S extends string>(defaults: { sort: S; direction?: 
     }
   }, [urlQuery]);
   const filter = params.get("show") ?? defaults.filter ?? "all";
-  const sort: SortDescriptor = {
-    column: (params.get("sort") as S) ?? defaults.sort,
-    direction: (params.get("dir") as "ascending" | "descending") ?? defaults.direction ?? "ascending",
-  };
+  const column = (params.get("sort") as S) ?? defaults.sort;
+  const direction = (params.get("dir") as "ascending" | "descending") ?? defaults.direction ?? "ascending";
+  // The same object until the sort changes: lists sorted by it in a useMemo would otherwise sort
+  // again on every render, and React Aria would build every row again for the new objects.
+  const sort: SortDescriptor = useMemo(() => ({ column, direction }), [column, direction]);
 
   const update = useCallback(
     (patch: Record<string, string | null>) =>
@@ -183,10 +185,27 @@ function ResizerSlot({ columnKey, sortable, children }: { columnKey: Key | undef
   );
 }
 
-/** The bordered frame around a table; resizable so its columns can be dragged. */
-export const TableFrame = forwardRef<HTMLDivElement, ResizableTableContainerProps & { className?: string }>(function TableFrame({ className, ...props }, ref) {
+/** Past this many rows a table renders only the rows in view (docs/performance.md, "Long tables"). */
+export const VIRTUALIZE_PAST = 120;
+
+/**
+ * The bordered frame around a table; resizable so its columns can be dragged. Given `rows` past
+ * `VIRTUALIZE_PAST`, it renders only the rows in view through React Aria's virtualizer, which
+ * loads after startup.
+ */
+export const TableFrame = forwardRef<HTMLDivElement, ResizableTableContainerProps & { className?: string; rows?: number }>(function TableFrame({ className, rows, children, ...props }, ref) {
+  const long = rows !== undefined && rows > VIRTUALIZE_PAST;
+  const VirtualRows = virtualTable.useLoaded(long)?.VirtualRows;
   // A className replaces React Aria's own class, which app.css needs for sideways scrolling.
-  return <ResizableTableContainer ref={ref} {...props} className={`table-frame react-aria-ResizableTableContainer ${className ?? ""}`} />;
+  const frameClass = `table-frame react-aria-ResizableTableContainer ${className ?? ""}`;
+  // The container finds what scrolls by walking up from its table once, as it mounts, so it never
+  // mounts without one: a long table waits in an empty frame for the virtualizer to arrive.
+  if (long && !VirtualRows) return <div ref={ref} className={frameClass} data-virtualized aria-busy="true" />;
+  return (
+    <ResizableTableContainer ref={ref} {...props} className={frameClass} data-virtualized={long || undefined}>
+      {long && VirtualRows ? <VirtualRows>{children}</VirtualRows> : children}
+    </ResizableTableContainer>
+  );
 });
 
 /**

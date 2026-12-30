@@ -148,11 +148,14 @@ const targetColumnLabels = (t: Translate): Record<string, string> => ({
 function TargetsTable({ def, chosen, inRun, runs, onChange }: { def: BakeDefinition; chosen: Set<string>; inRun: Set<string>; runs: Map<string, TargetRun>; onChange: (next: Set<string>) => void }) {
   const t = useT();
   const labels = useMemo(() => targetColumnLabels(t), [t]);
-  const layout = useColumnLayout("bake-targets", TARGET_COLUMNS, [def.targets, runs]);
+  const measured = useMemo(() => [def.targets, runs], [def.targets, runs]);
+  const layout = useColumnLayout("bake-targets", TARGET_COLUMNS, measured);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => def.targets.map((target) => ({ ...target, id: target.name })), [def.targets]);
   return (
     <div ref={layout.ref} style={{ minWidth: 0 }}>
-      <TableFrame {...layout.containerProps}>
+      <TableFrame {...layout.containerProps} rows={items.length}>
         <Table
           aria-label={t("bake.targetsTable.bakeTargets", "Bake targets")}
           className="table bake-table"
@@ -174,12 +177,12 @@ function TargetsTable({ def, chosen, inRun, runs, onChange }: { def: BakeDefinit
               )
             }
           </TableHeader>
-          <TableBody items={def.targets.map((target) => ({ ...target, id: target.name }))} dependencies={[columns, runs, chosen, inRun, t]}>
+          <TableBody items={items} dependencies={[columns, runs, chosen, inRun, def.folder, t]}>
             {(target) => {
               const run = runs.get(target.name);
               const lamp = targetLamp(run);
               return (
-                <Row id={target.name} columns={columns} className="react-aria-Row" dependencies={[runs, chosen, inRun, t]}>
+                <Row id={target.name} columns={columns} className="react-aria-Row" dependencies={[runs, chosen, inRun, def.folder, t]}>
                   {(col) => {
                     switch (col.id) {
                       case "check":

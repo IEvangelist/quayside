@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ResizableTableContainerProps } from "react-aria-components";
 import { isRecord, readJson, writeJson } from "./storage";
+import { virtualTable } from "./virtualTableLoader";
 
 type ResizeMap = Parameters<NonNullable<ResizableTableContainerProps["onResize"]>>[0];
 
@@ -26,11 +27,17 @@ export function layoutColumns<T extends ColumnSpec>(
   overrides: Readonly<Record<string, number | undefined>>,
   available: number,
   scale = 1,
+  oneLine = false,
 ): { visible: T[]; widths: Record<string, number> } {
-  const min = (c: T) => (c.fixed ? (natural[c.id] ?? (c.min ?? 40) * scale) : (c.min ?? DEFAULT_MIN) * scale);
+  // A fixed column measured at 0 wasn't laid out (it was hidden, or there's no layout at all), so it
+  // takes its minimum: a long table leaves out a column of no width altogether.
+  const min = (c: T) => (c.fixed ? natural[c.id] || (c.min ?? 40) * scale : (c.min ?? DEFAULT_MIN) * scale);
   const userSet = (c: T) => !c.fixed && overrides[c.id] != null;
   const base = (c: T) => (userSet(c) ? Math.max(min(c), overrides[c.id]!) : min(c));
-  const capped = (c: T) => Math.max(min(c), Math.min(natural[c.id] ?? min(c), (c.max ?? Infinity) * scale));
+  // Rows of a long table can't grow taller, so a column that keeps its content keeps all of it
+  // rather than wrapping at its `max`.
+  const limit = (c: T) => (oneLine && c.keep ? Infinity : (c.max ?? Infinity) * scale);
+  const capped = (c: T) => Math.max(min(c), Math.min(natural[c.id] ?? min(c), limit(c)));
   // What a column needs to stay visible: its minimum, or its whole content when it shouldn't be squeezed.
   const need = (c: T) => (c.keep && !userSet(c) ? capped(c) : base(c));
 
@@ -45,7 +52,7 @@ export function layoutColumns<T extends ColumnSpec>(
   const widths: Record<string, number> = {};
   const fit = (c: T) => Math.max(min(c), natural[c.id] ?? min(c));
   for (const c of visible) {
-    widths[c.id] = c.fixed ? min(c) : userSet(c) ? base(c) : Math.min(fit(c), Math.max(min(c), (c.max ?? Infinity) * scale));
+    widths[c.id] = c.fixed ? min(c) : userSet(c) ? base(c) : Math.min(fit(c), Math.max(min(c), limit(c)));
   }
 
   const total = () => visible.reduce((n, c) => n + widths[c.id], 0);
@@ -161,12 +168,23 @@ function useAppearanceVersion() {
 }
 
 /**
+ * A live reading whose text changed (`data-live` holds how many characters its box keeps room for),
+ * and still fits: nothing about the columns can have changed.
+ */
+function onlyLiveText(record: MutationRecord): boolean {
+  const live = (record.target instanceof Element ? record.target : record.target.parentElement)?.closest<HTMLElement>("[data-live]");
+  return !!live && (live.textContent?.length ?? 0) <= Number(live.dataset.live || Infinity);
+}
+
+/**
  * Column widths that fit their content, fill the frame, hide low-priority columns when space runs
  * out, and remember what the user dragged. Attach `ref` to the table frame, or to an element that
  * wraps several frames sharing one layout (Compose groups on the Containers page).
  *
  * `content` should change whenever rendered values might (pass the rows). When `rows` is given and
- * unchanged, columns only ever widen, so live numbers don't make the layout twitch.
+ * unchanged, columns only ever widen. Live readings (`data-live`) keep a fixed width and don't make
+ * the table measure itself again. A long table (`TableFrame`'s `rows`) shows only the rows in view:
+ * its columns fit the rows it shows, and widen as wider ones scroll into view.
  */
 export function useColumnLayout<T extends ColumnSpec>(table: string, specs: readonly T[], content: unknown, rows?: string) {
   // A callback ref: frames often appear only once data loads, and observers must follow them.
@@ -177,10 +195,11 @@ export function useColumnLayout<T extends ColumnSpec>(table: string, specs: read
   const [scale, setScale] = useState(1);
   const [natural, setNatural] = useState<Record<string, number>>({});
   const [overrides, setOverrides] = useState<Record<string, number>>(() => loadOverrides(table));
+  const [oneLine, setOneLine] = useState(false);
   const version = useAppearanceVersion();
   const lastRows = useRef<string | undefined>(undefined);
 
-  const { visible, widths } = useMemo(() => layoutColumns(specs, natural, overrides, available, scale), [specs, natural, overrides, available, scale]);
+  const { visible, widths } = useMemo(() => layoutColumns(specs, natural, overrides, available, scale, oneLine), [specs, natural, overrides, available, scale, oneLine]);
   const visibleKey = visible.map((c) => c.id).join(",");
   const widthsRef = useRef(widths);
   widthsRef.current = widths;
@@ -200,24 +219,31 @@ export function useColumnLayout<T extends ColumnSpec>(table: string, specs: read
     if (frames.length) setAvailable(Math.min(...frames.map((f) => f.clientWidth)) - 1);
   };
 
-  const measure = useRef(() => {});
-  measure.current = () => {
+  /** Reads each column's content width; `widen` keeps any column from narrowing. */
+  const measure = useRef((_widen?: boolean) => {});
+  measure.current = (widen = false) => {
     const root = ref.current;
     if (!root) return;
-    const tables = [...root.querySelectorAll<HTMLTableElement>("table.table")];
+    const tables = [...root.querySelectorAll<HTMLElement>(".table")].filter((t) => t.matches("table, [role=grid]"));
     if (tables.length === 0) return;
     const known = new Set(specs.map((c) => c.id));
     const measured: Record<string, number> = {};
+    const note = (id: string | undefined, el: Element) => {
+      if (id && known.has(id)) measured[id] = Math.max(measured[id] ?? 0, Math.ceil(el.getBoundingClientRect().width));
+    };
     for (const t of tables) t.setAttribute("data-measuring", "");
     for (const t of tables) {
-      for (const th of t.querySelectorAll<HTMLElement>(":scope > thead > tr > th[data-key]")) {
-        const id = th.dataset.key!;
-        if (known.has(id)) measured[id] = Math.max(measured[id] ?? 0, Math.ceil(th.getBoundingClientRect().width));
+      if (t.matches("table")) {
+        for (const th of t.querySelectorAll<HTMLElement>(":scope > thead > tr > th[data-key]")) note(th.dataset.key, th);
+      } else {
+        // A long table's cells are positioned boxes; the virtualizer that drew them is loaded.
+        virtualTable.get()?.measureGrid(t, note);
       }
     }
     for (const t of tables) t.removeAttribute("data-measuring");
 
-    const keep = rows !== undefined && rows === lastRows.current;
+    setOneLine(tables.some((t) => !t.matches("table")));
+    const keep = widen || (rows !== undefined && rows === lastRows.current);
     lastRows.current = rows;
     setNatural((prev) => {
       // Hidden columns keep their last width so they come back the size they left.
@@ -234,16 +260,30 @@ export function useColumnLayout<T extends ColumnSpec>(table: string, specs: read
     measure.current();
   }, [root, content, visibleKey, version, rows]);
 
-  // Tables render their cells a beat after their data arrives, and live values change text without
-  // a React update here; both show up as DOM mutations.
+  // Tables render their cells a beat after their data arrives; that shows up as DOM mutations. So do
+  // live readings changing, which need nothing, and a long table's rows coming and going as it
+  // scrolls, which wait until the rows settle and only ever widen a column.
   useEffect(() => {
     if (!root) return;
-    const observer = new MutationObserver(() => {
+    let later = 0;
+    const observer = new MutationObserver((records) => {
+      if (records.every(onlyLiveText)) return;
+      if (root.querySelector(".table-frame[data-virtualized] [role=grid]")) {
+        window.clearTimeout(later);
+        later = window.setTimeout(() => {
+          readAvailable(root);
+          measure.current(true);
+        }, 150);
+        return;
+      }
       readAvailable(root);
       measure.current();
     });
     observer.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(later);
+    };
   }, [root]);
 
   const overridesRef = useRef(overrides);

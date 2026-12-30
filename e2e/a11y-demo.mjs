@@ -526,9 +526,12 @@ function inPageAudit(checks) {
           const titled = !!el.title || !!el.querySelector("[title]") || (!!titledAncestor && cell.contains(titledAncestor));
           if (ellipsis && titled) continue;
         }
-        const table = cell.closest("table");
+        const table = cell.closest("table, [role=grid]");
         const index = [...cell.parentElement.children].indexOf(cell);
-        const header = table?.querySelectorAll("thead th")[index]?.textContent?.trim() || `column ${index + 1}`;
+        // A long table's cells are positioned boxes that name their column by index.
+        const column = cell.getAttribute("aria-colindex");
+        const head = (column && table?.querySelector(`[role=columnheader][aria-colindex="${column}"]`)) || table?.querySelectorAll("thead th")[index];
+        const header = head?.textContent?.trim() || `column ${column ?? index + 1}`;
         issues.push({ check: "tables", target: path(el), detail: `${truncated ? "truncated" : "clipped"} "${text(el)}" in "${header}" of ${table?.getAttribute("aria-label") ?? "a table"}${el.title ? " (has a title)" : ""}` });
       }
     }

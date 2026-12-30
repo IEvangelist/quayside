@@ -37,6 +37,8 @@
   --r-pill: 999px;
 
   --row: 2.5rem;
+  /* A table's header row. A long table lays its rows out at --row and its header at this. */
+  --table-head: 2rem;
   --control: 2rem;
   --sidebar: 15rem;
   /* macOS's close, minimize and zoom buttons over the title bar, with their margins. */
@@ -347,6 +349,7 @@
 
 :root[data-density="compact"] {
   --row: 1.875rem;
+  --table-head: 1.75rem;
   --control: 1.75rem;
 }
 

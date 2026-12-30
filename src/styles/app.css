@@ -1728,7 +1728,7 @@ a.port:hover {
 
 .table .react-aria-Column {
   position: relative;
-  height: 2rem;
+  height: var(--table-head);
   padding: 0 var(--s3);
   border-bottom: var(--hairline) solid var(--line);
   color: var(--ink-2);
@@ -1819,6 +1819,13 @@ a.port:hover {
 
 .table[data-measuring] :is(th, td) {
   width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+/* A long table's cells are positioned boxes, so each is measured at its own content's width. */
+.table[data-measuring] :is([role="columnheader"], [role="gridcell"], [role="rowheader"]):not(th, td) {
+  width: max-content !important;
   min-width: 0 !important;
   max-width: none !important;
 }
@@ -1940,6 +1947,49 @@ a.port:hover {
     opacity: 0;
     transform: translateY(-3px);
   }
+}
+
+/* A live reading (a container's CPU or memory) keeps room for its longest value and lines up its
+   digits, so a new sample changes only its own text: never its column's width, and never the
+   table's measurements (docs/performance.md). */
+.live-num {
+  display: inline-block;
+  min-inline-size: 7ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* A long table shows only the rows in view (TableFrame's `rows`, src/lib/list.tsx). React Aria
+   positions each row and cell in a box of its own, at the heights --row and --table-head give, so
+   cells keep to one line and center their content themselves. */
+.table-frame[data-virtualized] :is(.react-aria-Column, .react-aria-Cell) {
+  height: 100%;
+  align-content: center;
+}
+
+.table-frame[data-virtualized] .react-aria-Cell.col-status,
+.table-frame[data-virtualized] .react-aria-Cell.col-status .lamp {
+  white-space: nowrap;
+}
+
+/* Rows come and go as the list scrolls; they shouldn't animate in each time. */
+.table-frame[data-virtualized] .row-enter {
+  animation: none;
+}
+
+/* Every row is the last in its box, so rows rule their top edge instead, below the header's rule. */
+.table-frame[data-virtualized] .table .react-aria-Cell {
+  border-top: var(--hairline) solid var(--line);
+  border-bottom: 0;
+}
+
+.table-frame[data-virtualized] .table .react-aria-Row[aria-rowindex="2"] .react-aria-Cell {
+  border-top: 0;
+}
+
+/* Column boxes clip what overflows them; a resize grip straddles its column's edge. */
+.table-frame[data-virtualized] .react-aria-TableHeader [role="presentation"] {
+  overflow: visible !important;
 }
 
 .group {
@@ -14700,10 +14750,6 @@ a.graph-node[data-hovered] {
 
 :root[data-density="compact"] .nav-link {
   min-height: 1.75rem;
-}
-
-:root[data-density="compact"] .table .react-aria-Column {
-  height: 1.75rem;
 }
 
 :root[data-density="compact"] .statusbar {

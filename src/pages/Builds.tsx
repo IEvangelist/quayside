@@ -360,7 +360,7 @@ export function BuildsPage() {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={visible.length}>
             <Table aria-label={t("builds.table", "Builds")} className="table builds-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/builds/${key}`)}>
               <TableHeader columns={columns} dependencies={[layout.columnProps, labels]}>
                 {(col) => (

@@ -19,6 +19,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useActiveKindOrNull } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import { registryRefusal, useAllowlist, useRefusal, type Refusal } from "../lib/org";
 import { useImages } from "../lib/queries";
 import { EXPLORE_TABS, exploreHref, githubOwner, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
@@ -658,10 +659,15 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
   const windowsHost = useWindowsHost(useWindowsOn()).data;
   const fitWords = useFitWords();
   const labels = useMemo(() => tagColumnLabels(t, fitWords.column), [t, fitWords.column]);
-  const shown = (tags.data ?? []).filter((tag) => !filter || tag.name.toLowerCase().includes(filter.toLowerCase()));
+  const shown = useMemo(() => (tags.data ?? []).filter((tag) => !filter || tag.name.toLowerCase().includes(filter.toLowerCase())), [tags.data, filter]);
   const layout = useColumnLayout("explore-tags", windowsHost ? FIT_COLUMNS : TAG_COLUMNS, shown);
   const columns = layout.columns;
   const ref = (tag: HubTag) => `${display(name)}:${tag.name}`;
+  // The same objects from render to render, so React Aria keeps the rows it has, and the rows it
+  // keeps call the latest handlers (docs/performance.md).
+  const items = useMemo(() => shown.map((tag) => ({ ...tag, id: tag.name })), [shown]);
+  const rowActions = useLatestMethods({ pull, notify, onRun, setActivityOpen });
+  const refused = !!refusal;
 
   if (tags.isPending) return <SkeletonRows rows={6} label={t("explore.tagsTable.loadingTags", "Loading tags")} />;
   if (tags.error)
@@ -697,7 +703,7 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
           onClear={() => setFilter("")}
         />
       ) : (
-      <TableFrame ref={layout.ref} {...layout.containerProps}>
+      <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
         <Table
           aria-label={t("explore.tagsTable.tagsFor", "Tags for {{repository}}", { repository: display(name) })}
           className="table"
@@ -710,9 +716,9 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
               </SortableColumn>
             )}
           </TableHeader>
-          <TableBody items={shown.map((tag) => ({ ...tag, id: tag.name }))} dependencies={[columns, windowsHost, t]}>
+          <TableBody items={items} dependencies={[columns, windowsHost, fitWords.unknown, refused, t]}>
             {(tag) => (
-              <Row id={tag.name} columns={columns} className="react-aria-Row" dependencies={[windowsHost, t]}>
+              <Row id={tag.name} columns={columns} className="react-aria-Row" dependencies={[windowsHost, fitWords.unknown, refused, t]}>
                 {(col) => {
                   switch (col.id) {
                     case "tag":
@@ -760,18 +766,18 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
                             <ActionMenu
                               label={t("explore.tagsTable.actions", "Actions for {{name}}", { name: tag.name })}
                               actions={[
-                                { id: "pull", label: t("explore.tagsTable.pull", "Pull"), icon: Download, disabled: !!refusal },
-                                { id: "run", label: t("explore.tagsTable.run", "Run…"), icon: Play, disabled: !!refusal },
+                                { id: "pull", label: t("explore.tagsTable.pull", "Pull"), icon: Download, disabled: refused },
+                                { id: "run", label: t("explore.tagsTable.run", "Run…"), icon: Play, disabled: refused },
                                 { id: "files", label: t("explore.tagsTable.browseFiles", "Browse Files"), icon: FolderTree },
                                 { id: "manifest", label: t("explore.tagsTable.viewManifest", "View Manifest"), icon: Braces },
                                 { id: "copy", label: t("explore.tagsTable.copyReference", "Copy Reference"), icon: Copy },
                               ]}
                               onAction={(id) => {
-                                if (id === "pull") (pull(engine, ref(tag)), setActivityOpen(true));
-                                else if (id === "run") onRun(ref(tag));
+                                if (id === "pull") (rowActions.pull(engine, ref(tag)), rowActions.setActivityOpen(true));
+                                else if (id === "run") rowActions.onRun(ref(tag));
                                 else if (id === "files") navigate(`/explore/files?ref=${encodeURIComponent(ref(tag))}`);
                                 else if (id === "manifest") navigate(`/explore/manifest?ref=${encodeURIComponent(ref(tag))}`);
-                                else void navigator.clipboard.writeText(ref(tag)).then(() => notify({ tone: "ok", title: t("explore.tagsTable.copied", "Copied {{reference}}", { reference: ref(tag) }) }, "info"));
+                                else void navigator.clipboard.writeText(ref(tag)).then(() => rowActions.notify({ tone: "ok", title: t("explore.tagsTable.copied", "Copied {{reference}}", { reference: ref(tag) }) }, "info"));
                               }}
                               trigger={
                                 <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("explore.tagsTable.moreActions", "More actions for {{name}}", { name: tag.name })}>

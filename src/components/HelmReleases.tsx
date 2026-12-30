@@ -9,6 +9,7 @@ import { helmApi, useHelmRelease, useHelmStatus, type HelmReleaseDetail } from "
 import { T, useT, type Translate } from "../lib/i18n";
 import { kubeApi, since } from "../lib/kube";
 import { matches, SortableColumn, TableFrame } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import { useActiveKind } from "../lib/engine";
 import { formatLocale } from "../lib/locale";
 import { useUi } from "../lib/ui";
@@ -64,7 +65,9 @@ export function HelmReleases({ context, namespace, onOpen }: { context: string; 
   const helm = useHelmStatus().data;
   const list = useQuery({ queryKey: ["kube", "helm", context, namespace], queryFn: () => kubeApi.helmReleases(context, namespace), refetchInterval: 15_000, retry: false });
   const all = list.data ?? [];
-  const releases = all.filter((r) => matches(query, r.name, r.namespace, r.chart ?? "", r.status));
+  const releases = useMemo(() => (list.data ?? []).filter((r) => matches(query, r.name, r.namespace, r.chart ?? "", r.status)), [list.data, query]);
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => releases.map((r) => ({ ...r, id: `${r.namespace}/${r.name}` })), [releases]);
   const specs = useMemo(() => releaseColumns(t), [t]);
   const layout = useColumnLayout("kube-helm", specs, releases);
   const columns = layout.columns;
@@ -117,7 +120,7 @@ export function HelmReleases({ context, namespace, onOpen }: { context: string; 
           onClear={() => setQuery("")}
         />
       ) : (
-        <TableFrame ref={layout.ref} {...layout.containerProps}>
+        <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
           <Table aria-label={title} className="table" onRowAction={(key) => onOpen(releases.find((r) => `${r.namespace}/${r.name}` === key)!)}>
             <TableHeader columns={columns} dependencies={[layout.columnProps]}>
               {(col) => (
@@ -126,9 +129,10 @@ export function HelmReleases({ context, namespace, onOpen }: { context: string; 
                 </SortableColumn>
               )}
             </TableHeader>
-            <TableBody items={releases.map((r) => ({ ...r, id: `${r.namespace}/${r.name}` }))} dependencies={[columns]}>
+            <TableBody items={items} dependencies={[columns, list.dataUpdatedAt, t]}>
               {(r) => (
-                <Row id={r.id} columns={columns} className="react-aria-Row">
+                // Ages (`since`) come up to date with each read of the list.
+                <Row id={r.id} columns={columns} className="react-aria-Row" dependencies={[list.dataUpdatedAt, t]}>
                   {(col) => {
                     switch (col.id) {
                       case "name":
@@ -192,8 +196,12 @@ function HistoryTable({ release, onRollBack, canChange }: { release: HelmRelease
   const specs = useMemo(() => historyColumns(t), [t]);
   const layout = useColumnLayout("kube-helm-history", specs, release.history);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has, and the rows it
+  // keeps call the latest `onRollBack` (docs/performance.md).
+  const items = useMemo(() => release.history.map((h) => ({ ...h, id: String(h.revision) })), [release.history]);
+  const rowActions = useLatestMethods({ onRollBack });
   return (
-    <TableFrame ref={layout.ref} {...layout.containerProps}>
+    <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
       <Table aria-label={t("helmReleases.history.label", "History of {{name}}, newest first", { name: release.name })} className="table">
         <TableHeader columns={columns} dependencies={[layout.columnProps]}>
           {(col) => (
@@ -202,9 +210,9 @@ function HistoryTable({ release, onRollBack, canChange }: { release: HelmRelease
             </SortableColumn>
           )}
         </TableHeader>
-        <TableBody items={release.history.map((h) => ({ ...h, id: String(h.revision) }))} dependencies={[columns, canChange]}>
+        <TableBody items={items} dependencies={[columns, canChange, release.revision, t]}>
           {(h) => (
-            <Row id={h.id} columns={columns} className="react-aria-Row">
+            <Row id={h.id} columns={columns} className="react-aria-Row" dependencies={[canChange, release.revision, t]}>
               {(col) => {
                 switch (col.id) {
                   case "revision":
@@ -260,7 +268,7 @@ function HistoryTable({ release, onRollBack, canChange }: { release: HelmRelease
                             label={t("helmReleases.history.rollBackTo", "Roll back to revision {{revision}}", { revision: String(h.revision) })}
                             tooltip={t("helmReleases.rollBack", "Roll Back…")}
                             isDisabled={!canChange}
-                            onPress={() => onRollBack(h.revision)}
+                            onPress={() => rowActions.onRollBack(h.revision)}
                           />
                         )}
                       </Cell>

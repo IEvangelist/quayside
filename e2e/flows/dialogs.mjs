@@ -7,7 +7,8 @@ const VOLUMES = "?scenario=dialogs-volumes#/volumes";
 const MANY = "?scenario=dialogs-many#/volumes";
 const NETWORKS = "?scenario=dialogs-networks#/networks?view=list";
 const RUN_FROM = "#/images/nginx%3A1.29-alpine";
-const SELECT_ALL = "th.col-select .checkbox-box";
+// The header's checkbox, in a table (`th`) or a long table's virtualized header (a `div`).
+const SELECT_ALL = "[role=columnheader].col-select .checkbox-box";
 const BAR = { role: "toolbar" };
 const DELETE_8 = { role: "alertdialog", name: "Delete 8 volumes?" };
 // By name: a toast is an alertdialog too, and the demo's engine update toast comes when it likes.
@@ -204,8 +205,8 @@ export const flows = [
     viewport: { width: 1280, height: 800 },
     timeout: 120_000,
     steps: [
-      { expect: { role: "row", name: /shop_pgdata/ }, timeout: 30_000 },
-      // Selecting every row redraws all 501 of them, which takes the unvirtualized table a few seconds.
+      // 501 rows: the list shows only the ones in view, so shop_pgdata, the last, isn't in the page yet.
+      { expect: { role: "grid", name: "Volumes" }, attr: { "aria-rowcount": "502" }, timeout: 30_000 },
       { click: SELECT_ALL, timeout: 60_000 },
       { expect: BAR, text: "501 volumes selected", timeout: 60_000 },
       timeMany,

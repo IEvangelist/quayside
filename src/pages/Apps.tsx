@@ -63,6 +63,7 @@ import { useAssist } from "../components/ai/Assist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import { useUi } from "../lib/ui";
 import { hasWatchRules, watchLamp } from "../lib/watch";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -367,11 +368,11 @@ function AppsTable({
   layout,
   sort,
   onSortChange,
-  actions,
-  kubeActions,
-  devActions,
+  actions: currentActions,
+  kubeActions: currentKubeActions,
+  devActions: currentDevActions,
   devRuns,
-  stackActions,
+  stackActions: currentStackActions,
   insights,
 }: {
   label: string;
@@ -392,8 +393,15 @@ function AppsTable({
   const navigate = useNavigate();
   const columns = layout.columns;
   const labels = useMemo(() => appColumnLabels(t), [t]);
+  // Rows React Aria keeps call the latest handlers; what they show of them, each app's job, is `busyKey`.
+  const actions = useLatestMethods(currentActions);
+  const kubeActions = useLatestMethods(currentKubeActions);
+  const devActions = useLatestMethods(currentDevActions);
+  const stackActions = useLatestMethods(currentStackActions);
+  const busyKey = apps.map((a) => (isDevContainer(a) ? "" : (currentActions.busy(a.name, a.kube)?.label ?? ""))).join("\n");
+  const items = useMemo(() => apps.map((a) => ({ ...a, id: appKey(a) })), [apps]);
   return (
-    <TableFrame {...layout.containerProps}>
+    <TableFrame {...layout.containerProps} rows={items.length}>
       <Table
         aria-label={label}
         className="table apps-table"
@@ -411,7 +419,7 @@ function AppsTable({
             </SortableColumn>
           )}
         </TableHeader>
-        <TableBody items={apps.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights, devRuns, t]}>
+        <TableBody items={items} dependencies={[columns, insights, devRuns, busyKey, inBay, navigate, t]}>
           {(app) => {
             const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
             const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
@@ -433,7 +441,7 @@ function AppsTable({
             const web = firstWebPort(services);
             const kubeInfo = app.kube;
             return (
-              <Row id={app.id} columns={columns} className="react-aria-Row row-enter">
+              <Row id={app.id} columns={columns} className="react-aria-Row row-enter" dependencies={[insights, devRuns, busyKey, inBay, navigate, t]}>
                 {(col) => {
                   switch (col.id) {
                     case "name":
@@ -933,8 +941,9 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
   const layout = useColumnLayout("app-services", SERVICE_COLUMNS, services);
   const columns = layout.columns;
   const labels = useMemo(() => serviceColumnLabels(t), [t]);
+  const items = useMemo(() => services.map((s) => ({ ...s, id: s.name })), [services]);
   return (
-    <TableFrame ref={layout.ref} {...layout.containerProps}>
+    <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
       <Table
         aria-label={t("apps.servicesTable.services", "Services in {{name}}", { name: app.name })}
         className="table"
@@ -950,13 +959,13 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
             </SortableColumn>
           )}
         </TableHeader>
-        <TableBody items={services.map((s) => ({ ...s, id: s.name }))} dependencies={[columns, app.edges, t, tag]}>
+        <TableBody items={items} dependencies={[columns, app.edges, t, tag]}>
           {(s) => {
             const lamp = serviceLamp(s);
             const waitsFor = app.edges.filter((e) => e.kind === "dependsOn" && e.to === s.name).map((e) => e.from);
             const note = roleNote(s) ?? (waitsFor.length > 0 ? t("apps.servicesTable.after", "After {{services}}", { services: new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(waitsFor) }) : null);
             return (
-              <Row id={s.name} columns={columns} className="react-aria-Row" data-role={s.role}>
+              <Row id={s.name} columns={columns} className="react-aria-Row" data-role={s.role} dependencies={[app.edges, t, tag]}>
                 {(col) => {
                   switch (col.id) {
                     case "name":

@@ -14,6 +14,7 @@ import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatCount, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -104,6 +105,10 @@ export function SecurityPage() {
   const specs = useMemo(() => securityColumns(t), [t]);
   const layout = useColumnLayout("security", specs, visible);
   const columns = layout.columns;
+  const items = useMemo(() => visible.map((r) => ({ ...r, id: r.reference })), [visible]);
+  // Rows React Aria keeps call the latest `scan`, and render again when an image starts or stops scanning.
+  const rowActions = useLatestMethods({ scan });
+  const scanningKey = visible.filter((r) => scanning(r.reference)).map((r) => r.reference).join("\n");
   return (
     <div className="page">
       <header className="page-header">
@@ -167,7 +172,7 @@ export function SecurityPage() {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={items.length}>
             <Table
               aria-label={t("security.page.list.label", "Images and their vulnerabilities")}
               className="table"
@@ -182,11 +187,11 @@ export function SecurityPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((r) => ({ ...r, id: r.reference }))} dependencies={[columns, reports.data]}>
+              <TableBody items={items} dependencies={[columns, scanningKey, canScan, t]}>
                 {(r) => {
                   const busy = scanning(r.reference);
                   return (
-                    <Row id={r.reference} columns={columns} className="react-aria-Row">
+                    <Row id={r.reference} columns={columns} className="react-aria-Row" dependencies={[busy, canScan, t]}>
                       {(col) => {
                         switch (col.id) {
                           case "image": {
@@ -275,7 +280,7 @@ export function SecurityPage() {
                                     label={r.report ? t("security.page.row.rescanImage", "Rescan {{image}}", { image: r.reference }) : t("security.page.row.scanImage", "Scan {{image}}", { image: r.reference })}
                                     tooltip={busy ? t("security.page.row.scanning", "Scanning…") : r.report ? t("security.page.row.rescan", "Rescan") : t("security.page.row.scan", "Scan")}
                                     isDisabled={!canScan || busy}
-                                    onPress={() => scan(r.reference, r.image.id)}
+                                    onPress={() => rowActions.scan(r.reference, r.image.id)}
                                   />
                                   <ActionMenu
                                     label={t("security.page.row.actions", "Actions for {{image}}", { image: r.reference })}

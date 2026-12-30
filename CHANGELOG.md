@@ -8,6 +8,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 
+### Other changes
+
+- A list longer than 120 rows draws only the rows on screen. Volumes with 501 volumes opens in about a third of a second where it took several seconds, and the window holds about a sixth of the memory for it. The keyboard, Select All, sorting and screen readers still reach every row.
+- A container's CPU and memory update in their own cells, so each new sample no longer redraws the Containers table. With 300 running containers, the page went from keeping the window busy almost all the time to a few seconds of work a minute. The figures line up and keep room for their longest value, so the columns stay where they are.
+- Tables keep the rows whose data didn't change when the page around them updates, after a selection, a refresh or a job's progress.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

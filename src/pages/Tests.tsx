@@ -397,7 +397,7 @@ export function TestsPage() {
               </EmptyState>
             }
           >
-            <TableFrame {...layout.containerProps}>
+            <TableFrame {...layout.containerProps} rows={visible.length}>
               <Table
                 aria-label={t("tests.page.list.label", "Test sessions")}
                 className="table tests-table"

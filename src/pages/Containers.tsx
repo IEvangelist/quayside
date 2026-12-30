@@ -9,7 +9,7 @@ import { containerOpsMenu, runContainerOp } from "../components/ContainerOps";
 import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
-import { api, engineCli, supportOf, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload } from "../lib/api";
+import { api, engineCli, supportOf, type Container, type ContainerAction, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -19,7 +19,7 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { readJson, writeJson } from "../lib/storage";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContainerAction, useContainerPending, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
+import { latestStatsFor, useContainerAction, useContainerPending, useContainers, useLatestStats, usePrune, useRemove, useStatsSampling, useStatsTick } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
@@ -174,11 +174,41 @@ function useContainerCommands() {
   return useMemo(() => commands, [action.mutate, remove.mutate, confirm, activeInfo, navigate, aiOn, [...pending].join(), t]);
 }
 
+/** Characters a live reading keeps room for: "100.0%" and "99.9 MB" with some to spare (`.live-num`). */
+const LIVE_CHARS = 7;
+
+/** A running container's CPU, following each stats sample in this cell alone. */
+function LiveCpu({ id }: { id: string }) {
+  const cpu = useLatestStats(id, (s) => (s ? formatPercent(s.cpuPercent) : null));
+  return (
+    <span className={cpu ? "live-num" : "live-num subtle"} data-live={LIVE_CHARS}>
+      {cpu ?? "—"}
+    </span>
+  );
+}
+
+/** A running container's memory, and its limit on hover, following each stats sample in this cell alone. */
+function LiveMemory({ id }: { id: string }) {
+  const t = useT();
+  const reading = useLatestStats(id, (s) => (s ? `${formatBytes(s.memoryUsedBytes)}\n${formatBytes(s.memoryLimitBytes)}` : null));
+  if (!reading)
+    return (
+      <span className="live-num subtle" data-live={LIVE_CHARS}>
+        —
+      </span>
+    );
+  const [used, limit] = reading.split("\n");
+  return (
+    <span className="live-num" data-live={LIVE_CHARS} title={t("containers.containerTable.memoryOfLimit", "{{used}} of {{limit}}", { used, limit })}>
+      {used}
+    </span>
+  );
+}
+
 function ContainerTable({
   label,
   containers,
   layout,
-  stats,
   commands,
   sort,
   onSortChange,
@@ -190,7 +220,6 @@ function ContainerTable({
   label: string;
   containers: Container[];
   layout: ReturnType<typeof useColumnLayout<(typeof columnOrder)[number]>>;
-  stats: (id: string) => ContainerStats | undefined;
   commands: ReturnType<typeof useContainerCommands>;
   sort: ReturnType<typeof useListState>["sort"];
   onSortChange: ReturnType<typeof useListState>["setSort"];
@@ -209,7 +238,7 @@ function ContainerTable({
   const engine = useActiveKind();
   const columns = layout.columns;
   return (
-    <TableFrame {...layout.containerProps}>
+    <TableFrame {...layout.containerProps} rows={containers.length}>
       <Table
         aria-label={label}
         className="table"
@@ -235,18 +264,19 @@ function ContainerTable({
             )
           }
         </TableHeader>
-        <TableBody items={containers} dependencies={[columns, stats, commands, markFor, gpusOf, updateFor, t]}>
+        <TableBody items={containers} dependencies={[columns, commands, markFor, gpusOf, updateFor, t]}>
           {(c) => {
             const pending = commands.pendingFor(c);
             const lamp = pending ? { tone: "warn" as const, label: pending, icon: RotateCw, spin: true } : containerLamp(c);
-            const s = c.state === "running" ? stats(c.id) : undefined;
+            const running = c.state === "running";
             const active = isActive(c);
             const gpus = gpusOf(c.id);
             const mark = markFor(c.id);
             const update = updateFor(c);
             return (
               // React Aria keeps a row's cells until its container or one of these changes, so list everything they show.
-              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[s, pending, mark, gpus, engine, commands, update, t]}>
+              // CPU and memory follow each stats sample in their own cells, so a sample renders no row.
+              <Row id={c.id} columns={columns} className="react-aria-Row row-enter" dependencies={[pending, mark, gpus, engine, commands, update, t]}>
                 {(col) => {
                   switch (col.id) {
                     case "select":
@@ -309,13 +339,9 @@ function ContainerTable({
                         </Cell>
                       );
                     case "cpu":
-                      return <Cell className="react-aria-Cell num">{s ? formatPercent(s.cpuPercent) : <span className="subtle">—</span>}</Cell>;
+                      return <Cell className="react-aria-Cell num">{running ? <LiveCpu id={c.id} /> : <span className="subtle">—</span>}</Cell>;
                     case "memory":
-                      return (
-                        <Cell className="react-aria-Cell num" textValue={s ? formatBytes(s.memoryUsedBytes) : "—"}>
-                          {s ? <span title={t("containers.containerTable.memoryOfLimit", "{{used}} of {{limit}}", { used: formatBytes(s.memoryUsedBytes), limit: formatBytes(s.memoryLimitBytes) })}>{formatBytes(s.memoryUsedBytes)}</span> : <span className="subtle">—</span>}
-                        </Cell>
-                      );
+                      return <Cell className="react-aria-Cell num">{running ? <LiveMemory id={c.id} /> : <span className="subtle">—</span>}</Cell>;
                     case "created":
                       return (
                         <Cell textValue={formatDateTime(c.createdAt)}>
@@ -381,7 +407,8 @@ export function ContainersPage() {
   const t = useT();
   const { data, isPending, error, refetch, isRefetching } = useContainers();
   const anyRunning = (data ?? []).some((c) => c.state === "running");
-  const stats = useStats(anyRunning);
+  // Sampling renders nothing here: the CPU and memory cells follow each sample themselves.
+  const stats = useStatsSampling(anyRunning);
   const commands = useContainerCommands();
   const action = useContainerAction();
   const pending = useContainerPending();
@@ -401,6 +428,9 @@ export function ContainersPage() {
   const all = data ?? [];
   const running = all.filter((c) => c.state === "running").length;
   const stopped = all.filter((c) => !isActive(c)).length;
+  // Sorted by CPU or memory, the list sorts again with each sample; otherwise samples leave it alone.
+  const liveSort = list.sort.column === "cpu" || list.sort.column === "memory";
+  const sample = useStatsTick(liveSort);
 
   const visible = useMemo(() => {
     const filtered = all.filter(
@@ -412,11 +442,13 @@ export function ContainersPage() {
       state: (c) => `${stateRank[c.state]}-${c.name}`,
       name: (c) => c.name,
       image: (c) => c.image,
-      cpu: (c) => stats.find(c.id)?.cpuPercent ?? -1,
-      memory: (c) => stats.find(c.id)?.memoryUsedBytes ?? -1,
+      cpu: (c) => latestStatsFor(engine, c.id)?.cpuPercent ?? -1,
+      memory: (c) => latestStatsFor(engine, c.id)?.memoryUsedBytes ?? -1,
       created: (c) => c.createdAt,
     });
-  }, [all, list.filter, list.query, list.sort, stats.find]);
+    // `sample` is how a sort by a reading hears of a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, list.filter, list.query, list.sort, engine, sample]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Container[]>();
@@ -453,8 +485,8 @@ export function ContainersPage() {
     if (ok) prune.mutate();
   };
 
-  const measured = useMemo(() => [visible, stats.find], [visible, stats.find]);
-  const layout = useColumnLayout("containers", columnOrder, measured, visible.map((c) => c.id).join(","));
+  // Which rows show, in any order: a list sorted by CPU reorders with each sample without its columns narrowing.
+  const layout = useColumnLayout("containers", columnOrder, visible, visible.map((c) => c.id).sort().join(","));
   const insights = useInsights().shown;
   const markFor = useCallback((id: string) => topInsightFor(insights, { container: id }), [insights]);
   const updates = useImageUpdates();
@@ -462,7 +494,7 @@ export function ContainersPage() {
     const found = checkForContainer(updates.data, c.image);
     return hasUpdate(found) ? found : null;
   }, [updates.data]);
-  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor, gpusOf, updateFor };
+  const tableProps = { layout, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor, gpusOf, updateFor };
 
   const bulk = async (verb: Bulk) => {
     const chosen = all.filter((c) => selection.selected.has(c.id));
