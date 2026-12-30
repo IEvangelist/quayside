@@ -283,6 +283,8 @@ export function AskDock() {
       const active = document.activeElement;
       returnTo.current = active instanceof HTMLElement && !el.contains(active) ? active : null;
       const id = requestAnimationFrame(() => {
+        // Someone who already pressed one of the dock's buttons keeps their place.
+        if (el.contains(document.activeElement)) return;
         const field = el.querySelector<HTMLTextAreaElement>(".ask-composer textarea");
         (field ?? el).focus({ preventScroll: true });
       });

@@ -101,6 +101,14 @@ describe("Ask Quayside's dock layout", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Full screen" }));
   });
 
+  it("leaves focus on a dock button pressed before the dock's first frame", async () => {
+    renderDock();
+    const button = screen.getByRole("button", { name: "Full screen" });
+    button.focus();
+    await act(() => new Promise(requestAnimationFrame));
+    expect(document.activeElement).toBe(button);
+  });
+
   it("ignores a saved layout it can't read", () => {
     localStorage.setItem(ASK_DOCK_KEY, JSON.stringify({ width: "wide", full: "yes" }));
     renderDock();
