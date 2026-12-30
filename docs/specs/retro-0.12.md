@@ -107,7 +107,7 @@ Tests: a DOM regression test that turns Live on and off; the polling test for Di
 
 - B4: a stable test port keeps one listener for as long as any container wants the port. A handover points it at the new container's port, and connections already open finish on the old one. The flaky test passes 50 runs in a row on this PC, and on CI's macOS runner.
 - B6: Ports answers are cached by address and owner. The probe tests clear or inject the cache, and the flaky test's assert prints the answer.
-- B7: `SandboxEgressListener` and `McpConfirm` subscribe before their startup read, and drop its result once any event has arrived.
+- B7: `SandboxEgressListener` and `McpConfirm` subscribe before their startup read, and drop its result once any event has arrived. `McpConfirm`'s events each add or withdraw one prompt, so it drops the prompts they withdrew rather than the whole read, which would lose a prompt raised before it listened.
 - B9 and #71: a timed-out command stops inside the container. Start it through the container's shell (`sh -c 'echo $$; exec "$@"'`) to learn its PID, send TERM, then KILL after 5 s. For a container without a shell, say the command may still be running, as now. This covers `exec_in_container` and the sandbox tool, and closes #71.
 - B13: `\\?\UNC\server\share` maps back to `\\server\share`, and the message says network shares aren't supported.
 - B14: the gateway checks and clears its idle watcher under one lock, rechecks in-flight calls and last use inside the idle stop, and writes `stats.json` from one debounced writer.

@@ -24,29 +24,28 @@ export function McpConfirm() {
   const Dialog = dialog.useLoaded(queue.length > 0);
   const current = queue[0];
   useEffect(() => {
+    // Prompts withdrawn since listening began: the startup read may have been answered before they were.
+    const withdrawn = new Set<number>();
     const add = (prompt: McpPrompt) => setQueue((q) => (q.some((p) => p.id === prompt.id) ? q : [...q, prompt]));
-    const remove = (id: number) => setQueue((q) => q.filter((p) => p.id !== id));
-    void api.mcpPrompts().then((list) => list.forEach(add), () => undefined);
-    const offs = [
-      bindListener(
-        listen<McpPrompt>("mcp://confirm", ({ payload }) => {
-          add(payload);
-          // The window may be behind the editor that asked; the decision itself stays in this window.
-          if (notifyRef.current && !document.hasFocus()) {
-            void (async () => {
-              let granted = await isPermissionGranted();
-              if (!granted) granted = (await requestPermission()) === "granted";
-              if (granted) sendNotification(mcpPromptNotice(payload));
-            })();
-          }
-        }),
-        "mcp://confirm",
-      ),
-      bindListener(
-        listen<number>("mcp://confirm-closed", ({ payload }) => remove(payload)),
-        "mcp://confirm-closed",
-      ),
-    ];
+    const asked = listen<McpPrompt>("mcp://confirm", ({ payload }) => {
+      add(payload);
+      // The window may be behind the editor that asked; the decision itself stays in this window.
+      if (notifyRef.current && !document.hasFocus()) {
+        void (async () => {
+          let granted = await isPermissionGranted();
+          if (!granted) granted = (await requestPermission()) === "granted";
+          if (granted) sendNotification(mcpPromptNotice(payload));
+        })();
+      }
+    });
+    const closed = listen<number>("mcp://confirm-closed", ({ payload }) => {
+      withdrawn.add(payload);
+      setQueue((q) => q.filter((p) => p.id !== payload));
+    });
+    const offs = [bindListener(asked, "mcp://confirm"), bindListener(closed, "mcp://confirm-closed")];
+    // What was asked before, read once both listen, so nothing asked or withdrawn in between is missed.
+    const read = () => void api.mcpPrompts().then((list) => list.filter((p) => !withdrawn.has(p.id)).forEach(add), () => undefined);
+    void Promise.all([asked, closed]).then(read, read);
     return () => offs.forEach((off) => off());
   }, []);
 

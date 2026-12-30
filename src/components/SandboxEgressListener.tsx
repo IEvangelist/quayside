@@ -50,28 +50,38 @@ export default function SandboxEgressListener(): null {
       const href = `/sandboxes/${encodeURIComponent(r.sandbox)}`;
       announce(cardsShown(r) ? null : { tone: "warn", title: notice.title, description: notice.body, action: { label: t("sandboxEgress.review", "Review"), href } }, notice);
     };
+    const keyOf = (r: EgressRequest) => `${r.sandbox}\n${r.host}\n${r.port ?? ""}`;
     let live = true;
-    void sandboxApi.egressRequests().then(
-      (requests) => {
-        if (!live || !requests) return;
-        client.setQueryData(EGRESS_KEY, requests);
-        const waiting = requests.filter((r) => r.state === "waiting" && Date.now() - r.lastMs < RECENT_MS && !cardsShown(r));
-        if (waiting.length === 1) one(waiting[0]);
-        else if (waiting.length > 1) {
-          const title = t("sandboxEgress.several.title", { one: "Sandboxes asked for {{count}} host", other: "Sandboxes asked for {{count}} hosts" }, { count: waiting.length });
-          const body = t("sandboxEgress.several.body", "Each is waiting for you to allow it or deny it.");
-          announce({ tone: "warn", title, description: body, action: { label: t("sandboxEgress.review", "Review"), href: "/sandboxes" } }, { title, body });
-        }
-      },
-      () => undefined,
-    );
-    const off = bindListener(
-      listen<{ requests: EgressRequest[]; raised: EgressRequest | null }>(EGRESS_EVENT, ({ payload }) => {
-        client.setQueryData(EGRESS_KEY, payload.requests);
-        if (payload.raised) one(payload.raised);
-      }),
-      EGRESS_EVENT,
-    );
+    // An event carries the whole list, newer than the startup read: once one has come, the read's list is dropped.
+    let heard = false;
+    const told = new Set<string>();
+    const registration = listen<{ requests: EgressRequest[]; raised: EgressRequest | null }>(EGRESS_EVENT, ({ payload }) => {
+      heard = true;
+      client.setQueryData(EGRESS_KEY, payload.requests);
+      if (payload.raised) {
+        told.add(keyOf(payload.raised));
+        one(payload.raised);
+      }
+    });
+    const off = bindListener(registration, EGRESS_EVENT);
+    // Read what was raised before, once listening, so nothing raised in between is missed.
+    const read = () =>
+      void sandboxApi.egressRequests().then(
+        (requests) => {
+          if (!live || !requests) return;
+          if (!heard) client.setQueryData(EGRESS_KEY, requests);
+          const latest = heard ? (client.getQueryData<EgressRequest[]>(EGRESS_KEY) ?? []) : requests;
+          const waiting = latest.filter((r) => r.state === "waiting" && Date.now() - r.lastMs < RECENT_MS && !cardsShown(r) && !told.has(keyOf(r)));
+          if (waiting.length === 1) one(waiting[0]);
+          else if (waiting.length > 1) {
+            const title = t("sandboxEgress.several.title", { one: "Sandboxes asked for {{count}} host", other: "Sandboxes asked for {{count}} hosts" }, { count: waiting.length });
+            const body = t("sandboxEgress.several.body", "Each is waiting for you to allow it or deny it.");
+            announce({ tone: "warn", title, description: body, action: { label: t("sandboxEgress.review", "Review"), href: "/sandboxes" } }, { title, body });
+          }
+        },
+        () => undefined,
+      );
+    void registration.then(read, read);
     return () => {
       live = false;
       off();
