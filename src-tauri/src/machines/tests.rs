@@ -697,6 +697,19 @@ async fn a_copy_pipes_one_command_into_the_other() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An import that has all it needs and exits before reading the rest (as tar does at the archive's
+/// end marker) is a copy that worked, and the export still finishes.
+#[tokio::test]
+async fn a_copy_works_when_the_import_finishes_before_reading_everything() {
+    let dir = temp("early");
+    let from = dir.join("from");
+    tree(&from);
+    let token = CancellationToken::new();
+    let n = snapshots::pipe(&tar(), &s(&["-cf", "-", "-C", &from.display().to_string(), "."]), &s(&["--version"]), &token, &mut |_| {}).await.unwrap();
+    assert!(n < 7 << 20, "the import read {n} bytes");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn a_failed_or_cancelled_export_leaves_no_file() {
     let dir = temp("fails");

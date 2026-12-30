@@ -827,7 +827,7 @@ async fn feed(
     let outputs = tokio::spawn(tail(child.stdout.take()));
     let errors = tokio::spawn(tail(child.stderr.take()));
     let mut fed = 0u64;
-    let mut broke = None;
+    let mut broke = false;
     loop {
         let chunk = tokio::select! {
             () = token.cancelled() => {
@@ -851,9 +851,10 @@ async fn feed(
             }
             wrote = stdin.write_all(&chunk) => wrote,
         };
-        if let Err(e) = wrote {
-            // The command stopped reading, which means it failed: its own words say why.
-            broke = Some(e);
+        if wrote.is_err() {
+            // The command stopped reading. Its exit says whether it failed (in its own words) or
+            // had all it needed, as tar does at an archive's end marker, before the padding after it.
+            broke = true;
             break;
         }
         fed += chunk.len() as u64;
@@ -863,8 +864,20 @@ async fn feed(
     let out = outputs.await.unwrap_or_default();
     let err = errors.await.unwrap_or_default();
     exited(&mut child, exe, out, err).await?;
-    if let Some(e) = broke {
-        return Err(EngineError::Io(format!("The import stopped reading: {e}")));
+    if broke {
+        // It succeeded: what's left goes nowhere, so the export can finish rather than fail on a
+        // closed pipe.
+        loop {
+            let chunk = tokio::select! {
+                () = token.cancelled() => return Err(EngineError::Cancelled),
+                chunk = rx.recv() => chunk,
+            };
+            match chunk {
+                None => break,
+                Some(Err(e)) => return Err(e),
+                Some(Ok(_)) => {}
+            }
+        }
     }
     Ok(fed)
 }

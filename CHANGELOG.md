@@ -37,6 +37,7 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 
 - [Traces from your tests](https://ievangelist.github.io/quayside/docs/testcontainers#the-handler-in-net) now says to set .NET's trace handler on `TestcontainersSettings.OS`, before the first builder, and the .NET sample does. Testcontainers for .NET keeps one Docker client for each endpoint, so the handler given to a builder with `WithDockerEndpoint`, as 0.12.0 said, never reached it, and no request carried the test's trace.
 - Ports forwarded from a Podman engine on another computer no longer stop while their container runs. Podman can report a container's stop after it has started again, so Quayside checks the engine's containers before it stops a forward. When a container starts again with its port published on another number, its old forward stops, and Forward This App's Ports forwards the new one.
+- Copying a machine no longer fails with "The import stopped reading" when the import has everything it needs and finishes before the copy's last bytes, as tar does at an archive's end.
 
 ### Portability for remote engines and containers
 
