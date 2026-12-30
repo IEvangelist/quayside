@@ -145,7 +145,7 @@ describe("the Activity panel", () => {
 describe("an empty list", () => {
   it("shows its illustration, quip and fact together, and in the same frame once the art has loaded", async () => {
     const { NoResults } = await import("../components/NoResults");
-    const first = render(<NoResults what="containers" query="zz-nothing" onClear={() => {}} />);
+    const first = render(<NoResults what="containers" query="zz-nothing" fact="No containers match “zz-nothing”." onClear={() => {}} />);
     // Until the art arrives there's nothing, rather than the fact without its picture.
     await waitFor(() => expect(chunks.art.asked).toBe(true), LOADING);
     expect(first.container.innerHTML).toBe("");
@@ -156,7 +156,7 @@ describe("an empty list", () => {
     expect(yard.querySelector(".no-results-fact")?.textContent).toBe("No containers match “zz-nothing”.");
     cleanup();
 
-    const again = render(<NoResults what="images" query="redis" />);
+    const again = render(<NoResults what="images" query="redis" fact="No images match “redis”." />);
     expect(again.container.querySelector("svg.no-results-art")).not.toBeNull();
     expect(again.container.querySelector(".no-results-fact")?.textContent).toBe("No images match “redis”.");
   });
