@@ -281,7 +281,9 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
 }
 
 export const api = {
-  bootstrap: () => call<{ engines: EngineInfo[]; active: ActiveEngine | null }>("engines_bootstrap"),
+  /** The engines and the one in use. With `detecting`, only the engines that answered so far are listed; `enginesFound` has every one once the rest have. */
+  bootstrap: () => call<{ engines: EngineInfo[]; active: ActiveEngine | null; detecting?: boolean }>("engines_bootstrap"),
+  enginesFound: () => call<EngineInfo[]>("engines_found"),
   detect: () => call<EngineInfo[]>("engines_detect"),
   select: (kind: EngineKind) => call<ActiveEngine>("engine_select", { kind }),
   prepare: (kind: EngineKind, jobId: string, onOutput: (line: string) => void) => {

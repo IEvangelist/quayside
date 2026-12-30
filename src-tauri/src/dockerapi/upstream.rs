@@ -12,7 +12,7 @@ use std::{
     pin::Pin,
     process::Stdio,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
@@ -233,7 +233,8 @@ pub async fn connect(route: &Route) -> io::Result<Stream> {
     }
 }
 
-/// Connections to one engine's daemon, a few kept ready when each costs a process.
+/// Connections to one engine's daemon, a few kept ready when each costs a process. None are made
+/// ready until a client first connects: most sessions never have one.
 pub struct Pool {
     route: Route,
     idle: Mutex<Vec<ProcessIo>>,
@@ -243,14 +244,29 @@ pub struct Pool {
     /// Set while the engine rests: no connections wait ready, since each one's process would hold
     /// a WSL distro or session up. Clients still connect once it wakes.
     resting: AtomicBool,
+    /// Set by the first client's connection; from then on connections wait ready for the next.
+    warm: AtomicBool,
+    /// A refill is starting processes, so another one at the same moment doesn't start more.
+    refilling: AtomicBool,
+    /// Itself, for a refill that runs after `take` has answered.
+    me: Weak<Pool>,
 }
 
 impl Pool {
     pub fn new(route: Route) -> Arc<Self> {
-        Arc::new(Self { route, idle: Mutex::new(Vec::new()), closed: AtomicBool::new(false), resting: AtomicBool::new(false) })
+        Arc::new_cyclic(|me| Self {
+            route,
+            idle: Mutex::new(Vec::new()),
+            closed: AtomicBool::new(false),
+            resting: AtomicBool::new(false),
+            warm: AtomicBool::new(false),
+            refilling: AtomicBool::new(false),
+            me: me.clone(),
+        })
     }
 
-    /// A connection to the daemon: a ready one when there is one, else a new one.
+    /// A connection to the daemon: a ready one when there is one, else a new one. The first one
+    /// warms the pool, so the next client finds one ready.
     pub async fn take(&self) -> io::Result<Stream> {
         if self.closed.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "Quayside switched engines. Connect again to reach the engine now in use."));
@@ -273,29 +289,56 @@ impl Pool {
                     Some(io) => io,
                     None => ProcessIo::spawn(exe, args)?,
                 };
-                self.refill();
+                self.warm.store(true, Ordering::Release);
+                self.refill_soon();
                 Ok(Box::new(io))
             }
         }
     }
 
-    /// Tops the ready connections back up, replacing ones that are about to be dropped.
+    /// `refill` after the caller has its answer.
+    fn refill_soon(&self) {
+        match self.me.upgrade() {
+            Some(pool) if tokio::runtime::Handle::try_current().is_ok() => drop(tokio::task::spawn_blocking(move || pool.refill())),
+            _ => self.refill(),
+        }
+    }
+
+    /// Tops the ready connections back up, replacing ones that are about to be dropped. Their
+    /// processes start outside the lock, so a client taking one never waits for them.
     pub fn refill(&self) {
         let Route::Process { exe, args } = &self.route else { return };
-        let mut idle = self.idle.lock_safe();
-        if self.closed.load(Ordering::Acquire) || self.resting.load(Ordering::Acquire) {
+        if self.refilling.swap(true, Ordering::AcqRel) {
             return;
         }
-        idle.retain_mut(ProcessIo::usable);
-        while idle.len() < POOL_SIZE {
+        let wanted = {
+            let mut idle = self.idle.lock_safe();
+            if self.closed.load(Ordering::Acquire) || self.resting.load(Ordering::Acquire) {
+                0
+            } else {
+                idle.retain_mut(ProcessIo::usable);
+                POOL_SIZE.saturating_sub(idle.len())
+            }
+        };
+        let mut started = Vec::with_capacity(wanted);
+        for _ in 0..wanted {
             match ProcessIo::spawn(exe, args) {
-                Ok(io) => idle.push(io),
+                Ok(io) => started.push(io),
                 Err(e) => {
                     crate::telemetry::warn("Docker API · connect", self.route.describe(), &e.to_string());
                     break;
                 }
             }
         }
+        {
+            let mut idle = self.idle.lock_safe();
+            // Drained or resting meanwhile: these end as they're dropped, below.
+            if !self.closed.load(Ordering::Acquire) && !self.resting.load(Ordering::Acquire) {
+                idle.append(&mut started);
+            }
+        }
+        drop(started);
+        self.refilling.store(false, Ordering::Release);
     }
 
     /// Ends the ready connections (their processes exit when dropped) and refuses new ones.
@@ -306,13 +349,13 @@ impl Pool {
     }
 
     /// While the engine rests, ends the ready connections and keeps none ready; once it's awake,
-    /// readies them again.
+    /// readies them again if a client has connected.
     pub fn rest(&self, resting: bool) {
         self.resting.store(resting, Ordering::Release);
         if resting {
             self.idle.lock_safe().clear();
-        } else {
-            self.refill();
+        } else if self.warm.load(Ordering::Acquire) {
+            self.refill_soon();
         }
     }
 }
@@ -357,19 +400,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_resting_engine_has_no_connections_waiting_and_gets_them_back_when_it_wakes() {
+    async fn connections_wait_ready_only_once_a_client_has_connected_and_never_while_the_engine_rests() {
         // Each ready connection is a process that would hold a WSL distro or session up.
         let sort = if cfg!(windows) { PathBuf::from(r"C:\Windows\System32\sort.exe") } else { PathBuf::from("sort") };
         let pool = Pool::new(Route::Process { exe: sort, args: Vec::new() });
-        pool.refill();
-        assert_eq!(pool.idle.lock_safe().len(), POOL_SIZE);
+        pool.rest(false);
+        assert!(pool.idle.lock_safe().is_empty(), "selecting or waking an engine no client has used starts nothing");
+        let first = pool.take().await.unwrap();
+        ready(&pool).await;
         pool.rest(true);
         assert!(pool.idle.lock_safe().is_empty());
         pool.refill();
         assert!(pool.idle.lock_safe().is_empty(), "nothing is readied while it rests");
         pool.rest(false);
-        assert_eq!(pool.idle.lock_safe().len(), POOL_SIZE);
+        ready(&pool).await;
+        drop(first);
         pool.drain();
+    }
+
+    /// Waits for a refill running in the background to have `POOL_SIZE` connections ready.
+    async fn ready(pool: &Pool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while pool.idle.lock_safe().len() < POOL_SIZE {
+            assert!(Instant::now() < deadline, "the pool never readied {POOL_SIZE} connections");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(pool.idle.lock_safe().len(), POOL_SIZE);
     }
 
     #[tokio::test]

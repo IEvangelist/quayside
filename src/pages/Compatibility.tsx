@@ -79,7 +79,7 @@ const hasGap = (r: CompatRow) => ENGINE_ORDER.some((k) => r.cells[k].status !== 
 export function CompatibilityPage() {
   const t = useT();
   const text = useMemo(() => statusText(t), [t]);
-  const { engines, active } = useEngine();
+  const { engines, detecting, active } = useEngine();
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -123,7 +123,7 @@ export function CompatibilityPage() {
             key={kind}
             kind={kind}
             state={engines.find((e) => e.kind === kind)?.state}
-            elsewhere={enginesElsewhere(engines).find((e) => e.kind === kind)?.reason}
+            elsewhere={enginesElsewhere(engines, detecting).find((e) => e.kind === kind)?.reason}
             inUse={active?.kind === kind}
           />
         ))}

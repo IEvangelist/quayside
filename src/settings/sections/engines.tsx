@@ -15,7 +15,7 @@ export const group: SettingsGroupId = "engines";
 
 export function useSection(): SettingsSection {
   const t = useT();
-  const { engines, active, connected } = useEngine();
+  const { engines, detecting, active, connected } = useEngine();
   const engineVersions = useEngineVersions();
   const navigate = useNavigate();
   return {
@@ -36,7 +36,7 @@ export function useSection(): SettingsSection {
           </span>
         ),
       })),
-      ...enginesElsewhere(engines).map<SettingRow>((e) => ({
+      ...enginesElsewhere(engines, detecting).map<SettingRow>((e) => ({
         id: `engine-${e.kind}`,
         label: e.displayName,
         hint: e.reason,

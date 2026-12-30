@@ -19,6 +19,7 @@ import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { containersQuery, useContainers, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { MAIN_LIST } from "../lib/queryDefaults";
 import { inShownOrder, networkItems, volumeItems } from "../lib/dialogs";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -103,7 +104,7 @@ function ReadingButton({ icon, isPending, onPress, children }: { icon: IconType;
 export function VolumesPage() {
   const t = useT();
   const navigate = useNavigate();
-  const { data, isPending, error, refetch, isRefetching } = useVolumes();
+  const { data, isPending, error, refetch, isRefetching } = useVolumes(MAIN_LIST);
   const { activeInfo } = useEngine();
   const { confirm } = useUi();
   const { notify } = useActivity();
@@ -473,7 +474,7 @@ export function NetworksPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "list" ? "list" : "map";
   const containers = useContainers();
-  const { data, isPending, error, refetch, isRefetching } = useNetworks();
+  const { data, isPending, error, refetch, isRefetching } = useNetworks(MAIN_LIST);
   const { confirm } = useUi();
   const { notify } = useActivity();
   const remove = useRemove("network");

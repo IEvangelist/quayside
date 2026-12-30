@@ -14,6 +14,8 @@ interface EngineContextValue {
   phase: Phase;
   bootError: EngineErrorPayload | null;
   engines: EngineInfo[];
+  /** Startup used the engine in use as soon as it answered; the other engines are still being looked for, so `engines` lists only some. */
+  detecting: boolean;
   active: ActiveEngine | null;
   activeInfo: EngineInfo | undefined;
   /** The remote engine in use, when the engine is on another computer. */
@@ -84,6 +86,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   const [phase, setPhase] = useState<Phase>("loading");
   const [bootError, setBootError] = useState<EngineErrorPayload | null>(null);
   const [engines, setEngines] = useState<EngineInfo[]>([]);
+  const [detecting, setDetecting] = useState(false);
   const [active, setActiveState] = useState<ActiveEngine | null>(null);
   const [connected, setConnected] = useState(true);
   const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
@@ -124,6 +127,21 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
         setEngines(result.engines);
         setActive(result.active);
         setPhase("ready");
+        if (!result.detecting) return;
+        // The engine in use answered first; the others join the list once they've answered too.
+        setDetecting(true);
+        void api
+          .enginesFound()
+          .catch(api.detect)
+          .then(
+            (all) => {
+              if (!cancelled) setEngines(all);
+            },
+            () => undefined,
+          )
+          .finally(() => {
+            if (!cancelled) setDetecting(false);
+          });
       })
       .catch((error: EngineErrorPayload) => {
         if (cancelled) return;
@@ -281,6 +299,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       phase,
       bootError,
       engines,
+      detecting,
       active,
       activeInfo: active?.remote ? remotes.find((r) => r.id === active.remote?.id)?.info : engines.find((e) => e.kind === active?.kind),
       remote: active?.remote ?? null,
@@ -297,7 +316,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       retryBoot: () => setBootAttempt((n) => n + 1),
       replaceInfo,
     }),
-    [phase, bootError, engines, active, remotes, connected, disconnectReason, disconnectCode, restarting, select, selectRemote, reconnect, restart, refresh, replaceInfo],
+    [phase, bootError, engines, detecting, active, remotes, connected, disconnectReason, disconnectCode, restarting, select, selectRemote, reconnect, restart, refresh, replaceInfo],
   );
 
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
@@ -313,10 +332,11 @@ export interface EngineElsewhere {
 const ELSEWHERE: Exclude<EngineKind, "windows">[] = ["wslc", "docker", "podman", "apple"];
 
 /** The engines Quayside supports that this computer can't run, from the ones the backend found
- * here. Empty until the backend has listed them. Windows containers aren't among them: they're a
- * Labs feature you turn on, not an engine this computer lacks. */
-export function enginesElsewhere(here: EngineInfo[]): EngineElsewhere[] {
-  if (!here.length) return [];
+ * here. Empty until the backend has listed them all, and while it's still looking (`detecting`).
+ * Windows containers aren't among them: they're a Labs feature you turn on, not an engine this
+ * computer lacks. */
+export function enginesElsewhere(here: EngineInfo[], detecting = false): EngineElsewhere[] {
+  if (!here.length || detecting) return [];
   const found = new Set(here.map((e) => e.kind));
   return ELSEWHERE.filter((kind) => !found.has(kind)).map((kind) => ({
     kind,

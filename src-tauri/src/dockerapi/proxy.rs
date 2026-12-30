@@ -435,6 +435,11 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
     // Boxed, so the connection's future holds a pointer to the request's work rather than all of it.
     let (response, busy) = scope.run(Box::pin(answer(&conn, req))).await;
     super::record(&scope, &method, &path, response.status());
+    if !matches!(method, Method::GET | Method::HEAD)
+        && let Ok(target) = &conn.target
+    {
+        target.cli.changed();
+    }
     match busy {
         Some(busy) => response.map(|body| Held { body, _busy: busy }.boxed()),
         None => response,

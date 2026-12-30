@@ -53,6 +53,7 @@ import {
   type DevcontainerPlan,
   type SandboxPreset,
 } from "../lib/sandboxes";
+import { MAIN_LIST } from "../lib/queryDefaults";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
@@ -1014,7 +1015,7 @@ function SandboxRow({
 export function SandboxesPage() {
   const t = useT();
   const { active } = useEngine();
-  const sandboxes = useSandboxes();
+  const sandboxes = useSandboxes(MAIN_LIST);
   const isolation = useSandboxIsolation(active?.kind ?? null);
   const presets = useSandboxPresets();
   const egress = useEgressRequests();

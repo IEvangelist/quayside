@@ -4,10 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, call, type EngineKind, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxLimits, type SandboxNetwork, type SandboxStarted, type TerminalEvent } from "./api";
 export { isolationLabels, isolationOfRuntime, isolatingRuntime, kernelText, runtimeLabel } from "./isolation";
+import { useWithContainersPoll } from "./containersPoll";
 import { useActiveKind } from "./engine";
 import { formatBytes } from "./format";
 import { onLanguageChange, t, t as windowT, type Translate } from "./i18n";
 import { bindListener } from "./listen";
+import { MAIN_LIST } from "./queryDefaults";
 
 export const sandboxesKey = (engine: EngineKind) => [engine, "sandboxes"];
 export const isolationKey = (engine: EngineKind) => [engine, "sandbox-isolation"];
@@ -33,9 +35,14 @@ onLanguageChange(() => {
   CHOOSE_DEVCONTAINER = chooseDevcontainer();
 });
 
-export function useSandboxes() {
+/** How often the sandboxes' states are read: with every containers poll (`useWithContainersPoll`). */
+const SANDBOXES_EVERY = 15_000;
+
+/** Every sandbox. The Sandboxes page, whose own list this is, passes MAIN_LIST. */
+export function useSandboxes(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  return useQuery({ queryKey: sandboxesKey(engine), queryFn: () => api.sandboxes(engine), staleTime: 5_000, refetchInterval: 15_000 });
+  useWithContainersPoll(sandboxesKey(engine), SANDBOXES_EVERY);
+  return useQuery({ queryKey: sandboxesKey(engine), queryFn: () => api.sandboxes(engine), staleTime: 5_000, refetchInterval: SANDBOXES_EVERY * 2, ...main });
 }
 
 /** The runtimes that give containers their own kernel here, with the boot checks run so far. */

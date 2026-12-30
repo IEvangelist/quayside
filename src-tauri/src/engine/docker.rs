@@ -82,19 +82,33 @@ pub async fn detect() -> Detection {
 
     if let Some(wsl) = cli::find_executable("wsl", &[r"C:\Windows\System32\wsl.exe"]) {
         let distros = list_distros(&wsl).await;
-        for (distro, _) in distros.iter().filter(|(_, running)| *running) {
-            let prefix = strings(&["-d", distro, "--exec", "docker"]);
-            if let Some((state, server)) = probe(&wsl, &prefix).await {
-                if let (EngineState::Ready { .. }, Some(server)) = (&state, server) {
-                    remember(distro, &server);
-                }
-                let state = with_location(daemon_stopped(state, distro, remembered().as_ref()), distro);
-                let detection = Detection { kind, exe: Some(wsl.clone()), prefix, state, notes: Vec::new() };
-                if detection.state.is_ready() {
-                    return detection;
-                }
-                fallback.get_or_insert(detection);
+        let running: Vec<String> = distros.iter().filter(|(_, running)| *running).map(|(distro, _)| distro.clone()).collect();
+        let mut ready = None;
+        let ask = |distro: String| {
+            let wsl = wsl.clone();
+            async move {
+                let prefix = strings(&["-d", &distro, "--exec", "docker"]);
+                let answer = probe(&wsl, &prefix).await;
+                (distro, prefix, answer)
             }
+        };
+        in_order(running, DISTRO_PROBES, ask, |(distro, prefix, answer)| {
+            let Some((state, server)) = answer else { return false };
+            if let (EngineState::Ready { .. }, Some(server)) = (&state, server) {
+                remember(&distro, &server);
+            }
+            let state = with_location(daemon_stopped(state, &distro, remembered().as_ref()), &distro);
+            let detection = Detection { kind, exe: Some(wsl.clone()), prefix, state, notes: Vec::new() };
+            if detection.state.is_ready() {
+                ready = Some(detection);
+                return true;
+            }
+            fallback.get_or_insert(detection);
+            false
+        })
+        .await;
+        if let Some(detection) = ready {
+            return detection;
         }
         if let Some(stopped) = stopped_remembered(&wsl, &distros, remembered()) {
             // A known distro beats a Windows CLI pointed at an engine that isn't running.
@@ -109,6 +123,46 @@ pub async fn detect() -> Detection {
 
 fn missing() -> Detection {
     Detection { kind: EngineKind::Docker, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() }
+}
+
+/// How many running WSL distros are asked about Docker Engine at once.
+const DISTRO_PROBES: usize = 4;
+
+/// Runs `ask` for each item, at most `limit` at a time, and hands the answers to `take` in the
+/// items' order, so the first one `take` settles on is the first in the list however soon the ones
+/// after it answered. Once `take` settles, the questions still running stop.
+async fn in_order<T, A, F>(items: Vec<T>, limit: usize, ask: impl Fn(T) -> F, mut take: impl FnMut(A) -> bool)
+where
+    F: std::future::Future<Output = A> + Send + 'static,
+    A: Send + 'static,
+{
+    let turns = std::sync::Arc::new(tokio::sync::Semaphore::new(limit));
+    let mut asking = tokio::task::JoinSet::new();
+    let mut answers: Vec<Option<A>> = items.iter().map(|_| None).collect();
+    for (i, item) in items.into_iter().enumerate() {
+        let (turns, question) = (turns.clone(), ask(item));
+        asking.spawn(crate::telemetry::propagate(async move {
+            let _turn = turns.acquire_owned().await;
+            (i, question.await)
+        }));
+    }
+    let mut next = 0;
+    while let Some(joined) = asking.join_next().await {
+        let Ok((i, answer)) = joined else { continue };
+        answers[i] = Some(answer);
+        while let Some(answer) = answers.get_mut(next).and_then(Option::take) {
+            next += 1;
+            if take(answer) {
+                return;
+            }
+        }
+    }
+    // One that never answered (it panicked) is passed over.
+    for answer in answers.into_iter().skip(next).flatten() {
+        if take(answer) {
+            return;
+        }
+    }
 }
 
 /// Finds Docker Engine on macOS and Linux through the Docker CLI and its contexts: Colima, OrbStack,
@@ -402,6 +456,51 @@ pub fn daemon_stopped(state: EngineState, distro: &str, remembered: Option<&Reme
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::{future::Future, pin::Pin};
+
+    /// Distros that take `secs` to answer, counting how many are asked at once.
+    fn asking(now: &Arc<AtomicUsize>, most: &Arc<AtomicUsize>) -> impl Fn((&'static str, u64)) -> Pin<Box<dyn Future<Output = &'static str> + Send>> {
+        let (now, most) = (now.clone(), most.clone());
+        move |(name, secs)| {
+            let (now, most) = (now.clone(), most.clone());
+            Box::pin(async move {
+                most.fetch_max(now.fetch_add(1, SeqCst) + 1, SeqCst);
+                tokio::time::sleep(Duration::from_secs(secs)).await;
+                now.fetch_sub(1, SeqCst);
+                name
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn distros_are_asked_four_at_a_time_and_the_first_ready_one_in_order_wins() {
+        let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let started = tokio::time::Instant::now();
+        let mut heard = Vec::new();
+        // c is the first with Docker; d and e answer sooner but come after it in the list.
+        let distros = vec![("a", 5), ("b", 3), ("c", 4), ("d", 1), ("e", 1), ("f", 30)];
+        in_order(distros, DISTRO_PROBES, asking(&now, &most), |name| {
+            heard.push(name);
+            name == "c"
+        })
+        .await;
+        assert_eq!(heard, ["a", "b", "c"]);
+        assert_eq!(most.load(SeqCst), DISTRO_PROBES, "never more than four at once");
+        assert!(started.elapsed() < Duration::from_secs(10), "the slow distro after it isn't waited for: {:?}", started.elapsed());
+
+        // Asked one after another, as before, they'd take 5 + 3 + 4 seconds to reach c.
+        let mut all = Vec::new();
+        let started = tokio::time::Instant::now();
+        in_order(vec![("a", 5), ("b", 3), ("c", 4)], DISTRO_PROBES, asking(&now, &most), |name| {
+            all.push(name);
+            false
+        })
+        .await;
+        assert_eq!(all, ["a", "b", "c"], "every answer, in the distros' order");
+        assert!(started.elapsed() < Duration::from_secs(6), "{:?}", started.elapsed());
+    }
 
     #[test]
     fn the_distro_remembered_by_0_2_0_still_loads() {

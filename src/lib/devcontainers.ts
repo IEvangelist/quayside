@@ -8,6 +8,7 @@ import type { LampSpec } from "../components/status";
 import { useActivity } from "./activity";
 import { call, type AppModel, type EngineErrorPayload, type EngineKind, type TerminalEvent } from "./api";
 import { appLamp } from "./apps";
+import { useWithContainersPoll } from "./containersPoll";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
 import { useUi } from "./ui";
@@ -156,10 +157,14 @@ export const devcontainersApi = {
 /** Under the Apps list's key, so the engine's container events refresh it with the apps. */
 export const devListKey = (engine: EngineKind) => [engine, "apps", "devcontainers"] as const;
 
-/** Every dev container. Container events refresh it (its key is under the apps list's); the poll is a once-a-minute net for what the engine doesn't report, such as an edited devcontainer.json. */
+/** How often the dev containers are read besides when container events refresh them: a net for what the engine doesn't report, such as an edited devcontainer.json. */
+const DEV_EVERY = 60_000;
+
+/** Every dev container, read with the containers poll (`useWithContainersPoll`) once a minute and whenever container events refresh the apps. */
 export function useDevContainers() {
   const engine = useActiveKind();
-  return useQuery({ queryKey: devListKey(engine), queryFn: () => devcontainersApi.list(engine), refetchInterval: 60_000, staleTime: 5_000 });
+  useWithContainersPoll(devListKey(engine), DEV_EVERY);
+  return useQuery({ queryKey: devListKey(engine), queryFn: () => devcontainersApi.list(engine), refetchInterval: DEV_EVERY * 2, staleTime: 5_000 });
 }
 
 /** The CLI, Node.js and VS Code, which change rarely, so this is read on demand. */

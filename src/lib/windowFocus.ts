@@ -5,11 +5,11 @@ import { bindListener } from "./listen";
 type OnFocusChanged = (handler: (event: { payload: boolean }) => void) => Promise<() => void>;
 
 /**
- * Refetches stale queries when Quayside's window comes back to the front. TanStack Query only
- * watches `visibilitychange`, which a desktop window fires when it's minimized or restored, not
- * when you switch to a terminal and back, so a list changed from the terminal stayed stale (#98).
- * Losing focus doesn't count as hidden: polling that pauses in the background keeps running while
- * the window is still on screen.
+ * Tells TanStack Query when Quayside's window comes back to the front, so a page's main list
+ * (MAIN_LIST in queries.ts) reads again. TanStack Query only watches `visibilitychange`, which a
+ * desktop window fires when it's minimized or restored, not when you switch to a terminal and back,
+ * so a list changed from the terminal stayed stale (#98). Losing focus doesn't count as hidden:
+ * polling that pauses in the background keeps running while the window is still on screen.
  */
 export function followWindowFocus(onFocusChanged: OnFocusChanged = (handler) => getCurrentWindow().onFocusChanged(handler)) {
   focusManager.setEventListener((check) => {

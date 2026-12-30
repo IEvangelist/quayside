@@ -494,7 +494,7 @@ impl Backend {
         // Until it's running from the new folder, failing or cancelling starts it from the old one.
         let restart = {
             let backend = self.clone();
-            Restart::new(async move { drop(backend.containers().await) })
+            Restart::new(async move { drop(backend.fresh_containers().await) })
         };
         if old.exists() {
             copy_folder(old.clone(), new.clone(), log).await?;
@@ -511,7 +511,7 @@ impl Backend {
         // A session something started while the disks copied still uses the old folder.
         let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
         log("Starting WSL Containers from the new folder…".into());
-        let started = match self.containers().await {
+        let started = match self.fresh_containers().await {
             // WSL Containers starts on its default folder when it can't read the setting.
             Ok(_) if !disk_in_use(&new) => Err("It started, but not from the new folder.".to_string()),
             Ok(_) => Ok(()),

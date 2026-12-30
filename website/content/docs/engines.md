@@ -201,6 +201,10 @@ Deleting everything can't be undone. Quayside resets the system only where it ru
 
 At startup Quayside opens with the engine you last used, if that engine is ready. If it isn't, Quayside shows the welcome screen instead of picking another engine. When you haven't chosen yet, it opens with the only ready engine, and asks when more than one is ready or none is.
 
+Quayside doesn't wait for the other engines before it opens with the one you last used, so its containers show as soon as that engine answers. Until the others answer, **Container engines** says Quayside is still looking for them, and they join the list when they do.
+
+::shot engine-switcher-looking | Container engines just after startup: WSL Containers is in use while Quayside still looks for the other engines
+
 ## Switch engines
 
 Select the engine switcher at the top of the sidebar to open **Container engines**. Each engine is a card, and the whole card is the button for its next step: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine. **Check Again** at the bottom detects every engine again.

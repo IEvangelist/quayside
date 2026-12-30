@@ -133,7 +133,8 @@ describe("a resting engine", () => {
     const { UpdatesProvider } = await import("../../lib/updates");
     const { ContextMenuProvider } = await import("../../lib/contextMenu");
     const saver = await import("../../lib/resourceSaver");
-    const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged", refetchOnWindowFocus: true } } });
+    const { queryDefaults } = await import("../../lib/queryDefaults");
+    const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
     render(
       <PreferencesProvider>
         <QueryClientProvider client={client}>

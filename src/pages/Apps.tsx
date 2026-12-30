@@ -59,6 +59,8 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { AppForward, type AppPorts } from "../components/RemotePorts";
 import { useConfirmedMissing } from "../lib/queries";
+import { MAIN_LIST } from "../lib/queryDefaults";
+import { useWithContainersPoll } from "../lib/containersPoll";
 import { useAssist } from "../components/ai/Assist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
@@ -118,10 +120,15 @@ const serviceColumnLabels = (t: Translate): Record<ServiceColumn, string> => ({
 /** Compose files `aspire publish` wrote land in an aspire-output folder. */
 const isAspireOutput = (file: string | null | undefined) => !!file && /[\\/]aspire-output[\\/]/i.test(file);
 
-function useApps() {
+/** How often the apps are read besides when container events refresh them: a net for what the engine doesn't report, such as an edited compose file. */
+const APPS_EVERY = 30_000;
+
+/** Every Compose app. The Apps page, whose own list this is, passes MAIN_LIST. */
+function useApps(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  // Container events refresh apps; the slow poll only catches what the engine doesn't report.
-  return useQuery({ queryKey: [engine, "apps"], queryFn: () => api.apps(engine), refetchInterval: 30_000, staleTime: 5_000 });
+  const queryKey = [engine, "apps"];
+  useWithContainersPoll(queryKey, APPS_EVERY);
+  return useQuery({ queryKey, queryFn: () => api.apps(engine), refetchInterval: APPS_EVERY * 2, staleTime: 5_000, ...main });
 }
 
 interface Task {
@@ -674,7 +681,7 @@ function AppsTable({
 export function AppsPage() {
   const t = useT();
   const navigate = useNavigate();
-  const { data, isPending, error, refetch, isRefetching } = useApps();
+  const { data, isPending, error, refetch, isRefetching } = useApps(MAIN_LIST);
   const actions = useAppActions();
   const kubeActions = useKubeListActions();
   const devActions = useDevActions();

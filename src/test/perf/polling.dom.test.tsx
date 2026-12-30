@@ -10,6 +10,9 @@
  * Local models' scans of 127.0.0.1 have one too: only the Models page and AI setup ask. So does the
  * Linux machines list, which runs wsl.exe rather than reaching an engine.
  * USB devices are held to theirs: read only on the Devices page, once every 3 seconds.
+ * Switching back to the window (Alt+Tab) may read at most one list, the page's own. And the commands
+ * built from the engine's container list are counted as the backend runs them, sharing one list when
+ * they ask close together, so a page that asks for it twice a poll shows up here.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
@@ -64,6 +67,18 @@ const USB_ROUTE = "/devices";
 const GLANCE = "overview_glance";
 const GLANCE_ROUTE = "/engines";
 const RUNNING_ENGINES = 2;
+
+/** Engine calls one window focus may start: the page's main list, when it's old enough to read again. */
+const FOCUS_BUDGET = 1;
+/**
+ * Commands the backend answers from the engine's container list. `Backend::containers` shares one
+ * list per engine (src-tauri/src/engine/shared.rs): a caller who asks while a list runs, or within
+ * REUSE_MS of one arriving, gets that list. The demo answers at once, so a list arrives as it's asked.
+ */
+const LIST_USERS = new Set(["containers_list", "apps_list", "devcontainers_list", "sandboxes_list", GLANCE]);
+const REUSE_MS = 2_000;
+/** Container lists a minute on pages that build from the list besides the window's own poll, as docs/specs/retro-0.12.md sets them. */
+const LIST_BUDGET: Record<string, number> = { "/apps": 4, "/sandboxes": 4 };
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
@@ -176,8 +191,32 @@ function show(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
 }
 
-const calls = () => window.__quaysideIpc ?? [];
+/** The window comes back to the front while it stays on screen, as TanStack Query's focus manager hears it. */
+function focusWindow() {
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+}
+
+/** Each call with the simulated time it was made at; the mock's own `t` is real time, which the fake clock doesn't move. */
+type Stamped = IpcCall & { at?: number };
+const calls = (): Stamped[] => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
+
+/** Container lists the backend starts for the calls since `seq`: one per engine at a time, reused for REUSE_MS. */
+function listsSince(seq: number) {
+  const started = new Map<string, number>();
+  let lists = 0;
+  for (const c of calls()) {
+    if (c.seq <= seq || !LIST_USERS.has(c.cmd)) continue;
+    const engine = String(c.args.engine ?? c.args.remote ?? "");
+    const at = c.at ?? 0;
+    const previous = started.get(engine);
+    if (previous === undefined || at - previous > REUSE_MS) {
+      lists++;
+      started.set(engine, at);
+    }
+  }
+  return lists;
+}
 
 /** The engine calls made since `seq`, counted by command, with live stats samples and the Engines page's glances apart, and GPU and energy samples, model scans and USB reads (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
@@ -229,6 +268,9 @@ beforeAll(async () => {
   window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy,local-models,linux-machines,usb-devices,windows-containers,quayside-extensions,mcp-gateway");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
+  const log = window.__quaysideIpc!;
+  const push = log.push.bind(log);
+  log.push = (...items: IpcCall[]) => push(...items.map((c) => Object.assign(c, { at: Date.now() })));
   // Dev containers come with their own scenarios; the dev container page needs some to show.
   (await import("../../../demo/fixtures/features/w2-devcontainers")).seedDevContainers();
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
@@ -302,8 +344,9 @@ describe("the polling budget", () => {
     const { UiProvider } = await import("../../lib/ui");
     const { UpdatesProvider } = await import("../../lib/updates");
     const { ContextMenuProvider } = await import("../../lib/contextMenu");
+    const { queryDefaults } = await import("../../lib/queryDefaults");
     // As src/main.tsx builds it, with a memory router in place of the hash router.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged", refetchOnWindowFocus: true } } });
+    const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
     render(
       <PreferencesProvider>
         <QueryClientProvider client={client}>
@@ -341,9 +384,16 @@ describe("the polling budget", () => {
     const maxUsbReads = 60_000 / USB_REFRESH;
     const { GLANCE_INTERVAL } = await import("../../lib/engineOverview");
     const maxGlances = (60_000 / GLANCE_INTERVAL) * RUNNING_ENGINES;
+    const { emit } = await import("@tauri-apps/api/event");
+    const { dispatch } = await import("../../../demo/fixtures/handlers");
+    const { active } = (await dispatch("engines_bootstrap")) as { active: { kind: string; generation: number } };
+    /** A tag on the engine. Its event reads the containers list again between polls, as engine events do all day, so the page's own polls aren't in step with that list by chance. */
+    const imageEvent = () => emit("engine://event", { engine: active.kind, generation: active.generation, objectType: "image", action: "tag", id: "sha256:0f1e", name: "shop-api:latest", time: null });
     const results: {
       route: string;
       polls: number;
+      lists: number;
+      focus: number;
       samples: number;
       glances: number;
       gpu: number;
@@ -361,6 +411,7 @@ describe("the polling budget", () => {
       hiddenUsb: number;
       measured: number;
       showing: string;
+      onFocus: string;
       whileHidden: string;
       paused: number;
       whilePaused: string;
@@ -368,13 +419,26 @@ describe("the polling budget", () => {
     for (const route of ROUTES) {
       const entered = last();
       await act(async () => navigate(route));
-      await run(SETTLE_MS);
+      await run(2_000);
+      await act(async () => {
+        await imageEvent();
+      });
+      await run(SETTLE_MS - 2_000);
       const shown = document.querySelector("main h1, main [role=heading]")?.textContent ?? null;
       expect(shown, `${route} rendered a page`).toBeTruthy();
 
       let from = last();
       await run(60_000);
       const visible = engineCallsSince(from);
+      const lists = listsSince(from);
+
+      // Back from another window, with no time passing, so only what the focus starts is counted.
+      from = last();
+      await act(async () => {
+        focusWindow();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+      });
+      const focused = engineCallsSince(from);
 
       show("hidden");
       await run(SETTLE_MS);
@@ -395,6 +459,8 @@ describe("the polling budget", () => {
       results.push({
         route,
         polls: visible.polls,
+        lists,
+        focus: focused.all,
         samples: visible.samples,
         glances: visible.glances,
         gpu: visible.gpu,
@@ -412,6 +478,7 @@ describe("the polling budget", () => {
         hiddenUsb: hidden.usb,
         measured,
         showing: breakdown(visible.counts),
+        onFocus: breakdown(focused.counts),
         whileHidden: breakdown(hidden.counts),
         paused: held.all + held.glances + held.gpu + held.energy + held.scans + held.machines + held.usb,
         whilePaused: breakdown(held.counts),
@@ -423,6 +490,8 @@ describe("the polling budget", () => {
     if (env.QUAYSIDE_POLLING_REPORT) console.table(results);
     const over = results.flatMap((r) => [
       ...(r.polls > BUDGET.visible ? [`${r.route}: ${r.polls} engine calls a minute while showing, besides stats (${r.showing}); the budget is ${BUDGET.visible}`] : []),
+      ...(r.lists > (LIST_BUDGET[r.route] ?? Infinity) ? [`${r.route}: ${r.lists} container lists a minute (${r.showing}); the budget is ${LIST_BUDGET[r.route]}`] : []),
+      ...(r.focus > FOCUS_BUDGET ? [`${r.route}: ${r.focus} engine calls when the window came back to the front (${r.onFocus}); the budget is ${FOCUS_BUDGET}`] : []),
       ...(r.samples > maxSamples ? [`${r.route}: ${r.samples} stats samples a minute (${r.showing}); one every ${STATS_INTERVAL / 1000} s is ${maxSamples}`] : []),
       ...(r.hidden > BUDGET.hidden ? [`${r.route}: ${r.hidden} engine calls a minute while hidden (${r.whileHidden}); the budget is ${BUDGET.hidden}`] : []),
       ...(r.gpu > (r.route === GPU_ROUTE ? maxGpuSamples : 0) ? [`${r.route}: ${r.gpu} GPU samples a minute; only a GPU container's Stats tab reads them, one every ${GPU_SAMPLE_INTERVAL / 1000} s`] : []),
@@ -449,5 +518,6 @@ describe("the polling budget", () => {
       ...(r.paused > 0 ? [`${r.route}: ${r.paused} reads a minute with live updates paused (${r.whilePaused || "samples and glances"}); paused, nothing reads`] : []),
     ]);
     expect(over).toEqual([]);
-  }, 120_000);
+    // About two minutes on a quiet PC; one busy building takes longer.
+  }, 300_000);
 });

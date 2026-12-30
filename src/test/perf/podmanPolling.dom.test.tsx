@@ -124,7 +124,8 @@ describe("the polling budget on Podman's pages", () => {
     const { UiProvider } = await import("../../lib/ui");
     const { UpdatesProvider } = await import("../../lib/updates");
     const { ContextMenuProvider } = await import("../../lib/contextMenu");
-    const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged", refetchOnWindowFocus: true } } });
+    const { queryDefaults } = await import("../../lib/queryDefaults");
+    const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
     render(
       <PreferencesProvider>
         <QueryClientProvider client={client}>

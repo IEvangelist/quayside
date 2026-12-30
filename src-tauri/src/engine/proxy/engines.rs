@@ -1004,7 +1004,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Waits for Docker Engine to answer after its restart, as the engine restart in Settings does.
 async fn wait_for(backend: &Backend) {
     let deadline = Instant::now() + Duration::from_secs(60);
-    while backend.containers().await.is_err() && Instant::now() < deadline {
+    while backend.fresh_containers().await.is_err() && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(750)).await;
     }
 }

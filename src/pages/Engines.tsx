@@ -665,7 +665,7 @@ export function EnginesPage() {
   const t = useT();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { engines, remotes, active, refresh, phase } = useEngine();
+  const { engines, detecting, remotes, active, refresh, phase } = useEngine();
   const { notify } = useActivity();
   const saver = useSaverActive(active && !active.remote ? active.kind : undefined);
   const saverKnown = !useResourceSaver().isPending;
@@ -714,7 +714,7 @@ export function EnginesPage() {
   const running = rows.filter((r) => r.running).length;
   const latest = [...glances.values()].map((g) => g.data).filter((g): g is Glance => !!g && g.reach === "answered");
   const slowest = latest.length ? Math.max(...latest.map((g) => g.tookMs)) : null;
-  const elsewhere = enginesElsewhere(engines);
+  const elsewhere = enginesElsewhere(engines, detecting);
 
   return (
     <div className="page engines-page">

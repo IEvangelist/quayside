@@ -954,14 +954,36 @@ button.engine-card2[data-focus-visible] {
   opacity: 1;
 }
 
-/* Engines this computer can't run: listed so you know they exist, never interactive. */
+/* Engines this computer can't run: listed so you know they exist, never interactive. While
+   Quayside still looks for the others, a card of the same kind says so. */
 .engine-card2[data-elsewhere],
+.engine-card2[data-looking],
 .engine-card[data-elsewhere] {
   cursor: default;
   border-style: dashed;
   background: transparent;
   box-shadow: none;
   color: var(--ink-2);
+}
+
+.engine-card2[data-looking] {
+  font-size: var(--text-sm);
+}
+
+/* The spinner takes the logos' width, so the words line up with the engines' names. */
+.engine-card2[data-looking] > svg {
+  width: var(--s10);
+}
+
+/* Under reduced motion the spinner stands still; its words say Quayside is still looking. */
+@media (prefers-reduced-motion: reduce) {
+  .engine-card2[data-looking] > svg {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .engine-card2[data-looking] > svg {
+  animation: none;
 }
 
 .engine-card[data-elsewhere] .engine-logo {

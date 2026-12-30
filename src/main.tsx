@@ -8,6 +8,7 @@ import { ActivityProvider, useActivity } from "./lib/activity";
 import { EngineProvider } from "./lib/engine";
 import { PreferencesProvider } from "./lib/preferences";
 import { ContextMenuProvider } from "./lib/contextMenu";
+import { queryDefaults } from "./lib/queryDefaults";
 import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
 import { TooltipLayer } from "./components/Tooltips";
@@ -27,14 +28,7 @@ followWindowFocus();
 // Styles follow the OS: macOS's traffic lights sit over the title bar, for one.
 document.documentElement.dataset.platform = platform;
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged",
-      refetchOnWindowFocus: true,
-    },
-  },
-});
+const queryClient = new QueryClient({ defaultOptions: { queries: queryDefaults } });
 
 function EngineWithNotifications({ children }: { children: React.ReactNode }) {
   const t = useT();

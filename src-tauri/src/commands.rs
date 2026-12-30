@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, State, ipc::Channel};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::{
     engine::{
@@ -19,10 +19,108 @@ use crate::{
 pub struct Bootstrap {
     pub(crate) engines: Vec<EngineInfo>,
     pub(crate) active: Option<ActiveEngine>,
+    /// The engine in use answered before the others did, so `engines` holds only what's answered
+    /// so far; `engines_found` answers with every engine once the rest have.
+    pub(crate) detecting: bool,
 }
 
 async fn detect_all() -> Vec<engine::Detection> {
     engine::detect_here().await
+}
+
+/// Every engine this computer looks for, each detected on a task of its own, so startup can wait
+/// for the one it uses while the others are still answering.
+pub(crate) struct Detecting {
+    order: Vec<EngineKind>,
+    running: tokio::task::JoinSet<engine::Detection>,
+    done: Vec<engine::Detection>,
+}
+
+impl Detecting {
+    fn start() -> Self {
+        Self::with(engine::looked_for_here(), engine::detect)
+    }
+
+    fn with<F>(order: Vec<EngineKind>, detect: impl Fn(EngineKind) -> F) -> Self
+    where
+        F: std::future::Future<Output = engine::Detection> + Send + 'static,
+    {
+        let mut running = tokio::task::JoinSet::new();
+        for kind in &order {
+            running.spawn(telemetry::propagate(detect(*kind)));
+        }
+        Self { order, running, done: Vec::new() }
+    }
+
+    /// `kind`'s detection, as soon as it has answered, whether or not the others have. None when
+    /// this computer doesn't look for it.
+    async fn of(&mut self, kind: EngineKind) -> Option<&mut engine::Detection> {
+        while !self.done.iter().any(|d| d.kind == kind) {
+            if let Ok(detection) = self.running.join_next().await? {
+                self.done.push(detection);
+            }
+        }
+        self.done.iter_mut().find(|d| d.kind == kind)
+    }
+
+    /// Every detection, once the last has answered, in the order engines are listed.
+    async fn all(mut self) -> Vec<engine::Detection> {
+        while let Some(joined) = self.running.join_next().await {
+            if let Ok(detection) = joined {
+                self.done.push(detection);
+            }
+        }
+        let order = self.order;
+        self.done.sort_by_key(|d| order.iter().position(|k| *k == d.kind));
+        self.done
+    }
+}
+
+/// Every engine from the last startup, once all have answered: the round it's from, and the list.
+static FOUND: std::sync::LazyLock<tokio::sync::watch::Sender<(u64, Option<Vec<EngineInfo>>)>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::Sender::new((0, None)));
+
+/// Starts a round of looking for engines; what an earlier round finds after this is dropped.
+fn next_round() -> u64 {
+    let mut round = 0;
+    FOUND.send_modify(|(r, list)| {
+        *r += 1;
+        *list = None;
+        round = *r;
+    });
+    round
+}
+
+fn publish(round: u64, engines: Vec<EngineInfo>) {
+    FOUND.send_if_modified(|(r, list)| {
+        let current = *r == round;
+        if current {
+            *list = Some(engines);
+        }
+        current
+    });
+}
+
+/// Every engine, once the round of looking that startup began has finished.
+pub(crate) async fn found() -> Vec<EngineInfo> {
+    let mut found = FOUND.subscribe();
+    loop {
+        if let Some(list) = found.borrow_and_update().1.clone() {
+            return list;
+        }
+        if found.changed().await.is_err() {
+            return Vec::new();
+        }
+    }
+}
+
+/// Marks each engine that failed when Quayside last used it, which detecting it can't tell.
+fn remembered_failures(state: &AppState, detections: &mut [engine::Detection]) {
+    for d in detections {
+        if let Some(failure) = state.failure(d.kind) {
+            mark_failed(d, &failure);
+        }
+    }
 }
 
 /// Whether a ready engine runs commands. An engine can answer `version` and `info` while every
@@ -69,30 +167,78 @@ async fn try_activate(app: &AppHandle, state: &AppState, detection: &mut engine:
     }
 }
 
+/// Detects the engines and activates the one to use. Only the engine in use, or the one chosen
+/// last time, is waited for: once it answers, and runs commands, the window can show its
+/// containers while the others are still being looked for (Docker Engine on Windows asks every
+/// running WSL distro, which can take many seconds). `engines_found` has the full list then.
 #[crate::telemetry::command]
 pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> EngineResult<Bootstrap> {
-    let mut detections = detect_all().await;
-    for d in &mut detections {
-        if let Some(failure) = state.failure(d.kind) {
-            mark_failed(d, &failure);
-        }
-    }
-    let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
-    let current = state.active().filter(|a| a.remote.is_some() || ready.contains(&a.kind));
-    let active = match current {
-        Some(a) => Some(a),
+    let round = next_round();
+    let mut detecting = Detecting::start();
+    let early = match state.active() {
+        // A window that opened again keeps the engine in use while it still answers.
+        Some(a) if a.remote.is_some() => Some(a),
+        Some(a) => detecting.of(a.kind).await.is_some_and(|d| usable(&state, d)).then_some(a),
         // A remote engine chosen last time comes back when it answers; a local one of the same kind
         // never stands in for it.
         None => match state.saved_remote() {
             Some(id) => engine::remote::commands::restore(&app, &state, &id).await,
-            // A chosen engine that fails isn't swapped for another: the welcome screen says why.
-            None => match choose_engine(state.saved_engine(), &ready).and_then(|kind| detections.iter_mut().find(|d| d.kind == kind)) {
-                Some(d) => try_activate(&app, &state, d).await.ok(),
+            None => match state.saved_engine() {
+                Some(kind) => match detecting.of(kind).await {
+                    Some(d) => {
+                        if usable(&state, d) {
+                            try_activate(&app, &state, d).await.ok()
+                        } else {
+                            None
+                        }
+                    }
+                    None => None,
+                },
                 None => None,
             },
         },
     };
-    Ok(Bootstrap { engines: infos(&state, &detections), active })
+    if let Some(active) = early {
+        remembered_failures(&state, &mut detecting.done);
+        let engines = infos(&state, &detecting.done);
+        let app = app.clone();
+        tauri::async_runtime::spawn(telemetry::propagate(async move {
+            let mut detections = detecting.all().await;
+            let state = app.state::<AppState>();
+            remembered_failures(&state, &mut detections);
+            publish(round, infos(&state, &detections));
+        }));
+        return Ok(Bootstrap { engines, active: Some(active), detecting: true });
+    }
+    // Nothing chosen answers: the welcome screen lists every engine, and the only one ready is used.
+    let mut detections = detecting.all().await;
+    remembered_failures(&state, &mut detections);
+    let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
+    let active = match state.active().filter(|a| a.remote.is_some() || ready.contains(&a.kind)) {
+        Some(a) => Some(a),
+        // Restored above, or not at all.
+        None if state.saved_remote().is_some() => None,
+        // A chosen engine that fails isn't swapped for another: the welcome screen says why.
+        None => match choose_engine(state.saved_engine(), &ready).and_then(|kind| detections.iter_mut().find(|d| d.kind == kind)) {
+            Some(d) => try_activate(&app, &state, d).await.ok(),
+            None => None,
+        },
+    };
+    let engines = infos(&state, &detections);
+    publish(round, engines.clone());
+    Ok(Bootstrap { engines, active, detecting: false })
+}
+
+/// Whether a detected engine can be used: ready, and not one that failed when Quayside last used it.
+fn usable(state: &AppState, detection: &mut engine::Detection) -> bool {
+    remembered_failures(state, std::slice::from_mut(detection));
+    detection.state.is_ready()
+}
+
+/// Every engine, once the ones startup didn't wait for have answered (`Bootstrap::detecting`).
+#[crate::telemetry::command]
+pub async fn engines_found() -> EngineResult<Vec<EngineInfo>> {
+    Ok(found().await)
 }
 
 /// Detects every engine again. An engine that failed when used is tried again, since this is
@@ -859,9 +1005,11 @@ pub fn security_report(state: State<'_, AppState>, engine: EngineKind, image: St
     crate::security::report(&state.data_dir(), engine, &image)
 }
 
+/// The saved scans' totals, read off the async workers.
 #[crate::telemetry::command]
-pub fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> Vec<crate::security::ScanReport> {
-    crate::security::reports(&state.data_dir(), engine)
+pub async fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::security::ScanReport>> {
+    let data_dir = state.data_dir();
+    tokio::task::spawn_blocking(move || crate::security::reports(&data_dir, engine)).await.map_err(|e| EngineError::Io(e.to_string()))
 }
 
 #[crate::telemetry::command]
@@ -989,11 +1137,13 @@ pub fn sbom_export(state: State<'_, AppState>, engine: EngineKind, image_id: Str
 }
 
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
+/// Reading their compose files runs off the async workers.
 #[crate::telemetry::command]
 pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::appmodel::AppModel>> {
     let backend = state.backend_for(engine)?;
     let containers = crate::apps::containers(&backend).await?;
-    Ok(crate::apps::summarize(&containers, &state.data_dir(), engine))
+    let data_dir = state.data_dir();
+    tokio::task::spawn_blocking(move || crate::apps::summarize(&containers, &data_dir, engine)).await.map_err(|e| EngineError::Io(e.to_string()))
 }
 
 /// Reads a compose file (or a folder's compose.yaml) and remembers it as an app.
@@ -1426,5 +1576,47 @@ mod tests {
         std::fs::write(root.join("docker-compose.yaml"), "services: {}").unwrap();
         assert_eq!(super::find_compose(&root), Some(root.join("docker-compose.yaml")));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn found_as(kind: crate::engine::model::EngineKind, state: crate::engine::model::EngineState) -> crate::engine::Detection {
+        crate::engine::Detection { kind, exe: Some("engine".into()), prefix: Vec::new(), state, notes: Vec::new() }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn startup_waits_only_for_the_engine_it_uses_and_lists_the_others_once_they_answer() {
+        use std::time::Duration;
+
+        use crate::engine::model::{EngineKind::*, EngineState};
+        // Docker Engine on Windows asks the WSL distros that run whether Docker is in them: 20 s here.
+        let detect = |kind| async move {
+            tokio::time::sleep(Duration::from_secs(if kind == Docker { 20 } else { 1 })).await;
+            found_as(kind, EngineState::Ready { version: "1.0.0".into() })
+        };
+        let started = tokio::time::Instant::now();
+        let mut detecting = super::Detecting::with(vec![Wslc, Docker, Podman], detect);
+        assert!(detecting.of(Wslc).await.is_some_and(|d| d.state.is_ready()));
+        assert!(started.elapsed() < Duration::from_secs(2), "the engine in use answered while Docker Engine was still looking: {:?}", started.elapsed());
+        let all = detecting.all().await;
+        assert_eq!(all.iter().map(|d| d.kind).collect::<Vec<_>>(), [Wslc, Docker, Podman], "listed in the usual order");
+        assert!(started.elapsed() >= Duration::from_secs(20));
+
+        let mut detecting = super::Detecting::with(vec![Wslc], detect);
+        assert!(detecting.of(Apple).await.is_none(), "an engine this computer doesn't look for");
+    }
+
+    #[tokio::test]
+    async fn the_engines_found_come_from_the_latest_round_of_looking() {
+        use std::time::Duration;
+
+        use crate::engine::model::{EngineKind::*, EngineState};
+        let info = |kind| found_as(kind, EngineState::Missing { install_url: String::new() }).info();
+        let (old, new) = (super::next_round(), super::next_round());
+        super::publish(old, vec![info(Docker)]);
+        let waiting = tokio::spawn(super::found());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!waiting.is_finished(), "what an earlier round finds after a new one began is dropped");
+        super::publish(new, vec![info(Wslc), info(Docker)]);
+        let found = tokio::time::timeout(Duration::from_secs(5), waiting).await.unwrap().unwrap();
+        assert_eq!(found.iter().map(|e| e.kind).collect::<Vec<_>>(), [Wslc, Docker]);
     }
 }

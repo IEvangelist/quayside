@@ -220,13 +220,15 @@ The numbers come from [performance.md](performance.md), and each has a test that
 
 `src/test/perf/polling.dom.test.tsx` renders the whole app over the demo's fixtures with fake timers, opens every page and the tabs that poll, and sits on each for a simulated minute with the window showing, then another with it hidden, then a third with live updates paused, when it may read nothing at all. It counts the IPC calls that reach an engine or a cluster: any command that takes an `engine` argument, every `kube_*` command, and `engines_detect`, except the few that read only Quayside's own records (listed in the test). The budget is 16 a minute while showing and 2 while hidden. Live stats are counted apart: a page showing CPU or memory takes one sample every 3 seconds, so up to 20 a minute.
 
+On each page the test also brings the window back to the front once, and holds what that reads to 1 engine call (`FOCUS_BUDGET`). It counts container lists too: the commands in `LIST_USERS` each list the engine's containers, and the backend answers every one that asks within 2 seconds of a list with that list (`src-tauri/src/engine/shared.rs`), so calls that close together count once. Apps and Sandboxes are held to 4 lists a minute (`LIST_BUDGET`). While a page settles, an image event moves the containers poll off the other timers' beat, as engine events do when Quayside runs, so lists that line up only because the fake clock started every timer together don't pass. `src/test/settlingPoll.dom.test.tsx` holds a container in a crash loop to 6 lists a minute after its first 30 seconds.
+
 A failure names the route and each command's count:
 
 ```text
 /apps: 40 engine calls a minute while showing, besides stats (apps_list ×30, kube_apps ×6, containers_list ×4); the budget is 16
 ```
 
-`QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about 10 seconds. Pages that show only on one engine get a test of their own over that engine's demo world, as `src/test/perf/podmanPolling.dom.test.tsx` does for Podman's (`?engine=podman`).
+`QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about a minute on CI. Pages that show only on one engine get a test of their own over that engine's demo world, as `src/test/perf/podmanPolling.dom.test.tsx` does for Podman's (`?engine=podman`).
 
 `src/test/perf/resting.dom.test.tsx` opens the same pages, read from that `ROUTES`, while [Resource saver](../website/content/docs/engines.md#resource-saver) rests the engine, and fails when any of them reaches it. The window holds a resting engine's reads and wakes it for anything else, so a new command that only reads the engine goes in `READS` in `src/lib/resourceSaver.ts`, and one that reads only Quayside's own records in `OWN`; otherwise opening its page wakes the engine.
 

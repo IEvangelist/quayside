@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other changes
+
+- At startup, Quayside shows the engine you use as soon as it answers, rather than waiting until it has looked for every engine on the computer. The others join the engine switcher when they answer, and until then the switcher says Quayside is still looking for them.
+- Coming back to Quayside's window no longer reads every list again. The page you're on reads its own list once it's 30 seconds old, so what you changed in a terminal still shows.
+- Apps and Sandboxes start about half as many container lists, since lists asked for at the same moment share one answer. A container that keeps restarting has the list read every 10 seconds after its first 30, rather than every 2.
+- Quayside asks up to four WSL distros at once when it looks for Docker Engine in them. The Apps list parses a compose file again only when it changes, the Security page reads only each scan's totals, and the Docker API endpoint starts its connections to the engine when the first client connects.
+
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.

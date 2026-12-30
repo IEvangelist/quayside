@@ -19,6 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { containersQuery, useImages, usePrune, useRemove } from "../lib/queries";
+import { MAIN_LIST } from "../lib/queryDefaults";
 import { imageReference } from "../lib/compare";
 import { PinMark, pinMenuItem, usePinAction } from "../components/Pins";
 import { useNavigate } from "react-router";
@@ -72,7 +73,7 @@ export function splitRegistry(repository: string): [string, string] {
 }
 
 export function ImagesPage() {
-  const { data, isPending, error, refetch, isRefetching } = useImages();
+  const { data, isPending, error, refetch, isRefetching } = useImages(MAIN_LIST);
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
   const { openPull, confirm, openBuild } = useUi();

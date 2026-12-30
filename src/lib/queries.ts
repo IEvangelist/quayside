@@ -1,10 +1,11 @@
 import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
+import { api, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
 import { t } from "./i18n";
 import { useLiveUpdatesPaused } from "./liveUpdates";
+import { LIST_POLL, type MAIN_LIST } from "./queryDefaults";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -14,6 +15,31 @@ declare module "@tanstack/react-query" {
 
 const LIST_STALE = 5_000;
 
+/** While a container restarts, starts its health check or is being removed, the list is read this often… */
+export const SETTLING_POLL = 2_000;
+/** …for this long, then every SETTLED_POLL until it settles. */
+export const SETTLING_FOR = 30_000;
+export const SETTLED_POLL = 10_000;
+/** When each settling container, by engine and ID, was first and last seen settling. */
+const settling = new Map<string, [since: number, seen: number]>();
+
+/**
+ * How soon to read the containers list again. Engines don't always send events for health changes,
+ * so the list is read often while a container settles, but only for its first SETTLING_FOR: one in a
+ * crash loop would otherwise cost 30 lists a minute. One not seen settling for that long starts over.
+ */
+export function listInterval(engine: EngineKind, list: Container[] | undefined, now = Date.now()): number {
+  for (const [key, [, seen]] of settling) if (now - seen > SETTLING_FOR) settling.delete(key);
+  let wait = LIST_POLL;
+  for (const c of list ?? []) {
+    if (c.state !== "restarting" && c.state !== "removing" && c.health !== "starting") continue;
+    const since = settling.get(engine + c.id)?.[0] ?? now;
+    settling.set(engine + c.id, [since, now]);
+    wait = Math.min(wait, now - since < SETTLING_FOR ? SETTLING_POLL : SETTLED_POLL);
+  }
+  return wait;
+}
+
 /** The containers list's query, for reading it outside a component: a bulk action asks it which containers use what. */
 export const containersQuery = (engine: EngineKind) =>
   queryOptions({
@@ -21,31 +47,28 @@ export const containersQuery = (engine: EngineKind) =>
     // Quayside's short-lived volume helpers aren't the user's containers.
     queryFn: () => api.containers(engine).then((list) => list.filter((c) => !c.name.startsWith("quayside-helper-"))),
     staleTime: LIST_STALE,
-    // Engines don't always emit events for health transitions, so poll quickly while anything is settling.
-    refetchInterval: (query) =>
-      query.state.data?.some((c) => c.state === "restarting" || c.state === "removing" || c.health === "starting")
-        ? 2_000
-        : 15_000,
+    refetchInterval: (query) => listInterval(engine, query.state.data),
   });
 
-export function useContainers() {
+/** The containers. A page passes MAIN_LIST to the hook for its own list, here and below. */
+export function useContainers(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  return useQuery(containersQuery(engine));
+  return useQuery({ ...containersQuery(engine), ...main });
 }
 
-export function useImages() {
+export function useImages(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  return useQuery({ queryKey: [engine, "images"], queryFn: () => api.images(engine), staleTime: LIST_STALE });
+  return useQuery({ queryKey: [engine, "images"], queryFn: () => api.images(engine), staleTime: LIST_STALE, ...main });
 }
 
-export function useVolumes() {
+export function useVolumes(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  return useQuery({ queryKey: [engine, "volumes"], queryFn: () => api.volumes(engine), staleTime: LIST_STALE });
+  return useQuery({ queryKey: [engine, "volumes"], queryFn: () => api.volumes(engine), staleTime: LIST_STALE, ...main });
 }
 
-export function useNetworks() {
+export function useNetworks(main?: typeof MAIN_LIST) {
   const engine = useActiveKind();
-  return useQuery({ queryKey: [engine, "networks"], queryFn: () => api.networks(engine), staleTime: LIST_STALE });
+  return useQuery({ queryKey: [engine, "networks"], queryFn: () => api.networks(engine), staleTime: LIST_STALE, ...main });
 }
 
 export function useInspect(object: ObjectType, id: string | undefined) {
